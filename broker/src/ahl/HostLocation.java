@@ -19,50 +19,26 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-/**
- * The location of the world's network provider (AHL 8.3 §8 Hardware: GeoClue; decision F-R26 of 19.12.2026), which is AHL
- * Settings' (the overlay's config_networkLocationProviderPackageName): AHL Settings' provider asks the broker for locations
- * (AppConfig: location watch) and reports what it gets. Which location:
- The user's choice in AHL Settings, one of three (owner's decision of 19.12.2026):
- * <ul>
- * <li>desktop (the default): the desktop's location, GeoClue's through xdg-desktop-portal's location portal (a session while
- *     the provider wants locations, exact accuracy asked; the portal lowers it to what the user allowed, and asks a Flatpak's
- *     user at the first use), each location as it comes, with GeoClue's accuracy; the place set by hand while the desktop gives
- *     none (no portal or GeoClue, the desktop's no, no location within {@link #WAIT_MS} of the session's start). A GPS only
- *     where the desktop has a satellite receiver (below);
- * <li>manual: the place set by hand alone, with its accuracy; no GPS at all, not the desktop's receiver either, so that the
- *     network's place and the GPS's never differ;
- * <li>gps: the place set by hand for both providers: the network provider's with its accuracy, the GPS's (the GNSS HAL's
- *     location helper, native/location.c) with its altitude and a receiver's accuracy.
- * </ul>
- * Without a place and a location of the desktop: no location, as a network provider without a fix.
- * Kept in /data/system/ahl-location ("KEY VALUE" lines: lat, lon, alt, acc, mode, gnss), per world; device-world.sh reads
- * mode and gnss at the world's start (the feature android.hardware.location.gps and the GNSS HAL: mode gps, or mode desktop
- * with gnss), the location helper of the GNSS HAL the place and the mode. gnss is set here, never by the user: a location of the desktop that GeoClue
- * made of a satellite receiver's sentences (its Description "GPS GGA", "GPS RMC" or "GPS GGA+RMC": gclue-location.c,
- * gclue_location_create_from_nmeas, of the sources modem GPS and NMEA alone) shows the desktop has one; with the world's next
- * start its GPS provider reports the desktop's satellite locations (owner's decision F-R26 (b)). The place never in a log.
- */
+/** The location of the world's network provider, which is AHL Settings' (config_networkLocationProviderPackageName; AHL 8.3 §8: GeoClue): the provider asks the broker for locations (AppConfig: location watch) and reports them to Android; the source is the desktop's location portal or a place set by hand. */
 final class HostLocation {
     static final Path FILE = Paths.get("/data/system/ahl-location");
     private static final String LOCATION = "org.freedesktop.portal.Location";
-    /** how long a session of the portal may go without a location before the place set by hand is used meanwhile */
+    /** how long a portal session may go without a location before the place set by hand is used meanwhile */
     static final long WAIT_MS = 30_000;
     static final float DEFAULT_ACCURACY = 1000;
 
     private static final HostLocation I = new HostLocation();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "location"); t.setDaemon(true); return t; });
-    private Messenger client;          // AHL Settings' provider (null: no location wanted)
-    private long interval;             // its interval, ms
+    private Messenger client;
+    private long interval;
     private ScheduledFuture<?> tick;
     private Dbus bus;
-    private String session;            // the portal's session (null: none)
+    private String session;
     private int fixSub, tokens;
-    private long sessionStart;         // elapsedRealtime of the session's start
-    private boolean desktopFix;        // the session gave a location
-    private String desktop = "unknown";   // the desktop's location: unknown, none (no portal or GeoClue), refused, located
+    private long sessionStart;
+    private boolean desktopFix;
+    private String desktop = "unknown";
 
-    // ---- what is kept
 
     static synchronized Map<String, String> load() {
         Map<String, String> m = new TreeMap<>();
@@ -84,10 +60,8 @@ final class HostLocation {
     private static boolean set(Map<String, String> m) { return m.containsKey("lat") && m.containsKey("lon"); }
     private static boolean on(Map<String, String> m, String k) { return "1".equals(m.get(k)); }
     private static String mode(Map<String, String> m) { String v = m.get("mode"); return "manual".equals(v) || "gps".equals(v) ? v : "desktop"; }
-    /** the place set by hand alone is the location (modes manual and gps), not the desktop's */
     private static boolean manual(Map<String, String> m) { return !mode(m).equals("desktop"); }
 
-    // ---- AppConfig: location get | put | watch (AHL Settings alone)
 
     static Bundle call(String arg, Bundle x) {
         switch (arg == null ? "" : arg) {
@@ -118,7 +92,6 @@ final class HostLocation {
         return b;
     }
 
-    /** a number of put's extras: AHL Settings' are numbers, the shell's (box.sh am config) strings */
     private static double num(Bundle x, String k) {
         Object o = x.get(k);
         if (o instanceof Number) return ((Number) o).doubleValue();
@@ -154,7 +127,6 @@ final class HostLocation {
         return state(m);
     }
 
-    // ---- the provider's requests
 
     private synchronized void watch(Messenger m, long ms) {
         if (m == null) { stop(); return; }
@@ -173,8 +145,7 @@ final class HostLocation {
         D.log("location: the network provider wants none");
     }
 
-    /** the source as m says: the place set by hand alone (no session of the portal), else the desktop's with the place
-     *  meanwhile; the tick reports the place at the provider's interval */
+    /** the source as m says: the place set by hand alone (no portal session), else the desktop's with the place meanwhile; the tick reports at the provider's interval */
     private void apply(Map<String, String> m) {
         if (manual(m)) closeSession();
         else openSession();
@@ -187,7 +158,7 @@ final class HostLocation {
         Map<String, String> m = load();
         if (manual(m)) { if (set(m)) send(place(m)); return; }
         boolean waiting = session != null && !desktopFix && SystemClock.elapsedRealtime() - sessionStart < WAIT_MS;
-        if (!desktopFix && !waiting && set(m)) send(place(m));   // the desktop gives none (yet)
+        if (!desktopFix && !waiting && set(m)) send(place(m));
     }
 
     private static Bundle place(Map<String, String> m) {
@@ -206,7 +177,6 @@ final class HostLocation {
         catch (RemoteException e) { D.warn("location: the network provider went"); client = null; closeSession(); if (tick != null) tick.cancel(false); }
     }
 
-    // ---- the desktop's: the location portal
 
     private void openSession() {
         if (session != null) return;
@@ -221,10 +191,10 @@ final class HostLocation {
         Map<String, Object> o = new HashMap<>();
         o.put("session_handle_token", new Dbus.Var("s", token));
         o.put("distance-threshold", new Dbus.Var("u", 0));
-        o.put("time-threshold", new Dbus.Var("u", (int) (interval / 1000)));   // GeoClue's: seconds
-        o.put("accuracy", new Dbus.Var("u", 5));                                // exact
+        o.put("time-threshold", new Dbus.Var("u", (int) (interval / 1000)));
+        o.put("accuracy", new Dbus.Var("u", 5));
         try { session = (String) bus.call(Portal.NAME, Portal.PATH, LOCATION, "CreateSession", "a{sv}", o)[0]; }
-        catch (Dbus.Error e) {   // no portal, or the desktop's location services off (the portal's lockdown: not allowed)
+        catch (Dbus.Error e) {
             desktop = "org.freedesktop.portal.Error.NotAllowed".equals(e.name) ? "refused" : "none";
             D.warn("location: CreateSession: " + e);
             return;
@@ -249,8 +219,7 @@ final class HostLocation {
         D.log("location: the session of the location portal closed");
     }
 
-    /** a location of the desktop's: to the provider unless the place set by hand is the location; a satellite receiver's
-     *  (GeoClue's Description) is noted for the world's next start */
+    /** a location of the desktop: to the provider unless the place set by hand is the location; a satellite receiver (GeoClue's Description) is noted for the world's next start */
     @SuppressWarnings("unchecked")
     private synchronized void fix(String s, Object props) {
         if (session == null || !session.equals(s)) return;
@@ -269,13 +238,13 @@ final class HostLocation {
         b.putDouble("longitude", (Double) l.get("Longitude"));
         double acc = l.get("Accuracy") instanceof Double ? (Double) l.get("Accuracy") : 0;
         b.putFloat("accuracy", (float) acc);
-        if (l.get("Altitude") instanceof Double && (Double) l.get("Altitude") != -Double.MAX_VALUE) b.putDouble("altitude", (Double) l.get("Altitude"));   // GeoClue's unknown: -G_MAXDOUBLE
-        if (l.get("Speed") instanceof Double && (Double) l.get("Speed") >= 0) b.putFloat("speed", ((Double) l.get("Speed")).floatValue());   // unknown: -1
+        if (l.get("Altitude") instanceof Double && (Double) l.get("Altitude") != -Double.MAX_VALUE) b.putDouble("altitude", (Double) l.get("Altitude"));
+        if (l.get("Speed") instanceof Double && (Double) l.get("Speed") >= 0) b.putFloat("speed", ((Double) l.get("Speed")).floatValue());
         if (l.get("Heading") instanceof Double && (Double) l.get("Heading") >= 0) b.putFloat("bearing", ((Double) l.get("Heading")).floatValue());
         long t = System.currentTimeMillis();
         if (l.get("Timestamp") instanceof Object[]) { Object[] ts = (Object[]) l.get("Timestamp"); t = ((Number) ts[0]).longValue() * 1000 + ((Number) ts[1]).longValue() / 1000; }
         b.putLong("time", t);
-        D.log(String.format("location: a location of the desktop (accuracy %.0f m)", acc));   // never the place itself
+        D.log(String.format("location: a location of the desktop (accuracy %.0f m)", acc));
         send(b);
     }
 

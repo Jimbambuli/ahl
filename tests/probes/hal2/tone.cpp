@@ -1,10 +1,5 @@
 /*
- * Probe HAL2 (not part of the product): plays a 440 Hz tone for a few seconds through the device world's audio HAL
- * (ahl_audio_hal, IModule/default) as audioserver's libaudiohal would (StreamHalAidl.cpp): a port config for the
- * "primary output" mix port and for a device port its routes reach, a patch between them, openOutputStream, then the
- * stream's protocol (StreamDescriptor.aidl): data into the audio FMQ, BURST into the command FMQ, the reply from the reply
- * FMQ. A glibc host program built against the host libraries of the tree (tone.sh); it connects to the broker's shell
- * socket (uid 2000) given as argument.
+ * Probe HAL2 (not part of the product): plays a 440 Hz tone for a few seconds through the device world's audio HAL (ahl_audio_hal, IModule/default) as audioserver's libaudiohal would (StreamHalAidl.cpp): port configs for the "primary output" mix port and a routed device port, a patch, openOutputStream, then the stream protocol (StreamDescriptor.aidl: data into the audio FMQ, BURST into the command FMQ, reply from the reply FMQ). A glibc host program built against the tree's host libraries (tone.sh); connects to the broker's shell socket (uid 2000) given as argument.
  * usage: tone SOCKET [SECONDS]
  */
 #include <aidl/android/hardware/audio/core/IModule.h>
@@ -40,8 +35,7 @@ int32_t fail(const char* what, const ndk::ScopedAStatus& st) {
     return 1;
 }
 
-// setAudioPortConfig as libaudiohal uses it: the first call with the port only returns the module's suggestion, the
-// second applies it
+// setAudioPortConfig as libaudiohal uses it: the first call with the port only returns the module's suggestion, the second applies it
 bool portConfig(const std::shared_ptr<IModule>& m, int32_t portId, AudioPortConfig* out) {
     AudioPortConfig req, suggested;
     req.portId = portId;

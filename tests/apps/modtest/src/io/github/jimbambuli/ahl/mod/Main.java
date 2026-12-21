@@ -19,12 +19,10 @@ import android.os.Process;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
-/** Broker life cycle test (tests/smoke/modules.sh): extra "url" is the command; results as "MOD ..." lines. */
 public class Main extends Activity {
     static int starts;
     static void log(String s) { System.err.println("MOD " + s); }
     static String pkg;
-    /** What an app without sound, player or codec has of their libraries: none. */
     static void media() {
         java.util.Set<String> l = new java.util.TreeSet<>();
         try {
@@ -34,7 +32,6 @@ public class Main extends Activity {
         log("media libraries " + l);
         fonts();
     }
-    /** The system font map: few fonts open, all there (CJK is opened when it is asked for), nobody writes it. */
     static void fonts() {
         android.graphics.Paint p = new android.graphics.Paint();
         int before = mapped("");
@@ -48,7 +45,7 @@ public class Main extends Activity {
         for (java.io.File f : l == null ? new java.io.File[0] : l) {
             try { if (!android.system.Os.readlink(f.getPath()).contains("memfd:fontMap")) continue; } catch (android.system.ErrnoException e) { continue; }
             r = "refused";
-            // AHL 8.3 §15: the broker's shared memory handed over read only (sealed) stays so (RoFd, tests/smoke/sysserv.sh)
+            // the broker's sealed shared memory stays read only (RoFd, sysserv.sh)
             StringBuilder ro = new StringBuilder();
             try (android.os.ParcelFileDescriptor d = android.os.ParcelFileDescriptor.fromFd(Integer.parseInt(f.getName()))) { io.github.jimbambuli.ahl.rofd.RoFd.check(ro, "fontmap", d); }
             catch (Exception e) { ro.append("RO fontmap FAILED ").append(e).append('\n'); }
@@ -57,7 +54,7 @@ public class Main extends Activity {
             try (java.io.RandomAccessFile a = new java.io.RandomAccessFile(f, "rw")) { a.setLength(1); r = "CUT"; } catch (java.io.IOException e) { }
         }
         log("font map " + r);
-        try (android.os.SharedMemory m = android.os.SharedMemory.create("mod", 4096)) {   // as any app's
+        try (android.os.SharedMemory m = android.os.SharedMemory.create("mod", 4096)) {
             m.mapReadWrite().put(0, (byte) 7);
             boolean ro = m.setProtect(android.system.OsConstants.PROT_READ);
             try { m.mapReadWrite(); ro = false; } catch (android.system.ErrnoException e) { }
@@ -99,7 +96,7 @@ public class Main extends Activity {
     }
 
     void bind(ComponentName cn, boolean die) {
-        Context app = getApplicationContext();   // outlives the activity
+        Context app = getApplicationContext();
         boolean ok = app.bindService(new Intent().setComponent(cn), new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, IBinder s) {
                 log("connected " + n.getPackageName());
@@ -116,11 +113,7 @@ public class Main extends Activity {
     }
     void death() { bind(new ComponentName("io.github.jimbambuli.ahl.mod2", "io.github.jimbambuli.ahl.mod.Svc"), true); }
 
-    /**
-     * A binder of process B (this app's :rem service) handed by A (here) to C (io.github.jimbambuli.ahl.mod2's service), all through the
-     * broker (RpcForwarder): "during": B ends right after the hand-over, C hears binderDied; "after": B2 (:rem2) is dead (A's own
-     * recipient heard it) before C gets the binder, C hears of it at once and linkToDeath says DEAD_OBJECT.
-     */
+    /** Binder of B (:rem) handed by A to C (mod2's service) through the broker: "during": B ends right after hand-over, C hears binderDied; "after": B2 (:rem2) is dead before C gets the binder, linkToDeath says DEAD_OBJECT. */
     void pass() {
         Context app = getApplicationContext();
         java.util.concurrent.LinkedBlockingQueue<IBinder> rem = new java.util.concurrent.LinkedBlockingQueue<>(), rem2 = new java.util.concurrent.LinkedBlockingQueue<>(), c = new java.util.concurrent.LinkedBlockingQueue<>();
@@ -144,7 +137,6 @@ public class Main extends Activity {
                 if (to == null || b == null) { log("pass: not connected"); return; }
                 hand(to, "during", b);
                 kill(b);
-                // B2 (the :rem2 process), dead before C gets it
                 IBinder b2 = rem2.poll(30, java.util.concurrent.TimeUnit.SECONDS);
                 if (b2 == null) { log("pass: rem2 not connected"); return; }
                 java.util.concurrent.CountDownLatch died = new java.util.concurrent.CountDownLatch(1);
@@ -156,8 +148,7 @@ public class Main extends Activity {
             } catch (Exception e) { log("pass: " + e); }
         }, "pass").start();
     }
-    /** AccountManager (AccountManagerService): this app has no authenticator, so no types and no accounts it may see; the
-     *  password of an account of another type is not its to read (SecurityException). Off the main thread: blocking calls. */
+    /** AccountManager without an authenticator: no types or accounts visible, another type's password is a SecurityException. Off the main thread: blocking calls. */
     void account() {
         android.accounts.AccountManager am = android.accounts.AccountManager.get(this);
         new Thread(() -> {
@@ -169,7 +160,6 @@ public class Main extends Activity {
             log("account password " + r);
         }, "account").start();
     }
-    /** UsageStatsManager observers and limits (OBSERVE_APP_USAGE, SUSPEND_APPS: not this app's): SecurityException. */
     void usage() {
         android.app.usage.UsageStatsManager u = getSystemService(android.app.usage.UsageStatsManager.class);
         android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(this, 0, new Intent("io.github.jimbambuli.ahl.mod.USAGE").setPackage(pkg),
@@ -203,10 +193,7 @@ public class Main extends Activity {
         d.recycle();
     }
 
-    /** A lazy service's calls of the service manager (libbinder's LazyServiceRegistrar: registerClientCallback,
-     *  tryUnregisterService) from an app, for a service it finds and one it does not: refused, as servicemanager refuses
-     *  them to a caller that may not add the service. Their methods are hidden from an app; sent as the transactions of
-     *  IServiceManager.aidl (its 14th and 15th method). */
+    /** A lazy service's registerClientCallback/tryUnregisterService (hidden, sent as IServiceManager transactions 14 and 15) from an app: refused as servicemanager refuses callers that may not add the service. */
     void lazy() {
         try {
             Class<?> c = Class.forName("android.os.ServiceManager");
@@ -223,7 +210,6 @@ public class Main extends Activity {
         } catch (ReflectiveOperationException e) { log("lazy FAILED " + e); }
         log("lazy done");
     }
-    /** A transaction of the service manager (the method's number in IServiceManager.aidl, from 0) with a name and binders: "allowed" or its exception */
     static String smCall(IBinder sm, int method, String name, IBinder... binders) {
         Parcel d = Parcel.obtain(), r = Parcel.obtain();
         try {
@@ -237,7 +223,6 @@ public class Main extends Activity {
         finally { d.recycle(); r.recycle(); }
     }
 
-    /** Service manager calls without their arguments: an answer as servicemanager gives it, and the system survives. */
     void sm() {
         try {
             Class<?> c = Class.forName("android.os.ServiceManager");
@@ -252,14 +237,12 @@ public class Main extends Activity {
             log("sm none " + c.getDeclaredMethod("getService", String.class).invoke(null, "io.github.jimbambuli.ahl.none"));
             String[] l = (String[]) c.getDeclaredMethod("listServices").invoke(null);
             log("sm list " + l.length + " connectivity " + java.util.Arrays.asList(l).contains("connectivity"));
-            // package_native, as native code asks it (MediaCodec: handheld?): what PackageManager says, this uid's package
             IBinder pn = (IBinder) c.getDeclaredMethod("getService", String.class).invoke(null, "package_native");
             Object n = Class.forName("android.content.pm.IPackageManagerNative$Stub").getMethod("asInterface", IBinder.class).invoke(null, pn);
             boolean f = (Boolean) n.getClass().getMethod("hasSystemFeature", String.class, int.class).invoke(n, "android.hardware.touchscreen", 0);
             String[] names = (String[]) n.getClass().getMethod("getNamesForUids", int[].class).invoke(n, new int[] {Process.myUid()});
             log("sm package_native feature as PackageManager " + (f == getPackageManager().hasSystemFeature("android.hardware.touchscreen"))
                     + " name " + names[0]);
-            // the same service asked for by many threads at once: one object
             java.util.Set<IBinder> s = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
             Thread[] t = new Thread[8];
             for (int i = 0; i < t.length; i++) (t[i] = new Thread(() -> {
@@ -270,7 +253,6 @@ public class Main extends Activity {
         } catch (Exception e) { log("sm: " + e); }
     }
 
-    /** LauncherApps (ahl.Launcher): the launcher activities it may see, its own package enabled, no shortcut host. */
     void launcher() {
         android.content.pm.LauncherApps la = getSystemService(android.content.pm.LauncherApps.class);
         android.os.UserHandle u = Process.myUserHandle();
@@ -282,10 +264,8 @@ public class Main extends Activity {
         catch (SecurityException e) { r = "SecurityException"; }
         log("launcher shortcuts " + r);
     }
-    /** The shell's permissions (ahl.Instrument.Delegate) are only for the shell's instrumentations: an app that asks for
-     *  them, and one that force-stops another, gets a SecurityException. */
+    /** The shell's permissions (ahl.Instrument.Delegate) are for shell instrumentations only: asking for them, or force-stopping another app, is a SecurityException. */
     static void shell() {
-        // a key into its own window: INJECT_EVENTS (of the instrumentation's source) is not this app's
         String ri;
         try {
             Object g = Class.forName("android.hardware.input.InputManagerGlobal").getMethod("getInstance").invoke(null);
@@ -295,7 +275,6 @@ public class Main extends Activity {
         } catch (java.lang.reflect.InvocationTargetException e) { ri = e.getCause().getClass().getSimpleName(); }
         catch (Exception e) { ri = e.toString(); }
         log("shell injectInputEvent " + ri);
-        // how many users could be added: the users' permissions (MANAGE_USERS, CREATE_USERS, QUERY_USERS), not this app's
         try {
             Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "user");
             Object um = Class.forName("android.os.IUserManager$Stub").getMethod("asInterface", IBinder.class).invoke(null, b);
@@ -316,11 +295,7 @@ public class Main extends Activity {
             log("shell " + m + " " + r);
         }
     }
-    /**
-     * Thread priority (broker/jni/ahlprio.c, ahl.Priority): lowering is the kernel's; raising (asked of the broker:
-     * rtkit, else the nearest allowed niceness) succeeds; n raises timed (850 ms apart: below rtkit's rate limit of 25 per
-     * 20 s); 50 HandlerThreads at once from a thread with niceness 19 all run; a thread of another process is refused.
-     */
+    /** Thread priority (ahlprio.c, ahl.Priority): lowering is the kernel's; raising goes through the broker (rtkit, else nearest niceness); raises are 850 ms apart (rtkit allows 25 per 20 s); 50 HandlerThreads from niceness 19 all run; another process's thread is refused. */
     static void prio(int n) {
         int tid = Process.myTid();
         try {

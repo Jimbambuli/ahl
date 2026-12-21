@@ -1,8 +1,5 @@
 #!/bin/bash
-# Probe "apk": an app of the user's (not in the repository) on the device world in a desktop session of the probe's own
-# (tests/smoke/world.sh): installed and started through its launcher activity, then left alone; a screenshot of the session
-# after SECONDS, its fatal exceptions, the services it did not find and the activity starts that found no activity.
-# Not a smoke part: it proves nothing about the product by itself; it shows what an app meets.
+# Probe "apk": an app of the user's (not in the repository) on the device world in a test desktop session (tests/smoke/world.sh): installed and started through its launcher activity, then left alone; a screenshot after SECONDS, its fatal exceptions, services it did not find and activity starts that found no activity. Not a smoke part: it shows what an app meets.
 # usage: apk.sh TREE OUTDIR PACKAGE SECONDS APK...    OUTDIR/summary.txt, OUTDIR/shot.png, OUTDIR/log
 . $(dirname $(readlink -f $0))/../../smoke/world.sh
 world_init "$1" "$2" desktop -- "$@"

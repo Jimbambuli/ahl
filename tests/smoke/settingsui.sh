@@ -1,10 +1,6 @@
 #!/bin/bash
-# Smoke test "settingsui" (R32, R36): AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots;
-# the pages Performance and Troubleshooting with an app that draws and plays (perftest): their values, a crash with its
-# stack, the error report saved through the desktop's file dialog (a fake FileChooser portal, saveportal.py) without
-# personal data, Android's developer options switched on and off from the page (Settings sets their properties), restarting the
-# world and clearing its cache from the page (the world anew on the same data, as ahl does).
-# Needs AHL_SETTINGS_APK. SETTINGSUI_OSM=1: probe of the online map (needs network, not part of the smoke part).
+# Smoke test "settingsui": AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots; Performance and Troubleshooting with perftest (values, crash stack, error report saved through a fake FileChooser portal without personal data), developer options on/off, world restart and cache clear from the page.
+# Needs AHL_SETTINGS_APK. SETTINGSUI_OSM=1: probe of the online map (needs network, not in the smoke part).
 # usage: settingsui.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello
@@ -31,10 +27,10 @@ WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk
 PF=io.github.jimbambuli.ahl.perftest
-# a file in each app's cache (the pages Storage and the app's details clear them: installd's clearAppData with the cache flag)
+# a file in each app's cache (the pages Storage and the app's details clear them)
 for pk in $H0 $PF; do mkdir -p $H/apps/$pk/ce/cache; head -c 3000000 /dev/zero > $H/apps/$pk/ce/cache/blob; done
 blobs() { ls $H/apps/$H0/ce/cache/blob $H/apps/$PF/ce/cache/blob 2> /dev/null | wc -l; }
-# a place set by hand and the mode gps: the altitude's field and its lookup (OpenTopoData, when the machine has a network)
+# a place set by hand and the mode gps: the altitude's field and its lookup (when the machine has a network)
 for a in "latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
 
 link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
@@ -43,7 +39,7 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   for i in $(seq 100); do t=$(top); echo "$t" | grep -qxE "$2" && break; sleep 0.2; done
   for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && break; sleep 0.2; done
   sleep 0.5; shot link-$1; key 4; for i in $(seq 50); do b=$(top); [ "$b" = $P ] && break; sleep 0.2; done
-  # the next tap only once AHL Settings' window has the focus again (Android's page's window may still be closing: R38)
+  # the next tap only once AHL Settings' window has the focus again (Android's page's window may still be closing)
   for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && t="$t drawn"
   echo "$1: started $t, back $b" >> $O/links.txt
@@ -71,7 +67,7 @@ for p in $PAGES; do
     echo "storage clear all $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-storage-cleared
   fi
   [ $p = desktop ] && waitview folder_downloads 10 && seen folder_documents && seen folder_pictures && seen folder_music && seen folder_videos && echo "wide folders ok" >> $O/steps.txt
-  # the splash screen's switch: the starter's setting, which ahl reads before the world starts (app-config)
+  # the splash screen's switch: the starter's setting, which ahl reads before the world starts
   [ $p = desktop ] && waitview splash_screen 10 && taprow splash_screen && sleep 1.5 && grep -qx "$P splash off" $H/broker/system/app-config \
     && taprow splash_screen && sleep 1.5 && ! grep -q "^$P splash " $H/broker/system/app-config && echo "wide splash ok" >> $O/steps.txt
   if [ $p = location ] && [ "$SETTINGSUI_OSM" = 1 ]; then   # probe only
@@ -109,7 +105,7 @@ window perf 1200x900
 open_page performance; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
 for v in $VALUES; do seen value_$v && echo "value $v" >> $O/values.txt; done
 shot perf-performance
-# a crash with its stack: perftest crashes (its main thread throws), the page lists it, its row shows the stack
+# a crash with its stack: perftest crashes, the page lists it, its row shows the stack
 sh activity force-stop $PF >> $O/drive.txt 2>&1; sh activity start-activity -n $PF/.Main --ez crash true >> $O/drive.txt 2>&1; waitfor 'perftest: the crash asked for' 20; sleep 2
 # personal data in the app's log, for the report: the user's name, a home path, an e-mail address
 echo "12-20 00:00:00.000  1  1 I perftest: personal $USER /home/$USER/Documents $HOME/private someone.private@example.org" >> $WL/$PF.log
@@ -126,8 +122,7 @@ for i in $(seq 100); do ls $O/saved/*.zip > /dev/null 2>&1 && break; sleep 0.2; 
 kill $SP 2> /dev/null; wait $SP 2> /dev/null
 Z=$(ls $O/saved/*.zip 2> /dev/null | head -1)
 if [ -n "$Z" ]; then rm -rf $O/report; mkdir -p $O/report; python3 -I -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $Z $O/report; fi
-# Android's developer options on (as seven taps on the build number do): the row opens them, they show and are switched off
-# with their main switch; Settings (uid system) sets their properties as on a device (persist.logd.logpersistd.buffer ...)
+# Android's developer options on (as seven taps on the build number do): the row opens them, the main switch turns them off; Settings (uid system) sets their properties
 sh settings put global development_settings_enabled 1 >> $O/drive.txt 2>&1
 window dev 1200x900; open_page troubleshooting
 n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
@@ -135,7 +130,7 @@ if taprow aosp_developer; then
   for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && break; sleep 0.2; done
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && echo "developer options shown" >> $O/steps.txt
   sleep 2; shot developer
-  # the main switch: the first switch of the page (SettingsLib's MainSwitchBar, android:id/switch_widget)
+  # the main switch: the first switch of the page (SettingsLib's MainSwitchBar)
   for i in $(seq 20); do   # (a busy machine draws the page late)
     v=$(views com.android.settings | tee $O/views-developer.txt | awk '$3 ~ /switch_widget$/ && $6 > 0 {print $4 + int($6 / 2), $5 + int($7 / 2); exit}')
     [ -n "$v" ] && break; sleep 0.5
@@ -147,8 +142,7 @@ if taprow aosp_developer; then
   grep -a 'Process: com.android.settings' $L > $O/dev-crash.txt; grep -a 'permission denied to set .* from uid 1000 ' $WL/device.log > $O/dev-denied.txt
   key 4; sleep 1
 fi
-# «Verbose logs» (the tests run with it, AHL_LOGS): the switch on the page sets the starter's setting at once; off, the broker
-# logs no step (an app's start: the zygote's fork), `ahl config logs verbose` (the shell's config put) sets it on again
+# «Verbose logs» (the tests run with it): the switch sets the starter's setting at once; off, the broker logs no step, `ahl config logs verbose` sets it on again
 window logs 1200x900; open_page troubleshooting
 forks() { grep -ac "forked by AOSP's zygote" $O/broker.log; }
 logs() { timeout 60 bash $B/box.sh am config get $P 2> /dev/null | sed -n 's/^logs=//p'; }
@@ -161,7 +155,7 @@ if waitview verbose_logs 15; then
   fork on
 fi
 window restart 1200x900; open_page troubleshooting   # (perftest's window lay over it)
-# the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
+# the world restarts from the page (same data directory, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
 cp $O/broker.log $O/broker-world1.log 2> /dev/null
@@ -221,7 +215,7 @@ chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/
 for v in $VALUES; do chk "Performance: the value $v of perftest appears" "grep -qx 'value $v' $O/values.txt"; done
 chk "Troubleshooting: perftest's crash is listed, its row shows the stack" "grep -qx 'crash listed' $O/steps.txt && grep -qx 'crash stack' $O/steps.txt"
 chk "Troubleshooting: the app's log is shown" "grep -qx 'log shown' $O/steps.txt"
-chk "the error report is saved through the desktop's file dialog, a zip of the recordings' format" "[ -n '$Z' ] && grep -q '\"format\": \"ahl-debug/1\"' $O/report/*/manifest.json"
+chk "the error report is saved through the desktop's file dialog, a zip of the recordings' format" "[ -n '$Z' ] && grep -q '\"target\": \"ahl\"' $O/report/*/manifest.json"
 chk "the report holds the app's log and its crash with the stack" "grep -q 'personal' $O/report/*/log.txt && grep -q 'perftest: the crash asked for' $O/report/*/crashes.txt"
 chk "the report holds no user name ($USER), home path, e-mail address" "! grep -rqE '(^|[^A-Za-z0-9_.-])$USER([^A-Za-z0-9_-]|\$)|/home/[^/~<]|$HOME|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z]{2,}' $O/report"
 chk "restart from the page: the world ends for a restart (sys.powerctl reboot,ahl-restart)" "grep -qx restart $O/restart1.txt"

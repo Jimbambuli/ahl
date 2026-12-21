@@ -1,20 +1,6 @@
 #!/bin/bash
-# Smoke test "windowback": Back besides the window bar's button and the bars in the desktop's style (AHL 8.3 §7, decision
-# 13.12.2026; pendencies 3u, 3ak, 3al), in a test session of its own as windowbar.sh (KWin, or Mutter with
-# AHL_TEST_COMPOSITOR=mutter), with a Settings portal of the test (portalfake.py):
-#  - the world's caption in the desktop's style (ahl.DesktopLook, WindowBar): KDE's Breeze under KWin, libadwaita's header
-#    bar under Mutter: its height, the buttons in the order of button-layout, its colour on the screen; its title in the
-#    desktop's font (the family as fontconfig resolves it, the file mapped in the broker, which draws the bars); a change of the
-#    desktop's look (dark) acts at once; GNOME's font-name with one of Pango's style words ("Adwaita Sans Bold 11": the family
-#    Adwaita Sans); Plasma's accent colour on the active title bar (KWin); the navigation bar (bar "nav") as narrow as the
-#    caption, hello's insets the same; libadwaita's symbols as Adwaita's measure (owner's decision 17.12.2026, G11);
-#  - Back (ahl.DesktopBack): the mouse's back side buttons (AOSP's input reader); the starter's keyboard shortcut (AOSP's
-#    custom input gesture Back with the desktop role's handler): Back at hello, the key not; another key arrives; a reserved
-#    one is refused; without it the key arrives; the swipe from the window's edge (off by default; on: from both edges Back,
-#    the pointer taken from hello; in the middle hello's own);
-#  - pendency 3al (KWin): KWin's translucency effect while the window is resized holds in every screenshot (no frame shows
-#    hello's content twice: more opaque).
-# usage: windowback.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "windowback": Back besides the bar's button, and the bars in the desktop's style (KDE Breeze under KWin, libadwaita under Mutter), test session as windowbar.sh with a fake Settings portal (portalfake.py).
+# Covers caption look (height, button order, colour, font, dark theme, accent), nav bar width, Back from mouse side buttons / keyboard shortcut / edge swipe, and KWin's translucency while resizing.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowback.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowbar.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -29,12 +15,9 @@ fi
 ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
 H=$(mktemp -d /tmp/ahl-window.XXXXXX)   # short: its sockets' paths have at most 108 bytes
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
-# KWin's translucency effect (as the owner's desktop: the window at 50 % while it is moved or resized)
+# KWin's translucency effect (the window at 50 % while moved or resized)
 printf '[Plugins]\ntranslucencyEnabled=true\n\n[Effect-translucency]\nMoveResize=50\n' > $XDG_CONFIG_HOME/kwinrc
-# the desktop's look through the Settings portal (portalfake.py, a change of the file is SettingChanged): KDE's kdeglobals
-# under KWin (Breeze light, the button order of button-layout), GNOME's interface under Mutter (light, button-layout). KDE's
-# portal (xdg-desktop-portal-kde 6.8.4, measured in round R23) tells a new color scheme by color-scheme, accent-color and
-# [General] ColorScheme alone, the colors of kdeglobals change without SettingChanged ("~ " lines of portalfake.py)
+# the desktop's look through the Settings portal: KDE's kdeglobals under KWin, GNOME's interface under Mutter; KDE's portal tells a new scheme only by color-scheme, accent-color and [General] ColorScheme, kdeglobals colors change without SettingChanged
 look() { if [ $C = kwin ]; then local b=${1:-222,224,226} f=${2:-35,38,41} b2=${3:-239,240,241} f2=${4:-112,125,138} s=${5:-2}
     printf '%s\n' "~ org.kde.kdeglobals.Colors:Header BackgroundNormal s $b" "~ org.kde.kdeglobals.Colors:Header ForegroundNormal s $f" \
       "~ org.kde.kdeglobals.Colors:Header][Inactive BackgroundNormal s $b2" "~ org.kde.kdeglobals.Colors:Header][Inactive ForegroundNormal s $f2" \
@@ -62,7 +45,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-# the test session's bus in the world's sandbox (its own /tmp): the desktop bridge reads the Settings portal there
+# the test session's bus in the world's sandbox: the bridge reads the Settings portal there
 BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); [ -S "$BUSP" ] && SB+=(--bind $BUSP $BUSP)
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -90,8 +73,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... of the pointer (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; screenshot pixels = logical, scale 1): KWin's fake
-# input in one process, Mutter's seat line by line
+# STEPS of the pointer (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; pixels = logical): KWin fake input in one process, Mutter's seat line by line
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi
   python3 -I $B/windowshot.py $O/shot-$1.png 2a7f62 > $O/areas-$1.txt 2>&1; }
@@ -112,16 +94,14 @@ px() { python3 -I -c 'import sys; from PIL import Image; print("%02x%02x%02x" % 
 n() { grep -cE "$1" $L; }
 S=io.github.jimbambuli.ahl.settings
 
-# the caption in the desktop's style: its height, its buttons in the desktop's order, its colour; dark at run time
+# the caption in the desktop's style: height, button order, colour; dark at run time
 CAPL="window bar: task $T1 \(bar back, decoration client\): caption [0-9]+ px with Back in the desktop's style"
 bwait "$CAPL" 10
 CAP=$(grep -oE "$CAPL" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 read -r TW TH < <(at $T1); TOP=$((Y + Hh - TH))   # the window's top on the screen: hello's colour reaches its bottom
 input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot light   # (the pointer off the caption's buttons)
 LIGHT=$(px light $((X + W / 2)) $((TOP + 2)))
-# GNOME: libadwaita's symbols as Adwaita's 16 px symbolic icons measure (window-minimize, window-close, go-previous): the box
-# of their ink (pixels darker than 220 of the header's 250: Adwaita's SVG at 16 px has the same boxes with alpha above 0.1;
-# the buttons' own circle is 230) in the buttons, light
+# GNOME: libadwaita's symbols measure as Adwaita's 16 px symbolic icons: the box of their ink (pixels darker than 220 of the header's 250) in the buttons, light
 # SHOT X0 Y0 X1 Y1: "WxH" of the inked pixels there
 glyph() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])
@@ -131,9 +111,8 @@ if [ $C = mutter ] && [ -n "$W" ]; then   # (46 px; buttons 34 px 3 apart, 7 fro
   GC=$(glyph light $((X + W - 41)) $((TOP + 6)) $((X + W - 7)) $((TOP + 40))); GM=$(glyph light $((X + W - 78)) $((TOP + 6)) $((X + W - 44)) $((TOP + 40)))
   GB=$(glyph light $((X + 44)) $((TOP + 7)) $((X + 76)) $((TOP + 39)))
 fi
-# (GNOME: the font-name with one of Pango's style words, "Adwaita Sans Bold 11": the family is Adwaita Sans)
-# the desktop's dark theme at run time, and back (owner 18.12.2026, round R23): the caption at once, the world's night mode
-# (UiModeManager: hello relaunched in the night's configuration)
+# GNOME: font-name with a Pango style word ("Adwaita Sans Bold 11") means the family Adwaita Sans
+# the desktop's dark theme at run time, and back: the caption at once, the night mode (hello relaunched)
 NL=$(n "HELLO night false task $T1")
 if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177 1; else look 1 "Adwaita Sans Bold 11"; fi
 bwait "desktop look \(changed .*\): (kde|gnome) dark" 10; bwait "$CAPL (kde|gnome) \(dark" 10; waitfor "HELLO night true task $T1" 10; sleep 2; shot dark
@@ -146,7 +125,7 @@ if [ $C = kwin ]; then   # Plasma's accent colour on the active title bar ([Gene
   LOOKX= look; bwait "desktop look \(changed .*\): kde light, .* on #ffdee0e2" 10 2; sleep 2
 fi
 
-# the navigation bar as narrow as the caption
+# the nav bar as narrow as the caption
 shell config put $P bar nav > $O/config-nav.txt 2>&1
 bwait "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" 10; sleep 2
 NAV=$(grep -oE "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px$' | cut -d' ' -f1)
@@ -156,7 +135,7 @@ read -r X Y W Hh < <(area back)
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
 B0=$(n "HELLO back invoked task $T1")
 
-# the mouse's back side buttons (AOSP's input reader, no setting): BTN_SIDE, BTN_BACK
+# the mouse's back side buttons: BTN_SIDE, BTN_BACK
 input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 80 btn 275 1 sleep 60 btn 275 0 sleep 400 btn 278 1 sleep 60 btn 278 0 sleep 400
 waitfor "HELLO back invoked task $T1" 5 $((B0 + 2)); B1=$(n "HELLO back invoked task $T1")
 
@@ -169,7 +148,7 @@ shell config put $S backkey META+ESCAPE > $O/key-2.txt 2>&1
 shell config put $S backkey > $O/key-3.txt 2>&1; bwait "desktop back: shortcut none" 10
 keys 56 105; waitfor "HELLO key down KEYCODE_DPAD_LEFT" 5 $((nl + 1)); B3=$(n "HELLO back invoked task $T1")
 
-# the swipe from the window's edge (off by default): mouse with its primary button, 120 px inward in 20 steps
+# the swipe from the window's edge (off by default): primary button, 120 px inward in 20 steps
 swipe() { local a=(abs $1 $2 sleep 80 btn 272 1 sleep 30); for i in $(seq 20); do a+=(abs $(($1 + $3 * 6 * i)) $2 sleep 16); done; input "${a[@]}" btn 272 0 sleep 400; }
 swipe $((X + 4)) $((Y + Hh / 2)) 1; sleep 1; B4=$(n "HELLO back invoked task $T1")   # off: nothing
 shell config put $S backswipe 1 > $O/swipe-1.txt 2>&1; bwait "desktop back: swipe on" 10
@@ -178,8 +157,7 @@ swipe $((X + W - 4)) $((Y + Hh / 2)) -1; waitfor "HELLO back invoked task $T1" 5
 swipe $((X + W / 2 - 60)) $((Y + Hh / 2)) 1; sleep 1; B7=$(n "HELLO back invoked task $T1")   # in the middle: hello's
 shell config put $S backswipe > $O/swipe-2.txt 2>&1; bwait "desktop back: swipe off" 10
 
-# pendency 3al (KWin's translucency while resizing): a slow drag of the band, screenshots meanwhile; hello's colour at 50 %;
-# the button stays down until the last screenshot (fakein until), the first after the effect's fade from the press (mark)
+# KWin's translucency while resizing: a slow drag of the band with screenshots; hello's colour at 50 %; the button stays down until the last screenshot
 if [ $C = kwin ]; then
   rm -f $O/drag.down $O/drag.shot
   x=$((X + W + 6)); y=$((Y + Hh / 2)); a=(abs $x $y sleep 300 btn 272 1 sleep 100 mark $O/drag.down); for i in $(seq 70); do a+=(abs $((x + 2 * i)) $y sleep 50); done
@@ -213,8 +191,7 @@ else
   chk "... a font-name with Pango's style word (Adwaita Sans Bold 11): the family Adwaita Sans, the title bold as libadwaita's" "grep -qE 'desktop look \(changed .*\): gnome dark, .* title Adwaita Sans 14.7 dp bold \\(/usr/' $O/broker.log"
 fi
 chk "the desktop's dark theme reaches the world at run time as Android's night mode (UiModeManager: $NIGHT, then $DAY): hello relaunched in the night's configuration ($ND), and back in the day's ($NL2)" "grep -q 'Night mode: yes' <<< '$NIGHT' && grep -q 'Night mode: no' <<< '$DAY' && [ '$ND' -ge 1 ] && [ '$NL2' -ge 1 ]"
-# the title's font: the desktop's family as fontconfig matches it (the desktop's own fonts, /usr of the host here), loaded by the
-# process that draws the bars (the broker: the file in its mappings)
+# the title's font: the desktop's family as fontconfig matches it, loaded by the broker (the file in its mappings)
 FONTL=$(grep -oE "desktop look: font [^ ]+ .* is .* /usr/[^ ]+ \(index [0-9]+\)" $O/broker.log | head -1); FONTF=$(sed 's/.* \(\/usr\/[^ ]*\) (index.*/\1/' <<< "$FONTL")
 echo "info $FONTL; the broker maps $(tr '\n' ' ' < $O/broker-fonts.txt 2>/dev/null)" >> $O/summary.txt
 if [ $C = kwin ]; then FAM='Noto Sans:weight=regular is Noto Sans'; else FAM='Adwaita Sans:weight=bold is Adwaita Sans'; fi

@@ -2,11 +2,9 @@ package io.github.jimbambuli.ahl.win;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Handler;
-/** What an activity asks of its activity client controller (W1, smoke win part "client"), started from Main's block
- *  "client" for a result: its caller, immersive, its initial caller, up navigation, a sub activity it ends itself,
- *  fullscreen of its window and back; then Root goes on in a task of its own (Back of a root, finishAffinity). */
+/** What an activity asks of its activity client controller, started from Main's block "client" for a result: caller, immersive, initial caller, up navigation, a sub activity it ends, fullscreen; then Root goes on in a task of its own. */
 public class Up extends Main {
-    static int phase;   // 0 started, 1 sub activity, 2 fullscreen, 3 navigated up, 4.. Root
+    static int phase;  // 0 started, 1 sub activity, 2 fullscreen, 3 navigated up, 4.. Root
     @Override void content() { setContentView(column(0xffeeeeee, block(0xff444444, "up", () -> { }))); }
     @Override protected void onResume() {
         super.onResume();
@@ -18,8 +16,7 @@ public class Up extends Main {
         log("client initial caller uid " + (getInitialCaller().getUid() == android.os.Process.myUid() ? "own" : getInitialCaller().getUid())
                 + " package " + getInitialCaller().getPackage());
         log("client up recreates task " + shouldUpRecreateTask(new Intent(this, Main.class)));
-        // what the window manager and the display tell an app of the device: no cross-window blur, no HDR headroom, no
-        // lock screen to leave, no recording of its windows; a screenshot callback is kept
+        // what the window manager and display tell an app of the device: no cross-window blur, HDR headroom, lock screen or window recording; a screenshot callback is kept
         getWindowManager().addCrossWindowBlurEnabledListener(getMainExecutor(), on -> log("client cross-window blur " + on));
         log("client hdr/sdr ratio " + getDisplay().getHighestHdrSdrRatio());
         android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
@@ -37,21 +34,20 @@ public class Up extends Main {
         java.util.List<android.app.ActivityManager.RecentTaskInfo> recent = getSystemService(android.app.ActivityManager.class).getRecentTasks(10, 0);
         log("client recent tasks " + recent.size() + " first " + (recent.isEmpty() ? null : recent.get(0).baseActivity.getShortClassName()));
         try { setLocusContext(new android.content.LocusId("w2"), null); log("client locus set"); } catch (RuntimeException e) { log("client locus " + e); }
-        try {   // PendingIntent.getIntent (hidden): GET_INTENT_SENDER_INTENT, which an app does not hold
+        try {  // hidden PendingIntent.getIntent needs GET_INTENT_SENDER_INTENT, which apps lack
             android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 0, new Intent(this, Up.class), android.app.PendingIntent.FLAG_IMMUTABLE);
             log("client intent of pending intent " + android.app.PendingIntent.class.getMethod("getIntent").invoke(pi));
         } catch (java.lang.reflect.InvocationTargetException e) { log("client intent of pending intent " + e.getCause().getClass().getSimpleName()); }
         catch (ReflectiveOperationException e) { log("client intent of pending intent " + e); }
         later(() -> startActivityForResult(new Intent(this, UpSub.class), 9));
-        later(() -> log("client release " + releaseInstance()), 1800);   // covered by UpSub, stopped, its state saved
+        later(() -> log("client release " + releaseInstance()), 1800);
         later(() -> { log("client finishActivity 9"); finishActivity(9); }, 2500);
     }
     boolean handwriting;
-    @Override public void onWindowFocusChanged(boolean focus) {   // InputMethodManager asks only for the focused window
+    @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (!focus || handwriting) return;
         handwriting = true;
-        // stylus handwriting through an input method: the desktop's is none of Android's
         android.view.inputmethod.InputMethodManager imm = getSystemService(android.view.inputmethod.InputMethodManager.class);
         android.view.View v = getWindow().getDecorView();
         imm.acceptStylusHandwritingDelegation(v, getPackageName(), 0, getMainExecutor(), ok -> log("client handwriting delegation " + ok));
@@ -79,7 +75,6 @@ public class Up extends Main {
     }
     void later(Runnable r) { later(r, 1000); }
     void later(Runnable r, long ms) { new Handler(getMainLooper()).postDelayed(r, ms); }
-    /** Main resumed (a new Main after navigating up): Root in a task of its own */
     static void mainResumed(Activity a) {
         if (phase != 3) return;
         phase = 4;

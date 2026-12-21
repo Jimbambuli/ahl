@@ -1,18 +1,13 @@
-# setupcheck.sh: «Get apps (Aurora Store)» and «Set up microG» of the real starter app on the device world, what
-# tests/probes/setup/setup.sh (natively) and flatpak/devcase.sh's cases setup and setupneg (in the Flatpak) do alike. A
-# probe, no smoke part: the starter app downloads from gitlab.com (Aurora Store) and microg.org, Aurora Store from Google Play.
+# setupcheck.sh: «Get apps (Aurora Store)» and «Set up microG» of the real starter app on the device world (as tests/probes/setup/setup.sh and flatpak/devcase.sh's cases setup, setupneg). A probe, no smoke part: the starter downloads from gitlab.com, microg.org and Google Play.
 # Sourced; the caller gives
 #   sh SERVICE ARGS...  the shell's cmd in the world;  dsys ARGS...  its dumpsys;  cli ARGS...  ahl
 #   chk TEXT TEST  a check into OUTDIR/summary.txt;  O  OUTDIR;  VD  viewdump.py;  A  the directory of gmstest.apk
-#   alog PACKAGE  prints that app's log;  sshot NAME  a screenshot of the test's desktop (OUTDIR/shot-NAME.png)
-#   SDATA  the starter app's data directory (its cache/setup-* is there while a setup runs);  BLOG  the broker's log
+#   alog PACKAGE  that app's log;  sshot NAME  a screenshot (OUTDIR/shot-NAME.png)
+#   SDATA  the starter app's data directory (cache/setup-* while a setup runs);  BLOG  the broker's log
 #   GAPP, GPKG  an app built with Google Play Services (its APK, its package), or empty
-#   SETUP_AURORA_UI  1: also Aurora Store's own pages, an anonymous session, a search and an install through PackageInstaller's question
-#               (taps at the places of one version of it, Google Play's answer: a probe of third parties, off by default)
+#   SETUP_AURORA_UI  1: also Aurora Store's own pages, a session, a search and an install (taps at the places of one version, Google Play's answer: a probe of third parties, off by default)
 # setup_steps, setup_neg_steps: in the running world;  setup_checks, setup_neg_checks: after it
-# The views of the starter app and of AOSP's dialogs are named by their ids (WindowManager's view dump). Aurora Store's
-# are Compose's and have none: its buttons are tapped at their places in its window of 412x732 (version 4.8.4), and
-# what it shows next is waited for where the world tells (a window, a package), else for a fixed time.
+# Views are named by their ids (WindowManager's view dump); Aurora Store's are Compose's and have none: its buttons are tapped at their places in its 412x732 window (version 4.8.4), and what follows is waited for where the world tells, else for a fixed time.
 ST=io.github.jimbambuli.ahl.settings AU=com.aurora.store GMS=com.google.android.gms VEN=com.android.vending
 GT=io.github.jimbambuli.ahl.gmstest FOSS=org.fossify.math FAKE=android.permission.FAKE_PACKAGE_SIGNATURE
 GOOGLE=f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83   # the certificate microG asks to be reported with
@@ -29,11 +24,10 @@ third() { sh package list packages -3 2> /dev/null | sed 's/^package://' | sort 
 has() { sh package list packages -3 2> /dev/null | grep -qx "package:$1"; }
 waitpkg() { local i; for i in $(seq $(( $2 * 2 ))); do has $1 && return 0; sleep 0.5; done; echo "timeout: package $1" >> $O/drive.txt; return 1; }
 waitwin() { local i; for i in $(seq $(( $3 * 2 ))); do sv "$1" | grep -q "$2" && return 0; sleep 0.5; done; echo "timeout: window $1 view $2" >> $O/drive.txt; return 1; }   # WINDOW-REGEX VIEW-REGEX S
-# the starter's setup has ended: its directory of downloads (cache/setup-*) was there and is gone, or never came within 10 s
+# the starter's setup has ended: its download directory (cache/setup-*) was there and is gone, or never came within 10 s
 setup_end() { local i seen=; for i in $(seq $(( $1 * 2 ))); do if ls -d $SDATA/cache/setup-* > /dev/null 2>&1; then seen=1; elif [ -n "$seen" ] || [ $i -gt 20 ]; then return 0; fi; sleep 0.5; done
   echo "timeout: setup still running" >> $O/drive.txt; return 1; }
-# aurora|microg: the setup's question, from the page of AHL Settings that has it (Apps: «Get apps», Google services: «Set up
-# microG»); in a narrow window a page lies over the list of pages: Back first
+# aurora|microg: the setup's question, from the page of AHL Settings that has it; in a narrow window a page lies over the list: Back first
 covered() { sv "$ST/" | awk '$3 == "id/page_pane" {p = $4} $3 == "id/list_pane" {l = $4} END {exit !(p != "" && l != "" && p <= l + 8)}'; }
 setupq() { local i; for i in 1 2 3 4 5; do covered || break; sh input keyevent 4 >> $O/drive.txt 2>&1; sleep 1.5; done   # the list is there again before its row is tapped (the covered views stay in the dump)
   case $1 in aurora) stap id/page_apps "$ST/" && sleep 1 && stap id/get_apps "$ST/";; microg) stap id/page_google "$ST/" && sleep 1 && stap id/microg_setup "$ST/";; esac
@@ -53,7 +47,7 @@ setup_steps() {
   cli --setup-microg > $O/cli-setup-microg.txt 2>&1; echo "rc $?" >> $O/cli-setup-microg.txt
   waitpkg $VEN 120; setup_end 60; third > $O/third-cli.txt
   sh package dump $GMS > $O/package-gms.txt 2>&1; sh package dump $VEN > $O/package-vending.txt 2>&1
-  # microG's self-test: what an app with Play Services asks it for (gmstest, installed after microG), its self-check page
+  # microG's self-test: what an app with Play Services asks it for (gmstest, installed after microG)
   sh package install -S $(stat -c %s $A/gmstest.apk) < $A/gmstest.apk > $O/install-gmstest.txt 2>&1
   for v in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do sh package grant $GT android.permission.$v; done >> $O/drive.txt 2>&1   # the user's yes
   sh activity start-activity -W -n $GT/.Main > $O/start-gmstest.txt 2>&1
@@ -74,12 +68,9 @@ setup_steps() {
     alog $GMS | grep -a "$GPKG" | head -20 > $O/gapp-gms.txt; alog $GPKG | grep -ai 'firebase\|GoogleApi\|GooglePlayServices\|FATAL EXCEPTION' | head -30 > $O/gapp-log.txt
     sshot gapp
   fi
-  # SETUP_AURORA_UI=1 only: Aurora Store's own pages and session, taps at the places of one version of it (4.8.4) and an answer of Google Play
-  # that is not the world's (it refuses an anonymous session at times): a probe of third parties, not of AHL
+  # SETUP_AURORA_UI=1 only: Aurora Store's own pages and session, taps at the places of one version (4.8.4); Google Play's answer is not the world's: a probe of third parties
   if [ -n "$SETUP_AURORA_UI" ]; then
-  # Aurora Store (last): its first pages (welcome; the permissions «install unknown apps» and «all files access», each a page of
-  # the system's settings in its task with one switch), the anonymous session, a search, the first result, Install,
-  # then PackageInstaller's question (an installer without INSTALL_PACKAGES)
+  # Aurora Store (last): welcome, the permissions «install unknown apps» and «all files access», the anonymous session, a search, the first result, Install, then PackageInstaller's question
   cli $AU > $O/start-aurora.txt 2>&1; waitwin "$AU/" . 60; sleep 6
   swinpos $AU > $O/aurora-window.txt; sv "$AU/" | awk '$2 ~ /DecorView/ {print $6, $7}' >> $O/aurora-window.txt
   swtap $AU 305 696; sleep 3                                                   # Next
@@ -90,7 +81,7 @@ setup_steps() {
   swtap $AU 206 564; sleep 15; sshot aurora-anonymous                          # Anonymous
   swtap $AU 367 608; sleep 2; sh input text "fossify%scalculator" >> $O/drive.txt 2>&1; sleep 1; sh input keyevent 66 >> $O/drive.txt 2>&1; sleep 8
   sshot aurora-search; swtap $AU 179 204; sleep 6; sshot aurora-app            # the first result
-  # Install; Google Play refuses an anonymous session at times («server busy», a sheet with OK): then once more, 3 times at most
+  # Install; Google Play sometimes refuses an anonymous session («server busy», a sheet with OK): then once more, 3 times at most
   for i in 1 2 3; do swtap $AU 306 244; echo "install: try $i" >> $O/aurora-tries.txt
     waitwin "com.android.packageinstaller/" id/button1 60 && break; sshot aurora-refused-$i; swtap $AU 378 704; sleep 20; done
   sshot aurora-question-install; stap id/button1 "com.android.packageinstaller/"; waitpkg $FOSS 60
@@ -121,8 +112,7 @@ setup_checks() {
   chk "the starter app did not crash" "[ ! -s $O/starter-fatal.txt ]"
 }
 
-# the starter app built with other signers expected (a test variant: the last digit of both certificates' hashes), so the
-# real downloads are «signed by someone else»: each setup ends, nothing is installed
+# the starter app built with other signers expected, so the real downloads are «signed by someone else»: each setup ends, nothing is installed
 setup_neg_steps() {
   sh package list packages > $O/packages-before.txt 2>&1; third > $O/third-before.txt
   waitwin "$ST/" id/page_apps 60

@@ -1,9 +1,7 @@
 package io.github.jimbambuli.ahl.win;
 import android.app.Dialog;
 import android.os.Handler;
-/** setTranslucent at run time (W14): an opaque activity (manifest) with a panel of 200x240 dp at the bottom right: a dialog (whose
- *  window info the composer gives), "turn" (setTranslucent(true), twice), "opaque" (setTranslucent(false)), "end glass", "top" (itself
- *  again, SINGLE_TOP: to the front) and "icon" (setTaskDescription), the last two for an activity of a process that already ran. */
+/** setTranslucent at run time: an opaque activity with a 200x240 dp panel at the bottom right: a dialog, "turn" (setTranslucent(true), twice), "opaque", "end glass", "top" (itself again, SINGLE_TOP) and "icon" (setTaskDescription), the last two for an activity of an already running process. */
 public class Glass extends Main {
     @Override void content() {
         android.widget.FrameLayout f = new android.widget.FrameLayout(this);
@@ -15,12 +13,11 @@ public class Glass extends Main {
                 new android.widget.FrameLayout.LayoutParams(dp(200), dp(240), android.view.Gravity.BOTTOM | android.view.Gravity.END));
         setContentView(f);
     }
-    void turn() {   // as an app that shows what is below it from now on: no background, then translucent
+    void turn() {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
         boolean a = setTranslucent(true), b = setTranslucent(true);
         log("translucent " + a + " again " + b);
     }
-    /** The windows the composer gives a WindowInfosListener (WindowInfosListenerForTest), the newest list, from the start. */
     volatile java.util.List<?> windows = java.util.List.of();
     @Override protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
@@ -30,7 +27,6 @@ public class Glass extends Main {
             c.getMethod("addWindowInfosListener", java.util.function.Consumer.class).invoke(c.getConstructor().newInstance(), k);
         } catch (ReflectiveOperationException e) { log("infos " + (e.getCause() != null ? e.getCause() : e)); }
     }
-    /** A second after the dialog shows: its frame, and the frames the window infos have then. */
     void infos(Dialog d) {
         new Handler(getMainLooper()).postDelayed(() -> {
             android.view.View v = d.getWindow().getDecorView();

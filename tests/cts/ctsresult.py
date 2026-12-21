@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-# ctsresult.py PACKAGE INSTRUMENT-OUTPUT RESULTS: the tests of one `am instrument -r` run, appended to RESULTS; prints "crashed TEST" if one
-#   ended the process
-# ctsresult.py summary RESULTS EXCEPTIONS: every package's state (passed: nothing failed but what is listed; red; skipped: not
-#   for this device or nothing ran) with its counts, then each red class with its count and the reason it is listed for
-# ctsresult.py compare RESULTS EXCEPTIONS: against the expected failures (lines: class#method REASON under [reason] heads): exit 1 for a
-#   failure that is not listed or a listed one that passes; parameterized tests count under their method
+# ctsresult.py PACKAGE INSTRUMENT-OUTPUT RESULTS: the tests of one `am instrument -r` run, appended to RESULTS; prints "crashed TEST" if one ended the process
+# ctsresult.py summary RESULTS EXCEPTIONS: every package's state (passed: nothing failed but what is listed; red; skipped: not for this device or nothing ran) with counts, then each red class with its count and reason
+# ctsresult.py compare RESULTS EXCEPTIONS: against the expected failures (lines: class#method REASON under [reason] heads): exit 1 for an unlisted failure or a listed one that passes; parameterized tests count under their method
 import re, sys
 
 def main():

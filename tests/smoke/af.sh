@@ -1,16 +1,7 @@
 #!/bin/bash
-# Smoke test "af": autofill and Credential Manager through AOSP's AutofillManagerService and CredentialManagerService
-# (unchanged, steps autofill and credential of data/system-services.txt; the product declares FEATURE_AUTOFILL and
-# FEATURE_CREDENTIALS) with the test app io.github.jimbambuli.ahl.af (tests/apps/aftest), in the device world started as
-# sysserv.sh starts it (broker/device-world.sh, no desktop session):
-#   fill  the app's own autofill service, chosen as the user's autofill service (Settings.Secure autofill_service through the
-#         shell's `settings`, as the settings app writes it), is bound; its fill request carries the form's views and hints
-#         (the activity's AssistStructure); the dropdown with its dataset (AutoFillUI's FillUi) is a window of the system
-#         process in WindowManagerService
-#   cred  Credential Manager: a component that is no enabled provider, a password request without any provider ends in
-#         TYPE_NO_CREDENTIAL
-# Not checked here (open): a tap on the dropdown and the save dialog, windows of the system process,
-# which the Wayland bridge does not show on the desktop (it shows the apps' tasks).
+# Smoke test "af": autofill and Credential Manager through AOSP's unchanged AutofillManagerService and CredentialManagerService with the aftest app, in the device world started as sysserv.sh starts it (no desktop session).
+# fill: the app's own autofill service is chosen as the user's, bound, gets the form's views and hints, and its dropdown is a system-process window; cred: no enabled provider ends a password request in TYPE_NO_CREDENTIAL.
+# Not checked: a tap on the dropdown and the save dialog (system-process windows the Wayland bridge does not show).
 # usage: af.sh TREE OUTDIR    exit 0 if every check passed (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; AF=io.github.jimbambuli.ahl.af
 : > $O/summary.txt; rm -f $O/done
@@ -37,12 +28,11 @@ waitfor() { for i in $(seq $(( $2 * 10 ))); do grep -qE "$1" $L && return 0; sle
 sh package install -S $(stat -c %s $B/af.apk) < $B/af.apk > $O/install.txt 2>&1
 timeout 60 bash $B/box.sh am cmd dumpsys autofill > $O/autofill.txt 2>&1
 timeout 60 bash $B/box.sh am cmd dumpsys credential > $O/credential.txt 2>&1
-# fill: the user's choice, then the form
 sh settings put secure autofill_service $AF/.Fill > $O/setting.txt 2>&1; sh settings get secure autofill_service >> $O/setting.txt 2>&1
 sh activity start-activity -W -n $AF/.Login --es url enabled,fill > $O/start-fill.txt 2>&1
 waitfor 'AF service fill request' 30 && waitfor 'AF done' 10; sleep 2
 timeout 60 bash $B/box.sh am cmd dumpsys window windows > $O/windows.txt 2>&1
-# cred: a second form, in a new process (-S: the same intent would only bring the task to the front)
+# cred: a second form in a new process (-S: the same intent would only bring the task to the front)
 n=$(cat $L 2>/dev/null | grep -c 'AF done')
 sh activity start-activity -S -W -n $AF/.Login --es url cred > $O/start-cred.txt 2>&1
 for i in $(seq 300); do [ $(cat $L 2>/dev/null | grep -c 'AF done') -gt $n ] && break; sleep 0.1; done

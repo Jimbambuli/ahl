@@ -1,18 +1,8 @@
-# campid.sh: the pids of cameraserver's clients (AHL 8.3 §5), sourced by tests/smoke/cam.sh and by the Flatpak case camera
-# (flatpak/devcase-in.sh the steps, flatpak/devcase.sh the checks). cameraserver runs in a pid namespace of its own; the
-# broker gives it each caller's pid as the system sees it (aosp/vendor/ahl/rpc/RpcLoader.cpp forwardedPid), the one
-# ActivityManagerService has for the process. Read from cameraserver's own event log (dumpsys media.camera) and from
-# ActivityManagerService (dumpsys activity processes), with the apps camtest and camtest2 (the same code, another uid):
-#  - a client's pid in cameraserver is ActivityManagerService's pid of its process, not the app's own (Process.myPid(), a
-#    number of the app's pid namespace);
-#  - AOSP's rule between two clients, by their processes' priorities: camtest holds the back camera, camtest2 starts in
-#    front of it and opens the front camera (the same camera of the desktop: conflicting devices); the app in front gets
-#    its camera, the holder hears of the changed priorities (onCameraAccessPrioritiesChanged) and is evicted;
-#  - an app that names another process' pid as its own (camtest, mode spoof: the AttributionSource its CameraManager sends
-#    names camtest2's pid) is to cameraserver the process it is.
-# campid_steps OUT: in a world with a camera, camtest and camtest2 installed with the permission CAMERA; needs B (the
-#   broker directory) and sh (the shell's cmd). Files OUT/campid-*.
-# campid_checks OUT: the checks (chk) on those files and OUT/campid-app.txt, the two apps' log lines "CAM ...".
+# campid.sh: the pids of cameraserver's clients, sourced by cam.sh and the Flatpak case camera (flatpak/devcase-in.sh steps, devcase.sh checks).
+# cameraserver runs in its own pid namespace; the broker gives it each caller's pid as AMS has it (RpcLoader.cpp forwardedPid), not the app's Process.myPid(). camtest and camtest2 (same code, other uid):
+# the client pid is AMS's; of two clients the one in front wins by process priority (the holder is evicted); an app naming another's pid (mode spoof) is the process it is.
+# campid_steps OUT: in a world with a camera, both apps installed with CAMERA; needs B and sh. Files OUT/campid-*.
+# campid_checks OUT: the checks (chk) on those files and OUT/campid-app.txt (the apps' "CAM ..." lines).
 CP=io.github.jimbambuli.ahl.camtest; CP2=${CP}2
 cpd() { timeout 60 bash $B/box.sh am cmd dumpsys "$@" 2> /dev/null; }
 cp_pid() { cpd activity processes | sed -n "s/.*ProcessRecord{[0-9a-f]* \([0-9]*\):$1\/.*/\1/p" | head -1; }   # PACKAGE: its main process' pid
@@ -30,7 +20,6 @@ campid_steps() {
   cp_more "CONNECT device 1 client for package $CP2 " $n 20; sleep 2
   cp_pid $CP2 > $o/campid-b.pid
   cpd media.camera > $o/campid-side.txt
-  # camtest anew, in front of camtest2, which holds the front camera: it opens that camera under camtest2's pid
   sh settings put global hidden_api_policy 1 >> $o/campid-start.txt 2>&1   # as for AOSP's tests: the app reaches CameraManager's hidden constructor
   sh activity force-stop $CP >> $o/campid-start.txt 2>&1
   n=$(cp_count "CONNECT device 1 client for package $CP ")

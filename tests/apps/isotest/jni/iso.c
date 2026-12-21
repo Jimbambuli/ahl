@@ -1,9 +1,6 @@
-// libiso: direct system calls (no libc in between) for io.github.jimbambuli.ahl.isotest: call(nr, a..f) -> result or -errno. A String
-// argument is passed as its UTF-8 bytes, a byte[] as a pointer to a copy of it, a Number as it is.
-// The callers name a call as x86_64 does: its number there, open flags with x86_64's bits. Built as arm64 code (which runs
-// translated, through the device's native bridge) the library makes the same call as arm64 code makes it (as_arm64): by
-// arm64's number, with arm64's bits; a call arm64 does not have (open, stat, unlink) as the call arm64's libc makes in its
-// place. A number without an entry is not made (-9998): the caller's check of what is open fails on it.
+// libiso: direct system calls (no libc) for isotest: call(nr, a..f) -> result or -errno; a String arg is passed as UTF-8 bytes, a byte[] as a pointer to a copy, a Number as is.
+// Callers use x86_64 numbers and open flags; built as arm64 code the library translates them to arm64's (as_arm64), using the call arm64's libc makes where arm64 has none (open, stat, unlink).
+// A number without an entry is not made (-9998).
 #include <jni.h>
 #include <stdint.h>
 
@@ -31,13 +28,13 @@ static int64_t as_arm64(int64_t n, int64_t* v) {
         {263, 35}, {267, 78}, {268, 53}, {272, 97}, {280, 88}, {294, 26}, {298, 241}, {302, 261}, {308, 268}, {310, 270}, {311, 271}, {316, 276}, {319, 279},
         {321, 280}, {322, 281}};
     switch (n) {
-    case 2: v[3] = v[2]; v[2] = open_flags(v[1]); v[1] = v[0]; v[0] = -100; return 56;   // open: openat(AT_FDCWD, ...)
-    case 4: v[2] = v[1]; v[1] = v[0]; v[0] = -100; v[3] = 0; return 79;                  // stat: newfstatat(AT_FDCWD, ..., 0)
-    case 87: v[1] = v[0]; v[0] = -100; v[2] = 0; return 35;                              // unlink: unlinkat(AT_FDCWD, ..., 0)
-    case 257: v[2] = open_flags(v[2]); return 56;                                        // openat
-    case 56: { int64_t tls = v[4]; v[4] = v[3]; v[3] = tls; return 220; }                // clone: tls before the child's tid
+    case 2: v[3] = v[2]; v[2] = open_flags(v[1]); v[1] = v[0]; v[0] = -100; return 56;  // open: openat(AT_FDCWD, ...)
+    case 4: v[2] = v[1]; v[1] = v[0]; v[0] = -100; v[3] = 0; return 79;  // stat: newfstatat(AT_FDCWD, ..., 0)
+    case 87: v[1] = v[0]; v[0] = -100; v[2] = 0; return 35;  // unlink: unlinkat(AT_FDCWD, ..., 0)
+    case 257: v[2] = open_flags(v[2]); return 56;
+    case 56: { int64_t tls = v[4]; v[4] = v[3]; v[3] = tls; return 220; }  // clone: tls before the child's tid
     }
-    if (n >= 424) return n;   // the numbers both have in common (pidfd_send_signal and later)
+    if (n >= 424) return n;
     for (uint32_t i = 0; i < sizeof same / sizeof same[0]; i++) if (same[i][0] == n) return same[i][1];
     return -1;
 }

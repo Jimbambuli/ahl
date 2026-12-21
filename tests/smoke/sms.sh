@@ -1,21 +1,6 @@
 #!/bin/bash
-# Smoke test "sms": SMS through the desktop's modem in the device world (AHL 8.3 §8: ModemManager), on the driver world.sh in a
-# desktop session of the test's own. ModemManager is a fake one (devfake.py mm, ModemManager 1.24's Messaging and Sms) on a bus
-# of the test's own as the world's system bus, never the machine's. The phone process (AOSP's TeleService, unchanged) sends
-# and receives through AHL's radio HAL (IRadioMessaging: Android's PDUs, aosp/vendor/ahl/hal/radio/Pdu.cpp) and the modem
-# helper (native/modem.c: Messaging.Create, Sms.Send, the signal Added). The app dev (public SDK) qualifies for the SMS role.
-#  - the device can send and receive SMS (feature telephony.messaging, isDeviceSmsCapable) and has no calls or mobile data
-#    (isDeviceVoiceCapable, isDataCapable false: the product's first API level 35, owner's decision P4 of 18.12.2026);
-#  - no app holds the SMS role until the user chooses one (owner's decision P3 of 18.12.2026, packages-modules-Permission-0002):
-#    dev, which qualifies, gets neither the device's identifiers nor the number; nor does it find the radio HAL's services;
-#  - sending with SEND_SMS: a text with characters of the default alphabet's extension, a long text in parts (one message to
-#    ModemManager, which makes its own parts), a status report (TP-Status 0), a data SMS (ModemManager sends no port:
-#    REQUEST_NOT_SUPPORTED), ModemManager failing; each SMS object deleted once sent;
-#  - receiving with RECEIVE_SMS: a text, a long one in the default alphabet and one in UCS-2 from a name (two parts each), one
-#    whose parts ModemManager receives over a second; sender, SMSC and time as ModemManager has them;
-#  - the user chooses dev (Settings' default apps: the shell's `cmd role add-role-holder`): it holds the role, gets
-#    SMS_DELIVER and stores the message in AOSP's TelephonyProvider; the HAL's log names no number or text.
-# usage: sms.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "sms": SMS through the desktop's modem in the device world, on world.sh in a test desktop session with a fake ModemManager (devfake.py mm) on the test's own bus; TeleService sends/receives through AHL's radio HAL and the modem helper.
+# Device is SMS-capable but not voice/data capable; no app holds the SMS role until the user chooses, so dev (qualifies) sees no identifiers or number; sending (extended alphabet, long text, status report, data SMS refused, failure) and receiving (long, UCS-2, delayed parts); after the role is given, SMS_DELIVER and TelephonyProvider storage; the HAL's log names no number or text.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.dev; HL=vendor.radio-ahl.log; FL=$O/fake.log
 rm -rf $O/steps.txt $O/fake.log $O/[a-z]*-*.txt
@@ -37,10 +22,9 @@ app() { applog $P | grep -a 'DEV '; }
 
 world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
 install_apks $B/dev.apk
-# the permissions of sending and receiving only (READ_SMS would give the number: TelephonyPermissions.checkReadPhoneNumber)
+# the permissions of sending and receiving only (READ_SMS would give the number)
 for p in SEND_SMS RECEIVE_SMS; do sh package grant $P android.permission.$p >> $O/drive.txt 2>&1; done
-# the SIM's records are loaded and the network registered (the phone process' first start): the app's callbacks say so
-# (a PhoneStateListener: the callbacks of TelephonyCallback's cell and service state need the location)
+# the SIM's records are loaded and the network registered: the app's callbacks say so (cell and service state callbacks need the location)
 mark; run telwatch; step watch 'DEV tel listen = ok' 30; step inservice 'DEV tel listener service 0' 90; step loaded 'DEV tel subs changed [0-9]+' 60
 sleep 2
 sh role get-role-holders android.app.role.SMS > $O/a-role.txt 2>&1
@@ -54,8 +38,7 @@ mark; run teldatasms; step data 'DEV tel answer data result' 60
 c fail 1; mark; run telsend; step fail 'DEV tel answer one result' 60; c fail 0
 since > $O/b-failed.txt; app > $O/b-send.txt
 
-# ---- receiving (dev is not the default SMS app: SMS_RECEIVED; without a default SMS app SMS_DELIVER goes to every receiver of
-# it, InboundSmsHandler: dev's stores the message, which needs READ_SMS, given now that the identifiers' checks are done)
+# ---- receiving (dev is not the default SMS app: SMS_RECEIVED; without one SMS_DELIVER goes to every receiver, whose storing needs READ_SMS, given now)
 sh package grant $P android.permission.READ_SMS >> $O/drive.txt 2>&1
 mark; c sms +41790000009 beforehand; step recv 'DEV tel received .* text beforehand' 60
 mark; c sms +41790000009 "$(printf 'long%.0s' $(seq 60))"; step recv7 'DEV tel received .* length 240' 60
@@ -96,8 +79,7 @@ chk "received: sender, SMSC and time as ModemManager has them" \
 chk "... a long one in the default alphabet in two parts" "grep -qE 'DEV tel received .* parts 2 from \\+41790000009 .* length 240 .* text (long){60}\$' $R"
 chk "... one in UCS-2 from a name in two parts" "grep -qE 'DEV tel received .* parts 2 from SenderCo .* text Ελλάδα 😀 (ж){80}\$' $R"
 chk "... one whose parts ModemManager receives over a second, once complete" "[ \$(grep -c 'text in pieces' $R) = 1 ]"
-# (Telephony.Sms.getDefaultSmsPackage in the app itself stays null for dev: SmsApplication finds its app ops of WAP push and cell
-# broadcasts not allowed, which dev, a test app, does not ask for; the role's holder is RoleManager's)
+# (Telephony.Sms.getDefaultSmsPackage in the app stays null for dev: SmsApplication finds its WAP push and cell broadcast app ops not allowed; the role's holder is RoleManager's)
 chk "the user's choice: dev holds the SMS role, its app ops give it the identifiers (AOSP's role)" "grep -q 'DEV tel role = true true ' $O/d-chosen.txt && grep -q 'DEV tel imei = 350000000000006' $O/d-chosen.txt"
 chk "... it gets SMS_DELIVER and stores the message in TelephonyProvider" \
   "applog $P | grep -qE 'DEV tel delivered = \\+41790000009 handedover content://sms/(inbox/)?[1-9]' && grep -q '1 +41790000009 handedover' $O/d-inbox.txt"

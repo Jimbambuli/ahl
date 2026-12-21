@@ -1,35 +1,6 @@
 #!/bin/bash
-# Smoke test "windowbar": the desktop's side of a window's bar in the Wayland bridge (AHL 8.3 §7; the bar itself is drawn by
-# the world's side), in a test session of its own as window.sh (KWin, or Mutter with AHL_TEST_COMPOSITOR=mutter):
-#  - the decoration the user's window bar asks for (ahl.DesktopTasks "decoration ID client|server", AppConfig.bar): hello
-#    with the window bar "back" (set before its start; the default is "system", the desktop's), drawn by the world: client
-#    side; KWin agrees (xdg-decoration), Mutter has no xdg-decoration (the window decorates itself). The bridge tells the broker what the compositor does;
-#  - a window that decorates itself has the bridge's shadow and a resize band around it (its toplevel's surface is larger than
-#    the window, the window geometry is the window, as GTK's client-side decorations): a click in the window arrives at the
-#    same place of hello's activity; a drag on the band to the right resizes the window (xdg_toplevel.resize) and the task;
-#  - the requests of the window bar (DesktopTasks.request; here the shell's "cmd ahl.desktop_tasks request"): move and resize
-#    from the user's held press, the desktop's window menu, maximize (the state comes back to the broker: "state ID
-#    maximized", no shadow), unmaximize, minimize;
-#  - the user changes the window bar while the app runs (KWin): "system" asks for the compositor's decoration (server side,
-#    no shadow), "back" again for the world's; Mutter keeps the window's own;
-#  - the window's icon (xdg-toplevel-icon-v1): the icon of the app's activity from the broker on each toplevel; KWin's title bar
-#    (bar "system") shows it, not its own icon of an app id without a desktop entry; Mutter has no such protocol;
-#  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
-#    captionBar insets; the app's icon at its start, Back right of it, none in the caption without Back; a click on Back is
-#    KEYCODE_BACK at hello's OnBackInvokedCallback; the secondary button on the title opens the desktop's window menu;
-#    a drag on the title moves the
-#    window; its maximize button maximizes and restores; it follows the window's size), "system" (KWin: none; Mutter: the
-#    caption without Back), "nav" (the navigation bar at the bottom: hello's navigationBars insets, none with the other
-#    bars; Back, Home minimizes); one process of hello all along;
-#  - resizing (pendency 3r): a drag of the window's edge, 60 steps of 16 ms (a pointer at 60 Hz) on the compositor's border
-#    (KWin, bar "system") and on the bridge's band (bar "back", KWin and Mutter): the desktop's sizes, the sizes hello's
-#    window showed, the sizes shown per second during the drag and the time from the last size asked for to it on the window
-#    (summary "resize ..."; the check: the last size within 1.5 s, as window.sh).
-#  - the bars' texts that the framework does not have (the buttons' accessibility texts, as WMShell's caption and SystemUI's
-#    navigation bar) in the starter app's language: the world in German (the desktop's language de_CH), the stand-in
-#    starter's German texts (owner's decision 17.12.2026, G11);
-#  - the desktop's scale changed while the app runs (KWin, 1 -> 1.5): the density follows, the window keeps its logical size
-#    (its task gets the pixels of it at the new scale).
+# Smoke test "windowbar": the desktop's side of a window's bar in the Wayland bridge (the bar itself is drawn by the world), own test session as window.sh.
+# Covers decoration negotiation, client-side shadow/resize band, bar requests (move, resize, menu, maximize, minimize), live bar change, window icon, the world's caption/nav bars, edge-drag resize timing, bar texts in the starter's language, scale change.
 # usage: windowbar.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowbar.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -81,8 +52,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... of the pointer (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; screenshot pixels = logical, scale 1): KWin's fake
-# input in one process, Mutter's seat line by line
+# STEPS of the pointer/keys (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; pixels = logical): KWin fake input in one process, Mutter's seat line by line
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi
   python3 -I $B/windowshot.py $O/shot-$1.png 2a7f62 > $O/areas-$1.txt 2>&1; }
@@ -94,48 +64,46 @@ shell start $P > $O/start.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2; shot one
-# a click in the middle of hello's pixels: the same place in hello's activity (the window lies at the shadow's margin)
+# a click in the middle of hello's pixels lands at the same place in hello's activity (the window lies at the shadow's margin)
 read -r X Y W Hh < <(area one)
 [ -n "$Hh" ] && input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 80 btn 272 1 sleep 50 btn 272 0 sleep 300
 waitfor "HELLO touch ACTION_UP at [0-9]+,[0-9]+ task $T1" 5
 read -r TW TH < <(at $T1)
 TX=$(grep -oE "HELLO touch ACTION_DOWN at [0-9]+,[0-9]+ task $T1" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
 
-# the world's caption (ahl.WindowBar): its height from the broker; hello's insets; Back, a drag, maximize and restore on it
+# the world's caption: height from the broker, hello's insets; Back, drag, maximize, restore
 bwait() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $O/broker.log) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 click() { input abs $1 $2 sleep 80 btn 272 1 sleep 60 btn 272 0 sleep 300; }
 bwait "window bar: task $T1 \(bar back, decoration [a-z?]+\): caption [0-9]+ px with Back" 10
 CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z?]+\): caption [0-9]+ px with Back" $O/broker.log | head -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 read -r X Y W Hh < <(area one); X0=$X Y0=$Y Hh0=$Hh
-# the app's icon at the caption's start, Back right of it (their places in the caption, from the broker)
+# the app's icon at the caption's start, Back right of it
 read -r IC IX BKW BKX < <(sed -n "s/.*window bar: task $T1: caption: the app's icon \([0-9]*\) px at \([0-9]*\), Back \([0-9]*\) px at \([0-9]*\)\$/\1 \2 \3 \4/p" $O/broker.log | head -1)
-# SHOT [ROWS]: the pixels of the icon's square in the caption (ROWS: of its upper rows only, above a title's letters) that are not
-# the caption's colour (its colour: 2 px below the window's top, in the middle)
+# SHOT [ROWS]: icon-square pixels (of its upper ROWS only, above title letters) that are not the caption's colour
 iconpx() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by, rows = [int(a) for a in sys.argv[2:8]]; bg = im.getpixel((bx, by))
 print(sum(1 for i in range(n) for j in range(rows) if max(abs(a - b) for a, b in zip(im.getpixel((x + i, y + j)), bg)) > 24))' \
   $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) ${2:-$IC} 2>/dev/null; }
-# SHOT: the icon's main colour in the caption (RRGGBB, the median of its pixels that are neither the caption's colour nor white)
+# SHOT: the icon's main colour in the caption (median of pixels that are neither caption colour nor white)
 iconcol() { python3 -I -c 'import sys, statistics; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by = [int(a) for a in sys.argv[2:7]]; bg = im.getpixel((bx, by))
 p = [im.getpixel((x + i, y + j)) for i in range(n) for j in range(n)]
 p = [c for c in p if max(abs(a - b) for a, b in zip(c, bg)) > 24 and sum(c) < 600]
 print("%02x%02x%02x" % tuple(int(statistics.median(c[k] for c in p)) for k in range(3)))' \
   $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) 2>/dev/null; }
-# SHOT X Y W RRGGBB: the pixels of that colour (+-28 each) in the title bar KWin draws (bar "system"): left of the middle of
-# hello's colour (X Y W), above it (hello's own bar and KWin's title bar there)
+# SHOT X Y W RRGGBB: pixels of that colour (+-28) in KWin's title bar (bar "system"), left of the middle of hello's colour, above it
 titlepx() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y, w, c = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 col = tuple(int(c[k:k + 2], 16) for k in (0, 2, 4))
 print(sum(1 for i in range(max(x - 8, 0), x + w // 2) for j in range(max(y - 400, 0), y - 4) if max(abs(a - b) for a, b in zip(im.getpixel((i, j)), col)) <= 28))' \
   $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
-# the caption's middle line on the screen: hello's colour spans the window's width and reaches its bottom (the task's height above it)
+# the caption's middle line: hello's colour spans the window's width and reaches its bottom
 cy() { local tw th; read -r tw th < <(at $T1); echo $((Y + Hh - th + CAP / 2)); }
 if [ -n "$CAP" ] && [ -n "$Hh" ] && [ -n "$BKX" ]; then
   input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4))); ICC=$(iconcol cap)
   click $((X + BKX + BKW / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
-  # the secondary button on the title: the desktop's window menu there (Escape closes it)
+  # the secondary button on the title opens the desktop's window menu (Escape closes it)
   input abs $((X + W / 2)) $(cy) sleep 80 btn 273 1 sleep 60 btn 273 0 sleep 500 key 1 1 sleep 40 key 1 0 sleep 300
   bwait "window bar: task $T1: menu [0-9]+ [0-9]+" 5
   a=(abs $((X + W / 2)) $(cy) sleep 80 btn 272 1 sleep 60); for i in $(seq 25); do a+=(abs $((X + W / 2 - 4 * i)) $(( $(cy) - 2 * i)) sleep 16); done
@@ -148,9 +116,7 @@ if [ -n "$CAP" ] && [ -n "$Hh" ] && [ -n "$BKX" ]; then
   waitfor "hwc3-wayland: -> broker: state $T1\$" 10; sleep 2
 fi
 
-# a resize of the window: NAME MODE: "edge" a drag of its right edge, 60 steps of 16 ms (+4 px each; KWin: 2 px right of its
-# window geometry, by scripting; Mutter: 6 px right of hello's pixels in the screenshot, within the band); "keys" Mutter's
-# key binding Alt+F8 and 30 presses of the arrow key right, 20 ms apart (as window.sh)
+# a resize: NAME MODE: "edge" drags the right edge in 60 steps of 16 ms (KWin: 2 px right of the geometry; Mutter: 6 px right of hello's pixels, within the band); "keys" Mutter's Alt+F8 and 30 arrow-right presses
 drive() { python3 -I $B/appdrive.py $O $L $O $F $P "$@"; }
 drag() {
   wc -l < $L > $O/drag-$1.from
@@ -207,10 +173,10 @@ fi
 shot band; drag band edge   # on the bridge's band, right of the window
 read -r DW _ < <(at $T1); CW=$(grep -oE "window bar: task $T1: caption [0-9]+x" $O/broker.log | tail -1 | grep -oE '[0-9]+x' | tr -d x)
 sleep 1; shot req
-# the window bar's requests, from a press the user holds in the window (its serial): move by 100,50, resize by 100 to the right
+# the bar's requests from a press the user holds (its serial): move by 100,50, resize by 100 right
 read -r X Y W Hh < <(area req)
 hold() {   # WHAT ARGS...: press in the window (the middle; edge: 3 px within its right edge, as a resize handle of a bar),
-  # ask, then the pointer moves 100,50 in 25 steps of 16 ms and lets go
+  # ask, then the pointer moves 100,50 in 25 steps and lets go
   local cx=$((X + W / 2)) cy=$((Y + Hh / 2)) a=()
   [ $1 = edge ] && cx=$((X + W - 3))
   for i in $(seq 25); do a+=(abs $((cx + 4 * i)) $((cy + 2 * i)) sleep 16); done
@@ -228,13 +194,13 @@ read -r X Y W Hh < <(area moved)
 nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
 hold edge 8; sleep 2; shot edged
 read -r X Y W Hh < <(area edged)
-# the desktop's window menu at 10,10 of the window, then Escape closes it
+# the window menu at 10,10, then Escape closes it
 hold menu 10 10; sleep 1; shot menu; input key 1 1 sleep 40 key 1 0 sleep 300
 sh ahl.desktop_tasks request $T1 maximize on >> $O/requests.txt 2>&1
 waitfor "hwc3-wayland: -> broker: state $T1 maximized" 10; sleep 2; shot max
 sh ahl.desktop_tasks request $T1 maximize off >> $O/requests.txt 2>&1
 waitfor "hwc3-wayland: -> broker: state $T1\$" 10; sleep 2; shot unmax
-# the navigation bar (the window bar "nav"): its height, hello's insets, Back and Home on it
+# the nav bar: height, hello's insets, Back and Home on it
 NL=$(wc -l < $L)   # the log before the bar nav: the bars back and system
 shell config put $P bar nav > $O/config-3.txt 2>&1
 bwait "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" 10; sleep 2; shot nav
@@ -242,8 +208,7 @@ NAV=$(grep -oE "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigati
 read -r X Y W Hh < <(area nav)
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P >> $O/back-callback.txt 2>&1   # (maximized: hello was made again)
 waitfor "HELLO back callback registered" 10 2
-# the keys: Back in the middle of the left part (weights .5, 1; Home 70 dp wide), Home in the middle; the bar lies below hello's
-# colour (hello's content ends above it: its navigationBars insets)
+# the keys: Back in the middle of the left part (weights .5, 1), Home in the middle; the bar lies below hello's colour
 if [ -n "$NAV" ] && [ -n "$Hh" ]; then
   click $((X + (W - 70) / 3)) $((Y + Hh + NAV / 2)); waitfor "HELLO back invoked task $T1" 5 2
   click $((X + W / 2)) $((Y + Hh + NAV / 2)); waitfor "HELLO onStop task $T1" 5
@@ -272,14 +237,13 @@ else
 fi
 chk "... with the bridge's shadow and resize band around it" "grep -q 'hwc3-wayland: task $T1: decorates itself: a shadow and a resize band around it' $L"
 read -r CX CY <<< "$TX"; read -r X Y W Hh < <(area one)
-# hello's colour spans its window's width and reaches its bottom: the click's place in the window is X: W / 2, Y: TH - H / 2
+# hello's colour spans the window's width and reaches its bottom: click at X: W / 2, Y: TH - H / 2
 chk "a click in the middle of hello's colour ($CX,$CY) arrives there in hello's activity (${TW}x$TH)" "[ -n '$CY' ] && [ -n '$TH' ] && [ -n '$Hh' ] && awk -v x=$CX -v y=$CY -v w=$TW -v h=$TH -v a=$Hh 'BEGIN {exit !(x > w / 2 - 6 && x < w / 2 + 6 && y > h - a / 2 - 6 && y < h - a / 2 + 6)}'"
 RB=$(cat $O/resize-band.txt 2>/dev/null)
 chk "a drag on the band right of the window resizes it from its right edge: $RB" "grep -q 'hwc3-wayland: task $T1: resize from the band, edges 8' $L && grep -qE 'last [0-9]+x[0-9]+ after [0-9.]+ s' <<< '$RB' && awk -v t=\$(sed -n 's/.* after \\([0-9.]*\\) s.*/\\1/p' <<< '$RB') 'BEGIN {exit !(t <= 1.5)}'"
 [ $C = kwin ] && echo "info resize on KWin's border (bar system): $(cat $O/resize-sys.txt 2>/dev/null)" >> $O/summary.txt
 [ $C = mutter ] && echo "info resize by Mutter's keys (Alt+F8): $(cat $O/resize-keys.txt 2>/dev/null)" >> $O/summary.txt
-# Mutter takes the keyboard at Alt+F8 with Alt held (hello has its press, the release goes to Mutter): wl_keyboard.leave lets
-# go of it for Android, no key repeats of a held Alt (then Escape would be Alt+Escape, HOME: Generic.kcm)
+# Mutter takes the keyboard at Alt+F8 with Alt held; wl_keyboard.leave releases it for Android, so no key repeats of a held Alt
 AR=$(grep -c "HELLO key down KEYCODE_ALT_LEFT task $T1" $L)
 [ $C = mutter ] && chk "the desktop took the keyboard while Alt was held (Alt+F8): Android let go of it ($AR presses of Alt at hello, no repeats)" "[ $AR -ge 1 ] && [ $AR -le 2 ] && grep -q 'HELLO key up KEYCODE_ALT_LEFT task $T1' $L"
 echo "info resize on the bridge's band: $RB" >> $O/summary.txt
@@ -320,15 +284,14 @@ fi
 chk "the bar nav: a navigation bar of $NAV px over the window's bottom" "[ -n '$NAV' ]"
 chk "the bars' texts in the starter's language (the world German, the stand-in starter's texts): the caption's buttons «Hello minimieren», «Hello maximieren», «Hello schliessen», maximized «Hello wiederherstellen»; the navigation bar's Home «Startbildschirm», Overview «Übersicht»" \
   "grep -qF 'window bar: task $T1: caption texts back «' $O/broker.log && grep -qF 'minimize «Hello minimieren», maximize «Hello maximieren», close «Hello schliessen»' $O/broker.log && grep -qF 'maximize «Hello wiederherstellen»' $O/broker.log && grep -qF 'window bar: task $T1: navigation bar texts back «' $O/broker.log && grep -qF 'home «Startbildschirm», overview «Übersicht»' $O/broker.log"
-# the task's navigation bar is the floating window's as its caption (frameworks-base-0024); the bars back and system have none
+# the task's nav bar is the floating window's as its caption; the bars back and system have none
 NB=$(sed -n "$((NL + 1)),\$p" $L | grep -oE "HELLO insets .* navigationBars Insets\{left=0, top=0, right=0, bottom=[0-9]+\} task $T1" | grep -oE 'bottom=[0-9]+' | cut -d= -f2 | sort -n | tail -1)
 chk "... hello's insets: navigationBars ${NB:-?} at the bottom; with the bars back and system 0" "[ -n '$NB' ] && [ '$NB' -gt 0 ] && head -n $NL $L | grep -q 'HELLO insets .* task $T1' && ! head -n $NL $L | grep 'HELLO insets .* task $T1' | grep -qv 'navigationBars Insets{left=0, top=0, right=0, bottom=0}'"
 chk "... its Back is KEYCODE_BACK at hello, its Home minimizes the window (hello onStop)" "grep -q 'window bar: task $T1: Back (navigation bar)' $O/broker.log && [ \$(grep -c 'HELLO back invoked task $T1' $L) -ge 2 ] && grep -q 'window bar: task $T1: Home (navigation bar): minimize' $O/broker.log && grep -q 'HELLO onStop task $T1' $L"
 if [ $C = kwin ]; then
   chk "the desktop's scale 1 -> 1.5 while hello runs: the bridge tells it (180/120), the density 240 dpi, hello's activity at 240 dpi" "sed -n '$((NS + 1)),\$p' $L | grep -q 'hwc3-wayland: -> broker: scale 180' && grep -qE 'desktop tasks: the desktop.s scale 1.5: density 240 dpi' $O/broker.log && grep -q 'HELLO density 240 task $T1' $L"
   chk "... the window keeps its logical size: hello's task ${SP1:-?} -> ${SP2:-?} px wide (x 1.5), its colour on the screen ${SW1:-?} -> ${SW2:-?} px (x 1.5)" "[ -n '$SP2' ] && [ -n '$SW2' ] && awk -v a=$SP1 -v b=$SP2 -v c=$SW1 -v d=$SW2 'BEGIN {exit !(b / a > 1.47 && b / a < 1.53 && d / c > 1.44 && d / c < 1.56)}'"
-  # the window's size is the task's (SurfaceFlinger's bounds of it), not that of the layers of a frame: while Android makes
-  # hello's activity again at the new density, a frame has the navigation bar alone (it was 60 px high, AHL 8.3 §7)
+  # the window's size is the task's, not that of a frame's layers: during a density change a frame has the nav bar alone
   SZ=$(sed -n "$((NS + 1)),\$p" $L | grep -oE "hwc3-wayland: task $T1 at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+" | awk '{print $6}' | tr '\n' ' ')
   chk "... the window has its task's size all along, none smaller than before (${SP1:-?}x${SH1:-?}): $SZ" "[ -n '$SH1' ] && [ -n '$SZ' ] && ! tr ' x' '\n ' <<< '$SZ' | awk -v w=$SP1 -v h=$SH1 'NF == 2 && (\$1 < w || \$2 < h) {f = 1} END {exit !f}'"
 fi

@@ -1,28 +1,6 @@
 #!/bin/bash
-# Smoke test "textinput": the desktop's text input for an app's text field (owner's decision 18.12.2026, G6 way A; AHL 8.3
-# §7: text-input-v3, §9: Android's IME replaced by the desktop's input), in a test session of its own as clipboard.sh (KWin,
-# or Mutter with AHL_TEST_COMPOSITOR=mutter). The world's only input method is AhlInputMethod (no window of its own); the
-# Wayland bridge has zwp_text_input_v3 enabled while an editor is on and its window has the keyboard (ahl.DesktopInput).
-#  - the world's input method: AhlInputMethod's the only enabled one and the default; an app does not find ahl.desktop_input;
-#  - a click into hello's text field: the input method gets the editor (its type), the bridge enables text input on hello's
-#    window with the editor's content type, its text around the cursor and the cursor's place on the window;
-#  - KWin: the session's input method (testim, KWin's --inputmethod: zwp_input_method_v1 as Maliit, IBus or Fcitx speak it)
-#    composes "ü", "üb", commits "über", deletes the 2 bytes before the cursor and commits "erall": the field shows each
-#    preedit as its composing text and ends with "überall"; the input method hears the field's text around the cursor and
-#    its content type (normal, multiline);
-#    Mutter (51) has no input method of its own without GNOME Shell (no zwp_input_method in its session): there the text input
-#    is enabled and told the field's state, nothing composes;
-#  - keys of the desktop's keyboard still type into the field (through the input method, which passes them on);
-#  - what a key types is the desktop's keymap (owner's decision 18.12.2026; the keyboard's key character map made of it,
-#    vendor/ahl/input, frameworks-base-0040): KWin with the layouts Swiss German and US (kxkbrc): a capital, y and z on their
-#    Swiss keys, a space, ä, AltGr+2 = @, the dead circumflex then e = ê; the layout switched on the desktop while the app
-#    runs (KWin's org.kde.keyboard setLayout): the same two keys type z and y. Mutter (51, its own keymap: US) the two keys
-#    as US has them. Keyboard and pointer of the seat are two devices of Android's, and the keyboard asks for no layout
-#    (no "Configure ... Tap to select language and layout");
-#  - the field turned into a password's (hello's INPUT_TYPE): text input enabled anew with purpose password and the hints
-#    hidden text and sensitive data, its text not told (KWin: the input method hears no text);
-#  - a view without text input (TYPE_NULL): the text input is disabled.
-# usage: textinput.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "textinput": the desktop's text input for an app's text field (text-input-v3), test session as clipboard.sh (KWin, or Mutter).
+# The only input method is AhlInputMethod; KWin's testim composes and commits, Mutter has none; keys type through the desktop keymap (Swiss German/US); password and TYPE_NULL fields change the enablement.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "textinput.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -76,7 +54,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... of the pointer and the keyboard (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; screenshot pixels = logical, scale 1)
+# STEPS of the pointer and keyboard (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; pixels = logical)
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi; }
 area() { python3 -I $B/windowshot.py $O/shot-$1.png $2 > $O/areas-$1-$2.txt 2>&1   # SHOT RRGGBB: the largest area of that colour, X Y W H
@@ -93,25 +71,23 @@ waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; waitfor "HELLO views .* task $T1" 10; sleep 2
 hello SERVICE --es name ahl.desktop_input; waitfor 'HELLO service ahl.desktop_input' 10
-# 1. a click into hello's text field (its window gets the keyboard): the input method has the editor, the bridge enables text input
+# 1. a click into hello's text field: the input method has the editor, the bridge enables text input
 shot a; read -r X Y W Hh < <(area a 2a7f62)
 read -r EX EY EW EH < <(grep -oE "HELLO views label [0-9]+,[0-9]+ [0-9]+x[0-9]+ edit [0-9]+,[0-9]+ [0-9]+x[0-9]+ .* task $T1" $L | tail -1 \
   | awk '{split($7, e, ","); split($8, s, "x"); print e[1], e[2], s[1], s[2]}')
 read -r TH < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($6, s, "x"); print s[2]}')
-# (hello's colour reaches the window's bottom: its top is that bottom less the task's height; a click in the field's lower part,
-# as clipboard.sh)
+# hello's colour reaches the window's bottom: click in the field's lower part, as clipboard.sh
 WY=$(( ${Y:-0} + ${Hh:-0} - ${TH:-0} ))
 [ -n "$Hh" ] && [ -n "$EH" ] && [ -n "$TH" ] && click $((X + EX + 40)) $((WY + EY + EH * 3 / 4))
 waitfor "keyboard focus on task $T1\$" 5; waitfor 'HELLO edit focus true' 5
 waitfor "AhlIme *: input of $P: type" 10; waitfor "hwc3-wayland: text input enabled on task $T1" 10
 waitfor "hwc3-wayland: text input: the cursor at" 10
-# 2. KWin: the session's input method composes and commits (testim's steps 400 ms apart); Mutter: nothing composes
+# 2. KWin: the input method composes and commits (steps 400 ms apart); Mutter: nothing composes
 if [ $C = kwin ]; then mwait 'sent delete 2 before' 20; waitfor 'HELLO text "überall"' 10; sleep 1; fi
 # 3. keys of the desktop's keyboard: space and x
 N0=$(grep -c 'HELLO text ' $L); type 57 45
 if [ $C = kwin ]; then waitfor 'HELLO text "überall x"' 5; else waitfor 'HELLO text " x"' 5; fi
-# 3b. the desktop's keymap: KWin's Swiss German (Shift+A, the keys of y and z: evdev Y and Z swapped, space, ä on the apostrophe
-# key, AltGr+2, dead ^ then e), then US after the desktop switched its layout; Mutter: US
+# 3b. the desktop's keymap: KWin's Swiss German (y/z swapped, space, ä, AltGr+2, dead ^ then e), then US after a layout switch; Mutter: US
 mod() { input key $1 1 sleep 30 key $2 1 sleep 30 key $2 0 sleep 30 key $1 0 sleep 60; }
 if [ $C = kwin ]; then
   $F hold & FH=$!; sleep 0.5   # the seat keeps its keyboard meanwhile: the bridge hears the layout switch (wl_keyboard.modifiers)

@@ -13,25 +13,13 @@ import java.util.Map;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/**
- * The desktop's consent to an app's screen capture (owner's decision 18.12.2026, G15; AHL 8.3 §8: Android's permission plus
- * the desktop's consent). After the yes in Android's dialog (AhlDesktopFiles' DesktopScreenCast, AOSP's MediaProjection
- * consent; AppConfig "desktop screencast" {package, result}) the desktop's ScreenCast portal is asked: CreateSession,
- * SelectSources (one monitor), Start (the desktop's dialog). Its answer goes back to the dialog (result 0: yes, 1: no), which
- * only then gives the app the projection. The projection's source is Android's display (AOSP's: the app's virtual display
- * mirrors it); the portal's stream is not used. Its session is the desktop's record of the sharing (its indicator, its
- * stop): held while the projection runs and closed when it ends (MediaProjectionManagerService's watcher: onStop), when it
- * has not started within the time of its token (5 min, MediaProjectionManagerService) or with the next consent. The
- * desktop's end of the sharing (the session's Closed) stops the projection (StopReason STOP_PRIVACY_CHIP, as the system's
- * indicator does). One at a time, as MediaProjectionManagerService has one projection.
- */
+/** The desktop's consent to an app's screen capture (AHL 8.3 §8: Android's permission plus the desktop's consent): after the yes in Android's dialog, a portal ScreenCast session asks the desktop and its answer decides the MediaProjection. */
 final class DesktopScreenCast {
     static final String SC = "org.freedesktop.portal.ScreenCast", SESSION = "org.freedesktop.portal.Session";
-    private static final long START_MS = 5 * 60_000L + 10_000L;   // the token's time (MediaProjectionManagerService) and a little
+    private static final long START_MS = 5 * 60_000L + 10_000L;
     private static final ScheduledThreadPoolExecutor TIMER = new ScheduledThreadPoolExecutor(1, r -> { Thread t = new Thread(r, "screencast"); t.setDaemon(true); return t; });
     static { TIMER.setKeepAliveTime(10, TimeUnit.SECONDS); TIMER.allowCoreThreadTimeOut(true); }
 
-    /** a portal session: of the consent being asked, or held for its projection */
     private static final class Held {
         final Dbus bus; final String pkg; String session; boolean granted, started, closed;
         Held(Dbus bus, String pkg) { this.bus = bus; this.pkg = pkg; }
@@ -68,7 +56,7 @@ final class DesktopScreenCast {
                 synchronized (DesktopScreenCast.class) { h.session = (String) s; }
                 h.bus.subscribe(Portal.NAME, h.session, SESSION, "Closed", (path, itf, m, a) -> ended(h));
                 Map<String, Object> so = new HashMap<>();
-                so.put("types", new Dbus.Var("u", 1));   // a monitor: the source a mirror of a display stands for
+                so.put("types", new Dbus.Var("u", 1));
                 so.put("multiple", false);
                 Portal.request(h.bus, SC, "SelectSources", "oa{sv}", new Object[] {h.session}, so, (c2, r2) -> {
                     if (c2 != 0) { answer(h, r, "SelectSources " + c2); return; }
@@ -81,7 +69,6 @@ final class DesktopScreenCast {
         } catch (Dbus.Error e) { answer(h, r, e.toString()); }
     }
 
-    /** the desktop's answer to the dialog: no (why) or yes (null); a yes is held for the projection */
     private static void answer(Held h, ResultReceiver r, String no) {
         synchronized (DesktopScreenCast.class) {
             if (no == null && !h.closed && held == h) {
@@ -97,7 +84,6 @@ final class DesktopScreenCast {
         r.send(1, null);
     }
 
-    /** the desktop ended the sharing (its session's Closed): the projection stops */
     private static void ended(Held h) {
         boolean stop;
         synchronized (DesktopScreenCast.class) {
@@ -115,7 +101,6 @@ final class DesktopScreenCast {
         catch (Exception e) { D.warn("broker: screen cast: stop: " + e); }
     }
 
-    /** the session closed and its connection (why: logged) */
     private static void close(Held h, String why) {
         if (held == h) held = null;
         if (h.closed) return;
@@ -125,7 +110,6 @@ final class DesktopScreenCast {
         h.bus.close();
     }
 
-    /** MediaProjectionManagerService's watcher, once: the projection of the held consent starts and ends */
     private static synchronized void watch() throws android.os.RemoteException {
         if (service != null) return;
         IMediaProjectionManager s = IMediaProjectionManager.Stub.asInterface(ServiceManager.getService(android.content.Context.MEDIA_PROJECTION_SERVICE));
@@ -135,7 +119,7 @@ final class DesktopScreenCast {
                 synchronized (DesktopScreenCast.class) {
                     if (held != null && held.granted && held.pkg.equals(i.getPackageName())) {
                         held.started = true;
-                        if (held.closed) { stop = true; held = null; }   // the desktop ended the sharing before it started
+                        if (held.closed) { stop = true; held = null; }
                     }
                 }
                 if (stop) {

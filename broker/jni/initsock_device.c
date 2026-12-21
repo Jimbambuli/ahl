@@ -1,10 +1,4 @@
-// ahl_init_sockets NAME:TYPE:PERM... -- PROGRAM ARG...: init's part of a service's rc lines "socket NAME TYPE PERM ..." in the
-// device world (box.sh hal, ahl.Hals), where the broker has init's role (system/core/init: service_utils.cpp
-// SocketDescriptor::Create, util.cpp CreateSocket, Descriptor::Publish): each socket made at /dev/socket/NAME with the
-// mode PERM (octal), its descriptor named in ANDROID_SOCKET_NAME, where the service asks for it
-// (android_get_control_socket); then PROGRAM in this process. TYPE as init's: stream, dgram or seqpacket, with +passcred
-// the sender's credentials on every message (SO_PASSCRED), with +listen a listening socket. The rc line's user and group
-// have no counterpart: the world's processes are one user's, and who reaches a socket is a matter of the sandboxes.
+// ahl_init_sockets NAME:TYPE:PERM... -- PROGRAM ARG...: init's part of a service's rc lines "socket NAME TYPE PERM ..." in the device world (box.sh hal, ahl.Hals; as system/core/init does): each socket made at /dev/socket/NAME with mode PERM (octal), its descriptor in ANDROID_SOCKET_NAME (android_get_control_socket); then PROGRAM in this process. TYPE: stream, dgram or seqpacket, +passcred (SO_PASSCRED), +listen. The rc line's user and group have no counterpart: the world's processes are one user's and sandboxes decide who reaches a socket.
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>

@@ -19,17 +19,8 @@ import java.util.TreeMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/** USB host devices as an app sees them (public SDK only). Every step is a line "USB ..." in the log. The extra "url": commands,
- *  one after the other (a new intent brings more):
- *    list            the feature and the devices of UsbManager.getDeviceList (vendor:product in hex, class, names, version,
- *                    configurations, interfaces, endpoints)
- *    watch           ACTION_USB_DEVICE_ATTACHED and _DETACHED from now on
- *    request:VVVV:PPPP   requestPermission of the device, the answer (its PendingIntent's) within 60 s, with the device it names
- *    ask:VVVV:PPPP   requestPermission of the device without waiting: a PendingIntent of its own (number N, from 1); each
- *                    answer that comes is a line "answer N VVVV:PPPP granted B"
- *    has:VVVV:PPPP   hasPermission
- *    open:VVVV:PPPP  openDevice: its descriptors through the connection's file descriptor (getRawDescriptors), the serial number
- *    N               N ms */
+/** USB host devices as an app sees them (public SDK). Every step is a "USB ..." log line. Extra "url": commands in turn: list (feature and UsbManager devices), watch (ATTACHED/DETACHED),
+ *  request:VVVV:PPPP (requestPermission, answer within 60 s), ask:VVVV:PPPP (no waiting; "answer N VVVV:PPPP granted B" per answer), has:VVVV:PPPP, open:VVVV:PPPP (descriptors, serial), N (wait N ms). */
 public class Main extends Activity {
     static final String TAG = "usbtest", ACTION = "io.github.jimbambuli.ahl.usbtest.PERMISSION", ASK = "io.github.jimbambuli.ahl.usbtest.ASK";
     static int asks;

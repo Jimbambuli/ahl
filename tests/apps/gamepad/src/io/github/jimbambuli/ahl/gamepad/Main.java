@@ -9,13 +9,12 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.widget.TextView;
 
-/** Input test app (public SDK only): device list, hotplug callbacks, gamepad key and joystick events as an app sees them. */
 public class Main extends Activity implements InputManager.InputDeviceListener {
     static void log(String s) { System.err.println("PAD " + s); }
     static final int[] AXES = {MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_RX,
             MotionEvent.AXIS_RY, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y};
     InputManager im;
-    LightsManager.LightsSession session;   // kept: its finalizer closes it
+    LightsManager.LightsSession session;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -23,7 +22,6 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         im = getSystemService(InputManager.class);
         im.registerInputDeviceListener(this, new Handler(getMainLooper()));
         for (int id : im.getInputDeviceIds()) describe("list", InputDevice.getDevice(id));
-        // the outputs of a pad and of a device that only vibrates
         for (int id : im.getInputDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
             if (d != null && (d.supportsSource(InputDevice.SOURCE_GAMEPAD) || d.getVibratorManager().getVibratorIds().length > 0)) outputs(d);
@@ -36,7 +34,6 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));
     }
 
-    /** Rumble, lights and battery of a pad (API 31). */
     void outputs(InputDevice d) {
         VibratorManager vm = d.getVibratorManager();
         log("vibrators id " + d.getId() + " " + java.util.Arrays.toString(vm.getVibratorIds()) + " default " + d.getVibrator().hasVibrator() + " amplitude " + d.getVibrator().hasAmplitudeControl());
@@ -54,12 +51,11 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         log(String.format("battery id %d present %b capacity %.2f status %d", d.getId(), bs.isPresent(), bs.getCapacity(), bs.getStatus()));
         new Handler().postDelayed(() -> {
             vm.vibrate(CombinedVibration.startParallel().addVibrator(0, VibrationEffect.createOneShot(200, 255)).addVibrator(1, VibrationEffect.createOneShot(200, 64)).combine());
-            d.getVibrator().vibrate(VibrationEffect.createWaveform(new long[] {500, 100}, 0));   // repeats until cancelled
+            d.getVibrator().vibrate(VibrationEffect.createWaveform(new long[] {500, 100}, 0));
             new Handler().postDelayed(() -> { d.getVibrator().cancel(); log("cancelled"); }, 700);
         }, 600);
     }
 
-    /** the motion sensors of a controller (InputDevice.getSensorManager): listed, the accelerometer's events */
     static void sensors(InputDevice d) {
         android.hardware.SensorManager sm = d.getSensorManager();
         for (android.hardware.Sensor s : sm.getSensorList(android.hardware.Sensor.TYPE_ALL)) {
@@ -101,6 +97,6 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         StringBuilder a = new StringBuilder();
         for (int x : AXES) if (Math.abs(e.getAxisValue(x)) >= 0.0005f) a.append(String.format(" %s=%.3f", MotionEvent.axisToString(x).substring(5), e.getAxisValue(x)));
         log(String.format("motion %s dev %d source 0x%x%s", MotionEvent.actionToString(e.getActionMasked()), e.getDeviceId(), e.getSource(), a));
-        return false;   // not consumed: ViewRootImpl's SyntheticJoystickHandler turns stick/HAT into DPAD keys, as on a device
+        return false;  // not consumed: ViewRootImpl's SyntheticJoystickHandler turns stick/HAT into DPAD keys, as on a device
     }
 }

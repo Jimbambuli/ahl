@@ -32,10 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Camera test (public SDK only): Camera2 preview (SurfaceView and a YUV_420_888 ImageReader checked against the
- *  SMPTE bars of the test source), a JPEG still through ImageReader, a 3 s MediaRecorder clip (VideoSource.SURFACE,
- *  H.264, MPEG-4, no sound). Other runs by the words of the start intent's extra "mode" (Modes); the camera is the first
- *  of the list, or the one of the extra "camera". Every result is a "CAM ..." line on stderr. */
+/** Camera test (public SDK): Camera2 preview (SurfaceView and a YUV_420_888 ImageReader checked against the SMPTE bars), a JPEG still, a 3 s MediaRecorder clip. Other runs by the extra "mode" (Modes); the camera is the first or the extra "camera". "CAM ..." lines. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("CAM " + s); }
 
@@ -57,7 +54,6 @@ public class Main extends Activity {
         t.start();
         h = new Handler(t.getLooper());
         new Thread(() -> {
-            // the activity in front, its window with the desktop's focus: its process has the priority of the app in front
             try { focused.await(10, TimeUnit.SECONDS); if (!Modes.run(this)) run(); } catch (Throwable e) { log("FAIL " + e); e.printStackTrace(); }
             log("done");
         }, "camtest").start();
@@ -66,10 +62,8 @@ public class Main extends Activity {
     final CountDownLatch focused = new CountDownLatch(1);
     @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) focused.countDown(); }
 
-    /** The camera of the run: the start intent's, else the first. */
     String camera(String[] ids) { String id = getIntent().getStringExtra("camera"); return id != null ? id : ids[0]; }
 
-    /** SMPTE bars (top part, 7 bars at 75 %): white yellow cyan green magenta red blue as RGB bits. */
     static final String BARS = "111 110 011 010 101 100 001";
     static String classify(int[][] rgb) {
         StringBuilder s = new StringBuilder();
@@ -84,7 +78,6 @@ public class Main extends Activity {
         if (ids.length == 0) return;
         String id = camera(ids);
         CameraCharacteristics cc = cm.getCameraCharacteristics(id);
-        // camera extensions: none without a vendor's (ro.camerax.extensions.enabled unset)
         log("extensions " + cm.getCameraExtensionCharacteristics(id).getSupportedExtensions());
         StreamConfigurationMap map = cc.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
         log("characteristics level " + cc.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) + " facing " + cc.get(CameraCharacteristics.LENS_FACING)
@@ -113,7 +106,6 @@ public class Main extends Activity {
         boolean haveSv = svReady.await(3, TimeUnit.SECONDS);
         Surface svs = haveSv ? sv.getHolder().getSurface() : null;
         log("surfaceview " + (haveSv ? "ready" : "none (no SurfaceView layer in this build)"));
-        // a second consumer of the preview stream, read by the CPU
         ImageReader tex = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
         ImageReader jpeg = ImageReader.newInstance(640, 480, ImageFormat.JPEG, 2);
         List<Surface> outs = new ArrayList<>(Arrays.asList(tex.getSurface(), jpeg.getSurface()));
@@ -123,10 +115,10 @@ public class Main extends Activity {
         pb.addTarget(tex.getSurface());
         if (svs != null) pb.addTarget(svs);
         AtomicInteger completed = new AtomicInteger();
-        Image[] latest = new Image[1];   // the newest preview frame, kept open
+        Image[] latest = new Image[1];
         tex.setOnImageAvailableListener(r -> { synchronized (latest) { Image i = r.acquireLatestImage(); if (i != null) { if (latest[0] != null) latest[0].close(); latest[0] = i; } } }, h);
         CountDownLatch thirty = new CountDownLatch(30);
-        long[] ts = new long[2];   // the first and the 30th result's sensor time: the rate is the camera's, not the wait for its start
+        long[] ts = new long[2];  // first and 30th result's sensor time: the rate is the camera's, not the wait for its start
         s.setRepeatingRequest(pb.build(), new CameraCaptureSession.CaptureCallback() {
             public void onCaptureCompleted(CameraCaptureSession x, CaptureRequest r, TotalCaptureResult res) {
                 int n = completed.incrementAndGet();
@@ -149,7 +141,6 @@ public class Main extends Activity {
                     + " ts " + img.getTimestamp() + " " + Modes.yuv(img));
             img.close();
         }
-        // still: JPEG
         CaptureRequest.Builder jb = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
         jb.addTarget(jpeg.getSurface());
         jb.set(CaptureRequest.JPEG_QUALITY, (byte) 95);
@@ -180,7 +171,6 @@ public class Main extends Activity {
         s.stopRepeating();
         s.close();
 
-        // video: MediaRecorder with a surface input, the camera's record stream into it (with sound: Modes, "av")
         File mp4 = new File(getExternalFilesDir(null), "clip.mp4");
         MediaRecorder mr = new MediaRecorder(this);
         mr.setVideoSource(MediaRecorder.VideoSource.SURFACE);

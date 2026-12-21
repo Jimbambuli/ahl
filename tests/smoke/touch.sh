@@ -1,21 +1,6 @@
 #!/bin/bash
-# Smoke test "touch": the desktop's touch screen for an app (wl_touch; R43, AHL 8.3 §7), in a test session of its own as
-# gesture.sh (KWin, or Mutter with AHL_TEST_COMPOSITOR=mutter; their touch: KWin's fake input, Mutter's remote desktop session).
-# The test app gesturetest logs what it sees (GEST lines: each touch event with its pointers, flags, device and event time).
-#  - the world has a touch screen ("AHL Wayland touch screen", multi-touch) only once the seat has touch, and none before;
-#  - a tap is a DOWN and an UP of that touch screen where a click of the mouse at the same point is, its event time the
-#    compositor's (the time of wl_touch.down, in ms);
-#  - two fingers: DOWN, POINTER_DOWN, MOVEs of both, POINTER_UP, UP, pointer ids 0 and 1, apart as far as the desktop's fingers
-#    are; AOSP's ScaleGestureDetector scales;
-#  - (KWin) the compositor cancels the points (wl_touch.cancel): the app gets ACTION_CANCEL with FLAG_CANCELED, no UP;
-#  - (Mutter, the bridge decorates the window) a point on the band beside the window is on the bridge's surface but not
-#    Android's;
-#  - the mouse and the gestures of R28 go on beside it: a click after the touches is the mouse's, Ctrl + wheel still two
-#    fingers of the gesture touch screen; with the app's setting "mouse as touch" a click is a finger of the pointer's device
-#    and a touch the touch screen's;
-#  - (KWin) the seat loses touch (its last fake input client ends): the touch screen goes;
-#  - the hardware feature touchscreen (device-world.sh, the seat helper) only for a world that starts while the seat has touch
-#    (KWin: a second world with a fake input client; Mutter: the helper after the first touch), faketouch always.
+# Smoke test "touch": the desktop's touch screen for an app (wl_touch), test session as gesture.sh (KWin fake input, or Mutter remote desktop); app gesturetest logs GEST lines.
+# The touch screen exists only once the seat has touch; a tap is DOWN/UP at the click's point with the compositor's time; two fingers give POINTER_DOWN/UP and scaling; KWin cancel gives ACTION_CANCEL; Mutter's bridge band is not Android's; mouse/Ctrl+wheel gestures go on; "mouse as touch" makes a click a finger; touchscreen feature only for a world started while the seat has touch, faketouch always.
 # usage: touch.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.gesturetest
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "touch.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -42,7 +27,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk --setenv WAYLAND_DISPLAY ahlwin)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-# world [N]: a world (its logcat logcatN.txt, broker.log or brokerN.log), until doneN; BW its session
+# world [N]: a world (logcatN.txt, broker.log or brokerN.log), until doneN; BW its session
 world() { setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat'$1'.txt 2>&1 &
@@ -70,9 +55,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... (abs X Y, btn CODE 1|0, key CODE 1|0, wheel DETENTS (down positive), tdown ID X Y, tmove ID X Y, tup ID, tframe,
-# tcancel, sleep MS; screen pixels = logical, scale 1): KWin's fake input in one process, Mutter's seat line by line (its
-# touch has no frame of its own to send, Mutter frames each event, and no cancel)
+# STEPS (abs X Y, btn, key, wheel DETENTS (down positive), tdown/tmove ID X Y, tup ID, tframe, tcancel, sleep MS; pixels = logical): KWin fake input in one process, Mutter's seat line by line (no touch frame or cancel; Mutter frames each event)
 input() { if [ $C = kwin ]; then local a=(); while [ $# -gt 0 ]; do case $1 in wheel) a+=(axis $(( $2 * 10 ))); shift 2;;
     tdown|tmove) a+=($1 $2 $3 $4); shift 4;; abs|btn|key) a+=($1 $2 $3); shift 3;;
     tup|sleep) a+=($1 $2); shift 2;; tframe|tcancel) a+=($1); shift;; esac; done; $F "${a[@]}"
@@ -92,9 +75,9 @@ waitfor 'GEST *: onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
 before=$(grep -c "name='AHL Wayland touch screen'" $L)   # the seat has no touch yet (KWin: no fake input client; Mutter: no touch yet)
-# the world's hardware features at its start (device-world.sh: the seat helper): no touchscreen without touch on the seat
+# the world's hardware features at its start: no touchscreen without touch on the seat
 sh package list features > $O/features.txt 2>&1; $T/own/bin/ahl_seat > $O/seat-before.txt 2>&1
-# KWin: one fake-input client for the whole test (the seat has a pointer, a keyboard and touch while it is there)
+# KWin: one fake-input client for the whole test (the seat keeps touch while it is there)
 [ $C = kwin ] && { $F abs 800 700 hold > $O/fakein-hold.txt 2>&1 & FH=$!; sleep 1; }
 shot one; read -r X Y W Hh < <(area one)
 CX=$((X + W / 2)); CY=$((Y + Hh / 2))
@@ -112,7 +95,7 @@ if [ -n "$Hh" ]; then
   [ $C = mutter ] && { mark; input tdown 0 $((X - 6)) $CY sleep 80 tup 0 sleep 300; keep shadow; }        # the band beside the window
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click2                # the mouse after the touches
   mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep zoom                       # Ctrl + wheel: the gesture fingers
-  # the app's setting "mouse as touch" (its next start): the left button a finger of the pointer's device, a touch the touch screen's
+  # the app's setting "mouse as touch" (next start): the left button a finger of the pointer's device
   shell config put $P mouse 1 > $O/config-mouse.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1; shell start $P > $O/start2.txt 2>&1
   waitfor "hwc3-wayland: task [0-9]+: app $P " 20 2; T2=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
   waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 20; sleep 2; shot finger; read -r X2 Y2 W2 H2 < <(area finger)
@@ -142,7 +125,7 @@ order() {   # DOWN, POINTER_DOWN(1), MOVE n 2, POINTER_UP(1), UP of the touch sc
   grep '^touch' $O/$1.txt | awk '/touch ACTION_DOWN n 1 touchscreen/ && s == 0 {s = 1; next} /touch ACTION_POINTER_DOWN\(1\) n 2 touchscreen/ && s == 1 {s = 2; next}
     /touch ACTION_MOVE n 2 touchscreen/ && s == 2 {s = 3; next} /touch ACTION_POINTER_UP\(1\) n 2 touchscreen/ && s == 3 {s = 4; next}
     /touch ACTION_UP n 1 touchscreen/ && s == 4 {s = 5} END {exit s != 5}'; }
-# the tap's event time at the app (ns of CLOCK_MONOTONIC) in ms of 32 bits, and the compositor's time of its wl_touch.down
+# the tap's event time at the app (ns CLOCK_MONOTONIC) in ms of 32 bits, and the compositor's time of its wl_touch.down
 tapT=$(grep -m1 'touch ACTION_DOWN n 1 touchscreen' $O/tap.txt 2>/dev/null | grep -oE ' t [0-9]+$' | awk '{printf "%d", ($2 / 1000000) % 4294967296}')
 tapW=$(grep -m1 -E 'touch [0-9]+ down on task' $O/tap.bridge 2>/dev/null | grep -oE "compositor's [0-9]+ ms" | awk '{print $2}')
 ratio() { grep 'two fingers turn' $O/$1.txt 2>/dev/null | tail -1 | awk '{for (i = 1; i <= NF; i++) if ($i == "ratio") print $(i + 1)}'; }

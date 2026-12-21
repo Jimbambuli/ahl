@@ -1,12 +1,7 @@
 #!/bin/bash
-# Probe "gamepad app": an app of the user's with a test game controller in the device world, by hand (the APKs are no part
-# of the tree). As the smoke part input (tests/smoke/input.sh: driver world.sh in a desktop session of the test's own, an
-# Xbox 360 pad of uinput.py, visible system-wide while the probe runs, the world's /dev/input a directory with that node
-# alone), the app installed and started as a user does; after SECONDS_SHOWN (default 15) the screen, then the pad's STEPS
-# with the screen where they say so, at the end the reader's state.
+# Probe "gamepad app": an app of the user's with a test game controller in the device world, by hand (the APKs are no part of the tree). As the smoke part input (tests/smoke/input.sh: world.sh, an Xbox 360 pad of uinput.py as the world's only /dev/input node), the app installed and started as a user does; after SECONDS_SHOWN (default 15) the screen, then the pad's STEPS, at the end the reader's state.
 # usage: app.sh TREE OUTDIR PACKAGE APK...     env SECONDS_SHOWN, INSTALL_ARGS (pm install's, e.g. --abi arm64-v8a),
-#   STEPS: "STEP;..." a line for uinput.py's device 0 (key CODE VALUE, abs CODE VALUE), sleep S, shot NAME (OUTDIR/shot-NAME.png),
-#   tap X,Y (display px)
+#   STEPS: "STEP;..." for uinput.py's device 0 (key CODE VALUE, abs CODE VALUE), sleep S, shot NAME (OUTDIR/shot-NAME.png), tap X,Y (display px)
 #   OUTDIR/summary.txt, shot-*.png, dumpsys-input.txt, app.log
 . $(readlink -f $1)/broker/world.sh; world_init "$1" "$2" desktop -- "$@"
 trap "" PIPE

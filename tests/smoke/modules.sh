@@ -1,16 +1,6 @@
 #!/bin/bash
-# Smoke part modules on the device world: the broker's life (ahl.DeviceLife, ahl.Autostart, ahl) and what
-# io.github.jimbambuli.ahl.mod asks of the unchanged services. A test session of its own (world.sh: kwin --virtual, private
-# runtime directory and bus); life and ready drive ahl itself, each with a data directory of its own.
-#   life   an app's persisted job: the autostart entry; `stop` is AOSP's shutdown (ShutdownThread, sys.powerctl: init's role);
-#          the next start (the session's autostart) is a boot: BOOT_COMPLETED for a package started before, not for one never
-#          started; the persisted job comes back from JobStore and runs; an alarm fires on the kernel's timers without the
-#          wake-up (jni/alarm_device.c); alarm and job keep the broker without an app process; then it ends and the entry goes
-#   ready  "background" (the starter's switch): only 1, only of the starter; the entry at once, the broker stays; a new
-#          version replaces it at once when no app has work (the command says so in one line), else after the last one ends
-#          (broker-next); off: entry and broker go
-#   api    the app's calls: media libraries and SharedMemory, the shell's rights are not an app's, LauncherApps, accounts,
-#          usage observers, a binder handed between apps (its death reaches the receiver)
+# Smoke part modules on the device world: the broker's life (ahl.DeviceLife, ahl.Autostart) and what the mod app asks of the unchanged services, in a test session (world.sh: kwin --virtual).
+# Parts life and ready drive ahl itself with a data directory each; life: persisted job, autostart entry, shutdown and the next start as a boot; ready: the "background" switch and broker replacement; api: the app's calls.
 # usage: modules.sh TREE OUTDIR [PART...]   exit 0 if all pass; OUTDIR/summary.txt
 . $(dirname $0)/world.sh; world_init $1 $2 desktop -- "$@"; shift 2
 PARTS=${*:-life ready api}
@@ -20,11 +10,9 @@ KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlmod ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlmod
 
-# has REGEX S FILE: a line within S seconds. Waiting is progress for build's guard (alive: touched each second)
 TOP=$O; alive() { touch $TOP/alive; }
 has() { for i in $(seq $(( $2 * 10 ))); do [ $(( i % 10 )) = 0 ] && alive; grep -qaE "$1" $3 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: $1" >> $O/out.txt; return 1; }
 
-# ahl with a data directory of its own (in /tmp: its sockets' paths), as a desktop session runs it
 cli_init() {   # NAME
   O=$O/$1; mkdir -p $O; : > $O/summary.txt
   W=$(mktemp -d /tmp/ahl-mod.XXXXXX)

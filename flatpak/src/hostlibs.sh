@@ -1,19 +1,7 @@
-# hostlibs.sh AHL : our glibc code that links libraries of the desktop's side, built against the Flatpak runtime (SDK) instead
-#   of the build machine's, whose libraries have other sonames (same sources as there), replacing the build machine's in AHL
-#   (/app/ahl):
-#   - the desktop bridge's D-Bus library (ahl.DesktopBridge, libahl_dbusbridge: GIO) from broker/flatpak-src
-#     (components/broker.sh)
-#   - the Codec2 HAL's VA-API helper (ahl_vaapi) and its codec process (ahl_vaapi_codec: FFmpeg, libva) from own/flatpak-src (components/native.sh, native/meson.build):
-#     the Platform's FFmpeg, whose decoders and encoders of every codec come with the Platform's extension
-#     org.freedesktop.Platform.codecs-extra (installed with the runtime, on its library path)
-#   - the camera HAL's camera helper (ahl_camera: PipeWire, GIO, libjpeg) from own/flatpak-src
-#   - the sensors HAL's sensors helper (ahl_sensors: GIO) from own/flatpak-src
-#   - the Bluetooth stack's Bluetooth helper (ahl_bluetooth: GIO) from own/flatpak-src
-#   - the GNSS HAL's location helper (ahl_location: GIO) from own/flatpak-src
-#   - the radio HAL's modem helper (ahl_modem: GIO) from own/flatpak-src
-#   - the fingerprint HAL's fingerprint helper (ahl_fprint: GIO) from own/flatpak-src
-#   - ahl's splash screen (ahl_splash: GTK 3) from own/flatpak-src
-#   - the seat helper (ahl_seat: wayland-client) from own/flatpak-src
+# hostlibs.sh AHL: our glibc code that links libraries of the desktop's side, built against the Flatpak runtime (SDK) instead of the build machine's (other sonames), replacing it in AHL (/app/ahl):
+#   - libahl_dbusbridge (GIO) from broker/flatpak-src (components/broker.sh)
+#   - ahl_vaapi and ahl_vaapi_codec (FFmpeg, libva; decoders/encoders from the Platform extension org.freedesktop.Platform.codecs-extra) from own/flatpak-src (components/native.sh, native/meson.build)
+#   - the HAL helpers ahl_camera (PipeWire, GIO, libjpeg), ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint (GIO), ahl_splash (GTK 3), ahl_seat (wayland-client), all from own/flatpak-src
 set -e
 A=$1
 cc -O2 -shared -fPIC -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/broker/libahl_dbusbridge.so $A/broker/flatpak-src/jni/dbus_bridge.c $(pkg-config --libs gio-unix-2.0)

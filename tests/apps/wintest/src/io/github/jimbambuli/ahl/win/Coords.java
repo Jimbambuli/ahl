@@ -10,9 +10,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
-/** Coordinates an app sees under our header (W2d): a block and a SurfaceView at fixed places in the content; a second after
- *  the first frame their places in the window and on the screen, the window's insets and metrics, and what PixelCopy reads of
- *  the window, the SurfaceView and its Surface. A press on the block: the event's coordinates and raw coordinates. */
+/** Coordinates an app sees under our header: a block and a SurfaceView at fixed places; a second after the first frame their window and screen places, insets, metrics, and what PixelCopy reads. A press on the block logs event and raw coordinates. */
 public class Coords extends Main {
     static final int MARK = 0xffcc6600, SURF = 0xff0066cc;
     View mark;

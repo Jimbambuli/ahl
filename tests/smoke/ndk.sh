@@ -1,13 +1,6 @@
 #!/bin/bash
-# Smoke test "ndk": the NDK's public names as an app's linker resolves them on the device world. The names are those of
-# the version scripts of the AOSP tree the world is built from (tools/ndk-symbols.py: every name an app of the ABI may
-# link, by library); ndktest (tests/apps/ndktest) has a table library for each NDK library with a weak reference to every
-# name, and reports the names its linker did not find:
-#  - installed as x86_64: the device world's own libraries;
-#  - installed with --abi arm64-v8a: the guest's libraries through the native bridge (/system/lib64/arm64: bionic itself
-#    and the bridge's stubs of the others, whose names its proxies on the host answer).
-# A name not found is compared with the list of known gaps, a reason each (data/ndk-exceptions.txt, x86_64;
-# data/ndk-arm64-exceptions.txt): a gap without a reason fails, and so does a listed name that is no gap.
+# Smoke test "ndk": the NDK's public names as an app's linker resolves them on the device world. Names come from the AOSP version scripts (tools/ndk-symbols.py); ndktest has a table library per NDK library with weak references and reports the names not found, as x86_64 (the world's libraries) and as arm64-v8a (guest libraries via the native bridge).
+# Names not found are compared with known gaps with reasons (data/ndk-exceptions.txt, ndk-arm64-exceptions.txt): a gap without reason fails, as does a listed name that is no gap.
 # usage: ndk.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.ndktest
@@ -20,7 +13,7 @@ for abi in x86_64 arm64-v8a; do
   sh activity force-stop $P >> $O/drive.txt 2>&1; sh package uninstall $P >> $O/drive.txt 2>&1
 done
 world_stop
-# the lines of each run: the first process' (x86_64), then the second's (arm64)
+# the lines of each run: first process (x86_64), then second (arm64)
 grep -a 'System.err: NDKT ' $L | awk -v o=$O '{p = $3; if (!(p in k)) k[p] = ++n; sub(/.*System.err: /, ""); print > (o "/" (k[p] == 1 ? "x86_64" : "arm64-v8a") ".lines")}'
 for abi in x86_64:ndk-exceptions.txt arm64-v8a:ndk-arm64-exceptions.txt; do f=$O/${abi%:*}.lines; touch $f
   libs=$(grep -c '^NDKT library ' $f); names=$(sed -n 's/^NDKT library [^ ]* \([0-9]*\) names.*/\1/p' $f | awk '{s += $1} END {print s + 0}')

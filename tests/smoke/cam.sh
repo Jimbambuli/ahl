@@ -1,41 +1,10 @@
 #!/bin/bash
-# Smoke test "camera": the desktop's cameras in the device world (AHL 8.3 §8), on the driver world.sh in a desktop session of
-# the test's own. The cameras are test cameras on a private PipeWire (pipewire and wireplumber without device monitors: never
-# /dev/video*, never the user's PipeWire): GStreamer's videotestsrc (SMPTE bars, 640x480 at 30 frames per second) as a node
-# with media.class Video/Source and media.role Camera, one with raw frames (YUY2), one with Motion-JPEG as USB cameras give.
-#  - cameraserver (unchanged) has the cameras of AOSP's external camera HAL (unchanged), which reads them as V4L2 devices
-#    from libahl_v4l2 and the camera helper (aosp/vendor/ahl/hal/camera, native/camera.c);
-#  - the app camtest (public SDK): the camera's id and characteristics, a preview into a SurfaceView (the compositor's
-#    screenshot shows the bars) and a YUV_420_888 ImageReader, a JPEG still, a MediaRecorder clip;
-#  - without the permission CAMERA the app opens no camera (SecurityException);
-#  - the camera is the device's camera on the back (id 0) and on the front (id 1), for camera2 and the old camera API; the
-#    front camera's preview is mirrored on the screen as AOSP mirrors it, its frames are not; one of the two is open at a time;
-#  - a camera that goes while it is used ends the app's device (onDisconnected or onError) and leaves the list, one that
-#    comes is listed; a second camera is an external one, which takes the first one's place when that goes; a second
-#    process of the app behind its activity (a service) is refused the camera the activity holds, another app in front
-#    (camtest2, the same code as another package) that opens the camera in use takes it, the holder is disconnected
-#    (AOSP's rule by the priorities of the clients' processes); with no camera the list is empty;
-#  - cameraserver has its clients by the pids the system has for their processes: between two apps on the camera's two
-#    sides the one in front wins, an app that names another's pid is the process it is (campid.sh);
-#  - a world without a camera is a device without one (round R76): no camera, no features camera and camera.front, a camera that
-#    comes is listed and goes again; the helper alone without PipeWire names no device (camhelper.py);
-#  - another app (another uid) in front that opens the external camera while the app streams camera 0 gets it, the app is
-#    disconnected: AOSP's rule with the resource cost of its external camera HAL (each camera 100 of 100: one at a time);
-#  - the first camera is the desktop's default camera (PipeWire's metadata "default", default.video.source): the user names
-#    another camera (wpctl set-default), it becomes cameras 0 and 1, the one before an external camera, and back;
-#  - the desktop's PipeWire restarts: the helper connects anew, and a camera that comes then streams;
-#  - a camera of libcamera (PipeWire's libcamera node, as WirePlumber makes it of a camera libcamera has: here libcamera's
-#    virtual pipeline handler, a camera of 1920x1080 and less whose frames are a picture of the bars): its sizes up to 2
-#    megapixels, raw NV12 frames; preview, JPEG and each size's YUV stream and JPEG with the picture.
-#  - the HAL's buffer request thread (device/test/bin/ahl_camerabuf): a request for buffers that cameraservice answers late or
-#    not at all holds up neither the next request nor the session's close for longer than the HAL's 132 ms; a late buffer
-#    goes back once.
-# usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "camera": the desktop's cameras in the device world, on world.sh with test cameras on a private PipeWire
+# (never /dev/video*, never the user's PipeWire): videotestsrc as raw YUY2 and as Motion-JPEG nodes, plus libcamera's virtual camera.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.camtest; P2=${P}2; rm -f $O/cam-*.pid
 world_pipewire
-# A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
-# sends its backlog at once and stops for good when its pool runs empty.
+# a test camera drops frames it could not send in time (max-lateness), else a held-up sink sends its backlog at once and stops when its pool runs empty
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
 cam() {   # cam NAME PATTERN CAPS...: a test camera (world_prio); its pid in OUTDIR/cam-NAME.pid
   local n=$1 p=$2; shift 2; world_prio
@@ -46,7 +15,6 @@ cam() {   # cam NAME PATTERN CAPS...: a test camera (world_prio); its pid in OUT
 RAW="video/x-raw,format=YUY2,width=640,height=480,framerate=30/1"
 MJPG="video/x-raw,width=640,height=480,framerate=30/1 ! jpegenc ! image/jpeg"
 nodeid() { pw-dump 2>/dev/null | python3 -I -c "import json, sys; print(next(o['id'] for o in json.load(sys.stdin) if o.get('info', {}).get('props', {}).get('node.name') == sys.argv[1]))" $1; }
-# a world that starts without a camera of the desktop: none listed, no features camera and camera.front
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/camtest.apk $B/camtest2.apk
 run() {   # [CAM=ID] [APP=PACKAGE] run NAME [MODE-WORDS]: the app (default camtest) started anew (on the camera ID); its lines of this run in OUTDIR/NAME.log when it is done (60 s)
@@ -58,7 +26,6 @@ run() {   # [CAM=ID] [APP=PACKAGE] run NAME [MODE-WORDS]: the app (default camte
 }
 appfile() { find $H -path "*$P2/files/$1" -exec cp {} $O/$2 \; 2>/dev/null; }   # NAME COPY: a file of camtest2's (getExternalFilesDir)
 run nocam list
-# a camera comes: it is cameras 0 and 1; it goes: none again, the helper did not end
 cam raw smpte $RAW
 run nocam-in list
 kill $(cat $O/cam-raw.pid)
@@ -73,10 +40,8 @@ cam raw smpte $RAW
 WH=$H world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 sh package grant $P2 android.permission.CAMERA > $O/grant2.txt 2>&1
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
-# without the permission
 run denied ask0
 sh package grant $P android.permission.CAMERA > $O/grant.txt 2>&1; sh package grant $P android.permission.RECORD_AUDIO >> $O/grant.txt 2>&1   # the user's decisions
-# preview, still, clip; the screen while the preview runs
 ( for i in $(seq 300); do applog $P | grep -q 'CAM session configured 3 outputs' && break; sleep 0.1; done; sleep 1.5; shot preview ) & SP=$!
 run granted
 wait $SP
@@ -84,9 +49,7 @@ run list list
 run sizes sizes
 run av av
 run cam1 cam1
-# a slow consumer: cameraservice answers the HAL's requests for buffers late (each image held 600 ms)
 run slow slow
-# the front camera: camera2 and the old API, the screen while their previews run
 shot_at() { ( for i in $(seq 300); do applog $P | tail -n +$(($2 + 1)) | grep -q "$3" && break; sleep 0.1; done; sleep 1.5; shot $1 ) & SP=$!; }
 shot_at front $(applog $P | wc -l) 'CAM session configured 3 outputs'
 CAM=1 run front
@@ -95,16 +58,14 @@ shot_at cam1-front $(applog $P | wc -l) 'CAM cam1 preview started'
 CAM=1 run cam1-front cam1
 wait $SP
 run both both
-# the camera goes while it is used, and one comes: the Motion-JPEG camera
 N0=$(applog $P | wc -l)
 ( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $(cat $O/cam-raw.pid)
   for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
 run gone gone
 wait $GP
 run mjpg
-# a second process of the app opens the camera in use
 run evict evict
-# another app opens the camera this one holds
+# camtest2 (another package, same code) opens the camera in use and takes it from the holder
 N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)   # camtest2's lines of this run (it ran in the world before)
 ( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3
   start uid-other $P2/$P.Main --es mode stay ) & GP=$!
@@ -112,16 +73,13 @@ run uid gone
 wait $GP
 for i in $(seq 150); do applog $P2 | tail -n +$((N2 + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
 applog $P2 | tail -n +$((N2 + 1)) > $O/uid-other.log; echo "$(uidof $P) $(uidof $P2)" > $O/uids.txt
-# the pids of cameraserver's clients: two apps on the camera's two sides, an app under another's pid (campid.sh)
 sh activity force-stop $P2 >> $O/drive.txt 2>&1
 N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
 . $B/campid.sh; campid_steps $O; { applog $P | tail -n +$((N0 + 1)); applog $P2 | tail -n +$((N2 + 1)); } > $O/campid-app.txt
-# two cameras
 cam two ball video/x-raw,format=YUY2,width=320,height=240,framerate=30/1
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 3: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run two list
 pw-metadata -n default 0 default.video.source > $O/default-two.txt 2>&1
-# another app (another uid) opens the external camera while the app streams camera 0
 N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
 ( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done
   start share-other $P2/$P.Main --es mode share --es camera 3 ) & GP=$!
@@ -130,7 +88,6 @@ wait $GP
 for i in $(seq 150); do applog $P2 | tail -n +$((N2 + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
 applog $P2 | tail -n +$((N2 + 1)) > $O/share-other.log
 sh activity force-stop $P2 >> $O/drive.txt 2>&1
-# the desktop's default camera: the user names the second, it is cameras 0 and 1; then the first again
 wpctl set-default $(nodeid ahl-two) >> $O/drive.txt 2>&1
 for i in $(seq 100); do grep -aq "the desktop's default camera AHL-two is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 # pw-metadata may end before WirePlumber's properties arrive: read until the value is there
@@ -139,22 +96,18 @@ run default list
 wpctl set-default $(nodeid ahl-mjpg) >> $O/drive.txt 2>&1
 for i in $(seq 100); do grep -aq "the desktop's default camera AHL-mjpg is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run default-back list
-# the first camera goes: the second takes its place
 kill $(cat $O/cam-mjpg.pid) 2>/dev/null
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 1: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run moved list
-# no camera
 kill $(cat $O/cam-two.pid) 2>/dev/null
 for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'ahl-two' || break; sleep 0.1; done; sleep 1
 run none list
-# the desktop's PipeWire restarts: the helper connects anew, a camera that comes then streams
 kill $PWS 2>/dev/null; wait $PWS 2>/dev/null
 for i in $(seq 100); do grep -aq 'PipeWire ended: connecting anew' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done
 world_pipewire
 cam back smpte $RAW
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 0: AHL-back' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run restarted
-# a camera of libcamera: the desktop's PipeWire anew, with WirePlumber's libcamera monitor and libcamera's virtual camera
 kill $(cat $O/cam-back.pid) 2>/dev/null; kill $PWS 2>/dev/null; wait $PWS 2>/dev/null
 for i in $(seq 100); do [ $(grep -ac 'PipeWire ended: connecting anew' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 2 ] && break; sleep 0.1; done
 mkdir -p $O/lcvirt; ffmpeg -v error -y -f lavfi -i smptebars=size=1920x1080 -frames:v 1 $O/lcvirt/bars.jpg
@@ -167,9 +120,7 @@ run lc
 run lc-sizes sizes
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
 find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
-# the HAL's buffer request thread itself against a cameraservice that answers late (600 ms) or not at all
-# (device/test/bin/ahl_camerabuf, a vendor test: the linker's vendor section by its path), while the world runs (its
-# linker configuration and properties)
+# the HAL's buffer request thread against a cameraservice that answers late (600 ms) or never (ahl_camerabuf is a vendor test, hence the linker's vendor section)
 DV=$(readlink -f $T/device)
 timeout 60 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex \
   --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig --proc /proc --dev /dev --ro-bind $AHL_RUN/device/props /dev/__properties__ \
@@ -178,7 +129,6 @@ echo "rc $?" >> $O/camerabuf.txt
 world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
-# the camera helper alone, without PipeWire: no device
 env -u PIPEWIRE_REMOTE timeout 30 $T/own/bin/ahl_camera 9 python3 -I $B/camhelper.py > $O/helper.txt 2>&1
 echo "rc $?" >> $O/helper.txt
 env -u PIPEWIRE_REMOTE timeout 30 $T/own/bin/ahl_camera --probe > $O/probe-none.txt 2>&1; echo "rc $?" >> $O/probe-none.txt
@@ -186,7 +136,6 @@ G=$O/granted.log
 # held FILE ENDS IDS: the device ended (ERE ENDS), at most the pipeline depth of frames after it (in flight), ids then (ERE IDS)
 held() { grep -E "CAM held ($2) frames after [0-9]+ in flight at most [0-9]+ ids $3\$" $1 | sed -E 's/.* frames after ([0-9]+) in flight at most ([0-9]+) .*/\1 \2/' | awk '$1 <= $2 {f = 1} END {exit !f}'; }
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
-# a world without a camera: a device without one (round R76)
 # rate FILE RE LOW HIGH: a line of FILE matches RE (Python's; @ is its rate) with that rate in LOW/F .. HIGH; F the machine's load
 # per CPU (1 .. 3, as the parts' bounds): a frame comes when the world had the CPU for it, the camera's period is the upper bound
 rate() { python3 -I -c 'import os, re, sys
@@ -208,7 +157,6 @@ chk "the preview's frames arrive at the camera's rate with the test picture (YUV
 chk "a JPEG still with the test picture" "grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 111 110 011 010 101 100 001 pattern ok' $G"
 ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $O/still.jpg > $O/still.probe 2>&1
 chk "... a JPEG file (ffprobe)" "grep -q 'mjpeg,640,480' $O/still.probe"
-# the preview on the screen: the SMPTE bars white to red in order (mirrored: red to white), each at least 20 px wide, on a row of the compositor's screenshot
 bars() {   # bars NAME: OUTDIR/shot-NAME.txt says "screen bars at row ..." or "screen bars mirrored at row ..."
   ffmpeg -v error -y -i $O/shot-$1.png -f rawvideo -pix_fmt rgb24 $O/shot.rgb 2> /dev/null
   python3 -I -c "
@@ -268,9 +216,7 @@ for o in json.load(open(sys.argv[1])):
 chk "a camera of libcamera (WirePlumber's libcamera node, libcamera's virtual camera): the helper has it as cameras 0 and 1, with sizes up to 1920x1080 (2 megapixels)" "grep -q 'libcamera node Video/Source Camera' $O/lc-node.txt && grep -qE 'CAM id 0 facing 1 sizes \\[.*1920x1080' $O/lc-list.log && grep -qE 'CAM id 1 facing 0 sizes \\[.*1920x1080' $O/lc-list.log"
 chk "... its raw frames (NV12) as the helper's Motion-JPEG: preview and JPEG with the picture" "grep -q 'formats NV12\$' $O/lc-node.txt && awk '/PipeWire connected anew/ {n++} n >= 2' $O/hal.log | grep -aq 'streams [0-9]*x[0-9]* at .* as raw frames, encoded here' && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/lc.log && grep -qE 'CAM jpeg [0-9]+ bytes image [0-9]+x[0-9]+ .* pattern ok' $O/lc.log"
 chk "... at 1920x1080: YUV_420_888 frames and a JPEG with the picture" "grep -qE 'CAM yuv 1920x1080 frames [1-9][0-9]* fps .* pattern ok' $O/lc-sizes.log && grep -qE 'CAM jpeg 1920x1080 bytes [0-9]+ decoded 1920x1080 .* pattern ok' $O/lc-sizes.log"
-# a request of the HAL for buffers that cameraservice answers after the HAL's 132 ms (under load): the buffers go back to
-# cameraservice (hardware-interfaces-0005), else they stay the HAL's and every drain of the stream (another configuration,
-# the device closed when another app takes the camera) times out: "error 4" instead of "disconnected"
+# buffers answered after the HAL's 132 ms must go back to cameraservice, else the next drain of the stream times out ("error 4" instead of "disconnected")
 chk "a slow consumer (each image held 600 ms): the device closes without an error" "grep -qE 'CAM slow frames [1-9][0-9]* closed true end null' $O/slow.log"
 chk "cameraservice never waits in vain for the camera HAL to give back a stream's buffers (no drain timed out)" "! grep -q 'waitUntilDrainedLocked: Error waiting for HAL to drain' $O/logcat.txt"
 chk "the HAL's request for buffers answered late or not at all: the request after it ends within 132 ms as one whose buffers did not come, the late buffer goes back to cameraservice exactly once and never to a later request, the session's close ends once cameraservice answers" \

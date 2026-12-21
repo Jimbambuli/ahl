@@ -8,8 +8,7 @@ import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.util.Log;
 
-/** Commands of the test (extra cmd): action (the picture-in-picture's), tone HZ SECONDS, crash (an exception the app does not
- *  catch), native (SIGSEGV), quit (as Unity's Application.Quit: the process ends itself) */
+/** Commands (extra cmd): action (picture-in-picture's), tone HZ SECONDS, crash (uncaught exception), native (SIGSEGV), quit (the process ends itself, as Unity's Application.Quit). */
 public class Cmd extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String cmd = i.getStringExtra("cmd");

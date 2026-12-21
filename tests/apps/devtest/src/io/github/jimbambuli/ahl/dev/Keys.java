@@ -12,7 +12,6 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
-/** AndroidKeyStore keys bound to the screen lock, as apps use them (public SDK only); "DEV key ..." lines */
 class Keys implements Main.Cmd {
     final Activity a;
     Keys(Activity a) { this.a = a; }
@@ -24,7 +23,7 @@ class Keys implements Main.Cmd {
             case "state":
                 log("state secure " + km.isDeviceSecure() + " locked " + km.isDeviceLocked() + " keyguard " + km.isKeyguardLocked());
                 break;
-            case "make":   // the user's authentication within 30 s; the device unlocked; the user's authentication for each use
+            case "make":
                 Main.try_("key make auth", () -> make("auth", b -> b.setUserAuthenticationRequired(true)
                         .setUserAuthenticationParameters(30, KeyProperties.AUTH_DEVICE_CREDENTIAL)));
                 Main.try_("key make udr", () -> make("udr", b -> b.setUnlockedDeviceRequired(true)));
@@ -35,7 +34,7 @@ class Keys implements Main.Cmd {
                 for (String k : new String[] {"auth", "udr"}) Main.try_("key use " + k, () -> use(k));
                 Main.try_("key use op", () -> { if (!has("op")) return "absent"; cipher("op"); return "initialized"; });
                 break;
-            case "prompt":   // the key "op" through BiometricPrompt with the device credential (its CryptoObject)
+            case "prompt":
                 Cipher ci;
                 try { ci = cipher("op"); }
                 catch (Exception e) { log("prompt " + e.getClass().getSimpleName() + " " + e.getMessage()); break; }

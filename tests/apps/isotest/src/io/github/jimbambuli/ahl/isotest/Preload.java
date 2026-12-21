@@ -2,11 +2,7 @@ package io.github.jimbambuli.ahl.isotest;
 
 import android.content.pm.ApplicationInfo;
 
-/** android:zygotePreloadName: run in the app's child zygote (android:useAppZygote, IsoZ), before it forks IsoZ's isolated
- *  process. done: the package and uid it ran with, then what it reaches there (AHL: what a device gives the domain app_zygote,
- *  libahl_d_appzygote): its APK (kept open, as a preload may: Zygote.allowFilesOpenedByPreload hands it to the isolated
- *  processes), the app's data (a file kept open if it opens), a new file, a TCP socket, the app's broker socket, a Unix
- *  socket bound in its data; "NAME=OPEN|eERRNO" each (tests/smoke/isocheck.sh). */
+/** android:zygotePreloadName, run in the app's child zygote before it forks IsoZ's isolated process. "done": package and uid, then what it reaches there (as domain app_zygote on a device): its APK (kept open: allowFilesOpenedByPreload), data (a file kept open), a new file, a TCP socket, the broker socket, a bound Unix socket; "NAME=OPEN|eERRNO" each (isocheck.sh). */
 public class Preload implements android.app.ZygotePreload {
     static String done = "no";
     static final StringBuilder kept = new StringBuilder();
@@ -32,7 +28,7 @@ public class Preload implements android.app.ZygotePreload {
         long b = s < 0 ? s : Try.call(49, s, Try.un(a.dataDir + "/preload-sock"), 110);
         if (s >= 0) Try.call(3, s);
         o.append(" bind-data=").append(r(b));
-        kept.append(apk).append(' ').append(data);   // open, if they opened: the isolated processes inherit them
+        kept.append(apk).append(' ').append(data);
         done = o.toString();
     }
 }

@@ -25,12 +25,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Media test app (smoke "media"): MediaCodecList, MediaExtractor, MediaCodec (sync and callback mode, ByteBuffer and
- * Surface output), MediaMuxer (remux, encoder output), MediaPlayer with a SurfaceView, and a MediaCodec + AudioTrack
- * player as ExoPlayer plays. Public SDK only; results are "MEDIA ..." lines on stderr. Test media (made by the smoke
- * test with the host's ffmpeg) are in the app's own storage (getFilesDir), as are its outputs. The decoders are chosen by
- * type (the first of MediaCodecList: AHL's hardware decoder c2.ahl.TYPE.decoder where the machine decodes the type) and,
- * for comparison, AOSP's software decoders c2.android.TYPE.decoder by name.
+ * Media test app (smoke "media") on the public SDK: MediaCodecList/Extractor/Codec/Muxer/Player/Recorder and a MediaCodec + AudioTrack player; results are "MEDIA ..." stderr lines.
+ * Test media from the smoke test are in getFilesDir. Decoders are chosen by type (first of MediaCodecList, AHL's c2.ahl.TYPE.decoder where available), software c2.android.* by name for comparison.
  */
 public class Main extends Activity implements SurfaceHolder.Callback {
     String DIR;
@@ -44,7 +40,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         DIR = getFilesDir() + "/";
-        // as a video app keeps the display on while it plays (else PowerManager's screen-off timeout of 60 s ends the Surface)
+        // keep the display on as a video app does (else the 60 s screen-off timeout ends the Surface)
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         view = new SurfaceView(this);
         view.getHolder().setFixedSize(640, 480);
@@ -66,7 +62,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                     case "bytes": bytes(); break;
                     case "async": async(firstDecoder("video/avc"), DIR + "quad.mp4"); break;
                     case "remux": remux(DIR + "quad.mp4", DIR + "remux.mp4"); break;
-                    case "encode":   // AOSP's software encoder, and the one by type if that is another (VA-API where the machine encodes)
+                    case "encode":
                         encode(DIR + "enc.mp4", "c2.android.avc.encoder");
                         if (!"c2.android.avc.encoder".equals(firstEncoder("video/avc"))) encode(DIR + "enc-hw.mp4", firstEncoder("video/avc"));
                         break;
@@ -82,19 +78,19 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                                     for (int k = 0; k < 4; k++) noEos(i.getName(), t, interval, DIR + "noeos-" + i.getName() + "-" + interval + k + ".bin");
                         break;
                     case "broken": broken(); break;
-                    case "surface":   // the first decoder by type (VA-API where the machine has it; held for a screenshot), the software ones
+                    case "surface":
                         if (!waitSurface()) break;
                         surfaceDecode(firstDecoder("video/avc"), DIR + "quad.mp4", "shot");
                         surfaceDecode("c2.android.avc.decoder", DIR + "quad.mp4", null);
                         surfaceDecode(firstDecoder("video/x-vnd.on2.vp9"), DIR + "quad.webm", null);
                         surfaceDecode("c2.android.vp9.decoder", DIR + "quad.webm", null);
                         break;
-                    case "bars":   // grey and colour bars of BT.601 video, held for a screenshot by each decoder (media.sh: their pixels)
+                    case "bars":
                         if (!waitSurface()) break;
                         surfaceDecode(firstDecoder("video/avc"), DIR + "bars.mp4", "bars-type");
                         surfaceDecode("c2.android.avc.decoder", DIR + "bars.mp4", "bars-sw");
                         break;
-                    case "player": waitSurface(); player(DIR + "quad.mp4"); break;   // without a Surface: sound only
+                    case "player": waitSurface(); player(DIR + "quad.mp4"); break;
                     case "http": http(); break;
                     case "avplayer": waitSurface(); avplayer(DIR + "tone2.mp4"); break;
                     case "recorder": recorder(DIR + "rec.mp4"); break;
@@ -185,8 +181,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         return -1;
     }
 
-    // ---- ByteBuffer decode: SHA-256 over all frames (I420, stride = width), compared with the host's ffmpeg ----
-    /** Damaged files (media.sh): everything that reads them ends, with whatever result; software decoders (a driver is another matter). */
+    // ---- ByteBuffer decode: SHA-256 of all frames, compared with the host's ffmpeg ----
+    /** Damaged files (media.sh): every reader ends with some result; software decoders only. */
     void broken() {
         java.io.File[] files = new java.io.File(DIR + "broken").listFiles();
         int opened = 0, frames = 0;
@@ -291,7 +287,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         c.configure(x.getTrackFormat(t), null, null, 0); c.start();
         MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
         boolean inEos = false; long samples = 0; int zc = 0; short prev = 0; int ch = 1, rate = 0;
-        ByteBuffer[] outs = c.getOutputBuffers();   // legacy array API (INFO_OUTPUT_BUFFERS_CHANGED)
+        ByteBuffer[] outs = c.getOutputBuffers();
         while (true) {
             if (!inEos) {
                 int i = c.dequeueInputBuffer(10000);
@@ -407,7 +403,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         log("insurface " + codec + " packets " + n + " bytes " + new File(dst).length());
     }
 
-    // ---- an encoder that is released (k even: stopped and released) without its end of stream; the caller opens the next at once ----
+    // ---- encoder released (k even: stopped and released) without end of stream ----
     void noEos(String codec, String mime, int interval, String dst) throws Exception {
         int w = 320, h = 240;
         MediaFormat f = MediaFormat.createVideoFormat(mime, w, h);
@@ -424,7 +420,6 @@ public class Main extends Activity implements SurfaceHolder.Callback {
             while (out < 5 && SystemClock.elapsedRealtime() < end) {
                 int i = in < 8 ? c.dequeueInputBuffer(1000) : -1;
                 if (i >= 0) {
-                    // YUV420Flexible: the planes as the codec lays them out (its input Image)
                     android.media.Image im = c.getInputImage(i);
                     android.media.Image.Plane[] pl = im.getPlanes();
                     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
@@ -446,7 +441,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         log("noeos " + codec + " interval " + interval + " packets " + out);
     }
 
-    // ---- encoders + muxer (what a camera recording does): H.264 from I420 frames (by the video encoder name), AAC from PCM ----
+    // ---- encoders + muxer as a camera recording: H.264 from I420, AAC from PCM ----
     void encode(String dst, String name) throws Exception {
         int w = 320, h = 240, fps = 30, nf = 30;
         MediaFormat vf = MediaFormat.createVideoFormat("video/avc", w, h);
@@ -474,7 +469,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                 if (i >= 0) {
                     if (vIn == nf) ve.queueInputBuffer(i, 0, 0, vIn * 1000000L / fps, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                     else {
-                        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) frame[y * w + x] = (byte) ((x + vIn * 4) & 0xff);   // moving gradient
+                        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) frame[y * w + x] = (byte) ((x + vIn * 4) & 0xff);
                         java.util.Arrays.fill(frame, w * h, frame.length, (byte) 128);
                         ve.getInputBuffer(i).put(frame);
                         ve.queueInputBuffer(i, 0, frame.length, vIn * 1000000L / fps, 0);
@@ -487,7 +482,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                 if (i >= 0) {
                     if (aIn == aTotal) { ae.queueInputBuffer(i, 0, 0, aIn * 1000000L / 48000, MediaCodec.BUFFER_FLAG_END_OF_STREAM); aIn++; }
                     else {
-                        ByteBuffer ib = ae.getInputBuffer(i).order(java.nio.ByteOrder.LITTLE_ENDIAN); int n = Math.min(ib.remaining() / 2, aTotal - aIn);   // the encoder's input buffers are as large as it wants
+                        ByteBuffer ib = ae.getInputBuffer(i).order(java.nio.ByteOrder.LITTLE_ENDIAN); int n = Math.min(ib.remaining() / 2, aTotal - aIn);
                         for (int k = 0; k < n; k++) ib.putShort((short) (8000 * Math.sin(2 * Math.PI * 440 * (aIn + k) / 48000)));
                         ae.queueInputBuffer(i, 0, n * 2, aIn * 1000000L / 48000, 0); aIn += n;
                     }
@@ -519,8 +514,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     }
 
     // ---- MediaCodec to a Surface ----
-    // the codec renders into the SurfaceView's Surface (its output buffers are the Surface's); hold: the last frame stays
-    // until the smoke test has its screenshot HOLD (the file "HOLD-done" in the app's storage, at most 20 s)
+    // hold: the last frame stays until the smoke test has its screenshot (file "HOLD-done", 20 s at most)
     void surfaceDecode(String name, String path, String hold) throws Exception {
         MediaExtractor x = new MediaExtractor(); x.setDataSource(path);
         int t = track(x, "video/"); x.selectTrack(t);
@@ -545,7 +539,6 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                 if (first < 0) first = bi.presentationTimeUs;
                 boolean eos = (bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                 if (!eos) frames++;
-                // presentation time as a player would give it (30 fps from the stream's timestamps)
                 long at = base + (bi.presentationTimeUs - first) * 1000;
                 while (at - System.nanoTime() > 50_000_000L) SystemClock.sleep(10);
                 c.releaseOutputBuffer(o, at);
@@ -564,7 +557,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
     // ---- MediaPlayer with the SurfaceView (picture + sound) ----
     void player(String path) throws Exception {
-        // created on its own looper thread: its events (completion, video size) do not depend on the UI thread
+        // own looper thread: events do not depend on the UI thread
         android.os.HandlerThread ht = new android.os.HandlerThread("player"); ht.start();
         MediaPlayer[] made = {null}; CountDownLatch made1 = new CountDownLatch(1);
         new android.os.Handler(ht.getLooper()).post(() -> { made[0] = new MediaPlayer(); made1.countDown(); });
@@ -586,8 +579,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         mp.release(); ht.quitSafely();
     }
 
-    // ---- MediaPlayer from an http source: mediaserver reads through the app's IMediaHTTPService and IMediaHTTPConnection
-    // (the smoke test serves the app's files on the port in the file "http-port") ----
+    // ---- MediaPlayer from http: the smoke test serves the app's files on the port in "http-port" ----
     void http() throws Exception {
         String port = new String(java.nio.file.Files.readAllBytes(new File(DIR + "http-port").toPath())).trim();
         MediaPlayer mp = new MediaPlayer();
@@ -604,8 +596,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         mp.release();
     }
 
-    // ---- MediaRecorder (in mediaserver) from a Surface the app draws, its events back to the app (IMediaRecorderClient):
-    // the maximal duration ends the recording ----
+    // ---- MediaRecorder from a Surface the app draws; the maximal duration ends the recording ----
     void recorder(String dst) throws Exception {
         new File(dst).delete();
         android.media.MediaRecorder r = new android.media.MediaRecorder(this);
@@ -627,7 +618,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         for (long end = SystemClock.elapsedRealtime() + 5000; max.getCount() > 0 && SystemClock.elapsedRealtime() < end; frames++) {
             android.graphics.Canvas c;
             try { c = in.lockCanvas(null); }
-            catch (IllegalArgumentException e) {   // the recorder stopped at its maximal duration: its Surface is abandoned
+            catch (IllegalArgumentException e) {  // recorder stopped at its maximal duration
                 if (max.await(1, TimeUnit.SECONDS)) break;
                 throw e;
             }
@@ -660,8 +651,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         log("avsync track buffer " + tr.getBufferSizeInFrames() + " capacity " + tr.getBufferCapacityInFrames() + " frames; output "
                 + am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER) + " frames per buffer at "
                 + am.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE) + " Hz");
-        // measurement: the clock's steps (wall ms between changes of the head position, frames per change), the time blocked
-        // in write, each frame's lag behind the clock at its release and behind the audio heard (getTimestamp)
+        // measures the clock's steps, time blocked in write, each frame's lag behind the clock and behind the audio heard
         StringBuilder steps = new StringBuilder(), lags = new StringBuilder(), heard = new StringBuilder();
         long lastHead = 0, lastHeadNs = System.nanoTime(), maxBlockNs = 0, sumBlockNs = 0; int blocks = 0;
         log("avsync clocks wall " + System.currentTimeMillis() + " ms monotonic " + System.nanoTime() + " ns uptime " + SystemClock.uptimeMillis()

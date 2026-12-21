@@ -13,12 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
-/**
- * Jobs and alarms of the test app: a job per constraint of JobScheduler that the desktop's state decides (charging, battery
- * not low, an unmetered network, storage not low, the device idle; any network), each logged when it starts ("EV job ID
- * NAME started"), and AlarmManager's kinds of alarm: exact with a wake-up clock (allowed while idle), inexact, an alarm
- * clock, an exact one with a listener ("EV alarm NAME fired").
- */
+/** Jobs and alarms: a job per JobScheduler constraint the desktop's state decides ("EV job ID NAME started") and AlarmManager's kinds: exact while idle, inexact, alarm clock, exact with a listener ("EV alarm NAME fired"). */
 public class Work extends JobService {
     static final String[] NAMES = {"", "charging", "batterynotlow", "unmetered", "storagenotlow", "idle", "anynetwork"};
 
@@ -50,7 +45,6 @@ public class Work extends JobService {
         return PendingIntent.getBroadcast(c, code, new Intent(c, Fired.class).putExtra("name", name), PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Receiver of the alarms with a PendingIntent. */
     public static class Fired extends android.content.BroadcastReceiver {
         @Override public void onReceive(Context c, Intent in) { Main.log("alarm " + in.getStringExtra("name") + " fired"); }
     }

@@ -1,13 +1,6 @@
 #!/bin/bash
-# Smoke test "web": a WebView in the app web as a user meets it, on the device world in a desktop session of the test's own
-# (world.sh; the provider, the page's load and the isolated renderer alone are part webview):
-#  - its page on the desktop (the screenshot has the page's background #e0f2f1);
-#  - a tap into the page's search field focuses it, typed text arrives in the page (InputManager: cmd input tap, text);
-#  - a swipe scrolls the page; a tap on its link follows it;
-#  - the renderer is an isolated process of the app; the provider schedules its job (AwComponentUpdateService) with
-#    JobSchedulerService.
-# The places come from the app's own log (TARGET NAME X Y: window pixels of the page's elements) and the window's place
-# from WindowManager's view dump.
+# Smoke test "web": a WebView in the app web as a user meets it, on the device world with a test desktop session (world.sh): page on the desktop, tap focuses the search field and typing arrives, swipe scrolls, link follows, renderer isolated, provider's job scheduled.
+# Places come from the app's own log (TARGET NAME X Y) and the view dump.
 # usage: web.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.web

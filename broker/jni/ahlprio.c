@@ -1,10 +1,5 @@
-/* setpriority() of a glibc process of the Android world (libahlprio.so, with prio.c: the glibc HALs, box.sh hal): one path for
- * thread priorities (Process.setThreadPriority, Thread.setPriority's niceness, HandlerThread, native code). Lowering a
- * priority (a higher niceness) is the kernel's as before. A niceness below the thread's current one needs RLIMIT_NICE
- * (Android's init gives every process 40, a desktop 0) or CAP_SYS_NICE: where the kernel refuses it (EACCES), the
- * process asks for it through the function set with ahl_set_raise:
- *   - an app process: the broker over binder (libahl_d_rt sets it once the process is connected; before that, as in an
- *     app's zygote, the kernel's answer stands), which asks rtkit or the Realtime portal for exactly this thread (prio.c);
+/* setpriority() of a glibc process of the Android world (libahlprio.so, with prio.c: the glibc HALs): one path for thread priorities. Lowering a priority is the kernel's as before. A niceness below the current one needs RLIMIT_NICE or CAP_SYS_NICE (Android gives 40, a desktop 0): where the kernel refuses (EACCES), the process asks through the function set with ahl_set_raise:
+ *   - an app process: the broker over binder (libahl_d_rt sets it once connected; before that, as in an app's zygote, the kernel's answer stands), which asks rtkit or the Realtime portal for exactly this thread (prio.c);
  *   - the broker: prio.c directly.
  * That function returns 0 (set) or an errno; the call then fails with the kernel's EACCES. */
 #define _GNU_SOURCE
@@ -17,8 +12,7 @@
 
 typedef int32_t (*ahl_raise_fn)(pid_t tid, int32_t prio);
 static ahl_raise_fn _Atomic raise_fn;
-/* The process that set it: a child forked later inherits the hook and the binder connection's socket, and a request
- * from it would interleave with the parent's traffic on that socket (the session breaks). A child: the kernel's answer. */
+/* The process that set it: a forked child inherits the hook and the binder socket, and its request would interleave with the parent's traffic (the session breaks); a child gets the kernel's answer. */
 static pid_t _Atomic raise_pid;
 void ahl_set_raise(ahl_raise_fn f) { raise_pid = getpid(); raise_fn = f; }
 

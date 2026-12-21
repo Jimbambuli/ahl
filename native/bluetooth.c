@@ -1,25 +1,11 @@
 /*
- * ahl_bluetooth: the Bluetooth helper of AHL's Bluetooth stack (AHL 8.3 §8, named exception Bluetooth). Linux has the
- * adapter: the desktop's BlueZ runs it, with the desktop's devices, keys and pairing dialogs. The stack app of the Android
- * world (aosp/vendor/ahl/bluetooth) is in the sandbox of the system's packages without a bus; it reaches the desktop's
- * BlueZ through the service ahl.bluetooth (aosp/vendor/ahl/hal/bluetooth, bionic, a sandbox of its own) and this helper,
- * the one process of the world that talks to org.bluez on the system bus (protocol ahl_bluetooth.h, with the helper's
- * own rules towards the desktop). The pairings this world made are kept, one address per line, in the file the environment
- * names (AHL_BLUETOOTH_BONDS, box.sh); without it none is kept and so none is ever removed.
- * Named limits of this boundary to the desktop (decision of 16.12.2026: not built, BlueZ gives no means to tell):
- *   - a pairing of this world that the desktop removes and makes anew while no world runs stays in the list, and an app
- *     of the world could remove that pairing of the desktop (bonds_prune sees a change only while a helper runs);
- *   - a link this world made is closed with the world's last use of it, also when the desktop has come to use it
- *     meanwhile (BlueZ does not count the users of a device's link).
- *
- *   ahl_bluetooth                    prints what the desktop has now, one word per line: adapter (BlueZ has one), le
- *                                    (its role central), peripheral (its role peripheral), powered (it is on): what a
- *                                    world starts with (device-world.sh); nothing without the bus, bluetoothd or an adapter
- *   ahl_bluetooth FD PROGRAM ARG...  starts PROGRAM (box.sh hal: the service's sandbox) with one end of a socket pair at FD
- *                                    and serves the other end until PROGRAM's side closes
- *
- * The adapter is BlueZ's first (the lowest object path with org.bluez.Adapter1). Without the system bus or the name
- * org.bluez (in a Flatpak: without the right to talk to it) there is no adapter.
+ * ahl_bluetooth: the one process of the world that talks to org.bluez on the system bus, for the stack app via the
+ * ahl.bluetooth service (protocol ahl_bluetooth.h). Pairings this world made are kept in AHL_BLUETOOTH_BONDS (one address per line).
+ * Known limits (BlueZ gives no means to tell): a pairing the desktop removes and remakes while no world runs stays listed;
+ * a link is closed with the world's last use even if the desktop uses it meanwhile.
+ *   ahl_bluetooth                    prints adapter, le, peripheral, powered (one word per line) as the desktop has them
+ *   ahl_bluetooth FD PROGRAM ARG...  starts PROGRAM with one end of a socket pair at FD and serves the other end
+ * The adapter is BlueZ's first one; without the system bus or org.bluez there is none.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -68,7 +54,7 @@ static GHashTable* reading;           /* the characteristics a ReadValue of the 
 static gchar* pairing;                /* the device the session's Device1.Pair is under way for, NULL: none */
 static GHashTable* bonds;             /* the addresses ("AA:BB:CC:DD:EE:FF") of the pairings this world made */
 
-/* ---- a message: the header, then the body as it is written field by field */
+/* ---- a message: header, then body written field by field */
 struct message {
     uint8_t data[AHL_BT_MAX];
     uint32_t length;
@@ -95,7 +81,7 @@ static void put_bytes(struct message* m, const void* p, size_t n) {
 }
 static void put_string(struct message* m, const char* s) { put_bytes(m, s, s == NULL ? 0 : strlen(s)); }
 
-/* "AA:BB:CC:DD:EE:FF" as 6 bytes; false: no address */
+/* "AA:BB:CC:DD:EE:FF" as 6 bytes */
 static bool parse_address(const char* s, uint8_t address[6]) {
     unsigned int b[6];
     if (s == NULL || sscanf(s, "%2x:%2x:%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) return false;
@@ -103,7 +89,7 @@ static bool parse_address(const char* s, uint8_t address[6]) {
     return true;
 }
 
-/* "0000180d-0000-1000-8000-00805f9b34fb" as 16 bytes; false: no UUID */
+/* "0000180d-0000-1000-8000-00805f9b34fb" as 16 bytes */
 static bool parse_uuid(const char* s, uint8_t uuid[16]) {
     uint32_t n = 0;
     for (; *s != '\0'; s++) {
@@ -161,7 +147,6 @@ static bool has_interface(GDBusObject* object, const char* interface) {
     return i != NULL;
 }
 
-/* bluetoothd is on the bus */
 static bool owned(void) {
     if (manager == NULL) return false;
     g_autofree gchar* owner = g_dbus_object_manager_client_get_name_owner(G_DBUS_OBJECT_MANAGER_CLIENT(manager));
@@ -209,7 +194,6 @@ static void put_address(struct message* m, const char* address, uint8_t type) {
     put_u8(m, type);
 }
 
-/* the body of AHL_BT_ADAPTER; adapter NULL: none */
 static void put_adapter(struct message* m, GDBusObject* adapter) {
     g_autoptr(GVariant) address = property(adapter, ADAPTER, "Address", G_VARIANT_TYPE_STRING);
     g_autoptr(GVariant) address_type = property(adapter, ADAPTER, "AddressType", G_VARIANT_TYPE_STRING);
@@ -245,14 +229,12 @@ static void put_adapter(struct message* m, GDBusObject* adapter) {
     put_uuids(m, uuids);
 }
 
-/* a device of the adapter told last */
 static bool is_device(GDBusObject* object) {
     const char* path = g_dbus_object_get_object_path(object);
     return adapter_path != NULL && g_str_has_prefix(path, adapter_path) && path[strlen(adapter_path)] == '/' && has_interface(object, DEVICE);
 }
 
-/* the device's address as the protocol's: BR/EDR and LE as BlueZ's bearers tell them, else a device with a class is a
- * BR/EDR one, one with a random address or without a class an LE one */
+/* BlueZ's BR/EDR and LE bearers, else a device with a class is BR/EDR, one with a random address or no class LE */
 static uint16_t put_device_address(struct message* m, GDBusObject* device) {
     g_autoptr(GVariant) address = property(device, DEVICE, "Address", G_VARIANT_TYPE_STRING);
     g_autoptr(GVariant) address_type = property(device, DEVICE, "AddressType", G_VARIANT_TYPE_STRING);
@@ -265,10 +247,7 @@ static uint16_t put_device_address(struct message* m, GDBusObject* device) {
     return (uint16_t)((bredr ? AHL_BT_DEVICE_BREDR : 0) | (le ? AHL_BT_DEVICE_LE : 0));
 }
 
-/* The device's A2DP stream with the desktop's sound server, as BlueZ shows it: a media transport of the device whose
- * end here is the source (the device is the sink). BlueZ makes the transport when the stream is configured with the
- * sound server's endpoint and marks it active while the sound server plays into it. Only read: the transport is the
- * sound server's. */
+/* The device's A2DP stream: a media transport whose end here is the source; BlueZ marks it active while the sound server plays. Read only. */
 static uint16_t a2dp_flags(GDBusObject* device) {
     const char* path = g_dbus_object_get_object_path(device);
     uint16_t flags = 0;
@@ -316,7 +295,6 @@ static void send_device(GDBusObject* device) {
     put_string(&m, name != NULL ? g_variant_get_string(name, NULL) : NULL);
     put_string(&m, alias != NULL ? g_variant_get_string(alias, NULL) : NULL);
     put_uuids(&m, uuids);
-    /* the entries whose value is a byte array, counted first */
     uint16_t count = 0;
     GVariantIter iter;
     GVariant* value;
@@ -400,7 +378,6 @@ static int32_t status_of(const GError* error) {
     return -EIO;
 }
 
-/* a request BlueZ is asked for: the session it is of, the object asked */
 typedef struct { uint32_t type; uint32_t seq; uint32_t generation; gchar* path; bool write; uint32_t number; } Request;
 
 static void request_free(Request* r) { g_free(r->path); g_free(r); }
@@ -408,8 +385,7 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC(Request, request_free)
 
 static GDBusConnection* connection(void) { return g_dbus_object_manager_client_get_connection(G_DBUS_OBJECT_MANAGER_CLIENT(manager)); }
 
-/* A call of BlueZ for the request type, seq; done gets the request (to free). patient: BlueZ may take as long as it
- * needs (a connection, a pairing with the desktop's dialog), else D-Bus' usual time */
+/* A call of BlueZ for request type/seq; patient: no D-Bus timeout (connection, pairing dialog) */
 static Request* call_for(const char* path, const char* interface, const char* method, GVariant* parameters, GAsyncReadyCallback done, uint32_t type,
                                 uint32_t seq, bool patient) {
     Request* r = g_new0(Request, 1);
@@ -422,12 +398,10 @@ static Request* call(const char* path, const char* interface, const char* method
     return call_for(path, interface, method, parameters, done, type, seq, false);
 }
 
-/* a call nobody waits for */
 static void call_quietly(const char* path, const char* interface, const char* method, GVariant* parameters) {
     g_dbus_connection_call(connection(), SERVICE, path, interface, method, parameters, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, NULL, NULL, NULL);
 }
 
-/* the call's result is the request's */
 static void on_done(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(Request) r = data;
     g_autoptr(GError) error = NULL;
@@ -438,7 +412,6 @@ static void on_done(GObject* source, GAsyncResult* result, gpointer data) {
     if (r->seq != 0) reply(r->type, r->seq, v != NULL ? 0 : status_of(error));
 }
 
-/* the filter is set: the discovery starts, if the session has none yet */
 static void on_filter(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(Request) r = data;
     g_autoptr(GError) error = NULL;
@@ -473,21 +446,18 @@ static void bonds_save(void) {
     if (!g_file_set_contents(file, text->str, -1, &error)) fprintf(stderr, "ahl_bluetooth: %s\n", error->message);
 }
 
-/* the device's address as the pairings are kept by ("AA:BB:CC:DD:EE:FF"); NULL: none */
 static gchar* address_text(GDBusObject* device) {
     g_autoptr(GVariant) address = property(device, DEVICE, "Address", G_VARIANT_TYPE_STRING);
     return address != NULL ? g_ascii_strup(g_variant_get_string(address, NULL), -1) : NULL;
 }
 
-/* the object path of an address of the adapter told last */
 static gchar* device_path(const char* address) {
     gchar* path = g_strdup_printf("%s/dev_%s", adapter_path, address);
     g_strdelimit(path + strlen(adapter_path), ":", '_');
     return path;
 }
 
-/* What BlueZ has paired no more is no pairing of this world any more: whoever pairs that device again, it is not this world's
- * to remove. Only while BlueZ and its adapter are there to tell. */
+/* What BlueZ has paired no more is not this world's to remove, even if re-paired by someone else. */
 static void bonds_prune(void) {
     if (!owned() || adapter_path == NULL) return;
     GHashTableIter i;
@@ -506,7 +476,6 @@ static void bonds_prune(void) {
 }
 
 /* ---- the devices' links and GATT servers */
-/* the device a request's body begins with (a reference); NULL: BlueZ has none */
 static GDBusObject* device_of(const uint8_t* body) {
     g_autofree gchar* address = g_strdup_printf("%02X:%02X:%02X:%02X:%02X:%02X", body[0], body[1], body[2], body[3], body[4], body[5]);
     g_autofree gchar* path = device_path(address);
@@ -515,7 +484,6 @@ static GDBusObject* device_of(const uint8_t* body) {
     return device;
 }
 
-/* the handle in an attribute's object path (.../service0010/char0011/desc0013: its last four digits); 0: none */
 static uint16_t handle_of(const char* path) {
     const size_t n = path != NULL ? strlen(path) : 0;
     if (n < 4) return 0;
@@ -527,7 +495,6 @@ static const char* attribute_interface(uint8_t kind) {
     return kind == AHL_BT_SERVICE ? GATT_SERVICE : kind == AHL_BT_CHARACTERISTIC ? GATT_CHARACTERISTIC : kind == AHL_BT_DESCRIPTOR ? GATT_DESCRIPTOR : NULL;
 }
 
-/* the attributes BlueZ has of a device: its objects below the device's (references; g_list_free_full with g_object_unref) */
 static GList* attributes(GDBusObject* device) {
     const char* path = g_dbus_object_get_object_path(device);
     const size_t n = strlen(path);
@@ -540,7 +507,6 @@ static GList* attributes(GDBusObject* device) {
     return found;
 }
 
-/* the object path of a device's characteristic or descriptor; NULL: none */
 static gchar* attribute_path(GDBusObject* device, uint8_t kind, uint16_t handle) {
     const char* interface = attribute_interface(kind);
     gchar* path = NULL;
@@ -564,7 +530,6 @@ static void put_uuid_property(struct message* m, GDBusObject* object, const char
     put(m, uuid, 16);
 }
 
-/* the reply to AHL_BT_GATT_DATABASE */
 static void reply_database(GDBusObject* device, uint32_t type, uint32_t seq) {
     static const struct { const char* name; uint16_t bit; } properties[] = {
         {"broadcast", AHL_BT_PROPERTY_BROADCAST}, {"read", AHL_BT_PROPERTY_READ}, {"write-without-response", AHL_BT_PROPERTY_WRITE_WITHOUT_RESPONSE},
@@ -617,8 +582,7 @@ static void reply_database(GDBusObject* device, uint32_t type, uint32_t seq) {
     send_message(&m, type, seq, 0);
 }
 
-/* What BlueZ answers a read or a write with, as the attribute protocol's status (gatt-client.c create_gatt_dbus_error
- * turns the protocol's errors into these D-Bus errors) */
+/* BlueZ's D-Bus errors as the attribute protocol's status (gatt-client.c create_gatt_dbus_error) */
 static uint8_t att_status(const GError* error, bool write) {
     if (error == NULL) return 0;
     g_autofree gchar* remote = g_dbus_error_get_remote_error(error);
@@ -659,14 +623,11 @@ static void send_value(const char* path, GVariant* value) {
     send_message(&m, AHL_BT_GATT_VALUE, 0, 0);
 }
 
-/* A characteristic's ReadValue under way. BlueZ tells a value it has read as a change of the property Value, as it tells
- * a notification, and then answers the read (gatt-client.c chrc_read_cb): the last change before the answer, with the
- * answer's value, is the read's own and no notification. It is held until the answer, or the next change, tells. */
+/* A characteristic's ReadValue under way: BlueZ reports the read value as a Value change like a notification, then answers; the last change before the answer is the read's own. */
 struct reading { uint32_t count; GVariant* held; };
 
 static void reading_free(gpointer data) { struct reading* r = data; g_clear_pointer(&r->held, g_variant_unref); g_free(r); }
 
-/* the property Value of a characteristic the session subscribed to has changed */
 static void on_value(const char* path, GVariant* value) {
     struct reading* r = g_hash_table_lookup(reading, path);
     if (r == NULL) { send_value(path, value); return; }
@@ -702,7 +663,7 @@ static void on_connect(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(Request) r = data;
     g_autoptr(GError) error = NULL;
     g_autoptr(GVariant) v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
-    /* a link nobody waits for any more (the session ended, or it asked for AHL_BT_DISCONNECT meanwhile) is closed again */
+    /* a link nobody waits for any more is closed again */
     if (r->generation != generation || !g_hash_table_remove(connecting, r->path)) {
         if (v != NULL) call_quietly(r->path, DEVICE, "Disconnect", NULL);
         if (r->generation == generation) reply(r->type, r->seq, -ECANCELED);
@@ -738,14 +699,12 @@ static void on_remove(GObject* source, GAsyncResult* result, gpointer data) {
     if (r->generation == generation) reply(r->type, r->seq, v != NULL ? 0 : status_of(error));
 }
 
-/* ---- what the world offers at BlueZ: RFCOMM profiles, advertisements, GATT services. Each is an object of this process
- * on the bus that BlueZ calls; only BlueZ's calls are taken. */
+/* ---- what the world offers at BlueZ: RFCOMM profiles, advertisements, GATT services, as objects on the bus */
 #define OWN_PATH "/io/github/jimbambuli/ahl"
 #define PROFILE_MANAGER SERVICE ".ProfileManager1"
 #define GATT_MANAGER SERVICE ".GattManager1"
 #define UUID_CONFIGURATION "00002902-0000-1000-8000-00805f9b34fb"   /* client characteristic configuration */
 
-/* a request's body, read field by field; bad: a field was not there */
 struct reader { const uint8_t* p; uint32_t left; bool bad; };
 
 static const uint8_t* get(struct reader* r, uint32_t n) {
@@ -768,14 +727,12 @@ static GVariant* get_bytes(struct reader* r) {
     return g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, get(r, n), r->bad ? 0 : n, 1);
 }
 static gchar* get_string(struct reader* r) { const uint16_t n = get_u16(r); return g_strndup((const char*)get(r, n), r->bad ? 0 : n); }
-/* the object path of the device a body names next (address, type) */
 static gchar* get_device(struct reader* r) {
     const uint8_t* a = get(r, 7);
     g_autofree gchar* address = g_strdup_printf("%02X:%02X:%02X:%02X:%02X:%02X", a[0], a[1], a[2], a[3], a[4], a[5]);
     return device_path(address);
 }
 
-/* the address of a device BlueZ names by its object path: the device's if BlueZ shows it, else the path's */
 static void put_path_address(struct message* m, const char* path) {
     g_autoptr(GDBusObject) device = g_dbus_object_manager_get_object(manager, path);
     if (device != NULL && has_interface(device, DEVICE)) { put_device_address(m, device); return; }
@@ -791,8 +748,7 @@ static bool from_bluez(GDBusMethodInvocation* invocation) {
     return false;
 }
 
-/* An object of this process on the bus: one interface with the methods given and the properties of a dictionary, as
- * BlueZ reads them (an object has only the properties it means to have, so its description is made for it) */
+/* An object of this process on the bus: one interface, given methods and properties as BlueZ reads them */
 typedef struct {
     gchar* path;
     gchar* interface;
@@ -817,7 +773,6 @@ static GVariant* exported_property(GDBusConnection* c, const gchar* sender, cons
     return v;
 }
 
-/* properties: a floating a{sv}; call: its methods (NULL: none). NULL: not exported */
 static Exported* export_object(const char* path, const char* interface, const char* methods, GVariant* properties, GDBusInterfaceMethodCallFunc call,
                                gpointer data) {
     const GDBusInterfaceVTable vtable = {.method_call = exported_call, .get_property = exported_property};   /* copied by GIO */
@@ -853,7 +808,6 @@ static void unexport(Exported* e) {
     g_variant_unref(e->properties); g_dbus_node_info_unref(e->info); g_free(e->path); g_free(e->interface); g_free(e);
 }
 
-/* -- RFCOMM by a service's UUID: org.bluez.Profile1 */
 typedef struct { uint32_t id; gchar* uuid; Exported* object; } Profile;
 static GHashTable* profiles;   /* the session's: number -> Profile */
 
@@ -889,7 +843,6 @@ static void on_profile_call(GDBusConnection* c, const gchar* sender, const gchar
     g_dbus_method_invocation_return_value(invocation, NULL);
 }
 
-/* -- an advertisement: org.bluez.LEAdvertisement1 */
 typedef struct { uint32_t id; Exported* object; } Advertisement;
 static GHashTable* advertisements;   /* the session's: number -> Advertisement */
 
@@ -907,7 +860,6 @@ static void on_advertisement_call(GDBusConnection* c, const gchar* sender, const
     g_dbus_method_invocation_return_value(invocation, NULL);
 }
 
-/* AD structures by type, as BlueZ takes them (Data, ScanResponseData); NULL: a type twice */
 static GVariant* get_data(struct reader* r) {
     GVariantBuilder b;
     bool seen[256] = {false}, twice = false;
@@ -924,7 +876,6 @@ static GVariant* get_data(struct reader* r) {
     return NULL;
 }
 
-/* the properties of the advertisement a body describes after its number; NULL: no such body */
 static GVariant* advertisement_properties(struct reader* r) {
     static const char* const phys[] = {[AHL_BT_PHY_1M] = "1M", [AHL_BT_PHY_2M] = "2M", [AHL_BT_PHY_CODED] = "Coded"};
     GVariantBuilder b, list;
@@ -965,7 +916,6 @@ static GVariant* advertisement_properties(struct reader* r) {
     return NULL;
 }
 
-/* -- a GATT service: an application of its own at org.bluez.GattManager1 */
 typedef struct Application Application;
 typedef struct {
     Application* application;
@@ -975,7 +925,6 @@ typedef struct {
 } Attribute;
 struct Application { uint32_t id; gchar* root; guint manager; GPtrArray* attributes; };
 typedef struct { Attribute* attribute; gchar* device; int32_t fd; guint source; } Subscriber;
-/* a device's read or write BlueZ waits for the answer to */
 typedef struct { uint32_t application; GDBusMethodInvocation* invocation; bool read; } ServerRequest;
 
 static GHashTable* applications;      /* the session's: number -> Application */
@@ -1000,7 +949,6 @@ static void subscriber_free(gpointer data) {
     g_free(s->device); g_free(s);
 }
 
-/* BlueZ closed its end: the device subscribes no more */
 static gboolean on_unsubscribed(gint fd, GIOCondition condition, gpointer data) {
     Subscriber* s = data;
     if (session) tell_subscribed(s, false, 0);
@@ -1032,7 +980,6 @@ static void application_free(gpointer data) {
     g_free(a->root); g_free(a);
 }
 
-/* org.freedesktop.DBus.ObjectManager of an application: BlueZ reads its service from it */
 static void on_application_call(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* method, GVariant* parameters,
                                 GDBusMethodInvocation* invocation, gpointer data) {
     const Application* a = data;
@@ -1123,7 +1070,6 @@ static void server_respond(ServerRequest* r, uint8_t status, GVariant* value) {
     g_dbus_method_invocation_return_dbus_error(invocation, status >= 0x80 && status <= 0x9f ? SERVICE ".Error.Failed" : SERVICE ".Error.Rejected", code);
 }
 
-/* an attribute's flags as BlueZ names them, of its properties (a characteristic's) and permissions */
 static GVariant* attribute_flags(uint16_t properties, uint16_t permissions, bool characteristic) {
     GVariantBuilder b;
     g_variant_builder_init(&b, G_VARIANT_TYPE_STRING_ARRAY);
@@ -1143,7 +1089,6 @@ static GVariant* attribute_flags(uint16_t properties, uint16_t permissions, bool
     return g_variant_builder_end(&b);
 }
 
-/* The application a body describes after its number: its objects on the bus. NULL: no such body */
 static Application* application_new(uint32_t id, struct reader* r) {
     static const char* const om = "<node><interface name='org.freedesktop.DBus.ObjectManager'><method name='GetManagedObjects'>"
                                   "<arg type='a{oa{sa{sv}}}' direction='out'/></method></interface></node>";
@@ -1203,7 +1148,6 @@ static Application* application_new(uint32_t id, struct reader* r) {
     return NULL;
 }
 
-/* BlueZ answered the registration of a profile, an advertisement or an application: one it refused is none */
 static void on_registered(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(Request) r = data;
     g_autoptr(GError) error = NULL;
@@ -1219,7 +1163,6 @@ static void on_registered(GObject* source, GAsyncResult* result, gpointer data) 
     reply(r->type, r->seq, status);
 }
 
-/* a request for what the world offers; the body after its first number */
 static void offer(uint32_t type, uint32_t seq, uint32_t number, struct reader* r) {
     static const char* const profile_methods = "<method name='Release'/><method name='NewConnection'><arg type='o' direction='in'/><arg type='h' direction='in'/>"
                                                "<arg type='a{sv}' direction='in'/></method><method name='RequestDisconnection'><arg type='o' direction='in'/></method>";
@@ -1317,7 +1260,6 @@ static void offer(uint32_t type, uint32_t seq, uint32_t number, struct reader* r
     g_variant_builder_clear(&options);
 }
 
-/* AHL_BT_GATT_SERVER_NOTIFY: the value to the device, through the socket BlueZ acquired for it */
 static void server_notify(uint32_t seq, struct reader* r) {
     const Attribute* a = g_hash_table_lookup(served, GUINT_TO_POINTER((uint32_t)get_u16(r)));
     g_autofree gchar* device = get_device(r);
@@ -1329,7 +1271,6 @@ static void server_notify(uint32_t seq, struct reader* r) {
     reply(AHL_BT_GATT_SERVER_NOTIFY, seq, send(s->fd, value, n, MSG_NOSIGNAL) == (ssize_t)n ? 0 : -errno);
 }
 
-/* what the session offers at BlueZ ends */
 static void withdraw(void) {
     GHashTableIter i;
     gpointer value;
@@ -1349,7 +1290,6 @@ static void withdraw(void) {
     g_hash_table_remove_all(profiles); g_hash_table_remove_all(advertisements); g_hash_table_remove_all(applications);
 }
 
-/* what the session has at BlueZ besides its discovery ends: what it offers, its notifications, its pairing under way, its links */
 static void release(bool wait) {
     GHashTableIter i;
     gpointer path;
@@ -1373,8 +1313,7 @@ static void release(bool wait) {
     g_clear_pointer(&pairing, g_free);
 }
 
-/* the session's end: its discovery ends (the desktop's own, and any other client's, goes on: BlueZ counts them per client),
- * and what else it has at BlueZ */
+/* the session's end: only its own discovery ends (BlueZ counts per client), and what else it has at BlueZ */
 static void end_session(bool wait) {
     session = false;
     generation++;
@@ -1390,8 +1329,7 @@ static void end_session(bool wait) {
 }
 
 /* ---- BlueZ's changes */
-/* The adapter as it is now: told as an event when it differs from what was told last (seq 0), or as the reply to the
- * request type (seq). An adapter that went takes the session's discovery, links and notifications with it. */
+/* The adapter as it is now: told as an event when it changed, or as the reply to request type/seq; a vanished adapter takes the session's state with it */
 static void tell_adapter(uint32_t type, uint32_t seq) {
     static struct message last, m;
     g_autoptr(GDBusObject) adapter = find_adapter();
@@ -1412,7 +1350,6 @@ static void tell_adapter(uint32_t type, uint32_t seq) {
     last = m;
 }
 
-/* a media transport came, went or changed: its device is told again */
 static void transport_changed(GDBusObject* transport) {
     g_autoptr(GVariant) of = property(transport, MEDIA_TRANSPORT, "Device", G_VARIANT_TYPE_OBJECT_PATH);
     if (!session || of == NULL) return;
@@ -1599,7 +1536,7 @@ static gboolean on_request(gint fd, GIOCondition condition, gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
-/* BlueZ's objects on the system bus; NULL: no bus. Never started by this (a machine with Bluetooth runs bluetoothd) */
+/* BlueZ's objects on the system bus; NULL: no bus (bluetoothd is never started from here) */
 static GDBusObjectManager* bluez(void) {
     g_autoptr(GError) error = NULL;
     GDBusObjectManager* om = g_dbus_object_manager_client_new_for_bus_sync(G_BUS_TYPE_SYSTEM, G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_DO_NOT_AUTO_START, SERVICE, "/",

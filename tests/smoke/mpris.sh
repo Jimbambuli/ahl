@@ -1,11 +1,5 @@
 #!/bin/bash
-# Smoke test "mpris": an app's media session as a player of the desktop (ahl.DesktopMedia, MPRIS 2 on the test's own session
-# bus, world_bus): systest's step mediasession makes a session (metadata, paused, its actions) and activates it; then
-#  - the app is a player: its name org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.PACKAGE, org.mpris.MediaPlayer2
-#    with the app's label and desktop entry, org.mpris.MediaPlayer2.Player with the session's state, metadata and actions;
-#  - the desktop's PlayPause, Seek and Next (its media widget, its media keys) reach the session's callbacks, the new state
-#    comes back (PropertiesChanged, a Seeked); Stop: the app ends its session and the player is gone.
-# usage: mpris.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "mpris": an app's media session as a player of the desktop (MPRIS 2 on the test's own session bus): systest's mediasession makes a session; the app appears as org.mpris.MediaPlayer2.* with label, desktop entry, state, metadata, actions; PlayPause, Seek, Next reach the session's callbacks and state comes back; Stop removes the player.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.systest; N=org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.$P
 world_bus

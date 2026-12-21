@@ -20,7 +20,7 @@ public class Iso extends android.app.Service {
                 if (m.what == 1) {
                     Bundle b = m.getData();
                     System.loadLibrary("iso");
-                    String w = "isolated" + android.os.Process.myUid();   // what the service manager lets it find
+                    String w = "isolated" + android.os.Process.myUid();
                     String svc = Svc.probe(w, Svc.ISOLATED) + Svc.probe(w, Svc.APP) + Svc.probe(w, Svc.SYSTEM) + Svc.list(w);
                     try { r.putString("out", Try.all(b) + svc + Props.isolated(b)); } catch (Throwable t) { r.putString("out", "FAILED " + t + "\n"); }
                 }

@@ -1,20 +1,6 @@
 #!/bin/bash
-# Smoke test "capture": Pointer Capture (View.requestPointerCapture) of an app on the desktop (R43, AHL 8.3 §7), in a test
-# session of its own as gesture.sh (KWin, or Mutter with AHL_TEST_COMPOSITOR=mutter). The test app gesturetest asks for the
-# capture with its key C and lets it go with U, and logs the capture's changes and the captured events (GEST lines).
-#  - the world has a relative mouse beside the pointer ("AHL Wayland relative pointer", source mouse);
-#  - the app's request reaches the bridge from the reader (frameworks-native-0048, the event hub library's listener): it locks
-#    the desktop's pointer on the app's window (zwp_pointer_constraints_v1), the app has the capture;
-#  - the pointer's relative motion (zwp_relative_pointer_v1), its buttons and the wheel are captured events of the app
-#    (SOURCE_MOUSE_RELATIVE), the motions' sum the desktop's; the app gets no hover of the mouse meanwhile, the desktop's
-#    pointer is hidden;
-#  - Escape ends it: the lock goes, the app's capture ends, the key is not the app's; the pointer shows again as the mouse
-#    moves, a click is the mouse's;
-#  - a capture asked for while a button is held: its release is the mouse's (the app's UP where it pressed), what follows
-#    is captured, the pointer stays hidden;
-#  - the app's own release ends the lock;
-#  - another window of the desktop active (testdnd, the desktop's focus leaves the app): the lock and the capture end.
-# usage: capture.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "capture": Pointer Capture (View.requestPointerCapture) on the desktop, in a test session as gesture.sh; gesturetest asks with key C and releases with U.
+# Covers the relative mouse, the bridge locking the pointer (zwp_pointer_constraints_v1), captured relative motion/buttons/wheel, Escape and the app's own release ending it, a capture asked while a button is held, and another window taking focus.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.gesturetest
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "capture.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -64,8 +50,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... (abs X Y, rel DX DY (a relative motion: what a locked pointer gets), btn CODE 1|0, key CODE 1|0, wheel DETENTS
-# (down positive), sleep MS; screen pixels = logical, scale 1): KWin's fake input in one process, Mutter's seat line by line
+# STEPS: abs X Y, rel DX DY (what a locked pointer gets), btn CODE 1|0, key CODE 1|0, wheel DETENTS (down positive), sleep MS (screen pixels = logical, scale 1)
 input() { if [ $C = kwin ]; then local a=(); while [ $# -gt 0 ]; do case $1 in wheel) a+=(axis $(( $2 * 10 ))); shift 2;;
     abs|btn|key|rel) a+=($1 $2 $3); shift 3;; sleep) a+=($1 $2); shift 2;; esac; done; $F "${a[@]}"
   else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; rel) a+=("move $2 $3"); shift 3;;
@@ -74,7 +59,6 @@ shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null
   python3 -I $B/windowshot.py $O/shot-$1.png 3366cc > $O/areas-$1.txt 2>&1; }
 area() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3 " " $4 " " $5} END {if (m) print a}' $O/areas-$1.txt 2>/dev/null; }
 mark() { M=$(wc -l < $L); }
-# the app's lines since the mark (STEP.txt) and the bridge's (STEP.bridge)
 keep() { sleep ${2:-1}; tail -n +$((M + 1)) $L | grep -a ' GEST *: ' | sed 's/.* GEST *: //' > $O/$1.txt
   tail -n +$((M + 1)) $L | grep -a 'hwc3-wayland: \(Pointer Capture\|pointer [a-z_]* on task\)' | sed 's/.*hwc3-wayland: //' > $O/$1.bridge; }
 sh package install -S $(stat -c %s $B/gesturetest.apk) < $B/gesturetest.apk > $O/install.txt 2>&1
@@ -83,7 +67,6 @@ shell start $P > $O/start.txt 2>&1
 waitfor 'GEST *: onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
-# KWin: one fake-input client for the whole test (the seat has a pointer and a keyboard while it is there)
 [ $C = kwin ] && { $F abs 800 700 hold > $O/fakein-hold.txt 2>&1 & FH=$!; sleep 1; }
 shot one; read -r X Y W Hh < <(area one)
 CX=$((X + W / 2)); CY=$((Y + Hh / 2))
@@ -115,7 +98,6 @@ grep -aE "hwc3-wayland: Pointer Capture|GEST *:|InputReader: Device added|event 
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 f() { cat $O/$1.txt 2>/dev/null; }
 b() { cat $O/$1.bridge 2>/dev/null; }
-# the captured motions of STEP: their count and the sums of X and Y (a captured mouse's X and Y are its relative motion)
 sums() { grep '^captured ACTION_MOVE' $O/$1.txt 2>/dev/null | awk '{n++; x += $6; y += $8} END {printf "%d %.1f %.1f", n, x, y}'; }
 read -r MN MX MY < <(sums move)
 echo "compositor $C" >> $O/summary.txt

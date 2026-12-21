@@ -1,19 +1,9 @@
-# memstat.py ROOTPID...: (measurement helper, host side; tests/smoke/zygcost.sh) the memory of every process below ROOTPID
-# (the world's sandbox) as the kernel counts it (/proc/PID/smaps_rollup: PSS splits each shared page among the processes
-# that map it, USS = Private_Clean + Private_Dirty), one line per process, then the sums per group. A process' group is its
-# app sandbox (the pid namespace of an AOSP zygote, named by the zygote's first app process) or "world" (the broker, the
-# native services, the render servers, the sandboxes' launchers). Values in kB; "-" where the kernel did not show them.
+# memstat.py ROOTPID...: (host-side measurement helper, tests/smoke/zygcost.sh) per-process memory below ROOTPID as the kernel counts it (smaps_rollup), one line per process, then sums per group.
+# A group is an app sandbox (pid namespace of an AOSP zygote, named by its first app process) or "world". Values in kB, "-" where the kernel did not show them.
 # Columns: group pid ppid threads fds rss pss pss_anon pss_file uss private_dirty name
-# env MEMSTAT_MAPS=FILE: also each process' memory by mapping (/proc/PID/smaps, the same values summed per mapping name; memkinds.py
-# sorts them into kinds): pid name rss pss uss private_dirty shared mappings. Without the kernel's anon_vma_name (CONFIG_ANON_VMA_NAME)
-# an anonymous mapping has no name: "[anon]" for writable ones, "[anon:stack]" where a thread's stack pointer lies in it
-# (/proc/PID/task/TID/syscall: the threads blocked in a system call; a running thread's stack stays "[anon]"), "[anon:low4g]"
-# for a writable one below 4 GiB (ART's heap spaces, which it keeps there for its 32-bit references), "[anon:ro]" else.
-# env MEMSTAT_THREADS=FILE: each process' threads by name (/proc/PID/task/TID/comm, digits as "N"): pid name count.
-# env MEMSTAT_KSM=FILE: how much of the writable private anonymous memory has the same content as another page (what KSM
-# could merge): the pages present and mapped by this process alone (/proc/PID/pagemap bits 63 and 56), read through
-# /proc/PID/mem and compared by content over all processes; per process and in total: pages, zero pages, pages whose
-# content another page has too.
+# env MEMSTAT_MAPS=FILE: also each process' memory per mapping name (pid name rss pss uss private_dirty shared mappings; memkinds.py sorts them). Without CONFIG_ANON_VMA_NAME anonymous mappings are "[anon]", "[anon:stack]" (thread stack pointer inside), "[anon:low4g]" (writable below 4 GiB, ART's heap) or "[anon:ro]".
+# env MEMSTAT_THREADS=FILE: each process' threads by name (digits as "N"): pid name count.
+# env MEMSTAT_KSM=FILE: writable private anonymous pages by content (what KSM could merge), per process and in total: pages, zero pages, pages another page equals.
 import os, sys
 
 def read(path):
@@ -30,7 +20,6 @@ for d in os.listdir("/proc"):
     cmd = (read(f"/proc/{d}/cmdline") or "").replace("\0", " ").strip() or "[" + s.get("Name", "").strip() + "]"
     try: ns = os.readlink(f"/proc/{d}/ns/pid")
     except OSError: ns = None
-    # a render server's working directory names whose it is (render-server.sh: DW/venus/hal-SERVICE or app-UID)
     cwd = ""
     if "virgl_" in cmd:
         try: cwd = " cwd=" + os.path.basename(os.readlink(f"/proc/{d}/cwd"))
@@ -53,8 +42,7 @@ def mem(p):
         m[k] = int(v.split()[0])
     return m
 
-# the zygotes (AOSP's app_process64 -Xzygote names itself zygote64) and their pid namespaces; a group is named by the first
-# app process the zygote forked (its process name without :suffix), "sys" for the shared one is its first package's
+# the zygotes (app_process64 -Xzygote) and their pid namespaces; a group is named by the first app process the zygote forked (name without :suffix), "sys" for the shared one
 zyg = {p: procs[p]["ns"] for p in below if procs[p]["cmd"].split()[0] in ("zygote64", "zygote")}
 name = {}
 for z, ns in zyg.items():
@@ -135,7 +123,6 @@ for p in sorted(below):
                                       m.get("Private_Clean", 0) + m.get("Private_Dirty", 0), m.get("Private_Dirty", 0)]
     q = i["ppid"]
     while q in procs and q not in zyg and q > 1: q = procs[q]["ppid"]
-    # app: forked by the zygote (or below such a process); sandbox: the sandbox' own launcher processes in its namespace
     role = "zygote" if p in zyg else "app" if q in zyg else "sandbox" if i["ns"] in name else "world"
     print("\t".join(map(str, [g, p, i["ppid"], i["threads"], fds] + v + [role + " " + i["cmd"][:90] + i["cwd"]])))
     if mout: maps(p, mout)

@@ -1,5 +1,4 @@
-// libpidtest (io.github.jimbambuli.ahl.pidtest): a new process with a chosen pid of the app's pid namespace. vfork
-// until the kernel hands out that pid (it counts upwards and wraps at pid_max); only the child with it runs the command.
+// libpidtest: a new process with a chosen pid of the app's pid namespace: vfork until the kernel hands out that pid (counts upwards, wraps at pid_max); only the child with it runs the command.
 #include <jni.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -23,7 +22,7 @@ JNIEXPORT jint JNICALL Java_io_github_jimbambuli_ahl_pidtest_Main_spawnAt(JNIEnv
     (void)c;
     char** argv = strings(env, args);
     char** envp = strings(env, envs);
-    for (uint32_t i = 0; i < 8000000; i++) {   // pid_max is at most 4194304
+    for (uint32_t i = 0; i < 8000000; i++) {
         pid_t p = vfork();
         if (p == 0) {
             if (target <= 0 || syscall(SYS_getpid) == target) { execve(argv[0], argv, envp); _exit(127); }

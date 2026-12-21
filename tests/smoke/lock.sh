@@ -1,46 +1,7 @@
 #!/bin/bash
-# Smoke test "lock": the screen lock of the device world (round R61), on the driver world.sh in a desktop session of the
-# test's own (KWin): AOSP's gatekeeperd on the non-secure software gatekeeper HAL (vendor APEX com.android.hardware.gatekeeper),
-# LockSettingsService with a credential, keys of the AndroidKeyStore bound to it, the user locked from the world's start
-# until the credential is confirmed in Android's prompt (AhlDesktopFiles' DesktopKeyguard, Settings' credential confirmation).
-#  - world 1: the HAL and gatekeeperd start, no stand-in; an unsecured user unlocks with its synthetic password; keys that need
-#    the user's authentication need a screen lock first; a PIN set (lock_settings: its enrolment authenticates the user), the
-#    keys made; the key of the user's authentication (30 s) is not usable after its time, a wrong PIN does not verify, the
-#    right one does (its authentication token: the key works); the key of the unlocked device works;
-#  - world 2, on world 1's data: the user is locked (RUNNING_LOCKED), the keyguard shows, the app does not start; the shell's
-#    start of the app shows the prompt (its window: shot-prompt.png), a wrong PIN is refused (shot-wrong.png), the right one
-#    unlocks the user, the start goes on, the keys work; BiometricPrompt with the device credential (the key of each use):
-#    the credential's view of the desktop's dialog (shot-credential.png), the key works with its token;
-#  - world 3: the prompt cancelled (Back): the start ends with "locked", the user stays locked; the credential verified
-#    otherwise (lock_settings) unlocks it; the PIN removed: no screen lock, the keys of the user's authentication removed;
-#  - world 4: no credential: the user unlocks at the start, no prompt.
-# The desktop's key (owner's decision of 21.12.2026, ahl.DesktopKey): the world's session bus is deskfake.py's (kde: its screen
-# saver, xdg-desktop-portal's Secret with the secret of a test keyring), its system bus devfake.py's fprintd (fake, one
-# reader, the user's fingers), never the machine's buses or the user's keyring:
-#  - world 5, new data: no screen lock, the keyring's secret: the lock is set as the desktop's key, no prompt, the keys of the
-#    user's authentication made and usable; the desktop locked (its screen saver): Android's display sleeps, the keyguard
-#    locks (the device locked, the key of the unlocked device refused); the desktop unlocked: Android unlocked without a
-#    prompt (the keys usable again, gatekeeper's new token); BiometricPrompt with the device credential: the desktop's reader
-#    confirms it (its fingerprint), the key of each use works with the broker's token (shot-key-prompt.png);
-#  - world 6, its data: locked at the start, unlocked with the desktop's key without a prompt; the shell's start of the app
-#    goes on without a prompt, the keys work;
-#  - world 7, its data, the keyring without a secret: the world stays locked, the shell's start shows the recovery code's
-#    window (DesktopKeyguardRecovery), cancelled: the start ends locked;
-#  - world 8, new data, no secret: no desktop's key; a PIN of the user's own; world 9, its data, the secret there: the user's
-#    PIN stays, locked at the start as before (Android's prompt), not unlocked by the desktop.
-# Round R65 (owner's decisions of 21.12.2026):
-#  - world 5: the recovery code made with the key (the shell's `am config desktopkey`); no Safety Center
-#    (config_enableSafetyCenter), Settings' own Security page without Screen lock (shot-security.png; Settings' overlay
-#    config_show_unlock_set_or_change);
-#  - world 6, without a fingerprint reader (the fake fprintd has none at the start): BiometricPrompt's device credential
-#    confirmed by the desktop's password (devfake.py's polkit as the desktop's: AHL's action, the broker's own connection
-#    as the subject, user interaction): first without AHL's action (the dialog says how to set it up), then the agent's
-#    answer no (Try again), then yes: the key of each use works (shot-password.png);
-#  - world 10, world 5's data, the keyring with another secret (a new keyring): the recovery code's window at the start of an
-#    app (shot-recovery.png), a wrong code refused, the right one unlocks, the start goes on, the lock is a new desktop's key
-#    with the same code; world 11, its data, AHL Settings as the world's starter: unlocked at the start with the new key,
-#    the page Privacy shows the code (shot-code.png).
-# usage: lock.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "lock": the device world's screen lock on world.sh (KWin session): gatekeeperd, LockSettingsService, keystore keys bound to the credential.
+# Worlds 1-4 cover PIN, locked start, prompt and cancel; worlds 5-11 the desktop's key (ahl.DesktopKey) against deskfake.py's
+# session bus and devfake.py's fprintd/polkit, never the machine's buses or keyring.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.dev KG=io.github.jimbambuli.ahl.desktopfiles/.DesktopKeyguard
 rm -f $O/steps.txt $O/[abcd]-*.txt
@@ -56,10 +17,8 @@ run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.
 ustate() { sh activity get-started-user-state 0 2>&1 | grep -v '^D connected' | tail -1; }   # user 0's state (UserController)
 kg() { dumpsys activity service $KG 2>&1 | grep -a '^ *keyguard showing'; }
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
-# the prompt's window: Settings' credential confirmation in the keyguard's task, focused
 prompt() { await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*ConfirmLockPassword'"; }
 
-# ---- world 1: no credential, then a PIN
 WORLD_MAX_S=200 world_start
 install_apks $B/dev.apk
 ustate > $O/a-ustate.txt
@@ -77,7 +36,6 @@ dumpsys lock_settings > $O/a-locksettings.txt 2>&1
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 
-# ---- world 2: locked from the start; the prompt
 WH=$H WORLD_MAX_S=240 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ustate > $O/b-ustate.txt; kg > $O/b-kg.txt
@@ -92,7 +50,6 @@ mark; text 1234; key ENTER
 wait $SS; echo "rc=$?" >> $O/b-shellstart.txt
 step b-keys 'DEV done keyuse' 30; since > $O/b-keys.txt
 ustate > $O/b-ustate-unlocked.txt; kg > $O/b-kg-unlocked.txt
-# BiometricPrompt with the device credential: its view of the PIN in the desktop's dialog
 mark; run keyprompt
 await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'" && echo "b-credential ok" >> $O/steps.txt
 sleep 1; shot credential; text 1234; key ENTER
@@ -100,7 +57,6 @@ step b-prompt-op 'DEV key prompt op = ' 30; since > $O/b-keyprompt.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
-# ---- world 3: the prompt cancelled; the credential verified otherwise; the PIN removed
 WH=$H WORLD_MAX_S=260 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ST=200 shell start $P > $O/c-shellstart.txt 2>&1 & SS=$!
@@ -114,14 +70,12 @@ mark; run keystate,keyuse; step c-keys 'DEV done keyuse' 30; since > $O/c-keys.t
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O/c-log
 
-# ---- world 4: no credential
 WH=$H world_start
 for i in $(seq 100); do [ "$(ustate)" = RUNNING_UNLOCKED ] && break; sleep 0.1; done; ustate > $O/d-ustate.txt; kg > $O/d-kg.txt
 mark; ST=60 shell start $P -- --es url keystate > $O/d-shellstart.txt 2>&1; step d-start 'DEV done keystate' 30; since > $O/d-keys.txt
 world_stop
 cp $O/logcat.txt $O/d-logcat.txt; cp $O/broker.log $O/d-broker.log
 
-# ---- the desktop's key: the desktop's buses of the test's own
 rm -f $O/desk.ctl $O/sysbus; mkfifo $O/desk.ctl
 python3 -I $B/deskfake.py kde $O/desk < $O/desk.ctl > $O/deskfake.log 2>&1 & DF=$!
 exec 8> $O/desk.ctl
@@ -138,7 +92,6 @@ dk() { timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|
 pl() { grep -a '^polkit' $O/fpfake.log; }
 kstate() { mark; run keystate,keyuse; step $1 'DEV done keyuse' 30; since > $O/$2; }   # NAME FILE: the device's state, the keys
 
-# ---- world 5: new data; the lock set as the desktop's key; the desktop locked and unlocked; BiometricPrompt
 WH= WORLD_MAX_S=320 world_start "${KENV[@]}"
 install_apks $B/dev.apk
 await 60 eval "grep -aq 'desktop key: the screen lock of user 0 is the desktop.s key now' $O/broker.log"
@@ -166,8 +119,7 @@ WKEEP=1 world_stop
 cp $O/logcat.txt $O/e-logcat.txt; cp $O/broker.log $O/e-broker.log; mv $O/log $O/e-log
 HK=$H
 
-# ---- world 6: its data; unlocked with the desktop's key at the start; the shell's start without a prompt; no fingerprint
-# reader: the desktop's password through polkit
+# world 6: its data; unlocked with the desktop's key; no fingerprint reader: the desktop's password through polkit
 c reader 0; c pkanswer unregistered
 WH=$HK WORLD_MAX_S=320 world_start "${KENV[@]}"
 ST=120 shell start $P -- --es url keystate,keyuse > $O/f-shellstart.txt 2>&1; echo "rc=$?" >> $O/f-shellstart.txt
@@ -196,7 +148,6 @@ WKEEP=1 world_stop
 cp $O/logcat.txt $O/f-logcat.txt; cp $O/broker.log $O/f-broker.log; mv $O/log $O/f-log
 c reader 1
 
-# ---- world 7: its data, the keyring without a secret: locked, the recovery code's window, cancelled
 desk secret -
 WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}"
 recovery() { await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*DesktopKeyguardRecovery'"; }
@@ -208,7 +159,6 @@ ustate > $O/g-ustate.txt; kg > $O/g-kg.txt; dk > $O/g-key.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/g-logcat.txt; cp $O/broker.log $O/g-broker.log; mv $O/log $O/g-log
 
-# ---- world 8: new data, no secret: a PIN of the user's own; world 9: its data, the secret there: the PIN stays
 WH= WORLD_MAX_S=200 world_start "${KENV[@]}"
 sh lock_settings set-pin 1234 > $O/h-setpin.txt 2>&1
 WKEEP=1 world_stop
@@ -221,7 +171,6 @@ sh lock_settings verify --old 1234 > $O/i-verify.txt 2>&1
 world_stop
 cp $O/logcat.txt $O/i-logcat.txt; cp $O/broker.log $O/i-broker.log
 
-# ---- world 10: world 5's data (after 6, 7), a new keyring: the recovery code, a new desktop's key
 CODE=$(sed -n 's/^code=//p' $O/e-key.txt); desk secret another keyring secret
 WH=$HK WORLD_MAX_S=240 world_start "${KENV[@]}"
 await 30 eval "grep -aq 'desktop key: the keyring.s secret is not the key.s' $O/broker.log"
@@ -238,7 +187,6 @@ ustate > $O/j-ustate.txt; kg > $O/j-kg.txt; dk > $O/j-key.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/j-logcat.txt; cp $O/broker.log $O/j-broker.log; mv $O/log $O/j-log
 
-# ---- world 11: its data, the new keyring; AHL Settings as the world's starter: the page Privacy with the code
 if [ -f "${AHL_SETTINGS_APK:-}" ]; then
   SP=io.github.jimbambuli.ahl.settings
   WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}" --ro-bind $(readlink -f $AHL_SETTINGS_APK) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk

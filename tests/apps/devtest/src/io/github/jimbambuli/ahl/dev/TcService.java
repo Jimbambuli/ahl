@@ -56,7 +56,6 @@ public class TcService extends ConnectionService {
     }
     @Override public void onCreateIncomingConnectionFailed(PhoneAccountHandle h, ConnectionRequest r) { log("incoming failed"); }
     @Override public void onCreateOutgoingConnectionFailed(PhoneAccountHandle h, ConnectionRequest r) { log("outgoing failed"); }
-    /** Both calls in one conference (ConnectionService.addConference). */
     static String conference() {
         List<Conn> l;
         synchronized (calls) { l = new ArrayList<>(calls); }

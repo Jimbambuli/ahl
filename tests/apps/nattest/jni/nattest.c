@@ -1,5 +1,4 @@
-/* io.github.jimbambuli.ahl.nattest: NativeActivity with the NDK's android_native_app_glue: life cycle, window (EGL), input queue, choreographer,
- * configuration and assets of a native app, x86_64 and arm64 (tests/smoke/native.sh). Output in the log (tag nattest), "NAT ...". */
+/* NativeActivity with the NDK's android_native_app_glue: life cycle, window (EGL), input queue, choreographer, configuration and assets, x86_64 and arm64 (native.sh). "NAT ..." log lines (tag nattest). */
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/choreographer.h>
@@ -68,7 +67,6 @@ static void frame64(int64_t t, void *data)
 	vsyncs64 += t == *(int64_t *)data || t > 0;
 }
 
-/* one frame of the display: its time, its timelines, how late the thread woke, whether frames were left out */
 static void vsync(const AChoreographerFrameCallbackData *d, void *data)
 {
 	static int64_t t;

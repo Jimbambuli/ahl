@@ -13,7 +13,7 @@ import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
 
-/** The app's second process: who calls it, a callback, a descriptor, its session descriptors handed on, its end. */
+/** The app's second process: who calls it, a callback, a descriptor, session descriptors handed on, its end. */
 public class Two extends Service {
     @Override public IBinder onBind(Intent i) {
         return new Binder() {
@@ -38,7 +38,7 @@ public class Two extends Service {
                                 r.writeString("read " + new String(b, 0, Math.max(n, 0), StandardCharsets.UTF_8));
                             }
                             return true;
-                        case 4: {   // its session descriptors to the app's main process (SCM_RIGHTS on an abstract socket)
+                        case 4: {
                             String s = N.sessions();
                             int[] fds = N.fds(s);
                             ParcelFileDescriptor[] keep = new ParcelFileDescriptor[fds.length];

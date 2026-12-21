@@ -46,7 +46,7 @@ class Tel implements Main.Cmd {
                 t("netop", () -> tm.getNetworkOperator() + "/" + tm.getNetworkOperatorName() + "/" + tm.getNetworkCountryIso()); t("roaming", tm::isNetworkRoaming);
                 t("datatype", tm::getDataNetworkType); t("voicetype", tm::getVoiceNetworkType); t("data", tm::getDataState); t("service", () -> tm.getServiceState().getState() + " " + tm.getServiceState().getOperatorNumeric());
                 t("line1", tm::getLine1Number); t("imei", tm::getImei); t("imsi", tm::getSubscriberId); t("iccid", tm::getSimSerialNumber); t("capable", () -> tm.isDeviceSmsCapable() + " " + tm.isDeviceVoiceCapable() + " " + tm.isDataCapable());
-                t("legacy", () -> tm.isSmsCapable() + " " + tm.isVoiceCapable());   // deprecated: isVoiceCapable is config_voice_capable
+                t("legacy", () -> tm.isSmsCapable() + " " + tm.isVoiceCapable());  // deprecated: isVoiceCapable reads config_voice_capable
                 t("emergency", () -> { StringBuilder s = new StringBuilder(); for (Map.Entry<Integer, java.util.List<android.telephony.emergency.EmergencyNumber>> e : tm.getEmergencyNumberList().entrySet()) for (android.telephony.emergency.EmergencyNumber n : e.getValue()) s.append(e.getKey()).append(':').append(n.getNumber()).append(' '); return s; });
                 t("is112", () -> tm.isEmergencyNumber("112") + " " + tm.isEmergencyNumber("0791234567")); t("callstate", tm::getCallState); t("count", () -> tm.getActiveModemCount() + " " + tm.getSupportedModemCount());
                 t("enabled", tm::isDataEnabled); t("signal", () -> tm.getSignalStrength().getLevel() + " " + tm.getSignalStrength().getCellSignalStrengths()); t("cells", () -> { StringBuilder b = new StringBuilder(); for (android.telephony.CellInfo i : tm.getAllCellInfo()) { b.append(i.getClass().getSimpleName()).append(' ').append(i.isRegistered());
@@ -88,7 +88,7 @@ class Tel implements Main.Cmd {
                 v.put("address", "+41790000002"); v.put("body", "written"); v.put("thread_id", android.provider.Telephony.Threads.getOrCreateThreadId(a, "+41790000002"));
                 return a.getContentResolver().insert(android.provider.Telephony.Sms.Inbox.CONTENT_URI, v); }); break;
             case "role": t("role", () -> { android.app.role.RoleManager r = a.getSystemService(android.app.role.RoleManager.class); return r.isRoleAvailable("android.app.role.SMS") + " " + r.isRoleHeld("android.app.role.SMS") + " " + android.provider.Telephony.Sms.getDefaultSmsPackage(a); }); break;
-            case "hal": t("hal", () -> {   // the radio HAL's services are the phone process' alone (hal_radio_service: servicemanager's SELinux check)
+            case "hal": t("hal", () -> {  // the radio HAL's services are the phone process' alone (servicemanager's SELinux check)
                 StringBuilder r = new StringBuilder();
                 for (String n : new String[] {"android.hardware.radio.messaging.IRadioMessaging/slot1", "android.hardware.radio.modem.IRadioModem/slot1"}) {
                     Object b;

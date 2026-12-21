@@ -1,15 +1,6 @@
 #!/bin/bash
-# Smoke test "dev": fingerprint, NFC and telephony on a fake fprintd, neard and ModemManager (devfake.py on its own bus as the system bus), apps io.github.jimbambuli.ahl.dev and .dev2
-# (without permissions) in a private headless KWin
-#   bio     capabilities, BiometricPrompt, FingerprintManager, lockout (kept over the broker's end), cancel, an app that ends
-#   bioui   the dialog's buttons
-#   nfc     state, reader mode, foreground dispatch, start by the manifest (a package without NFC too), NDEF, polling only with a window
-#   tel     SIM, network, permissions, SMS sent and received (also without a process), calls to the desktop's dialer; telnosim, telnone
-#   telrole the SMS database (AOSP's TelephonyProvider), the default SMS app
-#   telecom a VoIP app's self-managed calls (ConnectionService, conference, transactional) and the default dialer's InCallService
-#   call    the SIM's calls over ModemManager's Modem.Voice: PSTN account, dialing, DTMF, waiting call, hold, conference, call
-#           state, call log, a missed call without a dialer
-#   none    nothing of it on the bus
+# Smoke test "dev": fingerprint, NFC and telephony on a fake fprintd, neard and ModemManager (devfake.py on its own bus as the system bus), apps .dev and .dev2 in a private headless KWin.
+# Parts: bio, bioui, nfc, tel, telrole, telecom, call, none (nothing of it on the bus).
 # usage: dev.sh TREE OUTDIR [PART...]   env AHL_BOX as gui.sh   exit 0 if all pass; OUTDIR/summary.txt
 T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui nfc tel telrole telnosim telnone telecom call none}
 [ -d $O ] && rmtree $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
@@ -18,8 +9,7 @@ export AHL_BIO=$(readlink -f $T/bionic) AHL_DGT=$(readlink -f $T/digitalis)
 P=android.permission DESK=io.github.jimbambuli.ahl.desktop
 chk() { local f=$1; shift; if grep -qE -- "$1" $f 2>/dev/null; then echo "ok   $2"; else echo "FAIL $2   ($1)"; fi >> $O/summary.txt; }
 no() { local f=$1; shift; if grep -qE -- "$1" $f 2>/dev/null; then echo "FAIL $2   ($(grep -E -- "$1" $f | head -1))"; else echo "ok   $2"; fi >> $O/summary.txt; }
-# nofail APPLOG TEXT: no FAILED and no crash, except DeadSystemException: the test ends the broker while apps run (at the end
-# of each part, and in bio on purpose), and an app in a binder call then dies with it, as on Android when system_server dies
+# nofail APPLOG TEXT: no FAILED and no crash, except DeadSystemException (the test ends the broker while apps run; an app in a binder call dies with it, as when system_server dies)
 nofail() { local x; x=$(awk '/FAILED/ {print; exit} /FATAL EXCEPTION/ {f = NR; l = $0; next} f && NR == f + 2 {if ($0 !~ /^DeadSystemException/) {print l; exit} f = 0} /FATAL/ && !/FATAL EXCEPTION/ {print; exit}' $1 2>/dev/null)
   if [ -n "$x" ]; then echo "FAIL $2   ($x)"; else echo "ok   $2"; fi >> $O/summary.txt; }
 
@@ -214,7 +204,7 @@ IN
   chk $L2 'tel inbox = SecurityException' "without READ_SMS"; chk $L2 'tel grab = (InvocationTarget|NoSuchMethod)' "an app cannot take the role"; chk $L2 'tel role = true false io.github.jimbambuli.ahl.dev' "... the holder stays"
   chk $L 'answer one result -1' "sent"; chk $L 'tel inbox = 1 \+41790000002 written io.github.jimbambuli.ahl.dev; $' "... not stored for the default SMS app (it stores what it sends itself)"
   nofail $L "no failure"; no $O/telrole/out.txt 'timeout' "nothing missing"; no $O/telrole/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
-  # it asks for the role it holds (PermissionController's RequestRoleActivity: already a role holder, RESULT_OK at once)
+  # it asks for the role it holds (RequestRoleActivity: already holder, RESULT_OK at once)
   local D=$O/teldef; mkdir -p $D; mkfifo $D.ctl
   python3 -I $G/devfake.py $D.bus mm < $D.ctl > $D.log 2>&1 & local FP=$!; exec 9> $D.ctl; sleep 1
   AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_AM_URL=telaskrole,12000,telrole,telwrite,telsend,5000,telinbox AHL_HWUI_RENDERER=skiagl AHL_GUI_DRIVE="sh -c 'echo sms +41790000009 handedover > $D.ctl; sleep 4'" bash $G/gui.sh $T $D $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "$TEL $P.READ_SMS=granted" \
@@ -223,8 +213,7 @@ IN
   chk $D/app.log 'DEV result 7 -1' "REQUEST_ROLE of the holder: OK"; chk $D/app.log 'tel role = true true io.github.jimbambuli.ahl.dev' "... the role is held"; chk $D/app.log 'tel write = content://sms/1' "... it may write"
   chk $D/app.log 'tel inbox = 1 \+41790000002 written io.github.jimbambuli.ahl.dev; $' "... and stores what it sends itself"; chk $D/app.log 'tel delivered = \+41790000009 handedover content://sms/' "SMS_DELIVER"
   no $D/broker.log 'FATAL' "no failure"
-  # a second SMS app (io.github.jimbambuli.ahl.dev03 holds the role: SmsRoleBehavior's fallback takes the first qualifying package, Role's ArrayMap
-  # orders them by the name's hash): not the default one; the user makes it the default (PermissionController), in a window
+  # a second SMS app: not the default one (SmsRoleBehavior's fallback takes the first qualifying package by Role's ArrayMap order); the user makes it default in a window
   D=$O/teldef2; mkdir -p $D; mkfifo $D.ctl
   python3 -I $G/devfake.py $D.bus mm < $D.ctl > $D.log 2>&1 & FP=$!; exec 9> $D.ctl; sleep 1
   AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_EXTRA="$B/dev3.apk io.github.jimbambuli.ahl.dev03 10172" AHL_AM_URL=telrole,telwrite,telsend,5000,telinbox,telaskrole,12000,telrole,telwrite AHL_HWUI_RENDERER=skiagl \
@@ -235,8 +224,7 @@ IN
   chk $D/app.log 'answer one result -1' "... sent"; chk $D/app.log 'tel inbox = 2 \+41791234567 Grüezi € io.github.jimbambuli.ahl.dev; ' "... and stored for an app that is not the default one"
   chk $D/app.log 'DEV result 7 -1' "REQUEST_ROLE: the user agrees"; chk $D/app.log 'tel role = true true io.github.jimbambuli.ahl.dev$' "... the role is held"; chk $D/app.log 'tel write = content://sms/[0-9]' "... it may write"
   no $D/broker.log 'FATAL' "no failure"
-  # the default SMS app while it is stopped (never started): SMS_DELIVER names its receiver as a component, which reaches a
-  # stopped app (InboundSmsHandler, ResolveIntentHelper); SMS_RECEIVED follows when it is done, to the app that runs now
+  # the default SMS app while stopped: SMS_DELIVER names its receiver as a component, which reaches a stopped app (InboundSmsHandler); SMS_RECEIVED follows to the app that runs
   DEVSTATE= run telstop mm "$TEL" "" <<'IN'
 sleep 2; c sms +41790000009 halted; has 15 'tel received' $L
 IN
@@ -283,7 +271,7 @@ IN
   chk $L 'tc cs incoming' "incoming call: the app's ConnectionService"
   chk $L 'tc incall added 2 sip:anna@example.org self true' "... in the default dialer's InCallService, ringing"
   chk $L 'tc cs in answer' "... answered there"; chk $L 'tc incall state 4 sip:anna@example.org self true .*hold true' "... active, capabilities of the connection"
-  # no sound server here, so no output device: Telecom's audio state has no route (with the desktop's sound server: its speaker)
+  # no sound server, so Telecom's audio state has no route
   chk $L 'tc cs in audio route [0-9]' "... audio state to the connection"; chk $L 'tc incall audio [0-9]' "... and to the in-call service"
   chk $L 'tc cs in extras hello' "extras from the in-call service"; chk $L 'tc incall rtt failed' "RTT request, the connection refuses"
   chk $L 'tc incall (added|state) 4 sip:bert@example.org' "outgoing call"

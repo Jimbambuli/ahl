@@ -18,7 +18,7 @@ import android.media.AudioTrack;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Bluetooth audio as apps see it (public SDK only): the audio devices, the profiles A2DP and Headset, a tone, what an app may ask for */
+/** Bluetooth audio as apps see it (public SDK): audio devices, A2DP and Headset profiles, a tone, what an app may ask for. */
 final class Audio {
     private static boolean watching;
     private static volatile AudioTrack track;
@@ -32,7 +32,6 @@ final class Audio {
         return null;
     }
 
-    /** The output devices, Bluetooth's audio state at AudioManager, the profiles' devices */
     static void state(Main m) throws Exception {
         AudioManager am = m.getSystemService(AudioManager.class);
         Main.log("audio outputs " + describe(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)));
@@ -58,7 +57,6 @@ final class Audio {
         } else Main.log("audio headset no proxy");
     }
 
-    /** From now: devices that come and go, AUDIO_BECOMING_NOISY, the profiles' and SCO's broadcasts */
     static void watch(Main m) {
         if (watching) return;
         watching = true;
@@ -82,11 +80,9 @@ final class Audio {
         Main.log("audio watching");
     }
 
-    /** A 440 Hz tone of ms milliseconds on a media track, in a thread of its own; "tone done" with the frames written */
     static void tone(int ms) { tone(null, ms, 0); }
 
-    /** The same with the output device of that type preferred for the track from its start ("tone preferred" with the
-     *  device), as an app that plays to a device it chose (type 0: none) */
+    /** The same with the track's preferred output device of that type from its start ("tone preferred"; type 0: none). */
     static void tone(Main m, int ms, int type) {
         final int rate = 48000;
         AudioTrack t = new AudioTrack.Builder()
@@ -119,8 +115,7 @@ final class Audio {
         Main.log("tone started");
     }
 
-    /** What on a phone would move the sound or switch the headset: a track's preferred device, the communication device, SCO,
-     *  the A2DP profile's hidden connect, disconnect and setActiveDevice. Each result is logged; none may change the desktop. */
+    /** What on a phone would move the sound or switch the headset (preferred device, communication device, SCO, hidden A2DP connect/disconnect/setActiveDevice); each is logged, none may change the desktop. */
     static void ask(Main m) throws Exception {
         AudioManager am = m.getSystemService(AudioManager.class);
         AudioDeviceInfo d = a2dp(am);

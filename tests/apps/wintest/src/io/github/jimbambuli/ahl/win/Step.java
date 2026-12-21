@@ -1,11 +1,9 @@
 package io.github.jimbambuli.ahl.win;
 import android.content.Intent;
 import android.os.Handler;
-/** CLEAR_TOP and CLEAR_TASK (W11), started from Main's block "clear": Main -> StepB -> StepC; StepC starts StepB with
- *  CLEAR_TOP (StepC and the first StepB finish, a new StepB); that one starts Main with CLEAR_TOP|SINGLE_TOP (StepB
- *  finishes, Main gets the intent); Main then starts itself with NEW_TASK|CLEAR_TASK (Main finishes, a new Main). */
+/** CLEAR_TOP and CLEAR_TASK, started from Main's block "clear": Main -> StepB -> StepC; StepC starts StepB with CLEAR_TOP (a new StepB), that starts Main with CLEAR_TOP|SINGLE_TOP, Main then starts itself with NEW_TASK|CLEAR_TASK. */
 public class Step extends Main {
-    static int phase;   // 0: StepB to start StepC, 1: StepC to start StepB, 2: the new StepB to start Main
+    static int phase;
     @Override void content() { setContentView(column(0xffeeeeee, block(0xff444444, "step", () -> { }))); }
     @Override protected void onResume() {
         super.onResume();

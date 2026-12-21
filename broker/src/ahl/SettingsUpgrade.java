@@ -12,14 +12,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-/**
- * The product's upgrade steps of Android's settings (AHL draft 7.3 §4 energy): a world set up with an earlier version keeps
- * its settings, and SettingsProvider applies a changed default of the product's overlay only to a new settings database. As
- * SettingsProvider's own steps (UpgradeController.onUpgradeLocked): per user, each step once and in order, the world's
- * version of these steps in /data/system/users/USER/ahl_settings_version (beside SettingsProvider's files, which carry its
- * own version). A step updates a setting that still has the default of before, as AOSP's step 129 does with the long-press
- * timeout ("If unchanged from the old default, update to the new default"): a value the user chose stays.
- */
+/** The product's upgrade steps of Android's settings (AHL draft 7.3 §4): a world set up with an earlier version keeps its settings, and SettingsProvider applies a changed overlay default only to a new setting, so changed defaults are written here if the old one is still set. */
 final class SettingsUpgrade {
     static final String PROVIDER = "com.android.providers.settings";
     static final int VERSION = 2;
@@ -34,15 +27,11 @@ final class SettingsUpgrade {
         int version = f.exists() ? Integer.parseInt(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim()) : 0;
         if (version >= VERSION) return;
         if (version < 1) {
-            // 1: the screen-off timeout of the product (def_screen_off_timeout: the desktop decides when the user is away,
-            // ahl.DesktopIdle) instead of AOSP's default before it
+            // 1: the product's screen-off timeout (the desktop decides when the user is away, ahl.DesktopIdle) instead of AOSP's default before it
             update(cr, res, user, Settings.System.SCREEN_OFF_TIMEOUT, "60000", "def_screen_off_timeout");
         }
         if (version < 2) {
-            // 2: the media volume of the product (ro.config.media_vol_default, ahl_x86_64.mk) instead of AOSP's default of
-            // before, 5 of 15. Also for a new world: SettingsProvider writes volume_music when it makes its database
-            // (DatabaseHelper.loadVolumeLevels, AudioSystem.DEFAULT_STREAM_VOLUME), before AudioService sets the product's
-            // default; AudioService reads the stored index when it starts (step audio, after this one).
+            // 2: the product's media volume (ro.config.media_vol_default) instead of AOSP's earlier default of 5 of 15; also for a new world, as SettingsProvider writes volume_music when it makes its database
             String now = Integer.toString(SystemProperties.getInt("ro.config.media_vol_default", 5));
             for (String name : new String[] { Settings.System.VOLUME_MUSIC, Settings.System.VOLUME_MUSIC + "_speaker" }) {
                 update(cr, user, name, "5", now, "ro.config.media_vol_default");
@@ -52,12 +41,10 @@ final class SettingsUpgrade {
         D.log("broker: settings of user " + user + " upgraded from version " + version + " to " + VERSION);
     }
 
-    /** system setting name: the value of the integer resource def of SettingsProvider, if it is still old */
     private static void update(ContentResolver cr, Resources res, int user, String name, String old, String def) {
         update(cr, user, name, old, Integer.toString(res.getInteger(res.getIdentifier(def, "integer", PROVIDER))), def);
     }
 
-    /** system setting name: now (from source), if it is still old */
     private static void update(ContentResolver cr, int user, String name, String old, String now, String source) {
         String value = Settings.System.getStringForUser(cr, name, user);
         if (!old.equals(value)) { D.log("broker: settings of user " + user + ": " + name + "=" + value + " stays"); return; }

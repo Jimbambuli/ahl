@@ -1,18 +1,7 @@
-// libaudtest: sound output of an app's native code, built as x86_64 and as arm64 code (tests/smoke/audiotrack.sh). One case
-// is a way of output and a load, run for some seconds; it returns one line "ok ..." or "FAIL ..." with what it measured.
-// Ways of output, each ending in an AudioTrack of the app's process (libaudioclient, host code also in an arm64 app):
-//   callback  AAudio with a data callback (AudioTrack's callback thread calls it: what Unity and other engines use)
-//   write     AAudio, blocking writes with a time limit (AAudioStream_write) from the case's thread
-//   opensl    OpenSL ES, a buffer queue player (its callback on AudioTrack's callback thread)
-//   track     android.media.AudioTrack in streaming mode, blocking writes from a Java thread (Main.java; this library only
-//             loads it, setTarget names that thread)
-// Loads:
-//   none      nothing besides the sound
-//   cpu       a busy thread per processor
-//   gc        the stop-the-world of a garbage collector as Boehm's (IL2CPP, Mono: Unity) does it on Android, every 2 ms on the
-//             thread that moves the sound: SIGPWR, whose handler acknowledges and waits in sigsuspend until SIGXCPU resumes it
-//             (the handler keeps errno, as a handler has to)
-// The sound is a sine of 440 Hz at a fifth of full scale, stereo, 48000 Hz.
+// libaudtest: sound output of an app's native code, x86_64 and arm64 (audiotrack.sh). A case is a way of output plus a load, run for some seconds; it returns one line "ok ..." or "FAIL ...".
+// Ways: callback (AAudio data callback), write (AAudio blocking writes), opensl (buffer queue player), track (Java AudioTrack streaming from Main.java; setTarget names that thread).
+// Loads: none, cpu (a busy thread per processor), gc (Boehm-style stop-the-world every 2 ms on the sound thread: SIGPWR handler waits in sigsuspend until SIGXCPU resumes it; keeps errno).
+// The sound is a 440 Hz sine at a fifth of full scale, stereo, 48000 Hz.
 #define _GNU_SOURCE
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
@@ -33,12 +22,12 @@
 #include <unistd.h>
 
 #define RATE 48000
-#define BURST 480u   // frames a write or a buffer of the queue has (10 ms)
+#define BURST 480u
 
-static _Atomic int32_t target;    // the thread that moves the sound (0: none yet)
-static atomic_bool stopping;      // the load ends
-static atomic_uint_fast64_t frames, calls, last_ns, max_gap_ns;   // frames moved, callbacks, the longest pause between them
-static atomic_uint_fast32_t rounds, missed;                        // suspensions of the target, unacknowledged ones
+static _Atomic int32_t target;
+static atomic_bool stopping;
+static atomic_uint_fast64_t frames, calls, last_ns, max_gap_ns;
+static atomic_uint_fast32_t rounds, missed;
 static double phase;
 
 static uint64_t now_ns(void) {
@@ -49,7 +38,6 @@ static uint64_t now_ns(void) {
 
 static int32_t my_tid(void) { return (int32_t)syscall(SYS_gettid); }
 
-// a moving step: the frames, the pause since the last one
 static void moved(uint32_t n) {
     const uint64_t t = now_ns(), l = atomic_exchange(&last_ns, t);
     if (l != 0 && t - l > atomic_load(&max_gap_ns)) atomic_store(&max_gap_ns, t - l);
@@ -75,9 +63,8 @@ static void sine_s(int16_t* s, uint32_t n) {
     phase = fmod(phase, 2.0 * M_PI);
 }
 
-// --- loads
 static sem_t acked;
-static _Atomic uint32_t stop_count, resumed_count;   // rounds begun, rounds the world was resumed after (Boehm's GC_stop_count)
+static _Atomic uint32_t stop_count, resumed_count;
 
 static void on_suspend(int32_t sig) {
     (void)sig;
@@ -85,7 +72,7 @@ static void on_suspend(int32_t sig) {
     const uint32_t mine = atomic_load(&stop_count);
     sem_post(&acked);
     sigset_t m;
-    sigfillset(&m); sigdelset(&m, SIGXCPU);   // SIGXCPU is blocked in the handler (sa_mask): only sigsuspend takes it
+    sigfillset(&m); sigdelset(&m, SIGXCPU);
     while (atomic_load(&resumed_count) < mine) sigsuspend(&m);
     errno = e;
 }
@@ -104,7 +91,7 @@ static void* collector(void* a) {
                 clock_gettime(CLOCK_REALTIME, &d);
                 d.tv_nsec += 200000000; if (d.tv_nsec >= 1000000000) { d.tv_nsec -= 1000000000; d.tv_sec++; }
                 if (sem_timedwait(&acked, &d) == 0) atomic_fetch_add(&rounds, 1); else atomic_fetch_add(&missed, 1);
-                usleep(100);   // the world stays stopped a moment (marking)
+                usleep(100);
                 atomic_store(&resumed_count, round);
                 syscall(SYS_tgkill, getpid(), t, SIGXCPU);
             } else {
@@ -156,7 +143,6 @@ static void load_stop(void) {
     load_count = 0;
 }
 
-// --- ways of output
 static aaudio_data_callback_result_t on_data(AAudioStream* s, void* u, void* data, int32_t n) {
     (void)s; (void)u;
     atomic_store(&target, my_tid());
@@ -184,7 +170,7 @@ static AAudioStream* aaudio_open(bool callback) {
     return r == AAUDIO_OK ? s : NULL;
 }
 
-static _Atomic uint32_t errors;   // failed calls of the way of output
+static _Atomic uint32_t errors;
 
 static void run_callback(uint32_t seconds) {
     AAudioStream* s = aaudio_open(true);
@@ -202,7 +188,7 @@ static void run_write(uint32_t seconds) {
     const uint64_t total = (uint64_t)seconds * RATE;
     while (atomic_load(&frames) < total && errors < 10u) {
         sine_s(buf, BURST);
-        const aaudio_result_t r = AAudioStream_write(s, buf, BURST, 500000000);   // at most 500 ms
+        const aaudio_result_t r = AAudioStream_write(s, buf, BURST, 500000000);
         if (r < 0) errors++;
         else moved((uint32_t)r);
     }
@@ -251,7 +237,6 @@ end:
     if (engine) (*engine)->Destroy(engine);
 }
 
-// --- JNI
 static void reset(void) {
     atomic_store(&target, 0); atomic_store(&frames, 0); atomic_store(&calls, 0); atomic_store(&last_ns, 0); atomic_store(&max_gap_ns, 0);
     atomic_store(&rounds, 0); atomic_store(&missed, 0); atomic_store(&stream_error, 0); atomic_store(&errors, 0); phase = 0.0;
@@ -260,7 +245,6 @@ static void reset(void) {
 static jstring report(JNIEnv* env, uint32_t seconds, uint64_t t0) {
     char out[256];
     const uint64_t expected = (uint64_t)seconds * RATE, f = atomic_load(&frames), ms = (now_ns() - t0) / 1000000u;
-    // the longest pause, the one after the last step up to now too (no step at all: the whole case)
     const uint64_t l = atomic_load(&last_ns), tail = now_ns() - (l != 0 ? l : t0);
     const uint64_t gap = (tail > atomic_load(&max_gap_ns) ? tail : atomic_load(&max_gap_ns)) / 1000000u;
     const bool good = atomic_load(&errors) == 0 && atomic_load(&stream_error) == 0 && f * 10u >= expected * 9u && gap < 500u;
@@ -280,7 +264,6 @@ JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_audtest_Main_abi(JNIEnv*
 #endif
 }
 
-// run(WAY, LOAD, SECONDS): the case for the native ways (callback, write, opensl)
 JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_audtest_Main_run(JNIEnv* env, jclass c, jstring way, jstring load, jint seconds) {
     (void)c;
     const char* w = (*env)->GetStringUTFChars(env, way, NULL);
@@ -303,7 +286,6 @@ end:
     return r;
 }
 
-// for the Java way (track): the load on the writing thread TID, the frames it wrote counted here
 JNIEXPORT jboolean JNICALL Java_io_github_jimbambuli_ahl_audtest_Main_loadOn(JNIEnv* env, jclass c, jstring load, jint tid) {
     (void)c;
     const char* l = (*env)->GetStringUTFChars(env, load, NULL);

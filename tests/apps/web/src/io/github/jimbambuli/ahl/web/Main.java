@@ -13,11 +13,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 /**
- * Test app: a WebView filling the window loads the URL of the intent extra "url" (default: the local test page in the
- * assets, test.html).
- * Log lines "WEB ..." (stderr) for the test drive: times since onCreate and since process start (first paint =
- * onPageCommitVisible, painted = the visual state callback after it), and window positions (px) of the first article
- * link and of the search field (TARGET lines), read by appdrive.py (tap-log).
+ * Test app: a WebView loads the intent extra "url" (default: assets/test.html). Logs "WEB ..." lines (stderr) for appdrive.py: times since onCreate and process start
+ * (first paint = onPageCommitVisible, painted = visual state callback after it) and window positions (px) of the first article link and the search field (TARGET lines).
  */
 public class Main extends Activity {
     long t0;
@@ -35,8 +32,7 @@ public class Main extends Activity {
         super.onCreate(b);
         t0 = SystemClock.uptimeMillis();
         String url = getIntent().getStringExtra("url");
-        if (url == null) url = "file:///android_asset/test.html";   // local page (smoke test); am: AHL_AM_URL
-        // ?dl=URL: the local page with its download link to URL (smoke test "files": a local HTTP server)
+        if (url == null) url = "file:///android_asset/test.html";  // local page (smoke test); am: AHL_AM_URL
         dl = android.net.Uri.parse(url).getQueryParameter("dl");
         if (dl != null) url = "file:///android_asset/test.html";
         long tw = SystemClock.uptimeMillis();
@@ -63,7 +59,6 @@ public class Main extends Activity {
             @Override public void onPageFinished(WebView v, String u) {
                 finished = true;
                 log("page_finished " + u + " title=" + v.getTitle() + " " + times());
-                // test drive targets: centre of the first article link and of the search field, in window dp
                 int[] l = new int[2]; v.getLocationInWindow(l);
                 float d = getResources().getDisplayMetrics().density;
                 String js = "(function(){function vis(e){if(!e)return false;var r=e.getBoundingClientRect();return r.width>8&&r.height>8&&r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight}"
@@ -75,7 +70,6 @@ public class Main extends Activity {
                         + "return JSON.stringify({link:c(a),href:a?a.getAttribute('href'):null,search:c(s),file:c(first('[data-ahl=file]')),dl:c(first('[data-ahl=dl]')),searchTag:s?s.tagName+'#'+s.id:null,"
                         + "dpr:devicePixelRatio,w:innerWidth,h:innerHeight,y:scrollY})})()";
                 if (dl != null) v.evaluateJavascript("document.querySelector('[data-ahl=dl]').href=" + org.json.JSONObject.quote(dl), null);
-                // typed text and focus changes of the page, for the test drive (console -> log)
                 v.evaluateJavascript("document.addEventListener('input',function(e){console.log('INPUT '+e.target.value)},true);"
                         + "document.addEventListener('focusin',function(e){console.log('FOCUS '+e.target.tagName+'#'+e.target.id)},true)", null);
                 v.evaluateJavascript(js, r -> {
@@ -84,8 +78,7 @@ public class Main extends Activity {
                         org.json.JSONObject o = new org.json.JSONObject(new org.json.JSONTokener(r).nextValue().toString());
                         for (String k : new String[] {"link", "search", "file", "dl"}) {
                             org.json.JSONArray p = o.optJSONArray(k);
-                            // window pixels: CSS px * devicePixelRatio + the WebView's position (the window layer's logical
-                            // pixels at output scale 1, as the appdrive taps them)
+                            // window pixels: CSS px * devicePixelRatio + the WebView's position (logical pixels at output scale 1, as appdrive taps)
                             double r2 = o.optDouble("dpr", d);
                             if (p != null) log("TARGET " + k + " " + (Math.round(p.getInt(0) * r2) + l[0]) + " " + (Math.round(p.getInt(1) * r2) + l[1])
                                     + (k.equals("link") ? " " + o.optString("href") : ""));
@@ -106,7 +99,7 @@ public class Main extends Activity {
         setContentView(wv);
         wv.loadUrl(url);
         log("loadUrl " + url + " " + times());
-        // for the test's diagnosis: the page not finished after 20 s, where this process' threads are
+        // diagnosis: the page not finished after 20 s, where this process' threads are
         Thread watch = new Thread(() -> {
             SystemClock.sleep(20000);
             if (finished) return;
@@ -121,8 +114,7 @@ public class Main extends Activity {
         watch.start();
     }
 
-    /** What the WebView draws, as View.draw into a bitmap (the software path of the provider): the colour at the page's
-     *  background (the local page: #e0f2f1) and a checksum of all pixels, for the test (log line "pixels"). */
+    /** What the WebView draws (View.draw into a bitmap): the background colour (local page #e0f2f1) and a checksum of all pixels (log line "pixels"). */
     void pixels(WebView v) {
         if (v.getWidth() == 0 || v.getHeight() == 0) { log("pixels none (no size)"); return; }
         Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
@@ -136,7 +128,7 @@ public class Main extends Activity {
                 b.getPixel(b.getWidth() - 4, b.getHeight() / 2) & 0xffffff, colours.size(), colours.size() >= 1000 ? "+" : "", crc.getValue()));
     }
 
-    /** <input type=file>: the chooser's intent (GET_CONTENT) as a browser app starts it; the picked documents go to the page. */
+    /** <input type=file>: the GET_CONTENT chooser as a browser starts it; picked documents go to the page. */
     boolean chooser(android.webkit.ValueCallback<android.net.Uri[]> cb, WebChromeClient.FileChooserParams p) {
         android.content.Intent i = p.createIntent();
         log("chooser " + i.getAction() + " " + i.getType() + " accept " + java.util.Arrays.toString(p.getAcceptTypes()));
@@ -152,7 +144,6 @@ public class Main extends Activity {
         chooser.onReceiveValue(r);
         chooser = null;
     }
-    /** A download of the page (DownloadListener): DownloadManager into the public Download folder, as browsers do. */
     void download(String url, String agent, String disposition, String mime, long length) {
         String name = android.webkit.URLUtil.guessFileName(url, disposition, mime);
         long id = getSystemService(android.app.DownloadManager.class).enqueue(new android.app.DownloadManager.Request(android.net.Uri.parse(url))
@@ -161,7 +152,6 @@ public class Main extends Activity {
                 .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED));
         log("download " + url + " " + mime + " as " + name + " id " + id);
     }
-    /** ACTION_DOWNLOAD_COMPLETE: the row and the file as the app gets them. */
     void downloaded(long id) {
         new Thread(() -> {
             android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);

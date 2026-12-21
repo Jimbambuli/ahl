@@ -1,36 +1,15 @@
 package ahl;
 
-/**
- * The system side of the app buses of AHL's audio HAL (AHL draft 7.2 §7 Audio): every running app plays on a PipeWire node
- * of its own. The HAL (aosp/vendor/ahl/hal/audio) offers 32 output buses (OUT_BUS "bus0" to "bus31") beside the shared
- * output; this class gives an app's uid one of them while the app runs, with AOSP's own means only:
- * <ul>
- * <li>the uid's start and end as the ActivityManagerService reports them to a uid observer (the first state of an app uid, and
- *     onUidGone);</li>
- * <li>the HAL learns the app of the bus as a vendor parameter, "ahl_app_busN=UID" (AudioManager.setParameters -> AudioFlinger
- *     -> libaudiohal -> IHalAdapterVendorExtension of the HAL, ro.audio.ihaladaptervendorextension_enabled), before the
- *     app's stream on the bus starts: the HAL names the bus' node after the uid and its package (android.app.UID); and
- *     before it "ahl_label_busN=HEX" (UTF-8 of "APPID\nNAME\nICON": its windows' app id, its desktop entry's name in the
- *     desktop's language, its icon's name): the stream is a client of the sound server of its own with these application
- *     properties, so the desktop's mixer shows it as the app and Plasma's task manager puts it on the app's window;</li>
- * <li>the routing is a dynamic audio policy (AudioManager.registerAudioPolicy) with one mix: RULE_MATCH_UID of the uid,
- *     rendered to that bus; unregistered when the uid is gone, and the bus is free again;</li>
- * <li>after audioserver and the HAL have restarted, AudioService registers its policies again; the vendor parameters are
- *     this class' to send again (AudioManager.AudioServerStateCallback, as a vendor's service restores its own).</li>
- * </ul>
- * With no free bus (more than 32 apps at once) the app plays on the shared output, as everything without a mix does (sounds
- * of the system: ringtones, notifications).
- */
+/** The system side of the app buses of AHL's audio HAL (AHL draft 7.2 §7): every running app plays on a PipeWire node of its own; the HAL offers 32 output buses ("bus0" to "bus31") beside the shared output, and this class assigns an app's uid to a bus. */
 final class AppAudio {
-    static final int BUSES = 32;   // the HAL's ModulePipeWire::withAppBuses
+    static final int BUSES = 32;
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "app-audio"); t.setDaemon(true); return t;
     });
     private static final android.media.audiopolicy.AudioPolicy[] POLICY = new android.media.audiopolicy.AudioPolicy[BUSES];
-    private static final int[] UID = new int[BUSES];   // 0: free
+    private static final int[] UID = new int[BUSES];
     private static android.content.Context ctx;
 
-    /** after the step audio (AudioService) of the list: the uid observer */
     static void start(android.content.Context c, com.android.server.am.ActivityManagerService ams) {
         ctx = c;
         ams.registerUidObserver(new android.app.IUidObserver.Stub() {
@@ -52,7 +31,6 @@ final class AppAudio {
         });
     }
 
-    /** the new HAL process learns the apps of the buses in use */
     private static void restore() {
         android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
         for (int i = 0; i < BUSES; i++) if (UID[i] != 0) {
@@ -76,8 +54,7 @@ final class AppAudio {
         try {
             android.media.audiopolicy.AudioMixingRule rule = new android.media.audiopolicy.AudioMixingRule.Builder()
                     .addMixRule(android.media.audiopolicy.AudioMixingRule.RULE_MATCH_UID, uid).build();
-            // linear PCM as the bus' mix port (the primary output's profiles): APM matches a mix of a mixed output only for a
-            // PCM format (AudioPolicyMixCollection::mixMatch); AudioMix' own default has no encoding
+            // linear PCM as the bus' mix port: APM matches a mix of a mixed output only for a PCM format (AudioPolicyMixCollection::mixMatch)
             int rate = android.media.AudioSystem.getPrimaryOutputSamplingRate();
             android.media.AudioFormat format = new android.media.AudioFormat.Builder()
                     .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate > 0 ? rate : 44100)
@@ -93,7 +70,6 @@ final class AppAudio {
         } catch (RuntimeException e) { D.warn("app audio: uid " + uid + " on " + bus + ": " + e); }
     }
 
-    /** the app's names on the desktop to the HAL: its windows' app id, its desktop entry's name, its icon's name */
     private static void label(android.media.AudioManager am, String bus, int uid) {
         String[] pkgs = ctx.getPackageManager().getPackagesForUid(uid);
         if (pkgs == null || pkgs.length == 0) return;

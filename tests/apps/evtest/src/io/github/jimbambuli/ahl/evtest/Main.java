@@ -4,11 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 
-/**
- * Test app of the smoke test "events" (system broadcasts, jobs, alarms): its service Watch registers receivers for the
- * system's broadcasts, schedules jobs and alarms (Work) and logs what arrives ("EV ..." lines on stderr), with the state an app reads then (default time zone,
- * battery extras, interactive). Public SDK only; started without a desktop (headless) the activity only starts it.
- */
+/** Test app of the smoke test "events": its service Watch registers receivers for system broadcasts, schedules jobs and alarms (Work) and logs what arrives ("EV ...") with the state an app reads then. Public SDK; headless the activity only starts it. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("EV " + s); }
 

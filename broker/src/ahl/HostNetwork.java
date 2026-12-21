@@ -5,37 +5,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/**
- * The host's networks as the broker sees them (the network-agent side of ConnectivityService): every interface with an
- * address is a network of its own, as each NetworkAgent is on a device. From NetworkManager on the system bus (in Flatpak:
- * --system-talk-name=org.freedesktop.NetworkManager): its active connections, the default network its primary connection;
- * else from the kernel (Netlink): the interfaces that are up with an address other than link-local (getifaddrs), their kind
- * (/sys/class/net) and default routes, the default network the one of the default route with the lowest metric, which also
- * gets the resolver of /etc/resolv.conf (the kernel has no per-interface DNS). A network with a default route counts as
- * having internet and as validated (no connectivity check, as NetworkManager's UNKNOWN). Netlink's route, address and link
- * groups tell of changes. After a change the whole state is read again and handed to the listener.
- */
+/** The host's networks as the broker sees them (the network-agent side of ConnectivityService): every interface with an address is a network of its own, as each NetworkAgent is on a device. From NetworkManager on the system bus, else from the kernel. */
 final class HostNetwork {
-    /** One network. transport: "wifi", "ethernet", "cellular", "bluetooth", "vpn". path: its identity (NetworkManager's
-     *  active connection, or "netlink IFACE"); dflt: the default network. */
+    /** One network. transport: "wifi", "ethernet", "cellular", "bluetooth", "vpn". path: its identity (NetworkManager's active connection, or "netlink IFACE"); dflt: the default network. */
     static final class State {
         String transport, path, iface, gateway4, gateway6;
         boolean internet, validated, portal, metered, dflt;
         int mtu;
-        int connectivity = -1;   // NetworkManager's NMConnectivityState for it (0 unknown .. 4 full); -1: from the kernel
-        String checkUri;         // NetworkManager's ConnectivityCheckUri
-        // Wi-Fi: the access point NetworkManager's device is on (its ActiveAccessPoint): SSID (bytes), BSSID, signal strength
-        // (NetworkManager's percent), frequency (MHz), the device's bit rate (kbit/s), its security flags; else null / -1
+        int connectivity = -1;
+        String checkUri;
+        // Wi-Fi: the access point NetworkManager's device is on: SSID (bytes), BSSID, signal strength (percent), frequency (MHz), bit rate (kbit/s), security flags; else null / -1
         byte[] ssid;
         String bssid;
         int strength = -1, frequency = -1, bitrate = -1;
-        int flags, wpaFlags, rsnFlags;   // NM80211ApFlags, NM80211ApSecurityFlags
-        // the saved connection's number in NetworkManager's settings (.../Settings/N), the DHCPv4 server and lease (seconds):
-        // WifiManager's network id and DhcpInfo (HostWifi); -1 / null if none
+        int flags, wpaFlags, rsnFlags;
         int savedId = -1, lease = -1;
         String dhcpServer;
-        long metric = Long.MAX_VALUE;   // of its default route (netlink); the order of the networks that are not the default
-        final List<String[]> addrs = new ArrayList<>();   // {address, prefix}
+        long metric = Long.MAX_VALUE;
+        final List<String[]> addrs = new ArrayList<>();
         final List<String> dns = new ArrayList<>(), domains = new ArrayList<>();
         boolean same(State o) { return o != null && String.valueOf(transport).equals(String.valueOf(o.transport)) && String.valueOf(path).equals(String.valueOf(o.path)); }
         @Override public String toString() {
@@ -48,7 +35,7 @@ final class HostNetwork {
     interface Listener { void changed(List<State> nets); }
 
     static final String NM = "org.freedesktop.NetworkManager", NMP = "/org/freedesktop/NetworkManager";
-    boolean netlink;   // NetworkManager not reachable: the kernel's
+    boolean netlink;
     volatile List<State> nets = List.of();
 
     static String gdbus(String... a) {
@@ -61,7 +48,6 @@ final class HostNetwork {
             return out;
         } catch (Exception e) { return null; }
     }
-    /** A property's value text in GetAll output ('Name': <value>), nested values included. */
     static String prop(String all, String name) {
         if (all == null) return null;
         int i = all.indexOf("'" + name + "': <");
@@ -90,7 +76,7 @@ final class HostNetwork {
         netlink = false;
         try {
             int st = num(nm.get("State")), conn = num(nm.get("Connectivity"));
-            if (st < 50) return r;   // below NM_STATE_CONNECTED_LOCAL
+            if (st < 50) return r;
             String primary = str(nm.get("PrimaryConnection"));
             List<Object> active = new ArrayList<>(list(nm.get("ActiveConnections")));
             if (primary != null && !primary.equals("/") && !active.contains(primary)) active.add(0, primary);
@@ -98,14 +84,13 @@ final class HostNetwork {
                 State s = readActive((String) ac, ac.equals(primary), st, conn, num(nm.get("Metered")));
                 if (s != null) { s.checkUri = str(nm.get("ConnectivityCheckUri")); r.add(s); }
             }
-        } catch (Dbus.Error | java.net.UnknownHostException e) { D.warn("broker: net: " + e); }   // it changes just now: a signal follows
+        } catch (Dbus.Error | java.net.UnknownHostException e) { D.warn("broker: net: " + e); }
         return r;
     }
-    /** One active connection of NetworkManager as a network; null: not activated, loopback, or without an address. */
     State readActive(String path, boolean primary, int st, int conn, int managerMetered) throws Dbus.Error, java.net.UnknownHostException {
         Map<String, Object> ac = bus.getAll(NM, path, NM + ".Connection.Active");
         int acState = num(ac.get("State"));
-        if (acState >= 0 && acState != 2) return null;   // NM_ACTIVE_CONNECTION_STATE_ACTIVATED
+        if (acState >= 0 && acState != 2) return null;
         String type = str(ac.get("Type"));
         State s = new State();
         s.path = path; s.dflt = primary;
@@ -119,7 +104,7 @@ final class HostNetwork {
             if (s.iface == null) s.iface = str(dev.get("Interface"));
             s.mtu = num(dev.get("Mtu"));
             met = num(dev.get("Metered"));
-            dc = Math.max(num(dev.get("Ip4Connectivity")), num(dev.get("Ip6Connectivity")));   // per device since NetworkManager 1.16
+            dc = Math.max(num(dev.get("Ip4Connectivity")), num(dev.get("Ip6Connectivity")));
             if (s.transport.equals("wifi")) wireless(s, (String) devs.get(0));
         }
         if (s.iface == null || s.iface.equals("lo") || "loopback".equals(type)) return null;
@@ -132,7 +117,7 @@ final class HostNetwork {
             if (v.equals("4")) {
                 s.gateway4 = gw;
                 for (Map<String, Object> a : maps(ip.get("NameserverData"))) s.dns.add((String) a.get("address"));
-            } else {   // Nameservers aay (16 bytes each)
+            } else {
                 s.gateway6 = gw;
                 for (Object a : list(ip.get("Nameservers"))) s.dns.add(java.net.InetAddress.getByAddress((byte[]) a).getHostAddress());
             }
@@ -141,17 +126,16 @@ final class HostNetwork {
         if (s.addrs.isEmpty()) return null;
         String saved = str(ac.get("Connection")), dhcp = str(ac.get("Dhcp4Config"));
         if (saved != null && saved.matches(".*/Settings/[0-9]+")) s.savedId = Integer.parseInt(saved.substring(saved.lastIndexOf('/') + 1));
-        if (dhcp != null && !dhcp.equals("/")) try {   // DHCP4Config Options: NetworkManager's dhcp_* option names
+        if (dhcp != null && !dhcp.equals("/")) try {
             @SuppressWarnings("unchecked") Map<String, Object> o = (Map<String, Object>) bus.getAll(NM, dhcp, NM + ".DHCP4Config").get("Options");
             if (o != null) {
                 s.dhcpServer = str(o.get("dhcp_server_identifier"));
                 try { s.lease = Integer.parseInt(String.valueOf(o.get("dhcp_lease_time"))); } catch (NumberFormatException e) {}
             }
-        } catch (Dbus.Error e) {}   // gone just now (a lease ends): without server and lease
+        } catch (Dbus.Error e) {}
         if (met < 0 && primary) met = managerMetered;
-        s.metered = met == 1 || met == 3;                                    // NM_METERED_YES / GUESS_YES
-        // internet: a gateway while NetworkManager is CONNECTED_SITE or CONNECTED_GLOBAL. Validated: NM_CONNECTIVITY_FULL of the
-        // device (else of the host); UNKNOWN (checking disabled) with CONNECTED_GLOBAL counts as validated
+        s.metered = met == 1 || met == 3;
+        // internet: a gateway while NetworkManager is CONNECTED_SITE or CONNECTED_GLOBAL. Validated: NM_CONNECTIVITY_FULL of the device (else of the host); UNKNOWN (checking disabled) with CONNECTED_GLOBAL counts as validated
         s.internet = st >= 60 && (primary || s.gateway4 != null || s.gateway6 != null);
         int c = dc > 0 && !primary ? dc : conn;
         s.validated = s.internet && (c == 4 || (c <= 0 && st == 70));
@@ -160,7 +144,6 @@ final class HostNetwork {
         return s;
     }
 
-    /** The access point of a Wi-Fi device of NetworkManager (Device.Wireless ActiveAccessPoint, AccessPoint). */
     private void wireless(State s, String dev) throws Dbus.Error {
         Map<String, Object> w = bus.getAll(NM, dev, NM + ".Device.Wireless");
         s.bitrate = num(w.get("Bitrate"));
@@ -174,25 +157,24 @@ final class HostNetwork {
         s.flags = Math.max(num(a.get("Flags")), 0); s.wpaFlags = Math.max(num(a.get("WpaFlags")), 0); s.rsnFlags = Math.max(num(a.get("RsnFlags")), 0);
     }
 
-    /** /proc/net/route, /proc/net/ipv6_route: interface -> {gateway, metric} of its default route with the lowest metric. */
     static Map<String, String[]> defaultRoutes(boolean v6) {
         Map<String, String[]> r = new java.util.HashMap<>();
         try {
             for (String l : java.nio.file.Files.readAllLines(java.nio.file.Path.of(v6 ? "/proc/net/ipv6_route" : "/proc/net/route"))) {
                 String[] f = l.trim().split("\\s+");
                 String iface, gw; long m; int flags;
-                if (v6) {   // dest plen src splen nexthop metric refcnt use flags iface
+                if (v6) {
                     if (f.length < 10 || !f[0].matches("0{32}") || !f[1].equals("00")) continue;
                     iface = f[9]; m = Long.parseLong(f[5], 16); flags = Integer.parseInt(f[8], 16);
                     gw = f[4].matches("0{32}") ? null : java.net.InetAddress.getByAddress(hex(f[4])).getHostAddress();
-                } else {    // Iface Destination Gateway Flags RefCnt Use Metric Mask
+                } else {
                     if (f.length < 8 || !f[1].equals("00000000") || !f[7].equals("00000000")) continue;
                     iface = f[0]; m = Long.parseLong(f[6]); flags = Integer.parseInt(f[3], 16);
                     byte[] g = hex(f[2]);
-                    gw = java.net.InetAddress.getByAddress(new byte[] {g[3], g[2], g[1], g[0]}).getHostAddress();   // host order
+                    gw = java.net.InetAddress.getByAddress(new byte[] {g[3], g[2], g[1], g[0]}).getHostAddress();
                     if (gw.equals("0.0.0.0")) gw = null;
                 }
-                if ((flags & 1) == 0 || (flags & 0x200) != 0 || iface.equals("lo")) continue;   // RTF_UP, not RTF_REJECT
+                if ((flags & 1) == 0 || (flags & 0x200) != 0 || iface.equals("lo")) continue;
                 String[] old = r.get(iface);
                 if (old == null || m < Long.parseLong(old[1])) r.put(iface, new String[] {gw, String.valueOf(m)});
             }
@@ -204,7 +186,6 @@ final class HostNetwork {
         for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
         return b;
     }
-    /** The interface with the lowest metric among the routes, or null. */
     static String lowest(Map<String, String[]> routes) {
         String best = null;
         long m = Long.MAX_VALUE;
@@ -215,9 +196,7 @@ final class HostNetwork {
         return best;
     }
 
-    /** The interface the kernel routes an unbound socket to the internet through, rules included (a VPN that routes
-     *  everything in a table of its own, as wg-quick does), or null: a connected UDP socket's source address (no packet
-     *  is sent). */
+    /** The interface the kernel routes an unbound socket to the internet through, rules included (a VPN routing everything in a table of its own): a connected UDP socket's source address (no packet is sent). */
     static String routed(String probe) {
         try (java.net.DatagramSocket d = new java.net.DatagramSocket(0, java.net.InetAddress.getByName(probe.contains(":") ? "::" : "0.0.0.0"))) {
             d.connect(java.net.InetAddress.getByName(probe), 53);
@@ -231,7 +210,7 @@ final class HostNetwork {
     static List<State> readKernel() {
         List<State> r = new ArrayList<>();
         Map<String, String[]> r4 = defaultRoutes(false), r6 = defaultRoutes(true);
-        String def = routed("198.18.0.1");   // benchmark addresses (RFC 2544, RFC 5180): no network has them, the default route takes them
+        String def = routed("198.18.0.1");
         if (def == null) def = routed("2001:2::1");
         if (def == null) def = lowest(r4);
         if (def == null) def = lowest(r6);
@@ -274,7 +253,6 @@ final class HostNetwork {
         r.sort((a, b) -> a.dflt != b.dflt ? (a.dflt ? -1 : 1) : a.metric != b.metric ? Long.compare(a.metric, b.metric) : a.iface.compareTo(b.iface));
         return r;
     }
-    /** A TUN device (layer 3: what VPN programs make; tun_flags IFF_TUN), not a TAP device (an Ethernet of its own). */
     static boolean tun(java.io.File sys) {
         try { return (Integer.decode(java.nio.file.Files.readString(new java.io.File(sys, "tun_flags").toPath()).trim()) & 0x0001) != 0; }
         catch (Exception e) { return false; }
@@ -296,8 +274,7 @@ final class HostNetwork {
         try {
             nl = android.system.Os.socket(android.system.OsConstants.AF_NETLINK, android.system.OsConstants.SOCK_DGRAM | android.system.OsConstants.SOCK_CLOEXEC,
                     android.system.OsConstants.NETLINK_ROUTE);
-            // RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_IFADDR, RTMGRP_IPV6_ROUTE
-            android.system.Os.bind(nl, (java.net.SocketAddress) Class.forName("android.system.NetlinkSocketAddress")   // libcore's, not in the SDK
+            android.system.Os.bind(nl, (java.net.SocketAddress) Class.forName("android.system.NetlinkSocketAddress")
                     .getConstructor(int.class, int.class).newInstance(0, 0x1 | 0x10 | 0x40 | 0x100 | 0x400));
         } catch (Exception e) { D.warn("broker: net: no netlink: " + e); return; }
         java.io.FileDescriptor fd = nl;
@@ -310,7 +287,7 @@ final class HostNetwork {
                 try {
                     if (android.system.Os.poll(new android.system.StructPollfd[] {p}, 1000) <= 0) continue;
                     android.system.Os.read(fd, buf, 0, buf.length);
-                    while (android.system.Os.poll(new android.system.StructPollfd[] {p}, 200) > 0) android.system.Os.read(fd, buf, 0, buf.length);   // a burst
+                    while (android.system.Os.poll(new android.system.StructPollfd[] {p}, 200) > 0) android.system.Os.read(fd, buf, 0, buf.length);
                 } catch (Exception e) { D.warn("broker: net: netlink ended: " + e); break; }
                 check();
             }
@@ -320,7 +297,7 @@ final class HostNetwork {
         t.start();
     }
 
-    private Dbus bus;   // while started
+    private Dbus bus;
     private Listener listener;
     /** First state now; then (until stop) every signal that changes it is handed to l. */
     synchronized void start(Listener l) {
@@ -334,7 +311,7 @@ final class HostNetwork {
             bus.subscribe(NM, null, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> {
                 if (!((String) a[0]).endsWith(".AccessPoint") && !((String) a[0]).endsWith(".Statistics")) check();
             });
-            Dbus.EXEC.execute(this::check);   // what changed before the subscription
+            Dbus.EXEC.execute(this::check);
         }
     }
     private void check() {
@@ -353,6 +330,6 @@ final class HostNetwork {
         listener = null;
         if (bus != null) bus.close();
         bus = null;
-        nl = null;   // the watching thread closes it
+        nl = null;
     }
 }

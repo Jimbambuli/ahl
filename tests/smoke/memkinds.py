@@ -1,12 +1,5 @@
-# memkinds.py MEM.tsv MAPS.tsv: (measurement analysis, zygcost.sh) the world's memory of one step by group of processes and by
-# kind of memory, as markdown tables in MB (kB/1000): PSS, USS, Private_Dirty and shared (Rss - USS).
-# Groups: the broker (system_server), the system's packages (their shared sandbox and zygote), apps, native services, HALs,
-# render servers, the broker's helpers (bwrap, scripts, logcat, desktop bridge), the property area.
-# Kinds from the mappings' names (memstat.py MEMSTAT_MAPS). The kernel has no anon_vma_name (CONFIG_ANON_VMA_NAME), so AOSP's
-# names of anonymous memory (dalvik-*, scudo:*, stack_and_tls:*) are missing; the kinds of anonymous memory are told apart by
-# what the kernel shows: ART's heap spaces lie below 4 GiB (32-bit references), a thread's stack holds its stack pointer (only
-# the threads blocked in a system call), the rest is malloc's heap together with ART's other anonymous memory (card table,
-# bitmaps, LinearAlloc) and the libraries' own mappings.
+# memkinds.py MEM.tsv MAPS.tsv: (analysis for zygcost.sh) the world's memory of one step by process group and memory kind, as markdown tables in MB: PSS, USS, Private_Dirty, shared (Rss - USS).
+# Kinds come from the mappings' names (memstat.py MEMSTAT_MAPS); without anon_vma_name anonymous memory is told apart by what the kernel shows (ART heap below 4 GiB, thread stacks by stack pointer, the rest malloc and ART's other memory).
 import collections, sys
 
 KINDS = ["Java heap", "ART other", "anonymous other (malloc etc.)", "stacks", "code native", "code Java", "graphics",
@@ -41,13 +34,11 @@ def group(g, role, cmd, sysg):
     return "native services", c.split("/")[-1]
 
 rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1]) if l[0] not in "#g" and l.count("\t") >= 11]
-# the shared sandbox of the system's packages: the group of the persistent network stack or of the starter app (home)
 sysg = {r[0] for r in rows if r[11].split(" ", 1)[-1].split()[0] in ("com.android.networkstack.process", "io.github.jimbambuli.ahl.settings")}
 gp = {}
 for r in rows:
     role, cmd = r[11].split(" ", 1) if " " in r[11] else (r[11], "")
     gp[r[1]] = group(r[0], role, cmd, sysg)
-# [group][kind] = [pss, uss, pd, shared]; per process too
 G = collections.defaultdict(lambda: collections.defaultdict(lambda: [0] * 4)); P = collections.defaultdict(lambda: collections.defaultdict(lambda: [0] * 4))
 N = collections.Counter(gp[r[1]] for r in rows); GN = collections.Counter(gp[r[1]][0] for r in rows)
 for l in open(sys.argv[2]):
