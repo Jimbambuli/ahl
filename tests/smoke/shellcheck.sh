@@ -17,4 +17,6 @@ shell_check() {
   chk "the connection handed to another app: the shell refuses it ($(r other))" "[ \"\$(r other)\" = 'SecurityException: Calling from not trusted UID!' ]"
   chk "an app runs the shell's commands as itself, not as the shell ($(a id | cut -c1-60))" "a id | grep -q '^rc 0 uid=' && ! a id | grep -q 'uid=2000'"
   chk "... a privileged setting from the app is refused, the shell's value stays ($(a settings | cut -c1-140); now $set)" "a settings | grep -q 'SecurityException: Permission Denial' && [ '$set' = 1 ]"
+  # odsign.verification.success: the world's and its zygote's (libahl_d_appzygote), not in an app domain's view (zygote.te, not app.te)
+  chk "the app and a program it runs do not read odsign.verification.success ($(a odsign))" "a odsign | grep -qx '\\[\\] \\[rc 0 *\\]'"
 }
