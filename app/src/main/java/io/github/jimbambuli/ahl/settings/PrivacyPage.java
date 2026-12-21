@@ -102,7 +102,7 @@ final class PrivacyPage extends Page {
         copy.setText(R.string.trouble_log_copy);
         copy.setOnClickListener(v -> {
             ClipData clip = ClipData.newPlainText(a.getString(R.string.recovery_code), code);
-            Bundle extras = new Bundle();
+            android.os.PersistableBundle extras = new android.os.PersistableBundle();
             extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);   // not shown in the clipboard's preview
             clip.getDescription().setExtras(extras);
             a.getSystemService(ClipboardManager.class).setPrimaryClip(clip);
