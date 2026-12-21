@@ -187,7 +187,7 @@ await 30 eval "pl | tail -n +$((P0 + 1)) | grep -q CheckAuthorization" && echo "
 sleep 1; shot password; bpmsg > $O/f-msg-asking.txt
 c pkreply no
 await 10 eval "bpmsg | grep -q 'not confirmed'" && echo "f-not-confirmed ok" >> $O/steps.txt; bpmsg > $O/f-msg-no.txt
-P1=$(pl | wc -l); tap android:id/button1 BiometricPrompt
+P1=$(pl | wc -l); tap id/button1 _BiometricPrompt
 await 30 eval "pl | tail -n +$((P1 + 1)) | grep -q CheckAuthorization" && echo "f-again ok" >> $O/steps.txt
 c pkreply yes
 step f-prompt-op 'DEV key prompt op = ' 30; since > $O/f-keyprompt.txt; pl > $O/f-polkit.txt
@@ -204,7 +204,7 @@ recovery && echo "g-recovery ok" >> $O/steps.txt; dumpsys activity activities > 
 sleep 1; key BACK
 wait $SS; echo "rc=$?" >> $O/g-shellstart.txt
 ustate > $O/g-ustate.txt; kg > $O/g-kg.txt; dk > $O/g-key.txt
-world_stop
+WKEEP=1 world_stop
 cp $O/logcat.txt $O/g-logcat.txt; cp $O/broker.log $O/g-broker.log; mv $O/log $O/g-log
 
 # ---- world 8: new data, no secret: a PIN of the user's own; world 9: its data, the secret there: the PIN stays
@@ -248,7 +248,7 @@ if [ -f "${AHL_SETTINGS_APK:-}" ]; then
   sleep 1; shot code; views $SP/ > $O/k-views.txt
   world_stop
   cp $O/broker.log $O/k-broker.log
-else echo "k: no AHL_SETTINGS_APK" > $O/k-key.txt; fi
+else echo "k: no AHL_SETTINGS_APK" > $O/k-key.txt; rm -rf $HK; fi
 exec 7>&- 8>&-; kill $FPF $DF 2>/dev/null; wait $FPF $DF 2>/dev/null
 
 A=$O/a-broker.log
