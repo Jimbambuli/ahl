@@ -11,7 +11,7 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 F1=io.github.jimbambuli.ahl.files F2=io.github.jimbambuli.ahl.files2
 base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg== > $O/fuse.png
-echo "AHL fuse $$" > $O/fuse.txt
+echo "AHL fuse $$" > $O/fuse-text.txt
 python3 -I -u $B/fusec.py serve $O > $O/fusec.log 2>&1 & FC=$!
 await 10 test -S $O/fusectl.sock
 WORLD_MAX_S=400 world_start --setenv AHL_TEST_FUSE $O/fuse.sock
@@ -22,7 +22,7 @@ q() { timeout 90 python3 -I $B/fusec.py ask $O "$@" >> $O/fuse.txt 2>&1; }
 P=0/DCIM/AhlFuse/fuse.png T=0/Documents/AhlFuse.txt
 # A makes its picture and a text file; a text file among the pictures MediaProvider refuses
 q mkdir $UA 0/DCIM; q mkdir $UA 0/Documents; q mkdir $UA 0/DCIM/AhlFuse
-q create $UA $P $O/fuse.png; q create $UA $T $O/fuse.txt; q create $UA 0/DCIM/AhlFuse/fuse.txt $O/fuse.txt
+q create $UA $P $O/fuse.png; q create $UA $T $O/fuse-text.txt; q create $UA 0/DCIM/AhlFuse/fuse.txt $O/fuse-text.txt
 LP=$AHL_STORE/$P LT=$AHL_STORE/$T
 q open $UA $P r $LP; q open $UA $P rw $LP; q list $UA 0/DCIM/AhlFuse
 # B without READ_MEDIA_IMAGES; then with it
