@@ -61,29 +61,16 @@ Named limits of the camera (decisions of 17.12.2026):
   tells the user once by a desktop notification (Notification portal, in the desktop's language as far as the starter app
   has it); the next refusal after an allowed stream is told again.
 
-### A desktop without a camera: the placeholder (a named deviation of AHL 8.3 §8, round R33)
+### A desktop without a camera (round R76; the placeholder of round R33 is gone)
 
-A device without a camera has neither the feature `android.hardware.camera` nor `camera.front`, and no camera to open. Here
-both features are the product's on every desktop (`ahl_x86_64.mk`, AOSP's `android.hardware.camera.xml` and
-`camera.front.xml`; not `camera.autofocus`), as Wi-Fi's, Bluetooth's and the microphone's: Google Play implies
-`android.hardware.camera` from an app's permission `CAMERA` and offers such apps no device without it (58 apps of the corpus
-of round R24 lack it), and apps written for phones take a camera for granted. A desktop without a camera is a device whose
-camera sees a still picture:
-
-| A device | Here, without a camera of the desktop |
-|---|---|
-| no camera, `getCameraIdList()` empty | the camera helper's placeholder as the desktop's first camera: camera 0 on the back, camera 1 on the front, one camera as a desktop's camera is (conflicting devices) |
-| the camera's frames | a still picture: a calm dark grey, a camera crossed out, "No camera on this computer" in the desktop's language as far as the starter app has it (13 languages) where a font of the desktop has its letters, else in English (pangocairo, the desktop's fonts by fontconfig; in the Flatpak the runtime's and the host's); 1920x1080, 1280x720 and 640x480 at 30 frames per second; preview, still JPEG and video as with a camera. Both devices show it unmirrored, as a camera sees a picture held in front of it: the front camera's preview mirrors it as AOSP mirrors a front camera's |
-| the user's consent to the camera | none asked for the placeholder: it shows nothing of the desktop (no camera portal, no dialog) |
-| a camera plugged in | it takes the placeholder's place at once (hotplug): the placeholder's devices go, a stream on them ends as when a camera is unplugged (`onDisconnected`), the camera comes as cameras 0 and 1; when the last camera goes the placeholder comes back. So also when the desktop's PipeWire ends, and while no PipeWire is named or reachable |
-
-Expected CTS consequences (not run): with the features the camera tests are applicable on a desktop without a camera. They
-run against the placeholder as against an external camera (AOSP's external camera HAL, level `EXTERNAL`, no autofocus):
-`SystemFeaturesTest#testCameraFeatures` holds (a back and a front camera, no autofocus feature, no autofocus mode); the tests
-of the API, the streams, the sizes, JPEG and timestamps hold as with a webcam; tests that need a scene or a change in the
-picture (the ITS scenes, exposure and focus) fail there as on a device whose camera sees a wall. "Technically open", none
-relabelled. With a camera nothing changes. Tests: part `camera` (a world without a camera: placeholder, then a camera that
-comes and goes), the Flatpak's case `camera` (no portal for the placeholder).
+A desktop without a camera is a device without one: `getCameraIdList()` is empty, the features `android.hardware.camera` and
+`camera.front` are not there (`broker/device-world.sh`: the camera helper's `ahl_camera --probe` at the world's start; the
+features are written only with a camera, not the product's), `camera.external` and `camera.any` stay (a camera plugged in is
+listed at once; the two features come with the world's next start). The number of cameras is the desktop's: none, or the
+first as devices 0 and 1 and every further one external. A camera plugged in takes its devices at once, one that goes
+(also the desktop's PipeWire ending) takes them away, a stream on them ends as when a camera is unplugged
+(`onDisconnected`). Tests: part `camera` (a world without a camera, then a camera that comes and goes), the Flatpak's case
+`camera`.
 
 ## A HAL of AOSP with a part of its own: the sensors
 

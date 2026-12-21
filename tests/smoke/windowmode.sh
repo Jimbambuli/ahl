@@ -323,6 +323,15 @@ for k in $(seq ${AHL_START_REPEAT:-5}); do
   echo "$k task $st window ${want:-?} app ${have:-?}" >> $O/starts.txt
   [ -n "$st" ] && gone $st
 done
+# 11. a resizable app's window with a remembered size (larger than the one WindowManager gives a new freeform task, 412x732) is
+# made at that size from the start: the desktop places it by that size, within the screen (it was placed by the first size and
+# grew out of the screen)
+config put $P size 1100x800 > /dev/null 2>&1
+n=$(wc -l < $L); RS=$(htask); waitfor "hwc3-wayland: -> broker: shown $RS( |\$)" 20; sleep 1
+RT=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task $RS: xdg_toplevel .* for [0-9]+,[0-9]+ [0-9]+x[0-9]+" | head -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
+RG=; [ $C = kwin ] && RG=$(hdrive geo 2> /dev/null | grep '^GEO' | tail -1)
+echo "${RT:-?}|$RG" > $O/remembered.txt   # (the steps run in a shell of their own: the checks read it)
+gone $RS
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
@@ -404,6 +413,10 @@ chk "a resizable app of only upright starts upright (${UW1}x$UH1) and stays upri
 chk "a remembered size keeps its ratio, 1.0 (${QW1}x$QH1: $(arat $QW1 $QH1)), dragged (${QW2}x$QH2: $(arat $QW2 $QH2)), started again (${QW3}x$QH3: $(arat $QW3 $QH3))" "rat '$(arat $QW1 $QH1)' 1.0 0.03 && rat '$(arat $QW2 $QH2)' 1.0 0.03 && rat '$(arat $QW3 $QH3)' 1.0 0.03"
 chk "after a fullscreen window the next one has the screen's ratio again (${RW}x$RH: $(arat $RW $RH); the size: $(grep -E '^ *size' $O/config-9.txt | head -1))" "rat '$(arat $RW $RH)' 1.6 0.03 && ! grep -qE '^ *size=[0-9]' $O/config-9.txt"
 chk "no step between its own size and a scaled one: the window follows the pointer's sizes in steps of at most 40 px (the largest: $MAXSTEP px over $(wc -l < $O/steps.txt) sizes)" "[ \$(wc -l < $O/steps.txt) -gt 8 ] && [ '$MAXSTEP' -le 40 ]"
+RT=$(cut -d'|' -f1 $O/remembered.txt); RG=$(cut -d'|' -f2 $O/remembered.txt)
+read -r GX GY GW GH < <(echo "$RG" | awk '{print $(NF-6), $(NF-5), $(NF-4), $(NF-3)}')
+chk "a window with a remembered size (1100x800 dp) is made at it from the start (its toplevel ${RT:-?}), not at WindowManager's first size" "[ '${RT%x*}' = 1100 ] && [ '${RT#*x}' -ge 800 ]"
+[ $C = kwin ] && chk "the desktop places it within the screen (client ${GW:-?}x${GH:-?} at ${GX:-?},${GY:-?} of 1600x1000)" "[ -n '$GX' ] && [ $((${GX:-0} + ${GW:-9999})) -le 1600 ] && [ $((${GY:-0} + ${GH:-9999})) -le 1000 ] && [ ${GX:-0} -ge 0 ] && [ ${GY:-0} -ge 0 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt

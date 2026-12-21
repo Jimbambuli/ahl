@@ -1,0 +1,40 @@
+lmkd: full swap counts only when the file pages cannot make up for it
+
+A desktop's zram is full for days while most of its RAM is page cache, and a
+short dip of free memory below the min watermark then ended the foreground
+app ("min watermark is breached and swap is low"). Swap is low only if the
+free pages and the file pages that are not dirty together do not reach the
+high watermark either; with real shortage nothing changes.
+
+diff --git a/lmkd.cpp b/lmkd.cpp
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -2718,6 +2718,13 @@
+     return 0;
+ }
+ 
++/* The pages that can be freed without swapping: the free ones and the file pages that are not dirty. */
++static int64_t freeable_pages(union meminfo *mi) {
++    return std::max<int64_t>(0, mi->field.nr_free_pages - mi->field.cma_free +
++                                        mi->field.active_file + mi->field.inactive_file -
++                                        mi->field.dirty);
++}
++
+ static int calc_swap_utilization(union meminfo *mi) {
+     int64_t swap_used = mi->field.total_swap - get_free_swap(mi);
+     int64_t total_swappable = mi->field.active_anon + mi->field.inactive_anon +
+@@ -2856,6 +2863,14 @@
+     if (swap_free_low_percentage) {
+         swap_low_threshold = mi.field.total_swap * swap_free_low_percentage / 100;
+         swap_is_low = get_free_swap(&mi) < swap_low_threshold;
++        /*
++         * Full swap is no shortage while the file pages could still be freed: a desktop's zram stays
++         * full for days with most of its RAM in the page cache. It counts once the free and file
++         * pages together could not reach the high watermark either.
++         */
++        if (swap_is_low && freeable_pages(&mi) >= watermarks.high_wmark) {
++            swap_is_low = false;
++        }
+     } else {
+         swap_low_threshold = 0;
+     }

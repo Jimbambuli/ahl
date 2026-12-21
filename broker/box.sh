@@ -101,7 +101,7 @@ if [ "$role" = hal ]; then
   # the HAL's sandbox: the desktop's PipeWire where the launcher names it, AHL_PIPEWIRE, never a guessed one, and the session
   # bus of the camera portal) is the cameras' side; it starts the HAL with the socket of its capture devices at fd 9
   # (AHL_CAMERA_FD, aosp/vendor/ahl/hal/camera/ahl_camera.h) and ends with it. libahl_v4l2 in the HAL's process makes the V4L2
-  # devices the HAL reads from it (v4l2.c). Without the helper (AHL built without PipeWire, GIO, libjpeg or pangocairo) the HAL
+  # devices the HAL reads from it (v4l2.c). Without the helper (AHL built without PipeWire, GIO or libjpeg) the HAL
   # has no cameras.
   [ -n "$AHL_HAL_CAMERA" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_camera ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $AHL_N/bin/ahl_camera 9)
@@ -170,6 +170,7 @@ if [ "$role" = hal ]; then
     hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --uid $uid --gid $uid)
     [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
     hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
+    [ -n "$AHL_HAL_PIDS" ] && [ -n "$AHL_TEST_MEMINFO" ] && hb+=(--ro-bind $AHL_TEST_MEMINFO /proc/meminfo)   # a test's meminfo for lmkd (tests/smoke/lmkdswap.sh), never set otherwise
     [ -n "$AHL_HAL_DISPLAY" ] && hb+=(--bind ${AHL_VIEW}desktop /dev/socket/desktop)
     [ -n "$wl" ] && hb+=(--bind $wl /run/ahl/wayland)
     he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)

@@ -377,7 +377,7 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
-  camera|camdialog|camdialog2)   # camtest (tests/smoke/cam.sh). camera: the placeholder listed and streamed, then the camera listed, a stream refused by the
+  camera|camdialog|camdialog2)   # camtest (tests/smoke/cam.sh). camera: no camera listed, then the camera listed, a stream refused by the
     # portal, a stream allowed (devcase.sh: the test camera once asked for, the fake portal). camdialog: the same with the desktop's own portal and dialog (devcase.sh: denied, refused again, reset, allowed), camdialog2: the next start
     K=io.github.jimbambuli.ahl.camtest
     camrun() {   # camrun NAME [INTENT-ARGS]: the app started anew, its lines of this run in OUTDIR/app-NAME.txt when it is done, the portal's calls or dialogs so far
@@ -390,7 +390,7 @@ case $C in
     else
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
-      if [ $C = camera ]; then camrun ph-list --es mode list; camrun placeholder
+      if [ $C = camera ]; then camrun ph-list --es mode list
         : > $O/cam-want; for i in $(seq 150); do [ -e $O/cam-done ] && break; sleep 0.1; done; sleep 1   # the test camera (devcase.sh)
         camrun list --es mode list; camrun refused; camrun refused2; camrun allowed
         # the pids of cameraserver's clients (tests/smoke/campid.sh): camtest2, another uid

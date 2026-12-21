@@ -75,6 +75,7 @@ start back $P/.MainActivity; sleep 2; waitview shown_app 5 || details hello; sle
 setting() {   # NAME TAP-KIND LABEL PACKAGE KEY ON-VALUE: the choice, AppConfig's value, then back
   local r; $2 "$3"; awaitv "cfg $4 $5" "$6" 20 && r=set || r="not set ($(cfg $4 $5))"; note "$1 $r"
 }
+sh activity force-stop $H0 >> $O/drive.txt 2>&1; sleep 1   # (its window lies beside AHL Settings' where the desktop had put that; the desktop moved it later, over the switches)
 setting bar radio 'With back button' $H0 bar back
 setting window radio 'Phone, upright' $H0 window phone
 setting fullscreen tapswitch 'Fullscreen at the start' $H0 fullscreen 1
