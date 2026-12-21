@@ -153,9 +153,11 @@ final class AppDetailPage extends Page {
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.pkg())));
         }
 
-        // the language: Android's own choice per app (the system's languages are the desktop's: the page Display)
-        Ui.android(a, android, R.id.app_locale, a.getString(R.string.app_language), a.getString(R.string.app_language_hint),
-                new Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + app.pkg())));
+        // the language: Android's own choice per app, for an app that offers languages (the system's language is the desktop's: the page Display)
+        if (Apps.languagePicker(a, ai)) {
+            Ui.android(a, android, R.id.app_locale, a.getString(R.string.app_language), a.getString(R.string.app_language_hint),
+                    new Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + app.pkg())));
+        }
 
         Ui.heading(column, R.string.app_storage);
         LinearLayout storage = Ui.card(column);
