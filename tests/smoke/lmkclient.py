@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# lmkclient.py OUTDIR: a client of the world's lmkd in ActivityManagerService's place, for tests/hardware/lmkdpressure.sh
+# lmkclient.py OUTDIR: a client of the world's lmkd in ActivityManagerService's place, for tests/hardware/lmkdpressure.sh and tests/smoke/lmkdswap.sh
 # (beside the broker: world.sh, AHL_WORLD_IN). Processes of its own (100 MB each) registered with the oom adj of cached
 # apps (900 to 950), a previous app (700), a service (500), a perceptible (200) and a foreground app (0), and lmkd's kill
 # reports. One line each half second in OUTDIR/client.txt until OUTDIR/client-stop: seconds, MemAvailable, MemFree and
@@ -37,6 +37,15 @@ print("0.0 registered " + " ".join("%s=%d" % (v[0], k) for k, v in procs.items()
 while not os.path.exists(O + "/client-stop"):
     if select.select([s], [], [], 0.5)[0]:
         p = s.recv(64); f = struct.unpack(">%di" % (len(p) // 4), p)
+        if len(f) < 4:   # (lmkd's other packets, or its connection closed: told, not a crash of the client)
+            print("%.2f packet of %d bytes %s" % (time.time() - t0, len(p), f), file=log, flush=True)
+            if not p:
+                for d in os.listdir("/proc"):   # lmkd's life: what of it is left in the world
+                    try:
+                        if "lmkd" in open("/proc/%s/cmdline" % d).read(): print("lmkd process %s %s" % (d, [l for l in open("/proc/%s/status" % d) if l.startswith("State")]), file=log, flush=True)
+                    except OSError: pass
+                break
+            continue
         m = mem()
         if f[0] == 6: print("%.2f LMKD-KILL %s pid %d rss %d kB; avail %d free %d swapfree %d psi %s" % (time.time() - t0, procs.get(f[1], ("?",))[0], f[1], f[3], m["MemAvailable"], m["MemFree"], m["SwapFree"], psi()), file=log, flush=True)
         continue

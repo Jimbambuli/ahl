@@ -55,11 +55,10 @@ if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
 endif
 
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,
-# the user's consent from the camera portal (GIO), raw frames as JPEG (libjpeg-turbo), the placeholder's picture (pangocairo);
-# not built without them
-camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency('libjpeg', required: false), dependency('pangocairo', required: false),
+# the user's consent from the camera portal (GIO), raw frames as JPEG (libjpeg-turbo); not built without them
+camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency('libjpeg', required: false),
                dependency('threads')]
-if camera_deps[0].found() and camera_deps[1].found() and camera_deps[2].found() and camera_deps[3].found()
+if camera_deps[0].found() and camera_deps[1].found() and camera_deps[2].found()
   executable('ahl_camera', 'camera.c', include_directories: include_directories('../aosp/vendor/ahl/hal/camera'),
              dependencies: camera_deps, install: true)
 endif

@@ -947,11 +947,19 @@ final class DesktopTasks {
             if (to.equals(now)) return;
             D.log("desktop tasks: task " + id + " " + now.toShortString() + " placed: " + to.toShortString());
             windowed.put(id, new Rect(to));
-            atm.resizeTask(id, to, ActivityTaskManager.RESIZE_MODE_SYSTEM);
+            setBounds(atm, me, to);
             return;
         }
         D.log("desktop tasks: task " + id + " " + b.toShortString() + ": no free place on the display " + max.toShortString());
-        if (!b.equals(now)) atm.resizeTask(id, b, ActivityTaskManager.RESIZE_MODE_SYSTEM);   // its size where it is
+        if (!b.equals(now)) setBounds(atm, me, b);   // its size where it is
+    }
+
+    /** the task's bounds without a transition (resizeTask makes a change transition: a starting task took it after its first frame, at the bounds WindowManager gave it) */
+    private static void setBounds(com.android.server.wm.ActivityTaskManagerService atm, ActivityManager.RunningTaskInfo me, Rect b) {
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.setBounds(me.token, b);
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
     }
 
     /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (ahl --size, AppConfig

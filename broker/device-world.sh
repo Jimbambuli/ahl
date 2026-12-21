@@ -96,6 +96,15 @@ if [ -f $LF ] && { { grep -qx 'mode gps' $LF && grep -q '^lat ' $LF && grep -q '
 [ -x $N/bin/ahl_fprint ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_fprint > $V/fprint 2>> $V/fprint.log || true
 if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.fingerprint" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.fingerprint.xml; fi
+# Cameras (AHL 8.3 §8: PipeWire): the desktop's cameras are those of PipeWire (the camera helper, native/camera.c). With one now
+# the world starts with the hardware features android.hardware.camera and camera.front (the first camera is the device's back
+# and front camera, hal/README.md); a desktop without one is a device without a camera, with neither (R76). The external
+# camera HAL's features camera.external and camera.any stay: a camera that comes later is listed at once, but the two features
+# are there with the world's next start
+: > $V/camera
+[ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 15 $N/bin/ahl_camera --probe > $V/camera 2>> $V/camera.log || true
+if grep -qx camera $V/camera; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.camera" />\n    <feature name="android.hardware.camera.front" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.camera.xml; fi
 # Telephony (AHL 8.3 §8: ModemManager): the desktop's modem is ModemManager's (the modem helper, native/modem.c). With a modem
 # of ModemManager now the world starts with the hardware features android.hardware.telephony, its radio access, its
 # subscription and its messaging (frameworks/native/data/etc/android.hardware.telephony.*): the phone process (AOSP's

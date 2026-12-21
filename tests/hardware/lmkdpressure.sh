@@ -22,7 +22,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 export WORLD_MAX_S=400
 . "$(readlink -f "$1")"/broker/world.sh; world_init "$1" "$2" -- "$@"
 rm -f $O/press-stop $O/client-stop $O/client.txt $O/press.txt
-world_start --ro-bind $HERE $HERE --setenv AHL_WORLD_IN "python3 -I $HERE/lmkclient.py $O"
+SM=$(cd $HERE/../smoke && pwd)
+world_start --ro-bind $SM $SM --setenv AHL_WORLD_IN "python3 -I $SM/lmkclient.py $O"
 for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
 kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 40; K0=$(kills)
