@@ -6,7 +6,8 @@
  * that checks paths (MediaProvider: only /storage/...; ExternalStorageProvider, StorageManager, the PackageManager:
  * canonical paths) expects mount points: AHL_PATHS ("ANDROID=REAL:..."; set by box.sh and device-world.sh, at most MAXMAP,
  * more are reported on stderr and ignored) makes them look like that to this process:
- *   - realpath() of a path under REAL names it under ANDROID (the longest REAL that matches),
+ *   - realpath() of a path under REAL names it under ANDROID (the longest REAL that matches; of two mount points of one REAL
+ *     the one the path named),
  *   - lstat()/fstatat(AT_SYMLINK_NOFOLLOW)/statx(AT_SYMLINK_NOFOLLOW) of ANDROID itself report the directory,
  *   - readlink() of ANDROID itself: EINVAL (not a symlink).
  * The directories of the shared storage of an app's packages (those of its uid) are such mount points as well, made while the
@@ -69,12 +70,17 @@ static int32_t is_mount_point(const char* p) {
     return 0;
 }
 
-/* a resolved path under a REAL: the same under its ANDROID (r has room for PATH_MAX bytes) */
-static void to_android(char* r) {
+/* is p (absolute) a or below it? */
+static int32_t below(const char* p, const char* a, size_t l) { return strncmp(p, a, l) == 0 && (p[l] == 0 || p[l] == '/'); }
+
+/* a resolved path under a REAL: the same under its ANDROID (r has room for PATH_MAX bytes); of two mount points of the same
+ * REAL the one the path named (given: realpath's argument), as /data/media and /storage/emulated on a device */
+static void to_android(char* r, const char* given) {
     int32_t best = -1;
     for (int32_t i = 0; i < nmap; i++) {
         size_t l = map[i].rl;
-        if (strncmp(r, map[i].real, l) == 0 && (r[l] == 0 || r[l] == '/') && (best < 0 || l > map[best].rl)) best = i;
+        if (!below(r, map[i].real, l)) continue;
+        if (best < 0 || l > map[best].rl || (l == map[best].rl && given != NULL && below(given, map[i].android, map[i].al))) best = i;
     }
     if (best < 0) return;
     size_t rest = strlen(r + map[best].rl);
@@ -105,7 +111,7 @@ char* realpath(const char* path, char* resolved) {
         if (b == NULL) return r;
         strncpy(b, r, PATH_MAX - 1); b[PATH_MAX - 1] = 0; free(r); r = b;
     }
-    to_android(r);
+    to_android(r, path);
     return r;
 }
 char* __realpath_chk(const char* path, char* resolved, size_t len) {

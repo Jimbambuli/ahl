@@ -349,8 +349,8 @@ if [ "$role" = appzygote ]; then
     # library libahl_d_path after libahl_d_appzygote) makes it one, as their code expects (DownloadProvider takes a download's
     # canonical path only under /storage/emulated/USER, "Unsupported path")
     mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so AP=()
-    if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated
-      PL+=:/system/lib64/libahl_d_path.so AP=("AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
+    if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated; ln -sfn $AHL_STORE $AHL_REAL/media   # /data/media: below (natively)
+      PL+=:/system/lib64/libahl_d_path.so AP=("AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
@@ -470,7 +470,9 @@ if [ "$role" = appzygote ]; then
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   # the shared storage (above): the system's packages all of it, an app its own directories in an empty skeleton
   st=(--dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard)
-  if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
+  # the system's packages also the volume's lower file system at /data/media, where MediaProvider's FUSE daemon and its database's
+  # backup (xattrs of /data/media/USER, .transforms/recovery) find it on a device
+  if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated --bind $AHL_STORE /data/media); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
   else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
