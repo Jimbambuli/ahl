@@ -471,7 +471,7 @@ map, the reader serving) and the Flatpak case pidns, with one routine in the rec
 
 Named deviations: the descriptor's offset starts at 0 and `readlink` of it names the reader's view or `memfd:ahl-copy`; an app
 cannot write through a read-only descriptor of its own media file either (a device's FUSE asks MediaProvider again); a copy
-costs its size once, the reader about 10 µs per descriptor. Not covered: pipes (their other end may be opened again), a
+costs its size once, the reader some 10 to 30 µs per descriptor (another app's provider: 115 µs before, 146 µs with it, R78). Not covered: pipes (their other end may be opened again), a
 descriptor two apps with INTERNET pass each other over an abstract socket, a descriptor handed over for writing only.
 
 ## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
