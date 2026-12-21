@@ -54,4 +54,8 @@
          (hal/README.md, decision F-R26 of 19.12.2026); not a search of all system packages -->
     <bool name="config_enableNetworkLocationOverlay" translatable="false">false</bool>
     <string name="config_networkLocationProviderPackageName" translatable="false">io.github.jimbambuli.ahl.settings</string>
+    <!-- No Safety Center (SafetyCenterService: a device that does not support it): its group Device unlock would show
+         Settings' screen lock, which the desktop's key replaces (owner's decision of 21.12.2026, Settings' overlay
+         config_show_unlock_set_or_change); Settings' own Security page is the page then -->
+    <bool name="config_enableSafetyCenter">false</bool>
 </resources>

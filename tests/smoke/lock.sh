@@ -29,8 +29,9 @@
 #  - world 8, new data, no secret: no desktop's key; a PIN of the user's own; world 9, its data, the secret there: the user's
 #    PIN stays, locked at the start as before (Android's prompt), not unlocked by the desktop.
 # Round R65 (owner's decisions of 21.12.2026):
-#  - world 5: the recovery code made with the key (the shell's `am config desktopkey`); Settings' Security page without
-#    Screen lock (shot-security.png; the overlay config_show_unlock_set_or_change);
+#  - world 5: the recovery code made with the key (the shell's `am config desktopkey`); no Safety Center
+#    (config_enableSafetyCenter), Settings' own Security page without Screen lock (shot-security.png; Settings' overlay
+#    config_show_unlock_set_or_change);
 #  - world 6, without a fingerprint reader (the fake fprintd has none at the start): BiometricPrompt's device credential
 #    confirmed by the desktop's password (devfake.py's polkit as the desktop's: AHL's action, the broker's own connection
 #    as the subject, user interaction): first without AHL's action (the dialog says how to set it up), then the agent's
@@ -288,7 +289,8 @@ chk "world 5: no screen lock, the keyring's secret (Secret portal): the lock is 
   "grep -q 'call RetrieveSecret secret given' $O/deskfake.log && grep -aq 'desktop key: the screen lock of user 0 is the desktop.s key now' $E && grep -qx RUNNING_UNLOCKED $O/e-ustate.txt && grep -q 'keyguard showing false secure true' $O/e-kg.txt"
 chk "world 5: a recovery code made with the key: 24 characters of Crockford's base32 in groups of four (the broker's state)" \
   "grep -qx 'state=desktop' $O/e-key.txt && grep -qE '^code=([0-9A-HJKMNP-TV-Z]{4}-){5}[0-9A-HJKMNP-TV-Z]{4}\$' $O/e-key.txt && grep -aq 'desktop key: the screen lock of user 0 is the desktop.s key now, with a recovery code' $E"
-chk "world 5: Settings' Security page opens (its screen lock entry off: shot-security.png)" "grep -q 'com.android.settings' $O/e-activities-security.txt && ! grep -qi 'ChooseLockGeneric' $O/e-activities-security.txt"
+chk "world 5: no Safety Center (config_enableSafetyCenter); Settings' own Security page opens, without Screen lock (shot-security.png)" \
+  "grep -aq 'Device does not support Safety Center, it will be disabled' $O/e-logcat.txt && grep -q 'com.android.settings' $O/e-activities-security.txt && ! grep -qi 'ChooseLockGeneric\\|permissioncontroller' $O/e-activities-security.txt"
 chk "world 5: the keys of the user's authentication made and usable (setting the lock authenticates), the device not locked" \
   "grep -q 'key state secure true locked false' $O/e-keys.txt && grep -q 'key make auth = made' $O/e-keys.txt && grep -q 'key make op = made' $O/e-keys.txt && grep -q 'key use auth = ok 32' $O/e-keys.txt"
 chk "world 5: the desktop locked (screen saver): Android's display sleeps, the keyguard locks, the device locked: the key of the unlocked device refused" \

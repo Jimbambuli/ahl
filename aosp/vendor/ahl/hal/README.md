@@ -542,8 +542,11 @@ or later with the shell's `cmd lock_settings`: LockSettingsService's protector c
 as above, also when the display wakes locked.
 
 The lock is always the desktop's key (round R65, owner's decision of 21.12.2026): Settings has no screen lock page, its
-entry under Security, in the search and in the Safety Center goes (Settings' own switch for a device without it,
-`config_show_unlock_set_or_change` false, `vendor/ahl/overlay/packages/apps/Settings`); apps still see a secure device
+entry under Security and in the search goes (Settings' own switch for a device without it,
+`config_show_unlock_set_or_change` false, `vendor/ahl/overlay/packages/apps/Settings`). The world has no Safety Center
+(`config_enableSafetyCenter` false, as a device that does not support it): its group Device unlock would still list Screen
+lock (PermissionController's `safety_center_config.xml`, `initialDisplayState="disabled"`); Settings' own Security page is
+the page then. Apps still see a secure device
 (`KeyguardManager.isDeviceSecure`, keys bound to the lock).
 
 The desktop's password (round R65): where the desktop has no fingerprint reader (or no finger enrolled), BiometricPrompt's
