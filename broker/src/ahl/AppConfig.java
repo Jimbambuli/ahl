@@ -17,8 +17,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * ("PACKAGE KEY VALUE"), taken over when the app's process starts next:
  *   mouse  1: the left mouse button is a finger
  *   gestures  0: the mouse's shortcuts are no touch gestures (Ctrl + wheel stays the wheel; DesktopTasks), else they are
- *   keymap 1: the key mapping is on (keys and a controller's buttons and sticks as fingers; F12 its editor; KeyMapping)
- *   keys   the key mapping's bindings (KeyMapping; its editor, AHL Settings' KeymapActivity, sets them)
  *   debug  debug | full: every start is recorded (Recording)             size   WxH (dp): of a new window of it (DesktopTasks;
  *          the size its window had when it went, unless remember is off)
  *   window phone | phone-land | tablet | tablet-port: its window is a phone's or a tablet's screen, upright or across (a fixed
@@ -46,8 +44,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *               ALT+DPAD_LEFT. One that AOSP refuses (reserved, a system key, another gesture's) is refused here, the one
  *               before stays. The mouse's back side button is Back without a setting (AOSP's InputReader); a value of the
  *               mouse's buttons kept from before (BUTTON_BACK, BUTTON_FORWARD) reads as not set
- * The window bar, Back, the gestures and the key mapping act at once on the windows there are (DesktopTasks: the decoration,
- * the gestures and the key mapping, ahl.WindowBar: the world's bars, DesktopBack: the shortcut and the swipe).
+ * The window bar, Back and the gestures act at once on the windows there are (DesktopTasks: the decoration and the
+ * gestures, ahl.WindowBar: the world's bars, DesktopBack: the shortcut and the swipe).
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK); for the starter "shown_downloads", "shown_documents": the desktop's folder the world
@@ -162,8 +160,6 @@ final class AppConfig {
         if (!ok) switch (key) {
             case "mouse": ok = v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
-            case "keymap": ok = v.equals("1"); break;
-            case "keys": try { KeyMapping.numbers(v); ok = true; } catch (IllegalArgumentException e) { ok = false; } break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
             case "window": ok = v.equals("phone") || v.equals("phone-land") || v.equals("tablet") || v.equals("tablet-port"); break;
@@ -328,7 +324,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "keymap", "keys", "debug", "size", "window", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -360,8 +356,7 @@ final class AppConfig {
                     }
                     if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("splash")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
-                    if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")
-                            || x.containsKey("keymap") || x.containsKey("keys")) {
+                    if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
                         return null;
                     }

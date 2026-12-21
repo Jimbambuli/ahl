@@ -1,6 +1,5 @@
 #!/bin/bash
-# Smoke test "settingsui" (R32, R36): AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots,
-# an app's details with the key mapping's switch (R71);
+# Smoke test "settingsui" (R32, R36): AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots;
 # the pages Performance and Troubleshooting with an app that draws and plays (perftest): their values, a crash with its
 # stack, the error report saved through the desktop's file dialog (a fake FileChooser portal, saveportal.py) without
 # personal data, Android's developer options switched on and off from the page (Settings sets their properties), restarting the
@@ -141,10 +140,6 @@ for p in $PAGES; do
       sleep 2; taprow clear_cache; for i in $(seq 20); do [ $(blobs) -lt $n0 ] && break; sleep 0.5; done; [ $(blobs) -lt $n0 ] && break
     done
     echo "app clear cache $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-app-cleared
-    # the key mapping's switch (R71): on, then off again (the app's keymap in app-config; the app shown is hello or perftest)
-    kmap() { for a in $H0 $PF; do timeout 60 bash $B/box.sh am config get $a 2> /dev/null | sed -n 's/^keymap=//p'; done | tr '\n' ' '; }
-    taprow keymap; for i in $(seq 20); do grep -qw 1 <<< "$(kmap)" && break; sleep 0.5; done; echo "app keymap on $(kmap)" >> $O/steps.txt; shot wide-app-keymap
-    taprow keymap; for i in $(seq 20); do grep -qw 1 <<< "$(kmap)" || break; sleep 0.5; done; echo "app keymap off $(kmap)" >> $O/steps.txt
     key 4; waitview shown_apps 5
   fi
 done
@@ -266,8 +261,6 @@ chk "page location: the altitude's lookup on the button (the service's value wit
 chk "page storage: the sizes, where the data lies, Android's backup, the world's cache, the apps" "grep -qx 'storage page' $O/steps.txt"
 chk "page storage: «Clear the cache of all apps» empties the apps' caches (installd's clearAppData), the file of the last app goes" "grep -qE '^storage clear all [01] 0\$' $O/steps.txt"
 chk "an app's details: its storage, «Clear the cache» empties its cache (one of the two files goes)" "grep -qE '^app clear cache 2 1\$' $O/steps.txt"
-chk "an app's details: the key mapping's switch on and off (its keymap in app-config: $(grep '^app keymap' $O/steps.txt | tr '\n' ' '))" \
-  "grep -qE '^app keymap on .*\\b1\\b' $O/steps.txt && grep -q '^app keymap off ' $O/steps.txt && ! grep -qE '^app keymap off .*\\b1\\b' $O/steps.txt"
 chk "page updates: AHL's version, the runtime, the command, the apps' row" "grep -qx 'updates page' $O/steps.txt"
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
 chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 28 ]"
