@@ -1,3 +1,7 @@
-Compile-only copy of the AIDL interface the broker implements itself (IServiceManager: only the methods it implements). They shadow the classes of
-framework.jar for javac and are NOT put into the dex: at run time the unchanged Stub/Proxy classes of framework.jar
-are used. Methods the broker does not implement throw AbstractMethodError (reply: exception) when called.
+Compile-only classes that shadow platform classes for javac and are NOT put into the dex: at run time the device world's
+own classes are used.
+- android/os/IServiceManager: a copy of the AIDL interface the broker implements itself (only the methods it implements);
+  the unchanged Stub/Proxy classes of framework.jar are used. Methods the broker does not implement throw
+  AbstractMethodError (reply: exception) when called.
+- libcore/content/type/MimeMap: the methods of libcore's MimeMap (core-libart, not in the SDK jars of components/aosp.sh)
+  that ahl.DesktopEntries uses.

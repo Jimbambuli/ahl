@@ -48,6 +48,20 @@ if [ "$C" = docfile ]; then unset AHL_HOME; D=$2
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# open: the world as the user starts it (ahl boot), the app open installed (its entry offered to the portal); then the portal's
+# command of its entry in a second instance of the Flatpak (devcase.sh, once OUTDIR/open-want is there) opens a PDF and a text
+# with it; then it is uninstalled
+if [ "$C" = open ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl.open.log
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 ahl install $A/open.apk > $O/install-open.txt 2>&1
+  for i in $(seq 200); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done
+  touch $O/open-want; for i in $(seq 2400); do [ -e $O/open-done ] && break; sleep 0.1; done
+  for i in $(seq 100); do grep -qs 'OT edit written\|OT edit error' $L && break; sleep 0.1; done
+  timeout 60 ahl uninstall io.github.jimbambuli.ahl.open > $O/uninstall.txt 2>&1
+  for i in $(seq 100); do grep -qs '^Uninstall ' $O/launcher.log && break; sleep 0.1; done
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # jdwp: the world as the user starts it; ahl --debug of a debuggable app (st_dbg) and of one that is not (st), the
 # JDWP handshake and VirtualMachine.Version through the socket it names (ahl.Jdwp: the control socket a hard link in the
 # portal sub-sandbox's /dev/socket, no further path of the portal call)

@@ -37,7 +37,7 @@ chk "a file is installed and started" '[ $(rc $CLI $B/st.apk) = 0 ] && grep -q "
 U1=$(grep -oE "installed $P uid [0-9]+" $BL | tail -1)
 swait $L 0 'TIME first_frame' 20
 chk "--list: package, label, version" '$CLI --list | grep -qP "^io.github.jimbambuli.ahl.st\tStart test\t1.0$"'
-chk "desktop entry with its links and file types" 'grep -qx "MimeType=x-scheme-handler/ahlst;image/png;text/plain;" $E && grep -q "^Exec=.* --uri %u $P$" $E'
+chk "desktop entry with its links and the file types it views (not those it only shares)" 'grep -qx "MimeType=x-scheme-handler/ahlst;text/plain;" $E && grep -q "^Exec=.* --uri %u $P$" $E'
 LONG=$O/$(printf 'x%.0s' $(seq 80))
 chk "a data path too long for sockets: said" '[ $(AHL_HOME=$LONG rc $CLI --list) = 1 ] && grep -q "path of the data directory is too long" $O/last.txt'
 rmtree $LONG > /dev/null
@@ -54,7 +54,7 @@ mkdir -p "$O/else where"; echo "hello file" > "$O/else where/note.txt"; echo "PN
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
 n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file note.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file" 15'
 chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
-n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file picture.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
+chk "a PNG, a type the app only shares: not opened with it, 1" '[ $(rc $CLI --uri "file://${O// /%20}/else%20where/picture.png" $P) = 1 ] && grep -q "takes no file of type image/png" $O/last.txt'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'
 chk "no such file: 3" '[ $(rc $CLI --uri file://$O/none.txt $P) = 3 ]'
 n=$(new $L); chk "-- ARGS: an intent as am start" '[ $(rc $CLI $P -- --es cmd nothing) = 0 ] && swait $L $n "cmd nothing" 10'
