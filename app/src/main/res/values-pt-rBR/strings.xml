@@ -264,7 +264,7 @@
     <string name="privacy_android">Privacidade</string>
     <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
     <string name="screen_lock">Bloqueio de tela</string>
-    <string name="screen_lock_hint">O bloqueio de tela do Android (PIN, padrão ou senha): o Android o solicita ao iniciar, e ele protege as chaves de acesso e as chaves que os apps vinculam a ele</string>
+    <string name="screen_lock_hint">O bloqueio de tela do Android é a chave da área de trabalho: desbloquear a área de trabalho desbloqueia o Android. Ele protege as chaves de acesso e as chaves que os apps vinculam a ele</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">O microG dá aos apps que precisam dos serviços do Google o que eles usam deles: login, mensagens push, localização. Software livre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -411,4 +411,10 @@
     <string name="trouble_clear_q">Limpar o cache e reiniciar?</string>
     <string name="trouble_clear_confirm">Todos os apps são fechados. O código deles é compilado de novo, então as próximas inicializações demoram mais. Os dados dos apps permanecem.</string>
     <string name="trouble_restart_failed">Não foi possível reiniciar o AHL</string>
+    <string name="lock_state_desktop">A chave da área de trabalho</string>
+    <string name="lock_state_own">Um PIN, padrão ou senha próprios (definidos antes)</string>
+    <string name="lock_state_recover">Aguardando o código de recuperação</string>
+    <string name="lock_state_none">Ainda não definido</string>
+    <string name="recovery_code">Código de recuperação</string>
+    <string name="recovery_keep">Guarde este código em um lugar seguro (no papel ou em um gerenciador de senhas). Se o chaveiro da área de trabalho for perdido, o código desbloqueia o Android novamente.</string>
 </resources>

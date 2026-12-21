@@ -264,7 +264,7 @@
     <string name="privacy_android">Confidentialité</string>
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
     <string name="screen_lock">Verrouillage de l\'écran</string>
-    <string name="screen_lock_hint">Le verrouillage de l\'écran d\'Android (code, schéma ou mot de passe) : Android le demande au démarrage, et il protège les clés d\'accès et les clés que les applis y associent</string>
+    <string name="screen_lock_hint">Le verrouillage de l\'écran d\'Android est la clé du bureau : déverrouiller le bureau déverrouille Android. Il protège les clés d\'accès et les clés que les applis y associent</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG donne aux applis qui ont besoin des services Google ce qu\'elles en utilisent : connexion, messages push, position. Logiciel libre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -411,4 +411,10 @@
     <string name="trouble_clear_q">Vider le cache et redémarrer ?</string>
     <string name="trouble_clear_confirm">Toutes les applications sont fermées. Leur code est recompilé, donc les prochains démarrages sont plus longs. Les données des applications sont conservées.</string>
     <string name="trouble_restart_failed">AHL n\'a pas pu être redémarré</string>
+    <string name="lock_state_desktop">La clé du bureau</string>
+    <string name="lock_state_own">Un code, schéma ou mot de passe propre (défini avant)</string>
+    <string name="lock_state_recover">En attente du code de récupération</string>
+    <string name="lock_state_none">Pas encore défini</string>
+    <string name="recovery_code">Code de récupération</string>
+    <string name="recovery_keep">Conservez ce code en lieu sûr (sur papier ou dans un gestionnaire de mots de passe). Si le trousseau du bureau est perdu, ce code déverrouille à nouveau Android.</string>
 </resources>

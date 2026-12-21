@@ -265,7 +265,7 @@
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
     <string name="screen_lock">Screen lock</string>
-    <string name="screen_lock_hint">Android\'s screen lock (PIN, pattern or password): Android asks for it when it starts, and it protects passkeys and the keys apps bind to it</string>
+    <string name="screen_lock_hint">Android\'s screen lock is the desktop\'s key: unlocking the desktop unlocks Android. It protects passkeys and the keys apps bind to it</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG gives apps that need Google\'s services what they use of them: sign-in, push messages, location. Free software from microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -415,4 +415,10 @@
     <string name="trouble_clear_q">Clear the cache and restart?</string>
     <string name="trouble_clear_confirm">All apps are closed. Their code is compiled again, so the next starts take longer. The apps\' data stays.</string>
     <string name="trouble_restart_failed">AHL could not be restarted</string>
+    <string name="lock_state_desktop">The desktop\'s key</string>
+    <string name="lock_state_own">A PIN, pattern or password of its own (set before)</string>
+    <string name="lock_state_recover">Waiting for the recovery code</string>
+    <string name="lock_state_none">Not set yet</string>
+    <string name="recovery_code">Recovery code</string>
+    <string name="recovery_keep">Keep this code in a safe place (on paper or in a password manager). If the desktop\'s keyring is lost, the code unlocks Android again.</string>
 </resources>

@@ -262,7 +262,7 @@
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
     <string name="screen_lock">Bildschirmsperre</string>
-    <string name="screen_lock_hint">Die Bildschirmsperre von Android (PIN, Muster oder Passwort): Android fragt beim Start danach, und sie schützt Passkeys und die Schlüssel, die Apps an sie binden</string>
+    <string name="screen_lock_hint">Die Bildschirmsperre von Android ist der Schlüssel des Desktops: Das Entsperren des Desktops entsperrt Android. Sie schützt Passkeys und die Schlüssel, die Apps an sie binden</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG gibt Apps, die Google-Dienste brauchen, was sie davon nutzen: Anmeldung, Push-Nachrichten, Standort. Freie Software von microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -409,4 +409,10 @@
     <string name="trouble_clear_q">Cache leeren und neu starten?</string>
     <string name="trouble_clear_confirm">Alle Apps werden geschlossen. Ihr Code wird neu kompiliert, daher dauern die nächsten Starts länger. Die Daten der Apps bleiben erhalten.</string>
     <string name="trouble_restart_failed">AHL konnte nicht neu gestartet werden</string>
+    <string name="lock_state_desktop">Der Schlüssel des Desktops</string>
+    <string name="lock_state_own">Eine eigene PIN, ein Muster oder Passwort (früher gesetzt)</string>
+    <string name="lock_state_recover">Wartet auf den Wiederherstellungscode</string>
+    <string name="lock_state_none">Noch nicht gesetzt</string>
+    <string name="recovery_code">Wiederherstellungscode</string>
+    <string name="recovery_keep">Bewahre diesen Code sicher auf (auf Papier oder in einem Passwortmanager). Geht der Schlüsselbund des Desktops verloren, entsperrt der Code Android wieder.</string>
 </resources>

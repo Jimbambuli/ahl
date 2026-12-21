@@ -41,7 +41,10 @@
     <item name="aosp_text_size" type="id" />
     <item name="aosp_display" type="id" />
     <item name="aosp_privacy" type="id" />
-    <item name="aosp_screen_lock" type="id" />
+    <item name="screen_lock_card" type="id" />
+    <item name="screen_lock_state" type="id" />
+    <item name="recovery_code" type="id" />
+    <item name="recovery_copy" type="id" />
     <item name="aosp_autofill" type="id" />
     <item name="aosp_accounts" type="id" />
     <item name="aosp_notifications" type="id" />

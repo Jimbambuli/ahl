@@ -266,7 +266,7 @@
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
     <string name="screen_lock">Блокировка экрана</string>
-    <string name="screen_lock_hint">Блокировка экрана Android (PIN-код, графический ключ или пароль): Android запрашивает её при запуске, и она защищает ключи доступа и ключи, которые приложения к ней привязывают</string>
+    <string name="screen_lock_hint">Блокировка экрана Android — это ключ рабочего стола: разблокировка рабочего стола разблокирует Android. Она защищает ключи доступа и ключи, которые приложения к ней привязывают</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG даёт приложениям, которым нужны сервисы Google, то, что они из них используют: вход, push-уведомления, местоположение. Свободное ПО с microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -413,4 +413,10 @@
     <string name="trouble_clear_q">Очистить кэш и перезапустить?</string>
     <string name="trouble_clear_confirm">Все приложения будут закрыты. Их код будет скомпилирован заново, поэтому следующие запуски займут больше времени. Данные приложений сохраняются.</string>
     <string name="trouble_restart_failed">Не удалось перезапустить AHL</string>
+    <string name="lock_state_desktop">Ключ рабочего стола</string>
+    <string name="lock_state_own">Собственный PIN-код, графический ключ или пароль (заданы ранее)</string>
+    <string name="lock_state_recover">Ожидает код восстановления</string>
+    <string name="lock_state_none">Ещё не задана</string>
+    <string name="recovery_code">Код восстановления</string>
+    <string name="recovery_keep">Храните этот код в надёжном месте (на бумаге или в менеджере паролей). Если связка ключей рабочего стола потеряна, код снова разблокирует Android.</string>
 </resources>
