@@ -306,6 +306,7 @@ final class AppConfig {
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());   // AHL Settings' pages Privacy, Desktop integration
+                    if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));   // AHL Settings' page Storage: where the data lies
                     if (pkg.equals(STARTER)) {   // the page Desktop integration
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
                         r.putString("shown_downloads", shown.get("Download"));
@@ -409,6 +410,10 @@ final class AppConfig {
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     return r;
+                }
+                case "clearcache": {   // the page Storage: the app's cache, as Settings' storage page clears it (the call needs the signature permission INTERNAL_DELETE_CACHE_FILES, which the system has)
+                    pm.deleteApplicationCacheFiles(pkg, null);
+                    return null;
                 }
                 default: return null;
             }

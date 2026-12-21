@@ -25,10 +25,11 @@ import java.util.Locale;
  * <li>Dark theme: the Settings portal's org.freedesktop.appearance color-scheme (1: dark), at the start and on each change,
  *     as UiModeManager.setNightMode (as Settings' dark theme switch): UiModeManagerService changes the configuration, apps
  *     get CONFIGURATION_CHANGED and their configuration's night mode.</li>
- * <li>Language: the desktop's (DesktopEntries.desktopLocale, the rule of device-world.sh). The desktop changes its language
- *     for a new session; a world started in the language of its last run (/data/system/ahl_locale, device-world.sh) changes
- *     it to the desktop's as Settings' language picker does (updatePersistentConfiguration): ActivityManagerService sends
- *     ACTION_LOCALE_CHANGED.</li>
+ * <li>Language and region formats: the desktop's (DesktopFormats: language, region, hour cycle, first day of the week,
+ *     temperature unit). The desktop changes them for a new session; a world started with those of its last run
+ *     (/data/system/ahl_locale, device-world.sh) changes them to the desktop's as Settings' language picker does
+ *     (updatePersistentConfiguration): ActivityManagerService sends ACTION_LOCALE_CHANGED. The session's environment is
+ *     fixed at its start, so a change shows at the next start of AHL.</li>
  * </ul>
  */
 final class DesktopState {
@@ -47,7 +48,7 @@ final class DesktopState {
     }
 
     private void language() {
-        Locale desk = DesktopEntries.desktopLocale();
+        Locale desk = DesktopFormats.locale();
         if (desk == null) return;   // C/POSIX: the device build's language stays
         File f = new File(Environment.getDataSystemDirectory(), "ahl_locale");
         try {
