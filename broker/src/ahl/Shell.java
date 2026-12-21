@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
  *   shutdown [REASON]   IPowerManager.shutdown, as `svc power shutdown`: AOSP's ShutdownThread, then the broker and its apps end
  *                       (sys.powerctl: init's role, device-world.sh)
  * Prints Success / Failure [MESSAGE] as pm does; exit code 0 on success.
- * Debugging (apk-starter-debug), as the shell's commands of the same names on Android:
+ * Debugging (ahl-debug), as the shell's commands of the same names on Android:
  *   dumpsys SERVICE [ARGS]   Binder.dump of the broker's service (e.g. activity top, window windows)
  *   cmd SERVICE ARGS...      Binder.shellCommand of the broker's service (e.g. window dump-visible-window-views)
  *   instrument ARGS...       AOSP's `am instrument` (com.android.commands.am of /system/framework/am.jar)

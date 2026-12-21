@@ -25,7 +25,7 @@ import java.util.zip.ZipOutputStream;
  * activities' own dumps (dumpsys activity PACKAGE: ActivityManagerService asks the app's process, IApplicationThread
  * .dumpActivity, whose View Hierarchy holds no text) with the lines of its log since the snapshot before. When its last
  * process has ended, one zip of it (PACKAGE-TIME.zip) with manifest.json and CONTENTS.txt; the folder goes. The layout is
- * apk-starter-debug's, whose rules for personal data apply (its sanitize.py: home, user, host, secrets, e-mail, IP and MAC
+ * ahl-debug's, whose rules for personal data apply (its sanitize.py: home, user, host, secrets, e-mail, IP and MAC
  * addresses); "full" keeps everything (the name ends in -FULL). The newest 5 of an app are kept, at most 200 MB of all.
  * The error report of AHL Settings (report()) is a zip of the same format and with the same rules, made at once.
  */
@@ -158,7 +158,7 @@ final class Recording {
         String version = "";
         try { version = String.valueOf(SystemServices.ctx.getPackageManager().getPackageInfo(pkg, 0).versionName).replaceAll("[\"\\\\]", "_"); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { /* removed meanwhile, or the world's report */ }
-        return "{\"format\": \"apk-starter-debug/1\", \"target\": \"ahl\", \"package\": \"" + pkg
+        return "{\"format\": \"ahl-debug/1\", \"target\": \"ahl\", \"package\": \"" + pkg
                 + "\", \"version\": \"" + version + "\", \"recorded\": \"" + name + "\", \"full\": " + full
                 + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n";
     }
@@ -268,7 +268,7 @@ final class Recording {
         return b.toString();
     }
 
-    // ---- personal data (apk-starter-debug's sanitize.py)
+    // ---- personal data (ahl-debug's sanitize.py)
 
     private static final Pattern SECRET = Pattern.compile("(?i)\\b(authorization|cookie|set-cookie|bearer)(\\s*[:=]?\\s+)[^\\s\"']{6,}"
             + "|(?<![\\w.-])(token|access_token|password|passwd|secret|api_?key|session_?id|sid|auth)=([^&\\s\"'<>;]+)");

@@ -132,7 +132,7 @@ chk "self-test: what the world runs without (here no PipeWire: sound)" 'swait $S
 # user's home directory not in it
 starter --es cmd report; R=$APPS/$S/ce/files/report.txt
 chk "error report: a zip of the recordings' format with versions, limits, apps, the broker's log; no home directory" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# ahl-[0-9-]*-report/broker-log.txt" $R \
-  && grep -q "\"format\": \"apk-starter-debug/1\"" $R && ! grep -qF "$HOME" $R'
+  && grep -q "\"format\": \"ahl-debug/1\"" $R && ! grep -qF "$HOME" $R'
 # an app's permissions: PermissionController's page in the starter's own task (no NEW_TASK; the stand-in's task is the home
 # task, which has no window of the desktop: Back to the starter is checked with the starter app's window, not here)
 tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }
