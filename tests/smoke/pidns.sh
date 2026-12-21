@@ -298,6 +298,9 @@ if [ "$mode" = check ]; then
     # MLS constraint on open of app_data_file); a file of the desktop likewise (recorded: NAMED DEVIATION, new-path-open)
     chk "$n: a descriptor opened again by /proc/self/fd/N: its own file, a file of the shared storage from MediaProvider (read and read-write)" \
       "grep -q '^NSP t reopen:own read .* =OPEN read=marker-$me\$' $L && grep -q '^NSP t reopen:media read .* =OPEN read=media-$me\$' $L && grep -q '^NSP t reopen:media-rw read .* =OPEN read=media-$me\$' $L && ! grep -q '^NSP reopen .* FAILED' $L"
+    # AHL 8.3 §15: MediaProvider's descriptor "r" stays read only in the app (a read-only mount or a sealed copy; written,
+    # truncated, chmod, utimes, setxattr, opened again for writing: refused; the file as before); "rw" writes (RoFd)
+    chk "$n: MediaStore's read-only descriptor stays read only (RoFd), its read-write one writes" "grep -q '^NSP RO media result PASS\$' $L && grep -q '^NSP RW media-rw write OK\$' $L"
     # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
@@ -308,6 +311,8 @@ if [ "$mode" = check ]; then
   done
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
+  chk "another app's private file from its provider (a FileProvider's descriptor \"r\"): read only in the app, the owner's file unchanged (RoFd)" "grep -q '^NSP RO other result PASS\$' $O/app-a.txt"
+  echo "note read-only descriptors (RoFd, median of 5, us): media $(sed -n 's/^NSP RO media open-us //p' $O/app-a.txt | head -1) other $(sed -n 's/^NSP RO other open-us //p' $O/app-a.txt | head -1)" >> $O/summary.txt
   chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
   # an app's shell (box.sh: /bin and PATH as on a device): bionic's popen (/bin/sh) and Runtime.exec ("sh" by PATH) run Android's

@@ -48,6 +48,11 @@ public class Main extends Activity {
         for (java.io.File f : l == null ? new java.io.File[0] : l) {
             try { if (!android.system.Os.readlink(f.getPath()).contains("memfd:fontMap")) continue; } catch (android.system.ErrnoException e) { continue; }
             r = "refused";
+            // AHL 8.3 §15: the broker's shared memory handed over read only (sealed) stays so (RoFd, tests/smoke/sysserv.sh)
+            StringBuilder ro = new StringBuilder();
+            try (android.os.ParcelFileDescriptor d = android.os.ParcelFileDescriptor.fromFd(Integer.parseInt(f.getName()))) { io.github.jimbambuli.ahl.rofd.RoFd.check(ro, "fontmap", d); }
+            catch (Exception e) { ro.append("RO fontmap FAILED ").append(e).append('\n'); }
+            for (String x : ro.toString().split("\n")) if (!x.isEmpty()) log(x);
             try (java.io.RandomAccessFile a = new java.io.RandomAccessFile(f, "rw")) { a.write(1); r = "WRITTEN"; } catch (java.io.IOException e) { }
             try (java.io.RandomAccessFile a = new java.io.RandomAccessFile(f, "rw")) { a.setLength(1); r = "CUT"; } catch (java.io.IOException e) { }
         }
