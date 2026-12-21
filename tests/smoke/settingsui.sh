@@ -22,53 +22,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
   app:app_locale:com.android.settings
   troubleshooting:aosp_device_info:com.android.settings"
 
-# a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
-# portal is started on it, saveportal.py is the only one); it ends in world_stop
-testbus() {
-  rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  await 30 test -s $O/bus.txt
-  export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
-}
-seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' window now
-waitany() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do views . | grep -qE " (android:)?id/$1 " && return 0; sleep 0.2; done; return 1; }   # VIEW [S]: in any window (a dialog's)
-waitview() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do seen $1 && return 0; sleep 0.2; done; return 1; }   # VIEW [S]
-frame() { dumpsys window windows | awk -v p="$P/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 8, RLENGTH - 9); gsub(/[^-0-9]+/, " ", s); print s; exit}'; }
-focused() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus='; }   # the window with Android's focus
-top() { dumpsys activity activities 2> /dev/null | grep -m1 -E 'topResumedActivity|ResumedActivity' | grep -oE 'u0 [^ /]+' | cut -c4-; }   # the resumed activity's package
-shot() {   # NAME: the screen cut to the window (KWin's place differs from Android's frame)
-  spectacle -b -n -f -o $O/full-$1.png > /dev/null 2>&1
-  python3 -I -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im.crop(im.getbbox()).save(sys.argv[2])" \
-    $O/full-$1.png $O/shot-$1.png 2>> $O/drive.txt && rm -f $O/full-$1.png
-}
-# tap a row, scrolling the page first if it lies below or above the window
-taprow() {   # VIEW
-  local v f; v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || { echo "tap $1: no such view" >> $O/drive.txt; views "$P/" > $O/views-missing-$1.txt 2>&1; cp $O/views.zip $O/views-missing-$1.zip; return 1; }
-  f=($(frame)); set -- $1 $v
-  for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && [ $3 -gt $(( ${f[1]} + 120 )) ] && break
-    if [ $3 -le $(( ${f[1]} + 120 )) ]; then local x=$(( $(xof page_pane) + 10 ))   # above: up, on the page's margin (not in a box that scrolls)
-      sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
-    else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
-    v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; set -- $1 $v; done
-  # the row at rest (a page still loading or sliding in moves it; a busy app lays out late): the same place twice
-  local w; for i in $(seq 20); do sleep 0.3; w=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; [ "$w" = "$2 $3" ] && break; set -- $1 $w; done
-  echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
-}
-xof() { views "$P/" | awk -v id="id/$1" '$3 == id {print $4; exit}'; }   # VIEW: its left edge on the display (px)
-# narrow: the page lies over the list (covered views stay in the dump, so compare places)
-covered() { local p=$(xof page_pane) l=$(xof list_pane); [ -n "$p" ] && [ -n "$l" ] && [ $p -le $(( l + 8 )) ]; }
-open_page() {   # PAGE: its row in the list (narrow: Back first while a page lies over the list), then its view
-  covered && { key 4; sleep 1; }
-  taprow page_$1 && waitview shown_$1 10
-}
-window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's AppConfig size, as ahl --size)
-  # wait for the home screen's restart after the force stop, else it starts after us and hides our window
-  local n=$(grep -ac 'ahl.settings.HomeActivity,RESUME_ACTIVITY' $L)
-  sh activity force-stop $P >> $O/drive.txt 2>&1
-  timeout 60 bash $B/box.sh am config put $P size $2 >> $O/drive.txt 2>&1
-  for i in $(seq 100); do [ $(grep -ac 'ahl.settings.HomeActivity,RESUME_ACTIVITY' $L) -gt $n ] && break; sleep 0.1; done; sleep 1
-  start $1 $P/.MainActivity; waitview page_apps 30 || waitview shown_apps 5
-  echo "$1 window $(frame)" >> $O/steps.txt
-}
+. $(dirname $(readlink -f $0))/settingsdrive.sh
 
 mkdir -p $O/home/Downloads; export XDG_DOWNLOAD_DIR=$O/home/Downloads   # a folder Download of the test's desktop, none Documents
 SB_ARGS=(--ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0)
