@@ -730,12 +730,17 @@ struct WaylandFrameComposer::State {
     uint32_t relButtons = 0;      // the relative mouse's buttons held (index: code - BTN_MOUSE)
     bool escapeTaken = false;     // the Escape key that ended a capture is down: its release is not Android's either
     bool f11Taken = false;   // F11 went to the desktop (its window fullscreen or not): its release too
-    // The key mapping (R71): the broker's "keymap ID on [BINDINGS]" for a task whose app has its mapping on (AppConfig keymap;
-    // no bindings while the mapping's editor is open or none are set), "keymap ID off". The source maps keys and a controller's
+    // The key mapping (R71): the broker's "keymap ID on TOP BOTTOM [BINDINGS]" for a task whose app has its mapping on (AppConfig
+    // keymap; the world's bars at the top and bottom of the window, display pixels: the app's part is between them; no bindings
+    // while the mapping's editor is open or none are set), "keymap ID off". The source maps keys and a controller's
     // buttons and sticks to fingers on the window that has the keyboard (keymapSync: told when it changes) while no editor has
     // the input method (text input wanted: the keys are the text's). F12 on such a window is the editor's, not the app's: the
     // broker hears "keymap ID edit" and opens or closes it
-    std::map<int32_t, std::string> keymaps;   // (the loop's thread)
+    struct Keymap {
+        int32_t top = 0, bottom = 0;
+        std::string bindings;
+    };
+    std::map<int32_t, Keymap> keymaps;   // (the loop's thread)
     std::string keymapTold;                   // the mapping told to the source last ("": none)
     bool f12Taken = false;                    // F12 opened or closed the editor: its release is not the app's either
     void keymapSync(bool again = false);
@@ -3383,22 +3388,23 @@ void State::releaseHeld() {
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
 // The key mapping of the window with the keyboard (a seat without a keyboard: the active one) to the source, when it changed:
-// its place on the touch screen's axes and its size in display pixels, and its bindings; none while an editor has the input method, the window is hidden or
+// the app's part of it (between the world's bars) on the touch screen's axes and in display pixels, and its bindings; none while an editor has the input method, the window is hidden or
 // its app's mapping is off or without bindings
 void State::keymapSync(bool again) {
     std::string want;
     const int32_t id = keyboard != nullptr ? (keyboardFocus ? keyboardTask : 0) : activeTask;
     auto k = keymaps.find(id);
-    if (k != keymaps.end() && !k->second.empty() && !textWanted) {
+    if (k != keymaps.end() && !k->second.bindings.empty() && !textWanted) {
         std::scoped_lock l(mu);
         auto it = tasks.find(id);
-        if (it != tasks.end() && !it->second->hidden && it->second->w > 0 && it->second->h > 0) {
+        const int32_t h = it != tasks.end() ? it->second->h - k->second.top - k->second.bottom : 0;
+        if (it != tasks.end() && !it->second->hidden && it->second->w > 0 && h > 0) {
             const Task* t = it->second.get();
             const auto ax = [&](int32_t v) { return static_cast<int32_t>(std::lround(static_cast<double>(v) * touchWidth / displayWidth)); };
             const auto ay = [&](int32_t v) { return static_cast<int32_t>(std::lround(static_cast<double>(v) * touchHeight / displayHeight)); };
-            char area[64];
-            snprintf(area, sizeof(area), "%d %d %d %d %d %d ", ax(t->x), ay(t->y), ax(t->w), ay(t->h), t->w, t->h);
-            want = area + k->second;
+            char area[96];
+            snprintf(area, sizeof(area), "%d %d %d %d %d %d ", ax(t->x), ay(t->y + k->second.top), ax(t->w), ay(h), t->w, h);
+            want = area + k->second.bindings;
         }
     }
     if (want.size() > kMappingText) {
@@ -3708,10 +3714,15 @@ void State::taskLine(const std::string& line) {
         t->framesCount = 0, t->framesDiscarded = 0, t->framesToldAt = nowNs(), t->inputWaiting = 0;
         return;
     }
-    if (sscanf(line.c_str(), "keymap %d %15s %n", &id, how, &n) == 2) {   // the app's key mapping: "on BINDINGS", "off"
-        if (!strcmp(how, "on")) keymaps[id] = line.size() > static_cast<size_t>(n) && n > 0 ? line.substr(static_cast<size_t>(n)) : "";
-        else keymaps.erase(id);
-        ALOGI("hwc3-wayland: task %d: key mapping %s", id, !strcmp(how, "on") ? (keymaps[id].empty() ? "on, no bindings" : "on") : "off");
+    int32_t top = 0, bottom = 0;
+    if (sscanf(line.c_str(), "keymap %d on %d %d %n", &id, &top, &bottom, &n) == 3) {   // the app's key mapping
+        keymaps[id] = {top, bottom, line.size() > static_cast<size_t>(n) && n > 0 ? line.substr(static_cast<size_t>(n)) : ""};
+        ALOGI("hwc3-wayland: task %d: key mapping on%s (bars %d and %d px)", id, keymaps[id].bindings.empty() ? ", no bindings" : "", top, bottom);
+        return;
+    }
+    if (sscanf(line.c_str(), "keymap %d off", &id) == 1) {
+        keymaps.erase(id);
+        ALOGI("hwc3-wayland: task %d: key mapping off", id);
         return;
     }
     if (sscanf(line.c_str(), "gestures %d %15s", &id, how) == 2) {   // the app's mouse shortcuts as touch gestures: "on", "off"

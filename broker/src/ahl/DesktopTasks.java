@@ -64,7 +64,7 @@ import java.nio.charset.StandardCharsets;
  * aspect ratio: its floating window keeps it, tellAspect), "ratio ID LO HI ORIENT BARS" (another app's limits of it), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "gestures ID on|off" (after
  * "app" and when the starter changes it: Ctrl + wheel over its window are two fingers' touch gestures, the app's setting
- * "gestures", off: the wheel), "keymap ID on [BINDINGS]|off" (after "app", when the starter changes the app's key mapping
+ * "gestures", off: the wheel), "keymap ID on TOP BOTTOM [BINDINGS]|off" (the world's bars' heights in the window; after "app", when the starter changes the app's key mapping
  * and when its editor opens or closes: KeyMapping, tellKeymap), "app ID APPID TITLE" (again when
  * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
  * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
@@ -647,7 +647,8 @@ final class DesktopTasks {
 
     static final String KEYMAP_EDITOR = AppConfig.STARTER + ".KeymapActivity";
 
-    /** "keymap ID on BINDINGS|off": the app's key mapping (AppConfig keymap, keys: KeyMapping), without bindings while its
+    /** "keymap ID on TOP BOTTOM BINDINGS|off": the app's key mapping (AppConfig keymap, keys: KeyMapping) on the app's part of
+     *  the window (below the world's caption, above its navigation bar: their heights, WindowBar), without bindings while its
      *  editor is the task's top activity (the keys are the editor's then; F12 still closes it). TASKS */
     private static void tellKeymap(ActivityManager.RunningTaskInfo i) {
         ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
@@ -660,11 +661,21 @@ final class DesktopTasks {
             String n = "";
             try { if (!editing) n = KeyMapping.numbers(AppConfig.get(pkg, "keys")); }
             catch (IllegalArgumentException e) { D.warn("desktop tasks: " + pkg + ": " + e.getMessage()); }
-            line = ("keymap " + i.taskId + " on " + n).trim();
+            int[] bars = WindowBar.heights(i.taskId);
+            line = ("keymap " + i.taskId + " on " + bars[0] + " " + bars[1] + " " + n).trim();
         }
         String before = keymaps.put(i.taskId, line);
         if (line.equals(before) || (before == null && line.endsWith(" off"))) return;   // (off: the bridge's start)
         send(line);
+    }
+
+    /** the world's bars of task id changed (WindowBar): its key mapping anew, if it has one on */
+    static void barsChanged(int id) {
+        TASKS.execute(() -> {
+            if (!keymaps.containsKey(id) || keymaps.get(id).endsWith(" off")) return;
+            ActivityManager.RunningTaskInfo i = task(id);
+            if (i != null) tellKeymap(i);
+        });
     }
 
     /** the tasks whose app's key mapping is on, anew: its editor came or went (TASKS) */

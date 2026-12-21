@@ -196,7 +196,7 @@ final class WindowBar {
         if (b.caption != null) b.caption.colors();
         if (b.nav != null) b.nav.colors(i);
         int[] hs = {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0};
-        HEIGHTS.put(b.task, hs);
+        if (!java.util.Arrays.equals(HEIGHTS.put(b.task, hs), hs)) DesktopTasks.barsChanged(b.task);   // (the key mapping's part of the window)
         if (!b.fullscreen) DesktopTasks.aspectBars(i, hs[0] + hs[1]);   // (not fullscreen's: none)
         b.fit();
         String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
