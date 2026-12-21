@@ -53,6 +53,11 @@ for i in $(seq 300); do grep -q "desktop folders: Documents is the desktop's" $O
 png $DOC/desk-live.png   # while the world runs: the broker's watch, MediaProvider's scan
 start f2 $F2/$F1.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-note.txt:5,seek:pic-before.png:60,seek:desk-song.wav:60,seek:desk-clip.mp4:60"; waitfor "FILES seek desk-clip.mp4" 150
 start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:pic-before.png:5,seek:desk-song.wav:5,seek:desk-clip.mp4:5,seek:ahl-download.txt:5"; waitfor "FILES seek ahl-download.txt" 60
+# the file picker (DocumentsUI, the system's document manager) at the storage's top folder: what it lists
+sh activity start-activity -W -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE -t '*/*' --eu android.provider.extra.INITIAL_URI 'content://com.android.externalstorage.documents/document/primary%3A' > $O/start-picker.txt 2>&1
+waitfor 'Displayed com.android.documentsui/' 30; sleep 4
+views com.android.documentsui > $O/picker-views.txt 2>&1; for n in text text:text title; do echo "== prop $n"; python3 -I $B/viewdump.py --prop $n $O/views.zip com.android.documentsui; done > $O/picker-props.txt 2>&1
+key KEYCODE_BACK
 rm $DOC/desk-live.png   # a file of the test's own folder
 start f2b $F2/$F1.Main -S --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
 cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.txt 2>&1; cfg put $ST pictures off >> $O/config-put.txt 2>&1; cfg put $ST videos off >> $O/config-put.txt 2>&1; cfg get $ST > $O/config-2.txt 2>&1
