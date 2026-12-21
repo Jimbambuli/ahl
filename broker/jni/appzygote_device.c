@@ -221,13 +221,14 @@ static pid_t smaps_handed_over;  // the process that handed over its smaps (a fo
 // JDWP transport, below); odsign.verification.success in the zygote, not in a process it forks (its setresuid), where the world's boot image
 // (AHL_BOOT_IMAGE, box.sh appzygote) is as odsign checked it (the world's area has it, device-world.sh; an app domain's view
 // not): AndroidRuntime reads it (zygote.te: get_prop odsign_prop) before it trusts the ART APEX's data. name -> value, and
-// the prop_info the view has for the name, or a stand-in of this library's, read through the calls below only
+// the prop_info the view has for the name (odsign.verification.success: a stand-in of this library's, read through the calls
+// below only)
 #define OWN_PROPS 2
 #define ODSIGN 1
 static const char* own_name[OWN_PROPS] = {"init.svc.adbd", "odsign.verification.success"};
 static char own_value[OWN_PROPS][PROP_VALUE_MAX];
 static const prop_info* own_info[OWN_PROPS];
-static uint64_t own_stand_in[OWN_PROPS][16];
+static uint64_t own_stand_in[16];
 
 // one byte with the descriptor of its own /proc/self/smaps on the broker's socket (above); the sender is the kernel's
 // credentials of the datagram (the broker's SO_PASSCRED)
@@ -643,11 +644,11 @@ static int32_t own(const char* name) {
     return -1;
 }
 const prop_info* __system_property_find(const char* name) {
-    const prop_info* pi = NEXT(property_find)(name);
     int32_t i = own(name);
-    if (i < 0) return pi;
-    own_info[i] = pi != NULL ? pi : (const prop_info*)own_stand_in[i];
-    return own_info[i];
+    if (i == ODSIGN) return own_info[i] = (const prop_info*)own_stand_in;   // not asked of the view: bionic logs its denial
+    const prop_info* pi = NEXT(property_find)(name);
+    if (i >= 0) own_info[i] = pi;
+    return pi;
 }
 void __system_property_read_callback(const prop_info* pi, void (*cb)(void*, const char*, const char*, uint32_t), void* cookie) {
     for (uint32_t i = 0; i < OWN_PROPS; i++) if (pi != NULL && pi == own_info[i]) { cb(cookie, own_name[i], own_value[i], 0); return; }
