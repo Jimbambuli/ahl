@@ -248,7 +248,9 @@
 #          NetworkManager whose network is the machine's: «Get apps (Aurora Store)» (Aurora Store installed, an anonymous
 #          session, an app searched and installed), «Set up microG…», `ahl --setup-microg` for what is missing,
 #          signature spoofing, microG's services and self-check page, an app built with Google Play Services (FP_GAPP its
-#          APK, FP_GPKG its package) reaches GmsCore (setupcheck.sh, natively tests/probes/setup/setup.sh)
+#          APK, FP_GPKG its package) reaches GmsCore (setupcheck.sh, natively tests/probes/setup/setup.sh); with FP_AURORA_UI=1 also Aurora
+#          Store's own pages and an install through it (taps at the places of one version of it, Google Play's answer: off by default;
+#          the case takes up to 25 minutes)
 #   setupneg the same with FP_STARTER_APK, a variant of the starter app built with other signers expected: every setup
 #          ends without an installation
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -266,7 +268,7 @@ cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/datapath.sh $S/laz
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
 # home (FP_HOMES, default /var/tmp), not tmpfs: the linker checks no namespace for a library on tmpfs (memfd)
 RH=$(mktemp -d ${FP_HOMES:-/var/tmp}/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
-case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
+case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg; echo "$FP_AURORA_UI" > $O/auroraui
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
 DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ] || [ $C = open ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
@@ -889,7 +891,7 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
       "grep -q '^Success' $O/install-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt && grep -aqE 'HELLO vulkan .* 30 frames' $O/logcat.txt"
     chk "the native bridge ran both (Initialized Berberis)" "[ \$(grep -ac 'berberis: Initialized Berberis' $O/logcat.txt) -ge 2 ]"
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
-  setup) GPKG=$FP_GPKG; . $O/setupcheck.sh; setup_checks;;
+  setup) GPKG=$FP_GPKG SETUP_AURORA_UI=$FP_AURORA_UI; . $O/setupcheck.sh; setup_checks;;
   setupneg) . $O/setupcheck.sh; setup_neg_checks;;
   microg) MG=$O/microg MG_NET=false; . $S/microgcheck.sh   # the starter's stand-in (devcase-in.sh): no network location provider
     chk "microG's APKs are the repository's (SHA-256)" microg_apks

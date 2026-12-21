@@ -104,7 +104,7 @@ fi
 # setup, setupneg: the world as the user starts it, ahl in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); ahl stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
-  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) SETUP_AURORA_UI=$(cat $O/auroraui 2>/dev/null) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
   cli() { timeout 120 ahl "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 ahl shell dumpsys "$@"; }
   alog() { cat $AHL_HOME/log/$1.log $AHL_HOME/log/$1.*.log 2>/dev/null; }
   sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
