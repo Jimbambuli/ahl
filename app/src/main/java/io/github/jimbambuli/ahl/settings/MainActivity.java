@@ -395,7 +395,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** `dumpsys activity top` (tests, ahl-debug): the window's texts, which the view dump leaves out, one line each: the id of the
+    /** `dumpsys activity top` (tests): the window's texts, which the view dump leaves out, one line each: the id of the
      *  view or of the nearest parent that has one, its class, [x] (on) or [o] (off) for a switch, [x-] or [o-] if it is
      *  disabled, the text (line breaks as \\n). */
     @Override
