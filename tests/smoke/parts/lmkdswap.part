@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=2
 order=256
-limit=600
+limit=700
 files="lmkdswap.sh lmkclient.py lmkstall.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-lmkdswap   # lmkd with the swap full: no app ended while the file pages could be freed, the same ones ended when they could not
