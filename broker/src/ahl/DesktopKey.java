@@ -221,11 +221,12 @@ final class DesktopKey {
         catch (android.content.pm.PackageManager.NameNotFoundException e) { return true; }
         if (m.sendingUid != uid || m.replyTo == null) { D.warn("broker: desktop key: ask " + m.what + " of uid " + m.sendingUid + " refused"); return true; }
         Messenger to = m.replyTo;
-        Bundle in = m.getData();
+        Bundle in = new Bundle(m.getData());   // (the message is recycled when this returns)
+        int what = m.what;
         new Thread(() -> {   // (waiting for the secret off the handler, which completes it)
             boolean have = waitSecret();
             CompletableFuture<Message> done = new CompletableFuture<>();
-            handler.post(() -> done.complete(answer(m.what, in, have)));
+            handler.post(() -> done.complete(answer(what, in, have)));
             try { to.send(done.join()); } catch (android.os.RemoteException e) { /* gone */ }
         }, "desktop key ask").start();
         return true;
