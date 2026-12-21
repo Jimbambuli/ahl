@@ -238,9 +238,9 @@ step desktopclipboard   AHL: the desktop's clipboard as one more participant in 
 step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
 #                       desktop's drag as WindowManager's external drag, an app's drag that leaves its window as the desktop's
 #                       (frameworks-base-0036); text, links, the desktop's files: ahl.DesktopDrag
-step desktopfolders     AHL: the desktop's folders Download and Documents as the shared storage's (device-world.sh, switches of AHL
+step desktopfolders     AHL: the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's (device-world.sh, switches of AHL
 #                       Settings): what the desktop changes in them scanned by MediaProvider, as its FUSE daemon learns of changes on
-#                       a device, and both scanned after the boot: ahl.DesktopFolders
+#                       a device, and all scanned after the boot: ahl.DesktopFolders
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Application: the desktop's «Quit» is AOSP's shutdown

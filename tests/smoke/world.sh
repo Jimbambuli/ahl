@@ -30,6 +30,7 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
     export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg LANG=C.UTF-8
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
     unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
+    unset XDG_DOWNLOAD_DIR XDG_DOCUMENTS_DIR XDG_PICTURES_DIR XDG_MUSIC_DIR XDG_VIDEOS_DIR; export XDG_CONFIG_HOME=$O/home/.config   # never the user's folders
   fi
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
   trap world_reap EXIT
