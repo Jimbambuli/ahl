@@ -38,6 +38,13 @@
     <string name="mouse_as_touch">鼠标作为触摸</string>
     <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
     <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
+    <string name="keymap">按键映射</string>
+    <string name="keymap_hint">按键和手柄按钮会在你设置的位置点按窗口。在应用窗口上按 F12 打开编辑器。输入文字时不生效。</string>
+    <string name="keymap_add_tap">点按位置</string>
+    <string name="keymap_add_stick">摇杆</string>
+    <string name="keymap_remove">移除</string>
+    <string name="keymap_done">完成</string>
+    <string name="keymap_editor_hint">拖动一个点即可移动它。选中点按位置后按下按键或手柄按钮。摇杆使用 W A S D，或在选中时移动的手柄摇杆。按 F12 或 Esc 关闭。</string>
     <string name="debug">调试</string>
     <string name="debug_hint">一次只能一个应用，与 Android 开发者选项中的“选择调试应用”相同。Android 会停止该应用；从下次启动起，它将作为调试应用运行。</string>
     <string name="installing">正在安装…</string>

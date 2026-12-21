@@ -38,6 +38,13 @@
     <string name="mouse_as_touch">Mouse come tocco</string>
     <string name="mouse_gestures">Scorciatoie del mouse come gesti touch</string>
     <string name="mouse_gestures_hint">Ctrl + rotellina ingrandisce con due dita, Ctrl + Maiusc + rotellina le ruota, attorno al puntatore. Disattivato: l’app riceve la rotellina.</string>
+    <string name="keymap">Mappatura tasti</string>
+    <string name="keymap_hint">Tasti e pulsanti del controller toccano la finestra dove li posizioni. F12 sulla finestra dell’app apre l’editor. Non mentre scrivi testo.</string>
+    <string name="keymap_add_tap">Punto di tocco</string>
+    <string name="keymap_add_stick">Joystick</string>
+    <string name="keymap_remove">Rimuovi</string>
+    <string name="keymap_done">Fine</string>
+    <string name="keymap_editor_hint">Trascina un punto per spostarlo. Seleziona un punto di tocco e premi un tasto o un pulsante del controller. Un joystick usa W A S D, o la levetta del controller che muovi mentre è selezionato. F12 o Esc chiude.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Un\'app alla volta, come «Seleziona app di cui eseguire il debug» nelle opzioni sviluppatore di Android. Android chiude l\'app; dal prossimo avvio viene eseguita come app di debug.</string>
     <string name="installing">Installazione…</string>

@@ -19,10 +19,18 @@ final class AppSettingsStore {
         Bundle b = call("get", pkg, null);
         if (b == null) return null;
         return new AppSettings(b.getString("mouse") != null,
-                !"0".equals(b.getString("gestures")),
+                !"0".equals(b.getString("gestures")), "1".equals(b.getString("keymap")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"), b.getString("window"), "1".equals(b.getString("fullscreen")),
                 !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")));
+    }
+
+    /** The key mapping's bindings (the runtime's app config "keys", KeymapActivity); "" none; null: not here. */
+    String keys(String pkg) {
+        Bundle b = call("get", pkg, null);
+        if (b == null) return null;
+        String k = b.getString("keys");
+        return k == null ? "" : k;
     }
 
     /** value null: the default. */

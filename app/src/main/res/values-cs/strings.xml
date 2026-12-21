@@ -38,6 +38,13 @@
     <string name="mouse_as_touch">Myš jako dotyk</string>
     <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
     <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
+    <string name="keymap">Mapování kláves</string>
+    <string name="keymap_hint">Klávesy a tlačítka ovladače klepnou do okna tam, kam je umístíte. F12 nad oknem aplikace otevře editor. Ne během psaní textu.</string>
+    <string name="keymap_add_tap">Bod klepnutí</string>
+    <string name="keymap_add_stick">Joystick</string>
+    <string name="keymap_remove">Odebrat</string>
+    <string name="keymap_done">Hotovo</string>
+    <string name="keymap_editor_hint">Přetažením bod přesunete. Vyberte bod klepnutí a stiskněte klávesu nebo tlačítko ovladače. Joystick používá W A S D, nebo páčku ovladače, kterou pohnete, když je vybraný. F12 nebo Esc zavře.</string>
     <string name="debug">Ladění</string>
     <string name="debug_hint">Vždy jen jedna aplikace, jako «Vybrat aplikaci k ladění» ve vývojářských možnostech Androidu. Android aplikaci ukončí; od dalšího spuštění běží jako ladicí aplikace.</string>
     <string name="installing">Instalace…</string>

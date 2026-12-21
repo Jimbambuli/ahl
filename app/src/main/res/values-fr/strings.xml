@@ -38,6 +38,13 @@
     <string name="mouse_as_touch">Souris comme toucher</string>
     <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
     <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
+    <string name="keymap">Mappage des touches</string>
+    <string name="keymap_hint">Les touches et les boutons de manette touchent la fenêtre là où vous les placez. F12 sur la fenêtre de l’app ouvre l’éditeur. Pas pendant la saisie de texte.</string>
+    <string name="keymap_add_tap">Point de toucher</string>
+    <string name="keymap_add_stick">Joystick</string>
+    <string name="keymap_remove">Retirer</string>
+    <string name="keymap_done">Terminé</string>
+    <string name="keymap_editor_hint">Faites glisser un point pour le déplacer. Sélectionnez un point de toucher et appuyez sur une touche ou un bouton de manette. Un joystick utilise W A S D, ou le stick de la manette que vous bougez pendant qu’il est sélectionné. F12 ou Échap ferme.</string>
     <string name="debug">Débogage</string>
     <string name="debug_hint">Une application à la fois, comme « Sélectionner l\'application à déboguer » dans les options pour les développeurs d\'Android. Android arrête l\'application ; dès son prochain lancement, elle s\'exécute comme application à déboguer.</string>
     <string name="installing">Installation…</string>

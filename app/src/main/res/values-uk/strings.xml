@@ -38,6 +38,13 @@
     <string name="mouse_as_touch">Миша як дотик</string>
     <string name="mouse_gestures">Сполучення миші як жести дотику</string>
     <string name="mouse_gestures_hint">Ctrl + коліщатко масштабує двома пальцями, Ctrl + Shift + коліщатко обертає їх навколо вказівника. Вимк.: застосунок отримує коліщатко.</string>
+    <string name="keymap">Призначення клавіш</string>
+    <string name="keymap_hint">Клавіші та кнопки контролера торкаються вікна там, де ви їх розмістили. F12 над вікном застосунку відкриває редактор. Не під час введення тексту.</string>
+    <string name="keymap_add_tap">Точка дотику</string>
+    <string name="keymap_add_stick">Джойстик</string>
+    <string name="keymap_remove">Вилучити</string>
+    <string name="keymap_done">Готово</string>
+    <string name="keymap_editor_hint">Перетягніть точку, щоб перемістити її. Виберіть точку дотику й натисніть клавішу або кнопку контролера. Джойстик використовує W A S D або стік контролера, яким ви рухаєте, поки його вибрано. F12 або Esc закриває.</string>
     <string name="debug">Налагодження</string>
     <string name="debug_hint">Лише один застосунок одночасно, як «Вибрати застосунок для налагодження» в параметрах розробника Android. Android зупиняє застосунок; з наступного запуску він працює як застосунок для налагодження.</string>
     <string name="installing">Встановлення…</string>
