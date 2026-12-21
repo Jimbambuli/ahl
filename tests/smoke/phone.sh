@@ -98,7 +98,7 @@ kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 A=$O/a-state.txt
 chk "world 1: features telephony and messaging, no calling or CDMA" "grep -q 'DEV tel features true false true false false' $A"
-chk "world 1: the device's abilities: SMS, no calls, no mobile data (P4)" "grep -q 'DEV tel capable = true false false' $A"
+chk "world 1: the device's abilities: SMS, no calls, no mobile data (P4)" "grep -q 'DEV tel capable = true false false' $A && grep -q 'DEV tel legacy = true false' $A"
 for s in watch in-service signal-first loaded state signal-weak out-of-service roaming state-noperm role3; do chk "step $s" "stepped $s"; done
 chk "world 1: SIM ready" "grep -q 'DEV tel sim = 5' $A"
 chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 22801/Testnet SIM/ch' $A"
@@ -116,10 +116,10 @@ chk "world 1: the HAL served and its log names no number, ICCID or IMSI" "grep -
 # per world, also out of service, without a SIM and while ModemManager is gone
 chk "the radio HAL: no abort, one start in world 1 (ModemManager gone and back) and in world 2 (no SIM)" \
   "! grep -aq 'F ahl_radio\|>>> /vendor/bin/hw/android.hardware.radio-service.ahl <<<' $O/a-logcat.txt $O/b-logcat.txt && [ \$(grep -ac 'ahl_radio: serving' $O/a-logcat.txt) = 1 ] && [ \$(grep -ac 'ahl_radio: serving' $O/b-logcat.txt) = 1 ] && ! grep -q 'hals: vendor.radio-ahl exited' $O/a-broker.log"
-chk "world 2: features telephony" "grep -q 'DEV tel features true false true ' $O/b-state.txt && grep -q 'DEV tel capable = true false false' $O/b-state.txt"
+chk "world 2: features telephony" "grep -q 'DEV tel features true false true ' $O/b-state.txt && grep -q 'DEV tel capable = true false false' $O/b-state.txt && grep -q 'DEV tel legacy = true false' $O/b-state.txt"
 chk "world 2: no SIM" "grep -q 'DEV tel sim = 1' $O/b-state.txt"
 chk "world 2: no subscription" "grep -qE 'DEV tel subs = ?\$' $O/b-state.txt"
-chk "world 3: no telephony feature, no SMS, calls or mobile data, no SMS role (P4)" "grep -q 'DEV tel features false ' $O/c-state.txt && grep -q 'DEV tel capable = false false false' $O/c-state.txt && grep -q 'DEV tel role = false false null' $O/c-role.txt"
+chk "world 3: no telephony feature, no SMS, calls or mobile data, no SMS role (P4)" "grep -q 'DEV tel features false ' $O/c-state.txt && grep -q 'DEV tel capable = false false false' $O/c-state.txt && grep -q 'DEV tel legacy = false false' $O/c-state.txt && grep -q 'DEV tel role = false false null' $O/c-role.txt"
 chk "world 3: the packages of the uid radio hidden at its start (not installed for the user, kept), no phone process" \
   "grep -q '^package:com.android.phone uid:1001' $O/c-all.txt && ! grep -q 'uid:1001$' $O/c-installed.txt && grep -q 'system services: com.android.phone hidden: the world has no modem' $O/c-broker.log && ! grep -q 'com.android.phone/1001' $O/c-processes.txt"
 chk "world 1: on world 3's data, shown again" \

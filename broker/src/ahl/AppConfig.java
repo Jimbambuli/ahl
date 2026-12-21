@@ -195,8 +195,8 @@ final class AppConfig {
     private static android.os.IBinder grants;   // the owner of the grants of these files (UriGrantsManagerInternal)
 
     /** A file of the desktop opened with pkg (Shell.startFile): a document of AhlDesktopFiles' provider, and the action as a
-     *  file manager starts the app with it: VIEW if it views the type, else EDIT. The app may read it; with EDIT it may write
-     *  it back too, where the desktop let the command line open it for writing. */
+     *  file manager starts the app with it: VIEW if it views the type, else EDIT. The app may read it, and write it
+     *  back too (as Android's Files app does with VIEW), where the desktop let the command line open it for writing. */
     private static Bundle file(android.content.pm.PackageManager pm, String pkg, Bundle x) {
         android.os.ParcelFileDescriptor fd = x == null ? null : x.getParcelable("fd", android.os.ParcelFileDescriptor.class);
         String name = x == null ? null : x.getString("name");
@@ -206,7 +206,7 @@ final class AppConfig {
             if (pm.resolveActivity(new android.content.Intent(a).setDataAndType(android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, "f:0"), type).setPackage(pkg),
                     android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null) { action = a; break; }
         if (action == null) { Bundle r = new Bundle(); r.putString("type", type); return r; }   // no uri: it takes no file of the type
-        boolean edit = action.equals(android.content.Intent.ACTION_EDIT), write = edit && writable(fd);
+        boolean write = writable(fd);   // as DocumentsUI: the app may write it back where the desktop gave the file for writing, VIEW or EDIT
         android.net.Uri u = document(fd, name, write);
         android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
         if (f == null) throw new IllegalStateException("no " + DESKTOP_FILES + " in the device world");
@@ -324,6 +324,7 @@ final class AppConfig {
                 if (s == null || s.uid != uid || !s.isPrivilegedApp()) throw new SecurityException("uid " + uid + ": only for the starter");
             }
             if (method.equals("location")) return HostLocation.call(pkg, x);   // the location page and the network provider (HostLocation)
+            if (method.equals("display")) return DesktopState.display();   // the page Display: the desktop's last dark theme and scale
             if (method.equals("desktopkey")) return DesktopKey.state();   // the page Privacy: the screen lock, its recovery code
             android.content.pm.ApplicationInfo a = info(pm, pkg);
             if (a == null) throw new IllegalArgumentException("not installed: " + pkg);

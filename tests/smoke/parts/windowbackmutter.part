@@ -3,7 +3,7 @@
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=1
 order=272
-files="mutterseat.py portalfake.py windowback.sh windowshot.py"
+files="mutterseat.py portalfake.py windowback.sh windowshot.py serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowbackmutter
   if ! command -v mutter > /dev/null; then echo "windowbackmutter FAILED (no mutter on this machine)"; failed windowbackmutter; return; fi

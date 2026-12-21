@@ -21,7 +21,7 @@ mode=$1
 if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${DATAPATH_APKS:-$B}
   exec > $O/in.txt 2>&1
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
+  . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a "$2 " | sed "s/.*$2 /$2 /"; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 NSP | grep -c "^NSP done paths $1\$") -ge ${2:-1} ] && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }   # PKG [the Nth]

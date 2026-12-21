@@ -108,6 +108,9 @@ public final class DesktopBiometricPrompt extends Activity {
         info = x == null ? null : x.getParcelable("prompt", PromptInfo.class);
         if (r == null || bar == null || info == null) { Log.w(DesktopOpen.TAG, "biometric prompt: not started by the system's bar"); ended = true; finish(); return; }
         receiver = IBiometricSysuiReceiver.Stub.asInterface(r);
+        CharSequence title = info.getTitle();   // the desktop's window title: the app's, else AOSP's default (else the app's label)
+        setTaskDescription(new android.app.ActivityManager.TaskDescription(title != null && !title.toString().isBlank() ? title.toString()
+                : getString(com.android.internal.R.string.biometric_dialog_default_title)));
         requestId = x.getLong("requestId");
         int[] sensors = x.getIntArray("sensorIds");
         biometric = sensors != null && sensors.length > 0;

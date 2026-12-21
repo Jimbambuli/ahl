@@ -57,7 +57,7 @@ world() {   # world N: the world on the data of $H (N: its logs' suffix, "" the 
     env -i /system/bin/logcat -b all > '$O'/logcat'$1'.txt 2>&1 &
     for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker$1.log 2>&1 & BW=$!
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+  . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker$1.log $BW
 }
 world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed process takes a while to end (A1-1)
   touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done

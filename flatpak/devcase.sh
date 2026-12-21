@@ -254,7 +254,9 @@
 #          NetworkManager whose network is the machine's: «Get apps (Aurora Store)» (Aurora Store installed, an anonymous
 #          session, an app searched and installed), «Set up microG…», `ahl --setup-microg` for what is missing,
 #          signature spoofing, microG's services and self-check page, an app built with Google Play Services (FP_GAPP its
-#          APK, FP_GPKG its package) reaches GmsCore (setupcheck.sh, natively tests/probes/setup/setup.sh)
+#          APK, FP_GPKG its package) reaches GmsCore (setupcheck.sh, natively tests/probes/setup/setup.sh); with FP_AURORA_UI=1 also Aurora
+#          Store's own pages and an install through it (taps at the places of one version of it, Google Play's answer: off by default;
+#          the case takes up to 25 minutes)
 #   setupneg the same with FP_STARTER_APK, a variant of the starter app built with other signers expected: every setup
 #          ends without an installation
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -266,13 +268,13 @@ mkdir -p $O/apk; for a in open picker hello gamepad senstest loctest usbtest bt 
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
 # home (FP_HOMES, default /var/tmp), not tmpfs: the linker checks no namespace for a library on tmpfs (memfd)
 RH=$(mktemp -d ${FP_HOMES:-/var/tmp}/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
-case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
+case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg; echo "$FP_AURORA_UI" > $O/auroraui
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
 DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ] || [ $C = open ] || [ $C = picker ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
@@ -907,7 +909,7 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
       "grep -q '^Success' $O/install-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt && grep -aqE 'HELLO vulkan .* 30 frames' $O/logcat.txt"
     chk "the native bridge ran both (Initialized Berberis)" "[ \$(grep -ac 'berberis: Initialized Berberis' $O/logcat.txt) -ge 2 ]"
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
-  setup) GPKG=$FP_GPKG; . $O/setupcheck.sh; setup_checks;;
+  setup) GPKG=$FP_GPKG SETUP_AURORA_UI=$FP_AURORA_UI; . $O/setupcheck.sh; setup_checks;;
   setupneg) . $O/setupcheck.sh; setup_neg_checks;;
   microg) MG=$O/microg MG_NET=false; . $S/microgcheck.sh   # the starter's stand-in (devcase-in.sh): no network location provider
     chk "microG's APKs are the repository's (SHA-256)" microg_apks
@@ -949,13 +951,13 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "ahl boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
     chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
     chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file' $O/log/io.github.jimbambuli.ahl.st.log"
-    chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
+    chk "... writable like the file the portal gives (VIEW too), no other file of the provider" "grep -q 'ST file write allowed' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   open)
     chk "ahl boot: the broker serves; the app installed, its entry offered to the DynamicLauncher portal (Install)" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-open.txt && grep -q \"^Install .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop\" $O/launcher.log"
     grep "^Install .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop" $O/launcher.log | sed 's/.*MimeType=\([^\\]*\)\\n.*/\1/' | tr ';' '\n' | grep . > $O/types.txt
     chk "... with the file types it views and edits (PDF, Android's image types, text), no catch-all or type it only shares" "grep -qx application/pdf $O/types.txt && grep -qx image/png $O/types.txt && grep -qx text/plain $O/types.txt && ! grep -qE '^\\*|^application/octet-stream\$|^audio/' $O/types.txt"
-    chk "the portal's command with a PDF's path (--file-forwarding): the document portal's file, the app started, VIEW read only" "grep -qx 'rc 0' $O/open-test.pdf.txt && grep -qE 'OT view android.intent.action.VIEW application/pdf content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ bytes [0-9]+ head %PDF-1.4 pages 1' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT view write denied' $O/log/io.github.jimbambuli.ahl.open.log"
+    chk "the portal's command with a PDF's path (--file-forwarding): the document portal's file, the app started, VIEW, written back too" "grep -qx 'rc 0' $O/open-test.pdf.txt && grep -qE 'OT view android.intent.action.VIEW application/pdf content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ bytes [0-9]+ head %PDF-1.4 pages 1' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT view written' $O/log/io.github.jimbambuli.ahl.open.log"
     chk "... with a text's path: EDIT, read, written back through the document portal into the desktop's file" "grep -qx 'rc 0' $O/open-note.txt.txt && grep -qE 'OT edit android.intent.action.EDIT text/plain content://.* read hello note' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT edit written' $O/log/io.github.jimbambuli.ahl.open.log && printf 'hello note\\nedited by Android\\n' | cmp -s - $O/note-after.txt"
     chk "uninstalled: its entry removed at the portal (Uninstall)" "grep -q '^Uninstall .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop' $O/launcher.log"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;

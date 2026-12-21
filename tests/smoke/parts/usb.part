@@ -3,7 +3,7 @@
 group=3
 order=142
 limit=600
-files="usb.sh usbfake.py world.sh"
+files="usb.sh usbfake.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-usb   # USB host devices of the desktop's USB portal (a fake one): the list before and after the user's yes, the portal's dialog as Android's permission, the descriptor, the deny list, devices that come and go; the machine's portal natively: none
   if guard $O env bash $TREE/broker/usb.sh $TREE $O > $O.txt 2>&1; then echo "usb      ok $(( $(date +%s)-T0 )) s ($O)"

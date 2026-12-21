@@ -54,6 +54,10 @@
          (hal/README.md, decision F-R26 of 19.12.2026); not a search of all system packages -->
     <bool name="config_enableNetworkLocationOverlay" translatable="false">false</bool>
     <string name="config_networkLocationProviderPackageName" translatable="false">io.github.jimbambuli.ahl.settings</string>
+    <!-- The world has no calling (no feature android.hardware.telephony.calling, with a modem too: SMS only, owner's decision P4 of
+         18.12.2026), so the deprecated TelephonyManager.isVoiceCapable(), which reads this resource alone (AOSP's value:
+         true), says the same as isDeviceVoiceCapable(), which reads the feature -->
+    <bool name="config_voice_capable">false</bool>
     <!-- No Safety Center (SafetyCenterService: a device that does not support it): its group Device unlock would show
          Settings' screen lock, which the desktop's key replaces (owner's decision of 21.12.2026, Settings' overlay
          config_show_unlock_set_or_change); Settings' own Security page is the page then -->

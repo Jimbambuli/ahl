@@ -5,7 +5,7 @@
 group=3
 order=267
 limit=420   # s, guard's bound (default 300): layers, a YCbCr layer and two crash dialogs besides the windows
-files="appdrive.py layershot.py mutterseat.py window.sh windowshot.py"
+files="appdrive.py layershot.py mutterseat.py window.sh windowshot.py serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowscale
   if guard $O env AHL_TEST_SCALE=1.5 bash $TREE/broker/window.sh $TREE $O > $O.txt 2>&1; then echo "windowscale ok $(( $(date +%s)-T0 )) s ($O)"; else echo "windowscale FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowscale; fi

@@ -3,7 +3,7 @@
 group=3
 order=140
 limit=600
-files="phone.sh devfake.py world.sh"
+files="phone.sh devfake.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-phone   # the desktop's modem on the device world: TeleService on AHL's radio HAL on a fake ModemManager; features, SIM, operators, signal, number, changes, no SIM, no modem
   if guard $O env bash $TREE/broker/phone.sh $TREE $O > $O.txt 2>&1; then echo "phone    ok $(( $(date +%s)-T0 )) s ($O)"

@@ -39,7 +39,8 @@ import java.nio.charset.StandardCharsets;
  * position): the bridge tells one size at a time, the next (the desktop's latest) once this class applied it ("applied") or
  * kept it ("kept") or the window shows it, so the task follows the drag with the latest size while the app draws the one
  * before; a size that a newer one replaced before it was applied is not applied any more.
- * The display's density is the desktop's scale (the bridge's "scale", 1/120): 160 dpi per logical pixel of the desktop, so a
+ * The display's density is the desktop's scale (the bridge's "scale", 1/120) when the desktop's scale is not the last one this world
+ * took (DesktopState: else the display size the user set in Android's Settings stays): 160 dpi per logical pixel of the desktop, so a
  * dp is a logical pixel of the desktop, through WindowManager's forced density (the user's display size, as Settings sets it).
  * The desktop's focus is Android's (owner's decision 17.12.2026, G8a): while the desktop has no window of the world active (the
  * user activated another program's, the bridge's "outside"), no window of the display has Android's focus either
@@ -1111,11 +1112,16 @@ final class DesktopTasks {
     private static void density(int scale120) {
         if (scale120 <= 0) return;
         int dpi = Math.round(android.util.DisplayMetrics.DENSITY_DEFAULT * scale120 / 120f);
+        if (String.valueOf(scale120).equals(DesktopState.last("scale"))) {   // the desktop's scale did not change: the display size the user set in Android's Settings stays
+            D.log("desktop tasks: the desktop's scale " + scale120 / 120f + " is the last one taken: the display size stays");
+            return;
+        }
         try {
             android.view.IWindowManager wm = android.view.WindowManagerGlobal.getWindowManagerService();
             int now = wm.getBaseDisplayDensity(android.view.Display.DEFAULT_DISPLAY);
             D.log("desktop tasks: the desktop's scale " + scale120 / 120f + ": density " + dpi + " dpi (was " + now + ")");
             if (now != dpi) wm.setForcedDisplayDensityForUser(android.view.Display.DEFAULT_DISPLAY, dpi, android.os.UserHandle.USER_SYSTEM);
+            DesktopState.taken("scale", String.valueOf(scale120));
         } catch (android.os.RemoteException e) { D.warn("desktop tasks: density: " + e); }
     }
 

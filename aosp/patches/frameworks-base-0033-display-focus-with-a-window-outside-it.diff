@@ -19,16 +19,15 @@ diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/serv
          return (hasOwnFocus() || topFocusedDisplayId == INVALID_DISPLAY
                  || (ENABLE_PRESENTATION_FOR_CONNECTED_DISPLAYS.isTrue()
                  && mWmService.mPresentationController.isPresentationVisible(mDisplayId)))
-@@ -6725,6 +6728,9 @@
-     /**
-      * @return whether this display maintains its own focus and touch mode.
-      */
+@@ -6724,5 +6727,8 @@
+ 
 +    /** @see WindowManagerInternal#setDisplayFocusedOutside */
 +    boolean mFocusedOutside;
 +
+     /**
+      * @return whether this display maintains its own focus and touch mode.
+      */
      boolean hasOwnFocus() {
-         return mWmService.mPerDisplayFocusEnabled
-                 || (mDisplayInfo.flags & Display.FLAG_OWN_FOCUS) != 0;
 diff --git a/services/core/java/com/android/server/wm/InputMonitor.java b/services/core/java/com/android/server/wm/InputMonitor.java
 --- a/services/core/java/com/android/server/wm/InputMonitor.java
 +++ b/services/core/java/com/android/server/wm/InputMonitor.java

@@ -3,7 +3,7 @@
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=1
 order=268
-files="appdrive.py mutterseat.py windowbar.sh windowshot.py"
+files="appdrive.py mutterseat.py windowbar.sh windowshot.py serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowbarmutter
   if ! command -v mutter > /dev/null; then echo "windowbarmutter FAILED (no mutter on this machine)"; failed windowbarmutter; return; fi

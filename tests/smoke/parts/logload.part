@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=2
 order=263
-files="logload.sh world.sh"
+files="logload.sh world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-logload   # a burst of log lines on a logd socket of the kernel's queue length (10): none lost
   if guard $O env bash $TREE/broker/logload.sh $TREE $O > $O.txt 2>&1; then echo "logload  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "logload  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed logload; fi

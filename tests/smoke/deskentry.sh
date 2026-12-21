@@ -63,6 +63,17 @@ chk "an app without a launcher activity: no entry, no call of the portal for it"
 rm $O/pf.menu-fail; cp $O/broker.log $O/broker-2.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal; sleep 5
 chk "the dialog ended another way: not offered again at the next start" "[ \$(n 'PrepareInstall [^ ]') = 6 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
 chk "the portal's calls come over one connection per world (xdg-desktop-portal 1.22.1 deadlocks on a peer's disconnect during PrepareInstall)" "[ \$(grep -o 'from :[0-9.]*' $O/portal.log | sort -u | wc -l) -le 3 ]"
+# an update of an app with an entry asks again (the dialog) only for types the entry has not; the answer no leaves the entry
+OP=io.github.jimbambuli.ahl.open; U0=$(n Uninstall)
+op() { grep -c "^PrepareInstall Open test" $O/portal.log; }
+install_apks $B/open.apk; for i in $(seq 100); do [ $(op) = 1 ] && break; sleep 0.1; done; sleep 1
+install_apks $B/open.apk; for i in $(seq 100); do grep -q "desktop entry of $OP: an update without new types" $O/broker.log && break; sleep 0.1; done
+chk "an update with the types of its entry: no dialog, the entry stays" "[ \$(op) = 1 ] && grep -q \"desktop entry of $OP: an update without new types\" $O/broker.log && [ \$(n Uninstall) = $U0 ]"
+install_apks $B/open2.apk; for i in $(seq 100); do [ $(op) = 2 ] && break; sleep 0.1; done; sleep 1
+chk "an update with a new type (epub): the dialog again, the entry has it" "[ \$(op) = 2 ] && grep -q 'desktop entry of $OP: new type application/epub+zip, offered again' $O/broker.log && grep '^Install ' $O/portal.log | tail -1 | grep -q 'application/epub+zip'"
+touch $O/pf.menu-no; install_apks $B/open3.apk; for i in $(seq 100); do [ $(op) = 3 ] && break; sleep 0.1; done; sleep 1; rm $O/pf.menu-no
+timeout 120 bash $B/box.sh am cmd config get $OP > $O/config-open.txt 2>&1
+chk "... the dialog cancelled for the new type (rtf): the entry stays, no switch off" "[ \$(op) = 3 ] && ! grep -q 'menu=off' $O/config-open.txt && [ \$(n Uninstall) = $U0 ] && grep '^Install ' $O/portal.log | tail -1 | grep -q 'application/epub+zip' && ! grep '^Install ' $O/portal.log | tail -1 | grep -q 'application/rtf'"
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
 world_end
