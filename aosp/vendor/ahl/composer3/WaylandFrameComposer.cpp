@@ -116,6 +116,10 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0; the source's touch screen comes and goes with it) and the
 // desktop's end of Pointer Capture (type kSeatCaptureEnd: the user's Escape, or the compositor ended the lock)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
+// ... and the key mapping of the window with the keyboard (type kSeatMapping, value the length of its text, which follows in
+// the same message; 0: none): the window's place on the touch screen's axes and the broker's bindings (State::keymapSync)
+constexpr int32_t kSeatMapping = 6;
+constexpr size_t kMappingText = 2800;   // (the source reads 3072 bytes a message)
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -726,6 +730,15 @@ struct WaylandFrameComposer::State {
     uint32_t relButtons = 0;      // the relative mouse's buttons held (index: code - BTN_MOUSE)
     bool escapeTaken = false;     // the Escape key that ended a capture is down: its release is not Android's either
     bool f11Taken = false;   // F11 went to the desktop (its window fullscreen or not): its release too
+    // The key mapping (R71): the broker's "keymap ID on [BINDINGS]" for a task whose app has its mapping on (AppConfig keymap;
+    // no bindings while the mapping's editor is open or none are set), "keymap ID off". The source maps keys and a controller's
+    // buttons and sticks to fingers on the window that has the keyboard (keymapSync: told when it changes) while no editor has
+    // the input method (text input wanted: the keys are the text's). F12 on such a window is the editor's, not the app's: the
+    // broker hears "keymap ID edit" and opens or closes it
+    std::map<int32_t, std::string> keymaps;   // (the loop's thread)
+    std::string keymapTold;                   // the mapping told to the source last ("": none)
+    bool f12Taken = false;                    // F12 opened or closed the editor: its release is not the app's either
+    void keymapSync(bool again = false);
     void capture(bool on);
     void captureEnd(const char* why, bool desktops);
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
@@ -1449,6 +1462,13 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
             return;
         }
     }
+    // F12 on a window whose app has its key mapping on: the mapping's editor opens or closes (the broker's)
+    if (key == KEY_F12 && (st->f12Taken || (state == WL_KEYBOARD_KEY_STATE_PRESSED && st->keymaps.count(st->keyboardTask)))) {
+        st->f12Taken = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+        if (st->f12Taken) st->tell("keymap %d edit", st->keyboardTask);
+        return;
+    }
+    st->keymapSync();   // (the window's place as it is now, before the key)
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
         std::scoped_lock l(st->mu);
         auto it = st->tasks.find(st->keyboardTask);
@@ -3362,6 +3382,42 @@ void State::releaseHeld() {
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
+// The key mapping of the window with the keyboard (a seat without a keyboard: the active one) to the source, when it changed:
+// its place on the touch screen's axes and its bindings; none while an editor has the input method, the window is hidden or
+// its app's mapping is off or without bindings
+void State::keymapSync(bool again) {
+    std::string want;
+    const int32_t id = keyboard != nullptr ? (keyboardFocus ? keyboardTask : 0) : activeTask;
+    auto k = keymaps.find(id);
+    if (k != keymaps.end() && !k->second.empty() && !textWanted) {
+        std::scoped_lock l(mu);
+        auto it = tasks.find(id);
+        if (it != tasks.end() && !it->second->hidden && it->second->w > 0 && it->second->h > 0) {
+            const Task* t = it->second.get();
+            const auto ax = [&](int32_t v) { return static_cast<int32_t>(std::lround(static_cast<double>(v) * touchWidth / displayWidth)); };
+            const auto ay = [&](int32_t v) { return static_cast<int32_t>(std::lround(static_cast<double>(v) * touchHeight / displayHeight)); };
+            char area[64];
+            snprintf(area, sizeof(area), "%d %d %d %d ", ax(t->x), ay(t->y), ax(t->w), ay(t->h));
+            want = area + k->second;
+        }
+    }
+    if (want.size() > kMappingText) {
+        ALOGE("hwc3-wayland: task %d: the key mapping's %zu bytes are too many: none", id, want.size());
+        want.clear();
+    }
+    std::scoped_lock l(seatMu);
+    if (want == keymapTold && !again) return;
+    keymapTold = want;
+    if (want.empty()) ALOGI("hwc3-wayland: key mapping: none");
+    else ALOGI("hwc3-wayland: key mapping of task %d: %s", id, want.c_str());
+    if (inputFd < 0) return;
+    std::string message(sizeof(WireEvent), '\0');
+    const WireEvent w{nowNs(), kSeatDevice, kSeatMapping, 0, static_cast<int32_t>(want.size())};
+    memcpy(message.data(), &w, sizeof(w));
+    message += want;
+    (void)send(inputFd, message.data(), message.size(), MSG_NOSIGNAL);
+}
+
 // the broker's "ime ..." (State::textInput)
 void State::textLine(const std::string& line) {
     uint32_t hint = 0, purpose = 0;
@@ -3497,6 +3553,7 @@ void State::taskLine(const std::string& line) {
         told.erase(id);
         asked.erase(id);
         fingers.erase(id);
+        keymaps.erase(id);
         wishes.erase(id);
         taskIcons.erase(id);
         pips.erase(id);
@@ -3649,6 +3706,12 @@ void State::taskLine(const std::string& line) {
         t->framesWatched = strcmp(how, "on") == 0;
         t->framesShown.clear(), t->framesLatency.clear();
         t->framesCount = 0, t->framesDiscarded = 0, t->framesToldAt = nowNs(), t->inputWaiting = 0;
+        return;
+    }
+    if (sscanf(line.c_str(), "keymap %d %15s %n", &id, how, &n) == 2) {   // the app's key mapping: "on BINDINGS", "off"
+        if (!strcmp(how, "on")) keymaps[id] = line.size() > static_cast<size_t>(n) && n > 0 ? line.substr(static_cast<size_t>(n)) : "";
+        else keymaps.erase(id);
+        ALOGI("hwc3-wayland: task %d: key mapping %s", id, !strcmp(how, "on") ? (keymaps[id].empty() ? "on, no bindings" : "on") : "off");
         return;
     }
     if (sscanf(line.c_str(), "gestures %d %15s", &id, how) == 2) {   // the app's mouse shortcuts as touch gestures: "on", "off"
@@ -4203,6 +4266,7 @@ void State::loop() {
                 seatFocus(true);
                 seatKeymap();
                 seatTouch();
+                keymapSync(true);
             }
             nextConnect = now + 500000000;
         }
@@ -4278,6 +4342,7 @@ void State::loop() {
             return;
         }
         tellOutside();
+        keymapSync();
         // touch events without their frame (Mutter 51 sends none after a point's up): the round's events are one report
         if (touchReport) touchFrame(this, touch);
         wheelTick(nowNs());
@@ -4319,6 +4384,7 @@ void State::loop() {
             if (m.msg_flags & MSG_CTRUNC) ALOGE("hwc3-wayland: descriptors of the broker's lines cut off");
             lines.append(buf, static_cast<size_t>(n));
             for (size_t e; (e = lines.find('\n')) != std::string::npos; lines.erase(0, e + 1)) taskLine(lines.substr(0, e));
+            keymapSync();
             wl_display_flush(dpy);
         }
     }

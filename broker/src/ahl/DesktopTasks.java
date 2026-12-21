@@ -64,7 +64,8 @@ import java.nio.charset.StandardCharsets;
  * aspect ratio: its floating window keeps it, tellAspect), "ratio ID LO HI ORIENT BARS" (another app's limits of it), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "gestures ID on|off" (after
  * "app" and when the starter changes it: Ctrl + wheel over its window are two fingers' touch gestures, the app's setting
- * "gestures", off: the wheel), "app ID APPID TITLE" (again when
+ * "gestures", off: the wheel), "keymap ID on [BINDINGS]|off" (after "app", when the starter changes the app's key mapping
+ * and when its editor opens or closes: KeyMapping, tellKeymap), "app ID APPID TITLE" (again when
  * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
  * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
  * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
@@ -75,7 +76,8 @@ import java.nio.charset.StandardCharsets;
  * "system APPID TITLE" (at the connection: the windows of the system's dialogs of no task, which the bridge shows without a
  * word on each but "dialog", AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID" (also of a
  * system dialog's window), "edge ID EDGES",
- * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close"); "clip receive N
+ * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close"); in "keymap ID
+ * edit" (F12 on a window whose app's key mapping is on: its editor opens or closes, keymapEdit); "clip receive N
  * TYPE" and "clip set T H" with a descriptor (the clipboard, DesktopClipboard); "drag ..." both ways (drag and drop,
  * DesktopDrag); "ime ..." both ways (the desktop's text input and the world's input method, DesktopInput).
  * The world's bars of the windows (caption, navigation bar) are WindowBar's; it hears the bar, the decoration, the state, the
@@ -98,6 +100,7 @@ final class DesktopTasks {
     private static LocalSocket bridgeSocket;   // its socket: descriptors go with a line ("icon")
     private static final java.util.Set<Integer> untold = new java.util.HashSet<>();   // created, its kind (home or app) not yet known
     private static final java.util.Map<Integer, String> told = new java.util.HashMap<>();   // the line told for a task
+    private static final java.util.Map<Integer, String> keymaps = new java.util.HashMap<>();   // the "keymap" line told (TASKS)
     private static final java.util.Set<Integer> dialogs = java.util.concurrent.ConcurrentHashMap.newKeySet();   // the bridge's system dialogs' windows
     private static volatile String systemLabel = "android";   // the system's name: the title of its dialogs' windows
     // the desktop launcher's activation token of the start of a package that is under way (the shell's, AppConfig)
@@ -159,7 +162,7 @@ final class DesktopTasks {
                 });
             }
             // a new task's activity type is known once its activity is in it: after it is created, by the next change
-            @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); }); }
+            @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); tellKeymaps(atm); }); }
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> { if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx); });
@@ -197,6 +200,7 @@ final class DesktopTasks {
                     bars.remove(id);
                     minSizes.remove(id);
                     icons.remove(id);
+                    keymaps.remove(id);
                     WindowBar.removed(id);
                     if (wanted == id) wanted = 0;
                     if (told.remove(id) != null) send("removed " + id);
@@ -225,7 +229,7 @@ final class DesktopTasks {
                 for (int d : dialogs) WindowBar.removed(d);   // a new bridge tells its dialogs' windows anew
                 dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
-                TASKS.execute(() -> { bars.clear(); minSizes.clear(); icons.clear(); DesktopBack.settings(); });   // every window's decoration, minimal size and icon are told again (tell)
+                TASKS.execute(() -> { bars.clear(); minSizes.clear(); icons.clear(); keymaps.clear(); DesktopBack.settings(); });   // every window's decoration, minimal size and icon are told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
                         untold.remove(i.taskId);
@@ -309,6 +313,9 @@ final class DesktopTasks {
                         DesktopClipboard.line(w);
                     } else if (w[0].equals("drag")) {
                         DesktopDrag.line(w);
+                    } else if (w[0].equals("keymap") && w.length > 2 && w[2].equals("edit")) {
+                        final int task = id;
+                        TASKS.execute(() -> keymapEdit(atm, ctx, task));
                     } else if (w[0].equals("ime") && w.length > 1) {
                         DesktopInput.line(w);
                     } else if (w[0].equals("outside") || w[0].equals("inside")) {
@@ -391,6 +398,7 @@ final class DesktopTasks {
         if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
             send("pointer " + i.taskId + ("1".equals(AppConfig.get(base.getPackageName(), "mouse")) ? " touch" : " mouse"));
         if (line.startsWith("app ") && base != null) tellGestures(i.taskId, base.getPackageName());
+        if (line.startsWith("app ")) tellKeymap(i);
     }
 
     /** "gestures ID on|off": the app's setting "mouse shortcuts as touch gestures" (AppConfig gestures, on unless "0") */
@@ -637,6 +645,55 @@ final class DesktopTasks {
         } finally { Binder.restoreCallingIdentity(token); }
     }
 
+    static final String KEYMAP_EDITOR = AppConfig.STARTER + ".KeymapActivity";
+
+    /** "keymap ID on BINDINGS|off": the app's key mapping (AppConfig keymap, keys: KeyMapping), without bindings while its
+     *  editor is the task's top activity (the keys are the editor's then; F12 still closes it). TASKS */
+    private static void tellKeymap(ActivityManager.RunningTaskInfo i) {
+        ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
+        if (base == null || !told.getOrDefault(i.taskId, "").startsWith("app ")) return;
+        String pkg = base.getPackageName(), line;
+        if (!"1".equals(AppConfig.get(pkg, "keymap"))) {
+            line = "keymap " + i.taskId + " off";
+        } else {
+            boolean editing = i.topActivity != null && i.topActivity.getClassName().equals(KEYMAP_EDITOR);
+            String n = "";
+            try { if (!editing) n = KeyMapping.numbers(AppConfig.get(pkg, "keys")); }
+            catch (IllegalArgumentException e) { D.warn("desktop tasks: " + pkg + ": " + e.getMessage()); }
+            line = ("keymap " + i.taskId + " on " + n).trim();
+        }
+        String before = keymaps.put(i.taskId, line);
+        if (line.equals(before) || (before == null && line.endsWith(" off"))) return;   // (off: the bridge's start)
+        send(line);
+    }
+
+    /** the tasks whose app's key mapping is on, anew: its editor came or went (TASKS) */
+    private static void tellKeymaps(com.android.server.wm.ActivityTaskManagerService atm) {
+        if (!keymaps.values().stream().anyMatch(l -> !l.endsWith(" off"))) return;
+        for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) if (keymaps.containsKey(i.taskId)) tellKeymap(i);
+    }
+
+    /** F12 on the window of task id: the key mapping's editor (AHL Settings') over the app in its task, or, when it is open
+     *  there, closed (its own new intent: it keeps what is set) (TASKS) */
+    private static void keymapEdit(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int id) {
+        for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
+            ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
+            if (i.taskId != id || base == null) continue;
+            if (!"1".equals(AppConfig.get(base.getPackageName(), "keymap"))) return;
+            android.content.Intent e = new android.content.Intent().setClassName(AppConfig.STARTER, KEYMAP_EDITOR)
+                    .putExtra("package", base.getPackageName()).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+            o.setLaunchTaskId(id);
+            boolean open = i.topActivity != null && i.topActivity.getClassName().equals(KEYMAP_EDITOR);
+            D.log("desktop tasks: task " + id + " (" + base.getPackageName() + "): F12, the key mapping's editor " + (open ? "closes" : "opens"));
+            long token = Binder.clearCallingIdentity();
+            try { ctx.startActivityAsUser(e, o.toBundle(), android.os.UserHandle.CURRENT); }
+            catch (RuntimeException x) { D.warn("desktop tasks: the key mapping's editor: " + x); }   // (no AHL Settings)
+            finally { Binder.restoreCallingIdentity(token); }
+            return;
+        }
+    }
+
     /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app
      *  (AppConfig.bar): the world's bar (back) is client side, the desktop's (system, nav) server side; WindowBar hears it */
     private static void tellBar(int id, String pkg) {
@@ -659,6 +716,7 @@ final class DesktopTasks {
                     continue;
                 tellBar(i.taskId, base.getPackageName());
                 tellGestures(i.taskId, base.getPackageName());
+                tellKeymap(i);
             }
         });
     }
