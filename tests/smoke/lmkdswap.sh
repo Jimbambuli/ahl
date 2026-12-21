@@ -3,7 +3,7 @@
 # desktop's zram is full for days while its RAM is page cache; lmkd must end no app for that, but must for real shortage.
 # The test takes nothing of the machine's memory: lmkd (the world's real one, started as always, lmkclient.py in
 # ActivityManagerService's place with its processes in the apps': cached 950, 920, 910, 900; previous 700, service 500,
-# perceptible 200, foreground 0) reads a /proc/meminfo of the test's own (a bind over the world's), whose values the test sets;
+# perceptible 200, foreground 0) reads a /proc/meminfo of the test's own (AHL_TEST_MEMINFO, a bind in lmkd's sandbox over the world's), whose values the test sets;
 # the stall that wakes it is a real one of a cgroup of the test's own (systemd-run --user, MemoryHigh 64M, MemoryMax 400M,
 # no swap: lmkstall.py), the world's /proc/pressure/memory.
 #  - no stall, the swap full: lmkd ends nothing;
@@ -55,7 +55,7 @@ EOM
   cat $O/meminfo.new > $O/meminfo   # the same file, so the bind shows the new content
 }
 meminfo ok
-world_start --ro-bind $O/meminfo /proc/meminfo --setenv AHL_WORLD_IN "python3 -I /app/ahl/broker/lmkclient.py $O"
+world_start --setenv AHL_TEST_MEMINFO $O/meminfo --setenv AHL_WORLD_IN "python3 -I /app/ahl/broker/lmkclient.py $O"
 for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
 kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 30; K0=$(kills)
