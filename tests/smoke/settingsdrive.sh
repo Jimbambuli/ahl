@@ -49,17 +49,17 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
   echo "$1 window $(frame)" >> $O/steps.txt
 }
 
-# texts: the texts of AHL Settings' window now (its Activity.dump in `dumpsys activity top`: "ID CLASS [x] TEXT", ID the view's
+# texts: the texts of AHL Settings' window now (its Activity.dump in `dumpsys activity top`: "ID CLASS [x] TEXT" ([o]: off, [x-] [o-]: disabled), ID the view's
 # or its nearest parent's with one), OUTDIR/texts.txt; txt ID: the texts under that id, one per line
 texts() { dumpsys activity top 2> /dev/null | awk '/AHL Settings texts:/ {f = 1; next} f && !/^      / {exit} f {sub(/^ +/, ""); print}' > $O/texts.txt; }
-txt() { texts; awk -v id="$1" '$1 == id {sub(/^[^ ]+ [^ ]+ (\[.\] )?/, ""); print}' $O/texts.txt; }
-checked() { texts; awk -v id="$1" '$1 == id && $3 ~ /^\[.\]$/ {print ($3 == "[x]") ? "on" : "off"; exit}' $O/texts.txt; }   # ID: its switch
+txt() { texts; awk -v id="$1" '$1 == id {sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, ""); print}' $O/texts.txt; }
+checked() { texts; awk -v id="$1" '$1 == id && $2 ~ /(Switch|CheckBox|RadioButton)$/ {print ($3 ~ /^\[x/) ? "on" : "off"; exit}' $O/texts.txt; }   # ID: its switch
 # switch TITLE: the state (on, off) of the switch of the row with that title; tapswitch TITLE: a tap on its row (the N-th switch of
 # the window: the texts and the view dump list the shown views in the same order)
-switch() { texts; awk -v t="$1" 'f && $3 ~ /^\[.\]$/ {print ($3 == "[x]") ? "on" : "off"; exit} {x = $0; sub(/^[^ ]+ [^ ]+ (\[.\] )?/, "", x)} x == t {f = 1}' $O/texts.txt; }
-tapswitch() { texts; local n=$(awk -v t="$1" '$2 ~ /Switch$/ && $3 ~ /^\[.\]$/ {n++; if (f) {print n; exit}} {x = $0; sub(/^[^ ]+ [^ ]+ (\[.\] )?/, "", x)} x == t {f = 1}' $O/texts.txt)
+switch() { texts; awk -v t="$1" 'f && $2 ~ /Switch$/ {print ($3 ~ /^\[x/) ? "on" : "off"; exit} {x = $0; sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, "", x)} x == t {f = 1}' $O/texts.txt; }
+tapswitch() { texts; local n=$(awk -v t="$1" '$2 ~ /Switch$/ {n++; if (f) {print n; exit}} {x = $0; sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, "", x)} x == t {f = 1}' $O/texts.txt)
   [ -n "$n" ] && taprow MaterialSwitch#$n; }
 # radio LABEL: a tap on the radio button with that text (the N-th of the window); radioon LABEL: on if it is chosen
-radio() { texts; local n=$(awk -v t="$1" '$2 ~ /RadioButton$/ {n++; x = $0; sub(/^[^ ]+ [^ ]+ \[.\] /, "", x); if (x == t) {print n; exit}}' $O/texts.txt)
+radio() { texts; local n=$(awk -v t="$1" '$2 ~ /RadioButton$/ {n++; x = $0; sub(/^[^ ]+ [^ ]+ \[[^]]*\] /, "", x); if (x == t) {print n; exit}}' $O/texts.txt)
   [ -n "$n" ] && taprow MaterialRadioButton#$n; }
-radioon() { texts; awk -v t="$1" '$2 ~ /RadioButton$/ {x = $0; sub(/^[^ ]+ [^ ]+ \[.\] /, "", x); if (x == t) {print ($3 == "[x]") ? "on" : "off"; exit}}' $O/texts.txt; }
+radioon() { texts; awk -v t="$1" '$2 ~ /RadioButton$/ {x = $0; sub(/^[^ ]+ [^ ]+ \[[^]]*\] /, "", x); if (x == t) {print ($3 ~ /^\[x/) ? "on" : "off"; exit}}' $O/texts.txt; }
