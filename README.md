@@ -37,7 +37,7 @@ sound streams (AudioFlinger: underruns, latency); its last cold and warm start (
 rate; storage (Android's App info); crashes and hangs; jobs and wake locks; on a laptop on battery an estimate of its power.
 Network traffic per app is not shown: the world keeps no traffic statistics.
 
-Troubleshooting: the error report of the app or of AHL (a zip of apk-starter-debug's format, made by the broker with the
+Troubleshooting: the error report of the app or of AHL (a zip of ahl-debug's format, made by the broker with the
 rules of the debug recordings: no home folder, user name, computer name, e-mail or network addresses), saved where the user
 picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
 starting it for a debugger (JDWP, `ahl debug`); AHL's and Android's versions, the active HALs, the graphics and sound path
