@@ -300,14 +300,17 @@ cd /
 PD="untrusted_app priv_app platform_app"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
 env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
-for i in $(seq 50); do [ -S /dev/socket/property_service ] && break; sleep 0.1; done
-[ -S /dev/socket/property_service ] || { log "no property service"; exit 1; }
+# waits for a socket for at most $2 s (a loaded machine takes longer than an idle one: the service loads the SELinux policy first),
+# and no longer than its server $3 lives; logs the wait when it is long
+await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt $2 ] && { [ -z "$3" ] || kill -0 $3 2> /dev/null; }; do sleep 0.1; done
+  [ $((SECONDS - t0)) -lt 2 ] || log "$1 after $((SECONDS - t0)) s (load $(cut -d' ' -f1 /proc/loadavg))"; [ -S $1 ]; }
+await_socket /dev/socket/property_service 60 $PS || { log "no property service"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs (init makes them before logd starts): a line of an earlier writer was dropped
-for i in $(seq 50); do [ -S /dev/socket/logdw ] && break; sleep 0.1; done
+await_socket /dev/socket/logdw 60 || log "no logd socket"
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read (/metadata/aconfig; platform-init for the system's flags, init for the
 # mainline modules')
