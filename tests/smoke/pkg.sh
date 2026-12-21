@@ -1,5 +1,6 @@
 #!/bin/bash
-# Packages through the command line on an assembled tree: a private headless KWin session (own HOME and XDG dirs, so
+# Packages through the command line on an assembled tree: a private headless KWin session (with AHL_TEST_COMPOSITOR=mutter a
+# Mutter one; own HOME and XDG dirs, so
 # desktop entries land in OUTDIR/run/home/.local/share; private D-Bus; the test notification service), in which SCRIPT
 # (bash, sourced) runs with
 #   CLI        the tree's ahl (it starts the broker; AHL_HOME=OUTDIR/run/ahl)
@@ -21,7 +22,8 @@ export XDG_CACHE_HOME=$RUN/home/.cache QT_QPA_PLATFORM=wayland LANG=${LANG:-C.UT
 export AHL_HOME=$RUN/ahl AHL_OUT=$O/hooks AHL_INPUT=${AHL_INPUT-} AHL_MIDI=${AHL_MIDI-} AHL_PIPEWIRE=${AHL_PIPEWIRE-}
 export AHL_SPLASH=${AHL_SPLASH-0}   # ahl's splash screen only where a test asks for it (part splash)
 cat > $RUN/inner.sh <<IN
-KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahl --width $W --height $H > $O/kwin.log 2>&1 &
+if [ "${AHL_TEST_COMPOSITOR:-kwin}" = mutter ]; then mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahl --virtual-monitor ${W}x${H}@60 > $O/kwin.log 2>&1 &
+else KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahl --width $W --height $H > $O/kwin.log 2>&1 & fi
 KP=\$!; for i in \$(seq 50); do [ -S $XDG_RUNTIME_DIR/ahl ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahl
 python3 -I $T/broker/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 &

@@ -343,6 +343,7 @@ final class Shell {
         if (!unlocked()) return 1;
         Intent i;
         if (uri != null && uri.startsWith("file:")) return startFile(pm, pkg, android.net.Uri.parse(uri).getPath());
+        if (uri != null && uri.startsWith("/")) return startFile(pm, pkg, uri);   // a desktop gives a local file's path for %u
         if (uri != null) {
             i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
             if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null) { log("Error: " + pkg + " takes no link " + uri); return 1; }
@@ -365,23 +366,20 @@ final class Shell {
         return launch(i, pkg);
     }
 
-    /** A file of the desktop ("open with" an app's menu entry: --uri file://...): the command line opened it, it is stdin
-     *  (the broker need not see its path: natively only the desktop's folders, in a Flatpak the document portal's file).
-     *  The app cannot read a path (scoped storage); the broker gives the file as content:// of its provider (OtherFiles)
-     *  with read access for the app. VIEW if the app views the type, else SEND (share) as Android's choosers would. */
+    /** A file of the desktop ("open with" an app's menu entry: --uri file://... or its path): the command line opened it, it
+     *  is stdin (the broker need not see its path: natively only the desktop's folders, in a Flatpak the document portal's file).
+     *  The app cannot read a path (scoped storage); the broker gives the file as content:// of its provider (AhlDesktopFiles)
+     *  and starts it as a file manager does (AppConfig "file": VIEW, else EDIT, which may write it back). */
     static int startFile(PackageManager pm, String pkg, String path) throws Exception {
         android.os.Bundle in = new android.os.Bundle(), r;
         in.putString("name", new java.io.File(path).getName());
         in.putParcelable("fd", android.os.ParcelFileDescriptor.dup(java.io.FileDescriptor.in));
         try { r = config("file", pkg, in); }
         catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
-        android.net.Uri u = android.net.Uri.parse(r.getString("uri"));
         String type = r.getString("type");
-        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, type).setPackage(pkg);
-        if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null)
-        { i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).setPackage(pkg); i.setClipData(android.content.ClipData.newRawUri(null, u)); }
-        if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null) { log("Error: " + pkg + " takes no file of type " + type); return 1; }
-        return launch(i, pkg);
+        if (r.getString("uri") == null) { log("Error: " + pkg + " takes no file of type " + type); return 1; }
+        android.net.Uri u = android.net.Uri.parse(r.getString("uri"));
+        return launch(new Intent(r.getString("action")).setDataAndType(u, type).setPackage(pkg), pkg);
     }
 
     static int launch(Intent launch, String pkg) throws Exception {

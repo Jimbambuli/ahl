@@ -20,7 +20,9 @@ import java.util.Locale;
  * AHL_DESKTOP_DATA (the desktop's XDG_DATA_HOME, bound into the broker's sandbox by box.sh); without it nothing is
  * written. The entry starts the app with the command line (AHL_CLI, else ahl on PATH): "start PACKAGE".
  * StartupWMClass is the xdg_toplevel app_id of the app's windows (the package, in a Flatpak PREFIX + package), so the desktop groups the windows with it.
- * MimeType: the link schemes its activities take (VIEW + BROWSABLE, exported); the link comes with %u. In a Flatpak
+ * MimeType: the link schemes its activities take (VIEW + BROWSABLE, exported) and the file types they open (VIEW, EDIT; not
+ * for the system's packages); the link or file comes with %u. Natively the desktop's MIME cache of the directory follows
+ * (update-desktop-database, as xdg-desktop-menu does after an entry). In a Flatpak
  * (AHL_DESKTOP_DATA=portal) the DynamicLauncher portal asks the user and writes the entry. The user can have none (AppConfig "menu";
  * the portal's dialog cancelled is the same). The entry is offered once per installation (AppConfig "offered"), as a desktop
  * asks once: not again after the dialog ended without one or the entry was removed on the desktop; an offer that did not reach
@@ -80,7 +82,8 @@ final class DesktopEntries {
             if (desk != null) { c.setLocale(desk); local = label(ctx.createConfigurationContext(c), ai, pkg); }
             // the icon: 256 px, as the launcher draws it (adaptive icons: foreground on background in the system mask)
             Drawable d = ai.loadIcon(ctx.getPackageManager());
-            String links = links(filters) + fileTypes(filters);   // the desktop gives a link or a file (file:// Uri, Shell.startFile) with %u
+            // the desktop gives a link or a file (file:// Uri or path, Shell.startFile) with %u
+            String links = links(filters) + ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? "" : fileTypes(filters));
             write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links);
             AppConfig.put(pkg, "offered", "1");
         } catch (Throwable e) {
@@ -132,6 +135,22 @@ final class DesktopEntries {
         Files.write(t.toPath(), e.toString().getBytes(StandardCharsets.UTF_8));
         Files.move(t.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         D.log("broker: desktop entry " + f + " (" + value(name) + (local != null ? " / " + value(local) : "") + ")");
+        mimeCache(data);
+    }
+
+    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType):
+     *  update-desktop-database, the desktop's own program (desktop-file-utils); without it, the desktops that read the
+     *  entries (KDE) still have the types. */
+    private static void mimeCache(File data) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("update-desktop-database", "-q", new File(data, "applications").getPath())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")));
+            pb.environment().remove("LD_PRELOAD");   // a glibc program of the host
+            pb.environment().remove("LD_LIBRARY_PATH");
+            int r = pb.start().waitFor();
+            if (r != 0) D.warn("broker: update-desktop-database " + data + "/applications: exit " + r);
+        } catch (java.io.IOException e) { D.log("broker: no update-desktop-database: the MIME cache of " + data + "/applications not updated");
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     // ---- pinned shortcuts: the starter is the default launcher (role HOME), the desktop's menu is where it shows what it
@@ -245,22 +264,28 @@ final class DesktopEntries {
         return b.toString();
     }
 
-    /** The file types its activities open (VIEW) or take as a share (SEND, SEND_MULTIPLE): exported, DEFAULT, with a type
-     *  and no scheme or content/file; wildcard types as "image/*", never every type. */
+    /** The file types its activities open (VIEW) or edit (EDIT), as a file manager starts them (Shell.startFile): exported,
+     *  DEFAULT, with a type and no scheme or content/file. A wildcard ("image/*") as the types of that kind Android knows
+     *  (a desktop file's type is Android's by its extension, AppConfig.typeOf; GLib takes no wildcard); never a catch-all
+     *  (any type, application/octet-stream). */
     static String fileTypes(java.util.List<android.content.IntentFilter> filters) {
         java.util.Set<String> s = new java.util.TreeSet<>();
         for (android.content.IntentFilter i : filters) {
-            if (!(i.hasAction(android.content.Intent.ACTION_VIEW) || i.hasAction(android.content.Intent.ACTION_SEND) || i.hasAction(android.content.Intent.ACTION_SEND_MULTIPLE))
+            if (!(i.hasAction(android.content.Intent.ACTION_VIEW) || i.hasAction(android.content.Intent.ACTION_EDIT))
                     || !i.hasCategory(android.content.Intent.CATEGORY_DEFAULT) || i.countDataTypes() == 0) continue;
             boolean files = i.countDataSchemes() == 0;
             for (int n = 0; n < i.countDataSchemes(); n++) files |= i.getDataScheme(n).equals("content") || i.getDataScheme(n).equals("file");
             if (!files) continue;
             for (int n = 0; n < i.countDataTypes(); n++) {
                 String t = i.getDataType(n).toLowerCase(Locale.ROOT);
-                if (!t.contains("/")) t += "/*";   // IntentFilter keeps "image/*" as "image"
-                if (!t.equals("*/*") && t.matches("[a-z0-9.+-]+/[a-z0-9.+*-]+")) s.add(t);
+                if (t.endsWith("/*")) t = t.substring(0, t.length() - 2);   // IntentFilter keeps "image/*" as "image"
+                if (t.equals("*") || t.startsWith("*/")) continue;
+                if (t.contains("/")) s.add(t);
+                else for (String m : libcore.content.type.MimeMap.getDefault().mimeTypes()) if (m.startsWith(t + "/")) s.add(m);
             }
         }
+        s.remove("application/octet-stream");
+        s.removeIf(t -> !t.matches("[a-z0-9.+-]+/[a-z0-9.+-]+"));
         StringBuilder b = new StringBuilder();
         for (String x : s) b.append(x).append(';');
         return b.toString();
@@ -414,5 +439,6 @@ final class DesktopEntries {
         if (data == null) return;
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");
+        if (a) mimeCache(data);
     }
 }

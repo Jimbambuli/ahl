@@ -15,8 +15,9 @@ import android.provider.DocumentsProvider;
 import java.io.FileNotFoundException;
 
 /**
- * The files of the desktop the broker holds for apps (document "f:N"). Who may read one is the Uri grant the broker
- * made (ContentProvider's permission check before any method here); no roots, nothing to browse. Each document's
+ * The files of the desktop the broker holds for apps (document "f:N"). Who may read one, or write one the broker holds
+ * writable (a file opened for editing), is the Uri grant the broker made (ContentProvider's permission check before any
+ * method here); no roots, nothing to browse. Each document's
  * name, type and file come from the service ahl.app_config ("document", "open"). The desktop's clip with such documents is
  * set by this package (call "clip", for the system alone).
  */
@@ -26,14 +27,14 @@ public final class DesktopDocuments extends DocumentsProvider {
     private static final String[] DOCUMENT = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_FLAGS, Document.COLUMN_LAST_MODIFIED};
 
-    private static Bundle call(String method, String id) throws FileNotFoundException {
+    private static Bundle broker(String method, String id, Bundle extras) throws FileNotFoundException {
         IBinder b = ServiceManager.getService(SERVICE);
         if (b == null) throw new IllegalStateException("no service " + SERVICE);
         Parcel data = Parcel.obtain(), reply = Parcel.obtain();
         try {
             data.writeString(method);
             data.writeString(id);
-            data.writeBundle(null);
+            data.writeBundle(extras);
             b.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0);
             reply.readException();
             Bundle r = reply.readBundle(DesktopDocuments.class.getClassLoader());
@@ -64,11 +65,11 @@ public final class DesktopDocuments extends DocumentsProvider {
     @Override public Cursor queryRoots(String[] projection) { return new MatrixCursor(projection != null ? projection : ROOT); }
 
     @Override public Cursor queryDocument(String id, String[] projection) throws FileNotFoundException {
-        Bundle d = call("document", id);
+        Bundle d = broker("document", id, null);
         MatrixCursor c = new MatrixCursor(projection != null ? projection : DOCUMENT);
         c.newRow().add(Document.COLUMN_DOCUMENT_ID, id).add(Document.COLUMN_DISPLAY_NAME, d.getString("name"))
                 .add(Document.COLUMN_MIME_TYPE, d.getString("type")).add(Document.COLUMN_SIZE, d.getLong("size"))
-                .add(Document.COLUMN_FLAGS, 0).add(Document.COLUMN_LAST_MODIFIED, null);
+                .add(Document.COLUMN_FLAGS, d.getBoolean("writable") ? Document.FLAG_SUPPORTS_WRITE : 0).add(Document.COLUMN_LAST_MODIFIED, null);
         return c;
     }
 
@@ -76,12 +77,13 @@ public final class DesktopDocuments extends DocumentsProvider {
         throw new FileNotFoundException(parent + " is no directory");
     }
 
-    @Override public String getDocumentType(String id) throws FileNotFoundException { return call("document", id).getString("type"); }
+    @Override public String getDocumentType(String id) throws FileNotFoundException { return broker("document", id, null).getString("type"); }
 
-    /** read only: the grant is for reading, and a file of the desktop is not changed through here */
+    /** the file in that mode: another than "r" only for a writable one (the broker refuses it otherwise) */
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal signal) throws FileNotFoundException {
-        if (!"r".equals(mode)) throw new SecurityException(id + ": read only");
-        ParcelFileDescriptor f = call("open", id).getParcelable("fd", ParcelFileDescriptor.class);
+        Bundle m = new Bundle();
+        m.putString("mode", mode);
+        ParcelFileDescriptor f = broker("open", id, m).getParcelable("fd", ParcelFileDescriptor.class);
         if (f == null) throw new FileNotFoundException(id);
         return f;
     }

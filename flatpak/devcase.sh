@@ -105,6 +105,13 @@
 #          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
 #          (ahl boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
 #          data directory ahl's, under a short home as for devall
+#   open   files of the desktop the Flatpak does not see opened with an app (R69): the test app open installed in the world as
+#          the user starts it (ahl boot) offers its desktop entry to the session's DynamicLauncher portal (a fake one,
+#          tests/smoke/portalfake.py) with the file types it views and edits; the portal's command for it (flatpak run
+#          --file-forwarding --command=ahl ... --uri @@u %u @@ PACKAGE) with the files' paths, as a file manager gives them: a
+#          second instance gets each through the session's document portal (read and write, as flatpak run forwards it); a PDF
+#          is viewed (VIEW, read only), a text edited (EDIT) and written back into the desktop's file; uninstalled, its entry
+#          goes (Uninstall) (natively the part open)
 #   jdwp   the debug way (ahl.Jdwp): ahl --debug of a debuggable app names its JDWP socket, where ART answers the
 #          JDWP handshake and VirtualMachine.Version; an app that is not debuggable is refused, its sandbox has no control
 #          socket (the world as the user starts it, its data directory under a short home as for devall)
@@ -248,7 +255,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -262,7 +269,8 @@ RH=$(mktemp -d ${FP_HOMES:-/var/tmp}/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
-DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ] || [ $C = open ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+[ $C = open ] && python3 -I $S/openfiles.py $DD   # open: a PDF and a text, where the Flatpak does not see them
 [ $C = dnd ] && cp $O/apk/hello.apk $DD/   # dnd: the APK a file manager offers, where the Flatpak does not see it
 rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
@@ -397,7 +405,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = notify ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/notify-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
-  if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
+  if [ '$C' = entries ] || [ '$C' = open ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = sensors ]; then   # the fake iio-sensor-proxy as the system bus; in.sh writes its commands to OUTDIR/sensors.ctl
@@ -491,6 +499,10 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
       timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u file://'$DD'/note.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
+  if [ '$C' = open ]; then   # once the first instance asks (OUTDIR/open-want): the portal'"'"'s command of the app'"'"'s entry for a PDF, then a text
+    ( for i in $(seq 1200); do [ -e '$O'/open-want ] && break; sleep 0.25; done
+      for f in test.pdf note.txt; do timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u '$DD'/$f @@ io.github.jimbambuli.ahl.open > '$O'/open-$f.txt 2>&1
+        echo "rc $?" >> '$O'/open-$f.txt; done; touch '$O'/open-done ) & fi
   flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
@@ -514,6 +526,7 @@ L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatp
   || tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q "$HT" && echo "$p $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"; done)
 echo "$L" | grep . > $O/left.txt; cp -r $HT/log $O/home-log 2>/dev/null
 [ $C = folders ] && ls $RH/Dl $RH/Docs > $O/desk-files.txt 2>&1   # before the case's home goes
+[ $C = open ] && cp $DD/note.txt $O/note-after.txt   # the desktop's file the app edited
 findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH
 [ -n "$DD" ] && rm -rf $DD
 echo "leftover processes $(grep -c . $O/left.txt)" >> $O/run.txt
@@ -920,6 +933,14 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+  open)
+    chk "ahl boot: the broker serves; the app installed, its entry offered to the DynamicLauncher portal (Install)" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-open.txt && grep -q \"^Install .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop\" $O/launcher.log"
+    grep "^Install .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop" $O/launcher.log | sed 's/.*MimeType=\([^\\]*\)\\n.*/\1/' | tr ';' '\n' | grep . > $O/types.txt
+    chk "... with the file types it views and edits (PDF, Android's image types, text), no catch-all or type it only shares" "grep -qx application/pdf $O/types.txt && grep -qx image/png $O/types.txt && grep -qx text/plain $O/types.txt && ! grep -qE '^\\*|^application/octet-stream\$|^audio/' $O/types.txt"
+    chk "the portal's command with a PDF's path (--file-forwarding): the document portal's file, the app started, VIEW read only" "grep -qx 'rc 0' $O/open-test.pdf.txt && grep -qE 'OT view android.intent.action.VIEW application/pdf content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ bytes [0-9]+ head %PDF-1.4 pages 1' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT view write denied' $O/log/io.github.jimbambuli.ahl.open.log"
+    chk "... with a text's path: EDIT, read, written back through the document portal into the desktop's file" "grep -qx 'rc 0' $O/open-note.txt.txt && grep -qE 'OT edit android.intent.action.EDIT text/plain content://.* read hello note' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT edit written' $O/log/io.github.jimbambuli.ahl.open.log && printf 'hello note\\nedited by Android\\n' | cmp -s - $O/note-after.txt"
+    chk "uninstalled: its entry removed at the portal (Uninstall)" "grep -q '^Uninstall .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop' $O/launcher.log"
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)
     chk "ahl boot: the broker serves; both apps installed" "grep -q '^boot rc 0 ' $O/boot.txt && [ \$(grep -c Success $O/install-st.txt) = 2 ]"
     chk "--debug of an app that is not debuggable: refused" "grep -q 'is not debuggable' $O/nodebug.txt && ! grep -qx 'rc 0' $O/nodebug.txt"
@@ -951,7 +972,7 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
-case $C in session|devall|docfile|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|devall|docfile|open|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 case $C in session|devall|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"

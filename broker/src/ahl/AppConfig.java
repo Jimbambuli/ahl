@@ -182,21 +182,29 @@ final class AppConfig {
     // here with its caller's identity; the packages are the PackageManager's. AhlDesktopFiles' provider calls directly.
 
     /** a file of the desktop the command line opened: kept open while the broker runs, the app reads it through the
-     *  documents provider (a new open file each time: /proc/self/fd) */
+     *  documents provider (a new open file each time: /proc/self/fd); writable: an app with the grant may write it back */
     private static final class Doc {
-        final android.os.ParcelFileDescriptor fd; final String name, type;
-        Doc(android.os.ParcelFileDescriptor fd, String name, String type) { this.fd = fd; this.name = name; this.type = type; }
+        final android.os.ParcelFileDescriptor fd; final String name, type; final boolean writable;
+        Doc(android.os.ParcelFileDescriptor fd, String name, String type, boolean writable) { this.fd = fd; this.name = name; this.type = type; this.writable = writable; }
     }
     private static final Map<String, Doc> DOCS = new ConcurrentHashMap<>();
     private static final java.util.concurrent.atomic.AtomicInteger DOC_IDS = new java.util.concurrent.atomic.AtomicInteger();
     private static android.os.IBinder grants;   // the owner of the grants of these files (UriGrantsManagerInternal)
 
+    /** A file of the desktop opened with pkg (Shell.startFile): a document of AhlDesktopFiles' provider, and the action as a
+     *  file manager starts the app with it: VIEW if it views the type, else EDIT. The app may read it; with EDIT it may write
+     *  it back too, where the desktop let the command line open it for writing. */
     private static Bundle file(android.content.pm.PackageManager pm, String pkg, Bundle x) {
         android.os.ParcelFileDescriptor fd = x == null ? null : x.getParcelable("fd", android.os.ParcelFileDescriptor.class);
         String name = x == null ? null : x.getString("name");
         if (fd == null || name == null) throw new IllegalArgumentException("file: fd and name");
-        String type = typeOf(name);
-        android.net.Uri u = document(fd, name);
+        String type = typeOf(name), action = null;
+        for (String a : new String[] {android.content.Intent.ACTION_VIEW, android.content.Intent.ACTION_EDIT})
+            if (pm.resolveActivity(new android.content.Intent(a).setDataAndType(android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, "f:0"), type).setPackage(pkg),
+                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null) { action = a; break; }
+        if (action == null) { Bundle r = new Bundle(); r.putString("type", type); return r; }   // no uri: it takes no file of the type
+        boolean edit = action.equals(android.content.Intent.ACTION_EDIT), write = edit && writable(fd);
+        android.net.Uri u = document(fd, name, write);
         android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
         if (f == null) throw new IllegalStateException("no " + DESKTOP_FILES + " in the device world");
         try {
@@ -205,13 +213,24 @@ final class AppConfig {
                         .newUriPermissionOwner("desktop files");
             }
             // on behalf of the provider's package: the system's own uid may not issue a grant (checkGrantUriPermissionUnlocked)
-            android.app.UriGrantsManager.getService().grantUriPermissionFromOwner(grants, f.uid, pkg, u, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            int modes = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | (write ? android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+            android.app.UriGrantsManager.getService().grantUriPermissionFromOwner(grants, f.uid, pkg, u, modes,
                     android.os.UserHandle.USER_SYSTEM, android.os.UserHandle.USER_SYSTEM);
         } catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
         Bundle r = new Bundle();
         r.putString("uri", u.toString());
         r.putString("type", type);
+        r.putString("action", action);
         return r;
+    }
+
+    /** the command line opened it for reading and writing (its flags in /proc/self/fdinfo, octal) */
+    private static boolean writable(android.os.ParcelFileDescriptor fd) {
+        try {
+            for (String l : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("/proc/self/fdinfo/" + fd.getFd())))
+                if (l.startsWith("flags:")) return (Integer.parseInt(l.substring(6).trim(), 8) & android.system.OsConstants.O_ACCMODE) == android.system.OsConstants.O_RDWR;
+        } catch (java.io.IOException | NumberFormatException e) { D.warn("broker: flags of a desktop file: " + e); }
+        return false;
     }
 
     /** a file's MIME type by its name's extension (application/octet-stream: none known) */
@@ -223,9 +242,10 @@ final class AppConfig {
 
     /** a file of the desktop, open, as a document of AhlDesktopFiles' provider (kept open while the broker runs): its URI,
      *  which nobody may read before a grant on behalf of the provider's package (desktopFilesUid) */
-    static android.net.Uri document(android.os.ParcelFileDescriptor fd, String name) {
+    static android.net.Uri document(android.os.ParcelFileDescriptor fd, String name) { return document(fd, name, false); }
+    static android.net.Uri document(android.os.ParcelFileDescriptor fd, String name, boolean writable) {
         String id = "f:" + DOC_IDS.incrementAndGet();
-        DOCS.put(id, new Doc(fd, name, typeOf(name)));
+        DOCS.put(id, new Doc(fd, name, typeOf(name), writable));
         return android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, id);
     }
 
@@ -241,18 +261,21 @@ final class AppConfig {
         return f == null ? -1 : f.uid;
     }
 
-    /** document and open: for the provider's package only */
-    private static Bundle document(String method, String id) {
+    /** document and open (x: the mode, "r" by default; another only for a writable one): for the provider's package only */
+    private static Bundle document(String method, String id, Bundle x) {
         Doc d = id == null ? null : DOCS.get(id);
         if (d == null) return null;
         Bundle r = new Bundle();
         if (method.equals("open")) {
-            try { r.putParcelable("fd", android.os.ParcelFileDescriptor.open(new java.io.File("/proc/self/fd/" + d.fd.getFd()), android.os.ParcelFileDescriptor.MODE_READ_ONLY)); }
+            String mode = x == null ? "r" : x.getString("mode", "r");
+            if (!mode.equals("r") && !d.writable) throw new SecurityException(id + ": read only");
+            try { r.putParcelable("fd", android.os.ParcelFileDescriptor.open(new java.io.File("/proc/self/fd/" + d.fd.getFd()), android.os.ParcelFileDescriptor.parseMode(mode))); }
             catch (java.io.FileNotFoundException e) { return null; }
         } else {
             r.putString("name", d.name);
             r.putString("type", d.type);
             r.putLong("size", d.fd.getStatSize());
+            r.putBoolean("writable", d.writable);
         }
         return r;
     }
@@ -280,7 +303,7 @@ final class AppConfig {
             if (method.equals("document") || method.equals("open")) {
                 android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
                 if (f == null || f.uid != uid) throw new SecurityException("uid " + uid + ": only for " + DESKTOP_FILES);
-                return document(method, pkg);
+                return document(method, pkg, x);
             }
             if (method.equals("desktop")) {   // AhlDesktopFiles' activities: the desktop programs as targets (DesktopOpen)
                 android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);

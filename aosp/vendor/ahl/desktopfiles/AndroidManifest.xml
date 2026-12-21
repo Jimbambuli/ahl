@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The desktop for apps. Files of the desktop: the documents a Uri grant names (DesktopDocuments), read only. Desktop
+<!-- The desktop for apps. Files of the desktop: the documents a Uri grant names (DesktopDocuments), read, a file opened for editing written back. Desktop
      programs as targets of Android's choosers (DesktopOpen, DesktopMail): what an app opens or shares there goes to the
      desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants);
      a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). Android's consent to an app's screen

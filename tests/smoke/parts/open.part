@@ -1,0 +1,12 @@
+# smoke part open: files of the desktop opened with an Android app (R69): opentest.sh in pkg.sh's session, KWin, then Mutter
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=3
+order=341
+limit=600
+files="notifyd.py openfiles.py pkg.sh opentest.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-open
+  if ! command -v mutter > /dev/null; then echo "open     FAILED (no mutter on this machine)"; failed open; return; fi
+  if guard $O env bash -c 'bash $1/broker/pkg.sh $1 $2/kwin $1/broker/opentest.sh; a=$?; AHL_TEST_COMPOSITOR=mutter bash $1/broker/pkg.sh $1 $2/mutter $1/broker/opentest.sh && [ $a = 0 ]' x $TREE $O > $O.txt 2>&1
+  then echo "open     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "open     FAILED ($O.txt)"; cat $O.txt; failed open; fi
+}
