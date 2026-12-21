@@ -6,6 +6,7 @@
 #   places from WindowManager's view dump (`cmd window dump-visible-window-views`, viewdump.py), input through InputManager
 #   (`cmd input tap|text|keyevent`), the apps' logs from their log files (AHL_LOG: PKG.log) and the world's logcat.
 # env WORLD_SCALE (desktop): the scale of KWin's virtual output (kscreen-doctor) at the world's start.
+# env WORLD_OUTPUT (desktop): the size of KWin's virtual output, WxH (default 1600x1400).
 # usage (at the top of a part's script):  . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"
 #   desktop: a test session of its own (kwin_wayland --virtual, a private runtime directory on the test bus data/bus.conf);
 #   never the desktop's own session. Then world_start [BWRAP-ARGS...], the steps, world_stop, chk ..., world_end.
@@ -16,6 +17,7 @@
 . $(dirname ${BASH_SOURCE[0]})/serving.sh
 world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new start in the test session)
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; WMODE=${3:-plain}; [ "$3" = -- ] && WMODE=plain
+  WORLD_OUTPUT=${WORLD_OUTPUT:-1600x1400}
   if [ $WMODE = desktop ] && [ -z "$AHL_WORLD_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
     while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift
     rm -rf $O/xdg; mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
@@ -82,7 +84,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
-    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
+    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} > $O/kwin.log 2>&1 & KP=$!
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld
     [ -z "$WORLD_SCALE" ] || kscreen-doctor output.1.scale.$WORLD_SCALE > $O/scale.txt 2>&1   # the output's scale (the desktop's display settings), before the world

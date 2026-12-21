@@ -14,7 +14,7 @@
 #  - the settings stay when AHL Settings starts again and when the world starts again on its data;
 #  - the pages in German and Japanese (screenshots; the texts are the language's).
 # Needs AHL_SETTINGS_APK.  usage: settingsvals.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-. $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
+WORLD_OUTPUT=2400x1800; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"   # (KWin places the window where its first size had it: all of it on the output)
 P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello PF=io.github.jimbambuli.ahl.perftest
 rm -f $O/steps.txt $O/shot-*.png $O/texts-*.txt
 if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" >> $O/summary.txt; ok=1; world_end; fi
