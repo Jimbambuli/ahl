@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -19,9 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * On a device MediaProvider learns of every change in the volume through its FUSE daemon, and scans the volume when it is
  * mounted. Here the desktop changes these folders without the world: what it writes, moves or deletes in them (inotify,
  * each directory but hidden ones) is scanned by MediaProvider (its scan_file call, MediaStore.scanFile) a second after the
- * change, and the folders are scanned once after the boot (what changed while the world was not running, or a switch of
- * AHL Settings that gave the world its own folder again), on a thread of their own and after the watches are set, so that
- * a large collection neither delays the start nor the scans of the changes; the time of each scan is in the log.
+ * change. What changed while the world was not running MediaProvider's own scan of the volume finds once its FUSE session
+ * mounts it (AHL 8.3 §15), as on a device.
  */
 final class DesktopFolders {
     static final String[] NAMES = {"Download", "Documents", "Pictures", "Music", "Movies"};
@@ -31,7 +29,6 @@ final class DesktopFolders {
     private static final int MAX_WATCHES = 8192;   // directories of all; in more than that only the scan at the start sees changes
 
     private final Context ctx;
-    private final ExecutorService boot = Executors.newSingleThreadExecutor(r -> new Thread(r, "desktop folders boot"));
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "desktop folders"));
     private final Map<String, Watch> watches = new HashMap<>();     // directory -> its watch (worker thread only)
     private final Set<String> changed = new LinkedHashSet<>();      // device paths to scan (under this)
@@ -75,13 +72,6 @@ final class DesktopFolders {
                 D.log("desktop folders: " + e.getKey() + " is the desktop's, " + (watches.size() - n) + " directories watched");
             }
             checkLimit();
-            boot.execute(() -> {
-                for (String n : NAMES) {
-                    long t = System.nanoTime();
-                    scan(VOLUME + n);
-                    D.log("desktop folders: " + n + " scanned in " + (System.nanoTime() - t) / 1000000 + " ms");
-                }
-            });
         });
     }
 
