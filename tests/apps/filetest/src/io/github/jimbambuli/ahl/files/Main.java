@@ -52,9 +52,9 @@ public class Main extends Activity {
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
                 else if (c.startsWith("pickat:")) {   // pickat:DOCUMENT_ID:MIME: the picker opens at that folder of the shared storage
                     int k = c.lastIndexOf(':');
+                    pickedAt = c.substring(7, k);
                     choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(c.substring(k + 1))
                             .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", c.substring(7, k))), 5);
-                    pickedAt = c.substring(7, k);
                 }
                 else if (c.equals("create")) choose(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "created.txt"), 2);
                 else if (c.equals("tree")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 3);

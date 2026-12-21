@@ -55,13 +55,15 @@ start f2 $F2/$F1.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,se
 start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:pic-before.png:5,seek:desk-song.wav:5,seek:desk-clip.mp4:5,seek:ahl-download.txt:5"; waitfor "FILES seek ahl-download.txt" 60
 # the file picker (DocumentsUI, the system's document manager): at the storage's top folder it lists every entry (the five folders
 # too, links as they are), and in each of the five folders the file of the desktop is picked and read (ExternalStorageProvider)
-picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its first item tapped
-  start pk$1 $F1/.Main --es url "pickat:$2:$3"; waitfor 'Displayed com.android.documentsui/' 30 $1; sleep 3
-  views com.android.documentsui > $O/picker-views-$1.txt 2>&1; grep -c ' id/item_root ' $O/picker-views-$1.txt > $O/picker-items-$1.txt
-  tap id/item_root com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 30
+dui() {   # FILE [N]: the views of DocumentsUI in FILE once at least N (default 1) of its items are shown (30 s at most), a moment later
+  local i n; for i in $(seq 100); do views com.android.documentsui > $1 2>&1; n=$(grep -c ' id/item_root ' $1); [ "$n" -ge ${2:-1} ] && break; sleep 0.3; done
+  sleep 2; views com.android.documentsui > $1 2>&1; grep -c ' id/item_root ' $1 > ${1%.txt}.n
 }
-start pk0 $F1/.Main --es url "pickat:primary::*/*"; waitfor 'Displayed com.android.documentsui/' 30; sleep 3
-views com.android.documentsui > $O/picker-views-0.txt 2>&1; grep -c ' id/item_root ' $O/picker-views-0.txt > $O/picker-items-0.txt; key KEYCODE_BACK
+picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped
+  start pk$1 $F1/.Main --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
+  tap id/item_root com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 20
+}
+start pk0 $F1/.Main --es url "pickat:primary::*/*"; dui $O/picker-views-0.txt 13; key KEYCODE_BACK; sleep 2
 ls -A $S | grep -vc '^\.' > $O/storage-entries.txt; ls -A $S > $O/storage-list.txt
 picker 2 primary:Documents text/plain; picker 3 primary:Download text/plain; picker 4 primary:Pictures image/png; picker 5 primary:Music audio/x-wav; picker 6 primary:Movies video/mp4
 rm $DOC/desk-live.png   # a file of the test's own folder
@@ -92,7 +94,7 @@ chk "the picture deleted on the desktop is gone from MediaStore" "grep -q 'FILES
 chk "the switches documents, pictures and videos off (AppConfig, the shell's config): set, the folders shown still the desktop's until the next start" "grep -qx 'desktop_pictures=$PIC' $O/config-1.txt && grep -qx 'shown_videos=$VID' $O/config-1.txt && grep -qx 'pictures=off' $O/config-2.txt && grep -qx 'videos=off' $O/config-2.txt && grep -qx 'shown_music=$MUS' $O/config-2.txt && grep -qx 'desktop_documents=$DOC' $O/config-1.txt && grep -qx 'shown_documents=$DOC' $O/config-1.txt && ! grep -q '^documents=off' $O/config-1.txt && grep -qx 'documents=off' $O/config-2.txt && grep -qx 'shown_documents=$DOC' $O/config-2.txt"
 chk "next start: Documents, Pictures and Movies are the world's own again with their files, Download and Music still the desktop's" "[ '$K2' = 'world own' ] && [ '$KPictures' = 'world own' ] && [ '$KMovies' = 'world own' ] && [ '$L7' = '$MUS' ] && grep -qx 'shown_pictures=null' $O/config-3.txt && grep -qx 'shown_videos=null' $O/config-3.txt && grep -qx 'shown_music=$MUS' $O/config-3.txt && [ '$L3' = '$DL' ] && [ -z '$KW2' ] && grep -qx 'documents=off' $O/config-3.txt && grep -qx 'shown_documents=null' $O/config-3.txt && grep -qx 'desktop_documents=$DOC' $O/config-3.txt && grep -qx 'shown_downloads=$DL' $O/config-3.txt"
 chk "... the desktop's files stay where they were, the desktop's picture is no more in MediaStore" "[ -f $DOC/desk-before.png ] && [ -f $DOC/desk-note.txt ] && [ '$(cat $DL/ahl-download.txt 2>/dev/null)' = '$W' ] && grep -q 'FILES gone desk-before.png visible 0' $O/files2-2.log && [ -f $PIC/pic-before.png ] && [ -f $VID/desk-clip.mp4 ] && grep -q 'FILES gone pic-before.png visible 0' $O/files2-2.log && grep -q 'FILES gone desk-clip.mp4 visible 0' $O/files2-2.log && grep -q 'FILES seek desk-song.wav visible 1 in Music/' $O/files2-2.log"
-chk "the file picker (DocumentsUI) at the storage's top folder lists all its $(cat $O/storage-entries.txt) entries, the five folders among them ($(cat $O/picker-items-0.txt) items)" "[ \"\$(cat $O/picker-items-0.txt)\" = \"\$(cat $O/storage-entries.txt)\" ] && for d in Download Documents Pictures Music Movies; do grep -qx \$d $O/storage-list.txt || exit 1; done"
+chk "the file picker (DocumentsUI) at the storage's top folder lists all its $(cat $O/storage-entries.txt) entries, the five folders among them ($(cat $O/picker-views-0.n) items)" "[ \"\$(cat $O/picker-views-0.n)\" = \"\$(cat $O/storage-entries.txt)\" ] && for d in Download Documents Pictures Music Movies; do grep -qx \$d $O/storage-list.txt || exit 1; done"
 chk "... in Documents, Download, Pictures, Music and Movies the desktop's file is picked and read through ExternalStorageProvider (the note, the download, the picture, the song, the clip)" "grep -q 'FILES pickat primary:Documents content://[^ ]* read 13 bytes' $O/files1.log && grep -q 'FILES pickat primary:Download content://[^ ]* read [1-9][0-9]* bytes' $O/files1.log && grep -q 'FILES pickat primary:Pictures content://[^ ]* read 76 bytes' $O/files1.log && grep -q 'FILES pickat primary:Music content://[^ ]* read 1644 bytes' $O/files1.log && grep -q 'FILES pickat primary:Movies content://[^ ]* read 2024 bytes' $O/files1.log"
 chk "no app crashed, no provider reported as crashing" "! grep -q 'FATAL EXCEPTION' $O/logcat-1.txt $L && ! grep -q 'is crashing' $O/logcat-1.txt $L"
 world_end
