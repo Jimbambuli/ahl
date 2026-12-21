@@ -49,6 +49,7 @@ hardware/interfaces hardware-interfaces-0003-bufferpool2-connection-id-pid-names
 system/memory/libmeminfo system-memory-libmeminfo-0001-gpu-usage-without-bpf-map.diff
 system/memory/libmeminfo system-memory-libmeminfo-0002-statistics-from-a-descriptor.diff
 art art-0001-dalvik-cache-by-the-real-path-of-the-dex-file.diff
+art art-0002-relocate-boot-image-the-boot-image-relocated-once-into-files.diff
 packages/modules/Wifi packages-modules-Wifi-0001-externally-managed-wifi.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-names-of-egl-and-mediandk.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-as-the-host-libc-reports-them.diff
@@ -107,3 +108,4 @@ frameworks/base frameworks-base-0044-fallback-transition-player-moves-a-pip-acti
 frameworks/base frameworks-base-0045-size-compatibility-scales-up-a-freeform-window-of-a-pc.diff
 frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by-its-own-task-only.diff
 frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-app-below-its-caption.diff
+build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff

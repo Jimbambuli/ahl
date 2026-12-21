@@ -217,6 +217,19 @@ static int32_t specialized;   // the uid change of the zygote's specialization w
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS) or a process it forked
 static pid_t smaps_handed_over;  // the process that handed over its smaps (a fork has another pid)
 
+// Properties a process here reads otherwise than its view has them: init.svc.adbd in the sandbox of a debuggable app (the
+// JDWP transport, below); odsign.verification.success in the zygote, not in a process it forks (its setresuid), where the world's boot image
+// (AHL_BOOT_IMAGE, box.sh appzygote) is as odsign checked it (the world's area has it, device-world.sh; an app domain's view
+// not): AndroidRuntime reads it (zygote.te: get_prop odsign_prop) before it trusts the ART APEX's data. name -> value, and
+// the prop_info the view has for the name (odsign.verification.success: a stand-in of this library's, read through the calls
+// below only)
+#define OWN_PROPS 2
+#define ODSIGN 1
+static const char* own_name[OWN_PROPS] = {"init.svc.adbd", "odsign.verification.success"};
+static char own_value[OWN_PROPS][PROP_VALUE_MAX];
+static const prop_info* own_info[OWN_PROPS];
+static uint64_t own_stand_in[16];
+
 // one byte with the descriptor of its own /proc/self/smaps on the broker's socket (above); the sender is the kernel's
 // credentials of the datagram (the broker's SO_PASSCRED)
 static void hand_over_smaps(void) {
@@ -386,6 +399,7 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     }
     if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
+    own_value[ODSIGN][0] = '\0';   // the zygote's alone (above)
     // the shared sandbox runs as the system's uid: a process specialized to it (an app of android.uid.system: Settings,
     // KeyChain) gets it granted, and needs the broker socket of its uid all the same (its service manager)
     if (rc == 0 && shared && own_uid < 0 && !is_isolated(r)) own_uid_is(r);
@@ -625,19 +639,14 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     return rc;
 }
 
-// init.svc.adbd in the sandbox of a debuggable app (the JDWP transport, above): name -> value, and the prop_info the
-// world's area has for the name
-#define OWN_PROPS 1
-static const char* own_name[OWN_PROPS] = {"init.svc.adbd"};
-static char own_value[OWN_PROPS][PROP_VALUE_MAX];
-static const prop_info* own_info[OWN_PROPS];
 static int32_t own(const char* name) {
     for (uint32_t i = 0; i < OWN_PROPS; i++) if (own_value[i][0] != '\0' && strcmp(name, own_name[i]) == 0) return (int32_t)i;
     return -1;
 }
 const prop_info* __system_property_find(const char* name) {
-    const prop_info* pi = NEXT(property_find)(name);
     int32_t i = own(name);
+    if (i == ODSIGN) return own_info[i] = (const prop_info*)own_stand_in;   // not asked of the view: bionic logs its denial
+    const prop_info* pi = NEXT(property_find)(name);
     if (i >= 0) own_info[i] = pi;
     return pi;
 }
@@ -863,6 +872,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     jdwp_here = stat("/dev/socket/jdwp-control", &js) == 0 && S_ISSOCK(js.st_mode);
     if (jdwp_here) strcpy(own_value[0], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
+    if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
     // /data/data as an app's mount namespace has it on a device (Zygote isolateAppData: a tmpfs of mode 0751, root's): the
