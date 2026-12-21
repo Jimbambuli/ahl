@@ -197,7 +197,7 @@ public final class DesktopKeyguard extends Service {
         @Override public void onFinishedGoingToSleep(int reason, boolean gesture) {}
         @Override public void onStartedWakingUp(int reason, boolean gesture) {}
         @Override public void onFinishedWakingUp() {   // locked, the bouncer shows (unless the desktop's key unlocks)
-            synchronized (DesktopKeyguard.this) { if (showing && relocked) dismiss(null); }
+            synchronized (DesktopKeyguard.this) { if (showing && relocked) DesktopKeyguard.this.dismiss(null); }
         }
         @Override public void onScreenTurnedOn() {}
         @Override public void onScreenTurningOff() {}
