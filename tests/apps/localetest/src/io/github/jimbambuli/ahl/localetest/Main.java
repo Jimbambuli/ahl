@@ -31,7 +31,8 @@ public class Main extends Activity {
         out("hour24 " + DateFormat.is24HourFormat(c));
         out("number " + NumberFormat.getInstance(l).format(1234567.891));
         out("firstday " + Calendar.getInstance(ULocale.forLocale(l)).getFirstDayOfWeek());
-        out("system " + LocaleData.getMeasurementSystem(ULocale.forLocale(l)));
+        LocaleData.MeasurementSystem ms = LocaleData.getMeasurementSystem(ULocale.forLocale(l));
+        out("system " + (ms == LocaleData.MeasurementSystem.SI ? "SI" : ms == LocaleData.MeasurementSystem.US ? "US" : "UK"));
         // the temperature as the locale's preference writes it (usage "weather", ICU's unit preferences)
         out("temperature " + NumberFormatter.with().unit(MeasureUnit.CELSIUS).usage("weather").precision(Precision.integer())
                 .locale(l).format(20).toString());
