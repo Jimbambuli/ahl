@@ -25,6 +25,10 @@ import java.util.Locale;
  * <li>Dark theme: the Settings portal's org.freedesktop.appearance color-scheme (1: dark), at the start and on each change,
  *     as UiModeManager.setNightMode (as Settings' dark theme switch): UiModeManagerService changes the configuration, apps
  *     get CONFIGURATION_CHANGED and their configuration's night mode.</li>
+ * <li>What the user sets in Android's own Settings for them (Dark theme, Display size) works and stays, also after a restart: the
+ *     desktop's value is applied when it differs from the last one this world took from the desktop (at the start or on its
+ *     change), so the later change of the two wins; the desktop's value of the last start is kept (ahl_desktop_display). Text
+ *     size is the user's alone.</li>
  * <li>Language and region formats: the desktop's (DesktopFormats: language, region, hour cycle, first day of the week,
  *     temperature unit). The desktop changes them for a new session; a world started with those of its last run
  *     (/data/system/ahl_locale, device-world.sh) changes them to the desktop's as Settings' language picker does
@@ -95,6 +99,37 @@ final class DesktopState {
         } catch (RuntimeException e) { D.warn("broker: desktop state: time zone " + id + ": " + e); }
     }
 
+    private static final File LAST = new File(Environment.getDataSystemDirectory(), "ahl_desktop_display");
+
+    /** the desktop's last value of KEY this world took (dark: 1 or 0; scale: 1/120), null: none */
+    static synchronized String last(String key) {
+        try {
+            for (String l : Files.readAllLines(LAST.toPath())) if (l.startsWith(key + "=")) return l.substring(key.length() + 1);
+        } catch (java.io.IOException e) { /* none yet */ }
+        return null;
+    }
+
+    /** the desktop's value of KEY is taken: kept for the next start */
+    static synchronized void taken(String key, String value) {
+        java.util.Map<String, String> m = new java.util.TreeMap<>();
+        try { for (String l : Files.readAllLines(LAST.toPath())) { int i = l.indexOf('='); if (i > 0) m.put(l.substring(0, i), l.substring(i + 1)); } }
+        catch (java.io.IOException e) { /* none yet */ }
+        m.put(key, value);
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : m.entrySet()) b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+        try { Files.write(LAST.toPath(), b.toString().getBytes(StandardCharsets.UTF_8)); }
+        catch (java.io.IOException e) { D.warn("broker: desktop state: " + LAST + ": " + e); }
+    }
+
+    /** AHL Settings' page Display: the desktop's last values (dark "1"/"0", scale in 1/120; empty: none yet) */
+    static android.os.Bundle display() {
+        android.os.Bundle r = new android.os.Bundle();
+        String d = last("dark"), s = last("scale");
+        r.putString("dark", d == null ? "" : d);
+        r.putString("scale", s == null ? "" : s);
+        return r;
+    }
+
     private void darkTheme() {
         Dbus bus;
         try { bus = Dbus.session(); } catch (Dbus.Error e) { D.warn("broker: desktop state: no session bus, no dark theme of the desktop: " + e.getMessage()); return; }
@@ -109,9 +144,16 @@ final class DesktopState {
         if (scheme instanceof Dbus.Var) scheme = ((Dbus.Var) scheme).value;
         if (!(scheme instanceof Number)) return;
         int mode = ((Number) scheme).intValue() == 1 ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO;   // 0 no preference, 2 light
+        String desk = mode == UiModeManager.MODE_NIGHT_YES ? "1" : "0";
+        if (desk.equals(last("dark"))) {   // the desktop did not change: what the user set in Android's Settings stays
+            D.log("broker: desktop state: the desktop's dark theme (" + desk + ") is the last one taken: the theme stays");
+            return;
+        }
         UiModeManager ui = ctx.getSystemService(UiModeManager.class);
-        if (ui.getNightMode() == mode) return;
-        ui.setNightMode(mode);
-        D.log("broker: desktop state: dark theme " + (mode == UiModeManager.MODE_NIGHT_YES));
+        if (ui.getNightMode() != mode) {
+            ui.setNightMode(mode);
+            D.log("broker: desktop state: dark theme " + (mode == UiModeManager.MODE_NIGHT_YES));
+        }
+        taken("dark", desk);
     }
 }
