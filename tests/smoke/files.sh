@@ -15,27 +15,27 @@ rm -rf $DL $PIC $MUS $VID; mkdir -p $DL $PIC $MUS $VID
 export XDG_DOWNLOAD_DIR=$DL XDG_PICTURES_DIR=$PIC XDG_MUSIC_DIR=$MUS XDG_VIDEOS_DIR=$VID
 base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg== > $PIC/desktop.png
 echo hello > $DL/note.txt
-mark() { cat $WL/$F1.log $WL/$F2.log 2> /dev/null | wc -l; }   # the apps' log lines so far
-since() { cat $WL/$F1.log $WL/$F2.log 2> /dev/null | tail -n +$(($1 + 1)) > $2; }   # N FILE: the lines after N
+mark() { echo $(cat $WL/$F1.log 2> /dev/null | wc -l):$(cat $WL/$F2.log 2> /dev/null | wc -l); }   # the apps' log lines so far
+since() { { tail -n +$((${1%:*} + 1)) $WL/$F1.log; tail -n +$((${1#*:} + 1)) $WL/$F2.log; } > $2 2> /dev/null; }   # MARK FILE: the lines after it
 
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)
 WORLD_MAX_S=500 world_start
 install_apks $B/files.apk $B/files2.apk
 # MediaStore: the own picture and download, Pictures, the own directory; the other app without, then with READ_MEDIA_IMAGES
-m=$(mark); start deny $F1/.Main --es url "own,ro,ext,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120; since $m $O/deny.log
+m=$(mark); start deny $F1/.Main -S --es url "own,ro,ext,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120; since $m $O/deny.log
 sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
-m=$(mark); start grant $F1/.Main --es url "own,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120 2; since $m $O/grant.log
+m=$(mark); start grant $F1/.Main -S --es url "own,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120 2; since $m $O/grant.log
 # free space
-m=$(mark); start space $F1/.Main --es url space; waitfor "FILES (space|space:.*error)" 30; since $m $O/space.log
+m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:.*error)" 30; since $m $O/space.log
 # the file picker at Download: the note tapped (a list's row), read, changed, saved, its access kept
-m=$(mark); start pick $F1/.Main --es url "pick:primary:Download"
+m=$(mark); start pick $F1/.Main -S --es url "pick:primary:Download"
 for i in $(seq 100); do views com.android.documentsui > $O/picker-views.txt 2>&1; grep -q ' id/item_root ' $O/picker-views.txt && break; sleep 0.3; done; sleep 2
 views com.android.documentsui > $O/picker-views.txt 2>&1
 v=$(awk '$3 == "id/item_root" {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' $O/picker-views.txt); echo "pick: tap at $v" >> $O/drive.txt
 [ -n "$v" ] && sh input tap $v >> $O/drive.txt 2>&1; waitfor "FILES pick (content|nothing)" 30; since $m $O/pick.log
 # the world anew on its data: the kept access alone opens it
 WKEEP=1 world_stop; world_start
-m=$(mark); start reopen $F1/.Main --es url reopen; waitfor "FILES reopen" 30; since $m $O/reopen.log
+m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30; since $m $O/reopen.log
 grep -a 'FATAL EXCEPTION' -A3 $L > $O/fatal.txt
 world_stop
 

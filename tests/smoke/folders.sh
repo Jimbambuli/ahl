@@ -61,8 +61,8 @@ dui() {   # FILE [N]: the views of DocumentsUI in FILE once at least N (default 
 }
 # an item tapped as a user does: a list's row anywhere; a grid's thumbnail below its check box (top left: selects it) and its
 # preview icon (top right, a picture's or a video's: previews it), as DocumentsUI's GridDocumentHolder tells the regions apart
-itemat() { awk '$3 == "id/item_root" {print $4 + int($6 / 2), $5 + int($7 / 2); exit} $3 == "id/thumbnail" {print $4 + int($6 / 4), $5 + int($7 * 3 / 4); exit}' $1; }
-picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its first item tapped (a list's row, in a folder of media a grid's thumbnail)
+itemat() { awk '$3 == "id/item_root" && !g {v = ($4 + int($6 / 2)) " " ($5 + int($7 / 2))} $3 == "id/thumbnail" {v = ($4 + int($6 / 4)) " " ($5 + int($7 * 3 / 4)); g = 1} END {print v}' $1; }   # (the last: the one the type is for)
+picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped (a list's row, in a folder of media a grid's thumbnail)
   start pk$1 $F1/.Main -S --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
   local v=$(itemat $O/picker-views-$1.txt); echo "picker $1: tap at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1
   waitfor "FILES pickat $2 .* bytes" 20
