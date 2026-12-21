@@ -135,7 +135,10 @@ for p in $PAGES; do
     if taprow label && waitview shown_app 10; then echo "wide app ok" >> $O/steps.txt; else echo "wide app missing" >> $O/steps.txt; fi
     sleep 1; shot wide-app; links app
     # the storage of the app shown and its cache: one of the two files goes
-    n0=$(blobs); waitview app_storage_values 10 && taprow clear_cache; for i in $(seq 60); do [ $(blobs) -lt $n0 ] && break; sleep 0.5; done
+    n0=$(blobs); waitview app_storage_values 10
+    for t in 1 2 3; do   # (the page is made again when AHL Settings has the focus again after Android's pages; a tap into that is lost)
+      sleep 2; taprow clear_cache; for i in $(seq 20); do [ $(blobs) -lt $n0 ] && break; sleep 0.5; done; [ $(blobs) -lt $n0 ] && break
+    done
     echo "app clear cache $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-app-cleared
     key 4; waitview shown_apps 5
   fi
@@ -179,7 +182,10 @@ if taprow aosp_developer; then
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && echo "developer options shown" >> $O/steps.txt
   sleep 2; shot developer
   # the main switch: the first switch of the page (SettingsLib's MainSwitchBar, android:id/switch_widget)
-  v=$(views com.android.settings | tee $O/views-developer.txt | awk '$3 ~ /switch_widget$/ && $6 > 0 {print $4 + int($6 / 2), $5 + int($7 / 2); exit}')
+  for i in $(seq 20); do   # (a busy machine draws the page late)
+    v=$(views com.android.settings | tee $O/views-developer.txt | awk '$3 ~ /switch_widget$/ && $6 > 0 {print $4 + int($6 / 2), $5 + int($7 / 2); exit}')
+    [ -n "$v" ] && break; sleep 0.5
+  done
   [ -n "$v" ] && { echo "tap the main switch at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1; }
   for i in $(seq 10); do [ "$(sh settings get global development_settings_enabled 2> /dev/null)" = 0 ] && break; sleep 0.5; done
   sh settings get global development_settings_enabled > $O/dev-after.txt 2>&1; sleep 2; shot developer-off
