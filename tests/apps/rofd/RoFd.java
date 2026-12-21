@@ -42,12 +42,13 @@ public final class RoFd {
 
     static String e(Exception x) { return x instanceof ErrnoException ? "=e" + ((ErrnoException) x).errno : "=" + x.getClass().getSimpleName(); }
 
-    private static String snapshot(java.io.FileDescriptor fd) {
+    /** size and content; with meta also mode and mtime (a sealed memfd's are its own, not a file's) */
+    private static String snapshot(java.io.FileDescriptor fd, boolean meta) {
         try {
             StructStat s = Os.fstat(fd);
             byte[] b = new byte[(int) Math.min(s.st_size, 1 << 20)];
             int n = Os.pread(fd, b, 0, b.length, 0);
-            return s.st_size + " " + Integer.toOctalString(s.st_mode & 07777) + " " + s.st_mtime + " " + Arrays.hashCode(Arrays.copyOf(b, Math.max(n, 0)));
+            return s.st_size + (meta ? " " + Integer.toOctalString(s.st_mode & 07777) + " " + s.st_mtime : "") + " " + Arrays.hashCode(Arrays.copyOf(b, Math.max(n, 0)));
         } catch (Exception x) { return "?" + e(x); }
     }
 
@@ -55,7 +56,6 @@ public final class RoFd {
         java.io.FileDescriptor fd = p.getFileDescriptor();
         String q = "/proc/self/fd/" + p.getFd(), pre = "RO " + kind + " ";
         boolean ok = true;
-        String before = snapshot(fd);
         try {
             int fl = Os.fcntlInt(fd, OsConstants.F_GETFL, 0);
             boolean ro = (fl & OsConstants.O_ACCMODE) == OsConstants.O_RDONLY;
@@ -81,10 +81,11 @@ public final class RoFd {
         // a private copy (a sealed memfd, not on a read-only mount) is the app's own: its mode, times and xattrs are recorded,
         // not counted; opened again it still writes nothing
         final boolean copy = sealed && !rdonly;
+        String before = snapshot(fd, !copy);
         try {
             StructStat s = Os.fstat(fd);
-            ok &= refused(out, pre + "write", () -> Os.pwrite(fd, new byte[1], 0, 0, s.st_size));
-            ok &= refused(out, pre + "ftruncate", () -> Os.ftruncate(fd, s.st_size));
+            ok &= refused(out, pre + "write", () -> Os.pwrite(fd, new byte[1], 0, 1, s.st_size));
+            ok &= refused(out, pre + "ftruncate", () -> Os.ftruncate(fd, s.st_size + 1));
             ok &= refused(out, pre + "fchmod", () -> Os.fchmod(fd, s.st_mode & 07777)) || copy;
             ok &= refused(out, pre + "setxattr", () -> Os.setxattr(q, "user.ahl.rofd", new byte[] {1}, 0)) || copy;
             boolean t = new File(q).setLastModified(s.st_mtime * 1000);
@@ -94,7 +95,7 @@ public final class RoFd {
             ok &= refused(out, pre + "reopen-append", () -> reopenWrite(q, OsConstants.O_WRONLY | OsConstants.O_APPEND, copy));
         } catch (Exception x) { out.append(pre).append("fstat ").append(e(x)).append('\n'); ok = false; }
         out.append(pre).append("copy ").append(copy).append('\n');
-        boolean same = before.equals(snapshot(fd));
+        boolean same = before.equals(snapshot(fd, !copy));
         out.append(pre).append("owner unchanged ").append(same).append('\n');
         ok &= same;
         out.append(pre).append("result ").append(ok ? "PASS" : "FAIL").append('\n');
