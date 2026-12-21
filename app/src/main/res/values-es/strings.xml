@@ -264,7 +264,7 @@
     <string name="privacy_android">Privacidad</string>
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
     <string name="screen_lock">Bloqueo de pantalla</string>
-    <string name="screen_lock_hint">El bloqueo de pantalla de Android (PIN, patrón o contraseña): Android lo pide al iniciarse y protege las llaves de acceso y las claves que las apps vinculan a él</string>
+    <string name="screen_lock_hint">El bloqueo de pantalla de Android es la clave del escritorio: desbloquear el escritorio desbloquea Android. Protege las llaves de acceso y las claves que las apps vinculan a él</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG da a las apps que necesitan los servicios de Google lo que usan de ellos: inicio de sesión, mensajes push, ubicación. Software libre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -411,4 +411,10 @@
     <string name="trouble_clear_q">¿Borrar la caché y reiniciar?</string>
     <string name="trouble_clear_confirm">Se cierran todas las apps. Su código se compila de nuevo, por lo que los próximos inicios tardan más. Los datos de las apps se conservan.</string>
     <string name="trouble_restart_failed">No se pudo reiniciar AHL</string>
+    <string name="lock_state_desktop">La clave del escritorio</string>
+    <string name="lock_state_own">Un PIN, patrón o contraseña propios (definidos antes)</string>
+    <string name="lock_state_recover">Esperando el código de recuperación</string>
+    <string name="lock_state_none">Aún no definido</string>
+    <string name="recovery_code">Código de recuperación</string>
+    <string name="recovery_keep">Guarda este código en un lugar seguro (en papel o en un gestor de contraseñas). Si se pierde el llavero del escritorio, el código vuelve a desbloquear Android.</string>
 </resources>

@@ -266,7 +266,7 @@
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
     <string name="screen_lock">Zámek obrazovky</string>
-    <string name="screen_lock_hint">Zámek obrazovky Androidu (PIN, gesto nebo heslo): Android si ho vyžádá při spuštění a chrání přístupové klíče a klíče, které k němu aplikace vážou</string>
+    <string name="screen_lock_hint">Zámek obrazovky Androidu je klíč plochy: odemknutí plochy odemkne Android. Chrání přístupové klíče a klíče, které k němu aplikace vážou</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG dává aplikacím, které potřebují služby Google, to, co z nich používají: přihlášení, push oznámení, polohu. Svobodný software z microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -413,4 +413,10 @@
     <string name="trouble_clear_q">Vymazat cache a restartovat?</string>
     <string name="trouble_clear_confirm">Všechny aplikace se zavřou. Jejich kód se zkompiluje znovu, takže další spuštění potrvají déle. Data aplikací zůstanou.</string>
     <string name="trouble_restart_failed">AHL se nepodařilo restartovat</string>
+    <string name="lock_state_desktop">Klíč plochy</string>
+    <string name="lock_state_own">Vlastní PIN, gesto nebo heslo (nastavené dříve)</string>
+    <string name="lock_state_recover">Čeká na kód pro obnovení</string>
+    <string name="lock_state_none">Zatím nenastaveno</string>
+    <string name="recovery_code">Kód pro obnovení</string>
+    <string name="recovery_keep">Uschovejte tento kód na bezpečném místě (na papíře nebo ve správci hesel). Pokud se klíčenka plochy ztratí, kód Android znovu odemkne.</string>
 </resources>

@@ -260,7 +260,7 @@
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
     <string name="screen_lock">画面ロック</string>
-    <string name="screen_lock_hint">Android の画面ロック（PIN、パターン、パスワード）: 起動時に Android が入力を求め、パスキーとアプリが画面ロックに関連付けた鍵を保護します</string>
+    <string name="screen_lock_hint">Android の画面ロックはデスクトップの鍵です: デスクトップのロックを解除すると Android も解除されます。パスキーとアプリが画面ロックに関連付けた鍵を保護します</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG は、Google のサービスを必要とするアプリに、ログイン、プッシュ通知、位置情報など、アプリが使う機能を提供します。microg.org のフリーソフトウェアです。</string>
     <string name="google_gmscore">microG Services</string>
@@ -407,4 +407,10 @@
     <string name="trouble_clear_q">キャッシュを消去して再起動しますか?</string>
     <string name="trouble_clear_confirm">すべてのアプリが閉じられます。コードが再コンパイルされるため、次回以降の起動には時間がかかります。アプリのデータは残ります。</string>
     <string name="trouble_restart_failed">AHL を再起動できませんでした</string>
+    <string name="lock_state_desktop">デスクトップの鍵</string>
+    <string name="lock_state_own">独自の PIN、パターン、パスワード（以前に設定）</string>
+    <string name="lock_state_recover">復元コードを待っています</string>
+    <string name="lock_state_none">まだ設定されていません</string>
+    <string name="recovery_code">復元コード</string>
+    <string name="recovery_keep">このコードを安全な場所（紙やパスワード マネージャー）に保管してください。デスクトップのキーリングが失われた場合、このコードで Android のロックを解除できます。</string>
 </resources>

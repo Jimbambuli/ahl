@@ -260,7 +260,7 @@
     <string name="privacy_android">隐私</string>
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
     <string name="screen_lock">屏幕锁定</string>
-    <string name="screen_lock_hint">Android 的屏幕锁定（PIN 码、图案或密码）：Android 启动时会要求输入，它还保护通行密钥以及应用绑定到它的密钥</string>
+    <string name="screen_lock_hint">Android 的屏幕锁定就是桌面的密钥：解锁桌面即解锁 Android。它保护通行密钥以及应用绑定到它的密钥</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG 为需要 Google 服务的应用提供它们所用的部分：登录、推送消息、位置信息。来自 microg.org 的自由软件。</string>
     <string name="google_gmscore">microG Services</string>
@@ -407,4 +407,10 @@
     <string name="trouble_clear_q">清除缓存并重启？</string>
     <string name="trouble_clear_confirm">所有应用都会关闭。它们的代码会重新编译，因此接下来的几次启动会更慢。应用的数据保留。</string>
     <string name="trouble_restart_failed">无法重启 AHL</string>
+    <string name="lock_state_desktop">桌面的密钥</string>
+    <string name="lock_state_own">自己的 PIN 码、图案或密码（之前设置）</string>
+    <string name="lock_state_recover">正在等待恢复代码</string>
+    <string name="lock_state_none">尚未设置</string>
+    <string name="recovery_code">恢复代码</string>
+    <string name="recovery_keep">请将此代码保存在安全的地方（纸上或密码管理器中）。如果桌面的密钥环丢失，此代码可再次解锁 Android。</string>
 </resources>

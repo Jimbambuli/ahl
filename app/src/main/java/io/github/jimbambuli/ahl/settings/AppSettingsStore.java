@@ -57,6 +57,12 @@ final class AppSettingsStore {
         return b == null ? null : b.getString("autostart");
     }
 
+    /** Android's screen lock (the broker's DesktopKey): "state" desktop, recover, own, none, waiting; "code" the recovery code
+     *  while the desktop's keyring has it; null: not known (an older runtime, or not here). */
+    Bundle desktopKey(String starter) {
+        return call("desktopkey", starter, null);
+    }
+
     /** «Verbose logs»: everything logged; null: not known (an older runtime, or not here). */
     Boolean verboseLogs(String starter) {
         Bundle b = call("get", starter, null);

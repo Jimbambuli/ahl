@@ -264,7 +264,7 @@
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
     <string name="screen_lock">Blocco schermo</string>
-    <string name="screen_lock_hint">Il blocco schermo di Android (PIN, sequenza o password): Android lo chiede all\'avvio e protegge le passkey e le chiavi che le app vi associano</string>
+    <string name="screen_lock_hint">Il blocco schermo di Android è la chiave del desktop: sbloccare il desktop sblocca Android. Protegge le passkey e le chiavi che le app vi associano</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG dà alle app che richiedono i servizi Google ciò che ne usano: accesso, messaggi push, posizione. Software libero da microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -411,4 +411,10 @@
     <string name="trouble_clear_q">Svuotare la cache e riavviare?</string>
     <string name="trouble_clear_confirm">Tutte le app vengono chiuse. Il loro codice viene compilato di nuovo, quindi i prossimi avvii richiedono più tempo. I dati delle app restano.</string>
     <string name="trouble_restart_failed">Impossibile riavviare AHL</string>
+    <string name="lock_state_desktop">La chiave del desktop</string>
+    <string name="lock_state_own">Un PIN, sequenza o password propri (impostati prima)</string>
+    <string name="lock_state_recover">In attesa del codice di recupero</string>
+    <string name="lock_state_none">Non ancora impostato</string>
+    <string name="recovery_code">Codice di recupero</string>
+    <string name="recovery_keep">Conserva questo codice in un luogo sicuro (su carta o in un gestore di password). Se il portachiavi del desktop va perso, il codice sblocca di nuovo Android.</string>
 </resources>

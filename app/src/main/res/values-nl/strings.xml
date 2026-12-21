@@ -262,7 +262,7 @@
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
     <string name="screen_lock">Schermvergrendeling</string>
-    <string name="screen_lock_hint">De schermvergrendeling van Android (pincode, patroon of wachtwoord): Android vraagt erom bij het starten en ze beschermt toegangssleutels en de sleutels die apps eraan koppelen</string>
+    <string name="screen_lock_hint">De schermvergrendeling van Android is de sleutel van het bureaublad: het bureaublad ontgrendelen ontgrendelt Android. Ze beschermt toegangssleutels en de sleutels die apps eraan koppelen</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG geeft apps die Google-diensten nodig hebben wat ze daarvan gebruiken: inloggen, pushberichten, locatie. Vrije software van microg.org.</string>
     <string name="google_gmscore">microG Services</string>
@@ -409,4 +409,10 @@
     <string name="trouble_clear_q">Cache wissen en herstarten?</string>
     <string name="trouble_clear_confirm">Alle apps worden gesloten. Hun code wordt opnieuw gecompileerd, dus de volgende starts duren langer. De gegevens van de apps blijven bewaard.</string>
     <string name="trouble_restart_failed">AHL kon niet worden herstart</string>
+    <string name="lock_state_desktop">De sleutel van het bureaublad</string>
+    <string name="lock_state_own">Een eigen pincode, patroon of wachtwoord (eerder ingesteld)</string>
+    <string name="lock_state_recover">Wacht op de herstelcode</string>
+    <string name="lock_state_none">Nog niet ingesteld</string>
+    <string name="recovery_code">Herstelcode</string>
+    <string name="recovery_keep">Bewaar deze code op een veilige plek (op papier of in een wachtwoordbeheerder). Raakt de sleutelbos van het bureaublad verloren, dan ontgrendelt de code Android weer.</string>
 </resources>
