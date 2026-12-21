@@ -58,8 +58,8 @@ final class Broker {
             try { return super.onTransact(code, d, r, f); } catch (AbstractMethodError e) { throw unimplemented(this, code); }
             finally { n[0]--; }
         }
-        /** AHL's own services, which AOSP's policy does not know: the thread priority service for every app process (isolated ones too), the starter's settings for apps (AppConfig checks its callers itself); the others (ahl.desktop) for the system only. */
-        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false);
+        /** AHL's own services, which AOSP's policy does not know: the thread priority service for every app process (isolated ones too), the starter's settings for apps (AppConfig checks its callers itself), the shared storage by path for apps (Storage); the others (ahl.desktop) for the system only. */
+        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false, Storage.NAME, false);
         /** AHL's service ahl.bluetooth, the way to the desktop's BlueZ: for the Bluetooth stack app alone (the Bluetooth uid); the service checks its callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
         static final String RADIO_CONTEXT = "u:r:radio:s0";
@@ -194,6 +194,8 @@ final class Broker {
         // an app thread's priority the kernel refuses (setpriority, jni/ahlprio.c, asks here): libahl_d_prio's ahl_raise keeps it without effect; without the service HandlerThread.run throws in the app
         LAZY.put("ahl.thread_priority", Priority::new);
         LAZY.put("ahl.app_config", AppConfig.Service::new);
+        // the shared storage by path (AHL 8.3 §15): MediaProvider's FUSE daemon with the caller's identity
+        LAZY.put(Storage.NAME, Storage::new);
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);
         SystemZygote.reportProtection();

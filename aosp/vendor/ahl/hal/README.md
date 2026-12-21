@@ -468,11 +468,20 @@ descriptor two apps with INTERNET pass each other over an abstract socket, a des
 | vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages-providers-MediaProvider-0001`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (natively a bind, in a Flatpak a link that `libahl_d_path` names as a mount point), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
 
 Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
-the volume once it is mounted, as on a device (pendenz 3ab). The stand-in's INIT offers no passthrough
+the volume once it is mounted, as on a device (pendenz 3ab). The broker's INIT offers no passthrough
 (`persist.sys.fuse.passthrough.enable` is set): with passthrough agreed MediaProvider opens every file of a ContentResolver
-open through `/mnt/user/USER/emulated`, which the system's packages' sandbox does not have yet (§15 step 5). No process speaks
-FUSE on the kernel's end yet (§15 steps 3 and 4); part fuse does, with an app's uid in each request (`AHL_TEST_FUSE`, set by
-that test only). Checked by parts fuse and files and the Flatpak case folders.
+open through `/mnt/user/USER/emulated`, which the system's packages' sandbox does not have yet (§15 step 5).
+
+## The shared storage by path: the broker in the kernel's role, the service ahl.storage (AHL 8.3 §15, round R81)
+
+| A device | Here |
+|---|---|
+| the kernel's FUSE client: an app's path call goes to the daemon with the caller's uid and pid in the header; dentries and attributes cached as long as the daemon's replies say, each lookup counted until its FORGET, invalidated by the daemon's notifications | the broker's FUSE client (`ahl.Fuse`) on the kernel's end: INIT (7.39, no passthrough), the dentry and inode cache with the daemon's valid times, BATCH_FORGET when an entry is dropped (the daemon's `notify_inval_entry`/`delete`, an unlink or rename, the least used above 8192 nodes), READ at most 128 KiB (the socket's send buffer), 30 s per request (then EIO, a late reply given back); the daemon's end closing fails every call with ENOTCONN until StorageManagerService mounts the volume anew (a new session) |
+| an app calls the C library, the kernel walks the path | no mount in an app's sandbox: the service `ahl.storage` (stable AIDL `aosp/vendor/ahl/storage`, `ahl.Storage`): stat, access, list, open, mkdir, unlink, rmdir, rename, truncate, utimens, statfs by absolute path below `/storage/emulated`, the uid and pid from the caller's RPC session, never from an argument (MediaProvider's own `tid` for its `openWithFuse` alone); an isolated process does not find it; `Android/data` and `Android/obb` are ENOENT there (each sandbox's own binds, as vold's on a device). Every decision and every file operation is MediaProvider's. The library in the apps' processes that calls it is round 4 |
+| `open` gives the file itself (passthrough) or a FUSE file | without passthrough: a read-only open is copied over READ (MediaProvider redacts what it must, e.g. GPS without `ACCESS_MEDIA_LOCATION`), a sealed memfd, above 64 MiB the reader's view of a file in the copies' directory; an open for writing is **EROFS** until passthrough comes with `/mnt/user` (rounds 4 and 5), before the daemon is asked, so nothing is created or truncated for nothing |
+
+Checked by part fuse (an app's uid at each stage: none, pictures, location, revoked, partial access, all, MANAGE and its
+revocation; the daemon killed and the volume mounted anew), parts files and pidns and the Flatpak case folders.
 
 ## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
 

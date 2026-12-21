@@ -71,21 +71,47 @@ final class Shell {
 
     static Context ctx;
     /** AppConfig's call as `content call` makes it: the provider through getContentProviderExternal, called as com.android.shell (ActivityManager checks the package against the caller's uid) */
-    static android.os.Bundle config(String method, String arg, android.os.Bundle x) throws Exception {
+    static android.os.Bundle config(String method, String arg, android.os.Bundle x) throws Exception { return call(AppConfig.AUTH, method, arg, x); }
+
+    /** `content call --uri URI --method METHOD [--arg ARG] [--extra KEY:s:VALUE]...` (string extras) */
+    static int content(String[] a) throws Exception {
+        String uri = null, method = null, arg = null;
+        android.os.Bundle x = new android.os.Bundle();
+        for (int i = 2; i + 1 < a.length; i += 2) {
+            switch (a[i]) {
+                case "--uri": uri = a[i + 1]; break;
+                case "--method": method = a[i + 1]; break;
+                case "--arg": arg = a[i + 1]; break;
+                case "--extra": {
+                    String[] e = a[i + 1].split(":", 3);
+                    if (e.length != 3 || !e[1].equals("s")) { log("Error: only string extras KEY:s:VALUE"); return 1; }
+                    x.putString(e[0], e[2]);
+                    break;
+                }
+                default: log("Error: unknown argument " + a[i]); return 1;
+            }
+        }
+        if (a.length < 2 || !a[1].equals("call") || uri == null || method == null) { log("usage: content call --uri URI --method METHOD [--arg ARG] [--extra KEY:s:VALUE]..."); return 2; }
+        android.os.Bundle r = call(android.net.Uri.parse(uri).getAuthority(), method, arg, x);
+        log("Result: " + r);
+        return 0;
+    }
+
+    static android.os.Bundle call(String auth, String method, String arg, android.os.Bundle x) throws Exception {
         Object am = android.app.ActivityManager.getService();
         android.os.IBinder token = new android.os.Binder();
         try {
             Object h = am.getClass().getMethod("getContentProviderExternal", String.class, int.class, android.os.IBinder.class, String.class)
-                    .invoke(am, AppConfig.AUTH, 0, token, "*cmd*");
-            if (h == null) throw new IllegalArgumentException("no provider " + AppConfig.AUTH);
+                    .invoke(am, auth, 0, token, "*cmd*");
+            if (h == null) throw new IllegalArgumentException("no provider " + auth);
             Object p = h.getClass().getField("provider").get(h);
             return (android.os.Bundle) p.getClass().getMethod("call", android.content.AttributionSource.class, String.class, String.class, String.class, android.os.Bundle.class)
-                    .invoke(p, new android.content.AttributionSource(android.os.Process.myUid(), "com.android.shell", null), AppConfig.AUTH, method, arg, x);
+                    .invoke(p, new android.content.AttributionSource(android.os.Process.myUid(), "com.android.shell", null), auth, method, arg, x);
         } catch (java.lang.reflect.InvocationTargetException e) {
             if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
             throw e;
         } finally {
-            am.getClass().getMethod("removeContentProviderExternalAsUser", String.class, android.os.IBinder.class, int.class).invoke(am, AppConfig.AUTH, token, 0);
+            am.getClass().getMethod("removeContentProviderExternalAsUser", String.class, android.os.IBinder.class, int.class).invoke(am, auth, token, 0);
         }
     }
 
@@ -259,9 +285,10 @@ final class Shell {
                 return res[0];
             }
             case "appwidget": return appWidget(a, System.out);
+            case "content": return content(a);
             case "input": return input(android.hardware.input.IInputManager.Stub.asInterface(D.brokerSm.checkService("input")), a);
             default:
-                log("usage: install SIZE... (APKs on stdin) | uninstall [-k] PACKAGE | clear PACKAGE | list | start PACKAGE | config ... | shutdown [REASON] | dumpsys SERVICE [ARGS] | cmd SERVICE ARGS | input ...");
+                log("usage: install SIZE... (APKs on stdin) | uninstall [-k] PACKAGE | clear PACKAGE | list | start PACKAGE | config ... | shutdown [REASON] | dumpsys SERVICE [ARGS] | cmd SERVICE ARGS | content call ... | input ...");
                 return 2;
         }
     }

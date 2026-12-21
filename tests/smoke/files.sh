@@ -78,6 +78,7 @@ c "MediaProvider's FUSE daemon on the volume's session (a socket, vold stand-in)
 chk "... the volume mounted with it" "grep -aq 'FuseDaemon: Starting fuse' $L && ! grep -q 'no FUSE session' $O/broker.log && ! grep -aq 'Failed to mount volume' $L"
 c "... MediaProvider scans the volume once it is mounted" 'MediaServiceV2: Starting scan volume for external_primary' $L
 c "file picker: a file of the desktop's Download picked (a tap on its row), read, saved, its access kept" 'FILES pick content://[^ ]+ read hello saved persisted 1' $O/pick.log
+c "... ExternalStorageProvider's descriptor \"r\" of it stays read only in the app (RoFd, AHL 8.3 §15)" 'FILES RO saf result PASS' $O/pick.log
 chk "... the change is in the desktop's file" "printf 'hello\n+edited\n' | cmp -s - $DL/note.txt"
 c "... the world anew on its data: opened again with the kept access" 'FILES reopen kept true read hello\|\+edited\|' $O/reopen.log
 chk "no app crashed" "[ ! -s $O/fatal.txt ]"

@@ -27,6 +27,8 @@ final class Rpc {
     /** Ends the sessions of socketPath (null: every socket) whose peer is pid, also those whose descriptors another process holds. */
     static native void endSessions(String socketPath, int pid);
     static native int innerPid(int pid);
+    /** The reader's read-only descriptor of the file fd at path (as fdFilter's), or -errno. */
+    static native int readerView(int fd, String path);
     /** The datagram socket at path on which an app sandbox's processes hand over a descriptor of their /proc/self/smaps (ProcessMemory): kept for Debug.getMemoryInfo and getPss while the fork record (forked) names that process. */
     static native boolean serveSmaps(String path);
     static native void stopSmaps(String path);

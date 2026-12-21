@@ -335,6 +335,8 @@ public class NsProbe extends Activity {
             catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
         if (other != null) try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "other", () -> cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r"), 5)) { RoFd.check(ro, "other", p); }
             catch (Exception e) { log("reopen " + pkg + " rofd other FAILED " + e); }
+        if (other != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-gone"), "r")) { RoFd.check(ro, "gone", p); }
+            catch (Exception e) { log("reopen " + pkg + " rofd gone FAILED " + e); }
         for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
         if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
             catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }

@@ -2,10 +2,10 @@ package io.github.jimbambuli.ahl.isotest;
 
 /** What the service manager lets this process find (servicemanager's service_contexts check). One line per name: "service WHO NAME found|none", then "services WHO listed N, system-only: NAMES". */
 final class Svc {
-    /** Found by an app on a device (untrusted_app): app_api_service, explicit allows, hal_codec2_service, keystore_service; AHL's thread priority service. */
+    /** Found by an app on a device (untrusted_app): app_api_service, explicit allows, hal_codec2_service, keystore_service; AHL's thread priority and shared storage services. */
     static final String[] APP = {"activity", "package", "window", "audio", "media.audio_flinger", "media.player",
             "android.hardware.media.c2.IComponentStore/software", "android.system.keystore2.IKeystoreService/default",
-            "ahl.thread_priority"};
+            "ahl.thread_priority", "ahl.storage"};
     /** Found by an isolated process (isolated_app_all.te): activity, display, package (handed over at start); AHL's thread priority service. */
     static final String[] ISOLATED = {"activity", "display", "ahl.thread_priority"};
     /** Not found by an app (the system's alone): artd, apex, keymint, authorization, dnsresolver, audio HAL, network_watchlist; AHL's desktop bridge and window bar service. */

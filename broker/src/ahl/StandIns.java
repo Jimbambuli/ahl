@@ -91,7 +91,7 @@ final class StandIns {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
         private android.os.IVoldListener listener;
         private final java.util.Set<Integer> users = new java.util.HashSet<>();   // whose emulated volume exists
-        private final java.util.Map<String, java.io.FileDescriptor> sessions = new java.util.HashMap<>();   // volume: the kernel's end of its FUSE session
+        private final java.util.Map<String, Fuse> sessions = new java.util.HashMap<>();   // volume: its FUSE session, the kernel's end
         /** vold's listener calls come from its own thread (oneway), never in a call of StorageManagerService's */
         private final java.util.concurrent.ExecutorService events = java.util.concurrent.Executors.newSingleThreadExecutor();
         private interface Event { void send(android.os.IVoldListener l) throws android.os.RemoteException; }
@@ -167,53 +167,27 @@ final class StandIns {
             else reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.EIO, "AHL stand-in vold: no FUSE session of " + id));
         }
 
-        /** AHL 8.3 §15: a socket pair instead of /dev/fuse, one end to the daemon, the kernel's kept until the unmount */
+        /** AHL 8.3 §15: a socket pair instead of /dev/fuse, one end to the daemon, the kernel's to the broker's FUSE client */
         private boolean session(String id, android.os.IVoldMountCallback cb) {
             final java.io.FileDescriptor k = new java.io.FileDescriptor(), d = new java.io.FileDescriptor();
-            final String test = System.getenv("AHL_TEST_FUSE");
+            Fuse f = null;
             try {
                 android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET | android.system.OsConstants.SOCK_CLOEXEC, 0, k, d);
-                if (test != null) handOver(test, id, k);   // a test's FUSE client (tests/smoke/fuse.sh), never set otherwise; it sends INIT
-                else android.system.Os.write(k, INIT, 0, INIT.length);   // as the mount does
+                f = new Fuse(id, user(id), k);   // its INIT first, as the mount sends it
                 if (!cb.onVolumeChecking(d, "/storage/emulated", "/data/media")) throw new java.io.IOException("StorageManagerService started no session");
-                if (test == null) D.log("stand-in: vold " + id + ": FUSE session, " + initReply(k));
-                synchronized (this) { close(sessions.put(id, k)); }
+                D.log("stand-in: vold " + id + ": FUSE session, " + f.awaitInit());
+                synchronized (this) { close(sessions.put(id, f)); }
                 return true;
             } catch (Exception e) {
                 D.warn("stand-in: vold " + id + ": no FUSE session: " + e);
-                close(k);
+                if (f != null) f.close(); else close(k);
                 return false;
             } finally {
                 close(d);
             }
         }
 
-        /** FUSE_INIT 7.39: async reads, O_TRUNC with the open, READDIRPLUS, parallel lookups; no passthrough while no one takes
-         *  the descriptors (with it MediaProvider opens every file through /mnt/user, which its sandbox has not) */
-        private static final byte[] INIT = java.nio.ByteBuffer.allocate(104).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                .putInt(104).putInt(26).putLong(1).putLong(0).putInt(0).putInt(0).putInt(0).putInt(0)
-                .putInt(7).putInt(39).putInt(0).putInt(1 | 1 << 3 | 1 << 13 | 1 << 18).array();
-
-        /** the daemon's answer to INIT, for the log; an error or none within 5 s fails the session */
-        private static String initReply(java.io.FileDescriptor k) throws Exception {
-            final android.system.StructPollfd p = new android.system.StructPollfd();
-            p.fd = k; p.events = (short) android.system.OsConstants.POLLIN;
-            if (android.system.Os.poll(new android.system.StructPollfd[] {p}, 5000) != 1) throw new java.io.IOException("no answer to INIT");
-            final byte[] b = new byte[256];
-            final int n = android.system.Os.read(k, b, 0, b.length);
-            final java.nio.ByteBuffer r = java.nio.ByteBuffer.wrap(b, 0, n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            if (n < 40 || r.getInt(4) != 0 || r.getLong(8) != 1) throw new java.io.IOException("INIT answered with " + n + " bytes, error " + (n >= 8 ? r.getInt(4) : 0));
-            return "MediaProvider's daemon " + r.getInt(16) + "." + r.getInt(20) + ", flags 0x" + Integer.toHexString(r.getInt(28)) + ", max_write " + r.getInt(36);
-        }
-
-        /** k with the volume's id to the socket at path (SCM_RIGHTS) */
-        private static void handOver(String path, String id, java.io.FileDescriptor k) throws java.io.IOException {
-            try (android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM)) {
-                s.connect(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-                s.setFileDescriptorsForSend(new java.io.FileDescriptor[] {k});
-                s.getOutputStream().write((id + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            }
-        }
+        private static void close(Fuse f) { if (f != null) f.close(); }
 
         private static void close(java.io.FileDescriptor f) {
             if (f != null && f.valid()) try { android.system.Os.close(f); } catch (android.system.ErrnoException e) { }
@@ -227,7 +201,7 @@ final class StandIns {
                     return true;
                 case "reset":
                     users.clear();
-                    for (java.io.FileDescriptor k : sessions.values()) close(k);
+                    for (Fuse f : sessions.values()) close(f);
                     sessions.clear();
                     return true;
                 case "onUserStarted": {
