@@ -39,6 +39,7 @@ public final class DesktopKeyguardRecovery extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        setTaskDescription(new android.app.ActivityManager.TaskDescription(getString(R.string.recovery_title)));   // the desktop's window title (else the app's label)
         desktopKey = getIntent().getParcelableExtra("desktopKey", Messenger.class);
         if (desktopKey == null) { end(false); return; }
         float dp = getResources().getDisplayMetrics().density;

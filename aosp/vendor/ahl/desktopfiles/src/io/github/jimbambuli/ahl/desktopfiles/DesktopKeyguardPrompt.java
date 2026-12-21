@@ -1,6 +1,7 @@
 package io.github.jimbambuli.ahl.desktopfiles;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.content.Intent;
 import android.os.Bundle;
@@ -22,6 +23,7 @@ public final class DesktopKeyguardPrompt extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        setTaskDescription(new ActivityManager.TaskDescription(getString(com.android.internal.R.string.screen_lock)));   // the desktop's window title (else the app's label)
         if (b != null) return;   // recreated: the prompt in it is still there
         Intent i = getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent(null, null);
         if (i == null) { end(false); return; }   // no credential (any more)
