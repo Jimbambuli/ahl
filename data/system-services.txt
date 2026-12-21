@@ -30,7 +30,7 @@ native gpu             gpuservice (frameworks/native/services/gpuservice, init c
 #                       for the BPF programs that are not loaded here (bpf.progs_loaded, named exception draft 7.2 §7 c) and stay off
 native cameraserver    cameraserver (init class main): the service "media.camera" of an app's CameraManager; its cameras are those of
 #                       AOSP's external camera HAL (data/device-modules.txt), which are the desktop's (PipeWire, the camera portal:
-#                       aosp/vendor/ahl/hal/camera); without one the camera helper's placeholder (a still picture, round R33)
+#                       aosp/vendor/ahl/hal/camera); without one none (a device without a camera)
 native dnsresolver     ConnectivityService's constructor takes IDnsResolver (ConnectivityService.java getDnsResolver, requireNonNull):
 #                       the DnsResolver module unchanged in ahl_resolv (netd's part, data/ahl_resolv.rc), which also serves
 #                       bionic's resolver at /dev/socket/dnsproxyd; its uid check (the tethering APEX's dns_helper) without

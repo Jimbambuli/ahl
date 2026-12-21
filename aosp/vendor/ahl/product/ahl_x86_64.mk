@@ -96,12 +96,10 @@ PRODUCT_COPY_FILES += \
 
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
-# camera.external and camera.any). camera and camera.front on every desktop, the placeholder without a camera: Play
-# implies them from CAMERA (named deviation, round R33, vendor/ahl/hal/README.md)
+# camera.external and camera.any). camera and camera.front only with a camera of the desktop when the world starts
+# (broker/device-world.sh): a desktop without one is a device without a camera (R76)
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml \
-    frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
-    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
+    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 
 # The desktop's values of aconfig flags (vendor/ahl/release: WindowManager's fallback transition player, since no SystemUI
 # registers one), a release configuration map of the product's as the car products add theirs (car_system.mk)

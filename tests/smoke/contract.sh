@@ -9,7 +9,7 @@
 #    it, Settings' activity is shown (its first frame) and its process does not crash;
 #  - KeyChainService (the KeyChain app): it resolves as DevicePolicyManagerService resolves it (no "could not resolve");
 #  - the services of a device without the hardware: LocationManager with the providers passive and fused (AOSP's
-#    FusedLocation, without a GNSS or network source), CameraManager with the placeholder's two cameras
+#    FusedLocation, without a GNSS or network source), CameraManager with no camera
 #    and cameraserver there (no "Camera service is unavailable"), gpuservice there (no "Failed to get gpu service"),
 #    BiometricManager: BIOMETRIC_ERROR_NO_HARDWARE (12, not 1: no service), TextServicesManager;
 #  - AppWidgetManager: the feature android.software.app_widgets (as AOSP's PC device) and AppWidgetService, its providers
@@ -22,7 +22,7 @@
 #    GLES has the extension pack; the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device);
 #    android.hardware.wifi on every desktop (a named deviation of AHL 8.3 §8, F-R24: off without a Wi-Fi device);
 #    android.hardware.bluetooth, bluetooth_le and microphone on every desktop (named deviations, round R27: Bluetooth off
-#    without an adapter, silence without a microphone); camera and camera.front on every desktop (round R33);
+#    without an adapter, silence without a microphone); camera.any, but camera and camera.front only with a camera of the desktop (round R76);
 #  - the flag storage: AconfigPackage.load of a package of the system and of a mainline module (conscrypt) in the app;
 #  - PermissionController's page of the app's permissions (MANAGE_APP_PERMISSIONS, as Settings opens it; from the shell,
 #    which holds GRANT_RUNTIME_PERMISSIONS) is shown and its process does not crash (LocationManager);
@@ -62,7 +62,7 @@ chk "... the app starts it, Settings' activity is shown" "grep -q 'CONTRACT deta
 chk "... Settings' process does not crash" "[ -s $O/settings.log ] && ! grep -q 'FATAL EXCEPTION' $O/settings.log"
 chk "KeyChainService resolves (the KeyChain app)" "grep -q 'name=com.android.keychain.KeyChainService' $O/keychain.txt && ! grep -q 'could not resolve KeyChainService' $L"
 chk "LocationManager: there, providers passive and fused (FusedLocation, no source)" "grep -q 'CONTRACT location true providers \[passive, fused\]' $O/app.log"
-chk "CameraManager: the placeholder's two cameras (no camera of the desktop), cameraserver there" "grep -q 'CONTRACT camera true ids 2' $O/app.log && ! grep -q 'Camera service is unavailable' $O/app.log"
+chk "CameraManager: no camera (no camera of the desktop), cameraserver there" "grep -q 'CONTRACT camera true ids 0' $O/app.log && ! grep -q 'Camera service is unavailable' $O/app.log"
 chk "gpuservice there (GraphicsEnv)" "! grep -qE 'Failed to get gpu service|No GPU service' $O/app.log"
 chk "BiometricManager: no hardware (BiometricService, AuthService)" "grep -q 'CONTRACT biometric true canAuthenticate 12' $O/app.log"
 chk "TextServicesManager there" "grep -q 'CONTRACT textservices true' $O/app.log"
@@ -80,7 +80,7 @@ chk "... android.hardware.opengles.aep as that GLES has the extension pack ($AEP
 chk "the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device)" "grep -qx 'feature:android.hardware.screen.portrait' $O/features.txt && grep -qx 'feature:android.hardware.screen.landscape' $O/features.txt"
 chk "android.hardware.wifi on every desktop (named deviation, F-R24)" "grep -qx 'feature:android.hardware.wifi' $O/features.txt"
 chk "android.hardware.bluetooth, .bluetooth_le and .microphone on every desktop (named deviations, round R27)" "grep -qx 'feature:android.hardware.bluetooth' $O/features.txt && grep -qx 'feature:android.hardware.bluetooth_le' $O/features.txt && grep -qx 'feature:android.hardware.microphone' $O/features.txt"
-chk "android.hardware.camera, .camera.front and .camera.any on every desktop, not .camera.autofocus (named deviation, round R33)" "grep -qx 'feature:android.hardware.camera' $O/features.txt && grep -qx 'feature:android.hardware.camera.front' $O/features.txt && grep -qx 'feature:android.hardware.camera.any' $O/features.txt && ! grep -qx 'feature:android.hardware.camera.autofocus' $O/features.txt"
+chk "android.hardware.camera.any, not .camera, .camera.front and .camera.autofocus (no camera of the desktop: a device without one)" "grep -qx 'feature:android.hardware.camera.any' $O/features.txt && ! grep -qx 'feature:android.hardware.camera' $O/features.txt && ! grep -qx 'feature:android.hardware.camera.front' $O/features.txt && ! grep -qx 'feature:android.hardware.camera.autofocus' $O/features.txt"
 chk "flag storage: a package of the system" "grep -q 'CONTRACT aconfig android.permission.flags true' $O/app.log"
 chk "... and of a mainline module" "grep -q 'CONTRACT aconfig com.android.org.conscrypt.net.flags true' $O/app.log"
 chk "PermissionController's page of the app's permissions is shown" "grep -q 'Displayed com.android.permissioncontroller/' $L"

@@ -18,8 +18,7 @@
  *   neither of the two streams (a stream is not taken from an app).
  * - The desktop's PipeWire ends (a restart of the desktop's sound and video): its cameras go, the helper connects anew
  *   every second until it is back, and names its cameras as they come.
- * - Without a camera of the desktop the placeholder is the first camera (round R33, hal/README.md); a camera that comes
- *   takes its place.
+ * - Without a camera of the desktop the HAL has none: no devices, as on a device without a camera.
  * - A stream takes the camera's Motion-JPEG frames as they are, where it has the mode in that format; else raw frames,
  *   which are encoded here (libjpeg), since Motion-JPEG is what the HAL reads from a camera.
  * - Consent: listing the cameras needs none (as an Android app lists cameras without a permission). In a Flatpak a stream
@@ -50,7 +49,6 @@
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
 #include <jpeglib.h>
-#include <pango/pangocairo.h>
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/video/format-utils.h>
@@ -87,9 +85,6 @@ struct camera {
     uint8_t* row;              /* a line of a raw frame as the encoder takes it */
     uint32_t n_buffers, buffer_size;
     uint32_t queued;           /* bit i: buffer i is ours (frames_lock) */
-    /* the placeholder's stream */
-    struct spa_source* timer;
-    uint8_t* still; size_t still_size;
 };
 
 static int32_t sock = -1;
@@ -105,12 +100,11 @@ static char default_name[128];         /* the node name of the desktop's default
 static struct spa_source* retry;       /* the timer of the next connection to the desktop's PipeWire */
 static bool core_lost;                 /* the desktop's PipeWire ended: the connection is made anew */
 static bool stream_core_lost;          /* a Flatpak's stream connection (the portal's) ended: a new one is asked for */
-static struct camera cameras[MAX_CAMERAS + 1];   /* the last one: the placeholder */
-#define PLACEHOLDER (&cameras[MAX_CAMERAS])
+static struct camera cameras[MAX_CAMERAS];
 static struct camera* first;           /* the camera of the devices 0 (back) and 1 (front); set in the loop thread with frames_lock */
 static uint64_t arrivals;              /* counts the cameras as they come */
 static int32_t first_round = -1;       /* answered: the desktop's cameras are known */
-static bool desktop_known;             /* else the placeholder waits */
+static bool desktop_known;             /* the desktop's cameras are known, or there is no PipeWire to ask */
 static pthread_mutex_t frames_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t expand_luma[256], expand_chroma[256];   /* limited range (16..235, 16..240) to JPEG's full range */
 
@@ -197,17 +191,14 @@ static void add_device(const struct camera* c, uint32_t device, uint32_t locatio
         sent++;
     }
     send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_READY, .camera = device});
-    char node[32] = "the placeholder";
-    if (c != PLACEHOLDER) snprintf(node, sizeof node, "node %u", c->id);
-    fprintf(stderr, "ahl_camera: camera %u: %s (%s), %u modes%s\n", device, c->name, node, sent,
+    fprintf(stderr, "ahl_camera: camera %u: %s (node %u), %u modes%s\n", device, c->name, c->id, sent,
             location == AHL_CAMERA_BACK ? ", back" : location == AHL_CAMERA_FRONT ? ", front" : "");
 }
 
 static void withdraw(struct camera* c);
 
-/* the camera's devices: those of the first camera if there is none (or the placeholder is it), else its external one */
+/* the camera's devices: those of the first camera if there is none, else its external one */
 static void announce(struct camera* c) {
-    if (c != PLACEHOLDER && first == PLACEHOLDER) withdraw(PLACEHOLDER);
     if (first == NULL) {
         pthread_mutex_lock(&frames_lock);
         first = c;
@@ -239,13 +230,6 @@ static struct camera* default_camera(void) {
     return NULL;
 }
 
-/* the placeholder as the first camera, unless a camera is there or still being asked for its modes */
-static void show_placeholder(void) {
-    if (first != NULL || !desktop_known) return;
-    for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used && !cameras[i].announced && cameras[i].sync != -1) return;
-    announce(PLACEHOLDER);
-}
-
 static void forget(struct camera* c) {
     const bool was_first = c == first;
     withdraw(c);
@@ -260,7 +244,6 @@ static void forget(struct camera* c) {
                 if (cameras[i].announced && (next == NULL || cameras[i].arrival < next->arrival)) next = &cameras[i];
         if (next != NULL) { withdraw(next); announce(next); }
     }
-    show_placeholder();
 }
 
 /* The default camera becomes the first where it is not: it and the first change places, unless one of them streams (then
@@ -350,7 +333,6 @@ static void on_core_done(void* data, uint32_t id, int seq) {
         announce(c);
     }
     if (seq == first_round) desktop_known = true;
-    show_placeholder();
     settle();
 }
 
@@ -366,7 +348,6 @@ static void on_core_error(void* data, uint32_t id, int seq, int res, const char*
     if (id != PW_ID_CORE || res != -EPIPE) return;
     desktop_known = true;
     for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used) forget(&cameras[i]);
-    show_placeholder();
     if (retry == NULL) return;
     core_lost = true;
     again(0);
@@ -530,8 +511,6 @@ static const struct pw_stream_events stream_events = {PW_VERSION_STREAM_EVENTS, 
 
 static void stop_stream(struct camera* c) {
     if (c->stream != NULL) { spa_hook_remove(&c->stream_listener); pw_stream_destroy(c->stream); c->stream = NULL; }
-    if (c->timer != NULL) { pw_loop_destroy_source(pw_thread_loop_get_loop(loop), c->timer); c->timer = NULL; }
-    free(c->still); c->still = NULL;
     if (c->map != NULL) { munmap(c->map, c->map_size); c->map = NULL; }
     free(c->row); c->row = NULL;
     pthread_mutex_lock(&frames_lock);
@@ -591,118 +570,9 @@ static size_t desktop_language(void) {
     return 0;
 }
 
-/* ---- the placeholder: the first camera of a desktop without one ---- */
-
-/* 1920x1080: a back camera has 2 megapixels in CTS */
-static struct mode placeholder_modes[] = {
-    {SPA_MEDIA_SUBTYPE_mjpg, SPA_VIDEO_FORMAT_UNKNOWN, 1920, 1080, 30, 1, true},
-    {SPA_MEDIA_SUBTYPE_mjpg, SPA_VIDEO_FORMAT_UNKNOWN, 1280, 720, 30, 1, true},
-    {SPA_MEDIA_SUBTYPE_mjpg, SPA_VIDEO_FORMAT_UNKNOWN, 640, 480, 30, 1, true},
-};
-
-static void placeholder_init(void) {
-    struct camera* p = PLACEHOLDER;
-    p->used = true; p->sync = -1; p->modes = placeholder_modes; p->n_modes = SPA_N_ELEMENTS(placeholder_modes);
-    snprintf(p->name, sizeof p->name, "AHL: no camera");
-}
-
-/* its text in the languages of the starter app, in the order of refused_texts */
-static const char* const placeholder_texts[] = {"No camera on this computer", "V tomto počítači není kamera", "Keine Kamera an diesem Computer",
-        "No hay ninguna cámara en este ordenador", "Aucune caméra sur cet ordinateur", "Nessuna fotocamera su questo computer",
-        "このコンピューターにはカメラがありません", "Geen camera op deze computer", "Brak kamery w tym komputerze", "Nenhuma câmera neste computador",
-        "На этом компьютере нет камеры", "На цьому комп’ютері немає камери", "这台电脑没有摄像头"};
-_Static_assert(SPA_N_ELEMENTS(placeholder_texts) == SPA_N_ELEMENTS(refused_texts), "a text in each language");
-
-/* false: no font of the desktop has all its letters */
-static bool set_text(PangoLayout* layout, size_t language, const char* lang) {
-    pango_context_set_language(pango_layout_get_context(layout), pango_language_from_string(lang));
-    pango_layout_context_changed(layout);
-    pango_layout_set_text(layout, placeholder_texts[language], -1);
-    return pango_layout_get_unknown_glyphs_count(layout) == 0;
-}
-
-/* the placeholder's picture as JPEG into out: its size, or 0 */
-static size_t placeholder_picture(uint32_t w, uint32_t h, uint8_t* out, size_t out_size, uint8_t* row) {
-    cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, (int)w, (int)h);
-    cairo_t* cr = cairo_create(s);
-    cairo_set_source_rgb(cr, 0x20 / 255.0, 0x22 / 255.0, 0x25 / 255.0);
-    cairo_paint(cr);
-    const double u = h / 14.0, x = w / 2.0, y = h * 0.4;
-    cairo_set_source_rgb(cr, 0x9a / 255.0, 0xa0 / 255.0, 0xa6 / 255.0);
-    cairo_set_line_width(cr, u * 0.16);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_new_sub_path(cr);
-    const double r = u * 0.3, l = x - 1.5 * u, t = y - u, rr = x + 1.5 * u, b = y + u;
-    cairo_arc(cr, rr - r, t + r, r, -M_PI / 2, 0); cairo_arc(cr, rr - r, b - r, r, 0, M_PI / 2);
-    cairo_arc(cr, l + r, b - r, r, M_PI / 2, M_PI); cairo_arc(cr, l + r, t + r, r, M_PI, 3 * M_PI / 2);
-    cairo_close_path(cr);
-    cairo_stroke(cr);
-    cairo_arc(cr, x, y, u * 0.55, 0, 2 * M_PI);
-    cairo_stroke(cr);
-    cairo_move_to(cr, x - 2 * u, y - 1.5 * u); cairo_line_to(cr, x + 2 * u, y + 1.5 * u);
-    cairo_stroke(cr);
-    PangoLayout* layout = pango_cairo_create_layout(cr);
-    PangoFontDescription* font = pango_font_description_from_string("Sans");
-    pango_font_description_set_absolute_size(font, h / 20.0 * PANGO_SCALE);
-    pango_layout_set_font_description(layout, font);
-    pango_font_description_free(font);
-    pango_layout_set_width(layout, (int)(w * 0.9 * PANGO_SCALE));
-    pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
-    pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
-    const size_t language = desktop_language();
-    const char* lang = refused_texts[language].lang;
-    if (!set_text(layout, language, lang)) {
-        fprintf(stderr, "ahl_camera: the placeholder's text in English: no font of the desktop has the letters of %s\n", lang);
-        set_text(layout, 0, "en");
-    } else fprintf(stderr, "ahl_camera: the placeholder's text in %s\n", lang);
-    int tw, th;
-    pango_layout_get_pixel_size(layout, &tw, &th);
-    cairo_set_source_rgb(cr, 0xe8 / 255.0, 0xea / 255.0, 0xed / 255.0);
-    cairo_move_to(cr, w * 0.05, y + 2 * u);
-    pango_cairo_show_layout(cr, layout);
-    g_object_unref(layout);
-    cairo_destroy(cr);
-    cairo_surface_flush(s);
-    /* RGB24 is a 32-bit word xRGB in the machine's byte order */
-    const struct spa_video_info_raw info = {.format = __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ ? SPA_VIDEO_FORMAT_BGRx : SPA_VIDEO_FORMAT_xRGB,
-            .size = SPA_RECTANGLE(w, h), .color_range = SPA_VIDEO_COLOR_RANGE_0_255};
-    const struct plane plane = {cairo_image_surface_get_data(s), (uint32_t)cairo_image_surface_get_stride(s)};
-    const size_t size = cairo_surface_status(s) == CAIRO_STATUS_SUCCESS && plane.data != NULL ? encode(&info, &plane, out, out_size, row) : 0;
-    cairo_surface_destroy(s);
-    return size;
-}
-
-/* loop thread */
-static void on_tick(void* data, uint64_t expirations) {
-    struct camera* c = data;
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    pthread_mutex_lock(&frames_lock);
-    const uint32_t index = c->queued != 0 ? (uint32_t)__builtin_ctz(c->queued) : UINT32_MAX;
-    if (index != UINT32_MAX) c->queued &= ~(1u << index);
-    pthread_mutex_unlock(&frames_lock);
-    if (index == UINT32_MAX) return;   /* dropped, as a camera drops a frame */
-    memcpy(c->map + (size_t)index * c->buffer_size, c->still, c->still_size);
-    send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_FRAME, .camera = c->device, .index = index, .size = (uint32_t)c->still_size,
-            .timestamp = (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec});
-}
-
-static int32_t start_placeholder(struct camera* c, const struct mode* mode) {
-    if ((c->still = malloc(c->buffer_size)) == NULL) return -ENOMEM;
-    c->still_size = placeholder_picture(mode->width, mode->height, c->still, c->buffer_size, c->row);
-    if (c->still_size == 0) { fprintf(stderr, "ahl_camera: the placeholder's picture of %ux%u not made\n", mode->width, mode->height); return -EIO; }
-    struct pw_loop* l = pw_thread_loop_get_loop(loop);
-    if ((c->timer = pw_loop_add_timer(l, on_tick, c)) == NULL) return -ENOMEM;
-    const uint64_t period = SPA_NSEC_PER_SEC * mode->fps_den / mode->fps_num;
-    struct timespec value = {0, 1}, interval = {(time_t)(period / SPA_NSEC_PER_SEC), (long)(period % SPA_NSEC_PER_SEC)};
-    pw_loop_update_timer(l, c->timer, &value, &interval, false);
-    fprintf(stderr, "ahl_camera: %s: streams %ux%u at %u/%u, a picture of %zu bytes\n", c->name, mode->width, mode->height, mode->fps_num, mode->fps_den, c->still_size);
-    return 0;
-}
-
 static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, int32_t fd) {
     if (!c->used || !c->announced) return -ENODEV;
-    if (c->stream != NULL || c->timer != NULL) return -EBUSY;
+    if (c->stream != NULL) return -EBUSY;
     const struct mode* mode = stream_mode(c, m);
     if (mode == NULL || m->index == 0 || m->index > AHL_CAMERA_BUFFERS || m->size == 0 || fd < 0) return -EINVAL;
     c->map_size = (size_t)m->index * m->size;
@@ -711,11 +581,6 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
     if ((c->row = malloc((size_t)mode->width * 3)) == NULL) { stop_stream(c); return -ENOMEM; }
     c->n_buffers = m->index; c->buffer_size = m->size; c->streaming = *mode; c->failed = false; c->device = m->camera;
     memset(&c->raw, 0, sizeof c->raw);
-    if (c == PLACEHOLDER) {
-        const int32_t r = start_placeholder(c, mode);
-        if (r != 0) stop_stream(c);
-        return r;
-    }
     uint8_t buffer[512];
     struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof buffer);
     struct spa_pod_frame frame;
@@ -873,7 +738,6 @@ static void on_retry(void* data, uint64_t expirations) {
 /* the desktop's PipeWire and its cameras, as they come and go (core: NULL without) */
 static void desktop(void) {
     pw_init(NULL, NULL);
-    placeholder_init();
     loop = pw_thread_loop_new("ahl-camera", NULL);
     context = loop == NULL ? NULL : pw_context_new(pw_thread_loop_get_loop(loop), NULL, 0);
     if (context == NULL || pw_thread_loop_start(loop) != 0) { fprintf(stderr, "ahl_camera: no PipeWire loop: no camera\n"); context = NULL; return; }
@@ -886,7 +750,6 @@ static void desktop(void) {
             again(RECONNECT_SECONDS);
         }
     } else { fprintf(stderr, "ahl_camera: no PipeWire named: no cameras\n"); desktop_known = true; }
-    show_placeholder();
     pw_thread_loop_unlock(loop);
 }
 
@@ -910,19 +773,15 @@ static void serve(void) {
         struct camera* c;   /* the device's camera; its stream is the device's if it runs for it */
         struct ahl_camera_msg done = {.type = AHL_CAMERA_DONE, .camera = m.camera, .status = -EINVAL};
         if (context != NULL) switch (m.type) {
-            case AHL_CAMERA_START: {   /* the placeholder shows nothing of the desktop: no consent */
-                pw_thread_loop_lock(loop);
-                const bool placeholder = camera_of(m.camera) == PLACEHOLDER;
-                pw_thread_loop_unlock(loop);
-                done.status = placeholder ? 0 : consent();
+            case AHL_CAMERA_START:
+                done.status = consent();
                 if (done.status == 0) {
                     pw_thread_loop_lock(loop);
                     c = camera_of(m.camera);   /* another camera meanwhile: the device went */
-                    done.status = c != NULL && (c == PLACEHOLDER) == placeholder ? start_stream(c, &m, fd) : -ENODEV;
+                    done.status = c != NULL ? start_stream(c, &m, fd) : -ENODEV;
                     pw_thread_loop_unlock(loop);
                 }
                 break;
-            }
             case AHL_CAMERA_QUEUE:
                 pthread_mutex_lock(&frames_lock);
                 c = camera_of(m.camera);
@@ -944,8 +803,28 @@ static void serve(void) {
     }
 }
 
+/* ahl_camera --probe: prints "camera" if the desktop has a camera (the world's features, device-world.sh), then ends */
+static int probe(void) {
+    pw_init(NULL, NULL);
+    desktop();
+    for (uint32_t i = 0; i < 200 && context != NULL; i++) {   /* up to 10 s: the cameras' modes are known */
+        pw_thread_loop_lock(loop);
+        bool waiting = !desktop_known;
+        for (uint32_t j = 0; j < MAX_CAMERAS; j++) if (cameras[j].used && !cameras[j].announced && cameras[j].sync != -1) waiting = true;
+        pw_thread_loop_unlock(loop);
+        if (!waiting) break;
+        usleep(50000);
+    }
+    pw_thread_loop_lock(loop);
+    const bool any = first != NULL;
+    pw_thread_loop_unlock(loop);
+    if (any) puts("camera");
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "usage: ahl_camera FD PROGRAM ARG...\n"); return 2; }
+    if (argc == 2 && strcmp(argv[1], "--probe") == 0) return probe();
+    if (argc < 3) { fprintf(stderr, "usage: ahl_camera FD PROGRAM ARG... | --probe\n"); return 2; }
     const int32_t fd = atoi(argv[1]);
     int32_t sv[2];
     if (fd < 3 || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) { perror("ahl_camera"); return 1; }
