@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Introduce el código de recuperación</string>
+    <string name="recovery_text">El llavero del escritorio ya no tiene la clave del bloqueo de pantalla de Android. Introduce el código de recuperación que AHL Settings muestra en Privacidad.</string>
+    <string name="recovery_unlock">Desbloquear</string>
+    <string name="recovery_wrong">Código de recuperación incorrecto</string>
+    <string name="recovery_checking">Comprobando…</string>
+    <string name="key_password">Confirmar con la contraseña del escritorio</string>
+    <string name="key_password_none">No hay lector de huellas. Para confirmar con la contraseña del escritorio, configúralo una vez: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Contraseña del escritorio no confirmada</string>
+    <string name="key_try_again">Reintentar</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Digite o código de recuperação</string>
+    <string name="recovery_text">O chaveiro da área de trabalho não tem mais a chave do bloqueio de tela do Android. Digite o código de recuperação que o AHL Settings mostra em Privacidade.</string>
+    <string name="recovery_unlock">Desbloquear</string>
+    <string name="recovery_wrong">Código de recuperação incorreto</string>
+    <string name="recovery_checking">Verificando…</string>
+    <string name="key_password">Confirmar com a senha da área de trabalho</string>
+    <string name="key_password_none">Nenhum leitor de impressão digital. Para confirmar com a senha da área de trabalho, configure uma vez: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Senha da área de trabalho não confirmada</string>
+    <string name="key_try_again">Tentar novamente</string>
+</resources>

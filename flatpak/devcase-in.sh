@@ -111,7 +111,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
   # a world whose data the next start reads ends as ahl stop ends it: AOSP's shutdown (ShutdownThread), whose services
   # write what they keep in memory first (the runtime permissions: Settings writes them up to 2 s after a change; 17.12.: case
   # bt, its app's permissions granted at the install, the world ended 1 s later, gone at the next start)
-  case $C in bt|gamepad|sensors|phone|fprint|keep|entries|camdialog|update|update2)
+  case $C in bt|gamepad|sensors|phone|fprint|deskkey|keep|entries|camdialog|update|update2)
     timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
     for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
   kill $(cat /proc/$w/task/$w/children) 2> /dev/null
@@ -119,7 +119,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|deskkey2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 { [ "$C" = fds ] || [ "$C" = folders ]; } && export AHL_BOX_TRACE=1   # fds, folders: every portal call of box.sh in the roles' logs (devcase.sh counts them)
@@ -288,6 +288,24 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps,1000,bioweak >> $O/start.txt 2>&1   # BiometricPrompt after 1 s: the app on top
     for i in $(seq 300); do grep -qs 'DEV bio error ' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
+  deskkey)   # the lock as the desktop's key (devcase.sh: the fakes); BiometricPrompt's device credential: polkit's check, the fake agent's yes (OUTDIR/key.ctl)
+    P=io.github.jimbambuli.ahl.dev; L=$O/logcat.txt
+    for i in $(seq 300); do grep -aq 'desktop key: the screen lock of user 0' $O/broker.log && break; sleep 0.1; done
+    sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
+    n=$(grep -c '^polkit CheckAuthorization' $O/keyfake.log)
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url keystate,keymake,keyprompt >> $O/start.txt 2>&1
+    for i in $(seq 300); do [ $(grep -c '^polkit CheckAuthorization' $O/keyfake.log) -gt $n ] && break; sleep 0.1; done
+    echo "pkreply yes" > $O/key.ctl
+    for i in $(seq 300); do grep -aqE 'DEV key prompt (op|error)' $L && break; sleep 0.1; done
+    timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|code)=' > $O/key1.txt
+    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt;;
+  deskkey2)   # the same data, another keyring's secret: the recovery code (key1.txt) in its window at the app's start
+    P=io.github.jimbambuli.ahl.dev; CODE=$(sed -n 's/^code=//p' $O/key1.txt)
+    timeout 200 bash $B/box.sh am cmd start $P -- --es url keystate > $O/start2.txt 2>&1 & SS=$!
+    for i in $(seq 600); do timeout 30 bash $B/box.sh am cmd dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*DesktopKeyguardRecovery' && { echo "recovery ok" >> $O/steps2.txt; break; }; sleep 0.1; done
+    sleep 1; sh input text "$CODE" >> $O/drive2.txt 2>&1; sh input keyevent ENTER >> $O/drive2.txt 2>&1
+    wait $SS; echo "rc=$?" >> $O/start2.txt
+    timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|code)=' > $O/key2.txt;;
   fprint2)   # the next start, with the manifest's rights: the desktop's fingers, then FingerprintManager: a match (the fake's control OUTDIR/fprint.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
     P=io.github.jimbambuli.ahl.dev

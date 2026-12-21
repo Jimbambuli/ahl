@@ -52,6 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   shows now (not there: its own), "desktop_downloads", "desktop_documents": the desktop's folder at the world's start
  *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {debug}: the next start only, the app is stopped
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
+ *   desktopkey -> state (desktop, recover, own, none, waiting), code: the screen lock and its recovery code (ahl.DesktopKey)
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
  *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
  *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection)
@@ -293,6 +294,7 @@ final class AppConfig {
                 if (s == null || s.uid != uid || !s.isPrivilegedApp()) throw new SecurityException("uid " + uid + ": only for the starter");
             }
             if (method.equals("location")) return HostLocation.call(pkg, x);   // the location page and the network provider (HostLocation)
+            if (method.equals("desktopkey")) return DesktopKey.state();   // the page Privacy: the screen lock, its recovery code
             android.content.pm.ApplicationInfo a = info(pm, pkg);
             if (a == null) throw new IllegalArgumentException("not installed: " + pkg);
             if (method.equals("file")) return file(pm, pkg, x);

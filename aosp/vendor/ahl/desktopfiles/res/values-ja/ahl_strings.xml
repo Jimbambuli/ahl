@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">復元コードを入力</string>
+    <string name="recovery_text">デスクトップのキーリングに Android の画面ロックの鍵がなくなりました。AHL Settings の［プライバシー］に表示される復元コードを入力してください。</string>
+    <string name="recovery_unlock">ロック解除</string>
+    <string name="recovery_wrong">復元コードが正しくありません</string>
+    <string name="recovery_checking">確認しています…</string>
+    <string name="key_password">デスクトップのパスワードで確認</string>
+    <string name="key_password_none">指紋センサーがありません。デスクトップのパスワードで確認するには、一度設定してください: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">デスクトップのパスワードが確認されませんでした</string>
+    <string name="key_try_again">再試行</string>
+</resources>

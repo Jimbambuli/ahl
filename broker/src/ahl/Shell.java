@@ -320,12 +320,16 @@ final class Shell {
         log("Status: locked, confirming the credential");
         final int[] r = {0};   // 1 succeeded, 2 cancelled, 3 error
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window")).dismissKeyguard(new com.android.internal.policy.IKeyguardDismissCallback.Stub() {
+        com.android.internal.policy.IKeyguardDismissCallback cb = new com.android.internal.policy.IKeyguardDismissCallback.Stub() {
             @Override public void onDismissError() { r[0] = 3; done.countDown(); }
             @Override public void onDismissSucceeded() { r[0] = 1; done.countDown(); }
             @Override public void onDismissCancelled() { r[0] = 2; done.countDown(); }
-        }, null);
-        done.await();
+        };
+        // asked again every 5 s until the keyguard answers: WindowManager drops the ask while its keyguard service is not
+        // bound yet (KeyguardServiceDelegate.dismiss without the service, at a world's start); the keyguard keeps it once
+        android.view.IWindowManager wm = android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window"));
+        do wm.dismissKeyguard(cb, null);
+        while (!done.await(5, java.util.concurrent.TimeUnit.SECONDS));
         if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
         for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);   // unlocking (UserController)
         if (um.isUserUnlocked(0)) return true;

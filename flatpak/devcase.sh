@@ -183,6 +183,12 @@
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
 #          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
 #          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
+#   deskkey the screen lock as the desktop's key (rounds R63, R65): the session's Secret portal a fake (tests/smoke/secretfake.py,
+#          a test keyring's secret), the system bus a fake fprintd without a reader and a fake polkit (devfake.py fprint polkit)
+#          through the manifest's right to talk to org.freedesktop.PolicyKit1: the lock set as the desktop's key with its recovery
+#          code; BiometricPrompt's device credential confirmed by the desktop's password (polkit's CheckAuthorization of AHL's
+#          action, the agent's yes), the key of each use works. Then the same data with another keyring's secret: the recovery
+#          code's window at an app's start, the code unlocks, the lock a new desktop's key with the same code
 #   location the desktop's location (AHL 8.3 §8: GeoClue; decision F-R26), AHL Settings' network provider in its mode desktop
 #          (the default): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
@@ -418,6 +424,15 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/fprintfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path='$O'/sysbus
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = deskkey ]; then   # the fake fprintd (no reader) and polkit as the system bus (OUTDIR/key.ctl), the Secret portal on the session bus (OUTDIR/secret.ctl)
+    rm -f '$O'/key.ctl '$O'/secret.ctl '$O'/sysbus; mkfifo '$O'/key.ctl '$O'/secret.ctl; exec 7<> '$O'/key.ctl 6<> '$O'/secret.ctl
+    python3 -I '$S'/devfake.py '$O'/sysbus fprint polkit < '$O'/key.ctl > '$O'/keyfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/keyfake.log && break; sleep 0.1; done
+    echo "reader 0" >&7; echo "pkanswer wait" >&7
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path='$O'/sysbus
+    python3 -I '$S'/secretfake.py "test keyring secret" < '$O'/secret.ctl > '$O'/secretfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^own" '$O'/secretfake.log && break; sleep 0.1; done
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = location ]; then   # the machine'"'"'s location portal on a fake GeoClue (its system bus) with the fake'"'"'s access dialog; in.sh writes the fake'"'"'s commands to OUTDIR/loc.ctl
     rm -f '$O'/loc.ctl '$O'/sysbus; mkfifo '$O'/loc.ctl; exec 7<> '$O'/loc.ctl
     python3 -I '$S'/geocluefake.py '$O'/sysbus session < '$O'/loc.ctl > '$O'/geocluefake.log 2>&1 &
@@ -490,6 +505,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
   [ '$C' = phone ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' phone2   # the next start, with the rights of the manifest
   [ '$C' = fprint ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' fprint2   # the next start, with the rights of the manifest
+  [ '$C' = deskkey ] && { echo "secret another keyring secret" >&6; sleep 0.5; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' deskkey2; }   # the next start, another keyring
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -786,6 +802,16 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
     chk "... BiometricPrompt: its dialog (AhlDesktopFiles' DesktopBiometricPrompt), the sensor started when it shows, a match (BIOMETRIC_WEAK: the sensor is weak), released" \
       "grep -aq 'biometric prompt: dialog for io.github.jimbambuli.ahl.dev' $O/logcat2.txt && grep -q 'DEV bio succeeded 2' $O/app2.txt && [ \$(grep -c '^fprint Release' $FL) -ge 2 ] && [ \$(grep -c '^state claimed False verifying False' $FL) -ge 2 ]";;
+  deskkey)
+    KL=$O/keyfake.log; CODE=$(sed -n 's/^code=//p' $O/key1.txt)
+    chk "the manifest has the right to talk to org.freedesktop.PolicyKit1" "grep -q 'org.freedesktop.PolicyKit1=talk' $O/permissions.txt"
+    chk "the Secret portal's secret: the lock set as the desktop's key with a recovery code" "grep -q '^call RetrieveSecret secret given' $O/secretfake.log && grep -aq 'desktop key: the screen lock of user 0 is the desktop.s key now, with a recovery code' $O/broker.log && grep -qx state=desktop $O/key1.txt && grep -qE '^code=([0-9A-HJKMNP-TV-Z]{4}-){5}[0-9A-HJKMNP-TV-Z]{4}\$' $O/key1.txt"
+    chk "no fingerprint reader: BiometricPrompt's device credential asks polkit through the Flatpak's system bus (AHL's action, the broker's own connection, user interaction)" \
+      "grep -q '^polkit CheckAuthorization system-bus-name name :[0-9.]* is sender True action io.github.jimbambuli.ahl.confirm-credential flags 1 ' $KL"
+    chk "... the agent's yes: the key of each use works with the broker's token" "grep -aq 'polkit: the desktop.s password confirmed' $O/broker.log && grep -q 'DEV key prompt op = 32' $O/app.txt"
+    chk "another keyring's secret: the recovery code's window at the app's start, the code unlocks, the start goes on" \
+      "grep -aq 'desktop key: the keyring.s secret is not the key.s: the recovery code unlocks' $O/broker2.log && grep -q 'recovery ok' $O/steps2.txt && grep -aq 'recovery: Android unlocked with the recovery code' $O/broker2.log && grep -q '^rc=0' $O/start2.txt"
+    chk "... the lock a new desktop's key with the same code" "grep -aq 'recovery: the screen lock is a new desktop.s key now (the same recovery code)' $O/broker2.log && grep -qx state=desktop $O/key2.txt && [ \"\$(grep '^code=' $O/key2.txt)\" = \"code=$CODE\" ]";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"

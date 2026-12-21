@@ -35,7 +35,8 @@ import java.util.List;
  * Where the screen lock is the desktop's key (owner's decision of 21.12.2026: ahl.DesktopKey, which binds this service with
  * DESKTOP_KEY and tells its Messenger), the broker confirms it: at the world's start and when the desktop unlocks
  * (TELL_UNLOCKED), and when the
- * keyguard is to go (ASK_UNLOCK) before any prompt; no prompt of Android shows then. Otherwise its bouncer is Android's
+ * keyguard is to go (ASK_UNLOCK) before any prompt; no prompt of Android shows then. Where the desktop's keyring lost the
+ * key's secret, the broker answers that its recovery code is needed: the bouncer is then DesktopKeyguardRecovery. Otherwise its bouncer is Android's
  * credential prompt (DesktopKeyguardPrompt: Settings' ConfirmDeviceCredentialActivity), shown when WindowManager asks to
  * dismiss the keyguard (the shell's start of an app) and when the display wakes locked, as a device shows its bouncer.
  * The state goes to WindowManager (IKeyguardStateCallback) and to TrustManagerService (isDeviceLocked, keystore's device
@@ -50,7 +51,18 @@ public final class DesktopKeyguard extends Service {
     private boolean showing, externallyEnabled = true, prompting, relocked, asking;
     private Messenger desktopKey;   // the broker's (ahl.DesktopKey), while the screen lock is the desktop's key
     static final String ACTION_KEY = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_KEY";   // the broker's binding
-    static final int ASK_UNLOCK = 1, TELL_KEY = 1, TELL_UNLOCKED = 2;   // ahl.DesktopKey's
+    static final int ASK_UNLOCK = 1, TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3, OWN = 1, RECOVER = 2;   // ahl.DesktopKey's
+    private static final long UNTOLD_MS = 10000;   // a dismissal waits this long for the broker's word on the lock
+    private boolean told;   // the broker said whether the lock is the desktop's key (its binding's first message)
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable untold = () -> {
+        synchronized (DesktopKeyguard.this) {
+            if (told) return;
+            told = true;
+            Log.w(DesktopOpen.TAG, "keyguard: no word of the broker on the lock, Android's prompt");
+            if (showing && !dismisses.isEmpty()) dismiss(null);
+        }
+    };
     private final Messenger answers = new Messenger(new Handler(Looper.getMainLooper(), this::answered));
     private int user = UserHandle.USER_SYSTEM;
 
@@ -74,12 +86,17 @@ public final class DesktopKeyguard extends Service {
     @Override public IBinder onBind(Intent i) { return ACTION_KEY.equals(i.getAction()) ? broker.getBinder() : binder; }
 
     /** the broker's messages (its binding DESKTOP_KEY; only the system binds this service, not exported): TELL_KEY its
-     *  Messenger (the lock is the desktop's key), TELL_UNLOCKED the desktop's key unlocked Android */
+     *  Messenger (the lock is the desktop's key), TELL_OWN (it is not), TELL_UNLOCKED the desktop's key unlocked Android; a
+     *  dismissal that waited for the first goes on */
     private boolean told(Message m) {
         if (m.sendingUid != android.os.Process.SYSTEM_UID) return true;
         synchronized (this) {
-            desktopKey = m.replyTo;
+            boolean first = !told;
+            told = true;
+            main.removeCallbacks(untold);
+            desktopKey = m.what == TELL_OWN ? null : m.replyTo;
             if (m.what == TELL_UNLOCKED) { relocked = false; update("unlocked with the desktop's key"); }
+            if (first && showing && !dismisses.isEmpty()) dismiss(null);
         }
         return true;
     }
@@ -93,12 +110,14 @@ public final class DesktopKeyguard extends Service {
     }
 
     /** the broker's answer to ASK_UNLOCK: unlocked with the desktop's key; not (the desktop locked, no secret): the keyguard
-     *  stays, no prompt (nobody knows the key); the screen lock is the user's own (arg2 1): Android's prompt */
+     *  stays, no prompt (nobody knows the key); the recovery code needed (arg2 RECOVER): its window; the screen lock is the
+     *  user's own (arg2 OWN): Android's prompt */
     private boolean answered(Message m) {
         synchronized (this) {
             asking = false;
             if (m.arg1 == 1) { relocked = false; update("unlocked with the desktop's key"); return true; }
-            if (m.arg2 == 1) { desktopKey = null; if (showing) prompt(); return true; }
+            if (m.arg2 == OWN) { desktopKey = null; if (showing) prompt(); return true; }
+            if (m.arg2 == RECOVER && showing) { recovery(); return true; }
             Log.i(DesktopOpen.TAG, "keyguard: the desktop's key did not unlock, the user stays locked");
             for (IKeyguardDismissCallback cb : dismisses) try { cb.onDismissCancelled(); } catch (RemoteException e) { /* gone */ }
             dismisses.clear();
@@ -150,8 +169,9 @@ public final class DesktopKeyguard extends Service {
     private synchronized void dismiss(IKeyguardDismissCallback cb) {
         update("dismiss");
         if (!showing) { if (cb != null) succeeded(cb); return; }
-        if (cb != null) dismisses.add(cb);
+        if (cb != null && dismisses.stream().noneMatch(d -> d.asBinder() == cb.asBinder())) dismisses.add(cb);   // (the shell asks again while it waits)
         if (prompting || asking) return;
+        if (!told) { main.removeCallbacks(untold); main.postDelayed(untold, UNTOLD_MS); return; }   // the broker's word first (world's start)
         if (desktopKey != null) {   // the broker first: the desktop's key (it answers on the main thread, answered)
             Message m = Message.obtain(null, ASK_UNLOCK);
             m.replyTo = answers;
@@ -159,6 +179,19 @@ public final class DesktopKeyguard extends Service {
             catch (RemoteException e) { desktopKey = null; }
         }
         prompt();
+    }
+
+    /** the recovery code's window (the keyguard's bouncer while the keyring lacks the key's secret); its end: prompted */
+    private synchronized void recovery() {
+        if (prompting) return;
+        prompting = true;
+        try {
+            startActivityAsUser(new Intent(this, DesktopKeyguardRecovery.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("desktopKey", desktopKey), UserHandle.of(user));
+        } catch (RuntimeException e) {
+            Log.w(DesktopOpen.TAG, "keyguard: no recovery window: " + e);
+            prompted(false);
+        }
     }
 
     /** Android's prompt (the keyguard's bouncer) */

@@ -143,6 +143,31 @@ For development: `build` (this folder) is the build system `make-ahl build` runs
 (`tests/smoke/parts`), which need a desktop session's programs (a Wayland compositor such as kwin_wayland) and, for some
 parts, more test data.
 
+## The Flatpak's rights
+
+What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), and what the Android world does with it:
+
+| Right | For |
+|---|---|
+| `--socket=wayland` | the apps' windows on the desktop |
+| `--device=dri` | the GPU: the render servers of the processes that draw (Venus) |
+| `--device=input` | game controllers (AOSP's EventHub); other input devices stay the desktop's |
+| `--share=network` | the network of the broker and of apps holding INTERNET (others get none) |
+| `--filesystem=xdg-run/pipewire-0` | sound: the audio HAL's PipeWire streams |
+| `--filesystem=xdg-download`, `--filesystem=xdg-documents` | the desktop's Download and Documents as Android's (each switched in AHL Settings) |
+| `--system-talk-name=org.freedesktop.NetworkManager` | the desktop's networks |
+| `--system-talk-name=org.freedesktop.UPower`, `org.freedesktop.timedate1` | battery and charger, the time zone |
+| `--system-talk-name=net.hadess.SensorProxy`, `com.nokia.SensorService`, `--filesystem=/run/sensord.sock` | light, proximity, orientation and magnetic sensors |
+| `--system-talk-name=org.freedesktop.ModemManager1` | the desktop's modem: SIM, network, signal, SMS |
+| `--system-talk-name=net.reactivated.Fprint` | the desktop's fingerprint reader (fprintd) |
+| `--system-talk-name=org.bluez` | the desktop's Bluetooth adapter and devices |
+| `--usb=all` | USB devices through the USB portal, each opened after the desktop's dialog |
+| `--system-talk-name=org.freedesktop.login1`, `--talk-name=org.freedesktop.ScreenSaver` | the session's idle and lock state, which Android's display and screen lock follow |
+| `--system-talk-name=org.freedesktop.PolicyKit1` | the desktop user's password confirms a key bound to Android's screen lock where there is no fingerprint reader (polkit's agent asks; needs `ahl --setup-auth` once, see `aosp/vendor/ahl/hal/README.md`, The screen lock) |
+
+The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,
+location, camera, screen cast, USB) need no right of their own.
+
 ## Icon
 
 The icon is in `flatpak/io.github.Jimbambuli.AHL.svg` (symbolic: `flatpak/io.github.Jimbambuli.AHL-symbolic.svg`).

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Saisir le code de récupération</string>
+    <string name="recovery_text">Le trousseau du bureau n\'a plus la clé du verrouillage de l\'écran d\'Android. Saisissez le code de récupération affiché par AHL Settings sous Confidentialité.</string>
+    <string name="recovery_unlock">Déverrouiller</string>
+    <string name="recovery_wrong">Code de récupération incorrect</string>
+    <string name="recovery_checking">Vérification…</string>
+    <string name="key_password">Confirmer avec votre mot de passe du bureau</string>
+    <string name="key_password_none">Aucun lecteur d\'empreintes. Pour confirmer avec le mot de passe du bureau, configurez-le une fois : ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Mot de passe du bureau non confirmé</string>
+    <string name="key_try_again">Réessayer</string>
+</resources>

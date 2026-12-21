@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
-"""Fake fprintd, neard and ModemManager for the devices smoke test (dev.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
-printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, neard, mm, mmnosim (no SIM), mmnone (no modem). Commands on stdin:
+"""Fake fprintd, polkit, neard and ModemManager for the devices smoke test (dev.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
+printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, polkit, neard, mm, mmnosim (no SIM), mmnone (no modem). Commands on stdin:
+polkit: "pkanswer wait|yes|no|unregistered" (CheckAuthorization's answer from now: wait holds it, as an agent asking the
+password, until "pkreply yes|no"; unregistered: AHL's action not on the host);
 fprint: "finger STATUS" (verify-match, verify-no-match ...: while a client verifies), "enrolled 0|1|-|NAME,NAME...", "reader 0|1", "other 0|1"
 (another program claims the device), "reset" (nothing claimed), "state";
 neard: "tag JSON" (type, uid, records: comes into the field, if polled), "untag", "power 0|1", "nfcstate";
@@ -65,6 +67,32 @@ def fprint():
                     reset=lambda a: st.update(claimed=None, verifying=False), state=lambda a: out('state claimed', st['claimed'] is not None, 'verifying', st['verifying']),
                     back=lambda a: (st.update(claimed=None, verifying=False) if a[0] == F else None, own(a[0])))   # a new fprintd: nothing claimed
     own(F)
+
+# ---- polkit (org.freedesktop.PolicyKit1.Authority, polkit 127): CheckAuthorization as its agent's answer for the subject's
+# user (the test's command, standing in for the desktop's agent and its password dialog), CancelCheckAuthorization
+def polkit():
+    P = 'org.freedesktop.PolicyKit1'
+    st = dict(answer='wait', held={})
+    def call(c, sender, path, itf, method, args, inv):
+        a = args.unpack()
+        if method == 'CancelCheckAuthorization':
+            out('polkit', method, a[0], 'from', sender)
+            h = st['held'].pop(a[0], None)
+            if h: h.return_dbus_error(P + '.Error.Cancelled', 'cancelled')
+            return inv.return_value(None)
+        subject, action, details, flags, cancel = a
+        out('polkit', method, subject[0], 'name', subject[1].get('name'), 'is sender', subject[1].get('name') == sender, 'action', action, 'flags', flags, 'cancel', cancel)
+        if st['answer'] == 'unregistered': return inv.return_dbus_error(P + '.Error.Failed', 'Action %s is not registered' % action)
+        if st['answer'] == 'wait': st['held'][cancel] = inv; return
+        inv.return_value(V('((bba{ss}))', ((st['answer'] == 'yes', False, {}),)))
+    def reply(a):
+        for k, inv in list(st['held'].items()):
+            del st['held'][k]; out('polkit reply', a[0].strip(), 'for', k)
+            inv.return_value(V('((bba{ss}))', ((a[0].strip() == 'yes', False, {}),)))
+    conn.register_object('/org/freedesktop/PolicyKit1/Authority', info(P + '.Authority', m('CheckAuthorization', '(sa{sv}) s a{ss} u s', '(bba{ss})')
+                                                                       + m('CancelCheckAuthorization', 's')), call, None, None)
+    COMMANDS.update(pkanswer=lambda a: st.update(answer=a[0].strip()), pkreply=reply)
+    own(P)
 
 # ---- neard (doc/adapter-api.txt, doc/tag-api.txt, src/ndef.c record_properties); a found tag ends the poll loop
 OM, PROPS = 'org.freedesktop.DBus.ObjectManager', 'org.freedesktop.DBus.Properties'
