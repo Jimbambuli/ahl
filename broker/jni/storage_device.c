@@ -1,17 +1,8 @@
-/* The shared storage by path in the world's bionic processes (libahl_d_storage, LD_PRELOAD after libahl_d_appzygote and
- * before libahl_d_path; AHL 8.3 §15). On a device the kernel's FUSE mount of the volume sends an app's path calls to
- * MediaProvider's daemon; here the sandbox shows no shared folders, and this library sends those calls to the broker's
- * service ahl.storage, which puts the caller's uid and pid from its session into the FUSE requests: MediaProvider decides.
- * Compatibility, not a boundary (direct system calls reach the sandbox' empty skeleton).
- *   - An app and the shell (default): /storage/emulated/0, /sdcard and /storage/self/primary, but not what the sandbox has
- *     there itself: Android and the own packages' Android/data/PKG and Android/obb/PKG, binds as vold's on a device.
- *     Android/media is the daemon's, as on a device (FUSE). The shell's sandbox has none of them: all is the daemon's.
- *   - The system's packages (AHL_MNT_USER): /mnt/user/USER/emulated, vold's FUSE mount where MediaProvider opens what it
- *     redacts (openWithFuse, with the thread's id) and takes the daemon's device id; /storage there is the volume itself.
- * "." and ".." taken textually; a relative path from a directory of the storage (a descriptor of it, the working
- * directory) is its. A directory's descriptor stands for it (below). A listing's attributes are kept 1 s for stat (a
- * gallery's list, then a stat per file), dropped at any change made here. A child forked without exec gets ENOENT (its
- * parent's session).
+/* The shared storage by path (LD_PRELOAD after libahl_d_appzygote, before libahl_d_path): a device's kernel sends these
+ * calls over its FUSE mount to MediaProvider's daemon; here they go to the broker's ahl.storage, which puts the caller's
+ * uid and pid from its session into the FUSE requests, so MediaProvider decides. Compatibility, not a boundary.
+ * Local stays what the sandbox has itself (Android, the own Android/data|obb/PKG binds, as vold's on a device); the
+ * system's packages (AHL_MNT_USER) route vold's /mnt/user/USER/emulated instead. A forked child without exec gets ENOENT.
  * Its stable AIDL (version 2) by hand over libbinder_ndk. */
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
@@ -166,9 +157,7 @@ static int32_t starts(const char* p, const char* a, size_t l) { return strncmp(p
 #define V0 ROOT "/0"
 static const char* const aliases[] = {V0, "/sdcard", "/storage/self/primary"};
 
-
-/* is the rest after V0 the sandbox' own, there in it (Android, and the own packages' Android/data/PKG and Android/obb/PKG)?
- * Android/data and Android/obb themselves, other packages' directories in them and Android/media are the daemon's */
+/* what the sandbox has itself under V0; Android/media and the rest are FUSE on a device, the daemon's */
 static int32_t local(const char* rest) {
     if (!starts(rest, "/Android", 8)) return 0;
     const char* t = rest + 8;
@@ -187,9 +176,7 @@ static int32_t local(const char* rest) {
 
 static int32_t based(int d, char* name);   /* the name of the directory a relative path is in (below), 0: the kernel's */
 
-/* the path for ahl.storage (/storage/emulated/...) into s (PATH_MAX): 1; 0: the kernel's, as given; 2: the kernel's by
- * the absolute path in s (a relative path from a directory of the storage that leads out of it); -1: too long. name
- * (PATH_MAX, may be NULL): for 1, the directory's name as the process has it (an app's: s; the system's: /mnt/user/...) */
+/* 1: ahl.storage's path in s; 0: the kernel's as given; 2: the kernel's by s (relative, out of the storage); -1: too long */
 static int32_t route2(int d, const char* p, char* s, char* name) {
     if (p == NULL) return 0;
     if (p[0] != '/') {
@@ -427,11 +414,8 @@ static int32_t do_list(const char* s, struct dirent** list, size_t* count) {
     return 0;
 }
 
-
-/* --- directories' descriptors: a descriptor of the sandbox' V0 (its skeleton) stands for a directory of the storage, as
- * the kernel's OPENDIR gives one; its name kept here. The *at calls, fstat, fdopendir and fchdir with it are the
- * directory's. Checked by the inode on use (one closed by a direct system call is another file then). Through exec or
- * in a direct system call it is the skeleton's (NAMED DEVIATION). */
+/* --- a directory's descriptor, as the kernel's OPENDIR gives one: a descriptor of the skeleton's V0 and its name here;
+ * the inode check catches one closed by a direct system call */
 #define DFDS 256
 static struct { int32_t fd; char* name; struct dirent* e; size_t n; } dfds[DFDS];   /* with lock; name NULL: free; e: the listing of open */
 static int32_t ndfds;   /* in use; 0: no descriptor is one (no lock) */
@@ -456,7 +440,7 @@ static void dfd_drop(int32_t fd) {
     if (i >= 0) dfd_free(i);
     pthread_mutex_unlock(&lock);
 }
-/* the name of fd's directory into name (PATH_MAX); with take, its listing of open as well (once): 1, or 0: not one */
+/* with e, the listing made at open goes along once */
 static int32_t dfd_name(int32_t fd, char* name, struct dirent** e, size_t* n) {
     if (fd < 0 || __atomic_load_n(&ndfds, __ATOMIC_ACQUIRE) == 0) return 0;
     pthread_mutex_lock(&lock);
@@ -488,7 +472,7 @@ static int32_t dfd_add(int32_t fd, const char* name, struct dirent* e, size_t n)
     free(c);
     return -EMFILE;
 }
-/* a new descriptor for the directory name (its listing e, n, or none: O_PATH): it or -errno */
+
 static int32_t dfd_open(const char* name, int flags, struct dirent* e, size_t n) {
     const int32_t fd = (int32_t)syscall(SYS_openat, AT_FDCWD, V0, O_DIRECTORY | (flags & O_CLOEXEC) | ((flags & O_PATH) != 0 ? O_PATH : O_RDONLY));
     if (fd < 0) { free(e); return -errno; }
@@ -519,13 +503,12 @@ static void set_cwd(const char* name) {
     pthread_mutex_unlock(&lock);
 }
 
-/* an open of s (name: as route2 gives it): the daemon's descriptor, or one standing for a directory (above), or -errno */
 static int32_t do_open(const char* s, const char* name, int flags, mode_t mode) {
     struct stat st;
     if ((flags & (O_PATH | O_DIRECTORY)) != 0) {
         const int32_t r = do_stat(s, &st);
         if (r != 0) return r;
-        if (!S_ISDIR(st.st_mode)) return (flags & O_DIRECTORY) != 0 ? -ENOTDIR : -EOPNOTSUPP;   /* O_PATH of a file (NAMED DEVIATION) */
+        if (!S_ISDIR(st.st_mode)) return (flags & O_DIRECTORY) != 0 ? -ENOTDIR : -EOPNOTSUPP;   /* O_PATH of a file: unsupported */
     } else {
         if ((flags & (O_ACCMODE | O_CREAT | O_TRUNC)) != O_RDONLY) changed();
         AParcel* out = NULL;
@@ -544,7 +527,7 @@ static int32_t do_open(const char* s, const char* name, int flags, mode_t mode) 
     if ((flags & O_ACCMODE) != O_RDONLY) return -EISDIR;
     struct dirent* e = NULL;
     size_t n = 0;
-    if ((flags & O_PATH) == 0) {   /* the daemon's OPENDIR: refused here, as at the kernel's open */
+    if ((flags & O_PATH) == 0) {   /* refused at open, as the kernel's OPENDIR */
         const int32_t r = do_list(s, &e, &n);
         if (r != 0) return r;
     }
@@ -595,7 +578,7 @@ static int32_t do_statfs(const char* s, int64_t* v, int32_t* w) {   /* blocks, b
 /* -errno or a result: errno set, -1 */
 static int32_t ret(int32_t r) { if (r < 0) { errno = -r; return -1; } return r; }
 #define TOO_LONG (errno = ENAMETOOLONG, -1)
-/* the kernel's call for route's 0 (as given) and 2 (the absolute path s) */
+
 #define KD(d) (v == 2 ? AT_FDCWD : (d))
 #define KP(p) (v == 2 ? s : (p))
 
@@ -713,8 +696,7 @@ int faccessat(int d, const char* p, int mode, int flags) {
     return NEXT(faccessat)(KD(d), KP(p), mode, flags);
 }
 
-/* directory streams of the storage: the listing at opendir, as the daemon's READDIRPLUS gave it; fd: its descriptor
- * (fdopendir's, or made by dirfd), closed with it */
+/* a stream is the daemon's READDIRPLUS at opendir */
 struct sdir { struct sdir* next; struct dirent* e; size_t n, pos; char* name; int32_t fd; };
 static struct sdir* dirs;   /* with lock */
 
@@ -752,7 +734,7 @@ DIR* fdopendir(int fd) {
     struct dirent* e = NULL;
     size_t n = 0;
     if (!dfd_name(fd, name, &e, &n)) return NEXT(fdopendir)(fd);
-    if (e == NULL) {   /* listed again (a second stream, or of an O_PATH one: EBADF as the kernel's) */
+    if (e == NULL) {   /* a second stream lists again */
         int32_t r = route(AT_FDCWD, name, s) == 1 ? do_list(s, &e, &n) : -ENOENT;
         if (r != 0) { errno = -r; return NULL; }
     }
@@ -823,7 +805,6 @@ int scandir64(const char* p, struct dirent64*** out, int (*filter)(const struct 
     return scandir(p, (struct dirent***)out, (int (*)(const struct dirent*))filter, (int (*)(const struct dirent**, const struct dirent**))cmp);
 }
 
-/* descriptors: a directory's goes from the table with its close, its copies are one too */
 int close(int fd) { dfd_drop(fd); return NEXT(close)(fd); }
 int android_fdsan_close_with_tag(int fd, uint64_t tag) { dfd_drop(fd); return NEXT(fdsan_close)(fd, tag); }
 int dup(int fd) {
@@ -853,8 +834,7 @@ int fcntl(int fd, int cmd, ...) {
     return r;
 }
 
-/* the working directory: one of the storage's is kept here, the kernel's stays (NAMED DEVIATION: a program run from
- * there starts in the kernel's) */
+/* a working directory in the storage is kept here: the kernel cannot enter it */
 int chdir(const char* p) {
     char s[PATH_MAX], name[PATH_MAX];
     const int32_t v = route2(AT_FDCWD, p, s, name);
