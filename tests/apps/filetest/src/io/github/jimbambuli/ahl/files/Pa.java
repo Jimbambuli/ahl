@@ -6,7 +6,7 @@ import java.io.FileOutputStream;
 
 /**
  * The shared storage by path as an app uses it (AHL 8.3 §15, the library libahl_d_storage in its process): Java's File API
- * (pa:OP:PATH[:ARG]), the NDK's C library (nd:OP:PATH, libfiletest.so) and a program the app runs (ex:OP:PATH, toybox).
+ * (pa:OP:PATH[:ARG], java.nio), the NDK's C library (nd:OP:PATH[:ARG], libfiletest.so) and a program the app runs (ex:OP:PATH, toybox).
  * Lines "FILES pa|nd|ex OP PATH ...".
  */
 final class Pa {
@@ -15,6 +15,8 @@ final class Pa {
     static native byte[] fread(String path, int[] err);
     /** stat in a child forked without exec: 0 or its errno, and the same for open */
     static native int[] forkStat(String path);
+    /** a directory tree the C library's ways (nftw, fts, ftschdir, dirfd, fdopendir, chdir): "ok N names... nostat K" or "err ERRNO" */
+    static native String walk(String path, String how);
 
     static String run(String arg) {
         String[] a = arg.split(":");
@@ -82,11 +84,25 @@ final class Pa {
                 return b == null ? "err " + e[0] : "ok size " + b.length + " sha " + Main.sha(b) + " us " + us;
             }
             case "nd:fork": { int[] e = forkStat(path); return "child stat " + e[0] + " open " + e[1]; }
+            case "nd:walk": return a[3] + " " + walk(path, a[3]);
+            case "pa:walk": {   // java.nio: Files.walk (a directory's descriptor, fdopendir), Files.list
+                java.nio.file.Path r = f.toPath();
+                java.util.List<String> l;
+                try (java.util.stream.Stream<java.nio.file.Path> w = java.nio.file.Files.walk(r)) { l = w.map(x -> x.equals(r) ? "." : r.relativize(x).toString()).sorted().collect(java.util.stream.Collectors.toList()); }
+                java.util.List<String> d;
+                try (java.util.stream.Stream<java.nio.file.Path> w = java.nio.file.Files.list(r)) { d = w.map(x -> x.getFileName().toString()).sorted().collect(java.util.stream.Collectors.toList()); }
+                return "ok walk " + String.join(" ", l) + " list " + String.join(" ", d);
+            }
             case "ex:cat": {   // toybox cat: a program the app runs (LD_PRELOAD inherited)
                 Process p = new ProcessBuilder("/system/bin/cat", path).redirectErrorStream(true).start();
                 byte[] b = readAll(p.getInputStream());
                 int rc = p.waitFor();
                 return "rc " + rc + " size " + b.length + " sha " + Main.sha(b);
+            }
+            case "ex:ls": {   // toybox ls: openat of the directory, fdopendir, fstatat by its descriptor
+                Process p = new ProcessBuilder("/system/bin/ls", "-1", path).redirectErrorStream(true).start();
+                String o = new String(readAll(p.getInputStream())).trim();
+                return "rc " + p.waitFor() + " out " + o.replace('\n', ' ');
             }
             case "ex:stat": {
                 Process p = new ProcessBuilder("/system/bin/stat", "-c", "%s", path).redirectErrorStream(true).start();

@@ -53,6 +53,7 @@ public class Main extends Activity {
                 else if (c.startsWith("st:")) log(St.run(this, c.substring(3)));
                 else if (c.startsWith("pa:") || c.startsWith("nd:") || c.startsWith("ex:")) log(Pa.run(c));
                 else if (c.startsWith("crgps:")) crGps(c.substring(6));
+                else if (c.startsWith("msaudio:")) msAudio(c.substring(8));
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
@@ -171,6 +172,14 @@ public class Main extends Activity {
             awaitSize(u, b.length);
             log("fuseown " + f[2] + "/" + f[0] + " " + u + " size " + b.length + " sha " + sha(b) + (f[0].endsWith(".jpg") ? " gps " + gps(j) : ""));
         }
+    }
+
+    /** an audio file inserted into MediaStore in RELATIVE_PATH (a default folder missing: MediaProvider touches the volume's root) */
+    void msAudio(String rel) {
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, "t.mp3"); v.put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg"); v.put(MediaStore.MediaColumns.RELATIVE_PATH, rel);
+        try { log("msaudio " + rel + " " + getContentResolver().insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v)); }
+        catch (Exception e) { log("msaudio " + rel + " error " + e); }
     }
 
     /** a picture of MediaStore by name, opened "r" as an app reads it (ContentResolver): its hash and GPS */
