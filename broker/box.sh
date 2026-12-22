@@ -364,8 +364,8 @@ if [ "$role" = reader ]; then
 fi
 # box.sh am [cmd] COMMAND...: the shell client (ahl.Shell): app_process64 with broker.dex in a sandbox of its own with a native service's
 # layout, uid 2000 (in a Flatpak as libahl_d_appzygote reports it), no network, nothing of the user. Its /data is AHL_SHELL, where the broker
-# puts the shell's socket; natively the shared storage as an app has it (MediaProvider decides for uid 2000) and the installed APKs read
-# only (/data/app), as a device's shell. Standard input and output and the exit
+# puts the shell's socket; the shared storage as an app has it (MediaProvider decides for uid 2000), but the volume's Android/data and obb
+# themselves, as vold binds them for a device's shell, and the installed APKs read only (/data/app). Standard input and output and the exit
 # status are the command's; 68: there is no broker, nothing was done; 69: it ended meanwhile (ahl.D).
 if [ "$role" = am ]; then
   [ "$1" = cmd ] && shift
@@ -382,6 +382,8 @@ if [ "$role" = am ]; then
     mapfile -t ie < $WP/environ
     if [ -n "$FP" ]; then
       fs=(--sandbox --watch-bus --no-network --forward-fd=200 $(ahl_expose $SH) "${wpf[@]}" $(ahl_expose -ro $P))
+      fs+=($(ahl_expose -ro $AHL_REG))   # the installed APKs, readable by a device's shell
+      [ -d $AHL_STORE/0/Android ] && fs+=($(ahl_expose $AHL_STORE/0/Android))
       [ -S $LW/logdw ] && fs+=($(ahl_expose $LW))   # logd's socket in a view of its own (role hal)
       [ -S $DW/socket/property_service_shell ] && { [ $SH/property_service -ef $DW/socket/property_service_shell ] || ln -fL $DW/socket/property_service_shell $SH/property_service; }
       for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
@@ -392,15 +394,19 @@ if [ "$role" = am ]; then
       --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
       --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
       --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
-      --dir /storage/emulated/0 --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
+      --dir /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
       --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
       --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP --setenv LD_PRELOAD /system/lib64/libahl_d_storage.so "${ne[@]}" "${cl[@]}"
   fi
   echo >&200; exec 200>&-   # it began (spawn --retry)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   ln -sfn $P /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
+  [ -e /data/app ] || ln -s $(readlink -f $AHL_REG) /data/app
   mkdir -p /dev/socket; ln -sfn /data/broker.sock /dev/socket/rpc_servicemanager; [ -S $LW/logdw ] && ln -sfn $LW/logdw /dev/socket/logdw
   [ -S /data/property_service ] && ln -sfn /data/property_service /dev/socket/property_service
-  ln -sfn /system/bin /bin; cd /; exec env -i PATH=$DP "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_UID=2000 "${cl[@]}"
+  mkdir -p /storage/emulated/0 /storage/self; ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard
+  [ -d $AHL_STORE/0/Android ] && ln -sfn $(readlink -f $AHL_STORE/0/Android) /storage/emulated/0/Android
+  chmod 0555 /storage/emulated/0 /storage/emulated /storage/self /storage
+  ln -sfn /system/bin /bin; cd /; exec env -i PATH=$DP "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so AHL_UID=2000 "${cl[@]}"
 fi
 echo "box.sh: role?" >&2; exit 2

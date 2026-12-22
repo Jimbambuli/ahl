@@ -33,6 +33,11 @@ run own $F1 "fuseown,msaudio:Podcasts/AhlFuse,nd:fork:$D/a.png,st:stat:$D/gps.jp
 stat -c %y $AHL_STORE/0 > $O/root-mtime.txt 2>&1
 # A by path (the library): Java, the NDK, a program it runs; its own directory stays the sandbox' bind; a gallery of 1000 pictures
 run ownpath $F1 "nd:walk:$D:nftw,nd:walk:$D:fts,nd:walk:$D:ftschdir,nd:walk:$D:dirfd,nd:walk:$D:fdopendir,nd:walk:$D:chdir,pa:walk:$D,ex:ls:$D,pa:make:$V/Android/media/$F1/AhlMedia:1,pa:list:$V/Android/media/$F1/AhlMedia,pa:list:$D,pa:read:$D/gps.jpg,nd:fopen:/sdcard/DCIM/AhlFuse/a.png,pa:exists:/sdcard/DCIM/AhlFuse/a.png,pa:canon:/sdcard/DCIM/AhlFuse/a.png,pa:mkdir:$D/pdir,pa:rename:$D/pdir:$D/pdir2,pa:delete:$D/pdir2,pa:exists:$D/pdir2,pa:write:$DL/pa.txt,pa:read:$DL/pa.txt,pa:mtime:$DL/pa.txt,pa:chmod:$DL/pa.txt,pa:space:$V,pa:list:$V,nd:fork:$D/a.png,ex:cat:$D/a.png,ex:stat:$D/a.png,pa:write:$V/Android/data/$F1/pa.txt,pa:read:$V/Android/data/$F1/pa.txt,pa:make:$V/DCIM/AhlBench:1000,pa:gallery:$V/DCIM/AhlBench"
+# the shell (a test's executeShellCommand, uid 2000): the volume's Android/data and obb themselves, as vold binds them for a device's shell
+install_apks $B/shell.apk
+shrun() { echo "$1 $(timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; }
+{ shrun data "ls $V/Android/data"; shrun obb "ls $V/Android/obb"; shrun cat "cat $V/Android/data/$F1/pa.txt"; shrun touch "touch $V/Android/data/$F1/shell.txt"
+  echo "lower $(ls $AHL_STORE/0/Android/data/$F1/shell.txt 2>&1)"; } > $O/shell.txt
 B0="st:list:$D,st:stat:$D/a.png,st:open:$D/a.png,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:list:$DL,pa:list:$D,pa:read:$D/a.png,nd:fopen:$D/a.png,pa:exists:$D/a.png,pa:read:$D/gps.jpg,pa:read:$DL/a.txt"
 # B without a permission
 run none $F2 "nd:fork:$D/a.png,$B0,pa:list:$V/Android/media,pa:exists:$V/Android/media/$F1,pa:list:$V/Android/media/$F1/AhlMedia,pa:list:$V/Android/data,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,st:unlink:$D/a.png,ex:cat:$D/a.png"
@@ -117,6 +122,10 @@ c "... ... also before the parent used the storage" "nd fork $D/a.png child stat
 c "P5: a program the app runs (toybox cat, LD_PRELOAD inherited): the picture's bytes" "ex cat $D/a.png rc 0 size [1-9][0-9]* sha $A_PNG" $P
 c "... toybox stat" "ex stat $D/a.png rc 0 out [1-9][0-9]*$" $P
 c "... its own directory (Android/data) stays the sandbox' bind" "pa read $V/Android/data/$F1/pa.txt ok size [1-9]" $P
+c "the shell (executeShellCommand, uid 2000): the volume's Android/data itself with the apps' directories, as vold binds it for a device's shell" "^data run=.*$F1" $O/shell.txt
+c "... Android/obb itself" "^obb run=.*$F1" $O/shell.txt
+c "... another app's file there, read" "^cat run=AHL pa pa.txt$" $O/shell.txt
+c "... and made (the volume's lower file)" "^lower $AHL_STORE/0/Android/data/$F1/shell.txt$" $O/shell.txt
 c "P4: a gallery of 1000 pictures made by path" "pa make $V/DCIM/AhlBench ok made 1000" $P
 c "... its scan: the list, isFile, length, lastModified of each" "pa gallery $V/DCIM/AhlBench ok files 1000 " $P
 echo "note P4 gallery (1000 pictures; list + 3 stats each, attributes of the listing; then a stat each 1.1 s later, over ahl.storage): $(sed -n "s|.*FILES pa gallery $V/DCIM/AhlBench ok ||p" $P)" >> $O/summary.txt

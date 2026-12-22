@@ -92,6 +92,8 @@ static int32_t loaded;     /* the constructor ran: before it, libbinder's constr
 static int32_t mnt_user;   /* the system's packages: /mnt/user/USER/emulated */
 static int32_t zygote;     /* the zygote: its forks are app processes with sessions of their own */
 static int32_t forked;     /* a child forked without exec: its parent's session */
+static int32_t android;    /* the volume's Android itself is the sandbox's (a device's shell: vold's bind of Android/data and obb) */
+static int32_t volume_android(void);
 
 #define R(f) next.f = dlsym(RTLD_NEXT, #f)
 static void resolve_next(void) {
@@ -128,6 +130,7 @@ __attribute__((constructor)) static void load(void) {
             if (strcmp(b + i, "--zygote") == 0) zygote = 1;
         }
     }
+    android = volume_android();
     pthread_atfork(NULL, NULL, after_fork);
     __atomic_store_n(&loaded, 1, __ATOMIC_RELEASE);
 }
@@ -162,6 +165,13 @@ static int32_t starts(const char* p, const char* a, size_t l) { return strncmp(p
 #define V0 ROOT "/0"
 static const char* const aliases[] = {V0, "/sdcard", "/storage/self/primary"};
 
+/* an app's skeleton is on the file system of V0; the volume's Android, bound or linked in, is not */
+static int32_t volume_android(void) {
+    struct stat v, a;
+    return syscall(SYS_newfstatat, AT_FDCWD, V0, &v, AT_SYMLINK_NOFOLLOW) == 0
+        && syscall(SYS_newfstatat, AT_FDCWD, V0 "/Android/data", &a, 0) == 0 && a.st_dev != v.st_dev;
+}
+
 /* what the sandbox has itself under V0; Android/media and the rest are FUSE on a device, the daemon's */
 static int32_t local(const char* rest) {
     if (!starts(rest, "/Android", 8)) return 0;
@@ -170,7 +180,9 @@ static int32_t local(const char* rest) {
     if (*t != '\0') {
         t++;
         k = starts(t, "data", 4) ? 4 : starts(t, "obb", 3) ? 3 : 0;
-        if (k == 0 || t[k] == '\0') return 0;
+        if (k == 0) return 0;
+        if (android) return 1;
+        if (t[k] == '\0') return 0;
         k += 1 + strcspn(t + k + 1, "/");
     }
     char own[PATH_MAX];
@@ -746,10 +758,10 @@ DIR* fdopendir(int fd) {
     }
     return new_dir(name, e, n, fd);
 }
-/* the system's packages: an app's link Android/TYPE/PKG -> ../.uid-UID/TYPE/PKG of the volume (box.sh appzygote) is the
+/* the system's packages and the shell: an app's link Android/TYPE/PKG -> ../.uid-UID/TYPE/PKG of the volume (box.sh appzygote) is the
  * directory a device has; MediaProvider lists the lower file system's directories by d_type */
 static void as_dir(DIR* d, struct dirent* e) {
-    if (!mnt_user || e == NULL || e->d_type != DT_LNK) return;
+    if (!(mnt_user || android) || e == NULL || e->d_type != DT_LNK) return;
     const int fd = NEXT(dirfd)(d);
     char t[PATH_MAX], self[32], dir[PATH_MAX];
     const ssize_t n = syscall(SYS_readlinkat, fd, e->d_name, t, sizeof(t) - 1);

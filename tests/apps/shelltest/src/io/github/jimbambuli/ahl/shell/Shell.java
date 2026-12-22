@@ -23,17 +23,19 @@ import java.util.concurrent.TimeUnit;
  * and by another app (shell2, Other). Each result as INSTRUMENTATION_RESULT: KEY=VALUE.
  */
 public class Shell extends Instrumentation {
+    private String run;   // -e run COMMAND: only that command's output (other parts' checks, e.g. fuse.sh)
     static final String OTHER = "io.github.jimbambuli.ahl.shell2";
     static final int EXECUTE_SHELL_COMMAND = IBinder.FIRST_CALL_TRANSACTION + 12;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        run = arguments == null ? null : arguments.getString("run");
         start();
     }
 
     @Override public void onStart() {
         Bundle r = new Bundle();
-        try { run(r); } catch (Throwable t) { r.putString("error", t.toString()); }
+        try { if (run != null) r.putString("run", read(getUiAutomation().executeShellCommand(run))); else run(r); } catch (Throwable t) { r.putString("error", t.toString()); }
         finish(Activity.RESULT_OK, r);
     }
 
