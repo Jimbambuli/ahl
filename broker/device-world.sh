@@ -263,9 +263,11 @@ log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/get
 # the reader (box.sh reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
 mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
 bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
+# test networks: only in the CTS setup with TAP devices of its own (AHL_TEST_TAPS, tests/cts/cts.sh); /dev/tun is the device's name for the node ahl passes on, jni/testtap_device.c
+TT=; [ -z "$AHL_TEST_TAPS" ] || { ln -s net/tun /dev/tun; TT=:/system/lib64/libahl_d_testtap.so; }
 # only the broker holds AHL_RUN/alive.lock (fd 6, not inherited): its sockets stay behind when it crashes, so a command in that
 # time sees no broker, waits for this sandbox to end and starts the next one (ahl start_broker)
-( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &

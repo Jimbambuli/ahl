@@ -157,11 +157,15 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
       skip=1
     done
   done
+  # a test network that could not be made: every later test on one fails for this reason only, the stage ends
+  [ -z "$AHL_TEST_TAPS" ] || NOTAP=$(grep -hs -B12 'TestNetworkManager\.create' $O/$apk-$key-*.txt.*[0-9] | sed -n 's/^INSTRUMENTATION_STATUS: stack=//p' | head -1)
   while IFS= read -r c; do [ -z "$c" ] || adbsh $c >> $O/$apk-setup.txt 2>&1; done <<< "${TEARDOWN[$apk]}"
   $CLI uninstall $p > /dev/null 2>&1
   [ -z "$before" ] || for h in $(comm -13 <(echo "$before") <(pkgs)); do $CLI uninstall $h > /dev/null 2>&1; done
+  [ -z "$NOTAP" ] || break
   : > $O/done/$key
 done
 $CLI stop > /dev/null 2>&1
 kill $DEV
-python3 -I $CTSD/ctsresult.py compare $O/results.txt $CTSD/../../data/cts-exceptions.txt
+if [ -n "$NOTAP" ]; then echo "cts: no test network, the stage ended in $p: $NOTAP"; false
+else python3 -I $CTSD/ctsresult.py compare $O/results.txt $CTSD/../../data/cts-exceptions.txt; fi

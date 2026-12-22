@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
@@ -28,7 +29,7 @@ final class NetworkStack extends Binder {
             HIDE_PROVISIONING = FIRST_CALL_TRANSACTION + 4;
     static final String ACTION_LAUNCH_CAPTIVE_PORTAL_APP = "android.net.netmon.launchCaptivePortalApp";
     static final int GET_INTERFACE_VERSION = 16777214, GET_INTERFACE_HASH = 16777213;
-    static final int VALIDATION_VALID = 0x01, VALIDATION_PARTIAL = 0x02, PROBE_DNS = 0x04, PROBE_HTTP = 0x08, PROBE_HTTPS = 0x10;
+    static final int VALIDATION_VALID = 0x01, VALIDATION_PARTIAL = 0x02, VALIDATION_SKIPPED = 0x04, PROBE_DNS = 0x04, PROBE_HTTP = 0x08, PROBE_HTTPS = 0x10;
 
     static final Map<Integer, HostNetwork.State> STATES = new ConcurrentHashMap<>();
     private static final Map<Integer, Monitor> MONITORS = new ConcurrentHashMap<>();
@@ -112,14 +113,23 @@ final class NetworkStack extends Binder {
             return true;
         }
 
+        /** NetworkMonitorUtils.isValidationRequired for a network that is not the host's (a test network's agent) */
+        private boolean validationRequired() {
+            NetworkCapabilities nc = ctx.getSystemService(ConnectivityManager.class).getNetworkCapabilities(network);
+            return nc == null || nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    || nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    || nc.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+        }
+
         void report() {
             HostNetwork.State s = STATES.get(network.getNetId());
             int c = s == null ? 1 : s.connectivity;
             boolean portal = c == 2;
-            int result = c == 4 || (c <= 0 && s.validated) ? VALIDATION_VALID : c == 3 ? VALIDATION_PARTIAL : 0;
-            int probes = PROBE_DNS | PROBE_HTTP | PROBE_HTTPS;
+            boolean skipped = s == null && !validationRequired();
+            int result = skipped ? VALIDATION_VALID | VALIDATION_SKIPPED : c == 4 || (c <= 0 && s.validated) ? VALIDATION_VALID : c == 3 ? VALIDATION_PARTIAL : 0;
+            int probes = skipped ? 0 : PROBE_DNS | PROBE_HTTP | PROBE_HTTPS;
             int succeeded = result == VALIDATION_VALID ? probes : result == VALIDATION_PARTIAL || portal ? PROBE_DNS : 0;
-            D.log("broker: net: network " + network + " NetworkManager connectivity " + c + " -> validation result " + result
+            D.log("broker: net: network " + network + (skipped ? " not NetworkManager's, without internet" : " NetworkManager connectivity " + c) + " -> validation result " + result
                     + (portal ? " portal " + s.checkUri : ""));
             Parcel d = Parcel.obtain(), r = Parcel.obtain();
             try {
