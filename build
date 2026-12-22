@@ -308,7 +308,7 @@ if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
   [ ${#FAILED_PARTS[@]} = 0 ] || { echo "failed smoke parts: ${FAILED_PARTS[*]}"; exit 1; }
 fi
 # the APKs of data/cts.txt: test packages, their @apk helpers and the helper APKs of its push lines
-ctsapks() { awk '$1 == "push" { for (i = 3; i <= NF; i++) print $i; next } $1 == "btfake" { print $2; next }
+ctsapks() { awk '$1 == "push" { for (i = 3; i <= NF; i++) print $i; next } $1 == "btfake" || $1 == "netns" { print $2; next }
   /^Cts/ || (NF == 1 && /^[A-Za-z]/) { print $1; for (i = 3; i <= NF; i++) if ($i ~ /^@apk:/) print substr($i, 6) }' $R/data/cts.txt | sort -u; }
 # cts.sh prints a line per session (main, netns, btfake); their sum
 cts_total() { awk '/^cts: [0-9]+ passed, / { p += $2; s += $4; k += $6; f += $(NF - 1) } END { printf "%d passed, %d skipped, %d known failures, %d problems\n", p, s, k, f }'; }
