@@ -109,6 +109,7 @@ final class Fuse {
     private volatile boolean dead;
     /** the daemon agreed: an open's reply carries the lower file's descriptor */
     private volatile boolean passthrough;
+    private volatile boolean initialized;
     private final Inode root = new Inode(1);
     private final Map<Long, Inode> inodes = new HashMap<>();   // the cache (with this)
     private final LinkedHashMap<Dentry, Boolean> lru = new LinkedHashMap<>(64, 0.75f, true);
@@ -123,15 +124,24 @@ final class Fuse {
         long u = uniques.incrementAndGet();
         calls.put(u, init);
         send(header(INIT, u, 0, new Caller(0, 0), 64).putInt(7).putInt(39).putInt(0).putInt(INIT_FLAGS).putInt(INIT_FLAGS2).put(new byte[44]));
+        SESSIONS.put(user, this);   // mounted: a request waits for INIT's answer, as in the kernel (MediaProvider's own lstat at its start)
     }
 
-    /** the daemon's answer to INIT (within INIT_MS), for the log; the session serves from now on */
+    /** INIT's answer (within INIT_MS); every request waits for it */
+    private ByteBuffer ready() throws Errno {
+        ByteBuffer b;
+        try { b = await(init, INIT_MS); } catch (Errno e) { throw new Errno(OsConstants.ENOTCONN); }
+        synchronized (init) {
+            if (b.limit() < 24 || b.getInt(0) != 7) throw new Errno(OsConstants.EPROTO);
+            if (!initialized) { passthrough = (b.getInt(12) & 1 << 30) != 0 && b.limit() >= 36 && (b.getInt(32) & INIT_FLAGS2) != 0; initialized = true; }
+        }
+        return b;
+    }
+
+    /** the daemon's answer to INIT, for the log */
     String awaitInit() throws java.io.IOException {
         ByteBuffer b;
-        try { b = await(init, INIT_MS); } catch (Errno e) { throw new java.io.IOException("INIT: " + e.getMessage()); }
-        if (b.limit() < 24 || b.getInt(0) != 7) throw new java.io.IOException("INIT answered with " + b.limit() + " bytes");
-        passthrough = (b.getInt(12) & 1 << 30) != 0 && b.limit() >= 36 && (b.getInt(32) & INIT_FLAGS2) != 0;
-        SESSIONS.put(user, this);
+        try { b = ready(); } catch (Errno e) { throw new java.io.IOException("INIT: " + e.getMessage()); }
         return "MediaProvider's daemon " + b.getInt(0) + "." + b.getInt(4) + ", flags 0x" + Integer.toHexString(b.getInt(12)) + ", max_write " + b.getInt(20)
                 + ", passthrough " + passthrough;
     }
@@ -165,6 +175,7 @@ final class Fuse {
 
     /** one request, its reply's body (little endian); a reply's descriptor in fd[0] if fd is given, else closed */
     private ByteBuffer call(int op, long node, Caller c, byte[] body, ParcelFileDescriptor[] fd) throws Errno {
+        if (!initialized) ready();
         if (dead) throw new Errno(OsConstants.ENOTCONN);
         long u = uniques.incrementAndGet();
         Call call = new Call(op);
@@ -478,6 +489,7 @@ final class Fuse {
 
     /** A real descriptor: the daemon's (passthrough), else a read-only copy over READ (it redacts); without passthrough writing is EROFS before asking, so nothing is created or truncated for nothing. */
     ParcelFileDescriptor open(Caller c, List<String> path, int flags, int mode) throws Errno {
+        if (!initialized) ready();
         int acc = flags & OsConstants.O_ACCMODE;
         if (!passthrough && (acc != OsConstants.O_RDONLY || (flags & OsConstants.O_TRUNC) != 0)) throw new Errno(OsConstants.EROFS);
         if (path.isEmpty()) throw new Errno(OsConstants.EISDIR);
@@ -610,6 +622,14 @@ final class Fuse {
     /** unlink (UNLINK) or rmdir (RMDIR) */
     void remove(Caller c, List<String> path, int op) throws Errno {
         String name = last(path);
+        Inode in = walk(c, path);
+        try {   // the kernel's VFS before the daemon: unlink of a directory, rmdir of another file
+            Stat a;
+            synchronized (this) { a = in.attr; }
+            if (a == null) a = getattr(c, in, 0, false);
+            if (op == UNLINK && a.isDir()) throw new Errno(OsConstants.EISDIR);
+            if (op == RMDIR && !a.isDir()) throw new Errno(OsConstants.ENOTDIR);
+        } finally { unpin(in); }
         Inode parent = walk(c, path.subList(0, path.size() - 1));
         try {
             call(op, parent.id, c, cstr(name), null);
