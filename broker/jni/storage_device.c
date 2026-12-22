@@ -744,15 +744,40 @@ DIR* fdopendir(int fd) {
     }
     return new_dir(name, e, n, fd);
 }
+/* the system's packages: an app's link Android/TYPE/PKG -> ../.uid-UID/TYPE/PKG of the volume (box.sh appzygote) is the
+ * directory a device has; MediaProvider lists the lower file system's directories by d_type */
+static void as_dir(DIR* d, struct dirent* e) {
+    if (!mnt_user || e == NULL || e->d_type != DT_LNK) return;
+    const int fd = NEXT(dirfd)(d);
+    char t[PATH_MAX], self[32], dir[PATH_MAX];
+    const ssize_t n = syscall(SYS_readlinkat, fd, e->d_name, t, sizeof(t) - 1);
+    if (n <= 8 || strncmp(t, "../.uid-", 8) != 0) return;
+    t[n] = '\0';
+    const char* q = t + 8;
+    if (*q < '0' || *q > '9') return;
+    while (*q >= '0' && *q <= '9') q++;
+    if (*q++ != '/') return;
+    const char* type = q;
+    const char* slash = strchr(type, '/');
+    if (slash == NULL || strcmp(slash + 1, e->d_name) != 0) return;
+    const size_t tl = (size_t)(slash - type);
+    if (!((tl == 4 && strncmp(type, "data", 4) == 0) || (tl == 5 && strncmp(type, "media", 5) == 0) || (tl == 3 && strncmp(type, "obb", 3) == 0))) return;
+    snprintf(self, sizeof(self), "/proc/self/fd/%d", fd);
+    const ssize_t m = syscall(SYS_readlinkat, AT_FDCWD, self, dir, sizeof(dir) - 1);
+    if (m < (ssize_t)(9 + tl)) return;
+    dir[m] = '\0';
+    if (strncmp(dir + m - tl - 9, "/Android/", 9) == 0 && strncmp(dir + m - tl, type, tl) == 0) e->d_type = DT_DIR;
+}
+
 struct dirent* readdir(DIR* d) {
     struct sdir* s = ours(d);
-    if (s == NULL) return NEXT(readdir)(d);
+    if (s == NULL) { struct dirent* e = NEXT(readdir)(d); as_dir(d, e); return e; }
     return s->pos < s->n ? &s->e[s->pos++] : NULL;
 }
 struct dirent64* readdir64(DIR* d) { return (struct dirent64*)readdir(d); }
 int readdir_r(DIR* d, struct dirent* e, struct dirent** r) {
     struct sdir* s = ours(d);
-    if (s == NULL) return NEXT(readdir_r)(d, e, r);
+    if (s == NULL) { const int v = NEXT(readdir_r)(d, e, r); if (v == 0 && *r != NULL) as_dir(d, *r); return v; }
     if (s->pos < s->n) { *e = s->e[s->pos++]; *r = e; } else *r = NULL;
     return 0;
 }
