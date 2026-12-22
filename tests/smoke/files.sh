@@ -4,7 +4,8 @@
 # (another app: what it sees of them, without and with READ_MEDIA_IMAGES). The desktop's folders of the test (XDG_*_DIR in
 # OUTDIR/home, never the user's): Download, Pictures (with desktop.png), Music and Videos, read and written as the world's
 # (R37, R74). The file picker (DocumentsUI, ExternalStorageProvider): a text file of Download picked at that folder, changed,
-# saved, its access kept; the world anew on its data: opened again with the kept access only. The picture picker (Gallery2). Free space as an app store asks.
+# saved, its access kept; the world anew on its data: opened again with the kept access only. Pictures and videos picked in Gallery2, a sound
+# with AhlDesktopFiles' AudioPicker (ACTION_PICK), each cancelled once. Free space as an app store asks.
 # DownloadManager into Download is part download's; what the removed path's files.sh did besides is named in new-path-open.txt
 # (files-other, files-web, files-download: its gui.sh drove DocumentsUI by the views' texts, which the world's view dump has not).
 # usage: files.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -15,6 +16,9 @@ rm -rf $DL $PIC $MUS $VID; mkdir -p $DL $PIC $MUS $VID
 export XDG_DOWNLOAD_DIR=$DL XDG_PICTURES_DIR=$PIC XDG_MUSIC_DIR=$MUS XDG_VIDEOS_DIR=$VID
 base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg== > $PIC/desktop.png
 echo hello > $DL/note.txt
+python3 -I -c 'import struct, sys
+sys.stdout.buffer.write(b"RIFF" + struct.pack("<I", 36 + 32000) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 16000, 2, 16) + b"data" + struct.pack("<I", 32000) + bytes(32000))' > $MUS/desk-song.wav   # 2 s
+ffmpeg -v error -y -f lavfi -i smptebars=size=320x240:rate=10 -t 1 -c:v mpeg4 $VID/desk-clip.mp4 2> $O/clip.err
 mark() { echo $(cat $WL/$F1.log 2> /dev/null | wc -l):$(cat $WL/$F2.log 2> /dev/null | wc -l); }   # the apps' log lines so far
 since() { { tail -n +$((${1%:*} + 1)) $WL/$F1.log; tail -n +$((${1#*:} + 1)) $WL/$F2.log; } > $2 2> /dev/null; }   # MARK FILE: the lines after it
 # MARK REGEX S FILE: the apps' lines after MARK into FILE once one matches, within S seconds (waitfor counts the world's logcat too: each line twice)
@@ -34,6 +38,16 @@ await 60 grep -q 'note.txt' $H/broker/system/urigrants.xml; cp $H/broker/system/
 # the picker of pictures (ACTION_PICK, Gallery2), before the app makes pictures: one album, then its one picture, each in the window's middle
 m=$(mark); start media $F1/.Main -S --es url media
 for i in 1 2; do sleep 3; tap id/gl_root_view com.android.gallery3d; done; waitfor "FILES media (content|nothing|error)" 30; since $m $O/media.log
+# "Cancel" in Gallery2's action bar; a video of its album
+m=$(mark); start mediacancel $F1/.Main -S --es url media; sleep 3; tap id/action_cancel com.android.gallery3d; waitfor "FILES media nothing" 30; since $m $O/mediacancel.log
+m=$(mark); start video $F1/.Main -S --es url video
+for i in 1 2; do sleep 3; tap id/gl_root_view com.android.gallery3d; done; waitfor "FILES video (content|nothing|error)" 30; since $m $O/video.log
+# a sound: the file picker at the audio library, its first row (artist, album) down to the song; then Back out of the picker
+m=$(mark); start audio $F1/.Main -S --es url audio
+for i in 1 2 3; do sleep 3; since $m $O/audio.log; grep -q 'FILES audio ' $O/audio.log && break; views com.android.documentsui > $O/audio-views$i.txt 2>&1; tap id/item_root com.android.documentsui; done
+waitfor "FILES audio (content|nothing|error)" 30; since $m $O/audio.log
+m=$(mark); start audiocancel $F1/.Main -S --es url audio; sleep 3
+for i in 1 2 3; do since $m $O/audiocancel.log; grep -q 'FILES audio ' $O/audiocancel.log && break; key BACK; sleep 2; done; since $m $O/audiocancel.log
 sh package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER > $O/launcher.txt 2>&1
 for t in image/png video/mp4 audio/mpeg; do for u in content://media/external/file/1 file:///storage/emulated/0/a http://example.com/a https://example.com/a; do
   echo "$t $u $(sh package query-activities --brief -a android.intent.action.VIEW -d $u -t $t 2> /dev/null | grep -E '^ *[a-z0-9.]+/' | xargs)"; done; done > $O/viewers.txt
@@ -91,6 +105,10 @@ c "... ExternalStorageProvider's descriptor \"r\" of it stays read only in the a
 chk "... the change is in the desktop's file" "printf 'hello\n+edited\n' | cmp -s - $DL/note.txt"
 c "... the world anew on its data: opened again with the kept access" 'FILES reopen kept true read hello\|\+edited\|' $O/reopen.log
 c "a picture picked with ACTION_PICK (Gallery2), read by the app with the pick's grant alone" 'FILES media content://media/[^ ]+ image 1x1' $O/media.log
+c "... \"Cancel\" in its action bar, without a touchscreen: RESULT_CANCELED" 'FILES media nothing 0' $O/mediacancel.log
+c "a video picked with ACTION_PICK (Gallery2), read with the pick's grant alone" 'FILES video content://media/[^ ]+ title desk-clip [1-9][0-9]* ms video/mp4 read [1-9][0-9]* write refused permission false' $O/video.log
+c "a sound picked with ACTION_PICK (AudioPicker): MediaStore's item, title, duration and content with the pick's grant alone" 'FILES audio content://media/external/audio/media/[0-9]+ title desk-song 2000 ms audio/[a-z-]+ read 32044 write refused permission false' $O/audio.log
+c "... Back out of the file picker: RESULT_CANCELED" 'FILES audio nothing 0' $O/audiocancel.log
 chk "... Gallery2 has no icon" "grep -q '/' $O/launcher.txt && ! grep -q gallery3d $O/launcher.txt"
 chk "VIEW of a picture, a video, a sound (content, file, http, https): the desktop's programs alone, no question" \
   "[ \$(grep -c ' io.github.jimbambuli.ahl.desktopfiles/.DesktopOpen\$' $O/viewers.txt) = 12 ] && [ \$(wc -w < $O/viewers.txt) = 36 ]"

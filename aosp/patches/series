@@ -114,3 +114,4 @@ frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-sessi
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-session-over-a-socket.diff
 frameworks/native frameworks-native-0052-rpc-stopprocess-ends-the-uds-service-manager-session.diff
 packages/apps/Gallery2 packages-apps-Gallery2-0001-picks-pictures-and-videos-only.diff
+packages/apps/Gallery2 packages-apps-Gallery2-0002-picker-s-action-bar-without-a-touchscreen.diff

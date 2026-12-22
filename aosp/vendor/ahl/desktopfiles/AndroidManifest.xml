@@ -16,7 +16,8 @@
     <!-- DesktopBiometricPrompt: the desktop's key confirmed by the desktop's fingerprint reader (FingerprintManager) -->
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- DesktopOpen: media an app names by its path (VIEW of a file: Uri), as a device's gallery reads them; granted by default -->
+    <!-- DesktopOpen: media an app names by its path (VIEW of a file: Uri), as a device's gallery reads them; AudioPicker: a
+         sound's read grant for the app that picks; granted by default -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
@@ -91,6 +92,16 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <!-- a sound of MediaStore picked in the file picker (filter: AOSP Music's MusicPicker; GET_CONTENT is DocumentsUI's) -->
+        <activity android:name=".AudioPicker" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PICK" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="vnd.android.cursor.dir/audio" />
             </intent-filter>
         </activity>
         <!-- an app's screen capture (MediaProjectionManager.createScreenCaptureIntent): Android's consent, AOSP's

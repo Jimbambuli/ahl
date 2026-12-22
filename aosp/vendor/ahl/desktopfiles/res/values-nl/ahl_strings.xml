@@ -9,4 +9,5 @@
     <string name="key_password_none">Geen vingerafdruklezer. Stel eenmalig in om met je bureaubladwachtwoord te bevestigen: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Bureaubladwachtwoord niet bevestigd</string>
     <string name="key_try_again">Opnieuw</string>
+    <string name="pick_audio_not_in_library">Dit bestand staat niet in de mediabibliotheek. Kies een ander bestand.</string>
 </resources>
