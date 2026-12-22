@@ -43,7 +43,8 @@ FAKEIN=$(readlink -f $T/own)/bin/fakein
 $FAKEIN abs $(( ${AHL_W:-1280} - 1 )) $(( ${AHL_H:-800} - 1 )) hold > $O/fakein.log 2>&1 & DEV="$DEV $!"
 CTS=${AHL_CTS:?directory with the CTS APKs}
 # CTS_RESUME: a run that goes on in its OUTDIR (ctsfull.sh): results stay, lines in OUTDIR/done are not run again, one under way goes on behind its last test
-[ -n "$CTS_RESUME" ] || { : > $O/results.txt; [ ! -d $O/done ] || rmtree $O/done > /dev/null; }
+# a new run: no attempt of an earlier one in OUTDIR is read as this one's
+[ -n "$CTS_RESUME" ] || { : > $O/results.txt; [ ! -d $O/done ] || rmtree $O/done > /dev/null; find $O -maxdepth 1 -name '*.txt.[0-9]*' -delete; rm -f $O/hangs.txt; }
 touch $O/results.txt; mkdir -p $O/done; rm -f $O/partial
 # tradefed starts only on a booted device with the default roles granted: the starter holds HOME before a test package can become the home screen
 for i in $(seq 60); do [ -n "$(< /dev/null timeout 10 $CLI shell cmd role get-role-holders android.app.role.HOME 2>/dev/null)" ] && break; sleep 1; done
