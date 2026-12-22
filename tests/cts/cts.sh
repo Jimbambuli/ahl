@@ -3,7 +3,8 @@
 # Lines "netns APK RUNNER CLASS..." run afterwards in a second session in a network namespace of its own (nothing of the machine's network is touched); results are added to OUTDIR/results.txt. Its networks:
 # - a Wi-Fi network: pasta (user-mode networking) gives the namespace wlan0 (10.0.2.15/24 via 10.0.2.2, 2001:db8::3/64 via fe80::1, DNS 10.0.2.3 forwarded), connections made as the user's sockets;
 #   the fake NetworkManager (nmfake.py, state "wifi") describes it as the connected, saved Wi-Fi network; a Wi-Fi device (FEATURE_WIFI) is a phy in the broker's /sys. No port is forwarded; pasta ends when killed (--no-netns-quit).
-# - persistent TAP devices testtap0-3 made beforehand for the broker's uid (ahl.TestNetworks: TestNetworkManager).
+# - persistent TAP devices testtap0-127 made beforehand for the broker's uid, up: AOSP's TestNetworkService counts its names up from 0 in each world and attaches to them without CAP_NET_ADMIN (jni/testtap_device.c). No testtun devices, no addresses.
+#   A stage that cannot make a test network ends with "cts: no test network".
 # Lines "btfake APK RUNNER CLASS..." run in a session of their own with a fake BlueZ (tests/smoke/btfake.py) on a test bus as the world's system bus; never the machine's bus or adapter. Results are added to OUTDIR/results.txt.
 # The whole CTS of the AOSP tree, in stages that go on where they ended: ctsplan.py (plan from module-info.json and data/cts-groups.txt), ctsfull.sh (CTS_RESUME, CTS_BUDGET of ctstest.sh), ctsresult.py summary.
 # usage: AHL_CTS=DIR cts.sh TREE OUTDIR    env ONLY="APK ...", CTSLIST, LIMIT (s for a class), TEST_STALL (s without output: a test hangs)
@@ -14,8 +15,9 @@ export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
 if [ "$3" = netns ]; then   # inside: a user namespace of our own (our uid, its capabilities until setpriv below) with its network namespace
   ip link set lo up
-  for i in 0 1 2 3; do ip tuntap add mode tap user $(id -u) group $(id -g) name testtap$i && ip link set testtap$i up || exit 1; done
-  export AHL_TEST_TAPS=4
+  export AHL_TEST_TAPS=128
+  for ((i = 0; i < AHL_TEST_TAPS; i++)); do ip tuntap add mode tap user $(id -u) group $(id -g) name testtap$i && ip link set testtap$i multicast on up \
+    || { echo "cts: no test network: TAP device testtap$i not made"; exit 1; }; done
   for i in $(seq 100); do ip -4 addr show wlan0 2>/dev/null | grep -q 10.0.2.15 && break; sleep 0.1; done
   ip -4 addr show wlan0 | grep -q 10.0.2.15 || { echo "cts: no Wi-Fi (pasta)"; exit 1; }
   mkdir -p $O/sys/class/ieee80211/phy0
