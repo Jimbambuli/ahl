@@ -94,9 +94,10 @@ constexpr int32_t kGestures = 3;
 constexpr int32_t kTouchScreen = 4, kRelative = 5;
 constexpr int32_t kTouchSlots = 10;
 constexpr int32_t kMtToolFinger = 0, kMtToolPalm = 2;   // ABS_MT_TOOL_TYPE's MT_TOOL_FINGER and MT_TOOL_PALM
-// The two fingers' span (display pixels): at least kSpanLow, more than AOSP's ScaleGestureDetector needs to scale
-// (config_minScalingSpan, 27 mm, at the display's kNoOpDpi: 340 pixels); at most what the window has around the pointer
-constexpr double kSpanLow = 360;
+// AOSP's ScaleGestureDetector scales from a span of config_minScalingSpan on (27 mm, 32 mm in a window from sw600dp on, at
+// the display's kNoOpDpi) and once the span changed by more than twice config_viewConfigurationTouchSlop (8 dp)
+constexpr double kMinSpanMm = 27, kMinSpanLargeMm = 32, kLargeSwDp = 600, kSpanSlopDp = 16;
+constexpr double kStrokeRoom = 1.7;           // the fingers slant where the window has less than this times the least span
 constexpr double kZoomDetent = 1.25;          // Ctrl + wheel: a detent zooms by this (up: in), a part of one in proportion
 constexpr double kTurnDetent = M_PI / 12;     // Ctrl + Shift + wheel: a detent turns by 15 degrees (down: clockwise)
 constexpr int32_t kWheelTicks = 5;            // ... smoothly: the fingers move a detent's way in this many events
@@ -658,20 +659,30 @@ struct WaylandFrameComposer::State {
     void takeGestures();
     uint32_t modifiers = 0;          // the seat keyboard's modifiers held (wl_keyboard.modifiers' depressed, xkb's real ones)
     std::set<int32_t> noShortcuts;   // tasks whose app's setting "mouse shortcuts as touch gestures" is off
-    // the two fingers: down on task's window at cx, cy (display pixels) with radius r and angle a (radians, from the
-    // x axis, clockwise as y goes down); the gesture's own radius times scaleOf is the fingers' (a stroke restarts with
-    // another one when they would leave the window or come closer than kSpanLow)
+    // the two fingers on task's window. A gesture says where they shall be (to); one stroke shows of it what the window has
+    // room for, then they lift and go on from there. A stroke that zooms (way 1: apart, -1: closer) goes down a slop before
+    // its start, so that AOSP's detector scales from the start on. A radius is zoom * scaleOf (display pixels)
     struct Fingers {
-        bool on = false, down = false;
-        int32_t task = 0;
-        double cx = 0, cy = 0, r = 0, a = 0, scaleOf = 1;
+        bool on = false, down = false, started = false;   // started: past the slop
+        int32_t task = 0, way = 0;
+        struct Place { double cx = 0, cy = 0, zoom = 1, a = 0; } at, to;   // a: radians from the x axis, clockwise
+        double slant = 0, start = 0, scaleOf = 1, r = 0;   // r: the radius now; slant: the angle at the gesture's begin; start: the stroke's radius there
+        bool pending = false;      // to is not shown yet
+        int64_t next = 0;          // no step before this
+        int64_t settle = 0;        // the last place once more then (0: done): the app's resampling ran ahead of it
+        const char* ending = nullptr;   // the gesture ended; the fingers lift once they are there
         int32_t trackingId = 0;
     } two;
-    void fingersStart(double cx, double cy, double r);
-    void fingersTo(double cx, double cy, double r, double a);
+    void fingersStart(double cx, double cy, int32_t way);
+    void fingersTo(double cx, double cy, double zoom, double turn);
+    void fingersStep(int64_t now);
+    void fingersTick(int64_t now);
+    bool fingersBusy(int64_t now) const { return two.on && (!two.started || two.pending || now < two.next); }
     void fingersEnd(const char* why);
-    void fingersPut(bool down);
+    void fingersPut(double r);
+    void fingersLift();
     double fingersRoom(double cx, double cy, double a);
+    double fingersLow();
     // the wheel's gesture: the zoom's logarithm and the angle wanted (the wheel's sum) and where the fingers are; each tick
     // (kTickNs) moves them by the rest over the ticks left
     struct WheelGesture {
@@ -679,14 +690,15 @@ struct WaylandFrameComposer::State {
         double logWanted = 0, logAt = 0, angleWanted = 0, angleAt = 0;
         int32_t ticksLeft = 0;
         int64_t nextTick = 0, last = 0;
-        double base = 0;   // the gesture's radius at its start
     } wheelGesture;
     bool wheelShortcut(int32_t v120);
     void wheelTick(int64_t now);
     int64_t wheelTimeout(int64_t now) const;
-    // a touchpad's pinch: where it began (display pixels), its centre's motion (logical) and the fingers' radius at its start
+    // a touchpad's pinch: its task, where it began (display pixels), its centre's motion (logical) and its turn (radians). The
+    // fingers go down once it says which way it goes
     bool padPinch = false;
-    double padX = 0, padY = 0, padDx = 0, padDy = 0, padR = 0;
+    int32_t padTask = 0;
+    double padX = 0, padY = 0, padDx = 0, padDy = 0, padTurn = 0;
     // The desktop's touch screen (wl_touch; Waydroid's hwcomposer was the idea, R42): while the seat has touch the source has
     // a touch screen of kTouchSlots slots (kTouchScreen), and each point of the desktop on a window of Android's is a slot of it
     // at its place on the display, stamped with the compositor's time (eventNs), each wl_touch.frame one report. A point stays
@@ -2169,24 +2181,20 @@ double State::fingersRoom(double cx, double cy, double a) {
     const double c = std::fabs(std::cos(a)), s = std::fabs(std::sin(a));
     return std::min(c > 1e-6 ? rx / c : 1e9, s > 1e-6 ? ry / s : 1e9);
 }
-// both fingers down (new tracking ids) or moved to where two says, or lifted (down false)
-void State::fingersPut(bool down) {
-    if (!down) {
-        for (int32_t i = 0; i < 2; i++) {
-            input(kGestures, EV_ABS, ABS_MT_SLOT, i);
-            input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, -1);
-        }
-        sync(kGestures);
-        two.down = false;
-        ALOGI("hwc3-wayland: two fingers up on task %d", two.task);
-        return;
-    }
+// the least radius AOSP's detector scales at in the window of two.task (and a pixel for rounding)
+double State::fingersLow() {
+    std::scoped_lock l(mu);
+    auto it = tasks.find(two.task);
+    const bool large = it != tasks.end() && std::min(it->second->w, it->second->h) / scale >= kLargeSwDp;
+    return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * kNoOpDpi / 2 + 1;
+}
+// both fingers r from the centre of two.at: down (new tracking ids) or moved there
+void State::fingersPut(double r) {
     const bool fresh = !two.down;
     if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
-    const double r = two.r * two.scaleOf;
     for (int32_t i = 0; i < 2; i++) {
         const double sign = i == 0 ? -1 : 1;
-        const double x = two.cx + sign * r * std::cos(two.a), y = two.cy + sign * r * std::sin(two.a);
+        const double x = two.at.cx + sign * r * std::cos(two.at.a), y = two.at.cy + sign * r * std::sin(two.at.a);
         input(kGestures, EV_ABS, ABS_MT_SLOT, i);
         if (fresh) input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId + i);
         input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
@@ -2194,44 +2202,93 @@ void State::fingersPut(bool down) {
     }
     sync(kGestures);
     two.down = true;
+    two.r = r;
     if (fresh)
-        ALOGI("hwc3-wayland: two fingers down on task %d around %.0f,%.0f, %.0f apart at %.1f degrees", two.task, two.cx,
-              two.cy, 2 * r, two.a * 180 / M_PI);
+        ALOGI("hwc3-wayland: two fingers down on task %d around %.0f,%.0f, %.0f apart at %.1f degrees", two.task, two.at.cx,
+              two.at.cy, 2 * r, two.at.a * 180 / M_PI);
 }
-// the gesture's fingers to cx, cy, its radius r and angle a. Where they would leave the window, or come closer than
-// kSpanLow (the window permitting), the stroke ends and a new one goes on from where the fingers have most room (as a hand
-// lifts and pinches again); the gesture's radius stays its own (scaleOf: the stroke's)
-void State::fingersTo(double cx, double cy, double r, double a) {
-    const double room = fingersRoom(cx, cy, a);
+void State::fingersLift() {
+    for (int32_t i = 0; i < 2; i++) {
+        input(kGestures, EV_ABS, ABS_MT_SLOT, i);
+        input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    }
+    sync(kGestures);
+    two.down = two.started = false;
+    two.settle = 0;
+    ALOGI("hwc3-wayland: two fingers up on task %d", two.task);
+}
+// the gesture is at cx, cy now, zoomed and turned (radians) by this since its begin
+void State::fingersTo(double cx, double cy, double zoom, double turn) {
+    two.to = {.cx = cx, .cy = cy, .zoom = zoom, .a = two.slant + turn};
+    two.pending = true;
+    fingersStep(nowNs());
+}
+// the next event of the fingers on their way to two.to: down, at the stroke's start (past the slop), then the gesture's places;
+// where they would leave the window or come closer than AOSP scales they lift there and a new stroke goes on
+void State::fingersStep(int64_t now) {
+    if (!two.on || now < two.next) return;
+    const double room = fingersRoom(two.to.cx, two.to.cy, two.to.a);
     if (room < 1) {
         fingersEnd("the centre is off the window");
         return;
     }
-    const double low = std::min(kSpanLow / 2, room / 2);
-    double at = r * two.scaleOf;
-    const bool big = at > room, small = at < low;
-    if (two.down && (big || small)) fingersPut(false);
-    two.cx = cx, two.cy = cy, two.r = r, two.a = a;
+    const double low = std::min(fingersLow(), room), slop = kSpanSlopDp * scale / 2 + 1;
+    const bool tight = room < low + 2 * slop;   // no room to scale in: one stroke, as far as it goes
+    const double shown = two.at.zoom;
+    two.at = two.to;
     if (!two.down) {
-        if (big || small) at = big ? low : room;   // a stroke again: from where it has most room for the way it goes
-        two.scaleOf = at / r;
+        two.at.zoom = shown;
+        two.start = two.way > 0 ? low : two.way < 0 ? std::max(room - slop, low) : std::sqrt(low * room);
+        two.scaleOf = two.start / shown;
+        fingersPut(std::clamp(two.start - two.way * slop, 1.0, std::max(room, 1.0)));
+        two.started = two.way == 0;
+        two.next = now + kTickNs;
+        return;
     }
-    fingersPut(true);
+    if (!two.started) {   // two ticks: a frame of the app's has this one last, its detector begins here
+        two.at.zoom = shown;
+        fingersPut(two.start);
+        two.started = true;
+        two.next = now + 2 * kTickNs;
+        return;
+    }
+    const double r = two.to.zoom * two.scaleOf, there = std::clamp(r, low, room);
+    if (!tight && std::fabs(r - there) > 0.5) {   // lift at the limit, a new stroke goes on from there
+        two.way = std::fabs(std::log(two.to.zoom / shown)) < 1e-3 ? 0 : r > there ? 1 : -1;
+        two.at.zoom = two.way == 0 ? shown : there / two.scaleOf;
+        if (two.way != 0) fingersPut(there);
+        fingersLift();
+        two.next = now + kTickNs;
+        return;
+    }
+    fingersPut(there);
+    two.pending = false;
+    two.settle = now + 2 * kTickNs;   // (a gesture's next event comes before)
 }
-// a gesture begins at cx, cy with the fingers rHint apart from the centre (as room permits; < 0: halfway in the room, as
-// ratios: as much room to scale up as down)
-void State::fingersStart(double cx, double cy, double rHint) {
+void State::fingersTick(int64_t now) {
+    if (!two.on) return;
+    if (!two.started || two.pending) {
+        fingersStep(now);
+    } else if (two.settle != 0 && now >= two.settle) {
+        fingersPut(two.r);
+        two.settle = 0;
+    } else if (two.settle == 0 && two.ending != nullptr) {
+        fingersEnd(two.ending);
+    }
+}
+// a gesture begins at cx, cy: its zoom goes in (way 1), out (-1) or it turns (0). The fingers lie side by side; where the
+// window is too narrow for that they slant as much as they need
+void State::fingersStart(double cx, double cy, int32_t way) {
+    if (two.on) fingersEnd("another gesture");
     if (hovering && !finger()) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
-    two = Fingers{.on = true, .task = pointerTask->id, .trackingId = two.trackingId};
-    const double room = fingersRoom(cx, cy, 0);
-    const double low = std::min(kSpanLow / 2, room / 2);
-    const double r = rHint < 0 ? std::sqrt(low * std::max(low, room)) : std::clamp(rHint, low, std::max(low, room));
-    two.r = r;
-    fingersTo(cx, cy, r, 0);
+    two = Fingers{.on = true, .task = pointerTask->id, .way = way, .trackingId = two.trackingId};
+    const double rx = fingersRoom(cx, cy, 0), ry = fingersRoom(cx, cy, M_PI / 2);
+    two.slant = std::min(std::acos(std::min(1.0, rx / (kStrokeRoom * fingersLow()))), std::atan2(ry, rx));
+    fingersTo(cx, cy, 1, 0);
 }
 void State::fingersEnd(const char* why) {
     if (!two.on) return;
-    if (two.down) fingersPut(false);
+    if (two.down) fingersLift();
     ALOGI("hwc3-wayland: the two fingers' gesture on task %d ended: %s", two.task, why);
     const int32_t task = two.task;
     two.on = false;
@@ -2250,9 +2307,9 @@ bool State::wheelShortcut(int32_t v120) {
     if (!wheelGesture.on) {
         const double cx = pointerTask->x + (px - pointerTask->margin) * scale, cy = pointerTask->y + (py - pointerTask->margin) * scale;
         // the stroke starts where it has most room: a zoom in close, a zoom out apart, a turn halfway
-        fingersStart(cx, cy, turn ? -1 : v120 < 0 ? 0 : 1e9);
+        fingersStart(cx, cy, turn ? 0 : v120 < 0 ? 1 : -1);
         if (!two.on) return true;
-        wheelGesture = WheelGesture{.on = true, .turn = turn, .base = two.r};
+        wheelGesture = WheelGesture{.on = true, .turn = turn};
         ALOGI("hwc3-wayland: Ctrl%s + wheel on task %d: two fingers %s", turn ? " + Shift" : "", two.task,
               turn ? "turn" : "pinch");
     }
@@ -2268,20 +2325,23 @@ bool State::wheelShortcut(int32_t v120) {
 }
 void State::wheelTick(int64_t now) {
     WheelGesture& g = wheelGesture;
-    if (!g.on) return;
+    if (!g.on || fingersBusy(now)) return;
     if (g.ticksLeft > 0 && now >= g.nextTick) {
         g.logAt += (g.logWanted - g.logAt) / g.ticksLeft;
         g.angleAt += (g.angleWanted - g.angleAt) / g.ticksLeft;
         g.ticksLeft--;
         g.nextTick = now + kTickNs;
-        fingersTo(two.cx, two.cy, g.base * std::exp(g.logAt), g.angleAt);
+        fingersTo(two.to.cx, two.to.cy, std::exp(g.logAt), g.angleAt);
         return;
     }
     if (g.ticksLeft == 0 && now - g.last >= kWheelEndNs) fingersEnd("the wheel rested");
 }
-// how long the loop may wait (ns): until the wheel's gesture's next tick or its end, else 100 ms
+// how long the loop may wait (ns): until the fingers' next step, the wheel's gesture's next tick or its end, else 100 ms
 int64_t State::wheelTimeout(int64_t now) const {
     const WheelGesture& g = wheelGesture;
+    if (fingersBusy(now)) return std::clamp<int64_t>(two.next - now, 1000000, 100000000);
+    if (two.on && two.settle != 0) return std::clamp<int64_t>(two.settle - now, 1000000, 100000000);
+    if (two.on && two.ending != nullptr) return 1000000;
     if (!g.on) return 100000000;
     const int64_t at = g.ticksLeft > 0 ? g.nextTick : g.last + kWheelEndNs;
     return std::clamp<int64_t>(at - now, 1000000, 100000000);
@@ -2299,11 +2359,9 @@ void pinchBegin(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, uint32_t, w
         return;
     }
     st->padX = t->x + (st->px - t->margin) * st->scale, st->padY = t->y + (st->py - t->margin) * st->scale;
-    st->padDx = st->padDy = 0;
-    st->fingersStart(st->padX, st->padY, -1);
-    if (!st->two.on) return;
+    st->padDx = st->padDy = st->padTurn = 0;
+    st->padTask = t->id;
     st->padPinch = true;
-    st->padR = st->two.r;
     ALOGI("hwc3-wayland: touchpad pinch of %u fingers on task %d", fingers, t->id);
 }
 void pinchUpdate(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t scale,
@@ -2314,11 +2372,25 @@ void pinchUpdate(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, wl_fixed_t
     const double z = wl_fixed_to_double(scale), turn = wl_fixed_to_double(rotation) * M_PI / 180;
     ALOGI("hwc3-wayland: touchpad pinch scale %.4f rotation %+.2f moved %+.1f,%+.1f", z, wl_fixed_to_double(rotation),
           st->padDx, st->padDy);
-    st->fingersTo(st->padX + st->padDx * st->scale, st->padY + st->padDy * st->scale, st->padR * z, st->two.a + turn);
+    st->padTurn += turn;
+    const double cx = st->padX + st->padDx * st->scale, cy = st->padY + st->padDy * st->scale;
+    if (!st->two.on) {
+        if (st->pointerTask == nullptr || st->pointerTask->id != st->padTask || st->buttons != 0) {
+            st->padPinch = false;
+            return;
+        }
+        const bool zooms = std::fabs(z - 1) >= 0.01;
+        if (!zooms && std::fabs(st->padTurn) < M_PI / 180) return;
+        st->fingersStart(cx, cy, !zooms ? 0 : z > 1 ? 1 : -1);
+        if (!st->two.on) return;
+    }
+    st->fingersTo(cx, cy, z, st->padTurn);
 }
 void pinchEnd(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, uint32_t, int32_t cancelled) {
     auto* st = static_cast<State*>(data);
-    if (st->padPinch) st->fingersEnd(cancelled ? "the touchpad's pinch cancelled" : "the touchpad's pinch ended");
+    if (!st->padPinch) return;
+    st->padPinch = false;
+    if (cancelled) st->fingersEnd("the touchpad's pinch cancelled"); else st->two.ending = "the touchpad's pinch ended";
 }
 const zwp_pointer_gesture_pinch_v1_listener kPinch = {pinchBegin, pinchUpdate, pinchEnd};
 // swipe and hold: nothing of them reaches an app (State::pointerGestures)
@@ -4280,6 +4352,7 @@ void State::loop() {
         tellOutside();
         // touch events without their frame (Mutter 51 sends none after a point's up): the round's events are one report
         if (touchReport) touchFrame(this, touch);
+        fingersTick(nowNs());
         wheelTick(nowNs());
         if (r > 0 && (p[1].revents & POLLIN)) {
             char c[16];
