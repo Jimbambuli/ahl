@@ -20,18 +20,18 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** FUSE in the kernel's role on an emulated volume's session (AHL 8.3 §15): the caller's uid and pid in each request, the daemon decides. */
+/** FUSE in the kernel's role on an emulated volume's session: the caller's uid and pid in each request, the daemon decides. */
 final class Fuse {
     static final int LOOKUP = 1, GETATTR = 3, SETATTR = 4, MKDIR = 9, UNLINK = 10, RMDIR = 11, RENAME = 12, OPEN = 14,
             READ = 15, STATFS = 17, RELEASE = 18, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, ACCESS = 34, CREATE = 35,
             BATCH_FORGET = 42, READDIRPLUS = 44, RENAME2 = 45;
     private static final int NOTIFY_INVAL_INODE = 2, NOTIFY_INVAL_ENTRY = 3, NOTIFY_DELETE = 6;
     static final int FATTR_MODE = 1, FATTR_SIZE = 1 << 3, FATTR_ATIME = 1 << 4, FATTR_MTIME = 1 << 5, FATTR_ATIME_NOW = 1 << 7, FATTR_MTIME_NOW = 1 << 8;
-    /** a READ reply must fit the socket's send buffer (R77 P1: 212992 bytes) */
+    /** a READ reply must fit the socket's send buffer (212992 bytes) */
     static final int MAX_READ = 128 << 10;
     private static final int DIR_CHUNK = 32 << 10;
     private static final long CALL_MS = 30_000, INIT_MS = 5_000;
-    /** what the kernel's INIT 7.39 asks: async reads, O_TRUNC with the open, READDIRPLUS, parallel lookups, flags2; in it Android's passthrough */
+    /** what the kernel's INIT 7.39 asks, in it Android's passthrough */
     private static final int INIT_FLAGS = 1 | 1 << 3 | 1 << 13 | 1 << 18 | 1 << 30, INIT_FLAGS2 = 1 << 31;
     private static final int MAX_NODES = 8192;
     /** above this a copy is a file the reader opens, not memory (as the copies of RpcLoader's fdFilter) */
@@ -39,17 +39,14 @@ final class Fuse {
     private static final int MSG_NOSIGNAL = 0x4000, MSG_TRUNC = 0x20, MSG_CMSG_CLOEXEC = 0x40000000;
     private static final int F_ADD_SEALS = 1033, SEALS = 1 | 2 | 4 | 8, MFD_ALLOW_SEALING = 2;
 
-    /** the sessions of the emulated volumes: user -> its volume's */
     private static final Map<Integer, Fuse> SESSIONS = new ConcurrentHashMap<>();
     static Fuse of(int user) { return SESSIONS.get(user); }
 
-    /** an errno for the caller */
     static final class Errno extends Exception {
         final int errno;
         Errno(int errno) { super(OsConstants.errnoName(errno)); this.errno = errno; }
     }
 
-    /** who asks, as the kernel puts it in the request's header */
     static final class Caller {
         final int uid, pid;
         Caller(int uid, int pid) { this.uid = uid; this.pid = pid; }
@@ -84,14 +81,12 @@ final class Fuse {
         Dentry(Inode parent, String name, Inode inode) { this.parent = parent; this.name = name; this.inode = inode; }
     }
 
-    /** attributes of fuse_attr */
     static final class Stat {
         long ino, size, blocks, atime, mtime, ctime;
         int atimeNsec, mtimeNsec, ctimeNsec, mode, nlink, uid, gid, rdev, blksize;
         boolean isDir() { return (mode & OsConstants.S_IFMT) == OsConstants.S_IFDIR; }
     }
 
-    /** a directory's entry: name, d_type, attributes */
     static final class Entry {
         final String name;
         final int type;
@@ -107,14 +102,12 @@ final class Fuse {
     private final Map<Long, Call> calls = new ConcurrentHashMap<>();
     private final Call init = new Call(INIT);
     private volatile boolean dead;
-    /** the daemon agreed: an open's reply carries the lower file's descriptor */
     private volatile boolean passthrough;
     private volatile boolean initialized;
     private final Inode root = new Inode(1);
     private final Map<Long, Inode> inodes = new HashMap<>();   // the cache (with this)
     private final LinkedHashMap<Dentry, Boolean> lru = new LinkedHashMap<>(64, 0.75f, true);
 
-    /** the session on k (the kernel's end), its INIT sent; awaitInit for the daemon's answer */
     Fuse(String volume, int user, FileDescriptor k) throws ErrnoException, java.net.SocketException {
         this.volume = volume; this.user = user; this.k = k;
         inodes.put(1L, root);
@@ -127,7 +120,6 @@ final class Fuse {
         SESSIONS.put(user, this);   // mounted: a request waits for INIT's answer, as in the kernel (MediaProvider's own lstat at its start)
     }
 
-    /** INIT's answer (within INIT_MS); every request waits for it */
     private ByteBuffer ready() throws Errno {
         ByteBuffer b;
         try { b = await(init, INIT_MS); } catch (Errno e) { throw new Errno(OsConstants.ENOTCONN); }
@@ -138,7 +130,6 @@ final class Fuse {
         return b;
     }
 
-    /** the daemon's answer to INIT, for the log */
     String awaitInit() throws java.io.IOException {
         ByteBuffer b;
         try { b = ready(); } catch (Errno e) { throw new java.io.IOException("INIT: " + e.getMessage()); }
@@ -161,7 +152,6 @@ final class Fuse {
         synchronized (this) { inodes.clear(); lru.clear(); root.children.clear(); }
     }
 
-    // --- the wire
 
     private ByteBuffer header(int op, long unique, long node, Caller c, int body) {
         return ByteBuffer.allocate(40 + body).order(ByteOrder.LITTLE_ENDIAN).putInt(40 + body).putInt(op).putLong(unique)
@@ -173,7 +163,6 @@ final class Fuse {
         synchronized (out) { Os.sendmsg(k, new StructMsghdr(null, new ByteBuffer[] {m}, null, 0), MSG_NOSIGNAL); }
     }
 
-    /** one request, its reply's body (little endian); a reply's descriptor in fd[0] if fd is given, else closed */
     private ByteBuffer call(int op, long node, Caller c, byte[] body, ParcelFileDescriptor[] fd) throws Errno {
         if (!initialized) ready();
         if (dead) throw new Errno(OsConstants.ENOTCONN);
@@ -218,7 +207,6 @@ final class Fuse {
         }
     }
 
-    /** the daemon's replies and notifications, until its end of the socket closes */
     private void receive() {
         ByteBuffer b = ByteBuffer.allocateDirect(MAX_READ + 4096);   // direct: libcore copies a heap buffer's whole array
         try {
@@ -313,7 +301,6 @@ final class Fuse {
 
     private static boolean valid(long until) { return SystemClock.elapsedRealtimeNanos() < until; }
 
-    /** the inode of entry e (fuse_entry_out at e's position) as parent's name, its lookup counted, pinned */
     private Inode entered(Inode parent, String name, ByteBuffer e, int at, List<long[]> forgets) {
         long id = e.getLong(at);
         Inode in = inodes.get(id);
@@ -335,7 +322,6 @@ final class Fuse {
         return in;
     }
 
-    /** parent's entry name gone (the daemon's notification, an unlink or rename): its inode forgotten once unused */
     private void drop(Inode parent, String name, List<long[]> forgets) {
         Dentry d = parent == null ? null : parent.children.get(name);
         if (d != null) unlinkDentry(d, forgets);
@@ -351,14 +337,12 @@ final class Fuse {
         release(d.parent, forgets);
     }
 
-    /** in forgotten if nothing uses it: no entry, no child, no call */
     private void release(Inode in, List<long[]> forgets) {
         if (in == root || in.pins > 0 || in.dentries > 0 || !in.children.isEmpty() || inodes.get(in.id) != in) return;
         inodes.remove(in.id);
         if (in.nlookup > 0) forgets.add(new long[] {in.id, in.nlookup});
     }
 
-    /** the least used leaves out, as the kernel shrinks its dcache */
     private void prune(List<long[]> forgets) {
         for (Iterator<Dentry> it = new ArrayList<>(lru.keySet()).iterator(); it.hasNext() && inodes.size() > MAX_NODES * 3 / 4; ) {
             Dentry d = it.next();
@@ -373,7 +357,6 @@ final class Fuse {
         forget(forgets);
     }
 
-    /** FORGET of each (node, lookups), in batches (no reply) */
     private void forget(List<long[]> forgets) {
         for (int i = 0; i < forgets.size() && !dead; i += 256) {
             List<long[]> part = forgets.subList(i, Math.min(forgets.size(), i + 256));
@@ -383,7 +366,7 @@ final class Fuse {
         }
     }
 
-    /** the inode of path (names below the daemon's root, /storage/emulated), pinned; a LOOKUP for each name not cached */
+    /** the inode of path, pinned; a LOOKUP for each name not cached */
     private Inode walk(Caller c, List<String> path) throws Errno {
         Inode cur;
         synchronized (this) { cur = root; cur.pins++; }
@@ -406,6 +389,12 @@ final class Fuse {
         }
     }
 
+    private static boolean validType(int mode) {
+        int t = mode & OsConstants.S_IFMT;
+        return t == OsConstants.S_IFREG || t == OsConstants.S_IFDIR || t == OsConstants.S_IFLNK || t == OsConstants.S_IFCHR
+                || t == OsConstants.S_IFBLK || t == OsConstants.S_IFIFO || t == OsConstants.S_IFSOCK;
+    }
+
     private Inode lookup(Caller c, Inode parent, String name) throws Errno {
         List<long[]> forgets = new ArrayList<>();
         try {
@@ -417,13 +406,13 @@ final class Fuse {
                 throw x;
             }
             if (e.getLong(0) == 0) throw new Errno(OsConstants.ENOENT);   // a negative entry
+            if (!validType(e.getInt(100))) { forgets.add(new long[] {e.getLong(0), 1}); throw new Errno(OsConstants.EIO); }   // the kernel's fuse_valid_type
             synchronized (this) { return entered(parent, name, e, 0, forgets); }
         } finally {
             forget(forgets);
         }
     }
 
-    // --- the operations, each with the caller's identity
 
     Stat stat(Caller c, List<String> path) throws Errno {
         Inode in = walk(c, path);
@@ -530,7 +519,6 @@ final class Fuse {
         return opened(c, in, fh, fd[0], flags);
     }
 
-    /** the descriptor of an opened handle (unpins in, releases fh) */
     private ParcelFileDescriptor opened(Caller c, Inode in, long fh, ParcelFileDescriptor fd, int flags) throws Errno {
         int acc = flags & OsConstants.O_ACCMODE;
         try {
@@ -558,7 +546,6 @@ final class Fuse {
         }
     }
 
-    /** the handle's content over READ (at most MAX_READ a request), sealed, read only */
     private ParcelFileDescriptor copy(Caller c, Inode in, long fh) throws Errno, java.io.IOException {
         long size = getattr(c, in, fh, true).size;
         if (size > COPY_IN_MEMORY) return copyToFile(c, in, fh);
@@ -576,7 +563,6 @@ final class Fuse {
         }
     }
 
-    /** a large one into a file of the copies' directory, read only by the reader's view of it, then removed */
     private ParcelFileDescriptor copyToFile(Caller c, Inode in, long fh) throws Errno, java.io.IOException {
         String dir = System.getenv("AHL_READER_COPIES");
         if (dir == null) throw new Errno(OsConstants.ENOSPC);
@@ -619,7 +605,6 @@ final class Fuse {
         } finally { unpin(parent); }
     }
 
-    /** unlink (UNLINK) or rmdir (RMDIR) */
     void remove(Caller c, List<String> path, int op) throws Errno {
         String name = last(path);
         Inode in = walk(c, path);
@@ -653,7 +638,6 @@ final class Fuse {
         } finally { unpin(pz); unpin(pa); }
     }
 
-    /** SETATTR: valid of FATTR_*, size, times (seconds, nanoseconds), mode */
     Stat setattr(Caller c, List<String> path, int valid, long size, long atime, int atimeNsec, long mtime, int mtimeNsec, int mode) throws Errno {
         Inode in = walk(c, path);
         try {
@@ -663,13 +647,11 @@ final class Fuse {
         } finally { unpin(in); }
     }
 
-    /** STATFS: blocks, bfree, bavail, files, ffree; bsize, namelen, frsize */
     ByteBuffer statfs(Caller c, List<String> path) throws Errno {
         Inode in = walk(c, path);
         try { return call(STATFS, in.id, c, new byte[0], null); } finally { unpin(in); }
     }
 
-    // --- helpers
 
     private static String last(List<String> path) throws Errno {
         if (path.isEmpty()) throw new Errno(OsConstants.EBUSY);
@@ -683,17 +665,14 @@ final class Fuse {
         return java.util.Arrays.copyOf(b, b.length + 1);
     }
 
-    /** fuse_read_in */
     private static byte[] read(long fh, long off, int size) {
         return le(40).putLong(fh).putLong(off).putInt(size).putInt(0).putLong(0).putInt(0).putInt(0).array();
     }
 
-    /** fuse_release_in */
     private static byte[] release(long fh, int flags) {
         return le(24).putLong(fh).putInt(flags).putInt(0).putLong(0).array();
     }
 
-    /** fuse_attr at at */
     private static Stat attr(ByteBuffer b, int at) {
         Stat s = new Stat();
         s.ino = b.getLong(at); s.size = b.getLong(at + 8); s.blocks = b.getLong(at + 16);

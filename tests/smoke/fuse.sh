@@ -27,15 +27,23 @@ A_UID=$(sh package list packages -U $F1 2>&1 | sed -n "s/.*$F1 uid:\([0-9]*\).*/
 # MediaProvider's memory, started with the volume's mount (R79), once it scanned
 await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L; dumpsys meminfo $MP > $O/mp-meminfo.txt 2>&1
 # A: its files through MediaStore, then by path through ahl.storage
-run own $F1 "fuseown,nd:fork:$D/a.png,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:create:$DL/new.png,st:create:$DL/new.png,st:stat:$DL/new.png,st:write:$DL/new.png,st:open:$DL/new.png,st:create:$D/t.txt,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
+# a default folder missing (removed in the volume): MediaProvider's insert there touches the volume's root through /mnt/user (touchFusePath: utimes, the library)
+rmdir $AHL_STORE/0/Podcasts 2> /dev/null; ls -a $AHL_STORE/0 > $O/root-before.txt
+run own $F1 "fuseown,msaudio:Podcasts/AhlFuse,nd:fork:$D/a.png,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:create:$DL/new.png,st:create:$DL/new.png,st:stat:$DL/new.png,st:write:$DL/new.png,st:open:$DL/new.png,st:create:$D/t.txt,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
+stat -c %y $AHL_STORE/0 > $O/root-mtime.txt 2>&1
 # A by path (the library): Java, the NDK, a program it runs; its own directory stays the sandbox' bind; a gallery of 1000 pictures
-run ownpath $F1 "pa:list:$D,pa:read:$D/gps.jpg,nd:fopen:/sdcard/DCIM/AhlFuse/a.png,pa:exists:/sdcard/DCIM/AhlFuse/a.png,pa:canon:/sdcard/DCIM/AhlFuse/a.png,pa:mkdir:$D/pdir,pa:rename:$D/pdir:$D/pdir2,pa:delete:$D/pdir2,pa:exists:$D/pdir2,pa:write:$DL/pa.txt,pa:read:$DL/pa.txt,pa:mtime:$DL/pa.txt,pa:chmod:$DL/pa.txt,pa:space:$V,pa:list:$V,nd:fork:$D/a.png,ex:cat:$D/a.png,ex:stat:$D/a.png,pa:write:$V/Android/data/$F1/pa.txt,pa:read:$V/Android/data/$F1/pa.txt,pa:make:$V/DCIM/AhlBench:1000,pa:gallery:$V/DCIM/AhlBench"
+run ownpath $F1 "nd:walk:$D:nftw,nd:walk:$D:fts,nd:walk:$D:ftschdir,nd:walk:$D:dirfd,nd:walk:$D:fdopendir,nd:walk:$D:chdir,pa:walk:$D,ex:ls:$D,pa:make:$V/Android/media/$F1/AhlMedia:1,pa:list:$V/Android/media/$F1/AhlMedia,pa:list:$D,pa:read:$D/gps.jpg,nd:fopen:/sdcard/DCIM/AhlFuse/a.png,pa:exists:/sdcard/DCIM/AhlFuse/a.png,pa:canon:/sdcard/DCIM/AhlFuse/a.png,pa:mkdir:$D/pdir,pa:rename:$D/pdir:$D/pdir2,pa:delete:$D/pdir2,pa:exists:$D/pdir2,pa:write:$DL/pa.txt,pa:read:$DL/pa.txt,pa:mtime:$DL/pa.txt,pa:chmod:$DL/pa.txt,pa:space:$V,pa:list:$V,nd:fork:$D/a.png,ex:cat:$D/a.png,ex:stat:$D/a.png,pa:write:$V/Android/data/$F1/pa.txt,pa:read:$V/Android/data/$F1/pa.txt,pa:make:$V/DCIM/AhlBench:1000,pa:gallery:$V/DCIM/AhlBench"
+# the shell (a test's executeShellCommand, uid 2000): the volume's Android/data and obb themselves, as vold binds them for a device's shell
+install_apks $B/shell.apk
+shrun() { echo "$1 $(timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; }
+{ shrun data "ls $V/Android/data"; shrun obb "ls $V/Android/obb"; shrun cat "cat $V/Android/data/$F1/pa.txt"; shrun touch "touch $V/Android/data/$F1/shell.txt"
+  echo "lower $(ls $AHL_STORE/0/Android/data/$F1/shell.txt 2>&1)"; } > $O/shell.txt
 B0="st:list:$D,st:stat:$D/a.png,st:open:$D/a.png,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:list:$DL,pa:list:$D,pa:read:$D/a.png,nd:fopen:$D/a.png,pa:exists:$D/a.png,pa:read:$D/gps.jpg,pa:read:$DL/a.txt"
 # B without a permission
-run none $F2 "nd:fork:$D/a.png,$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,st:unlink:$D/a.png,ex:cat:$D/a.png"
+run none $F2 "nd:fork:$D/a.png,$B0,pa:list:$V/Android/media,pa:exists:$V/Android/media/$F1,pa:list:$V/Android/media/$F1/AhlMedia,pa:list:$V/Android/data,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,st:unlink:$D/a.png,ex:cat:$D/a.png"
 # B with READ_MEDIA_IMAGES, without and with ACCESS_MEDIA_LOCATION
 sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
-run images $F2 "$B0,crgps:gps.jpg,st:unlink:$D/a.png,st:rename:$D/a.png:$D/b.png,st:write:$D/a.png,pa:write:$D/a.png,pa:delete:$D/a.png,ex:cat:$D/a.png,nd:fork:$D/a.png"
+run images $F2 "$B0,pa:list:$V/Android/media/$F1/AhlMedia,crgps:gps.jpg,st:unlink:$D/a.png,st:rename:$D/a.png:$D/b.png,st:write:$D/a.png,pa:write:$D/a.png,pa:delete:$D/a.png,ex:cat:$D/a.png,nd:fork:$D/a.png"
 sh package grant $F2 android.permission.ACCESS_MEDIA_LOCATION >> $O/install.txt 2>&1
 run location $F2 "st:open:$D/gps.jpg,crgps:gps.jpg,pa:read:$D/gps.jpg"
 # revoked while MediaProvider runs on
@@ -114,10 +122,30 @@ c "... ... also before the parent used the storage" "nd fork $D/a.png child stat
 c "P5: a program the app runs (toybox cat, LD_PRELOAD inherited): the picture's bytes" "ex cat $D/a.png rc 0 size [1-9][0-9]* sha $A_PNG" $P
 c "... toybox stat" "ex stat $D/a.png rc 0 out [1-9][0-9]*$" $P
 c "... its own directory (Android/data) stays the sandbox' bind" "pa read $V/Android/data/$F1/pa.txt ok size [1-9]" $P
+c "the shell (executeShellCommand, uid 2000): the volume's Android/data itself with the apps' directories, as vold binds it for a device's shell" "^data run=.*$F1" $O/shell.txt
+c "... Android/obb itself" "^obb run=.*$F1" $O/shell.txt
+c "... another app's file there, read" "^cat run=AHL pa pa.txt$" $O/shell.txt
+c "... and made (the volume's lower file)" "^lower $AHL_STORE/0/Android/data/$F1/shell.txt$" $O/shell.txt
 c "P4: a gallery of 1000 pictures made by path" "pa make $V/DCIM/AhlBench ok made 1000" $P
 c "... its scan: the list, isFile, length, lastModified of each" "pa gallery $V/DCIM/AhlBench ok files 1000 " $P
 echo "note P4 gallery (1000 pictures; list + 3 stats each, attributes of the listing; then a stat each 1.1 s later, over ahl.storage): $(sed -n "s|.*FILES pa gallery $V/DCIM/AhlBench ok ||p" $P)" >> $O/summary.txt
 echo "note NDK fopen+fread of a.png (us): $(sed -n 's|.*FILES nd fopen /sdcard/DCIM/AhlFuse/a.png ok .* us \([0-9]*\).*|\1|p' $P)" >> $O/summary.txt
+c "... the directory tree by nftw (bionic: fts without chdir): the folder and its pictures, each with its stat" "nd walk $D nftw ok 3 [^]]*nostat 0$" $P
+c "... fts without chdir" "nd walk $D fts ok 3 .*nostat 0$" $P
+c "... fts with chdir (fchdir to the directory's descriptor, relative stats)" "nd walk $D ftschdir ok 3 .*nostat 0$" $P
+c "... opendir, dirfd, fstatat by it" "nd walk $D dirfd ok 2 .*nostat 0$" $P
+c "... open(O_DIRECTORY), fdopendir, fstat and fstatat by the descriptor" "nd walk $D fdopendir ok 2 .*nostat 0$" $P
+c "... chdir, opendir(\".\"), relative stat, getcwd" "nd walk $D chdir ok 2 .* cwd $D nostat 0$" $P
+c "... java.nio Files.walk and Files.list (open of the directory, dup, fdopendir)" "pa walk $D ok walk \. a.png gps.jpg list a.png gps.jpg$" $P
+c "... toybox ls run by the app (open of the directory, fdopendir, fstatat)" "ex ls $D rc 0 out a.png gps.jpg$" $P
+c "... a picture in its own Android/media, through the daemon (FUSE on a device, no bind)" "pa list $V/Android/media/$F1/AhlMedia ok \[img0000.png\]" $P
+c "B without a permission: Android/media lists every package's directory, A's among them (the daemon's)" "pa list $V/Android/media ok \[([^]]* )?$F1( |\])" $O/none.log
+c "... A's Android/media directory: a directory, as on a device (not the volume's link)" "pa exists $V/Android/media/$F1 exists true readable true writable (true|false) dir true" $O/none.log
+c "... its picture not listed" "pa list $V/Android/media/$F1/AhlMedia ok \[\]" $O/none.log
+c "... Android/data not listed (MediaProvider: EACCES)" "pa list $V/Android/data null" $O/none.log
+c "B with READ_MEDIA_IMAGES: the picture in A's Android/media listed" "pa list $V/Android/media/$F1/AhlMedia ok \[img0000.png\]" $O/images.log
+c "touchFusePath: MediaProvider's insert into a missing default folder touches the volume's root through /mnt/user" "Touching FUSE path /mnt/user/0/emulated/0" $L
+chk "... ... utimes through the library: the root's mtime has the milliseconds of setLastModified (the daemon's SETATTR), not the nanoseconds of the mkdir before it ($(cat $O/root-mtime.txt))" "grep -q 'msaudio Podcasts/AhlFuse content://' $O/own.log && grep -qE '\.[0-9]{3}000000 ' $O/root-mtime.txt"
 chk "MediaProvider's daemon has its device id (lstat of /mnt/user/0/emulated through the library)" "grep -aq 'FuseDaemon' $L && ! grep -aq 'InitializeDeviceId failed' $L"
 # B: the stages
 c "B without a permission: no picture in the list" "st list $D ok \[\]" $O/none.log

@@ -1,13 +1,11 @@
 FuseDaemon: a FUSE session over a socket
 
-AHL only, not for upstream. Without /dev/fuse the device fd that vold hands
-over (onVolumeChecking) is one end of a socket pair, and the process at the
-other end speaks FUSE in the kernel's role. Over a socket libfuse reads and
-writes the messages (fuse_session_custom_io), without splice, which splits
-large replies, and without a cloned fd. The passthrough ioctl has no socket
-to act on: the lower file's descriptor goes with the OPEN or CREATE reply as
-SCM_RIGHTS. Only the transport changes; what the daemon allows, opens and
-redacts stays as it is. A /dev/fuse session is unchanged.
+Without /dev/fuse the device fd that vold hands over (onVolumeChecking) is
+one end of a socket pair, and the process at the other end speaks FUSE in the
+kernel's role. Over a socket libfuse reads and writes the messages
+(fuse_session_custom_io), without splice or a cloned fd. The passthrough ioctl
+has no socket to act on, so the lower file's descriptor goes with the OPEN or
+CREATE reply as SCM_RIGHTS. A /dev/fuse session is unchanged.
 
 diff --git a/jni/FuseDaemon.cpp b/jni/FuseDaemon.cpp
 index 476a2a5..0949c79 100644

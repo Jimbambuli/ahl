@@ -23,15 +23,11 @@ diff --git a/lmkd.cpp b/lmkd.cpp
  static int calc_swap_utilization(union meminfo *mi) {
      int64_t swap_used = mi->field.total_swap - get_free_swap(mi);
      int64_t total_swappable = mi->field.active_anon + mi->field.inactive_anon +
-@@ -2856,6 +2863,14 @@
+@@ -2856,6 +2863,10 @@
      if (swap_free_low_percentage) {
          swap_low_threshold = mi.field.total_swap * swap_free_low_percentage / 100;
          swap_is_low = get_free_swap(&mi) < swap_low_threshold;
-+        /*
-+         * Full swap is no shortage while the file pages could still be freed: a desktop's zram stays
-+         * full for days with most of its RAM in the page cache. It counts once the free and file
-+         * pages together could not reach the high watermark either.
-+         */
++        /* full swap is no shortage while the file pages could still be freed (zram of a desktop stays full for days) */
 +        if (swap_is_low && freeable_pages(&mi) >= watermarks.high_wmark) {
 +            swap_is_low = false;
 +        }

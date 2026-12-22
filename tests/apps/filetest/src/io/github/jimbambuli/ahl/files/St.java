@@ -6,9 +6,8 @@ import android.os.ParcelFileDescriptor;
 import io.github.jimbambuli.ahl.rofd.RoFd;
 
 /**
- * The service ahl.storage (AHL 8.3 §15) as the library in an app's process will call it, without that library yet: its
- * stable AIDL's transactions by hand (aosp/vendor/ahl/storage, version 1). Commands st:OP:PATH[:ARG], lines
- * "FILES st OP PATH ok ..." or "FILES st OP PATH err ERRNO".
+ * The service ahl.storage as an app's library will call it, without that library: the stable AIDL's transactions by hand.
+ * Commands st:OP:PATH[:ARG], lines "FILES st OP PATH ok ..." or "FILES st OP PATH err ERRNO".
  */
 final class St {
     static final String DESCRIPTOR = "ahl.storage.IStorage";
@@ -34,7 +33,6 @@ final class St {
         } finally { d.recycle(); p.recycle(); }
     }
 
-    /** a Stat (structured parcelable: its size first): mode, size and ino; the reader goes on after it */
     static long[] mode(Parcel p) {
         int at = p.dataPosition(), size = p.readInt();
         long ino = p.readLong(), len = p.readLong();
@@ -63,7 +61,6 @@ final class St {
         return "st " + op + " " + path + " " + r;
     }
 
-    /** a ServiceSpecificException (not public SDK): its code ("... (code N)"), else its message as an errno name */
     static String errno(RuntimeException e) {
         if (!e.getClass().getName().equals("android.os.ServiceSpecificException")) return "error " + e;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(code (-?[0-9]+)\\)").matcher(e.toString());

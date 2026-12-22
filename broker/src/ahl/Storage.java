@@ -9,7 +9,7 @@ import android.system.OsConstants;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The service ahl.storage (AHL 8.3 §15): the shared storage by path, uid and pid from the RPC session (never an argument); MediaProvider decides. */
+/** The service ahl.storage: the shared storage by path; uid and pid come from the RPC session, never an argument. MediaProvider decides. */
 final class Storage extends ahl.storage.IStorage.Stub {
     static final String NAME = "ahl.storage";
     private static final String ROOT = "/storage/emulated";
@@ -55,7 +55,7 @@ final class Storage extends ahl.storage.IStorage.Stub {
         run(() -> { fuse(path).setattr(caller(0), names(path), Fuse.FATTR_SIZE, size, 0, 0, 0, 0, 0); return null; });
     }
 
-    /** utimensat's UTIME_NOW and UTIME_OMIT as the kernel puts them into SETATTR */
+    // utimensat's UTIME_NOW and UTIME_OMIT as the kernel puts them into SETATTR
     private static final int UTIME_NOW = (1 << 30) - 1, UTIME_OMIT = (1 << 30) - 2;
     @Override public void utimens(String path, long atime, int atimeNsec, long mtime, int mtimeNsec) {
         run(() -> {
@@ -86,7 +86,6 @@ final class Storage extends ahl.storage.IStorage.Stub {
 
     private interface Op<T> { T run() throws Fuse.Errno; }
 
-    /** the operation; its errno for the caller (a ServiceSpecificException) */
     private static <T> T run(Op<T> op) {
         // the kernel's work: the caller's StrictMode policy, which comes with the call, is not for the session's socket (NetworkOnMainThreadException)
         StrictMode.ThreadPolicy policy = StrictMode.getThreadPolicy();
@@ -118,7 +117,6 @@ final class Storage extends ahl.storage.IStorage.Stub {
         return u;
     }
 
-    /** the session of the path's user (/storage/emulated/USER/...), ENOTCONN while there is none */
     private static Fuse fuse(String path) throws Fuse.Errno {
         List<String> n = names(path);
         int user;
@@ -128,7 +126,6 @@ final class Storage extends ahl.storage.IStorage.Stub {
         return f;
     }
 
-    /** the names below /storage/emulated: an absolute path, "." left out, ".." taken back, no NUL */
     static List<String> names(String path) throws Fuse.Errno {
         if (path == null || path.indexOf('\0') >= 0) throw new Fuse.Errno(OsConstants.EINVAL);
         if (!path.equals(ROOT) && !path.startsWith(ROOT + "/")) throw new Fuse.Errno(OsConstants.ENOENT);
@@ -144,10 +141,9 @@ final class Storage extends ahl.storage.IStorage.Stub {
                 r.add(s);
             }
         }
-        // apps' own directories: on a device vold's binds, not the daemon's; each app's sandbox has its own (AHL 8.3 §15), and
-        // Android/.uid-UID holds them in the volume (box.sh appzygote), which a device has not
-        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb")
-                || r.get(2).startsWith(".uid-"))) {
+        // an app's own directories are not the daemon's: each sandbox has its own (box.sh appzygote), which a device has not
+        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).startsWith(".uid-")
+                || (r.size() >= 4 && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb"))))) {
             throw new Fuse.Errno(OsConstants.ENOENT);
         }
         return r;

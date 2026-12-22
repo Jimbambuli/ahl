@@ -1,14 +1,8 @@
-/* The shared storage by path in the world's bionic processes (libahl_d_storage, LD_PRELOAD after libahl_d_appzygote and
- * before libahl_d_path; AHL 8.3 §15). On a device the kernel's FUSE mount of the volume sends an app's path calls to
- * MediaProvider's daemon; here the sandbox shows no shared folders, and this library sends those calls to the broker's
- * service ahl.storage, which puts the caller's uid and pid from its session into the FUSE requests: MediaProvider decides.
- * Compatibility, not a boundary (direct system calls reach the sandbox' empty skeleton).
- *   - An app (default): /storage/emulated/0, /sdcard and /storage/self/primary, but not Android, Android/data, Android/obb
- *     and the own directories in Android/media, which are the sandbox' binds as vold's on a device.
- *   - The system's packages (AHL_MNT_USER): /mnt/user/USER/emulated, vold's FUSE mount where MediaProvider opens what it
- *     redacts (openWithFuse, with the thread's id) and takes the daemon's device id; /storage there is the volume itself.
- * Only absolute paths, "." and ".." taken textually. A listing's attributes are kept 1 s for stat (a gallery's list,
- * then a stat per file), dropped at any change made here. A child forked without exec gets ENOENT (its parent's session).
+/* The shared storage by path (LD_PRELOAD after libahl_d_appzygote, before libahl_d_path): a device's kernel sends these
+ * calls over its FUSE mount to MediaProvider's daemon; here they go to the broker's ahl.storage, which puts the caller's
+ * uid and pid from its session into the FUSE requests, so MediaProvider decides. Compatibility, not a boundary.
+ * Local stays what the sandbox has itself (Android, the own Android/data|obb/PKG binds, as vold's on a device); the
+ * system's packages (AHL_MNT_USER) route vold's /mnt/user/USER/emulated instead. A forked child without exec gets ENOENT.
  * Its stable AIDL (version 2) by hand over libbinder_ndk. */
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
@@ -80,12 +74,26 @@ static struct {
     int (*fchmodat)(int, const char*, mode_t, int);
     ssize_t (*readlink)(const char*, char*, size_t);
     ssize_t (*readlinkat)(int, const char*, char*, size_t);
+    DIR* (*fdopendir)(int);
+    int (*close)(int);
+    int (*fdsan_close)(int, uint64_t);
+    int (*dup)(int);
+    int (*dup2)(int, int);
+    int (*dup3)(int, int, int);
+    int (*fcntl)(int, int, ...);
+    int (*fstat)(int, struct stat*);
+    int (*chdir)(const char*);
+    int (*fchdir)(int);
+    char* (*getcwd)(char*, size_t);
     AIBinder* (*check_service)(const char*);   /* libbinder_ndk's platform API, not in the NDK's stubs */
 } next;
 static int32_t resolved;
+static int32_t loaded;     /* the constructor ran: before it, libbinder's constructors may not have either */
 static int32_t mnt_user;   /* the system's packages: /mnt/user/USER/emulated */
 static int32_t zygote;     /* the zygote: its forks are app processes with sessions of their own */
 static int32_t forked;     /* a child forked without exec: its parent's session */
+static int32_t android;    /* the volume's Android itself is the sandbox's (a device's shell: vold's bind of Android/data and obb) */
+static int32_t volume_android(void);
 
 #define R(f) next.f = dlsym(RTLD_NEXT, #f)
 static void resolve_next(void) {
@@ -94,10 +102,15 @@ static void resolve_next(void) {
     R(opendir); R(readdir); R(readdir_r); R(closedir); R(rewinddir); R(telldir); R(seekdir); R(dirfd); R(scandir);
     R(mkdir); R(mkdirat); R(unlink); R(unlinkat); R(rmdir); R(remove); R(rename); R(renameat); R(renameat2); R(realpath);
     R(statfs); R(statvfs); R(truncate); R(utimes); R(lutimes); R(utime); R(utimensat); R(chmod); R(fchmodat); R(readlink); R(readlinkat);
+    R(fdopendir); R(close); next.fdsan_close = dlsym(RTLD_NEXT, "android_fdsan_close_with_tag"); R(dup); R(dup2); R(dup3); R(fcntl);
+    R(fstat); R(chdir); R(fchdir); R(getcwd);
     next.check_service = (AIBinder * (*)(const char*))dlsym(RTLD_DEFAULT, "AServiceManager_checkService");
     __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
 }
 #define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
+/* before the constructor, the descriptor calls go to the kernel: an earlier preload's constructor may call them in a vfork
+ * child, where dlsym waits for the linker's lock its parent holds */
+#define EARLY (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) == 0)
 
 static void after_fork(void) {
     if (zygote) zygote = 0;   /* an app process: specialized, it connects its own session */
@@ -117,7 +130,9 @@ __attribute__((constructor)) static void load(void) {
             if (strcmp(b + i, "--zygote") == 0) zygote = 1;
         }
     }
+    android = volume_android();
     pthread_atfork(NULL, NULL, after_fork);
+    __atomic_store_n(&loaded, 1, __ATOMIC_RELEASE);
 }
 
 /* --- paths */
@@ -150,28 +165,48 @@ static int32_t starts(const char* p, const char* a, size_t l) { return strncmp(p
 #define V0 ROOT "/0"
 static const char* const aliases[] = {V0, "/sdcard", "/storage/self/primary"};
 
-/* is the rest after V0 the sandbox' own (Android, Android/data and obb, an own directory of Android/media)? */
+/* an app's skeleton is on the file system of V0; the volume's Android, bound or linked in, is not */
+static int32_t volume_android(void) {
+    struct stat v, a;
+    return syscall(SYS_newfstatat, AT_FDCWD, V0, &v, AT_SYMLINK_NOFOLLOW) == 0
+        && syscall(SYS_newfstatat, AT_FDCWD, V0 "/Android/data", &a, 0) == 0 && a.st_dev != v.st_dev;
+}
+
+/* what the sandbox has itself under V0; Android/media and the rest are FUSE on a device, the daemon's */
 static int32_t local(const char* rest) {
     if (!starts(rest, "/Android", 8)) return 0;
     const char* t = rest + 8;
-    if (*t == '\0') return 1;
-    t++;
-    if (starts(t, "data", 4) || starts(t, "obb", 3)) return 1;
-    if (!starts(t, "media", 5)) return 0;
-    if (t[5] == '\0') return 1;
+    size_t k = 0;
+    if (*t != '\0') {
+        t++;
+        k = starts(t, "data", 4) ? 4 : starts(t, "obb", 3) ? 3 : 0;
+        if (k == 0) return 0;
+        if (android) return 1;
+        if (t[k] == '\0') return 0;
+        k += 1 + strcspn(t + k + 1, "/");
+    }
     char own[PATH_MAX];
-    const char* name = t + 6;
-    size_t k = strcspn(name, "/");
-    if (snprintf(own, sizeof(own), V0 "/Android/media/%.*s", (int)k, name) >= (int)sizeof(own)) return 0;
+    if (snprintf(own, sizeof(own), V0 "/Android%s%.*s", k > 0 ? "/" : "", (int)k, t) >= (int)sizeof(own)) return 0;
     struct stat s;
     return syscall(SYS_newfstatat, AT_FDCWD, own, &s, AT_SYMLINK_NOFOLLOW) == 0;
 }
 
-/* the path for ahl.storage (/storage/emulated/...) into s (PATH_MAX): 1; 0: the kernel's; -1: too long. d: the directory
- * a relative path is in (only absolute paths are the storage's) */
-static int32_t route(int d, const char* p, char* s) {
-    (void)d;
-    if (p == NULL || p[0] != '/') return 0;
+static int32_t based(int d, char* name);   /* the name of the directory a relative path is in (below), 0: the kernel's */
+
+/* 1: ahl.storage's path in s; 0: the kernel's as given; 2: the kernel's by s (relative, out of the storage); -1: too long */
+static int32_t route2(int d, const char* p, char* s, char* name) {
+    if (p == NULL || __atomic_load_n(&loaded, __ATOMIC_ACQUIRE) == 0) return 0;   /* an earlier preload's constructor: the kernel's */
+    if (p[0] != '/') {
+        char j[PATH_MAX];
+        if (!based(d, j)) return 0;
+        const size_t l = strlen(j);
+        if (l + 1 + strlen(p) + 1 > PATH_MAX) return -1;
+        j[l] = '/';
+        strcpy(j + l + 1, p);
+        const int32_t v = route2(AT_FDCWD, j, s, name);
+        if (v != 0) return v;
+        return normal(j, s) < 0 ? -1 : 2;
+    }
     if (strstr(p, "//") == NULL && strstr(p, "/.") == NULL) {   /* most paths: no normalizing */
         int32_t maybe = mnt_user ? strncmp(p, "/mnt/user/", 10) == 0 : 0;
         for (size_t i = 0; !mnt_user && !maybe && i < sizeof(aliases) / sizeof(aliases[0]); i++) maybe = starts(p, aliases[i], strlen(aliases[i]));
@@ -185,16 +220,21 @@ static int32_t route(int d, const char* p, char* s) {
         if (*q < '0' || *q > '9') return 0;
         while (*q >= '0' && *q <= '9') q++;
         if (!starts(q, "/emulated", 9)) return 0;
-        return snprintf(s, PATH_MAX, ROOT "%s", q + 9) < PATH_MAX ? 1 : -1;
+        if (snprintf(s, PATH_MAX, ROOT "%s", q + 9) >= PATH_MAX) return -1;
+        if (name != NULL) strcpy(name, n);
+        return 1;
     }
     for (size_t i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++) {
         const size_t l = strlen(aliases[i]);
         if (!starts(n, aliases[i], l)) continue;
         if (local(n + l)) return 0;
-        return snprintf(s, PATH_MAX, V0 "%s", n + l) < PATH_MAX ? 1 : -1;
+        if (snprintf(s, PATH_MAX, V0 "%s", n + l) >= PATH_MAX) return -1;
+        if (name != NULL) strcpy(name, s);
+        return 1;
     }
     return 0;
 }
+static int32_t route(int d, const char* p, char* s) { return route2(d, p, s, NULL); }
 
 /* --- ahl.storage */
 
@@ -391,24 +431,124 @@ static int32_t do_list(const char* s, struct dirent** list, size_t* count) {
     return 0;
 }
 
-static int32_t do_open(const char* s, int flags, mode_t mode) {
-    if ((flags & (O_PATH | O_DIRECTORY)) != 0) {   /* no descriptor of a directory (NAMED DEVIATION) */
-        struct stat st;
+/* --- a directory's descriptor, as the kernel's OPENDIR gives one: a descriptor of the skeleton's V0 and its name here;
+ * the inode check catches one closed by a direct system call */
+#define DFDS 256
+static struct { int32_t fd; char* name; struct dirent* e; size_t n; } dfds[DFDS];   /* with lock; name NULL: free; e: the listing of open */
+static int32_t ndfds;   /* in use; 0: no descriptor is one (no lock) */
+static dev_t skel_dev;
+static ino_t skel_ino;
+static char* cwd;       /* with lock: the working directory, when it is one of the storage (its name) */
+static int32_t has_cwd;
+
+static int32_t dfd_at(int32_t fd) {   /* the entry of fd (lock held) or -1 */
+    for (int32_t i = 0; i < DFDS; i++) if (dfds[i].name != NULL && dfds[i].fd == fd) return i;
+    return -1;
+}
+static void dfd_free(int32_t i) {   /* (lock held) */
+    free(dfds[i].name); free(dfds[i].e);
+    dfds[i].name = NULL; dfds[i].e = NULL;
+    __atomic_sub_fetch(&ndfds, 1, __ATOMIC_RELEASE);
+}
+static void dfd_drop(int32_t fd) {
+    if (__atomic_load_n(&ndfds, __ATOMIC_ACQUIRE) == 0) return;
+    pthread_mutex_lock(&lock);
+    const int32_t i = dfd_at(fd);
+    if (i >= 0) dfd_free(i);
+    pthread_mutex_unlock(&lock);
+}
+/* with e, the listing made at open goes along once */
+static int32_t dfd_name(int32_t fd, char* name, struct dirent** e, size_t* n) {
+    if (fd < 0 || __atomic_load_n(&ndfds, __ATOMIC_ACQUIRE) == 0) return 0;
+    pthread_mutex_lock(&lock);
+    const int32_t i = dfd_at(fd);
+    struct stat st;
+    int32_t r = 0;
+    if (i >= 0 && syscall(SYS_fstat, fd, &st) == 0 && st.st_dev == skel_dev && st.st_ino == skel_ino) {
+        strcpy(name, dfds[i].name);
+        if (e != NULL) { *e = dfds[i].e; *n = dfds[i].n; dfds[i].e = NULL; }
+        r = 1;
+    } else if (i >= 0) dfd_free(i);
+    pthread_mutex_unlock(&lock);
+    return r;
+}
+static int32_t dfd_add(int32_t fd, const char* name, struct dirent* e, size_t n) {   /* 0 or -errno */
+    char* c = strdup(name);
+    if (c == NULL) return -ENOMEM;
+    pthread_mutex_lock(&lock);
+    int32_t i = dfd_at(fd);   /* a stale one of the same number */
+    if (i >= 0) dfd_free(i);
+    for (i = 0; i < DFDS && dfds[i].name != NULL; i++) {}
+    if (i < DFDS) {
+        if (skel_ino == 0) { struct stat st; if (syscall(SYS_fstat, fd, &st) == 0) { skel_dev = st.st_dev; skel_ino = st.st_ino; } }
+        dfds[i].fd = fd; dfds[i].name = c; dfds[i].e = e; dfds[i].n = n;
+        __atomic_add_fetch(&ndfds, 1, __ATOMIC_RELEASE);
+    }
+    pthread_mutex_unlock(&lock);
+    if (i < DFDS) return 0;
+    free(c);
+    return -EMFILE;
+}
+
+static int32_t dfd_open(const char* name, int flags, struct dirent* e, size_t n) {
+    const int32_t fd = (int32_t)syscall(SYS_openat, AT_FDCWD, V0, O_DIRECTORY | (flags & O_CLOEXEC) | ((flags & O_PATH) != 0 ? O_PATH : O_RDONLY));
+    if (fd < 0) { free(e); return -errno; }
+    const int32_t r = dfd_add(fd, name, e, n);
+    if (r != 0) { syscall(SYS_close, fd); free(e); return r; }
+    return fd;
+}
+static void dfd_copy(int32_t from, int32_t to) {   /* dup's */
+    char name[PATH_MAX];
+    if (to != from && dfd_name(from, name, NULL, NULL)) dfd_add(to, name, NULL, 0);
+}
+
+static int32_t based(int d, char* name) {
+    if (d != AT_FDCWD) return dfd_name(d, name, NULL, NULL);
+    if (__atomic_load_n(&has_cwd, __ATOMIC_ACQUIRE) == 0) return 0;
+    pthread_mutex_lock(&lock);
+    const int32_t r = cwd != NULL;
+    if (r) strcpy(name, cwd);
+    pthread_mutex_unlock(&lock);
+    return r;
+}
+static void set_cwd(const char* name) {
+    char* c = name != NULL ? strdup(name) : NULL;
+    pthread_mutex_lock(&lock);
+    free(cwd);
+    cwd = c;
+    __atomic_store_n(&has_cwd, c != NULL, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&lock);
+}
+
+static int32_t do_open(const char* s, const char* name, int flags, mode_t mode) {
+    struct stat st;
+    if ((flags & (O_PATH | O_DIRECTORY)) != 0) {
         const int32_t r = do_stat(s, &st);
         if (r != 0) return r;
-        return (flags & O_DIRECTORY) != 0 && !S_ISDIR(st.st_mode) ? -ENOTDIR : -EOPNOTSUPP;
+        if (!S_ISDIR(st.st_mode)) return (flags & O_DIRECTORY) != 0 ? -ENOTDIR : -EOPNOTSUPP;   /* O_PATH of a file: unsupported */
+    } else {
+        if ((flags & (O_ACCMODE | O_CREAT | O_TRUNC)) != O_RDONLY) changed();
+        AParcel* out = NULL;
+        const char* a[] = {s};
+        const int64_t n[] = {flags, (int64_t)mode, mnt_user ? gettid() : 0};
+        int32_t r = call(OPEN, "siii", a, n, &out);
+        if (r == 0) {
+            int fd = -1;
+            r = AParcel_readParcelFileDescriptor(out, &fd) == STATUS_OK && fd >= 0 ? fd : -EIO;
+            AParcel_delete(out);
+            if (r >= 0 && (flags & O_CLOEXEC) == 0) fcntl(r, F_SETFD, 0);
+            return r;
+        }
+        if (r != -EISDIR || (flags & (O_ACCMODE | O_CREAT)) != O_RDONLY) return r;   /* a directory read only: the kernel's OPENDIR */
     }
-    if ((flags & (O_ACCMODE | O_CREAT | O_TRUNC)) != O_RDONLY) changed();
-    AParcel* out = NULL;
-    const char* a[] = {s};
-    const int64_t n[] = {flags, (int64_t)mode, mnt_user ? gettid() : 0};
-    int32_t r = call(OPEN, "siii", a, n, &out);
-    if (r != 0) return r;
-    int fd = -1;
-    r = AParcel_readParcelFileDescriptor(out, &fd) == STATUS_OK && fd >= 0 ? fd : -EIO;
-    AParcel_delete(out);
-    if (r >= 0 && (flags & O_CLOEXEC) == 0) fcntl(r, F_SETFD, 0);
-    return r;
+    if ((flags & O_ACCMODE) != O_RDONLY) return -EISDIR;
+    struct dirent* e = NULL;
+    size_t n = 0;
+    if ((flags & O_PATH) == 0) {   /* refused at open, as the kernel's OPENDIR */
+        const int32_t r = do_list(s, &e, &n);
+        if (r != 0) return r;
+    }
+    return dfd_open(name, flags, e, n);
 }
 
 static int32_t do_path_int(int32_t code, const char* s, int64_t v) {
@@ -456,51 +596,42 @@ static int32_t do_statfs(const char* s, int64_t* v, int32_t* w) {   /* blocks, b
 static int32_t ret(int32_t r) { if (r < 0) { errno = -r; return -1; } return r; }
 #define TOO_LONG (errno = ENAMETOOLONG, -1)
 
+#define KD(d) (v == 2 ? AT_FDCWD : (d))
+#define KP(p) (v == 2 ? s : (p))
+
 /* --- the C library's entry points */
 
 static int32_t has_mode(int flags) { return (flags & O_CREAT) != 0 || (flags & O_TMPFILE) == O_TMPFILE; }
 
+static int32_t open_at(int d, const char* p, int flags, mode_t mode, int32_t two) {
+    char s[PATH_MAX], name[PATH_MAX];
+    const int32_t v = route2(d, p, s, name);
+    if (v == 1) return ret(do_open(s, name, flags, mode));
+    if (v < 0) return TOO_LONG;
+    if (two) return d == AT_FDCWD && v == 0 ? NEXT(open_2)(p, flags) : NEXT(openat_2)(KD(d), KP(p), flags);
+    return d == AT_FDCWD && v == 0 ? NEXT(open)(p, flags, mode) : NEXT(openat)(KD(d), KP(p), flags, mode);
+}
 int open(const char* p, int flags, ...) {
     mode_t mode = 0;
     if (has_mode(flags)) { va_list a; va_start(a, flags); mode = (mode_t)va_arg(a, int); va_end(a); }
-    char s[PATH_MAX];
-    const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_open(s, flags, mode));
-    if (v < 0) return TOO_LONG;
-    return NEXT(open)(p, flags, mode);
+    return open_at(AT_FDCWD, p, flags, mode, 0);
 }
 int open64(const char* p, int flags, ...) __attribute__((alias("open")));
 int openat(int d, const char* p, int flags, ...) {
     mode_t mode = 0;
     if (has_mode(flags)) { va_list a; va_start(a, flags); mode = (mode_t)va_arg(a, int); va_end(a); }
-    char s[PATH_MAX];
-    const int32_t v = route(d, p, s);
-    if (v > 0) return ret(do_open(s, flags, mode));
-    if (v < 0) return TOO_LONG;
-    return NEXT(openat)(d, p, flags, mode);
+    return open_at(d, p, flags, mode, 0);
 }
 int openat64(int d, const char* p, int flags, ...) __attribute__((alias("openat")));
-int __open_2(const char* p, int flags) {
-    char s[PATH_MAX];
-    const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_open(s, flags, 0));
-    if (v < 0) return TOO_LONG;
-    return NEXT(open_2)(p, flags);
-}
-int __openat_2(int d, const char* p, int flags) {
-    char s[PATH_MAX];
-    const int32_t v = route(d, p, s);
-    if (v > 0) return ret(do_open(s, flags, 0));
-    if (v < 0) return TOO_LONG;
-    return NEXT(openat_2)(d, p, flags);
-}
+int __open_2(const char* p, int flags) { return open_at(AT_FDCWD, p, flags, 0, 1); }
+int __openat_2(int d, const char* p, int flags) { return open_at(d, p, flags, 0, 1); }
 int creat(const char* p, mode_t m) { return open(p, O_CREAT | O_WRONLY | O_TRUNC, m); }
 int creat64(const char* p, mode_t m) { return open(p, O_CREAT | O_WRONLY | O_TRUNC, m); }
 
 FILE* fopen(const char* p, const char* m) {
-    char s[PATH_MAX];
-    const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(fopen)(p, m);
+    char s[PATH_MAX], name[PATH_MAX];
+    const int32_t v = route2(AT_FDCWD, p, s, name);
+    if (v == 0 || v == 2) return NEXT(fopen)(KP(p), m);
     if (v < 0) { errno = ENAMETOOLONG; return NULL; }
     int flags = m[0] == 'r' ? O_RDONLY : m[0] == 'w' ? O_WRONLY | O_CREAT | O_TRUNC : m[0] == 'a' ? O_WRONLY | O_CREAT | O_APPEND : -1;
     if (flags < 0) { errno = EINVAL; return NULL; }
@@ -509,7 +640,7 @@ FILE* fopen(const char* p, const char* m) {
         else if (*c == 'e') flags |= O_CLOEXEC;
         else if (*c == 'x') flags |= O_EXCL;
     }
-    const int32_t fd = ret(do_open(s, flags, 0666));
+    const int32_t fd = ret(do_open(s, name, flags, 0666));
     if (fd < 0) return NULL;
     FILE* f = fdopen(fd, m);
     if (f == NULL) { const int e = errno; close(fd); errno = e; }
@@ -520,31 +651,31 @@ FILE* fopen64(const char* p, const char* m) { return fopen(p, m); }
 int stat(const char* p, struct stat* st) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_stat(s, st));
+    if (v == 1) return ret(do_stat(s, st));
     if (v < 0) return TOO_LONG;
-    return NEXT(stat)(p, st);
+    return NEXT(stat)(KP(p), st);
 }
 int stat64(const char* p, struct stat64* st) { return stat(p, (struct stat*)st); }
 int lstat(const char* p, struct stat* st) {   /* the daemon has no symbolic links */
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_stat(s, st));
+    if (v == 1) return ret(do_stat(s, st));
     if (v < 0) return TOO_LONG;
-    return NEXT(lstat)(p, st);
+    return NEXT(lstat)(KP(p), st);
 }
 int lstat64(const char* p, struct stat64* st) { return lstat(p, (struct stat*)st); }
 int fstatat(int d, const char* p, struct stat* st, int flags) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v > 0) return ret(do_stat(s, st));
+    if (v == 1) return ret(do_stat(s, st));
     if (v < 0) return TOO_LONG;
-    return NEXT(fstatat)(d, p, st, flags);
+    return NEXT(fstatat)(KD(d), KP(p), st, flags);
 }
 int fstatat64(int d, const char* p, struct stat64* st, int flags) { return fstatat(d, p, (struct stat*)st, flags); }
 int statx(int d, const char* p, int flags, unsigned mask, struct statx* x) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v == 0) return NEXT(statx)(d, p, flags, mask, x);
+    if (v == 0 || v == 2) return NEXT(statx)(KD(d), KP(p), flags, mask, x);
     if (v < 0) return TOO_LONG;
     struct stat st;
     const int32_t r = do_stat(s, &st);
@@ -560,24 +691,31 @@ int statx(int d, const char* p, int flags, unsigned mask, struct statx* x) {
     x->stx_dev_major = major(st.st_dev); x->stx_dev_minor = minor(st.st_dev);
     return 0;
 }
+int fstat(int fd, struct stat* st) {
+    if (EARLY) return (int)syscall(SYS_fstat, fd, st);
+    char name[PATH_MAX], s[PATH_MAX];
+    if (dfd_name(fd, name, NULL, NULL) && route(AT_FDCWD, name, s) == 1) return ret(do_stat(s, st));
+    return NEXT(fstat)(fd, st);
+}
+int fstat64(int fd, struct stat64* st) { return fstat(fd, (struct stat*)st); }
 
 int access(const char* p, int mode) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_access(s, mode));
+    if (v == 1) return ret(do_access(s, mode));
     if (v < 0) return TOO_LONG;
-    return NEXT(access)(p, mode);
+    return NEXT(access)(KP(p), mode);
 }
 int faccessat(int d, const char* p, int mode, int flags) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v > 0) return ret(do_access(s, mode));
+    if (v == 1) return ret(do_access(s, mode));
     if (v < 0) return TOO_LONG;
-    return NEXT(faccessat)(d, p, mode, flags);
+    return NEXT(faccessat)(KD(d), KP(p), mode, flags);
 }
 
-/* directory streams of the storage: the listing at opendir, as the daemon's READDIRPLUS gave it */
-struct sdir { struct sdir* next; struct dirent* e; size_t n, pos; };
+/* a stream is the daemon's READDIRPLUS at opendir */
+struct sdir { struct sdir* next; struct dirent* e; size_t n, pos; char* name; int32_t fd; };
 static struct sdir* dirs;   /* with lock */
 
 static struct sdir* ours(DIR* d) {
@@ -587,30 +725,73 @@ static struct sdir* ours(DIR* d) {
     pthread_mutex_unlock(&lock);
     return s;
 }
-
-DIR* opendir(const char* p) {
-    char s[PATH_MAX];
-    const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(opendir)(p);
-    if (v < 0) { errno = ENAMETOOLONG; return NULL; }
+static DIR* new_dir(const char* name, struct dirent* e, size_t n, int32_t fd) {
     struct sdir* d = calloc(1, sizeof(*d));
-    if (d == NULL) { errno = ENOMEM; return NULL; }
-    const int32_t r = do_list(s, &d->e, &d->n);
-    if (r != 0) { free(d); errno = -r; return NULL; }
+    char* c = strdup(name);
+    if (d == NULL || c == NULL) { free(d); free(c); free(e); errno = ENOMEM; return NULL; }
+    d->e = e; d->n = n; d->name = c; d->fd = fd;
     pthread_mutex_lock(&lock);
     d->next = dirs; dirs = d;
     pthread_mutex_unlock(&lock);
     return (DIR*)d;
 }
+
+DIR* opendir(const char* p) {
+    char s[PATH_MAX], name[PATH_MAX];
+    const int32_t v = route2(AT_FDCWD, p, s, name);
+    if (v == 0 || v == 2) return NEXT(opendir)(KP(p));
+    if (v < 0) { errno = ENAMETOOLONG; return NULL; }
+    struct dirent* e;
+    size_t n;
+    const int32_t r = do_list(s, &e, &n);
+    if (r != 0) { errno = -r; return NULL; }
+    return new_dir(name, e, n, -1);
+}
+DIR* fdopendir(int fd) {
+    char name[PATH_MAX], s[PATH_MAX];
+    struct dirent* e = NULL;
+    size_t n = 0;
+    if (!dfd_name(fd, name, &e, &n)) return NEXT(fdopendir)(fd);
+    if (e == NULL) {   /* a second stream lists again */
+        int32_t r = route(AT_FDCWD, name, s) == 1 ? do_list(s, &e, &n) : -ENOENT;
+        if (r != 0) { errno = -r; return NULL; }
+    }
+    return new_dir(name, e, n, fd);
+}
+/* the system's packages and the shell: an app's link Android/TYPE/PKG -> ../.uid-UID/TYPE/PKG of the volume (box.sh appzygote) is the
+ * directory a device has; MediaProvider lists the lower file system's directories by d_type */
+static void as_dir(DIR* d, struct dirent* e) {
+    if (!(mnt_user || android) || e == NULL || e->d_type != DT_LNK) return;
+    const int fd = NEXT(dirfd)(d);
+    char t[PATH_MAX], self[32], dir[PATH_MAX];
+    const ssize_t n = syscall(SYS_readlinkat, fd, e->d_name, t, sizeof(t) - 1);
+    if (n <= 8 || strncmp(t, "../.uid-", 8) != 0) return;
+    t[n] = '\0';
+    const char* q = t + 8;
+    if (*q < '0' || *q > '9') return;
+    while (*q >= '0' && *q <= '9') q++;
+    if (*q++ != '/') return;
+    const char* type = q;
+    const char* slash = strchr(type, '/');
+    if (slash == NULL || strcmp(slash + 1, e->d_name) != 0) return;
+    const size_t tl = (size_t)(slash - type);
+    if (!((tl == 4 && strncmp(type, "data", 4) == 0) || (tl == 5 && strncmp(type, "media", 5) == 0) || (tl == 3 && strncmp(type, "obb", 3) == 0))) return;
+    snprintf(self, sizeof(self), "/proc/self/fd/%d", fd);
+    const ssize_t m = syscall(SYS_readlinkat, AT_FDCWD, self, dir, sizeof(dir) - 1);
+    if (m < (ssize_t)(9 + tl)) return;
+    dir[m] = '\0';
+    if (strncmp(dir + m - tl - 9, "/Android/", 9) == 0 && strncmp(dir + m - tl, type, tl) == 0) e->d_type = DT_DIR;
+}
+
 struct dirent* readdir(DIR* d) {
     struct sdir* s = ours(d);
-    if (s == NULL) return NEXT(readdir)(d);
+    if (s == NULL) { struct dirent* e = NEXT(readdir)(d); as_dir(d, e); return e; }
     return s->pos < s->n ? &s->e[s->pos++] : NULL;
 }
 struct dirent64* readdir64(DIR* d) { return (struct dirent64*)readdir(d); }
 int readdir_r(DIR* d, struct dirent* e, struct dirent** r) {
     struct sdir* s = ours(d);
-    if (s == NULL) return NEXT(readdir_r)(d, e, r);
+    if (s == NULL) { const int v = NEXT(readdir_r)(d, e, r); if (v == 0 && *r != NULL) as_dir(d, *r); return v; }
     if (s->pos < s->n) { *e = s->e[s->pos++]; *r = e; } else *r = NULL;
     return 0;
 }
@@ -623,22 +804,29 @@ int closedir(DIR* d) {
     if (s != NULL) *l = s->next;
     pthread_mutex_unlock(&lock);
     if (s == NULL) return NEXT(closedir)(d);
+    if (s->fd >= 0) { dfd_drop(s->fd); NEXT(close)(s->fd); }
     free(s->e);
+    free(s->name);
     free(s);
     return 0;
 }
 void rewinddir(DIR* d) { struct sdir* s = ours(d); if (s == NULL) NEXT(rewinddir)(d); else s->pos = 0; }
 long telldir(DIR* d) { struct sdir* s = ours(d); return s == NULL ? NEXT(telldir)(d) : (long)s->pos; }
 void seekdir(DIR* d, long at) { struct sdir* s = ours(d); if (s == NULL) NEXT(seekdir)(d, at); else s->pos = at < 0 ? 0 : (size_t)at > s->n ? s->n : (size_t)at; }
-int dirfd(DIR* d) {   /* no descriptor of a directory (NAMED DEVIATION) */
-    if (ours(d) == NULL) return NEXT(dirfd)(d);
-    errno = EOPNOTSUPP;
-    return -1;
+int dirfd(DIR* d) {
+    struct sdir* s = ours(d);
+    if (s == NULL) return NEXT(dirfd)(d);
+    if (s->fd < 0) {   /* made on demand, the stream's */
+        const int32_t fd = dfd_open(s->name, O_CLOEXEC, NULL, 0);
+        if (fd < 0) return ret(fd);
+        s->fd = fd;
+    }
+    return s->fd;
 }
 int scandir(const char* p, struct dirent*** out, int (*filter)(const struct dirent*), int (*cmp)(const struct dirent**, const struct dirent**)) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(scandir)(p, out, filter, cmp);
+    if (v == 0 || v == 2) return NEXT(scandir)(KP(p), out, filter, cmp);
     if (v < 0) return TOO_LONG;
     struct dirent* e;
     size_t n, k = 0;
@@ -660,45 +848,115 @@ int scandir64(const char* p, struct dirent64*** out, int (*filter)(const struct 
     return scandir(p, (struct dirent***)out, (int (*)(const struct dirent*))filter, (int (*)(const struct dirent**, const struct dirent**))cmp);
 }
 
+int close(int fd) { if (EARLY) return (int)syscall(SYS_close, fd); dfd_drop(fd); return NEXT(close)(fd); }
+int android_fdsan_close_with_tag(int fd, uint64_t tag) { if (EARLY) return (int)syscall(SYS_close, fd); dfd_drop(fd); return NEXT(fdsan_close)(fd, tag); }
+int dup(int fd) {
+    if (EARLY) return (int)syscall(SYS_dup, fd);
+    const int r = NEXT(dup)(fd);
+    if (r >= 0) dfd_copy(fd, r);
+    return r;
+}
+int dup2(int fd, int to) {
+    if (EARLY) return (int)syscall(SYS_dup2, fd, to);
+    if (fd != to) dfd_drop(to);
+    const int r = NEXT(dup2)(fd, to);
+    if (r >= 0) dfd_copy(fd, r);
+    return r;
+}
+int dup3(int fd, int to, int flags) {
+    if (EARLY) return (int)syscall(SYS_dup3, fd, to, flags);
+    if (fd != to) dfd_drop(to);
+    const int r = NEXT(dup3)(fd, to, flags);
+    if (r >= 0) dfd_copy(fd, r);
+    return r;
+}
+int fcntl(int fd, int cmd, ...) {
+    va_list a;
+    va_start(a, cmd);
+    void* arg = va_arg(a, void*);
+    va_end(a);
+    if (EARLY) return (int)syscall(SYS_fcntl, fd, cmd, arg);
+    const int r = NEXT(fcntl)(fd, cmd, arg);
+    if (r >= 0 && (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC)) dfd_copy(fd, r);
+    return r;
+}
+
+/* a working directory in the storage is kept here: the kernel cannot enter it */
+int chdir(const char* p) {
+    if (EARLY) return (int)syscall(SYS_chdir, p);
+    char s[PATH_MAX], name[PATH_MAX];
+    const int32_t v = route2(AT_FDCWD, p, s, name);
+    if (v < 0) return TOO_LONG;
+    if (v == 1) {
+        struct stat st;
+        const int32_t r = do_stat(s, &st);
+        if (r != 0) return ret(r);
+        if (!S_ISDIR(st.st_mode)) return ret(-ENOTDIR);
+        set_cwd(name);
+        return 0;
+    }
+    const int r = NEXT(chdir)(KP(p));
+    if (r == 0) set_cwd(NULL);
+    return r;
+}
+int fchdir(int fd) {
+    if (EARLY) return (int)syscall(SYS_fchdir, fd);
+    char name[PATH_MAX];
+    if (dfd_name(fd, name, NULL, NULL)) { set_cwd(name); return 0; }
+    const int r = NEXT(fchdir)(fd);
+    if (r == 0) set_cwd(NULL);
+    return r;
+}
+char* getcwd(char* b, size_t size) {
+    char name[PATH_MAX];
+    if (EARLY && b != NULL) return syscall(SYS_getcwd, b, size) < 0 ? NULL : b;
+    if (!based(AT_FDCWD, name)) return NEXT(getcwd)(b, size);
+    const size_t l = strlen(name) + 1;
+    if (b == NULL) { b = malloc(size > l ? size : l); if (b == NULL) { errno = ENOMEM; return NULL; } }
+    else if (size < l) { errno = size == 0 ? EINVAL : ERANGE; return NULL; }
+    memcpy(b, name, l);
+    return b;
+}
+
 int mkdir(const char* p, mode_t m) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_path_int(MKDIR, s, m));
+    if (v == 1) return ret(do_path_int(MKDIR, s, m));
     if (v < 0) return TOO_LONG;
-    return NEXT(mkdir)(p, m);
+    return NEXT(mkdir)(KP(p), m);
 }
 int mkdirat(int d, const char* p, mode_t m) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v > 0) return ret(do_path_int(MKDIR, s, m));
+    if (v == 1) return ret(do_path_int(MKDIR, s, m));
     if (v < 0) return TOO_LONG;
-    return NEXT(mkdirat)(d, p, m);
+    return NEXT(mkdirat)(KD(d), KP(p), m);
 }
 int unlink(const char* p) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) { changed(); return ret(call1(UNLINK, s)); }
+    if (v == 1) { changed(); return ret(call1(UNLINK, s)); }
     if (v < 0) return TOO_LONG;
-    return NEXT(unlink)(p);
+    return NEXT(unlink)(KP(p));
 }
 int unlinkat(int d, const char* p, int flags) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v > 0) { changed(); return ret(call1((flags & AT_REMOVEDIR) != 0 ? RMDIR : UNLINK, s)); }
+    if (v == 1) { changed(); return ret(call1((flags & AT_REMOVEDIR) != 0 ? RMDIR : UNLINK, s)); }
     if (v < 0) return TOO_LONG;
-    return NEXT(unlinkat)(d, p, flags);
+    return NEXT(unlinkat)(KD(d), KP(p), flags);
 }
 int rmdir(const char* p) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) { changed(); return ret(call1(RMDIR, s)); }
+    if (v == 1) { changed(); return ret(call1(RMDIR, s)); }
     if (v < 0) return TOO_LONG;
-    return NEXT(rmdir)(p);
+    return NEXT(rmdir)(KP(p));
 }
 int remove(const char* p) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(remove)(p);
+    if (v == 0 || v == 2) return NEXT(remove)(KP(p));
     if (v < 0) return TOO_LONG;
     changed();
     int32_t r = call1(UNLINK, s);
@@ -707,28 +965,27 @@ int remove(const char* p) {
 }
 
 /* both paths the storage's, or both the kernel's; else another file system (EXDEV), as the FUSE mount on a device */
-static int32_t renamed(int fd, const char* f, int td, const char* t, unsigned flags, int32_t* done) {
-    char a[PATH_MAX], b[PATH_MAX];
-    const int32_t v = route(fd, f, a), w = route(td, t, b);
-    *done = v != 0 || w != 0;
+static int32_t renamed(int* fd, const char** f, int* td, const char** t, unsigned flags, int32_t* done, char* a, char* b) {
+    const int32_t v = route(*fd, *f, a), w = route(*td, *t, b);
+    *done = v == 1 || w == 1 || v < 0 || w < 0;
     if (v < 0 || w < 0) return -ENAMETOOLONG;
-    if (v == 0 && w == 0) return 0;
-    if (v == 0 || w == 0) return -EXDEV;
+    if (v == 2) { *fd = AT_FDCWD; *f = a; }
+    if (w == 2) { *td = AT_FDCWD; *t = b; }
+    if (!*done) return 0;
+    if (v != 1 || w != 1) return -EXDEV;
     return do_rename(a, b, flags);
-}
-int rename(const char* f, const char* t) {
-    int32_t done;
-    const int32_t r = renamed(AT_FDCWD, f, AT_FDCWD, t, 0, &done);
-    return done ? ret(r) : NEXT(rename)(f, t);
 }
 int renameat(int fd, const char* f, int td, const char* t) {
     int32_t done;
-    const int32_t r = renamed(fd, f, td, t, 0, &done);
+    char a[PATH_MAX], b[PATH_MAX];
+    const int32_t r = renamed(&fd, &f, &td, &t, 0, &done, a, b);
     return done ? ret(r) : NEXT(renameat)(fd, f, td, t);
 }
+int rename(const char* f, const char* t) { return renameat(AT_FDCWD, f, AT_FDCWD, t); }
 int renameat2(int fd, const char* f, int td, const char* t, unsigned flags) {
     int32_t done;
-    const int32_t r = renamed(fd, f, td, t, flags, &done);
+    char a[PATH_MAX], b[PATH_MAX];
+    const int32_t r = renamed(&fd, &f, &td, &t, flags, &done, a, b);
     if (done) return ret(r);
     if (NEXT(renameat2) == NULL) return (int)syscall(SYS_renameat2, fd, f, td, t, flags);
     return next.renameat2(fd, f, td, t, flags);
@@ -736,17 +993,14 @@ int renameat2(int fd, const char* f, int td, const char* t, unsigned flags) {
 
 /* the storage's canonical path: an alias named by /storage/emulated/0 (a device's /sdcard is a link there), if it exists */
 char* realpath(const char* p, char* resolved) {
-    char s[PATH_MAX];
-    const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(realpath)(p, resolved);
+    char s[PATH_MAX], name[PATH_MAX];
+    const int32_t v = route2(AT_FDCWD, p, s, name);
+    if (v == 0 || v == 2) return NEXT(realpath)(KP(p), resolved);
     if (v < 0) { errno = ENAMETOOLONG; return NULL; }
     struct stat st;
     const int32_t r = do_stat(s, &st);
     if (r != 0) { errno = -r; return NULL; }
-    char n[PATH_MAX];
-    const char* name = s;
-    if (mnt_user && normal(p, n) > 0) name = n;   /* MediaProvider's own name of it */
-    if (resolved == NULL) return strdup(name);
+    if (resolved == NULL) return strdup(name);   /* MediaProvider's own name of it, /mnt/user/... */
     strcpy(resolved, name);
     return resolved;
 }
@@ -755,7 +1009,7 @@ char* realpath(const char* p, char* resolved) {
 int statfs(const char* p, struct statfs* f) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(statfs)(p, f);
+    if (v == 0 || v == 2) return NEXT(statfs)(KP(p), f);
     if (v < 0) return TOO_LONG;
     int64_t a[5];
     int32_t b[3];
@@ -770,7 +1024,7 @@ int statfs64(const char* p, struct statfs64* f) { return statfs(p, (struct statf
 int statvfs(const char* p, struct statvfs* f) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(statvfs)(p, f);
+    if (v == 0 || v == 2) return NEXT(statvfs)(KP(p), f);
     if (v < 0) return TOO_LONG;
     int64_t a[5];
     int32_t b[3];
@@ -787,9 +1041,9 @@ int statvfs64(const char* p, struct statvfs64* f) { return statvfs(p, (struct st
 int truncate(const char* p, off_t len) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_path_int(TRUNCATE, s, len));
+    if (v == 1) return ret(do_path_int(TRUNCATE, s, len));
     if (v < 0) return TOO_LONG;
-    return NEXT(truncate)(p, len);
+    return NEXT(truncate)(KP(p), len);
 }
 int truncate64(const char* p, off64_t len) { return truncate(p, (off_t)len); }
 
@@ -801,7 +1055,7 @@ static const struct timespec* from_timeval(const struct timeval* tv, struct time
 int utimes(const char* p, const struct timeval tv[2]) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(utimes)(p, tv);
+    if (v == 0 || v == 2) return NEXT(utimes)(KP(p), tv);
     if (v < 0) return TOO_LONG;
     struct timespec ts[2];
     return ret(do_utimens(s, from_timeval(tv, ts)));
@@ -809,7 +1063,7 @@ int utimes(const char* p, const struct timeval tv[2]) {
 int lutimes(const char* p, const struct timeval tv[2]) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(lutimes)(p, tv);
+    if (v == 0 || v == 2) return NEXT(lutimes)(KP(p), tv);
     if (v < 0) return TOO_LONG;
     struct timespec ts[2];
     return ret(do_utimens(s, from_timeval(tv, ts)));
@@ -817,15 +1071,16 @@ int lutimes(const char* p, const struct timeval tv[2]) {
 int utime(const char* p, const struct utimbuf* t) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v == 0) return NEXT(utime)(p, t);
+    if (v == 0 || v == 2) return NEXT(utime)(KP(p), t);
     if (v < 0) return TOO_LONG;
     struct timespec ts[2] = {{t != NULL ? t->actime : 0, 0}, {t != NULL ? t->modtime : 0, 0}};
     return ret(do_utimens(s, t != NULL ? ts : NULL));
 }
 int utimensat(int d, const char* p, const struct timespec ts[2], int flags) {
-    char s[PATH_MAX];
-    const int32_t v = p != NULL ? route(d, p, s) : 0;   /* NULL: futimens */
-    if (v == 0) return NEXT(utimensat)(d, p, ts, flags);
+    char s[PATH_MAX], name[PATH_MAX];
+    int32_t v = route(d, p, s);
+    if (p == NULL && dfd_name(d, name, NULL, NULL)) v = route(AT_FDCWD, name, s);   /* futimens of a directory's descriptor */
+    if (v == 0 || v == 2) return NEXT(utimensat)(KD(d), KP(p), ts, flags);
     if (v < 0) return TOO_LONG;
     return ret(do_utimens(s, ts));
 }
@@ -833,16 +1088,16 @@ int utimensat(int d, const char* p, const struct timespec ts[2], int flags) {
 int chmod(const char* p, mode_t m) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return ret(do_path_int(CHMOD, s, m));
+    if (v == 1) return ret(do_path_int(CHMOD, s, m));
     if (v < 0) return TOO_LONG;
-    return NEXT(chmod)(p, m);
+    return NEXT(chmod)(KP(p), m);
 }
 int fchmodat(int d, const char* p, mode_t m, int flags) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v > 0) return ret(do_path_int(CHMOD, s, m));
+    if (v == 1) return ret(do_path_int(CHMOD, s, m));
     if (v < 0) return TOO_LONG;
-    return NEXT(fchmodat)(d, p, m, flags);
+    return NEXT(fchmodat)(KD(d), KP(p), m, flags);
 }
 
 /* the daemon has no symbolic links: EINVAL for what exists */
@@ -850,14 +1105,14 @@ static ssize_t no_link(const char* s) { struct stat st; const int32_t r = do_sta
 ssize_t readlink(const char* p, char* b, size_t n) {
     char s[PATH_MAX];
     const int32_t v = route(AT_FDCWD, p, s);
-    if (v > 0) return no_link(s);
+    if (v == 1) return no_link(s);
     if (v < 0) return TOO_LONG;
-    return NEXT(readlink)(p, b, n);
+    return NEXT(readlink)(KP(p), b, n);
 }
 ssize_t readlinkat(int d, const char* p, char* b, size_t n) {
     char s[PATH_MAX];
     const int32_t v = route(d, p, s);
-    if (v > 0) return no_link(s);
+    if (v == 1) return no_link(s);
     if (v < 0) return TOO_LONG;
-    return NEXT(readlinkat)(d, p, b, n);
+    return NEXT(readlinkat)(KD(d), KP(p), b, n);
 }

@@ -1,12 +1,7 @@
-// reader SOCK ROOT... : (box.sh reader) the reader of AHL 8.3 §15: in a sandbox of its own whose views of the shared storage
-// and of the apps' data are read only, it opens again a file the broker hands it a descriptor of, so that a read-only
-// descriptor given to an app of another uid group stays read only (a mount of this view refuses writing, chmod, utimes,
-// xattr: EROFS). It decides nothing: it opens only below its roots, only the file of the descriptor that came with the
-// request (same st_dev and st_ino), never through a magic link or out of a root.
-// Request (SOCK_SEQPACKET, SOCK a listening socket): int32_t flags (0 or O_PATH), the path as the broker reads it of
-// /proc/self/fd/N, and the owner's descriptor (SCM_RIGHTS). Answer: int32_t errno (0: the descriptor follows).
-// ROOT: DIR (a path below DIR, as it is), PREFIX=DIR (PREFIX/X is DIR/X) or PREFIX=DIR=SUB (PREFIX/C/X is DIR/C/SUB/X:
-// natively an app's /data/data/PKG is DIR/PKG/ce).
+// reader SOCK ROOT... : a sandbox of its own whose views of the shared storage and the apps' data are read only. It reopens
+// the file of a descriptor the broker hands it, so that a read-only descriptor given to an app of another uid group stays read
+// only (a mount of this view refuses writing, chmod, utimes, xattr: EROFS). It decides nothing: it opens only below its roots,
+// only the same file (st_dev, st_ino). ROOT: DIR, PREFIX=DIR or PREFIX=DIR=SUB (PREFIX/C/X is DIR/C/SUB/X: /data/data/PKG is DIR/PKG/ce).
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -41,7 +36,6 @@ static int32_t answer(int32_t s, int32_t err, int32_t fd) {
     return sendmsg(s, &m, MSG_NOSIGNAL) < 0 ? -1 : 0;
 }
 
-// the file of path below root r if it is the owner's (o), read only; else -errno
 static int32_t try_root(int32_t r, const char* path, int32_t flags, const struct stat* o) {
     size_t n = strlen(roots[r].prefix);
     if (strncmp(path, roots[r].prefix, n) != 0 || path[n] != '/' || path[n + 1] == 0) return -ENOENT;
@@ -66,7 +60,6 @@ static int32_t try_root(int32_t r, const char* path, int32_t flags, const struct
     return fd;
 }
 
-// one request of connection s; -1: it ended
 static int32_t serve(int32_t s) {
     char path[4100], c[CMSG_SPACE(sizeof(int32_t))];
     int32_t flags = 0;

@@ -1,25 +1,10 @@
-/* Mount points for processes that cannot bind (LD_PRELOAD in libahlprio.so, in libahl_d_prio.so for the broker and the
- * native services, libahl_d_path.so after libahl_d_appzygote.so and libahl_d_storage.so for the system's packages in a portal sub-sandbox). Android's shared storage is /storage/emulated/0 with its folders; here it is a directory of the runtime
- * and, in it, the desktop's folders (Download, Documents, Pictures, Music, Movies), which the sandboxes (bwrap natively, the portal in a Flatpak)
- * can only show at their own paths. /storage/emulated and those folders are therefore symlinks (device-world.sh), as are the device
- * world's partitions and /data in the broker's sandbox (device-world.sh: /system, /vendor, /product, /apex, ...). AOSP code
- * that checks paths (MediaProvider: only /storage/...; ExternalStorageProvider, StorageManager, the PackageManager:
- * canonical paths) expects mount points: AHL_PATHS ("ANDROID=REAL:..."; set by box.sh and device-world.sh, at most MAXMAP,
- * more are reported on stderr and ignored) makes them look like that to this process:
- *   - realpath() of a path under REAL names it under ANDROID (the longest REAL that matches; of two mount points of one REAL
- *     the one the path named),
- *   - lstat()/fstatat(AT_SYMLINK_NOFOLLOW)/statx(AT_SYMLINK_NOFOLLOW) of ANDROID itself report the directory,
- *   - readlink() of ANDROID itself: EINVAL (not a symlink).
- * The directories of the shared storage of an app's packages (those of its uid) are such mount points as well, made while the
- * process runs: box.sh appzygote keeps them in one directory per uid, USER/Android/.uid-UID/TYPE/PKG, so that a portal
- * sub-sandbox shows them as one path, with USER/Android/TYPE/PKG a symbolic link there. On a device that path is the
- * directory itself (in the app's mount namespace a mount of it: Zygote BindMountStorageDirs), and the system checks an
- * app's paths by it (StorageManagerService.mkdirs: KNOWN_APP_DIR_PATHS of the canonical path; DownloadProvider). So
- *   - realpath() of a path in USER/Android/.uid-UID/TYPE/PKG under a mount point names it in USER/Android/TYPE/PKG.
- *   - lstat()/fstatat(AT_SYMLINK_NOFOLLOW)/statx(AT_SYMLINK_NOFOLLOW) of USER/Android/TYPE/PKG, where it is such a link
- *     (its target ../.uid-UID/TYPE/PKG, as box.sh makes it), report the directory, and its readlink() is EINVAL, as
- *     for a mount point above (a scan that does not follow links, MediaProvider's, goes into it as on a device).
- * Everything else is the C library's. Only absolute paths; a process without AHL_PATHS is not affected. */
+/* Mount points for processes that cannot bind (LD_PRELOAD): the sandboxes can only show the shared storage, the desktop's
+ * folders, the world's partitions and /data at their own paths, so those are symlinks, while AOSP code that checks paths
+ * (MediaProvider, StorageManager, the PackageManager) expects mount points. AHL_PATHS ("ANDROID=REAL:...", at most MAXMAP)
+ * makes them look like that to this process: realpath() of a path under REAL names it under ANDROID (the longest REAL; of two
+ * mount points of one REAL the one the path named), lstat/fstatat/statx(AT_SYMLINK_NOFOLLOW) of ANDROID report a directory,
+ * readlink() of it is EINVAL. The same holds for an app's USER/Android/TYPE/PKG, a link to the hidden directory
+ * USER/Android/.uid-UID/TYPE/PKG (box.sh appzygote), which a device has as a mount (BindMountStorageDirs). Everything else is the C library's; absolute paths only. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -61,7 +46,6 @@ __attribute__((constructor)) static void load(void) {
     nmap = n;
 }
 
-/* is p (absolute) exactly one of the mount points (trailing slashes ignored)? */
 static int32_t is_mount_point(const char* p) {
     if (p == NULL || p[0] != '/') return 0;
     size_t l = strlen(p);
@@ -70,11 +54,9 @@ static int32_t is_mount_point(const char* p) {
     return 0;
 }
 
-/* is p (absolute) a or below it? */
 static int32_t below(const char* p, const char* a, size_t l) { return strncmp(p, a, l) == 0 && (p[l] == 0 || p[l] == '/'); }
 
-/* a resolved path under a REAL: the same under its ANDROID (r has room for PATH_MAX bytes); of two mount points of the same
- * REAL the one the path named (given: realpath's argument), as /data/media and /storage/emulated on a device */
+/* a resolved path under a REAL as under its ANDROID; of two mount points of one REAL the one given named it (/data/media, /storage/emulated) */
 static void to_android(char* r, const char* given) {
     int32_t best = -1;
     for (int32_t i = 0; i < nmap; i++) {
@@ -87,7 +69,6 @@ static void to_android(char* r, const char* given) {
     if (map[best].al + rest + 1 > PATH_MAX) return;
     memmove(r + map[best].al, r + map[best].rl, rest + 1);
     memcpy(r, map[best].android, map[best].al);
-    /* below the mount point: /USER/Android/.uid-UID/TYPE/PKG[/...] is /USER/Android/TYPE/PKG[/...] (above) */
     char* p = r + map[best].al;
     if (*p++ != '/' || *p < '0' || *p > '9') return;
     while (*p >= '0' && *p <= '9') p++;
@@ -120,8 +101,7 @@ char* __realpath_chk(const char* path, char* resolved, size_t len) {
 }
 char* canonicalize_file_name(const char* path) { return realpath(path, NULL); }
 
-/* is p (absolute) .../Android/TYPE/PKG and a link to ../.uid-UID/TYPE/PKG (box.sh appzygote: an app's uid's directory
- * of the shared storage)? Only with mount points (AHL_PATHS) and only for a path of that form is the link read */
+/* is p .../Android/TYPE/PKG and a link to ../.uid-UID/TYPE/PKG? Only then is the link read, so only with AHL_PATHS */
 static int32_t is_uid_group_link(const char* p) {
     if (nmap == 0 || p == NULL || p[0] != '/') return 0;
     size_t l = strlen(p);
@@ -157,8 +137,7 @@ int lstat(const char* p, struct stat* b) { return at(AT_FDCWD, p, b, AT_SYMLINK_
 int lstat64(const char* p, struct stat64* b) { return at(AT_FDCWD, p, (struct stat*) b, AT_SYMLINK_NOFOLLOW); }
 int fstatat(int d, const char* p, struct stat* b, int f) { return at(d, p, b, f); }
 int fstatat64(int d, const char* p, struct stat64* b, int f) { return at(d, p, (struct stat*) b, f); }
-/* the C library's old entry points (the AOSP host libraries are built against glibc 2.17: lstat64 -> __lxstat64);
- * on x86_64 the version argument changes nothing, struct stat is the kernel's */
+/* the C library's old entry points (the AOSP host libraries are built against glibc 2.17: lstat64 -> __lxstat64) */
 int __lxstat(int v, const char* p, struct stat* b) { (void) v; return at(AT_FDCWD, p, b, AT_SYMLINK_NOFOLLOW); }
 int __lxstat64(int v, const char* p, struct stat64* b) { (void) v; return at(AT_FDCWD, p, (struct stat*) b, AT_SYMLINK_NOFOLLOW); }
 int __fxstatat(int v, int d, const char* p, struct stat* b, int f) { (void) v; return at(d, p, b, f); }
