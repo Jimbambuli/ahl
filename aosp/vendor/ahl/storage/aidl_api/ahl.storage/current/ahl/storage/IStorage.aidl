@@ -29,4 +29,5 @@ interface IStorage {
   void truncate(@utf8InCpp String path, long size);
   void utimens(@utf8InCpp String path, long atime, int atimeNsec, long mtime, int mtimeNsec);
   ahl.storage.StatFs statfs(@utf8InCpp String path);
+  void chmod(@utf8InCpp String path, int mode);
 }

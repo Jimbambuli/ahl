@@ -35,4 +35,6 @@ interface IStorage {
     void utimens(@utf8InCpp String path, long atime, int atimeNsec, long mtime, int mtimeNsec);
     /** statfs(2). */
     StatFs statfs(@utf8InCpp String path);
+    /** chmod(2): the daemon checks the write access and keeps the mode, as for the kernel's SETATTR (version 2). */
+    void chmod(@utf8InCpp String path, int mode);
 }

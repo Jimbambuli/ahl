@@ -26,7 +26,7 @@ final class Fuse {
             READ = 15, STATFS = 17, RELEASE = 18, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, ACCESS = 34, CREATE = 35,
             BATCH_FORGET = 42, READDIRPLUS = 44, RENAME2 = 45;
     private static final int NOTIFY_INVAL_INODE = 2, NOTIFY_INVAL_ENTRY = 3, NOTIFY_DELETE = 6;
-    static final int FATTR_SIZE = 1 << 3, FATTR_ATIME = 1 << 4, FATTR_MTIME = 1 << 5, FATTR_ATIME_NOW = 1 << 7, FATTR_MTIME_NOW = 1 << 8;
+    static final int FATTR_MODE = 1, FATTR_SIZE = 1 << 3, FATTR_ATIME = 1 << 4, FATTR_MTIME = 1 << 5, FATTR_ATIME_NOW = 1 << 7, FATTR_MTIME_NOW = 1 << 8;
     /** a READ reply must fit the socket's send buffer (R77 P1: 212992 bytes) */
     static final int MAX_READ = 128 << 10;
     private static final int DIR_CHUNK = 32 << 10;
@@ -633,12 +633,12 @@ final class Fuse {
         } finally { unpin(pz); unpin(pa); }
     }
 
-    /** SETATTR: valid of FATTR_*, size, times (seconds, nanoseconds) */
-    Stat setattr(Caller c, List<String> path, int valid, long size, long atime, int atimeNsec, long mtime, int mtimeNsec) throws Errno {
+    /** SETATTR: valid of FATTR_*, size, times (seconds, nanoseconds), mode */
+    Stat setattr(Caller c, List<String> path, int valid, long size, long atime, int atimeNsec, long mtime, int mtimeNsec, int mode) throws Errno {
         Inode in = walk(c, path);
         try {
             ByteBuffer b = call(SETATTR, in.id, c, le(88).putInt(valid).putInt(0).putLong(0).putLong(size).putLong(0).putLong(atime)
-                    .putLong(mtime).putLong(0).putInt(atimeNsec).putInt(mtimeNsec).putInt(0).putInt(0).putInt(0).putInt(0).putInt(0).putInt(0).array(), null);
+                    .putLong(mtime).putLong(0).putInt(atimeNsec).putInt(mtimeNsec).putInt(0).putInt(mode).putInt(0).putInt(0).putInt(0).putInt(0).array(), null);
             return attrOut(in, b);
         } finally { unpin(in); }
     }
