@@ -280,8 +280,8 @@ fi
 # The shared storage (device-world.sh: the emulated volume, user 0's at AHL_STORE/0): the system's packages see all of it
 # at /storage/emulated (MediaProvider, ExternalStorageProvider, DownloadProvider; a device gives them the volume itself),
 # any other app its own Android/data, Android/media and Android/obb directories of user 0 (of each package of its uid) in
-# an empty skeleton it cannot write to, none of another app's (AHL 8.3 §6.5); the shared folders through MediaProvider and
-# the file picker. /storage/self/primary and /sdcard as on a device.
+# an empty skeleton it cannot write to, none of another app's (AHL 8.3 §6.5); the shared folders through MediaProvider, the
+# file picker and by path (libahl_d_storage, jni/storage_device.c: ahl.storage, MediaProvider decides). /storage/self/primary and /sdcard as on a device.
 if [ "$role" = appzygote ]; then
   umask 077   # init's (init.cpp), which a device's zygote and every app process inherit: new files 0600, directories 0700
   pkg=$1 uid=$2 sock=$3; d=${AHL_APP_DIR:-$AHL_APPS/$pkg}; base=${sock%.sock}; muid=$uid; SH=(); PK=()
@@ -349,9 +349,9 @@ if [ "$role" = appzygote ]; then
     # the system's packages /storage/emulated is a symlink here, natively a mount point: AHL_PATHS (jni/ahlpath.c, its own
     # library libahl_d_path after libahl_d_appzygote) makes it one, as their code expects (DownloadProvider takes a download's
     # canonical path only under /storage/emulated/USER, "Unsupported path")
-    mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so AP=()
+    mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so AP=()
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated; ln -sfn $AHL_STORE $AHL_REAL/media   # /data/media: below (natively)
-      PL+=:/system/lib64/libahl_d_path.so AP=("AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
+      PL+=:/system/lib64/libahl_d_path.so AP=(AHL_MNT_USER=1 "AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
@@ -479,8 +479,8 @@ if [ "$role" = appzygote ]; then
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
   # the system's packages see the directories of a shared user id's packages in the storage as the links they are there
   # (above): libahl_d_path names what is in them by the device's paths (jni/ahlpath.c; the mount point is one already)
-  pl=/system/lib64/libahl_d_appzygote.so ap=()
-  [ ${#PK[@]} -gt 0 ] && pl+=:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS "/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  pl=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so ap=()
+  [ ${#PK[@]} -gt 0 ] && pl+=:/system/lib64/libahl_d_path.so ap=(--setenv AHL_MNT_USER 1 --setenv AHL_PATHS "/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
   # /sys (above): the parts an app reads, read only
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
