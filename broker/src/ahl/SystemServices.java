@@ -204,6 +204,9 @@ final class SystemServices {
         steps.put("watchlist", () -> ssm.startService(com.android.server.net.watchlist.NetworkWatchlistService.Lifecycle.class));
         steps.put("pinner", () -> ssm.startService(com.android.server.pinner.PinnerService.class));
         steps.put("logcat", () -> ssm.startService(com.android.server.logcat.LogcatManagerService.class));
+        steps.put("appfunction", () -> ssm.startService("com.android.server.appfunctions.AppFunctionManagerService"));
+        // SystemServer's condition here (aapmApi, not a watch, TV or car) is fixed: the flag is on
+        steps.put("advancedprotection", () -> ssm.startService("com.android.server.security.advancedprotection.AdvancedProtectionService$Lifecycle"));
         steps.put("inputmethod", () -> ssm.startService("com.android.server.inputmethod.InputMethodManagerService$Lifecycle"));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
         steps.put("displayready", () -> wm.displayReady());
@@ -268,6 +271,8 @@ final class SystemServices {
             ssm.startServiceFromJar("com.android.server.ConnectivityServiceInitializer", jar);
             networkPolicy.bindConnectivityManager();
         });
+        steps.put("securitystate", () -> android.os.ServiceManager.addService(android.content.Context.SECURITY_STATE_SERVICE,
+                new com.android.server.SecurityStateManagerService(ctx)));
         steps.put("vpnmanager", () -> {
             vpnManager = com.android.server.VpnManagerService.create(ctx);
             android.os.ServiceManager.addService(android.content.Context.VPN_MANAGEMENT_SERVICE, vpnManager);
@@ -314,6 +319,7 @@ final class SystemServices {
         });
         steps.put("sensornotification", () -> ssm.startService(com.android.server.SensorNotificationService.class));
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
+        steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
         steps.put("restrictions", () -> ssm.startService(com.android.server.restrictions.RestrictionsManagerService.class));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
         steps.put("mediarouter", () -> {
@@ -340,6 +346,7 @@ final class SystemServices {
             DesktopEntries.shortcuts();
         });
         steps.put("crossprofileapps", () -> ssm.startService("com.android.server.pm.CrossProfileAppsService"));
+        steps.put("playbackmetrics", () -> ssm.startService("com.android.server.media.metrics.MediaMetricsManagerService"));
         steps.put("mediaprojection", () -> ssm.startService("com.android.server.media.projection.MediaProjectionManagerService"));
         steps.put("colordisplay", () -> ssm.startService(com.android.server.display.color.ColorDisplayService.class));
         steps.put("grammatical", () -> ssm.startService("com.android.server.grammaticalinflection.GrammaticalInflectionService"));
@@ -386,8 +393,10 @@ final class SystemServices {
             ssm.startService(com.android.server.policy.PermissionPolicyService.class);
             pms.systemReady();
             display.systemReady(false);
+            ssm.startService("com.android.server.app.GameManagerService$Lifecycle");
             ssm.startBootPhase(trace, SystemService.PHASE_DEVICE_SPECIFIC_SERVICES_READY);
             ssm.startService("com.android.safetycenter.SafetyCenterService");
+            ssm.startService("com.android.server.appsearch.AppSearchModule$Lifecycle");
             ams.systemReady(() -> {
                 try { telephonyPackages(); }
                 catch (Throwable e) { D.warn("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
