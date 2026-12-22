@@ -17,6 +17,8 @@ android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setDes
 android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setDesiredPresentTime_now
 android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setFrameTimeline_nonPreferredIndex
 android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setFrameTimeline_preferredIndex
+android.view.surfacecontrol.cts.ASurfaceControlTest#testSurfaceTransaction_setFrameTimeline_notPreferredIndex
+android.view.surfacecontrol.cts.ASurfaceControlTest#testSurfaceTransaction_setFrameTimeline_preferredIndex
 
 [AttachedSurfaceControlTest: the rotation cases parse `dumpsys window` (here only the window list, no display rotation state); jank data callbacks (SurfaceFlinger's JankTracker) are not there]
 android.view.surfacecontrol.cts.AttachedSurfaceControlTest#testOnBufferTransformHintChangedListener
@@ -208,3 +210,17 @@ android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCantProbeOtherApps
 [tests of a check AOSP itself took out or moved (android16-qpr2): the uid check of ActivityManagerService.onShellCommand was reverted, the length of an account's name is checked in AccountManagerService, no longer in Account's constructor]
 android.security.cts.CVE_2023_40099#testPocCVE_2023_40099
 android.security.cts.CVE_2021_0934#testPocCVE_2021_0934
+
+[the test waits until the display itself is portrait; an app's window turns, the desktop's screen does not]
+android.view.cts.PixelCopyTest#testWindowProducer
+android.view.cts.PixelCopyTest#testWindowProducerAutoSize
+android.view.cts.PixelCopyTest#testWindowProducerCopyToRGBA16F
+android.view.cts.PixelCopyTest#testWindowProducerCropBottomHalf
+android.view.cts.PixelCopyTest#testWindowProducerCropCenter
+android.view.cts.PixelCopyTest#testWindowProducerCropTopLeft
+android.view.cts.PixelCopyTest#testWindowProducerScaling
+android.view.cts.PixelCopyTest#testViewProducer
+android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
+
+[RADV answers an empty submit with the fence of the work before it, which is older than the test]
+android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
