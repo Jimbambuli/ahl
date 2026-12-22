@@ -9,4 +9,5 @@
     <string name="key_password_none">Nenhum leitor de impressão digital. Para confirmar com a senha da área de trabalho, configure uma vez: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Senha da área de trabalho não confirmada</string>
     <string name="key_try_again">Tentar novamente</string>
+    <string name="pick_audio_not_in_library">Este arquivo não está na biblioteca de mídia. Escolha outro.</string>
 </resources>

@@ -66,6 +66,8 @@ public class Main extends Activity {
                             .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", c.substring(7, k))), 5);
                 }
                 else if (c.equals("media")) choose(new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI), 6);   // the picker of pictures (Gallery2)
+                else if (c.equals("video")) choose(new Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI), 7);
+                else if (c.equals("audio")) choose(new Intent(Intent.ACTION_PICK, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI), 8);   // AhlDesktopFiles' AudioPicker
                 else if (c.equals("create")) choose(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "created.txt"), 2);
                 else if (c.equals("tree")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 3);
                 else if (c.equals("get")) choose(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 4);
@@ -105,7 +107,7 @@ public class Main extends Activity {
         runOnUiThread(() -> startActivityForResult(i, req));
         if (!chosen.await(180, java.util.concurrent.TimeUnit.SECONDS)) log(NAMES[req] + " no answer");
     }
-    static final String[] NAMES = {"", "pick", "create", "tree", "get", "pickat", "media"};
+    static final String[] NAMES = {"", "pick", "create", "tree", "get", "pickat", "media", "video", "audio"};
     private String pickedAt;
     /** Another app's document (content Uri of a file picker) without a grant: refused. */
     void openProbe(Uri u) {
@@ -256,7 +258,7 @@ public class Main extends Activity {
         new Thread(() -> {
             try {
                 ContentResolver r = getContentResolver();
-                if (req != 4 && req != 6) r.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                if (req != 4 && req < 6) r.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 if (req == 1) {
                     String old;
                     try (java.io.InputStream in = r.openInputStream(u)) { old = new String(in.readAllBytes()); }
@@ -273,6 +275,17 @@ public class Main extends Activity {
                     try (java.io.InputStream in = r.openInputStream(u)) {
                         android.graphics.Bitmap p = android.graphics.BitmapFactory.decodeStream(in);
                         log("media " + u + " image " + p.getWidth() + "x" + p.getHeight());
+                    }
+                } else if (req == 7 || req == 8) {   // a video's or a sound's row and content with the pick's grant alone, no writing
+                    String row = "none", write;
+                    try (Cursor c = r.query(u, new String[] {MediaStore.MediaColumns.TITLE, MediaStore.MediaColumns.DURATION, MediaStore.MediaColumns.MIME_TYPE}, null, null, null)) {
+                        if (c != null && c.moveToFirst()) row = c.getString(0) + " " + c.getLong(1) + " ms " + c.getString(2);
+                    }
+                    try (ParcelFileDescriptor p = r.openFileDescriptor(u, "w")) { write = "ok"; }
+                    catch (Exception e) { write = "refused"; }
+                    try (java.io.InputStream in = r.openInputStream(u)) {
+                        log(n + " " + u + " title " + row + " read " + in.readAllBytes().length + " write " + write + " permission "
+                                + (checkSelfPermission(req == 7 ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_MEDIA_AUDIO") == 0));
                     }
                 } else if (req == 2) {
                     try (OutputStream o = r.openOutputStream(u)) { o.write("created\n".getBytes()); }

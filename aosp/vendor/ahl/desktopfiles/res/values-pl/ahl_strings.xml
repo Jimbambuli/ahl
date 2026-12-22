@@ -9,4 +9,5 @@
     <string name="key_password_none">Brak czytnika linii papilarnych. Aby potwierdzać hasłem pulpitu, skonfiguruj to raz: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Hasło pulpitu nie zostało potwierdzone</string>
     <string name="key_try_again">Spróbuj ponownie</string>
+    <string name="pick_audio_not_in_library">Tego pliku nie ma w bibliotece multimediów. Wybierz inny.</string>
 </resources>

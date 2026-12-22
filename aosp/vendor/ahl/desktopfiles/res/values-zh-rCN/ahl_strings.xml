@@ -9,4 +9,5 @@
     <string name="key_password_none">没有指纹传感器。要使用桌面密码确认，请设置一次：ahl --setup-auth</string>
     <string name="key_password_not_confirmed">桌面密码未确认</string>
     <string name="key_try_again">重试</string>
+    <string name="pick_audio_not_in_library">此文件不在媒体库中。请选择其他文件。</string>
 </resources>

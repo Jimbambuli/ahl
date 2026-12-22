@@ -1,0 +1,20 @@
+Gallery2: the picker's action bar without a touchscreen
+
+values-notouch-v14 takes the action bar from Theme.GalleryBase (a TV's gallery).
+On a desktop with a mouse the picker then has no title, no "Cancel" and no way up
+from an album. Without that style the theme of res/values applies everywhere.
+
+diff --git a/res/values-notouch-v14/styles.xml b/res/values-notouch-v14/styles.xml
+--- a/res/values-notouch-v14/styles.xml
++++ b/res/values-notouch-v14/styles.xml
+@@ -15,10 +15,6 @@
+ -->
+ 
+ <resources>
+-    <style name="Theme.GalleryBase" parent="android:Theme.Holo.NoActionBar.Fullscreen">
+-        <item name="listPreferredItemHeightSmall">?android:attr/listPreferredItemHeightSmall</item>
+-        <item name="switchStyle">@android:style/Widget.CompoundButton</item>
+-    </style>
+     <style name="ActionBarTwoLineItem">
+         <item name="android:background">?android:attr/activatedBackgroundIndicator</item>
+     </style>
