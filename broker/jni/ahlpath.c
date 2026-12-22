@@ -27,11 +27,16 @@ static char* (*libc_realpath)(const char*, char*);   /* the C library's, resolve
 static struct dirent* (*libc_readdir)(DIR*);
 static int (*libc_readdir_r)(DIR*, struct dirent*, struct dirent**);
 
-/* at load time, before any thread of the process (LD_PRELOAD): no locking needed later */
-__attribute__((constructor)) static void load(void) {
+/* at load, or at a call from an earlier preload's constructor (libahl_d_appzygote's readdir), still single-threaded */
+static void resolve(void) {
     libc_realpath = (char* (*)(const char*, char*)) dlsym(RTLD_NEXT, "realpath");
     libc_readdir = (struct dirent* (*)(DIR*)) dlsym(RTLD_NEXT, "readdir");
     libc_readdir_r = (int (*)(DIR*, struct dirent*, struct dirent**)) dlsym(RTLD_NEXT, "readdir_r");
+}
+
+/* at load time, before any thread of the process (LD_PRELOAD): no locking needed later */
+__attribute__((constructor)) static void load(void) {
+    if (libc_readdir == NULL) resolve();
     int32_t n = 0;
     const char* e = getenv("AHL_PATHS");
     if (e != NULL) {
@@ -92,6 +97,7 @@ static void to_android(char* r, const char* given) {
 }
 
 char* realpath(const char* path, char* resolved) {
+    if (libc_realpath == NULL) resolve();
     char* r = libc_realpath(path, resolved);
     if (r == NULL || nmap == 0) return r;
     if (resolved == NULL) {   /* the C library's buffer is as long as the path: room for the longer name */
@@ -173,12 +179,14 @@ static void as_dir(DIR* d, struct dirent* e) {
     if (is_uid_group_link(p)) e->d_type = DT_DIR;
 }
 struct dirent* readdir(DIR* d) {
+    if (libc_readdir == NULL) resolve();
     struct dirent* e = libc_readdir(d);
     as_dir(d, e);
     return e;
 }
 struct dirent64* readdir64(DIR* d) { return (struct dirent64*) readdir(d); }
 int readdir_r(DIR* d, struct dirent* e, struct dirent** r) {
+    if (libc_readdir_r == NULL) resolve();
     const int v = libc_readdir_r(d, e, r);
     if (v == 0 && *r != NULL) as_dir(d, *r);
     return v;
