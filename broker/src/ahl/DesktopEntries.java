@@ -313,15 +313,20 @@ final class DesktopEntries {
         synchronized (CALLS) {
             if (portalSlow && !method.equals("GetDesktopEntry"))
                 throw new Dbus.Error("org.freedesktop.DBus.Error.NoServer", method + " not called: the desktop portal does not answer");
-            try { c.run(); }
+            try { c.run(); answers(); }
             catch (Dbus.Error e) {
                 if (slow(e)) {
                     if (!portalSlow) D.warn("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
                     portalSlow = true;
-                }
+                } else answers();
                 throw e;
             }
         }
+    }
+    /** under CALLS: a call that waited for this one must find the portal answering */
+    private static void answers() {
+        if (portalSlow) D.log("broker: desktop portal answers again");
+        portalSlow = false;
     }
     static boolean slow(Dbus.Error e) {
         return e.name.contains("NoReply") || e.name.contains("Timeout") || String.valueOf(e.getMessage()).contains("Timeout was reached");
@@ -359,15 +364,14 @@ final class DesktopEntries {
             try { call("GetDesktopEntry", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")); return known(pkg, true); }
             catch (Dbus.Error e) {
                 closed(e);
-                if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) { portalSlow = false; return null; }
+                if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) return null;
                 if (slow(e)) return ENTRIES.get(pkg);
                 return known(pkg, false);
             }
         } catch (Dbus.Error e) { return null; }
     }
     private static Boolean known(String pkg, boolean b) {
-        if (portalSlow) D.log("broker: desktop portal answers again");
-        portalSlow = false; ENTRIES.put(pkg, b); return b;
+        ENTRIES.put(pkg, b); return b;
     }
 
     static CharSequence label(Context res, ApplicationInfo ai, String pkg) {
