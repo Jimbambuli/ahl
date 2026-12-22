@@ -15,6 +15,8 @@ export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
 if [ "$3" = netns ]; then   # inside: a user namespace of our own (our uid, its capabilities until setpriv below) with its network namespace
   ip link set lo up
+  # as netd's InterfaceController on a device: a link-local address is usable at once, not after up to 2 s (the tests' limit)
+  for i in optimistic_dad use_optimistic; do echo 1 > /proc/sys/net/ipv6/conf/default/$i; done
   export AHL_TEST_TAPS=128
   for ((i = 0; i < AHL_TEST_TAPS; i++)); do ip tuntap add mode tap user $(id -u) group $(id -g) name testtap$i && ip link set testtap$i multicast on up \
     || { echo "cts: no test network: TAP device testtap$i not made"; exit 1; }; done
