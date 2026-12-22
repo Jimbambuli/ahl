@@ -36,6 +36,11 @@ AhlInputMethod
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
+# the picker of pictures and videos (ACTION_PICK; handheld_product.mk): AOSP's Gallery2, for picking alone (no icon, no VIEW: the
+# desktop's programs view media, AhlDesktopFiles' DesktopOpen). AOSP's Music is left out: its MusicPicker is an empty placeholder
+Gallery2 sysconfig_ahl_mediapicker
+# HIDL's Java libraries (base_system.mk): PackageManager gives them to a system app of a target SDK below 29, Gallery2 here
+android.hidl.base-V1.0-java android.hidl.manager-V1.0-java
 # the downloads of the system (base_system.mk): AOSP's DownloadProvider, which an app's DownloadManager hands its downloads to
 # (privileged, shared uid android.media, its permissions in privapp-permissions-platform.xml); without it DownloadManager has
 # no provider ("Failed to find provider info for downloads")

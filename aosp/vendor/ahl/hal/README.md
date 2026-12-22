@@ -500,14 +500,14 @@ proxies read only as a copy; `readlink(/proc/self/fd/N)` names the host's path; 
 ### CTS of the shared storage (R84)
 
 `data/cts.txt`: CtsScopedStorageDeviceOnlyTest, CtsScopedStorageGeneralTest, CtsScopedStorageRedactUriTest and
-CtsMediaProviderTestCases (without MediaStoreIntentsTest: Gallery2 and Music are not in the product). Their known failures
-(`data/cts-exceptions.txt`) are these named deviations:
+CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are these named deviations:
 
 | A device | Here | Tests |
 |---|---|---|
 | the emulated volume's lower file system is casefolded (ext4/f2fs `+F` on `/data/media`): names differ in case only once | the desktop's file system, case-sensitive | ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase, #testCreateLowerCaseDeleteUpperCase, #testCreateMixedCaseDeleteDifferentMixedCase, #testCacheConsistencyForCaseInsensitivity, #testInsertDefaultPrimaryCaseInsensitiveCheck, #testAndroidDataObbDoesNotForgetMount; MediaStore_FilesTest#testCaseSensitivity |
 | a ContentResolver descriptor with passthrough is a FUSE file (`readlink` of `/proc/self/fd/N`: `/mnt/user/...`) | no FUSE mount: the daemon's descriptor of the lower file (`/storage/emulated/...`) | ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath, #testOpenContentResolverFirstWriteContentResolver, #testOpenFilePathFirstWriteFilePath, #testOpenFilePathFirstWriteContentResolver, #testOpenContentResolverWriteOnly, #testOpenContentResolverDup |
 | without fuse-bpf an app can probe another app's `Android/data/PKG` and `Android/obb/PKG` (`ro.fuse.bpf.is_running` unset) | each sandbox has its own alone, as with fuse-bpf (R81); the property stays unset, since the daemon would then take its BPF path | ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs |
+| Music's MusicPicker takes a pick of audio | not in the product: in AOSP it is an empty placeholder, an app would get an empty window instead of no activity. Pictures and videos are picked in Gallery2, which has no other part here (no icon, no VIEW) | MediaStoreIntentsTest#testPickAudioDir |
 
 ## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
 
