@@ -1,4 +1,4 @@
-# AHL (AOSP Host Layer) as a Flatpak: the assembled tree (build) under /app/ahl. The Android world and its broker run in the
+# AHL as a Flatpak: the assembled tree (build) under /app/ahl. The Android world and its broker run in the
 # app's sandbox (broker/device-world.sh), every app, native service and shell command in a portal sub-sandbox of its own
 # (broker/box.sh). An app id of its own: no data of another app id is read or taken over.
 # Built by flatpak/build.sh from a tree (TREE: broker own webview data device venus [starter], real files).

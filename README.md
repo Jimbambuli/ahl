@@ -1,6 +1,6 @@
 # AHL
 
-AHL (AOSP Host Layer) runs Android apps as desktop programs on Linux: the unchanged Android framework, each app in its own
+Android apps on the Linux desktop. AHL is built on AOSP: the unchanged Android framework, each app in its own
 sandbox and its own window. Flatpak app id `io.github.Jimbambuli.AHL`, command line `ahl`.
 
 ## Building from source
