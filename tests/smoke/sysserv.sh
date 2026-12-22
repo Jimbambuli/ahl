@@ -25,7 +25,8 @@ sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
 sh package install -S $(stat -c %s $B/mod.apk) < $B/mod.apk >> $O/install.txt 2>&1
 sh package list packages > $O/packages.txt 2>&1
-for s in game advanced_protection blob_store media_metrics security_state app_function app_search; do
+for s in game advanced_protection blob_store media_metrics security_state app_function app_search vibrator_manager dreams voiceinteraction virtualdevice textclassification \
+  speech_recognition texttospeech people country_detector file_integrity hardware_properties healthconnect ranging; do
   timeout 60 bash $B/box.sh am cmd dumpsys $s > $O/service.txt 2>&1; grep -q "Can't find service" $O/service.txt && echo "$s missing" || echo "$s found"; done > $O/services.txt
 sed -n 's/^ro.control_privapp_permissions=//p' $AHL_RUN/device/props.txt > $O/privapp.txt   # what the property service serves
 sh package list packages -f io.github.jimbambuli.ahl.settings > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.ahl.settings | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
@@ -55,7 +56,7 @@ chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1"
 chk "the broker serves in the device ART after the list's steps" "grep -q 'broker: serving /' $O/broker.log && grep -q 'system services: [0-9]* steps after' $O/broker.log"
 chk "every step of the list ran, in its order" "[ \"\$(cut -d' ' -f1 $O/steps.txt)\" = \"\$(cat $O/list.txt)\" ]"
 chk "no step failed" "! grep -q ' FAILED ' $O/steps.txt"
-chk "the services of apps' managers are registered" "[ \$(grep -c ' found' $O/services.txt) = 7 ]"
+chk "the services of apps' managers are registered" "[ \$(grep -c ' found' $O/services.txt) = 20 ]"
 chk "the shell installs the apps through PackageManagerService" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && grep -qx 'package:io.github.jimbambuli.ahl.hello' $O/packages.txt && grep -qx 'package:io.github.jimbambuli.ahl.mod' $O/packages.txt"
 chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/AhlSettings/AhlSettings.apk=io.github.jimbambuli.ahl.settings' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
 chk "the privileged permission allowlist is enforced; no privileged permission of a system package outside it" "grep -qx enforce $O/privapp.txt && ! grep -aq 'not in privileged permission allowlist' $O/logcat.txt"
@@ -84,6 +85,11 @@ timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
 chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -q '^NetId: ' $O/dnsresolver.txt"
 chk "no service of /system, /system_ext, /vendor or an APEX without a domain (the audio HAL is a glibc program)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)'"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
+# the night mode on a schedule: its alarm asks DreamManagerService; AOSP applies it when the screen goes off
+{ sh uimode night no; sh uimode night custom_schedule; echo "rc $?"; sh uimode time end $(date -d '+3 hours' +%H:%M:%S); echo "rc $?"; sh uimode time start $(date -d '+10 sec' +%H:%M:%S); echo "rc $?"; sleep 12
+  sh input keyevent KEYCODE_SLEEP; for i in $(seq 20); do timeout 60 bash $B/box.sh am cmd dumpsys uimode > $O/uimode.txt 2>&1; grep -q 'mCurUiMode=0x21' $O/uimode.txt && break; sleep 0.5; done
+  sh input keyevent KEYCODE_WAKEUP; sh uimode night no; } > $O/night.txt 2>&1
+chk "the night mode follows its schedule (cmd uimode night custom_schedule)" "[ \$(grep -c '^rc 0' $O/night.txt) = 3 ] && grep -q 'mComputedNightMode=true' $O/uimode.txt && grep -q 'mCurUiMode=0x21' $O/uimode.txt"
 # many clients of the shell at once (10 connections each session: more than the socket's queue of 50): every one is answered; three rounds of 24, each asking BatteryService with a health HAL update first (a HAL thread each)
 HN=$(grep -c 'broker: health: battery present=' $O/broker.log)
 for r in 1 2 3; do ps=; for k in $(seq 24); do ( sh battery get -f level > $O/many-$r-$k.txt 2>&1; echo "rc $?" >> $O/many-$r-$k.txt ) & ps="$ps $!"; done; wait $ps; done

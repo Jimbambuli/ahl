@@ -2,9 +2,11 @@
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
-keytext() { hashfiles broker tests tools/ndk-symbols.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
+  # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
+  python3 -I $R/tools/service-list.py $X/frameworks/base/services/java/com/android/server/SystemServer.java $R/broker/src/ahl/SystemServices.java $R/data/system-services.txt || return 1
   # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
   $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/ahl-storage.jar:$S/android.jar -d $W/cls \
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java')
