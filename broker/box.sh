@@ -533,7 +533,8 @@ fi
 # checks what it sets by AOSP's policy for the domain shell, owner's decision of 21.12.2026), uid 2000 (in a Flatpak as libahl_d_appzygote reports it:
 # the portal maps no uid), no network, nothing of the user. Its /data is the directory AHL_SHELL (layout.sh), where the broker puts the
 # shell's socket (ahl.Broker: /data/broker.sock), the client's service manager at /dev/socket/rpc_servicemanager as for
-# every process of the world (libbinder without kernel binder). Standard input and output and the
+# every process of the world (libbinder without kernel binder). The shared storage as an app has it, through libahl_d_storage
+# (jni/storage_device.c) in an empty skeleton: MediaProvider decides for uid 2000, as for a device's shell. Standard input and output and the
 # exit status are the command's; 68: there is no broker, nothing of the command was done; 69: it ended meanwhile (ahl.D).
 if [ "$role" = am ]; then
   [ "$1" = cmd ] && shift
@@ -560,13 +561,17 @@ if [ "$role" = am ]; then
       --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
       --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
       --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
-      --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${cl[@]}"
+      --dir /storage/emulated/0 --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
+      --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
+      --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP --setenv LD_PRELOAD /system/lib64/libahl_d_storage.so "${ne[@]}" "${cl[@]}"
   fi
   echo >&200; exec 200>&-   # it began (spawn --retry)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   ln -sfn $P /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
   mkdir -p /dev/socket; ln -sfn /data/broker.sock /dev/socket/rpc_servicemanager; [ -S $LW/logdw ] && ln -sfn $LW/logdw /dev/socket/logdw
   [ -S /data/property_service ] && ln -sfn /data/property_service /dev/socket/property_service
-  ln -sfn /system/bin /bin; cd /; exec env -i PATH=$DP "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_UID=2000 "${cl[@]}"
+  mkdir -p /storage/emulated/0 /storage/self; ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard
+  chmod 0555 /storage/emulated/0 /storage/emulated /storage/self /storage
+  ln -sfn /system/bin /bin; cd /; exec env -i PATH=$DP "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so AHL_UID=2000 "${cl[@]}"
 fi
 echo "box.sh: role?" >&2; exit 2
