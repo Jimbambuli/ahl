@@ -340,6 +340,11 @@ build() {
     -e 's|<!-- files2 only: READ_MEDIA_IMAGES.*-->|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" /><uses-permission android:name="android.permission.READ_MEDIA_VIDEO" /><uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" /><uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" /><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />|' $R/tests/apps/filetest/AndroidManifest.xml > $W/files2.xml
   $AAPT2 link --manifest $W/files2.xml -I $S/android.jar -o $W/files2.apk
   (cd $W/fldex && $JDK/bin/jar -u -M -f $W/files.apk classes.dex && $JDK/bin/jar -u -M -f $W/files2.apk classes.dex)
+  # its NDK part (Pa.java: fopen, a forked child by path), x86_64
+  mkdir -p $W/flapk/lib/x86_64
+  $CL --target=x86_64-linux-android29 -O2 -Wall -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
+    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/flapk/lib/x86_64/libfiletest.so $R/tests/apps/filetest/jni/filetest.c -L$W/lib/x86_64 -lc
+  (cd $W/flapk && $JDK/bin/jar -u -M -f $W/files.apk lib && $JDK/bin/jar -u -M -f $W/files2.apk lib)
   # contacts and calendar (io.github.jimbambuli.ahl.pim, io.github.jimbambuli.ahl.pim2 without its permissions granted: the same dex; tests/smoke/pim.sh): public SDK only
   mkdir -p $W/pimcls $W/pimdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/pimcls $(find $R/tests/apps/pimtest/src -name '*.java')

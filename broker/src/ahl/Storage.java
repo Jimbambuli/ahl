@@ -52,7 +52,7 @@ final class Storage extends ahl.storage.IStorage.Stub {
     }
 
     @Override public void truncate(String path, long size) {
-        run(() -> { fuse(path).setattr(caller(0), names(path), Fuse.FATTR_SIZE, size, 0, 0, 0, 0); return null; });
+        run(() -> { fuse(path).setattr(caller(0), names(path), Fuse.FATTR_SIZE, size, 0, 0, 0, 0, 0); return null; });
     }
 
     /** utimensat's UTIME_NOW and UTIME_OMIT as the kernel puts them into SETATTR */
@@ -62,7 +62,7 @@ final class Storage extends ahl.storage.IStorage.Stub {
             int valid = 0;
             if (atimeNsec != UTIME_OMIT) valid |= Fuse.FATTR_ATIME | (atimeNsec == UTIME_NOW ? Fuse.FATTR_ATIME_NOW : 0);
             if (mtimeNsec != UTIME_OMIT) valid |= Fuse.FATTR_MTIME | (mtimeNsec == UTIME_NOW ? Fuse.FATTR_MTIME_NOW : 0);
-            if (valid != 0) fuse(path).setattr(caller(0), names(path), valid, 0, atime, atimeNsec == UTIME_NOW ? 0 : atimeNsec, mtime, mtimeNsec == UTIME_NOW ? 0 : mtimeNsec);
+            if (valid != 0) fuse(path).setattr(caller(0), names(path), valid, 0, atime, atimeNsec == UTIME_NOW ? 0 : atimeNsec, mtime, mtimeNsec == UTIME_NOW ? 0 : mtimeNsec, 0);
             return null;
         });
     }
@@ -75,6 +75,10 @@ final class Storage extends ahl.storage.IStorage.Stub {
             s.bsize = b.getInt(40); s.namelen = b.getInt(44); s.frsize = b.getInt(48);
             return s;
         });
+    }
+
+    @Override public void chmod(String path, int mode) {
+        run(() -> { fuse(path).setattr(caller(0), names(path), Fuse.FATTR_MODE, 0, 0, 0, 0, 0, mode & 07777); return null; });
     }
 
     @Override public int getInterfaceVersion() { return VERSION; }
@@ -140,8 +144,10 @@ final class Storage extends ahl.storage.IStorage.Stub {
                 r.add(s);
             }
         }
-        // apps' own directories: on a device vold's binds, not the daemon's; each app's sandbox has its own (AHL 8.3 §15)
-        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb"))) {
+        // apps' own directories: on a device vold's binds, not the daemon's; each app's sandbox has its own (AHL 8.3 §15), and
+        // Android/.uid-UID holds them in the volume (box.sh appzygote), which a device has not
+        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb")
+                || r.get(2).startsWith(".uid-"))) {
             throw new Fuse.Errno(OsConstants.ENOENT);
         }
         return r;

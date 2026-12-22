@@ -1,8 +1,9 @@
 #!/bin/bash
 # Smoke test "fuse": the shared storage by path through the broker's FUSE client and the service ahl.storage (AHL 8.3 §15,
 # rounds 3 and 4: passthrough, /mnt/user of the system's packages). The vold stand-in hands the kernel's end of the volume's session to the broker's client (ahl.Fuse), MediaProvider's
-# FuseDaemon has the other. Apps call ahl.storage (no library in their processes yet: the test app's transactions by hand,
-# St.java); the broker puts each caller's uid and pid from its session into the requests, MediaProvider decides. A is
+# FuseDaemon has the other. Apps call ahl.storage, by hand (St.java) and by path through the library in their processes
+# (libahl_d_storage, round 5: Java's File API, the NDK's fopen, a program the app runs; Pa.java); the broker puts each
+# caller's uid and pid from its session into the requests, MediaProvider decides. A is
 # io.github.jimbambuli.ahl.files (its pictures, one with GPS in its EXIF, a text file, 65 MiB of data), B
 # io.github.jimbambuli.ahl.files2, at the stages none, pictures (READ_MEDIA_IMAGES; then ACCESS_MEDIA_LOCATION), revoked,
 # partial access (READ_MEDIA_VISUAL_USER_SELECTED with a grant of one picture), all READ_MEDIA_*, MANAGE_EXTERNAL_STORAGE and
@@ -22,18 +23,21 @@ run() {
 D=$V/DCIM/AhlFuse DL=$V/Download/AhlFuse
 WORLD_MAX_S=560 world_start
 install_apks $B/files.apk $B/files2.apk
+A_UID=$(sh package list packages -U $F1 2>&1 | sed -n "s/.*$F1 uid:\([0-9]*\).*/\1/p" | head -1); echo "A uid $A_UID" > $O/uid.txt
 # MediaProvider's memory, started with the volume's mount (R79), once it scanned
 await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L; dumpsys meminfo $MP > $O/mp-meminfo.txt 2>&1
 # A: its files through MediaStore, then by path through ahl.storage
-run own $F1 "fuseown,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:create:$DL/new.png,st:create:$DL/new.png,st:stat:$DL/new.png,st:write:$DL/new.png,st:open:$DL/new.png,st:create:$D/t.txt,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
-B0="st:list:$D,st:stat:$D/a.png,st:open:$D/a.png,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:list:$DL"
+run own $F1 "fuseown,nd:fork:$D/a.png,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:create:$DL/new.png,st:create:$DL/new.png,st:stat:$DL/new.png,st:write:$DL/new.png,st:open:$DL/new.png,st:create:$D/t.txt,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
+# A by path (the library): Java, the NDK, a program it runs; its own directory stays the sandbox' bind; a gallery of 1000 pictures
+run ownpath $F1 "pa:list:$D,pa:read:$D/gps.jpg,nd:fopen:/sdcard/DCIM/AhlFuse/a.png,pa:exists:/sdcard/DCIM/AhlFuse/a.png,pa:canon:/sdcard/DCIM/AhlFuse/a.png,pa:mkdir:$D/pdir,pa:rename:$D/pdir:$D/pdir2,pa:delete:$D/pdir2,pa:exists:$D/pdir2,pa:write:$DL/pa.txt,pa:read:$DL/pa.txt,pa:mtime:$DL/pa.txt,pa:chmod:$DL/pa.txt,pa:space:$V,pa:list:$V,nd:fork:$D/a.png,ex:cat:$D/a.png,ex:stat:$D/a.png,pa:write:$V/Android/data/$F1/pa.txt,pa:read:$V/Android/data/$F1/pa.txt,pa:make:$V/DCIM/AhlBench:1000,pa:gallery:$V/DCIM/AhlBench"
+B0="st:list:$D,st:stat:$D/a.png,st:open:$D/a.png,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:list:$DL,pa:list:$D,pa:read:$D/a.png,nd:fopen:$D/a.png,pa:exists:$D/a.png,pa:read:$D/gps.jpg,pa:read:$DL/a.txt"
 # B without a permission
-run none $F2 "$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,st:unlink:$D/a.png"
+run none $F2 "nd:fork:$D/a.png,$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,st:unlink:$D/a.png,ex:cat:$D/a.png"
 # B with READ_MEDIA_IMAGES, without and with ACCESS_MEDIA_LOCATION
 sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
-run images $F2 "$B0,crgps:gps.jpg,st:unlink:$D/a.png,st:rename:$D/a.png:$D/b.png,st:write:$D/a.png"
+run images $F2 "$B0,crgps:gps.jpg,st:unlink:$D/a.png,st:rename:$D/a.png:$D/b.png,st:write:$D/a.png,pa:write:$D/a.png,pa:delete:$D/a.png,ex:cat:$D/a.png,nd:fork:$D/a.png"
 sh package grant $F2 android.permission.ACCESS_MEDIA_LOCATION >> $O/install.txt 2>&1
-run location $F2 "st:open:$D/gps.jpg,crgps:gps.jpg"
+run location $F2 "st:open:$D/gps.jpg,crgps:gps.jpg,pa:read:$D/gps.jpg"
 # revoked while MediaProvider runs on
 sh package revoke $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1; sh package revoke $F2 android.permission.ACCESS_MEDIA_LOCATION >> $O/install.txt 2>&1
 run revoked $F2 "$B0"
@@ -47,9 +51,9 @@ sh package revoke $F2 android.permission.READ_MEDIA_VISUAL_USER_SELECTED >> $O/i
 for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do sh package grant $F2 android.permission.$p >> $O/install.txt 2>&1; done
 run all $F2 "$B0"
 sh appops set $F2 MANAGE_EXTERNAL_STORAGE allow >> $O/install.txt 2>&1
-run manage $F2 "$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,st:unlink:$D/a.png,st:stat:$D/a.png"
+run manage $F2 "$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,pa:exists:$V/Android/data/$F1,st:stat:$V/Android/.uid-$A_UID/data/$F1,pa:exists:$V/Android/.uid-$A_UID/data/$F1,st:unlink:$D/a.png,st:stat:$D/a.png"
 sh appops set $F2 MANAGE_EXTERNAL_STORAGE default >> $O/install.txt 2>&1
-run unmanaged $F2 "st:open:$DL/a.txt,st:list:$DL"
+run unmanaged $F2 "st:open:$DL/a.txt,st:list:$DL,pa:read:$DL/a.txt"
 # MediaProvider's daemon ends (its process stopped): StorageManagerService mounts the volume anew, the broker's client takes the new session
 sh activity force-stop $MP > $O/kill.txt 2>&1
 await 60 bash -c "[ \$(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge 2 ]"
@@ -90,6 +94,31 @@ c "... statfs, access" "st statfs $V ok blocks [1-9]" $O/own.log
 c "... access R_OK" "st access $D/a.png ok" $O/own.log
 echo "note metadata over ahl.storage (median of 20, us): $(sed -n "s|.*FILES st bench $D ok ||p" $O/own.log)" >> $O/summary.txt
 echo "note open of the 65 MiB file (passthrough; R81 as a copy 88 ms): $(sed -n "s|.*FILES st open $DL/big.bin ok .* us \([0-9]*\) read-us \([0-9]*\).*|\1 us, with reading it \2 us|p" $O/own.log)" >> $O/summary.txt
+# A by path through the library in its process (libahl_d_storage, round 5)
+P=$O/ownpath.log
+c "A by path (the library): Java's File.list of its folder" "pa list $D ok \[a.png gps.jpg\]" $P
+c "... FileInputStream of its picture: its bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $P
+c "... the NDK's fopen by /sdcard: its bytes" "nd fopen /sdcard/DCIM/AhlFuse/a.png ok size [1-9][0-9]* sha $A_PNG " $P
+c "... File.exists, canRead, canWrite, length by /sdcard" "pa exists /sdcard/DCIM/AhlFuse/a.png exists true readable true writable true dir false length [1-9]" $P
+c "... getCanonicalPath of /sdcard: /storage/emulated/0 (realpath)" "pa canon /sdcard/DCIM/AhlFuse/a.png ok $V/DCIM/AhlFuse/a.png$" $P
+c "... mkdir, renameTo, delete" "pa delete $D/pdir2 ok true exists false" $P
+chk "... ... each done" "grep -q 'pa mkdir $D/pdir ok true dir true' $P && grep -q 'pa rename $D/pdir ok true exists true' $P && grep -q 'pa exists $D/pdir2 exists false' $P"
+c "... FileOutputStream of a new file in Download, its length" "pa write $DL/pa.txt ok wrote 14 length 14" $P
+c "... ... read back" "pa read $DL/pa.txt ok size 14 sha $(printf 'AHL pa pa.txt\n' | sha256sum | cut -c1-16)" $P
+c "... setLastModified (utimes, the daemon's SETATTR), lastModified" "pa mtime $DL/pa.txt ok true mtime 1700000000000" $P
+c "... setReadable (chmod: the daemon checks the access, keeps the mode)" "pa chmod $DL/pa.txt ok true" $P
+c "... getTotalSpace (statvfs)" "pa space $V ok total [1-9]" $P
+c "... the volume's folders listed" "pa list $V ok \[[^]]*DCIM[^]]*Download" $P
+c "... a child forked without exec: ENOENT (stat and open), no session of its own" "nd fork $D/a.png child stat 2 open 2$" $P
+c "... ... also before the parent used the storage" "nd fork $D/a.png child stat 2 open 2$" $O/own.log
+c "P5: a program the app runs (toybox cat, LD_PRELOAD inherited): the picture's bytes" "ex cat $D/a.png rc 0 size [1-9][0-9]* sha $A_PNG" $P
+c "... toybox stat" "ex stat $D/a.png rc 0 out [1-9][0-9]*$" $P
+c "... its own directory (Android/data) stays the sandbox' bind" "pa read $V/Android/data/$F1/pa.txt ok size [1-9]" $P
+c "P4: a gallery of 1000 pictures made by path" "pa make $V/DCIM/AhlBench ok made 1000" $P
+c "... its scan: the list, isFile, length, lastModified of each" "pa gallery $V/DCIM/AhlBench ok files 1000 " $P
+echo "note P4 gallery (1000 pictures; list + 3 stats each, attributes of the listing; then a stat each 1.1 s later, over ahl.storage): $(sed -n "s|.*FILES pa gallery $V/DCIM/AhlBench ok ||p" $P)" >> $O/summary.txt
+echo "note NDK fopen+fread of a.png (us): $(sed -n 's|.*FILES nd fopen /sdcard/DCIM/AhlFuse/a.png ok .* us \([0-9]*\).*|\1|p' $P)" >> $O/summary.txt
+chk "MediaProvider's daemon has its device id (lstat of /mnt/user/0/emulated through the library)" "grep -aq 'FuseDaemon' $L && ! grep -aq 'InitializeDeviceId failed' $L"
 # B: the stages
 c "B without a permission: no picture in the list" "st list $D ok \[\]" $O/none.log
 c "... A's picture not opened" "st open $D/a.png $E" $O/none.log
@@ -97,6 +126,12 @@ c "... A's text file not opened" "st open $DL/a.txt $E" $O/none.log
 c "... A's private directory not found (Android/data: the sandboxes' binds, not the daemon's)" "st stat $V/Android/data/$F1 err 2$" $O/none.log
 c "... nor Android/obb" "st stat $V/Android/obb/$F1 err 2$" $O/none.log
 c "... A's picture not removed" "st unlink $D/a.png $E" $O/none.log
+c "... by path (the library): no picture listed" "pa list $D ok \[\]" $O/none.log
+c "... ... FileInputStream refused" "pa read $D/a.png refused" $O/none.log
+c "... ... the NDK's fopen refused" "nd fopen $D/a.png err [1-9][0-9]*$" $O/none.log
+c "... ... canRead false (MediaProvider's ACCESS)" "pa exists $D/a.png exists (true|false) readable false" $O/none.log
+c "... ... a program it runs: refused" "ex cat $D/a.png rc [1-9]" $O/none.log
+c "... a forked child: ENOENT" "nd fork $D/a.png child stat 2 open 2$" $O/none.log
 c "B with READ_MEDIA_IMAGES: both pictures listed" "st list $D ok \[a.png gps.jpg\]" $O/images.log
 c "... A's a.png opened: its bytes, read only, the reader's view (passthrough)" "st open $D/a.png ok size [1-9][0-9]* sha $A_PNG readonly true view reader" $O/images.log
 c "... P2: gps.jpg without ACCESS_MEDIA_LOCATION by path: redacted by MediaProvider (no GPS, other bytes, same size), a copy over READ" "st open $D/gps.jpg ok size [1-9][0-9]* sha [0-9a-f]+ gps (none|0.000,0.000) readonly true view copy" $O/images.log
@@ -105,6 +140,15 @@ R_SHA=$(sed -n "s|.*FILES st open $D/gps.jpg ok size [0-9]* sha \([0-9a-f]*\) .*
 c "... ContentResolver \"r\" without ACCESS_MEDIA_LOCATION: redacted (MediaProvider's openWithFuse through /mnt/user)" "crgps gps.jpg size [1-9][0-9]* sha [0-9a-f]+ gps (none|0.000,0.000)" $O/images.log
 chk "... ... the bytes redacted by path, not A's: B's uid reached the daemon by MediaProvider's tid" "[ -n '$R_SHA' ] && [ '$R_SHA' != '$A_JPG' ] && grep -q 'crgps gps.jpg size [0-9]* sha $R_SHA ' $O/images.log"
 c "... A's picture not opened for writing" "st write $D/a.png $E" $O/images.log
+c "... by path (the library): both pictures listed" "pa list $D ok \[a.png gps.jpg\]" $O/images.log
+c "... ... FileInputStream of A's a.png: its bytes" "pa read $D/a.png ok size [1-9][0-9]* sha $A_PNG$" $O/images.log
+c "... ... the NDK's fopen: its bytes" "nd fopen $D/a.png ok size [1-9][0-9]* sha $A_PNG " $O/images.log
+c "... ... canRead true" "pa exists $D/a.png exists true readable true" $O/images.log
+c "... ... gps.jpg redacted" "pa read $D/gps.jpg ok size [1-9][0-9]* sha [0-9a-f]+ gps (none|0.000,0.000)" $O/images.log
+chk "... ... ... not A's bytes" "grep -q 'pa read $D/gps.jpg ok' $O/images.log && ! grep -q 'pa read $D/gps.jpg ok .*sha $A_JPG' $O/images.log"
+c "... ... not written (FileOutputStream refused)" "pa write $D/a.png refused" $O/images.log
+c "... ... not deleted" "pa delete $D/a.png ok false exists true" $O/images.log
+c "... P5: a program it runs, with B's uid: A's picture" "ex cat $D/a.png rc 0 size [1-9][0-9]* sha $A_PNG" $O/images.log
 P_US=$(sed -n "s|.*FILES st open $D/gps.jpg ok .* read-us \([0-9]*\).*|\1|p" $O/own.log); K_US=$(sed -n "s|.*FILES st open $D/gps.jpg ok .* read-us \([0-9]*\).*|\1|p" $O/images.log)
 echo "note open and read of gps.jpg: passthrough (A) $P_US us, redacted copy over READ (B) $K_US us" >> $O/summary.txt
 c "... A's text file not opened (no picture)" "st open $DL/a.txt $E" $O/images.log
@@ -112,19 +156,32 @@ c "... A's picture not removed, not renamed" "st rename $D/a.png $E" $O/images.l
 chk "... ... (unlink refused)" "grep -qE 'st unlink $D/a.png $E' $O/images.log"
 c "B with ACCESS_MEDIA_LOCATION as well: gps.jpg by path with its GPS, A's bytes, passthrough" "st open $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542 readonly true view reader" $O/location.log
 c "... through ContentResolver \"r\": A's bytes with GPS" "crgps gps.jpg size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $O/location.log
+c "... by path (FileInputStream): A's bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $O/location.log
 c "revoked (READ_MEDIA_IMAGES, ACCESS_MEDIA_LOCATION) while MediaProvider runs: no picture in the list" "st list $D ok \[\]" $O/revoked.log
 c "... A's picture not opened" "st open $D/a.png $E" $O/revoked.log
+c "... by path: none listed, FileInputStream refused" "pa read $D/a.png refused" $O/revoked.log
+chk "... ... (the list)" "grep -q 'pa list $D ok \[\]' $O/revoked.log"
 c "partial access (READ_MEDIA_VISUAL_USER_SELECTED, a.png granted): the granted picture alone listed" "st list $D ok \[a.png\]" $O/partial.log
 c "... it opened" "st open $D/a.png ok size [1-9]" $O/partial.log
 c "... the other not" "st open $D/gps.jpg $E" $O/partial.log
+c "... by path: the granted picture alone listed" "pa list $D ok \[a.png\]" $O/partial.log
+c "... ... read" "pa read $D/a.png ok size [1-9]" $O/partial.log
+c "... ... the other refused" "pa read $D/gps.jpg refused" $O/partial.log
 c "all READ_MEDIA_*: both pictures" "st list $D ok \[a.png gps.jpg\]" $O/all.log
 c "... still no text file of A" "st open $DL/a.txt $E" $O/all.log
+c "... by path: both listed, no text file of A" "pa read $DL/a.txt refused" $O/all.log
+chk "... ... (the list)" "grep -q 'pa list $D ok \[a.png gps.jpg\]' $O/all.log"
 c "MANAGE_EXTERNAL_STORAGE: A's text file listed and opened" "st open $DL/a.txt ok size 9" $O/manage.log
 c "... A's Android/data and obb still not found (vold's binds on a device; MANAGE changes nothing there)" "st stat $V/Android/obb/$F1 err 2$" $O/manage.log
 chk "... ... (Android/data)" "grep -q 'st stat $V/Android/data/$F1 err 2\$' $O/manage.log"
 c "... A's picture removed" "st stat $D/a.png err 2$" $O/manage.log
+c "... by path: A's text file read" "pa read $DL/a.txt ok size 9" $O/manage.log
+c "... ... A's Android/data not there (B's sandbox shows its own alone)" "pa exists $V/Android/data/$F1 exists false" $O/manage.log
+c "... A's directories in the volume's Android/.uid-UID (box.sh) not found either" "st stat $V/Android/.uid-$A_UID/data/$F1 err 2$" $O/manage.log
+chk "... ... by path neither" "[ -n '$A_UID' ] && grep -q 'pa exists $V/Android/.uid-$A_UID/data/$F1 exists false' $O/manage.log"
 chk "... ... (unlink done)" "grep -q 'st unlink $D/a.png ok' $O/manage.log"
 c "MANAGE_EXTERNAL_STORAGE revoked: the text file no more" "st open $DL/a.txt $E" $O/unmanaged.log
+c "... by path neither" "pa read $DL/a.txt refused" $O/unmanaged.log
 # the daemon anew
 chk "MediaProvider stopped (force-stop): the volume mounted anew, a new session with INIT ($(grep -c 'FUSE session, MediaProvider' $X) sessions)" "[ \$(grep -c 'FUSE session, MediaProvider' $X) -ge 2 ]"
 c "... ahl.storage serves again" "st open $D/gps.jpg ok size [1-9]" $O/again.log

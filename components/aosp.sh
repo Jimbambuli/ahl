@@ -10,7 +10,7 @@ SERVICES_CLASSES=out/soong/.intermediates/frameworks/base/services/services/andr
 CONN_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
 CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
 WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
-STORAGE_CLASSES=out/soong/.intermediates/vendor/ahl/storage/ahl.storage-V1-java/android_common/javac/ahl.storage-V1-java.jar
+STORAGE_CLASSES=out/soong/.intermediates/vendor/ahl/storage/ahl.storage-V2-java/android_common/javac/ahl.storage-V2-java.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES $STORAGE_CLASSES"
 # jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job), so the kernel's OOM killer does not end the m
 aosp_jobs() {
