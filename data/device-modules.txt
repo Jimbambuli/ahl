@@ -21,6 +21,8 @@ libcompiler_rt
 libdrmframework_jni
 # RenderScript's JNI library (handheld_system.mk) and its compilers (base_system.mk): without them an app that uses it ends
 librs_jni bcc ld.mc
+# android.media.FaceDetector's library with its data (base_system.mk): without it the class finds no face in any picture
+libFFTEm
 # the system's public libraries (libnativeloader: what an app's native code may link, e.g. the WebView provider's libandroid;
 # it preloads each, so every one the file names is there)
 public.libraries.android.txt
