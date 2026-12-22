@@ -125,10 +125,21 @@ void control(const std::string& name, const std::string& value) {
     if (!sent) std::cerr << "ahl_property_area: control message " << name << "=" << value << " not handled: no broker" << std::endl;
 }
 
+const pid_t initRole = getppid();   // device-world.sh, as this process starts (later its orphans would have another parent in common)
+
+// The parent of the process whose directory in /proc is proc (stat is readable whether it is dumpable or not), -1 if gone
+pid_t parentOf(const std::string& proc) {
+    std::string stat;
+    if (!android::base::ReadFileToString(proc + "/stat", &stat)) return -1;
+    const size_t end = stat.rfind(')');   // the command name may hold spaces and brackets
+    int32_t ppid = -1;
+    return end != std::string::npos && sscanf(stat.c_str() + end + 1, " %*c %d", &ppid) == 1 ? ppid : -1;
+}
+
 // The SELinux context of the process at the other end of connection c: AHL_SELINUX_CONTEXT of its environment (above);
 // empty if it has none, or if it is gone (with a pidfd of the peer: the process read is still the peer, not one that
-// reused its pid). own: the process is one of the world's own sandbox (this process' mount namespace); false where that
-// cannot be read
+// reused its pid). own: the process is one of the world's own sandbox (this process' mount namespace); where that cannot be
+// read (a process that is not dumpable, as logd on a user build), a child of the init role (initRole)
 std::string sourceContext(int32_t c, ucred* cr, bool* own) {
     *own = false;
     socklen_t n = sizeof(*cr);
@@ -141,6 +152,7 @@ std::string sourceContext(int32_t c, ucred* cr, bool* own) {
     const bool read = android::base::ReadFileToString(proc + "/environ", &env);
     bool sameMnt = android::base::Readlink(proc + "/ns/mnt", &mnt) && android::base::Readlink("/proc/self/ns/mnt", &myMnt) &&
             mnt == myMnt;
+    if (mnt.empty()) sameMnt = parentOf(proc) == initRole;
     if (pidfd >= 0) {
         if (pidfd_send_signal(pidfd, 0, nullptr, 0) != 0) { env.clear(); sameMnt = false; }
         close(pidfd);
