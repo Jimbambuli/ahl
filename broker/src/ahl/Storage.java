@@ -145,9 +145,10 @@ final class Storage extends ahl.storage.IStorage.Stub {
             }
         }
         // apps' own directories: on a device vold's binds, not the daemon's; each app's sandbox has its own (AHL 8.3 §15), and
-        // Android/.uid-UID holds them in the volume (box.sh appzygote), which a device has not
-        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb")
-                || r.get(2).startsWith(".uid-"))) {
+        // Android/.uid-UID holds them in the volume (box.sh appzygote), which a device has not. Android/data and Android/obb
+        // themselves are the daemon's (MediaProvider refuses their listing)
+        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).startsWith(".uid-")
+                || (r.size() >= 4 && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb"))))) {
             throw new Fuse.Errno(OsConstants.ENOENT);
         }
         return r;
