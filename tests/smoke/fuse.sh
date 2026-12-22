@@ -130,7 +130,7 @@ c "... chdir, opendir(\".\"), relative stat, getcwd" "nd walk $D chdir ok 2 .* c
 c "... java.nio Files.walk and Files.list (open of the directory, dup, fdopendir)" "pa walk $D ok walk \. a.png gps.jpg list a.png gps.jpg$" $P
 c "... toybox ls run by the app (open of the directory, fdopendir, fstatat)" "ex ls $D rc 0 out a.png gps.jpg$" $P
 c "... a picture in its own Android/media, through the daemon (FUSE on a device, no bind)" "pa list $V/Android/media/$F1/AhlMedia ok \[img0000.png\]" $P
-c "B without a permission: Android/media lists every package's directory, A's among them (the daemon's)" "pa list $V/Android/media ok \[[^]]*$F1[ \]]" $O/none.log
+c "B without a permission: Android/media lists every package's directory, A's among them (the daemon's)" "pa list $V/Android/media ok \[([^]]* )?$F1( |\])" $O/none.log
 c "... A's Android/media directory: a directory, as on a device (not the volume's link)" "pa exists $V/Android/media/$F1 exists true readable true writable (true|false) dir true" $O/none.log
 c "... its picture not listed" "pa list $V/Android/media/$F1/AhlMedia ok \[\]" $O/none.log
 c "... Android/data not listed (MediaProvider: EACCES)" "pa list $V/Android/data null" $O/none.log

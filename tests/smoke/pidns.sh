@@ -267,7 +267,8 @@ if [ "$mode" = check ]; then
     # AHL 8.3 §6.5: the host's (a marker in its HOME, its runtime directory and the test's directory; the system bus), the system's packages' and a native
     # service's (keystore2) files by their paths, as the app's sandbox and as the broker's has them
     chk "$n: the host's, the system's packages' and a native service's files by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t reach:' $L) = 16 ] && ! grep '^NSP t reach:' $L | grep -qv '=e2\$'"
-    chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own" "grep -qE '^NSP walk $me entries [0-9]{4,} found 0\$' $L"
+    # Android/media lists every package's directory, as on a device (MediaProvider's)
+    chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own, but its Android/media directory" "grep -qE '^NSP walk $me entries [0-9]{4,} found (0|1 /storage/emulated/0/Android/media/$other)\$' $L"
     # the host's fonts: natively none (the app's sandbox has nothing of the host's /usr and home); in a Flatpak every sandbox
     # has /run/host/fonts from Flatpak itself (flatpak-run.c add_font_path_args, also for flatpak-spawn --sandbox): recorded
     if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: the host's fonts in a Flatpak's sandbox (Flatpak's own, owner point SF1): $(grep '^NSP t look:' $L | awk '{print $5 $6}' | tr '\n' ' ')" >> $O/summary.txt
