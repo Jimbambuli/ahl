@@ -76,8 +76,9 @@ chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice w
 chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $H/log/com.android.devicelockcontroller.log"
 # init's domains: the device's vendor HALs in those of AOSP's default implementations, as goldfish labels them; no bionic service without one
 chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: their labels in vendor_file_contexts)" "grep -q 'hals: started vendor.hwcomposer-3 .* in u:r:hal_graphics_composer_default:s0' $O/broker.log && grep -q 'hals: started vendor.graphics.allocator .* in u:r:hal_graphics_allocator_default:s0' $O/broker.log && grep -q 'hals: started vendor.keymint-default .* in u:r:hal_keymint_default:s0' $O/broker.log"
-# AHL's ahl_resolv (DnsResolver's host, product system_ext): in netd's domain, as on a device
-chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -aq 'ahl_resolv: DnsResolver up' $O/logcat.txt"
+# AHL's ahl_resolv (DnsResolver's host, product system_ext): in netd's domain, as on a device (its log holds warnings alone on a user build: asked by dumpsys)
+timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
+chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -q '^NetId: ' $O/dnsresolver.txt"
 chk "no service of /system, /system_ext, /vendor or an APEX without a domain (the audio HAL is a glibc program)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)'"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 # many clients of the shell at once (10 connections each session: more than the socket's queue of 50): every one is answered; three rounds of 24, each asking BatteryService with a health HAL update first (a HAL thread each)

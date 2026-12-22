@@ -31,7 +31,10 @@ run() {   # NAME PACKAGE COMMANDS [S] [INTENT-ARGS]: the app runs the commands (
 fakecalls() { grep -cE "^[0-9]+ $1" $FL; }   # REGEX: calls of BlueZ's clients so far
 
 fake fake-a.log
-world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
+# .bt4 joins the Bluetooth uid without being of the image: a user build takes it, and grants it a platform signature permission, only by the image's allowlists, which the test's copy fills
+sed 's|</config>|<allow-package-shareduid package="'$P'4" shareduid="android.uid.bluetooth"/><signature-permissions package="'$P'4"><permission name="android.permission.WRITE_DEVICE_CONFIG"/></signature-permissions></config>|' $T/device/system/etc/sysconfig/framework-sysconfig.xml > $O/sysconfig.xml
+SC=(--ro-bind $O/sysconfig.xml /app/ahl/device/system/etc/sysconfig/framework-sysconfig.xml)
+world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus "${SC[@]}"
 INSTALL_ARGS=-g install_apks $B/bt.apk $B/bt2.apk $B/bt3.apk
 run a-state $P state 30; since > $O/a-state.txt
 dumpsys bluetooth_manager > $O/a-dumpsys-manager.txt 2>&1; dumpsys ahl.bluetooth > $O/a-dumpsys-helper.txt 2>&1
@@ -169,13 +172,13 @@ world_start
 offworld b
 
 fake fake-b2.log noadapter
-world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
+world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus "${SC[@]}"
 offworld b2
 fake_end
 
 fake fake-c.log
 c set $HCI $AD Powered false
-world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
+world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus "${SC[@]}"
 INSTALL_ARGS=-g install_apks $B/bt.apk $B/bt3.apk
 run c-state $P recv,state 30; since > $O/c-state.txt
 sh settings get global bluetooth_on > $O/c-setting.txt 2>&1

@@ -79,7 +79,8 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, for
   `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`
 
-Environment: `AHL_BASE`; `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
+Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
+Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
 default master); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
 script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
 

@@ -28,7 +28,7 @@ applog $P > $O/app.log; applog com.android.settings > $O/settings.log; applog co
 applog com.android.documentsui > $O/documentsui.log
 chk "SearchManager: getSystemService(SEARCH_SERVICE) gives one" "grep -q 'CONTRACT search true' $O/app.log"
 chk "DropBoxManager: there and answering" "grep -q 'CONTRACT dropbox true tag ' $O/app.log"
-chk "... the system's entries reach DropBoxManagerService" "grep -qE '^[0-9-]+ [0-9:.]+ system_server_' $O/dropbox.txt"
+chk "... the system's entries reach DropBoxManagerService (BootReceiver's)" "grep -qE '^[0-9-]+ [0-9:.]+ SYSTEM_BOOT ' $O/dropbox.txt"
 chk "ClipboardManager: a clip set is there (ClipboardService)" "grep -q 'CONTRACT clipboard true' $O/app.log"
 chk "the app's details page: AOSP's Settings handles it" "grep -q 'CONTRACT details page com.android.settings/' $O/app.log"
 chk "... the app starts it, Settings' activity is shown" "grep -q 'CONTRACT details started' $O/app.log && grep -q 'Displayed com.android.settings/' $L"
