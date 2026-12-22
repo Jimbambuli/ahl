@@ -189,3 +189,23 @@ android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled
 [deliberately not supported: Android does not switch the desktop's Wi-Fi (owner's decision 14.12.2026, W1: changes are refused with the user restrictions of a managed device): NetworkingHelper.setWifiState(false) runs `svc wifi disable` and asserts that Wi-Fi is disconnected]
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReasons_connectivity
+
+[the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateLowerCaseDeleteUpperCase
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateMixedCaseDeleteDifferentMixedCase
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCacheConsistencyForCaseInsensitivity
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testInsertDefaultPrimaryCaseInsensitiveCheck
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testAndroidDataObbDoesNotForgetMount
+android.provider.cts.media.MediaStore_FilesTest#testCaseSensitivity
+
+[no FUSE mount: a ContentResolver descriptor with passthrough is the daemon's of the lower file, readlink names /storage/..., not /mnt/user/... (hal/README)]
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverFirstWriteContentResolver
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenFilePathFirstWriteFilePath
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenFilePathFirstWriteContentResolver
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverWriteOnly
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverDup
+
+[another app's Android/data and Android/obb are not there, as with fuse-bpf, while ro.fuse.bpf.is_running stays unset (the daemon would take its BPF path) (hal/README)]
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs
