@@ -20,7 +20,7 @@ import java.io.OutputStream;
  * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), seek:NAME:S and
  * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), pickat:DOCUMENT_ID:MIME (the file picker opened at a folder
  * of the shared storage; the shell taps the item, a line "pickat ... read N bytes"), fuseown (its files for part fuse),
- * st:OP:PATH[:ARG] (the service ahl.storage, St), crgps:NAME (a picture of MediaStore "r": its GPS), then "next:PKG"
+ * st:OP:PATH[:ARG] (the service ahl.storage, St), pa:, nd: and ex:OP:PATH (by path: Java, the NDK, a program, Pa), crgps:NAME (a picture of MediaStore "r": its GPS), then "next:PKG"
  * starts PKG with what follows. Every result is a line "FILES ..." in the app's log.
  */
 public class Main extends Activity {
@@ -51,6 +51,7 @@ public class Main extends Activity {
                 else if (c.equals("ro")) readOnly();
                 else if (c.equals("fuseown")) fuseOwn();
                 else if (c.startsWith("st:")) log(St.run(this, c.substring(3)));
+                else if (c.startsWith("pa:") || c.startsWith("nd:") || c.startsWith("ex:")) log(Pa.run(c));
                 else if (c.startsWith("crgps:")) crGps(c.substring(6));
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();

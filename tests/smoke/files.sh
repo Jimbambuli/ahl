@@ -61,7 +61,7 @@ c "without READ_MEDIA_IMAGES: no picture of another app or the desktop, no downl
 c "... its picture not readable" 'FILES probe read refused' $D
 c "... not writable" 'FILES probe write refused' $D
 c "... not deletable" 'FILES probe delete (refused|0)' $D
-c "... nothing of the shared storage by path but its own directories" 'FILES probe path exists false readable false list \[Android\]' $D
+c "... by path (AHL 8.3 §15, MediaProvider decides): the other app's picture not readable, the volume's folders listed" 'FILES probe path exists (true|false) readable false list \[[^]]*DCIM' $D
 c "with READ_MEDIA_IMAGES: the desktop's picture (volume scan)" 'FILES probe desktop picture visible 1' $G
 c "... and the other app's picture, still no download of another app" 'FILES probe images visible [2-9] downloads visible 0' $G
 c "... readable" 'FILES probe read ok [1-9][0-9]*' $G
