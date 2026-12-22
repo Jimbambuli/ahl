@@ -3,7 +3,8 @@
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
 // PR_SET_DUMPABLE 1 (stays not dumpable: a dumpable process is open to any peer holding a pidfd of it), capset, chown,
 // chmod on read-only mounts.
-// SO_PEERCRED of a peer outside the sandbox's pid namespace reads as the system's uid 1000 (the user namespace maps one uid).
+// SO_PEERCRED of the world's processes (outside the sandbox's pid namespace, this user's, at a socket with a path) reads as the
+// system's uid 1000 (the user namespace maps one uid); any other peer outside is nobody, a socket without a peer has uid -1.
 // Isolated processes report their isolated uid, get their own broker socket /dev/socket/isolated/UID and are confined by
 // jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process.
 // Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable).
@@ -514,18 +515,34 @@ int setpriority(int which, id_t who, int prio) {
     return 0;
 }
 
+// the world serves and connects to sockets with a path only; an abstract name at either end is open to every process of the host's network namespace
+static int32_t by_path(int fd) {
+    int32_t paths = 0;
+    for (int32_t i = 0; i < 2; i++) {
+        struct sockaddr_un a = {.sun_family = AF_UNSPEC};
+        socklen_t n = sizeof(a);
+        if ((i == 0 ? getsockname(fd, (struct sockaddr*)&a, &n) : getpeername(fd, (struct sockaddr*)&a, &n)) != 0 || a.sun_family != AF_UNIX) return 0;
+        if (n <= offsetof(struct sockaddr_un, sun_path)) continue;
+        if (a.sun_path[0] == '\0') return 0;
+        paths++;
+    }
+    return paths > 0;
+}
 int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     int32_t rc = NEXT(getsockopt)(fd, level, name, value, len);
     if (rc != 0 || level != SOL_SOCKET || name != SO_PEERCRED || len == NULL || *len < sizeof(struct ucred)) return rc;
     struct ucred* c = (struct ucred*)value;
     if (c->pid == 0 && jdwp_ino != 0 && ino_of(fd) == jdwp_ino) { c->uid = 2000; c->gid = 2000; return rc; }   // AID_SHELL: adbd (above)
     if (c->pid != 0) {
-        if (shared && own_uid < 0) { c->uid = 9999; c->gid = 9999; return rc; }   // the shared zygote: a peer inside is AID_NOBODY
+        if (shared && c->pid != getpid()) { c->uid = 9999; c->gid = 9999; return rc; }   // which of its uids a peer inside has is not known: AID_NOBODY
+        if (shared) { c->uid = getuid(); c->gid = getgid(); return rc; }
         if (app_uid < 0) return rc;
         c->uid = (uid_t)(isolated >= 0 ? isolated : app_uid);   // a process of this sandbox: the app's, not the user's uid
         c->gid = (gid_t)app_uid;
         return rc;
     }
+    if (c->uid == (uid_t)-1) return rc;   // no peer, as the kernel says it
+    if (c->uid != (uid_t)syscall(SYS_getuid) || !by_path(fd)) { c->uid = 9999; c->gid = 9999; return rc; }   // not the world's: AID_NOBODY
     c->uid = 1000;   // AID_SYSTEM
     c->gid = 1000;
     tell(9, "a peer outside the sandbox (the broker) has the system's credentials");

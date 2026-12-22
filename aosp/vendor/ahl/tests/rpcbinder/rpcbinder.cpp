@@ -64,6 +64,9 @@
  * deadlocks with whoever holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call
  * to a dead app's window, ActivityManagerService's AppDeathRecipient).
  *
+ * large: a reply as large as the kernel's binder delivers arrives (keystore2 lists as many aliases at once as it takes,
+ * aosp/patches/frameworks-native-0053), a larger one is refused and the session goes on.
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
@@ -109,7 +112,7 @@ using namespace std::chrono_literals;
 
 namespace {
 enum : uint32_t { HOLD = IBinder::FIRST_CALL_TRANSACTION, NOTE, COUNT, RELEASE, SET_CALLBACK, WAIT, ECHO,
-                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER };                                             // the service
+                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER, FILL };                                             // the service
 enum : uint32_t { CALLBACK = IBinder::FIRST_CALL_TRANSACTION, PING, C_BLOCK, C_RECURSE };               // the client's callback
 constexpr auto kHold = 10s;         // a waiting handler waits for its release at most that long
 constexpr int32_t kRounds = 64;     // more than the session has connections
@@ -209,6 +212,13 @@ class Service : public BBinder {
                 return send(data.readStrongBinder(), C_BLOCK, 0, 0) ? OK : UNKNOWN_ERROR;
             case OTHER:
                 return reply->writeStrongBinder(other);
+            case FILL: {
+                const int32_t size = data.readInt32();
+                void* p = size < 0 ? nullptr : reply->writeInplace(static_cast<size_t>(size));
+                if (p == nullptr) return BAD_VALUE;
+                memset(p, 'x', static_cast<size_t>(size));
+                return OK;
+            }
             default:
                 break;
         }
@@ -553,6 +563,24 @@ bool handWritten(const std::string& dir, const Parcel& early, const Parcel& earl
     printf("rpcbinder cost: the caller's CPU time in ns per call, Parcel marked / made for another session: with a binder %lld / %lld\n",
            static_cast<long long>(binderMarked), static_cast<long long>(binderOther));
     return own && other && refused && kernelPlain && kernelObjectsRefused && binderMarked > 0 && binderOther > 0;
+}
+
+// a reply of keystore2's listEntriesBatched at its own limit (358400 bytes of aliases, UTF-16 in the Parcel), and one beyond the kernel's buffer
+bool large(const std::string& dir) {
+    constexpr int32_t kList = 2 * 358400 + 16 * 1024, kBeyond = 1024 * 1024;
+    Pair p;
+    if (!p.connect(dir, "large", RpcSession::kConnections)) return false;
+    auto fill = [&](int32_t size) {
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        data.writeInt32(size);
+        const status_t st = p.remote->transact(FILL, data, &reply);
+        return st == OK && reply.dataSize() != static_cast<size_t>(size) ? BAD_VALUE : st;
+    };
+    const status_t list = fill(kList), beyond = fill(kBeyond), after = fill(16);
+    printf("rpcbinder large: a reply of %d bytes: %s; of %d bytes, more than the kernel's binder takes: %s; the next call: %s\n", kList,
+           list == OK ? "arrived" : "failed", kBeyond, beyond == FAILED_TRANSACTION ? "refused" : "not refused", after == OK ? "answered" : "failed");
+    return list == OK && beyond == FAILED_TRANSACTION && after == OK;
 }
 
 bool withoutSession(const std::string& dir) {
@@ -1133,9 +1161,10 @@ int main(int argc, char** argv) {
     const bool single = nested(dir, "single", 1);   // tells the difference: one incoming thread does not take them
     const bool handWrittenOk = handWritten(dir, early, earlyObjects);
     const bool withoutSessionOk = withoutSession(dir);
+    const bool largeOk = large(dir);
     const bool objectsOk = objectsKept();
     const bool rootOk = rootWithoutLock(dir);
     const bool deathOk = death(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk && rootOk && deathOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk ? 0 : 1;
 }

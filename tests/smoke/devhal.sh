@@ -100,6 +100,8 @@ chk "... and carries a proxy of another session into the target's session only f
   "grep -q '^rpcbinder without session: .*; a proxy of the other session in it: refused; from a process that forwards: the target reaches that session.s service\$' $O/rpcbinder.txt"
 chk "RPC binder: data appended into the bytes of an object of a Parcel (a file descriptor, a binder) is refused, after it the object stays (CTS BinderAcquireObjectTest, written for the kernel's 24-byte objects)" \
   "grep -q '^rpcbinder objects: .*: 5 of 5 refused; appended after a file descriptor: the descriptor and the data read back\$' $O/rpcbinder.txt"
+chk "RPC binder: a reply as large as the kernel's binder takes arrives (keystore2's list of long aliases), a larger one is refused, the session goes on" \
+  "grep -q '^rpcbinder large: a reply of [0-9]* bytes: arrived; of [0-9]* bytes, .*: refused; the next call: answered\$' $O/rpcbinder.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 # the preloaded libraries (libahl_d_prio, libahl_d_owner) in a bionic test program (ahl_preload: its dlsym is the one they call)
 timeout 30 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/apex /apex --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig \
