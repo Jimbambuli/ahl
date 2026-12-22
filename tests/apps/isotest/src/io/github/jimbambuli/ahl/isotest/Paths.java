@@ -13,7 +13,7 @@ import java.util.UUID;
  *   "NSP path PKG NAME dir=D canon=C real=R fd=F uuid=U alloc=A fdalloc=B volume=V" (context path, canonical, realpath, kernel name of a descriptor, volume uuid, allocatable, volume state)
  *   "NSP volume PKG free=true total=true sizes=true uid=U" (StorageStatsManager of the cache directory's volume)
  *   "NSP legacy PKG link=L same=S canon=C list=N,... program-list=M,... program-fd=R kept=K" (/data/user/0 is a link to /data/data in an app's mount namespace)
- *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for another uid's paths (extras other, host): none resolves or lists
+ *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for another uid's paths (extras other, host): none but Android/media resolves or lists
  * A failure is the exception's class name in the field.
  */
 class Paths {

@@ -344,6 +344,22 @@ static void read_links(const char* v) {
     }
 }
 
+// a uid's hidden directory of the shared storage (box.sh appzygote): .../Android/.uid-UID/TYPE/PKG is .../Android/TYPE/PKG on a device
+static size_t storage_path(const char* real, size_t len, char* out) {
+    static const char root[] = "/storage/emulated/", dir[] = "/Android/.uid-";
+    size_t i = sizeof(root) - 1;
+    if (len >= PATH_MAX || len <= i || memcmp(real, root, i) != 0) return 0;
+    while (i < len && real[i] >= '0' && real[i] <= '9') i++;
+    if (len - i < sizeof(dir) || memcmp(real + i, dir, sizeof(dir) - 1) != 0) return 0;
+    const size_t keep = i + sizeof("/Android") - 1;
+    i += sizeof(dir) - 1;
+    while (i < len && real[i] >= '0' && real[i] <= '9') i++;
+    if (i == len || real[i] != '/') return 0;
+    memcpy(out, real, keep);
+    memcpy(out + keep, real + i, len - i);
+    return keep + (len - i);
+}
+
 // the device path of REAL (LEN bytes) in the world, app code, /data or a link target, into OUT (PATH_MAX); 0 if none (longest directory wins)
 static size_t device_path(const char* real, size_t len, char* out) {
     const char* dev = NULL;
@@ -362,7 +378,11 @@ static size_t device_path(const char* real, size_t len, char* out) {
         if (l <= best || len < l || memcmp(real, links[i].real, l) != 0 || (len > l && real[l] != '/')) continue;
         best = l; dev = links[i].dev; dev_len = links[i].dev_len; what = 16;
     }
-    if (dev == NULL || dev_len + (len - best) >= PATH_MAX) return 0;
+    // /data itself links to the registry's directory (box.sh): the guest linker finds an arm64 program's section by realpath("/data")
+    const char* top = strrchr(code, '/');
+    if (dev == NULL && top != NULL && len == (size_t)(top - code) && memcmp(real, code, len) == 0) { memcpy(out, "/data", 5); return 5; }
+    if (dev == NULL) return storage_path(real, len, out);
+    if (dev_len + (len - best) >= PATH_MAX) return 0;
     memcpy(out, dev, dev_len);
     memcpy(out + dev_len, real + best, len - best);
     tell(what, what == 11 ? "readlink of a descriptor in the device world gives its device path"

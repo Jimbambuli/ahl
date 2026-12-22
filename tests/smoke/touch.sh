@@ -88,8 +88,9 @@ if [ -n "$Hh" ]; then
   input abs $CX $CY sleep 300
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click                 # the reference: the mouse there
   mark; input tdown 0 $CX $CY tframe sleep 80 tup 0 tframe sleep 300; keep tap                            # a tap there
-  mark; a=(tdown 0 $((CX - 150)) $CY tframe sleep 60 tdown 1 $((CX + 150)) $CY tframe sleep 60)          # two fingers apart
-  for i in 1 2 3 4 5 6 7 8 9 10; do a+=(tmove 0 $((CX - 150 - 10 * i)) $CY tmove 1 $((CX + 150 + 10 * i)) $CY tframe sleep 20); done
+  # two fingers apart, from more than AOSP's minimum scaling span on (32 mm from sw600dp on: 403 px)
+  mark; a=(tdown 0 $((CX - 220)) $CY tframe sleep 60 tdown 1 $((CX + 220)) $CY tframe sleep 60)
+  for i in 1 2 3 4 5 6 7 8 9 10; do a+=(tmove 0 $((CX - 220 - 16 * i)) $CY tmove 1 $((CX + 220 + 16 * i)) $CY tframe sleep 20); done
   input "${a[@]}" sleep 60 tup 1 tframe sleep 60 tup 0 tframe sleep 300; keep two
   [ $C = kwin ] && { mark; input tdown 0 $CX $CY tframe sleep 60 tmove 0 $((CX + 30)) $CY tframe sleep 60 tcancel sleep 300; keep cancel; }
   [ $C = mutter ] && { mark; input tdown 0 $((X - 6)) $CY sleep 80 tup 0 sleep 300; keep shadow; }        # the band beside the window
@@ -138,9 +139,11 @@ chk "a tap: DOWN and UP of the touch screen, at the click's place ($TX,$TY)" "ne
 chk "... its event time the compositor's: the app's $tapT ms, wl_touch.down's $tapW ms" "[ -n '$tapW' ] && [ '$tapT' = '$tapW' ]"
 chk "two fingers: DOWN, POINTER_DOWN, MOVEs of both, POINTER_UP, UP of the touch screen, pointer ids 0 and 1" \
   "order two && grep 'touch ACTION_MOVE n 2 touchscreen' $O/two.txt | grep -q ' p0=.* p1=' && [ \$(dev two) = 0 ]"
-chk "... apart as the desktop's fingers: ratio $(ratio two) (300 -> 500 px)" "near '$(ratio two)' 1.6667 0.02"
+chk "... apart as the desktop's fingers: ratio $(ratio two) (440 -> 760 px)" "near '$(ratio two)' 1.7273 0.02"
 chk "... AOSP's ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/two.txt), $(grep 'scale end' $O/two.txt | tail -1)" \
   "grep -q 'scale begin' $O/two.txt && grep 'scale end' $O/two.txt | awk '{exit !(\$4 > 1.3)}'"
+chk "the app's window has its kept size from the start: AOSP's minimum scaling span of a window from sw600dp on, 32 mm ($(grep -m1 -o 'window sw.*' $L))" \
+  "grep -qE 'GEST *: window sw [6-9][0-9][0-9] minimum scaling span 403\$' $L"
 if [ $C = kwin ]; then
   chk "the compositor cancels the points: ACTION_CANCEL with FLAG_CANCELED ($(grep -m1 ACTION_CANCEL $O/cancel.txt | grep -oE 'flags 0x[0-9a-f]+')), no UP" \
     "grep -q 'touch ACTION_CANCEL n 1 touchscreen.* flags 0x20 ' $O/cancel.txt && ! grep -q 'touch ACTION_UP' $O/cancel.txt && grep -q 'touch cancelled by the compositor: 1 points' $O/cancel.bridge"

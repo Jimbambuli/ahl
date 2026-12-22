@@ -9,7 +9,7 @@
 # by the app or a program it runs (whose descriptors' device paths are its data's as well: the zygote's list of links). The directories of the shared storage of a shared user id's packages are the device's paths for the system
 # as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
-# No app resolves or lists a path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
+# No app resolves or lists a private path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
 # usage: datapath.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        datapath.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case datapath);
 #                                   env DATAPATH_APKS: the directory of the test apps (default: the tree's broker/)
@@ -94,8 +94,12 @@ if [ "$mode" = check ]; then
   # an app of another uid: nothing resolves (ENOENT: no such path in the sandbox), nothing lists; the canonical path of a
   # path that does not exist is the path itself (below /data/user/0: the same below /data/data, the link resolved)
   for x in "isoapp $AB" "isoapp2 $A" "isoshare $A"; do read -r s other <<< "$x"; L=$O/app-$s.txt
-    chk "$s: no path of ${other##*.} resolves or lists: its device paths, its data as the broker has it and that one's parent (8 paths, each ENOENT)" \
-      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$7, c, \"=\"); p = \$5; sub(\"^/data/user/0/\", \"/data/data/\", p); if (c[2] != p) print}' | grep -q ."
+    chk "$s: no private path of ${other##*.} resolves or lists: its device paths, its data as the broker has it and that one's parent (7 paths, each ENOENT)" \
+      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -v ' media ' | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$7, c, \"=\"); p = \$5; sub(\"^/data/user/0/\", \"/data/data/\", p); if (c[2] != p) print}' | grep -q ."
+    # Android/media is no private path (MediaProvider.isPrivatePackagePathNotAccessibleByCaller); what is in it MediaProvider decides (part fuse)
+    if [ $s = isoapp ]; then chk "... its Android/media directory is not there before that app made it" "grep -q '^NSP nopath .* media .* realpath=e2 canon=[^ ]* list=-\$' $L"
+    else chk "... its Android/media directory is there as on a device, nothing listed in it" \
+      "grep -qx 'NSP nopath .* media \(/storage/emulated/0/Android/media/$other\) realpath=\1 canon=\1 list=0' $L"; fi
     chk "... and none of its own directories' lines names where the broker has an app's data" "! grep '^NSP path ' $L | grep -q '/apps/'"; done
   L=$O/app-starter.txt; g() { sed -n "s/.* $1=\([^ ]*\).*/\1/p" $L | tail -1; }
   chk "the system's packages' sandbox (the starter app's stand-in): its cache and its directory of the shared storage resolve to the device's paths, the cache's volume is found" \
