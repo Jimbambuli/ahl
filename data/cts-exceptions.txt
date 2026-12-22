@@ -204,3 +204,7 @@ android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolve
 
 [another app's Android/data and Android/obb are not there, as with fuse-bpf, while ro.fuse.bpf.is_running stays unset (the daemon would take its BPF path) (hal/README)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs
+
+[tests of a check AOSP itself took out or moved (android16-qpr2): the uid check of ActivityManagerService.onShellCommand was reverted, the length of an account's name is checked in AccountManagerService, no longer in Account's constructor]
+android.security.cts.CVE_2023_40099#testPocCVE_2023_40099
+android.security.cts.CVE_2021_0934#testPocCVE_2021_0934
