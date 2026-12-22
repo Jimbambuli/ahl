@@ -1,16 +1,13 @@
 package ahl;
 
 /**
- * Stand-ins of the device-ART broker for native services and HAL instances below AOSP's system services that AHL does not
- * run yet (data/system-services.txt names each and why). A stand-in answers the methods its line names (zero:M,N,... or
- * zero:* for all) with zero values; every other method fails with EX_UNSUPPORTED_OPERATION, so that the caller sees the
- * gap instead of a silent success. Each method is logged once. Installd, Vold, Netstats and Netd answer the calls the
- * services depend on.
+ * Stand-ins of the device-ART broker for native services and HAL instances that AHL does not run yet
+ * (data/system-services.txt names each and why): a method the line names (zero:M,N,... or zero:*) answers with zero values,
+ * every other fails with EX_UNSUPPORTED_OPERATION, so that the caller sees the gap. Installd, Vold, Netstats and Netd answer more.
  */
 final class StandIns {
     private static final java.util.Set<String> SEEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** the stand-in for the service name with the AIDL interface descriptor; zero: the methods answered with zero values (null: all) */
     static android.os.IBinder of(String name, String descriptor, java.util.Set<String> zero) {
         switch (name) {
             case "installd": return new Installd(zero);
@@ -21,14 +18,12 @@ final class StandIns {
         }
     }
 
-    /** the methods of a list line's word zero:M,N,... (zero:* all, null) */
     static java.util.Set<String> zero(String word) {
         if (!word.startsWith("zero:")) throw new IllegalArgumentException("stand-in without zero:METHODS: " + word);
         String l = word.substring(5);
         return l.equals("*") ? null : new java.util.HashSet<>(java.util.Arrays.asList(l.split(",")));
     }
 
-    /** a stand-in for a native service or HAL instance: the methods of zero answer with zero/null values, every other one with EX_UNSUPPORTED_OPERATION */
     static class StandIn extends android.os.Binder {
         private final String name;
         private final java.util.Set<String> zero;
@@ -50,14 +45,12 @@ final class StandIns {
                 reply.writeException(new UnsupportedOperationException("AHL stand-in " + name + ": " + m + " is not implemented"));
                 return true;
             }
-            // zero values: 8 zero bytes read as 0, false, null, an empty array or 0L (Java proxies read zeros past the end
-            // anyway; native ones fail there)
+            // 8 zero bytes read as 0, false, null, an empty array or 0L (a Java proxy reads zeros past the end anyway)
             reply.writeNoException(); reply.writeLong(0);
             return true;
         }
     }
 
-    /** names of the transaction codes of an AIDL interface (its Stub's TRANSACTION_ fields), for the log */
     static String method(String descriptor, int code) {
         try {
             for (java.lang.reflect.Field f : Class.forName(descriptor + "$Stub").getDeclaredFields())
@@ -69,17 +62,10 @@ final class StandIns {
         return "code " + code;
     }
 
-    /** vold as far as the services need it. AHL's /data has no per-user file-based encryption. As vold after a boot, it knows
-     *  of no unlocked CE storage: LockSettingsService unlocks it as on a device without file-based encryption, until then
-     *  the user is locked (direct boot). prepareUserStorage makes the user's directories of the internal volume as vold's
-     *  fscrypt_prepare_user_storage does, without key policy and chown.
-     *  The shared storage is vold's emulated volume of /data/media, told to the listener as vold tells it: created when a
-     *  user starts ("emulated;USER"), mounted on StorageManagerService's mount (EmulatedVolume::doMount), unmounted and
-     *  destroyed when the user stops; reset forgets them. A sandbox has no /dev/fuse and no mount: mount hands the callback
-     *  (onVolumeChecking) one end of a socket pair as the FUSE device, and StorageManagerService starts MediaProvider's
-     *  FUSE daemon on it (packages-providers-MediaProvider-0001); the other end is the kernel's. The sandboxes show the
-     *  directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. getStorageSize is
-     *  the size of /data's file system. Every other call as a stand-in */
+    /** vold as far as the services need it. As vold after a boot it knows of no unlocked CE storage: LockSettingsService unlocks it
+     *  as on a device without file-based encryption. The shared storage is vold's emulated volume of /data/media, told to the
+     *  listener as vold tells it. A sandbox has no /dev/fuse: mount hands the callback one end of a socket pair as the FUSE device
+     *  for MediaProvider's daemon (packages-providers-MediaProvider-0001), the other end is the kernel's. Every other call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
         private android.os.IVoldListener listener;
@@ -119,8 +105,7 @@ final class StandIns {
                 return true;
             }
             if (m.equals("getStorageSize")) {
-                // vold's GetStorageSize is the size of the block device /data is on, which no sandbox reads: the size of
-                // /data's file system (StorageStatsService.getTotalBytes asks for it where that is above 512 GB)
+                // the size of /data's file system: the block device vold reports is not readable in a sandbox
                 data.enforceInterface("android.os.IVold");
                 reply.writeNoException();
                 reply.writeLong(new java.io.File("/data").getTotalSpace());
@@ -141,7 +126,7 @@ final class StandIns {
             return true;
         }
 
-        /** as EmulatedVolume::doMount: checking, the FUSE session through the callback, mounted (else unmountable, EIO) */
+        /** as EmulatedVolume::doMount (unmountable, EIO, when the session fails) */
         private void mount(String id, android.os.IVoldMountCallback cb, android.os.Parcel reply) {
             final int u = user(id);
             synchronized (this) {
@@ -160,7 +145,6 @@ final class StandIns {
             else reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.EIO, "AHL stand-in vold: no FUSE session of " + id));
         }
 
-        /** a socket pair instead of /dev/fuse, one end to the daemon, the kernel's to the broker's FUSE client */
         private boolean session(String id, android.os.IVoldMountCallback cb) {
             final java.io.FileDescriptor k = new java.io.FileDescriptor(), d = new java.io.FileDescriptor();
             Fuse f = null;
@@ -186,7 +170,6 @@ final class StandIns {
             if (f != null && f.valid()) try { android.system.Os.close(f); } catch (android.system.ErrnoException e) { }
         }
 
-        /** the emulated volumes' calls (above); false: not one of an emulated volume */
         private synchronized boolean volume(String m, android.os.Parcel data) {
             switch (m) {
                 case "setListener":
@@ -223,9 +206,7 @@ final class StandIns {
                     return true;
                 }
                 case "setupAppDir": {
-                    // as VolumeManager::setupAppDir: an app's directory below Android/ of an emulated volume, made (no
-                    // owner here: the sandbox maps one uid); the path names the user's /storage/emulated/USER and ends with
-                    // a slash (StorageManagerService.mkdirs)
+                    // as VolumeManager::setupAppDir, without an owner: the sandbox maps one uid
                     String path = data.readString();
                     if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
                     java.nio.file.Path p = java.nio.file.Paths.get(path).normalize();
@@ -238,13 +219,9 @@ final class StandIns {
         }
     }
 
-    /** netstats (NetworkStatsService lives in service-connectivity, whose native library needs BPF) as far as TrafficStats
-     *  needs it: a config with the cache off, get*Stats a StatsResult of TrafficStats.UNSUPPORTED (-1, no accounting without
-     *  BPF), getUidStatsForTransport an empty NetworkStats, incrementOperationCount with NetworkStatsService's checks and
-     *  nothing counted, openSession and openSessionForUsageStats a session over no recorded traffic (NetstatsSession).
-     *  Every other call as a stand-in */
-    /** the networks ConnectivityService gives netd, before it tells anyone of them, for ahl_resolv (resolv_device.c):
-     *  /data/misc/net/networks, "default NETID" if there is one, then "NETID IFINDEX" (0: no interface here) per network */
+    /** netstats as far as TrafficStats needs it: NetworkStatsService lives in service-connectivity, whose native library needs
+     *  BPF, so nothing is counted and every statistic is TrafficStats.UNSUPPORTED. Every other call as a stand-in */
+    /** the networks ConnectivityService gives netd, for ahl_resolv (resolv_device.c) in /data/misc/net/networks */
     static final class Netd extends StandIn {
         private final String descriptor;
         private final java.util.Map<Integer, java.util.List<String>> interfaces = new java.util.TreeMap<>();
@@ -339,8 +316,7 @@ final class StandIns {
         }
     }
 
-    /** a session of NetworkStatsService with nothing recorded (no counting without its BPF programs): its
-     *  answers before the first poll, with its checks (enforceTemplatePermissions, tags of another uid) */
+    /** a session of NetworkStatsService with nothing recorded (no BPF programs), keeping its permission checks */
     static final class NetstatsSession extends android.net.INetworkStatsSession.Stub {
         private static final long NET_BUCKET = 3600_000L, UID_BUCKET = 2 * 3600_000L;
         private final String pkg;
@@ -375,12 +351,9 @@ final class StandIns {
         @Override public void close() { }
     }
 
-    /** installd as far as the services need it: IInstalld minimal answers, app data without chown. An app's data of user 0 has
-     *  one place, AHL_APPS/PKG/ce and de, which its sandbox binds as /data/user/0/PKG and /data/user_de/0/PKG (box.sh
-     *  zygote); here those two paths are links to them, so that the services see the app's own data. The create, destroy,
-     *  clear and rmPackageDir calls follow installd's checks (validate_apk_path); createOatDirs and linkFile prepare a
-     *  session that inherits an installed package's files (install -p); other users' data stays under /data, which no app
-     *  sees. Every other call as a stand-in */
+    /** installd as far as the services need it, app data without chown. An app's data of user 0 lives in AHL_APPS/PKG, which its
+     *  sandbox binds as /data/user/0/PKG; here those paths are links to it, so that the services see the app's data. Every other
+     *  call as a stand-in */
     static final class Installd extends StandIn {
         Installd(java.util.Set<String> zero) { super("installd", "android.os.IInstalld", zero); }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
@@ -394,12 +367,11 @@ final class StandIns {
                         String pkg = data.readString();
                         int user = data.readInt(), fl = data.readInt();
                         if ((fl & 1) != 0) remove(user, pkg, false);   // FLAG_STORAGE_DE
-                        // with DE: its profiles, as installd's destroy_app_current_profiles and destroy_app_reference_profile,
-                        // unless FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES
+                        // with DE: its profiles, unless FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES
                         if ((fl & 1) != 0 && (fl & 0x20000) == 0) removeProfiles(user, pkg);
                         if ((fl & 2) != 0) remove(user, pkg, true);    // FLAG_STORAGE_CE
                         if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteExternal(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
-                        // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote)
+                        // all of user 0's data: the app's place goes with it, also the root of its sandbox's /data
                         if (user == 0 && (fl & 3) == 3) {
                             deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
                         }
@@ -412,9 +384,7 @@ final class StandIns {
                         data.readString();   // uuid: the internal volume only
                         String pkg = data.readString();
                         int user = data.readInt(), fl = data.readInt();
-                        // as InstalldNativeService::clearAppData: the contents of CE and DE, or only their cache or code_cache
-                        // (FLAG_CLEAR_CACHE_ONLY 0x10, FLAG_CLEAR_CODE_CACHE_ONLY 0x20); in the shared storage
-                        // (FLAG_STORAGE_EXTERNAL) Android/data/PKG's contents or only its cache, and Android/media/PKG's (not obb)
+                        // as InstalldNativeService::clearAppData; in the shared storage Android/data/PKG's and Android/media/PKG's, not obb
                         String sub = (fl & 0x10) != 0 ? "cache" : (fl & 0x20) != 0 ? "code_cache" : null;
                         if ((fl & 4) != 0 && (fl & 0x20) == 0) for (String t : sub == null ? new String[] {"data", "media"} : new String[] {"data"}) {
                             java.io.File[] l = (sub == null ? external(user, t, pkg) : external(user, t, pkg).resolve(sub)).toFile().listFiles();
@@ -446,9 +416,7 @@ final class StandIns {
                         return true;
                     }
                     case "createOatDirs": {
-                        // as InstalldNativeService::createOatDirs (a session that inherits an installed package's compiled
-                        // code links it into its staging directory): the oat directory and its sub-directories, mode 0771;
-                        // no chown, the sandbox maps one uid
+                        // as InstalldNativeService::createOatDirs, without chown (the sandbox maps one uid)
                         data.enforceInterface("android.os.IInstalld");
                         String pkg = data.readString(), oat = data.readString();
                         java.util.List<String> subs = data.createStringArrayList();
@@ -469,7 +437,7 @@ final class StandIns {
                         return true;
                     }
                     case "linkFile": {
-                        // as InstalldNativeService::linkFile: a hard link of an inherited file into the session's directory
+                        // as InstalldNativeService::linkFile
                         data.enforceInterface("android.os.IInstalld");
                         String pkg = data.readString(), rel = data.readString(), from = data.readString() + "/" + rel, to = data.readString() + "/" + rel;
                         if (!apkPath(from, 4) || !apkPath(to, 4)) { reply.writeException(new android.os.ServiceSpecificException(0, "Invalid path " + (apkPath(from, 4) ? to : from))); return true; }
@@ -495,8 +463,7 @@ final class StandIns {
                 String pkg = (String) a.getField("packageName").get(args[i]);
                 int user = a.getField("userId").getInt(args[i]), fl = a.getField("flags").getInt(args[i]);
                 res[i] = (android.os.Parcelable) r.getConstructor().newInstance();
-                // the inodes of the directories, as installd answers: PackageManager keeps them (a package uninstalled
-                // with DELETE_KEEP_DATA has data while one is not 0, PackageUserState.dataExists)
+                // PackageManager keeps the inodes: a package uninstalled with DELETE_KEEP_DATA has data while one is not 0
                 if ((fl & 1) != 0) r.getField("deDataInode").setLong(res[i], make(user, pkg, false));   // FLAG_STORAGE_DE
                 if ((fl & 1) != 0) profiles(user, pkg);   // with DE, as installd's prepare_app_profile_dir
                 if ((fl & 2) != 0) r.getField("ceDataInode").setLong(res[i], make(user, pkg, true));    // FLAG_STORAGE_CE
@@ -506,8 +473,7 @@ final class StandIns {
             if (m.equals("createAppData")) reply.writeTypedObject(res[0], 0); else reply.writeTypedArray(res, 0);
         }
 
-        /** installd's validate_apk_path (maxSubdirs 2) and validate_apk_path_subdirs (4): under one of the APK directories
-         *  of /data, no "..", at most maxSubdirs directories below it */
+        /** installd's validate_apk_path and validate_apk_path_subdirs */
         private static boolean apkPath(String p, int maxSubdirs) {
             for (String dir : new String[] {"/data/app/", "/data/app-staging/", "/data/app-private/", "/data/app-ephemeral/"}) {
                 if (!p.startsWith(dir)) continue;
@@ -522,15 +488,12 @@ final class StandIns {
             return false;
         }
 
-        /** fs_prepare_dir with mode 0771 (S_IRWXU | S_IRWXG | S_IXOTH), without the owner */
         private static void prepareDir(java.nio.file.Path d) throws java.io.IOException {
             if (!java.nio.file.Files.isDirectory(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) java.nio.file.Files.createDirectory(d);
             java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwx--x"));
         }
 
-        /** As InstalldNativeService::getAppSize without quotas (the internal volume, user 0's data where the app's sandbox
-         *  has it): code = its code paths, data = its CE and DE directories, cache = their cache and code_cache; the
-         *  external sizes are 0 (the shared storage is the desktop's folders). Sizes in allocated blocks as installd counts. */
+        /** As InstalldNativeService::getAppSize without quotas; the external sizes are 0 (the shared storage is the desktop's folders) */
         private void getAppSize(android.os.Parcel data, android.os.Parcel reply) {
             data.enforceInterface("android.os.IInstalld");
             data.readString();   // uuid: the internal volume only
@@ -547,7 +510,6 @@ final class StandIns {
                 if (l == null) continue;
                 st[1] += blocks(d);
                 for (java.io.File f : l) {
-                    // installd: the legacy lib link is not the app's
                     if (f.getName().equals("lib") && java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
                     long n = treeSize(f.toPath());
                     st[1] += n;
@@ -558,7 +520,6 @@ final class StandIns {
             reply.writeLongArray(st);
         }
 
-        /** calculate_tree_size: the allocated size of a file or a tree, without following links */
         private static long treeSize(java.nio.file.Path p) {
             long[] n = {0};
             try {
@@ -574,18 +535,15 @@ final class StandIns {
             try { return android.system.Os.lstat(p.toString()).st_blocks * 512; } catch (android.system.ErrnoException e) { return 0; }
         }
 
-        /** an app's directory of the shared storage: Android/data, media or obb of the user's (/data/media/USER) */
         private static java.nio.file.Path external(int user, String type, String pkg) {
             return java.nio.file.Paths.get("/data/media/" + user + "/Android/" + type + "/" + pkg);
         }
 
-        /** the path the services use for an app's CE or DE data */
         private static java.nio.file.Path dir(int user, String pkg, boolean ce) {
             return java.nio.file.Paths.get("/data/" + (ce ? "user/" : "user_de/") + user + "/" + pkg);
         }
 
-        /** the app's data directory: for user 0 the one its sandbox sees (AHL_APPS/PKG/ce or de) with a link to it at dir;
-         *  its inode */
+        /** the app's data directory; for user 0 the one its sandbox sees, with a link to it at dir */
         private static long make(int user, String pkg, boolean ce) throws java.io.IOException {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (user != 0) { java.nio.file.Files.createDirectories(d); return inode(d); }
@@ -593,7 +551,7 @@ final class StandIns {
             directory(real);
             if (!java.nio.file.Files.isSymbolicLink(d)) {
                 if (java.nio.file.Files.isDirectory(d)) deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
-                // /data/user/0 is a link to /data/data (device-world.sh), which createDirectories takes for a file
+                // /data/user/0 is a link to /data/data, which createDirectories takes for a file
                 if (!java.nio.file.Files.isDirectory(d.getParent())) java.nio.file.Files.createDirectories(d.getParent());
                 java.nio.file.Files.createSymbolicLink(d, real);
             }
@@ -603,17 +561,12 @@ final class StandIns {
             try { return android.system.Os.stat(p.toString()).st_ino; } catch (android.system.ErrnoException e) { throw new java.io.IOException(p + ": " + e); }
         }
 
-        /** the directory of an app's data of user 0 that its sandbox sees (layout.sh: AHL_APPS; in a Flatpak a link to it in
-         *  its sandbox' root, box.sh appzygote) */
         private static java.nio.file.Path shared(String pkg, boolean ce) {
             return java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, ce ? "ce" : "de");
         }
 
-        /** An app's profile directories, as installd's prepare_app_profile_dir: the current ones /data/misc/profiles/cur/USER/PKG
-         *  (0700, the app's: ART's ProfileSaver writes primary.prof there) and the reference ones /data/misc/profiles/ref/PKG
-         *  (0770, artd's: the merge the background dexopt compiles speed-profile from). For user 0 the current one is
-         *  AHL_APPS/PKG/prof where the sandbox has it (box.sh appzygote), with a link here, as the app's data (make): artd
-         *  reads it by the device's path. */
+        /** An app's profile directories as installd's prepare_app_profile_dir; for user 0 the current ones are AHL_APPS/PKG/prof
+         *  where the sandbox has them, with a link here because artd reads them by the device's path */
         private static void profiles(int user, String pkg) throws java.io.IOException {
             java.nio.file.Path cur = curProfiles(user, pkg);
             if (user != 0) prepare(cur, "rwx------");
@@ -635,18 +588,15 @@ final class StandIns {
             directory(d);
             java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
         }
-        /** a directory made where it is not one (a link to one is: box.sh appzygote) */
         private static void directory(java.nio.file.Path d) throws java.io.IOException {
             if (!java.nio.file.Files.isDirectory(d)) java.nio.file.Files.createDirectories(d);
         }
-        /** an app's current profiles of USER (for user 0 the link and the directory it names) and its reference ones */
         private static void removeProfiles(int user, String pkg) throws java.io.IOException {
             if (user == 0) deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof"));
             deleteLinked(curProfiles(user, pkg));
             deleteTree(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
         }
 
-        /** an app's data directory and, for user 0, the link to it */
         private static void remove(int user, String pkg, boolean ce) throws java.io.IOException {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
@@ -654,10 +604,8 @@ final class StandIns {
         }
     }
 
-    /** an app's directory of the shared storage, Android/TYPE/PKG: of user 0 a link to a hidden directory of the app's uid
-     *  (Android/.uid-UID/TYPE/PKG, box.sh appzygote), which libahl_d_path.so shows to this process as the directory it is on a
-     *  device: removed as a directory, it is not removed (rmdir of a link: ENOTDIR). So the hidden ones of the package go, and
-     *  the link or the directory itself */
+    /** an app's directory of the shared storage: of user 0 a link to a hidden directory of the app's uid (box.sh appzygote), which
+     *  rmdir of a link refuses (ENOTDIR), so the hidden ones go too */
     static void deleteExternal(java.nio.file.Path p) throws java.io.IOException {
         java.nio.file.Path type = p.getParent();
         java.io.File[] uids = type.getParent().toFile().listFiles((d, n) -> n.startsWith(".uid-"));
@@ -669,17 +617,15 @@ final class StandIns {
         }
     }
 
-    /** a directory with what is in it; where it is a link (box.sh appzygote: the data and the shared storage directories of
-     *  several packages in one directory, the system's, a shared user id's), the link and the directory it names */
+    /** a directory with what is in it; a link (box.sh appzygote) goes with the directory it names */
     static void deleteLinked(java.nio.file.Path d) throws java.io.IOException {
         if (!java.nio.file.Files.isSymbolicLink(d)) { deleteTree(d); return; }
         if (java.nio.file.Files.exists(d)) deleteTree(d.toRealPath());
         java.nio.file.Files.delete(d);
     }
 
-    /** a directory with what is in it, without following links. A directory its owner may not list or change (an app's
-     *  /data/data in a portal sub-sandbox while it runs, box.sh appzygote; one an app made so) is its owner's again first, or
-     *  while an entry of it goes: installd removes it as root on a device */
+    /** a directory with what is in it, without following links; installd removes as root, so a directory its owner may not change
+     *  (an app's /data/data in a portal sub-sandbox) is made its owner's first */
     static void deleteTree(java.nio.file.Path d) throws java.io.IOException {
         if (!java.nio.file.Files.exists(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
         java.nio.file.Files.walkFileTree(d, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
@@ -704,7 +650,6 @@ final class StandIns {
             }
         });
     }
-    /** an entry of a directory its owner may not change for the moment: as it was again after */
     private static void deleteEntry(java.nio.file.Path f) throws java.io.IOException {
         try {
             java.nio.file.Files.delete(f);

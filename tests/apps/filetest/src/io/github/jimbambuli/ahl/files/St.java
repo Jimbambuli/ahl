@@ -33,7 +33,6 @@ final class St {
         } finally { d.recycle(); p.recycle(); }
     }
 
-    /** a Stat (structured parcelable: its size first): mode, size and ino; the reader goes on after it */
     static long[] mode(Parcel p) {
         int at = p.dataPosition(), size = p.readInt();
         long ino = p.readLong(), len = p.readLong();
@@ -62,7 +61,6 @@ final class St {
         return "st " + op + " " + path + " " + r;
     }
 
-    /** a ServiceSpecificException (not public SDK): its code ("... (code N)"), else its message as an errno name */
     static String errno(RuntimeException e) {
         if (!e.getClass().getName().equals("android.os.ServiceSpecificException")) return "error " + e;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(code (-?[0-9]+)\\)").matcher(e.toString());
