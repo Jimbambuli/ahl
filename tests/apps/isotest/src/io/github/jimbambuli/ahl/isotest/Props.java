@@ -2,7 +2,7 @@ package io.github.jimbambuli.ahl.isotest;
 
 /** System properties as an app reaches them: its SELinux domain reads the property areas the policy gives it, bionic answers "" for another context's property, an app sets none. Lines "props WHO ...". */
 final class Props {
-    static final String[] NAMES = {"ro.build.version.sdk", "ro.product.model", "ro.debuggable"};
+    static final String[] NAMES = {"ro.build.version.sdk", "ro.product.model", "ro.build.type", "ro.debuggable"};
     static final String DEBUGGABLE_AREA = "u:object_r:userdebug_or_eng_prop:s0", BUILD_AREA = "u:object_r:build_prop:s0";
 
     static String probe(String who) {
