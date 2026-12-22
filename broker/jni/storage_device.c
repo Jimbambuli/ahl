@@ -212,6 +212,7 @@ static int32_t route2(int d, const char* p, char* s, char* name) {
         for (size_t i = 0; !mnt_user && !maybe && i < sizeof(aliases) / sizeof(aliases[0]); i++) maybe = starts(p, aliases[i], strlen(aliases[i]));
         if (!maybe) return 0;
     }
+    if (getuid() % 100000 >= 90000) return 0;   /* an isolated process has no storage: the kernel's refusal (EACCES, as isolated_app's) */
     char n[PATH_MAX];
     if (normal(p, n) < 0) return 0;   /* the kernel's ENAMETOOLONG */
     if (mnt_user) {
