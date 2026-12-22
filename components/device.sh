@@ -9,7 +9,7 @@ keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
   hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
-    aosp/vendor/ahl/appconfig
+    aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {
   # the tree as the aosp component leaves it (another branch may have built in between)
@@ -25,7 +25,7 @@ build() {
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -57,6 +57,8 @@ build() {
       [ -f $HX/lib64/$l ] && [ ! -f $OUT/host/lib64/$l ] && { cp $HX/lib64/$l $OUT/host/lib64/; more="$more $OUT/host/lib64/$l"; }; done; done
     todo=$more; done
   mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
+  # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no Flatpak has
+  mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; cp $R/tests/cts/adbd/{box.sh,init.sh,build.prop} $OUT/test/adbd/
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
   cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/
@@ -139,6 +141,11 @@ for l in sys.stdin:
   $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -Wl,--export-dynamic-symbol=dlsym -o $OUT/test/bin/ahl_preload \
     $R/broker/jni/preload_test.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
+  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,libahl_t_adbd.so -Wl,--no-undefined -o $OUT/test/lib64/libahl_t_adbd.so \
+    $R/tests/cts/adbd/adbd_rights.c $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o -L$S/usr/lib/x86_64-linux-android/35 -lc $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o || return 1
+  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/test/bin/ahl_t_jdwp \
+    $R/tests/cts/adbd/jdwp_relay.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
+    -lc $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
   cp $I/system/core/rootdir/public.libraries.android.txt/android_x86_64/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
   printf '%s\n' libahl_d_rt.so libahl_d_lock.so libahl_d_seal.so libandroid_servers.so libalarm_jni.so >> $OUT/system/etc/public.libraries.txt
   mesa_venus $X/external/mesa3d || return 1

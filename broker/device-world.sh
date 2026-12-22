@@ -203,6 +203,8 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
   [ -n "$f" ] && echo "ro.vendor.api_level=$f"; } >> $V/props1.txt
 # adbd: none in the world, so stopped; running in a debuggable app's sandbox, where the broker serves its JDWP role (ART's adbconnection waits for it)
 echo init.svc.adbd=stopped >> $V/props1.txt
+# a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the Flatpak does not have
+[ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || cat $DV/test/adbd/build.prop >> $V/props1.txt
 # the starter's «Verbose logs» for the property service until the broker sets ahl.logs
 LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
 echo ahl.logs=$LOGS >> $V/props1.txt

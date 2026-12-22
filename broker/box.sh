@@ -367,10 +367,14 @@ fi
 # puts the shell's socket; the shared storage as an app has it (MediaProvider decides for uid 2000), but the volume's Android/data and obb
 # themselves, as vold binds them for a device's shell, and the installed APKs read only (/data/app). Standard input and output and the exit
 # status are the command's; 68: there is no broker, nothing was done; 69: it ended meanwhile (ahl.D).
-if [ "$role" = am ]; then
+# box.sh adbd: AOSP's adbd in this very sandbox, only in a CTS test world: its program and what it has beyond the shell are the tree's test
+# part (tests/cts/adbd, device/test/adbd), which the Flatpak does not have.
+if [ "$role" = am ] || [ "$role" = adbd ]; then
   [ "$1" = cmd ] && shift
   SH=$AHL_SHELL; mapfile -t ie < <(cat $WP/environ 2> /dev/null)
   cl=(/system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D shell "$@")
+  xb=(); if [ "$role" = adbd ]; then [ -n "$AHL_TEST_ADBD" ] && [ -z "$FP" ] && [ -f $DV/test/adbd/box.sh ] || { echo "box.sh: no adbd here" >&2; exit 2; }
+    . $DV/test/adbd/box.sh; fi
   se=(); for v in AHL_START_SIZE AHL_START_DEBUG AHL_START_ACTIVATION; do [ -n "${!v}" ] && se+=("$v=${!v}"); done   # of this start (ahl.Shell.launch)
   if [ -z "$IN" ]; then
     exec 9> $R/cmd.lock; flock -s 9   # the broker does not end meanwhile (ahl.DeviceLife)
@@ -396,7 +400,7 @@ if [ "$role" = am ]; then
       --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
       --dir /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
       --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
-      --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP --setenv LD_PRELOAD /system/lib64/libahl_d_storage.so "${ne[@]}" "${cl[@]}"
+      --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP --setenv LD_PRELOAD /system/lib64/libahl_d_storage.so "${ne[@]}" "${xb[@]}" "${cl[@]}"
   fi
   echo >&200; exec 200>&-   # it began (spawn --retry)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
