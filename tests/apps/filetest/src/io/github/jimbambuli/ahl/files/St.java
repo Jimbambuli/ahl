@@ -34,15 +34,19 @@ final class St {
         } finally { d.recycle(); p.recycle(); }
     }
 
-    /** a Stat (structured parcelable: its size first): mode and size; the reader goes on after it */
-    static int[] mode(Parcel p) {
+    /** a Stat (structured parcelable: its size first): mode, size and ino; the reader goes on after it */
+    static long[] mode(Parcel p) {
         int at = p.dataPosition(), size = p.readInt();
-        p.setDataPosition(at + 12);
-        long len = p.readLong();
+        long ino = p.readLong(), len = p.readLong();
         p.setDataPosition(at + 64);   // after ino, size, blocks, the three times and their nanoseconds
         int mode = p.readInt();
         p.setDataPosition(at + size);
-        return new int[] {mode, (int) len};
+        return new long[] {mode, len, ino};
+    }
+
+    static ParcelFileDescriptor open(String path, int flags) throws Exception {
+        return call(OPEN, d -> { d.writeString(path); d.writeInt(flags); d.writeInt(0644); d.writeInt(0); },
+                p -> p.readInt() != 0 ? ParcelFileDescriptor.CREATOR.createFromParcel(p) : null);
     }
 
     static String run(Main m, String arg) {
@@ -71,8 +75,8 @@ final class St {
     static String op(Main m, String op, String path, String[] a) throws Exception {
         switch (op) {
             case "stat": {
-                int[] s = call(STAT, d -> d.writeString(path), p -> p.readInt() != 0 ? mode(p) : null);
-                return "mode " + Integer.toOctalString(s[0]) + " size " + s[1];
+                long[] s = call(STAT, d -> d.writeString(path), p -> p.readInt() != 0 ? mode(p) : null);
+                return "mode " + Long.toOctalString(s[0]) + " size " + s[1] + " ino " + s[2];
             }
             case "access": return call(ACCESS, d -> { d.writeString(path); d.writeInt(Integer.parseInt(a[2])); }, p -> "");
             case "list": {
@@ -90,20 +94,33 @@ final class St {
                 java.util.Collections.sort(names);
                 return names.toString().replace(",", "");
             }
-            case "open": case "openw": {
-                int flags = op.equals("open") ? android.system.OsConstants.O_RDONLY : android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_CREAT;
+            case "open": {
                 long t0 = System.nanoTime();
-                ParcelFileDescriptor f = call(OPEN, d -> { d.writeString(path); d.writeInt(flags); d.writeInt(0644); d.writeInt(0); },
-                        p -> p.readInt() != 0 ? ParcelFileDescriptor.CREATOR.createFromParcel(p) : null);
+                ParcelFileDescriptor f = open(path, android.system.OsConstants.O_RDONLY);
                 long us = (System.nanoTime() - t0) / 1000;
                 try (ParcelFileDescriptor p = f) {
                     String sum = Main.sizeSha(p);
+                    long rus = (System.nanoTime() - t0) / 1000;   // opened and read
+                    long ino = android.system.Os.fstat(p.getFileDescriptor()).st_ino;
                     String gps = path.endsWith(".jpg") ? " gps " + Main.gps(p) : "";
                     StringBuilder ro = new StringBuilder();
                     boolean pass = RoFd.check(ro, "st", p);
                     for (String l : ro.toString().split("\n")) if (!l.isEmpty()) Main.log(l);
                     String view = ro.indexOf("property rdonly true") >= 0 ? "reader" : ro.indexOf(" copy true") >= 0 ? "copy" : "file";
-                    return sum + gps + " readonly " + pass + " view " + view + " us " + us;
+                    return sum + gps + " readonly " + pass + " view " + view + " ino " + ino + " us " + us + " read-us " + rus;
+                }
+            }
+            case "create": case "write": {   // a new file (O_EXCL) or one truncated, written "AHL OP NAME\n", read back
+                int acc = op.equals("create") ? android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_CREAT | android.system.OsConstants.O_EXCL
+                        : android.system.OsConstants.O_RDWR | android.system.OsConstants.O_TRUNC;
+                try (ParcelFileDescriptor p = open(path, acc)) {
+                    java.io.FileDescriptor fd = p.getFileDescriptor();
+                    byte[] b = ("AHL " + op + " " + path.substring(path.lastIndexOf('/') + 1) + "\n").getBytes();
+                    int n = android.system.Os.write(fd, b, 0, b.length);
+                    int fl = android.system.Os.fcntlInt(fd, android.system.OsConstants.F_GETFL, 0) & android.system.OsConstants.O_ACCMODE;
+                    String back = fl == android.system.OsConstants.O_RDWR ? " back " + android.system.Os.pread(fd, new byte[64], 0, 64, 0) : "";
+                    return "wrote " + n + back + " access " + (fl == android.system.OsConstants.O_WRONLY ? "wronly" : fl == android.system.OsConstants.O_RDWR ? "rdwr" : "rdonly")
+                            + " ino " + android.system.Os.fstat(fd).st_ino;
                 }
             }
             case "mkdir": return call(MKDIR, d -> { d.writeString(path); d.writeInt(0775); }, p -> "");
