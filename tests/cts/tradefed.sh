@@ -15,7 +15,9 @@ export AHL_ADB_KEY=$O/home/.android/adbkey.pub
 WP=()
 for i in $(seq $N); do AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O/w$i $CTSD/device.sh > $O/w$i.txt 2>&1 & WP+=($!); done
 finish() { local i; for i in $(seq $N); do touch $O/w$i/stop; done; wait "${WP[@]}"; }
-trap 'finish; exit 143' TERM INT HUP
+# a run that is ended (watchdog, ^C) ends its worlds too: a world is a session of its own, and the group's end would end this script first (as cts.sh)
+stop_worlds() { local i w; for i in $(seq $N); do touch $O/w$i/stop; w=$O/w$i/run/ahl; [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/ahl stop < /dev/null > /dev/null 2>&1 & done; }
+trap 'stop_worlds; exit 143' TERM INT HUP
 cat > $O/inner.sh <<'IN'
 # inside the namespace: the adb server, its devices, Tradefed
 export DISABLE_CLEARCUT=1 JAVA_TOOL_OPTIONS=-Duser.home=$HOME PATH=$A/tools:$PATH ADB_MDNS_AUTO_CONNECT=0 ADB_EMU=0 ADB_USB=0
