@@ -64,7 +64,13 @@ if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
 : > $V/camera
 [ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 15 $N/bin/ahl_camera --probe > $V/camera 2>> $V/camera.log || true
 if grep -qx camera $V/camera; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.camera" />\n    <feature name="android.hardware.camera.front" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.camera.xml; fi
+  printf '<permissions>\n    <feature name="android.hardware.camera" />\n    <feature name="android.hardware.camera.front" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.camera.xml
+  # its recording profiles: the product's in a size the camera has (CamcorderProfile promises sizes the camera takes); MediaProfiles reads /product first
+  awk 'FNR == NR { if ($1 == "size") has[$2] = 1; next } /<EncoderProfile / { b = ""; inb = 1; keep = 0 }
+    inb && match($0, /width="[0-9]+" height="[0-9]+"/) { split(substr($0, RSTART, RLENGTH), a, "\""); keep = (a[2] "x" a[4]) in has }
+    inb { b = b $0 "\n"; if (/<\/EncoderProfile>/) { inb = 0; if (keep) { printf "%s", b; n++ } }; next } { print } END { exit !n }' \
+    $V/camera /vendor/etc/media_profiles_V1_0.xml > $V/profiles.xml && cp $V/profiles.xml $WP/product/etc/media_profiles_V1_0.xml \
+    || log "camera: no recording profile in its sizes, all of the product's stay"; fi
 # Telephony: with a ModemManager modem now the world has the telephony features and AHL's radio HAL (SIM, network, signal, SMS), else
 # none; no calls or mobile data (the data connection is NetworkManager's). A modem that comes later needs a restart. The device's
 # SMS/voice/data abilities are these features, its first API level being 35
