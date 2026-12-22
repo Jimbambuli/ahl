@@ -429,6 +429,12 @@ final class Modes {
         if (opened) { Thread.sleep(3000); c.d.close(); }
     }
 
+    private static String sizeOf(int camera, int quality) {
+        if (!android.media.CamcorderProfile.hasProfile(camera, quality)) return "none";
+        android.media.CamcorderProfile p = android.media.CamcorderProfile.get(camera, quality);
+        return p.videoFrameWidth + "x" + p.videoFrameHeight;
+    }
+
     void list() throws Exception {
         for (String id : cm.getCameraIdList()) {
             CameraCharacteristics c = cm.getCameraCharacteristics(id);
@@ -437,7 +443,7 @@ final class Modes {
         for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
             Camera.CameraInfo ci = new Camera.CameraInfo();
             Camera.getCameraInfo(i, ci);
-            log("index " + i + " facing " + ci.facing + " orientation " + ci.orientation + " profile 480p " + android.media.CamcorderProfile.hasProfile(i, android.media.CamcorderProfile.QUALITY_480P));
+            log("index " + i + " facing " + ci.facing + " orientation " + ci.orientation + " profile 480p " + android.media.CamcorderProfile.hasProfile(i, android.media.CamcorderProfile.QUALITY_480P) + " lowest " + sizeOf(i, android.media.CamcorderProfile.QUALITY_LOW) + " highest " + sizeOf(i, android.media.CamcorderProfile.QUALITY_HIGH));
         }
         log("default profile 480p " + android.media.CamcorderProfile.hasProfile(android.media.CamcorderProfile.QUALITY_480P) + " concurrent " + cm.getConcurrentCameraIds());
         android.content.pm.PackageManager p = a.getPackageManager();
