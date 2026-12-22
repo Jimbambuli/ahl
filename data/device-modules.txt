@@ -15,7 +15,7 @@ am
 # service manager without kernel binder), pm to locksettings are AOSP's scripts over cmd, content and sm app_process programs
 cmd dumpsys pm settings device_config appops input wm ime locksettings content sm
 # ... and what CTS's Tradefed and its host tests run over adb shell (base_system.mk): AOSP's scripts over cmd and app_process programs
-svc monkey uiautomator screencap event-log-tags
+svc monkey uiautomator screencap reboot event-log-tags
 # an app's zygote (AOSP's, box.sh appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
 libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in

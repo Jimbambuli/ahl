@@ -5,6 +5,8 @@
 # shell has it (group log), and the debuggable apps' JDWP (jdwp_relay).
 # adbd itself writes the shared storage (adb push /sdcard/...), so it has the shell's preload too, whose libbinder_ndk its linker namespace lacks.
 LC=com.android.adbd/ld.config.txt; sed 's/^namespace.default.link.system.shared_libs = /&libbinder_ndk.so:/' $WP/linkerconfig/$LC > $R/adbd-ld.config.txt
+# the volume's own directories, bound for the shell as vold does: there before MediaProvider makes them, adbd starts with the world
+mkdir -p $AHL_STORE/0/Android/data $AHL_STORE/0/Android/obb
 rm -f $SH/adbd.sock $SH/jdwp.sock
 cl=(/system/bin/sh /test/adbd/init.sh)
 xb=(--ro-bind $DV/test /test --ro-bind $DV/test/lib64 /system_ext/lib64 --ro-bind $R/adbd-ld.config.txt /linkerconfig/$LC
