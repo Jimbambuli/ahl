@@ -389,6 +389,12 @@ final class Fuse {
         }
     }
 
+    private static boolean validType(int mode) {
+        int t = mode & OsConstants.S_IFMT;
+        return t == OsConstants.S_IFREG || t == OsConstants.S_IFDIR || t == OsConstants.S_IFLNK || t == OsConstants.S_IFCHR
+                || t == OsConstants.S_IFBLK || t == OsConstants.S_IFIFO || t == OsConstants.S_IFSOCK;
+    }
+
     private Inode lookup(Caller c, Inode parent, String name) throws Errno {
         List<long[]> forgets = new ArrayList<>();
         try {
@@ -400,6 +406,7 @@ final class Fuse {
                 throw x;
             }
             if (e.getLong(0) == 0) throw new Errno(OsConstants.ENOENT);   // a negative entry
+            if (!validType(e.getInt(100))) { forgets.add(new long[] {e.getLong(0), 1}); throw new Errno(OsConstants.EIO); }   // the kernel's fuse_valid_type
             synchronized (this) { return entered(parent, name, e, 0, forgets); }
         } finally {
             forget(forgets);
