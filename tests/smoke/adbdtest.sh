@@ -47,7 +47,7 @@ a install -r $T/broker/st_dbg.apk > $O/c-install.txt 2>&1
 a shell am start -W -n $P/$P.Main > $O/c-start.txt 2>&1; a shell am start -W -n $DP/$P.Main >> $O/c-start.txt 2>&1
 timeout 5 $AD jdwp > $O/c-jdwp.txt; a shell dumpsys activity processes > $O/c-ps.txt
 a push $AD /data/local/tmp/x > $O/c-push.txt 2>&1; a pull /data/local/tmp/x $O/c-pull > /dev/null 2>&1; cmp $AD $O/c-pull && echo same >> $O/c-push.txt
-a push $T/data/bus.conf /sdcard/Download/ahl-adbd.txt > $O/c-sdcard.txt 2>&1; a shell cat /sdcard/Download/ahl-adbd.txt | cmp - $T/data/bus.conf && echo same >> $O/c-sdcard.txt
+a push $T/data/bus.conf /sdcard/ahladbd/new/ahl-adbd.txt > $O/c-sdcard.txt 2>&1; a shell cat /sdcard/ahladbd/new/ahl-adbd.txt | cmp - $T/data/bus.conf && echo same >> $O/c-sdcard.txt
 a logcat -d -t 200 > $O/c-logcat.txt 2>&1
 { a root; a remount; a shell pm create-user u2; } > $O/c-refused.txt 2>&1
 a shell df /sdcard > $O/c-df.txt 2>&1
@@ -57,7 +57,7 @@ bwrap --ro-bind / / --bind $O $O --dev /dev --proc /proc --tmpfs /tmp --unshare-
 chk "adb shell: uid 2000, both streams, the exit status" '[ "$(tr "\n" " " < $O/c-shell.txt)" = "2000 rc 7 " ] && grep -qx err $O/c-shell.err'
 chk "adb install" 'grep -qx Success $O/c-install.txt'
 chk "adb push and pull" 'grep -qx same $O/c-push.txt'
-chk "adb push to the shared storage" 'grep -qx same $O/c-sdcard.txt'
+chk "adb push to the shared storage, its directories made" 'grep -qx same $O/c-sdcard.txt'
 chk "df of the shared storage: its file system's space" 'tail -n +2 $O/c-df.txt | grep -qE " [1-9][0-9]* +[0-9]+ +[1-9][0-9]* "'
 chk "adb logcat reads the world's log" 'grep -q " ActivityTaskManager:\| ActivityManager:" $O/c-logcat.txt'
 chk "adb jdwp: the debuggable app with the pid ActivityManager knows, no other process" '[ $(grep -c . $O/c-jdwp.txt) = 1 ] && grep -q "ProcessRecord{[^ ]* $(cat $O/c-jdwp.txt):$DP/" $O/c-ps.txt && grep -q "ProcessRecord{[^ ]* [0-9]*:$P/" $O/c-ps.txt'

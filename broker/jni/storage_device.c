@@ -54,6 +54,8 @@ static struct {
     int (*dirfd)(DIR*);
     int (*scandir)(const char*, struct dirent***, int (*)(const struct dirent*), int (*)(const struct dirent**, const struct dirent**));
     int (*mkdir)(const char*, mode_t);
+    int (*chown)(const char*, uid_t, gid_t);
+    int (*lchown)(const char*, uid_t, gid_t);
     int (*mkdirat)(int, const char*, mode_t);
     int (*unlink)(const char*);
     int (*unlinkat)(int, const char*, int);
@@ -100,7 +102,7 @@ static void resolve_next(void) {
     R(open); R(openat); next.open_2 = dlsym(RTLD_NEXT, "__open_2"); next.openat_2 = dlsym(RTLD_NEXT, "__openat_2"); R(fopen);
     R(stat); R(lstat); R(fstatat); R(statx); R(access); R(faccessat);
     R(opendir); R(readdir); R(readdir_r); R(closedir); R(rewinddir); R(telldir); R(seekdir); R(dirfd); R(scandir);
-    R(mkdir); R(mkdirat); R(unlink); R(unlinkat); R(rmdir); R(remove); R(rename); R(renameat); R(renameat2); R(realpath);
+    R(mkdir); R(chown); R(lchown); R(mkdirat); R(unlink); R(unlinkat); R(rmdir); R(remove); R(rename); R(renameat); R(renameat2); R(realpath);
     R(statfs); R(statvfs); R(truncate); R(utimes); R(lutimes); R(utime); R(utimensat); R(chmod); R(fchmodat); R(readlink); R(readlinkat);
     R(fdopendir); R(close); next.fdsan_close = dlsym(RTLD_NEXT, "android_fdsan_close_with_tag"); R(dup); R(dup2); R(dup3); R(fcntl);
     R(fstat); R(chdir); R(fchdir); R(getcwd);
@@ -1101,6 +1103,18 @@ int fchmodat(int d, const char* p, mode_t m, int flags) {
     if (v < 0) return TOO_LONG;
     return NEXT(fchmodat)(KD(d), KP(p), m, flags);
 }
+/* no process of the world may give a file away (EPERM); -1, -1 changes nothing (adbd's push asks it of each directory it made) */
+static int32_t do_chown(const char* s, uid_t u, gid_t g) { struct stat st; const int32_t r = do_stat(s, &st); return r != 0 ? r : u == (uid_t)-1 && g == (gid_t)-1 ? 0 : -EPERM; }
+#define CHOWN(name) \
+    int name(const char* p, uid_t u, gid_t g) { \
+        char s[PATH_MAX]; \
+        const int32_t v = route(AT_FDCWD, p, s); \
+        if (v == 1) return ret(do_chown(s, u, g)); \
+        if (v < 0) return TOO_LONG; \
+        return NEXT(name)(KP(p), u, g); \
+    }
+CHOWN(chown)
+CHOWN(lchown)
 
 /* the daemon has no symbolic links: EINVAL for what exists */
 static ssize_t no_link(const char* s) { struct stat st; const int32_t r = do_stat(s, &st); return ret(r != 0 ? r : -EINVAL); }
