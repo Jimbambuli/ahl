@@ -2,7 +2,7 @@
 # data/device-modules.txt installs, no 32-bit files, APEXes unpacked as apexd activates them; init's build-time role (linker
 # configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"
-LUNCH=ahl_x86_64-bp4a-userdebug   # the product of the tree $X (aosp.sh): every m in the tree has the same environment (aosp_env)
+LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)   # the product of the tree $X: every m in the tree has the same environment (aosp_env)
 FLATPAK_ROOT=/app/ahl/device   # where the Flatpak has this world (flatpak/io.github.Jimbambuli.AHL.yml)
 HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_x86_64/android.hardware.graphics.composer3-service.ranchu
 keytext() {

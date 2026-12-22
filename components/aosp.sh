@@ -2,7 +2,7 @@
 # Tree: $X (repo checkout, android16-qpr2-release) with the patches of aosp/patches/series and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
 # Product: ahl_x86_64 (aosp/vendor/ahl/product), aosp_x86_64 without the device's 32-bit architecture.
 DEPS=""
-LUNCH=ahl_x86_64-bp4a-userdebug
+LUNCH=ahl_x86_64-bp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
 PRODUCT_OUT=out/target/product/ahl_x86_64
 # javac's class jars of framework-minus-apex and services, by their paths in the intermediates
 FRAMEWORK_CLASSES=out/soong/.intermediates/frameworks/base/framework-minus-apex/android_common/combined/framework.jar
