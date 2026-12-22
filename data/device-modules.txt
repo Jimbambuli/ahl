@@ -29,7 +29,7 @@ webview android.software.webview.prebuilt.xml
 # the starter's settings of an app: the provider of the system process that hands its calls to the broker (aosp/vendor/ahl/appconfig)
 AhlAppConfig
 # files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
-AhlDesktopFiles privapp_permissions_ahl_desktopfiles
+AhlDesktopFiles privapp_permissions_ahl_desktopfiles default_permissions_ahl_desktopfiles
 # the world's only input method: the desktop's text input for the focused editor, no window of its own (aosp/vendor/ahl/inputmethod,
 # ahl.DesktopInput; owner's decision 18.12.2026, G6)
 AhlInputMethod
