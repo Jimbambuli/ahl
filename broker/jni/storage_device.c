@@ -300,6 +300,7 @@ static dev_t volume_dev(void) {
     if (dev != 0) return dev;
     struct stat s;
     if (mnt_user) { if (syscall(SYS_newfstatat, AT_FDCWD, ROOT, &s, 0) == 0) dev = s.st_dev; return dev; }
+    if (android) { if (syscall(SYS_newfstatat, AT_FDCWD, V0 "/Android/data", &s, 0) == 0) dev = s.st_dev; return dev; }   /* the shell: df finds the volume by it */
     /* an app: its own directories are binds of it */
     const int32_t fd = (int32_t)syscall(SYS_openat, AT_FDCWD, V0 "/Android/data", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) return 0;
