@@ -105,6 +105,9 @@ static void resolve_next(void) {
     __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
 }
 #define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
+/* before the constructor, the descriptor calls go to the kernel: an earlier preload's constructor may call them in a vfork
+ * child, where dlsym waits for the linker's lock its parent holds */
+#define EARLY (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) == 0)
 
 static void after_fork(void) {
     if (zygote) zygote = 0;   /* an app process: specialized, it connects its own session */
@@ -675,6 +678,7 @@ int statx(int d, const char* p, int flags, unsigned mask, struct statx* x) {
     return 0;
 }
 int fstat(int fd, struct stat* st) {
+    if (EARLY) return (int)syscall(SYS_fstat, fd, st);
     char name[PATH_MAX], s[PATH_MAX];
     if (dfd_name(fd, name, NULL, NULL) && route(AT_FDCWD, name, s) == 1) return ret(do_stat(s, st));
     return NEXT(fstat)(fd, st);
@@ -805,20 +809,23 @@ int scandir64(const char* p, struct dirent64*** out, int (*filter)(const struct 
     return scandir(p, (struct dirent***)out, (int (*)(const struct dirent*))filter, (int (*)(const struct dirent**, const struct dirent**))cmp);
 }
 
-int close(int fd) { dfd_drop(fd); return NEXT(close)(fd); }
-int android_fdsan_close_with_tag(int fd, uint64_t tag) { dfd_drop(fd); return NEXT(fdsan_close)(fd, tag); }
+int close(int fd) { if (EARLY) return (int)syscall(SYS_close, fd); dfd_drop(fd); return NEXT(close)(fd); }
+int android_fdsan_close_with_tag(int fd, uint64_t tag) { if (EARLY) return (int)syscall(SYS_close, fd); dfd_drop(fd); return NEXT(fdsan_close)(fd, tag); }
 int dup(int fd) {
+    if (EARLY) return (int)syscall(SYS_dup, fd);
     const int r = NEXT(dup)(fd);
     if (r >= 0) dfd_copy(fd, r);
     return r;
 }
 int dup2(int fd, int to) {
+    if (EARLY) return (int)syscall(SYS_dup2, fd, to);
     if (fd != to) dfd_drop(to);
     const int r = NEXT(dup2)(fd, to);
     if (r >= 0) dfd_copy(fd, r);
     return r;
 }
 int dup3(int fd, int to, int flags) {
+    if (EARLY) return (int)syscall(SYS_dup3, fd, to, flags);
     if (fd != to) dfd_drop(to);
     const int r = NEXT(dup3)(fd, to, flags);
     if (r >= 0) dfd_copy(fd, r);
@@ -829,6 +836,7 @@ int fcntl(int fd, int cmd, ...) {
     va_start(a, cmd);
     void* arg = va_arg(a, void*);
     va_end(a);
+    if (EARLY) return (int)syscall(SYS_fcntl, fd, cmd, arg);
     const int r = NEXT(fcntl)(fd, cmd, arg);
     if (r >= 0 && (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC)) dfd_copy(fd, r);
     return r;
@@ -836,6 +844,7 @@ int fcntl(int fd, int cmd, ...) {
 
 /* a working directory in the storage is kept here: the kernel cannot enter it */
 int chdir(const char* p) {
+    if (EARLY) return (int)syscall(SYS_chdir, p);
     char s[PATH_MAX], name[PATH_MAX];
     const int32_t v = route2(AT_FDCWD, p, s, name);
     if (v < 0) return TOO_LONG;
@@ -852,6 +861,7 @@ int chdir(const char* p) {
     return r;
 }
 int fchdir(int fd) {
+    if (EARLY) return (int)syscall(SYS_fchdir, fd);
     char name[PATH_MAX];
     if (dfd_name(fd, name, NULL, NULL)) { set_cwd(name); return 0; }
     const int r = NEXT(fchdir)(fd);
@@ -860,6 +870,7 @@ int fchdir(int fd) {
 }
 char* getcwd(char* b, size_t size) {
     char name[PATH_MAX];
+    if (EARLY && b != NULL) return syscall(SYS_getcwd, b, size) < 0 ? NULL : b;
     if (!based(AT_FDCWD, name)) return NEXT(getcwd)(b, size);
     const size_t l = strlen(name) + 1;
     if (b == NULL) { b = malloc(size > l ? size : l); if (b == NULL) { errno = ENOMEM; return NULL; } }
