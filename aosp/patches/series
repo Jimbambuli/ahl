@@ -113,3 +113,4 @@ system/memory/lmkd system-memory-lmkd-0004-full-swap-counts-only-when-the-file-p
 frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-session-over-a-socket.diff
 frameworks/native frameworks-native-0052-rpc-stopprocess-ends-the-uds-service-manager-session.diff
+packages/apps/Gallery2 packages-apps-Gallery2-0001-picks-pictures-and-videos-only.diff

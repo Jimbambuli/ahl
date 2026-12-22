@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the media DesktopOpen reads by path (VIEW of a file: Uri): granted, as a device's gallery has them by its role -->
+<exceptions>
+    <exception package="io.github.jimbambuli.ahl.desktopfiles">
+        <permission name="android.permission.READ_MEDIA_IMAGES" fixed="false"/>
+        <permission name="android.permission.READ_MEDIA_VIDEO" fixed="false"/>
+        <permission name="android.permission.READ_MEDIA_AUDIO" fixed="false"/>
+    </exception>
+</exceptions>

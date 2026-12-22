@@ -1,0 +1,7 @@
+// AOSP's Gallery2 as the picker of pictures and videos (ACTION_PICK) alone: its other components off (SystemConfig's component-override)
+prebuilt_etc {
+    name: "sysconfig_ahl_mediapicker",
+    src: "sysconfig-ahl-mediapicker.xml",
+    filename_from_src: true,   // SystemConfig reads *.xml only
+    sub_dir: "sysconfig",
+}
