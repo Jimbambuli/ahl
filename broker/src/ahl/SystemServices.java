@@ -27,6 +27,7 @@ final class SystemServices {
     private static com.android.server.media.MediaRouterService mediaRouter;
     private static com.android.server.TelephonyRegistry telephonyRegistry;
     private static com.android.server.MmsServiceBroker mms;
+    private static IBinder countryDetector;
 
     interface Step { void run() throws Throwable; }
 
@@ -110,8 +111,10 @@ final class SystemServices {
             android.os.ServiceManager.addService(android.content.Context.PLATFORM_COMPAT_NATIVE_SERVICE, new com.android.server.compat.PlatformCompatNative(compat));
             call("android.app.AppCompatCallbacks", "install", new Class<?>[] {long[].class, long[].class, boolean.class}, new long[0], new long[0], false);
         });
+        steps.put("fileintegrity", () -> ssm.startService("com.android.server.security.FileIntegrityService"));
         steps.put("installer", () -> installer = ssm.startService(com.android.server.pm.Installer.class));
         steps.put("deviceidentifiers", () -> ssm.startService(com.android.server.os.DeviceIdentifiersPolicyService.class));
+        steps.put("featureflags", () -> ssm.startService("com.android.server.flags.FeatureFlagsService"));
         steps.put("urigrants", () -> ssm.startService(com.android.server.uri.UriGrantsManagerService.Lifecycle.class));
         steps.put("access", () -> {
             LocalServices.addService(com.android.server.pm.permission.PermissionMigrationHelper.class, new com.android.server.pm.permission.PermissionMigrationHelperImpl());
@@ -147,6 +150,11 @@ final class SystemServices {
             ams.setSystemProcess();
         });
         steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
+        steps.put("resources", () -> {
+            com.android.server.resources.ResourcesManagerService resources = new com.android.server.resources.ResourcesManagerService(ctx);
+            resources.setActivityManagerService(ams);
+            ssm.startService(resources);
+        });
         steps.put("sensorprivacy", () -> ssm.startService(new com.android.server.sensorprivacy.SensorPrivacyService(ctx)));
         steps.put("sensor", () -> ssm.startService("com.android.server.sensors.SensorService"));
         steps.put("sysconfig", () -> ssm.startService("com.android.server.SystemConfigService"));
@@ -165,6 +173,7 @@ final class SystemServices {
         steps.put("gpu", () -> ssm.startService("com.android.server.gpu.GpuService"));
         steps.put("keyattestation", () -> android.os.ServiceManager.addService("sec_key_att_app_id_provider",
                 new com.android.server.security.KeyAttestationApplicationIdProviderService(ctx)));
+        steps.put("keychain", () -> ssm.startService("com.android.server.security.KeyChainSystemService"));
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
         steps.put("telephonyregistry", () -> android.os.ServiceManager.addService("telephony.registry",
@@ -182,6 +191,7 @@ final class SystemServices {
             ssm.startService("com.android.role.RoleService");
             ssm.startService("com.android.server.supervision.SupervisionService$Lifecycle");
         });
+        steps.put("vibrator", () -> ssm.startService("com.android.server.vibrator.VibratorManagerService$Lifecycle"));
         steps.put("alarm", () -> ssm.startService("com.android.server.alarm.AlarmManagerService"));
         steps.put("input", () -> input = ssm.startService(com.android.server.input.InputManagerService.Lifecycle.class).getService());
         steps.put("devicestate", () -> ssm.startService(com.android.server.devicestate.DeviceStateManagerService.class));
@@ -203,6 +213,7 @@ final class SystemServices {
         steps.put("ipmetrics", () -> ssm.startService(com.android.server.connectivity.IpConnectivityMetrics.class));
         steps.put("watchlist", () -> ssm.startService(com.android.server.net.watchlist.NetworkWatchlistService.Lifecycle.class));
         steps.put("pinner", () -> ssm.startService(com.android.server.pinner.PinnerService.class));
+        steps.put("appintegrity", () -> ssm.startService("com.android.server.integrity.AppIntegrityManagerService"));
         steps.put("logcat", () -> ssm.startService(com.android.server.logcat.LogcatManagerService.class));
         steps.put("appfunction", () -> ssm.startService("com.android.server.appfunctions.AppFunctionManagerService"));
         // SystemServer's condition here (aapmApi, not a watch, TV or car) is fixed: the flag is on
@@ -214,18 +225,22 @@ final class SystemServices {
         steps.put("storagestats", () -> ssm.startService("com.android.server.usage.StorageStatsService$Lifecycle"));
         steps.put("uimode", () -> ssm.startService("com.android.server.UiModeManagerService"));
         steps.put("locale", () -> ssm.startService("com.android.server.locales.LocaleManagerService"));
+        steps.put("appwindowlayout", () -> ssm.startService("com.android.server.appwindowlayout.AppWindowLayoutSettingsService"));
         steps.put("hibernation", () -> ssm.startService(com.android.server.apphibernation.AppHibernationService.class));
         steps.put("artmanager", () -> call("com.android.server.pm.DexOptHelper", "initializeArtManagerLocal",
                 new Class<?>[] {android.content.Context.class, com.android.server.pm.PackageManagerService.class}, ctx, pms));
         steps.put("updatepackages", () -> pms.updatePackagesIfNeeded());
         steps.put("locksettings", () -> ssm.startService("com.android.server.locksettings.LockSettingsService$Lifecycle"));
         steps.put("devicepolicy", () -> ssm.startService("com.android.server.devicepolicy.DevicePolicyManagerService$Lifecycle"));
+        steps.put("voiceinteraction", () -> ssm.startService("com.android.server.voiceinteraction.VoiceInteractionManagerService"));
         steps.put("statusbar", () -> {
             com.android.server.statusbar.StatusBarManagerService statusBar = new com.android.server.statusbar.StatusBarManagerService(ctx);
             statusBar.publishGlobalActionsProvider();
             android.os.ServiceManager.addService(android.content.Context.STATUS_BAR_SERVICE, statusBar, false,
                     1 << 2 | 1 << 4);
         });
+        steps.put("texttospeech", () -> ssm.startService("com.android.server.texttospeech.TextToSpeechManagerService"));
+        steps.put("speechrecognition", () -> ssm.startService("com.android.server.speech.SpeechRecognitionManagerService"));
         steps.put("deviceidle", () -> ssm.startService("com.android.server.DeviceIdleController"));
         steps.put("netmanagement", () -> {
             networkManagement = com.android.server.net.NetworkManagementService.create(ctx);
@@ -233,6 +248,11 @@ final class SystemServices {
         });
         steps.put("fonts", () -> ssm.startService(new com.android.server.graphics.fonts.FontManagerService.Lifecycle(ctx, false)));
         steps.put("textservices", () -> ssm.startService("com.android.server.textservices.TextServicesManagerService$Lifecycle"));
+        steps.put("textclassification", () -> {
+            if (!android.os.SystemProperties.getBoolean("config.disable_systemtextclassifier", false))
+                ssm.startService("com.android.server.textclassifier.TextClassificationManagerService$Lifecycle");
+        });
+        steps.put("networkscore", () -> ssm.startService("com.android.server.NetworkScoreService$Lifecycle"));
         steps.put("netpolicy", () -> {
             call("android.net.TrafficStats", "init", new Class<?>[] {android.content.Context.class}, ctx);
             networkPolicy = new com.android.server.net.NetworkPolicyManagerService(ctx, ams, networkManagement);
@@ -290,6 +310,8 @@ final class SystemServices {
         steps.put("devicestorage", () -> ssm.startService("com.android.server.storage.DeviceStorageMonitorService"));
         steps.put("timedetector", () -> ssm.startService("com.android.server.timedetector.TimeDetectorService$Lifecycle"));
         steps.put("location", () -> ssm.startService("com.android.server.location.LocationManagerService$Lifecycle"));
+        steps.put("countrydetector", () -> android.os.ServiceManager.addService(android.content.Context.COUNTRY_DETECTOR,
+                countryDetector = (IBinder) Class.forName("com.android.server.CountryDetectorService").getConstructor(android.content.Context.class).newInstance(ctx)));
         steps.put("timezonedetector", () -> ssm.startService("com.android.server.timezonedetector.TimeZoneDetectorService$Lifecycle"));
         steps.put("search", () -> {
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH))
@@ -300,6 +322,7 @@ final class SystemServices {
             AppAudio.start(ctx, ams);
             AudioDevices.start(ctx);
         });
+        steps.put("soundtriggermiddleware", () -> ssm.startService("com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService$Lifecycle"));
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
             // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks-base-0038)
@@ -310,7 +333,11 @@ final class SystemServices {
             LocalServices.addService(com.android.server.usb.UsbHostManager.Portal.class, new HostUsb());
             ssm.startService("com.android.server.usb.UsbService$Lifecycle");
         });
+        steps.put("hardwareproperties", () -> android.os.ServiceManager.addService(android.content.Context.HARDWARE_PROPERTIES_SERVICE,
+                new com.android.server.HardwarePropertiesManagerService(ctx)));
+        steps.put("twilight", () -> ssm.startService("com.android.server.twilight.TwilightService"));
         steps.put("jobscheduler", () -> ssm.startService("com.android.server.job.JobSchedulerService"));
+        steps.put("soundtrigger", () -> ssm.startService("com.android.server.soundtrigger.SoundTriggerService"));
         steps.put("trust", () -> ssm.startService("com.android.server.trust.TrustManagerService"));
         steps.put("appwidget", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_APP_WIDGETS)
@@ -320,8 +347,14 @@ final class SystemServices {
         steps.put("sensornotification", () -> ssm.startService(com.android.server.SensorNotificationService.class));
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
+        steps.put("dream", () -> ssm.startService("com.android.server.dreams.DreamManagerService"));
+        steps.put("attestation", () -> ssm.startService("com.android.server.security.AttestationVerificationManagerService"));
         steps.put("restrictions", () -> ssm.startService(com.android.server.restrictions.RestrictionsManagerService.class));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
+        steps.put("mediaresourcemonitor", () -> {
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))
+                ssm.startService("com.android.server.media.MediaResourceMonitorService");
+        });
         steps.put("mediarouter", () -> {
             mediaRouter = new com.android.server.media.MediaRouterService(ctx);
             android.os.ServiceManager.addService(android.content.Context.MEDIA_ROUTER_SERVICE, mediaRouter);
@@ -346,7 +379,12 @@ final class SystemServices {
             DesktopEntries.shortcuts();
         });
         steps.put("crossprofileapps", () -> ssm.startService("com.android.server.pm.CrossProfileAppsService"));
+        steps.put("people", () -> ssm.startService("com.android.server.people.PeopleService"));
         steps.put("playbackmetrics", () -> ssm.startService("com.android.server.media.metrics.MediaMetricsManagerService"));
+        steps.put("installcontrol", () -> {
+            if (android.os.SystemProperties.getBoolean("ro.system_settings.service.backgound_install_control_enabled", true))
+                ssm.startService("com.android.server.pm.BackgroundInstallControlService");
+        });
         steps.put("mediaprojection", () -> ssm.startService("com.android.server.media.projection.MediaProjectionManagerService"));
         steps.put("colordisplay", () -> ssm.startService(com.android.server.display.color.ColorDisplayService.class));
         steps.put("grammatical", () -> ssm.startService("com.android.server.grammaticalinflection.GrammaticalInflectionService"));
@@ -359,6 +397,10 @@ final class SystemServices {
         steps.put("companion", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_COMPANION_DEVICE_SETUP))
                 ssm.startService("com.android.server.companion.CompanionDeviceManagerService");
+        });
+        steps.put("virtualdevice", () -> {
+            if (ctx.getResources().getBoolean(com.android.internal.R.bool.config_enableVirtualDeviceManager))
+                ssm.startService("com.android.server.companion.virtual.VirtualDeviceManagerService");
         });
         // :3042-3047, with the telephony feature: "imms", whose MMS app (com.android.mms.service) the world does not have: an app's MMS fails
         steps.put("mms", () -> {
@@ -376,6 +418,8 @@ final class SystemServices {
                 ssm.startService("com.android.server.credentials.CredentialManagerService");
         });
         steps.put("clipboard", () -> ssm.startService(com.android.server.clipboard.ClipboardService.class));
+        steps.put("selectiontoolbar", () -> ssm.startService("com.android.server.selectiontoolbar.SelectionToolbarManagerService"));
+        steps.put("appbinding", () -> ssm.startService("com.android.server.appbinding.AppBindingService$Lifecycle"));
         steps.put("mediacommunication", () -> ssm.startService("com.android.server.media.MediaCommunicationService"));
         steps.put("devicelock", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_DEVICE_LOCK))
@@ -394,9 +438,14 @@ final class SystemServices {
             pms.systemReady();
             display.systemReady(false);
             ssm.startService("com.android.server.app.GameManagerService$Lifecycle");
+            // :3260-3272: its flags are on (fixed read only), and the product declares FEATURE_BLUETOOTH_LE
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE))
+                ssm.startServiceFromJar("com.android.server.ranging.RangingService", "/apex/com.android.uwb/javalib/service-ranging.jar");
             ssm.startBootPhase(trace, SystemService.PHASE_DEVICE_SPECIFIC_SERVICES_READY);
             ssm.startService("com.android.safetycenter.SafetyCenterService");
             ssm.startService("com.android.server.appsearch.AppSearchModule$Lifecycle");
+            ssm.startService("com.android.server.compat.overrides.AppCompatOverridesService$Lifecycle");
+            ssm.startService("com.android.server.healthconnect.HealthConnectManagerService");
             ams.systemReady(() -> {
                 try { telephonyPackages(); }
                 catch (Throwable e) { D.warn("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
@@ -413,6 +462,13 @@ final class SystemServices {
                 catch (Throwable e) { D.warn("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
+                try {
+                    if (countryDetector != null) {   // systemRunning is package private
+                        java.lang.reflect.Method m = countryDetector.getClass().getDeclaredMethod("systemRunning");
+                        m.setAccessible(true); m.invoke(countryDetector);
+                    }
+                }
+                catch (Throwable e) { D.warn("system services: country detector running: " + android.util.Log.getStackTraceString(e)); }
                 // :3529-3533: TelephonyRegistry hears default subscription changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED), else a listener gets no change after its first state
                 try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
                 catch (Throwable e) { D.warn("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
