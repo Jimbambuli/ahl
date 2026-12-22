@@ -596,6 +596,10 @@ final class Fuse {
         String name = last(path);
         Inode parent = walk(c, path.subList(0, path.size() - 1));
         try {
+            // the kernel's filename_create: a LOOKUP first, and only ENOENT goes on (the daemon refuses .transforms/synthetic there)
+            Inode old = null;
+            try { old = walk(c, path); } catch (Errno e) { if (e.errno != OsConstants.ENOENT) throw e; }
+            if (old != null) { unpin(old); throw new Errno(OsConstants.EEXIST); }
             ByteBuffer b = call(MKDIR, parent.id, c, le(8 + name.getBytes(StandardCharsets.UTF_8).length + 1).putInt(mode).putInt(0).put(cstr(name)).array(), null);
             List<long[]> forgets = new ArrayList<>();
             Inode in;
