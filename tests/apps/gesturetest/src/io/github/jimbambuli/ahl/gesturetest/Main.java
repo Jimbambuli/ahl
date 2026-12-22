@@ -41,6 +41,8 @@ public final class Main extends Activity {
         Surface(Activity a) {
             super(a);
             setBackgroundColor(0xff3366cc);
+            log("window sw " + a.getResources().getConfiguration().smallestScreenWidthDp + " minimum scaling span "
+                    + android.view.ViewConfiguration.get(a).getScaledMinimumScalingSpan());
             scale = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScaleBegin(ScaleGestureDetector d) {
                     product = 1;
