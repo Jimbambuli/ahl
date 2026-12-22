@@ -1,18 +1,16 @@
 package ahl;
 
 /**
- * Stand-ins of the device-ART broker (AHL draft 7.2 §4: named gaps, no silent second boot) for native services and HAL
- * instances below AOSP's system services that AHL does not run yet (data/system-services.txt names each and why). A
- * stand-in answers the methods its line names (zero:M,N,... or zero:* for all) without an exception and with zero values;
- * every other method fails with EX_UNSUPPORTED_OPERATION (draft 7.2 §4: what is not implemented fails), so that the caller
- * sees the gap instead of a silent success. Each method is logged once. Installd, Vold, Netstats and Netd answer the calls the
+ * Stand-ins of the device-ART broker for native services and HAL instances below AOSP's system services that AHL does not
+ * run yet (data/system-services.txt names each and why). A stand-in answers the methods its line names (zero:M,N,... or
+ * zero:* for all) with zero values; every other method fails with EX_UNSUPPORTED_OPERATION, so that the caller sees the
+ * gap instead of a silent success. Each method is logged once. Installd, Vold, Netstats and Netd answer the calls the
  * services depend on.
  */
 final class StandIns {
     private static final java.util.Set<String> SEEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** the stand-in for the service name with the AIDL interface descriptor; zero: the methods it answers with zero values
-     *  (null: all of them) */
+    /** the stand-in for the service name with the AIDL interface descriptor; zero: the methods answered with zero values (null: all) */
     static android.os.IBinder of(String name, String descriptor, java.util.Set<String> zero) {
         switch (name) {
             case "installd": return new Installd(zero);
@@ -30,8 +28,7 @@ final class StandIns {
         return l.equals("*") ? null : new java.util.HashSet<>(java.util.Arrays.asList(l.split(",")));
     }
 
-    /** a stand-in for a native service or HAL instance: the methods of zero answered without an exception and with zero/null
-     *  values, every other one with EX_UNSUPPORTED_OPERATION */
+    /** a stand-in for a native service or HAL instance: the methods of zero answer with zero/null values, every other one with EX_UNSUPPORTED_OPERATION */
     static class StandIn extends android.os.Binder {
         private final String name;
         private final java.util.Set<String> zero;
@@ -72,21 +69,17 @@ final class StandIns {
         return "code " + code;
     }
 
-    /** vold as far as the services need it (AHL draft 7.1 §4: vold is a stand-in): AHL's /data has no per-user file-based
-     *  encryption (named limit). As vold after a boot, it knows of no unlocked CE storage (getUnlockedUsers: none,
-     *  StorageManagerService.restoreCeUnlockedUsers): LockSettingsService unlocks it, as on a device without file-based
-     *  encryption (StorageManagerService.unlockCeStorage): an unsecured user at its boot with the synthetic password, a
-     *  secured one once its credential is verified; until then the user is locked (direct boot). prepareUserStorage makes the user's directories of the
-     *  internal volume as vold's fscrypt_prepare_user_storage does (FsCrypt.cpp, without key policy and chown).
-     *  The shared storage is vold's emulated volume of /data/media (VolumeManager::createEmulatedVolumesForUser), told to the
-     *  listener as vold tells it: created when a user starts ("emulated;USER"), mounted on StorageManagerService's mount
-     *  (EmulatedVolume::doMount: internal path /data/media, path /storage/emulated, then mounted), unmounted, destroyed when
-     *  the user stops; reset forgets them. There is no /dev/fuse and no mount in a sandbox: mount hands the callback
-     *  (onVolumeChecking) one end of a socket pair as the FUSE device, and StorageManagerService starts MediaProvider's FUSE
-     *  daemon on it (AHL 8.3 §15, packages-providers-MediaProvider-0001); the other end is the kernel's. The sandboxes show
-     *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. getStorageSize
-     *  is the size of /data's file system. Every other
-     *  call as a stand-in */
+    /** vold as far as the services need it. AHL's /data has no per-user file-based encryption. As vold after a boot, it knows
+     *  of no unlocked CE storage: LockSettingsService unlocks it as on a device without file-based encryption, until then
+     *  the user is locked (direct boot). prepareUserStorage makes the user's directories of the internal volume as vold's
+     *  fscrypt_prepare_user_storage does, without key policy and chown.
+     *  The shared storage is vold's emulated volume of /data/media, told to the listener as vold tells it: created when a
+     *  user starts ("emulated;USER"), mounted on StorageManagerService's mount (EmulatedVolume::doMount), unmounted and
+     *  destroyed when the user stops; reset forgets them. A sandbox has no /dev/fuse and no mount: mount hands the callback
+     *  (onVolumeChecking) one end of a socket pair as the FUSE device, and StorageManagerService starts MediaProvider's
+     *  FUSE daemon on it (packages-providers-MediaProvider-0001); the other end is the kernel's. The sandboxes show the
+     *  directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. getStorageSize is
+     *  the size of /data's file system. Every other call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
         private android.os.IVoldListener listener;
@@ -167,7 +160,7 @@ final class StandIns {
             else reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.EIO, "AHL stand-in vold: no FUSE session of " + id));
         }
 
-        /** AHL 8.3 §15: a socket pair instead of /dev/fuse, one end to the daemon, the kernel's to the broker's FUSE client */
+        /** a socket pair instead of /dev/fuse, one end to the daemon, the kernel's to the broker's FUSE client */
         private boolean session(String id, android.os.IVoldMountCallback cb) {
             final java.io.FileDescriptor k = new java.io.FileDescriptor(), d = new java.io.FileDescriptor();
             Fuse f = null;
@@ -245,13 +238,11 @@ final class StandIns {
         }
     }
 
-    /** netstats (NetworkStatsService lives in service-connectivity, whose native library needs BPF: C1) as far as TrafficStats
-     *  needs it: getRateLimitCacheConfig a config with the cache off (its defaults), get*Stats a StatsResult of
-     *  TrafficStats.UNSUPPORTED (-1, no traffic accounting without BPF), getUidStatsForTransport an empty NetworkStats (no
-     *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi), incrementOperationCount
-     *  with NetworkStatsService's checks and nothing counted (DownloadProvider's DownloadThread counts each download: the
-     *  counts would only show in the stats, which there are none of), openSession and openSessionForUsageStats a session
-     *  over no recorded traffic (NetstatsSession). Every other call as a stand-in */
+    /** netstats (NetworkStatsService lives in service-connectivity, whose native library needs BPF) as far as TrafficStats
+     *  needs it: a config with the cache off, get*Stats a StatsResult of TrafficStats.UNSUPPORTED (-1, no accounting without
+     *  BPF), getUidStatsForTransport an empty NetworkStats, incrementOperationCount with NetworkStatsService's checks and
+     *  nothing counted, openSession and openSessionForUsageStats a session over no recorded traffic (NetstatsSession).
+     *  Every other call as a stand-in */
     /** the networks ConnectivityService gives netd, before it tells anyone of them, for ahl_resolv (resolv_device.c):
      *  /data/misc/net/networks, "default NETID" if there is one, then "NETID IFINDEX" (0: no interface here) per network */
     static final class Netd extends StandIn {
@@ -348,7 +339,7 @@ final class StandIns {
         }
     }
 
-    /** a session of NetworkStatsService with nothing recorded (no counting without its BPF programs, AHL 8.3 §9): its
+    /** a session of NetworkStatsService with nothing recorded (no counting without its BPF programs): its
      *  answers before the first poll, with its checks (enforceTemplatePermissions, tags of another uid) */
     static final class NetstatsSession extends android.net.INetworkStatsSession.Stub {
         private static final long NET_BUCKET = 3600_000L, UID_BUCKET = 2 * 3600_000L;
@@ -384,14 +375,12 @@ final class StandIns {
         @Override public void close() { }
     }
 
-    /** installd as far as the services need it (AHL draft 7.2 §4: IInstalld minimal answer, app data without chown). An app's
-     *  data of user 0 has one place: AHL_APPS/PKG/ce and de, which its sandbox binds as /data/user/0/PKG and
-     *  /data/user_de/0/PKG (box.sh zygote); here those two paths are links to them, so that the services see the app's own
-     *  data. createAppData and createAppDataBatched make the directories (and answer their inodes), destroyAppData removes
-     *  them (all of user 0's: AHL_APPS/PKG), clearAppData empties them, rmPackageDir removes a package's code directory
-     *  under /data/app (installd's checks: validate_apk_path), createOatDirs and linkFile prepare a session that inherits
-     *  an installed package's files (install -p); other users' data stays under
-     *  /data, which no app sees. Every other call as a stand-in */
+    /** installd as far as the services need it: IInstalld minimal answers, app data without chown. An app's data of user 0 has
+     *  one place, AHL_APPS/PKG/ce and de, which its sandbox binds as /data/user/0/PKG and /data/user_de/0/PKG (box.sh
+     *  zygote); here those two paths are links to them, so that the services see the app's own data. The create, destroy,
+     *  clear and rmPackageDir calls follow installd's checks (validate_apk_path); createOatDirs and linkFile prepare a
+     *  session that inherits an installed package's files (install -p); other users' data stays under /data, which no app
+     *  sees. Every other call as a stand-in */
     static final class Installd extends StandIn {
         Installd(java.util.Set<String> zero) { super("installd", "android.os.IInstalld", zero); }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
@@ -620,12 +609,11 @@ final class StandIns {
             return java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, ce ? "ce" : "de");
         }
 
-        /** An app's profile directories, as installd's prepare_app_profile_dir: its current profiles
-         *  /data/misc/profiles/cur/USER/PKG (0700, the app's: ART's ProfileSaver in its processes writes primary.prof
-         *  there) and its reference profiles /data/misc/profiles/ref/PKG (0770, artd's: its merge of the current ones,
-         *  from which the background dexopt compiles speed-profile). For user 0 the current one is where the app's
-         *  sandbox has it, AHL_APPS/PKG/prof (box.sh appzygote: /data/misc/profiles/cur/0/PKG there), with a link to it
-         *  here, as the app's data (make): artd reads it by the device's path. */
+        /** An app's profile directories, as installd's prepare_app_profile_dir: the current ones /data/misc/profiles/cur/USER/PKG
+         *  (0700, the app's: ART's ProfileSaver writes primary.prof there) and the reference ones /data/misc/profiles/ref/PKG
+         *  (0770, artd's: the merge the background dexopt compiles speed-profile from). For user 0 the current one is
+         *  AHL_APPS/PKG/prof where the sandbox has it (box.sh appzygote), with a link here, as the app's data (make): artd
+         *  reads it by the device's path. */
         private static void profiles(int user, String pkg) throws java.io.IOException {
             java.nio.file.Path cur = curProfiles(user, pkg);
             if (user != 0) prepare(cur, "rwx------");

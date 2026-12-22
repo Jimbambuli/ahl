@@ -1,12 +1,10 @@
-// reader SOCK ROOT... : (box.sh reader) the reader of AHL 8.3 §15: in a sandbox of its own whose views of the shared storage
-// and of the apps' data are read only, it opens again a file the broker hands it a descriptor of, so that a read-only
-// descriptor given to an app of another uid group stays read only (a mount of this view refuses writing, chmod, utimes,
-// xattr: EROFS). It decides nothing: it opens only below its roots, only the file of the descriptor that came with the
-// request (same st_dev and st_ino), never through a magic link or out of a root.
-// Request (SOCK_SEQPACKET, SOCK a listening socket): int32_t flags (0 or O_PATH), the path as the broker reads it of
-// /proc/self/fd/N, and the owner's descriptor (SCM_RIGHTS). Answer: int32_t errno (0: the descriptor follows).
-// ROOT: DIR (a path below DIR, as it is), PREFIX=DIR (PREFIX/X is DIR/X) or PREFIX=DIR=SUB (PREFIX/C/X is DIR/C/SUB/X:
-// natively an app's /data/data/PKG is DIR/PKG/ce).
+// reader SOCK ROOT... : a sandbox of its own whose views of the shared storage and the apps' data are read only. It
+// reopens a file the broker hands it a descriptor of, so that a read-only descriptor given to an app of another uid
+// group stays read only (a mount of this view refuses writing, chmod, utimes, xattr: EROFS). It decides nothing: it opens
+// only below its roots, only the file of the descriptor that came with the request (same st_dev and st_ino).
+// Request (SOCK_SEQPACKET): int32_t flags (0 or O_PATH), the path from /proc/self/fd/N, the owner's descriptor (SCM_RIGHTS).
+// Answer: int32_t errno (0: the descriptor follows).
+// ROOT: DIR, PREFIX=DIR (PREFIX/X is DIR/X) or PREFIX=DIR=SUB (PREFIX/C/X is DIR/C/SUB/X, an app's /data/data/PKG is DIR/PKG/ce).
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>

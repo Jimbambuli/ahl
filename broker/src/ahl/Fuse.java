@@ -20,14 +20,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** FUSE in the kernel's role on an emulated volume's session (AHL 8.3 §15): the caller's uid and pid in each request, the daemon decides. */
+/** FUSE in the kernel's role on an emulated volume's session: the caller's uid and pid in each request, the daemon decides. */
 final class Fuse {
     static final int LOOKUP = 1, GETATTR = 3, SETATTR = 4, MKDIR = 9, UNLINK = 10, RMDIR = 11, RENAME = 12, OPEN = 14,
             READ = 15, STATFS = 17, RELEASE = 18, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, ACCESS = 34, CREATE = 35,
             BATCH_FORGET = 42, READDIRPLUS = 44, RENAME2 = 45;
     private static final int NOTIFY_INVAL_INODE = 2, NOTIFY_INVAL_ENTRY = 3, NOTIFY_DELETE = 6;
     static final int FATTR_MODE = 1, FATTR_SIZE = 1 << 3, FATTR_ATIME = 1 << 4, FATTR_MTIME = 1 << 5, FATTR_ATIME_NOW = 1 << 7, FATTR_MTIME_NOW = 1 << 8;
-    /** a READ reply must fit the socket's send buffer (R77 P1: 212992 bytes) */
+    /** a READ reply must fit the socket's send buffer (212992 bytes) */
     static final int MAX_READ = 128 << 10;
     private static final int DIR_CHUNK = 32 << 10;
     private static final long CALL_MS = 30_000, INIT_MS = 5_000;
@@ -43,7 +43,6 @@ final class Fuse {
     private static final Map<Integer, Fuse> SESSIONS = new ConcurrentHashMap<>();
     static Fuse of(int user) { return SESSIONS.get(user); }
 
-    /** an errno for the caller */
     static final class Errno extends Exception {
         final int errno;
         Errno(int errno) { super(OsConstants.errnoName(errno)); this.errno = errno; }
@@ -84,14 +83,12 @@ final class Fuse {
         Dentry(Inode parent, String name, Inode inode) { this.parent = parent; this.name = name; this.inode = inode; }
     }
 
-    /** attributes of fuse_attr */
     static final class Stat {
         long ino, size, blocks, atime, mtime, ctime;
         int atimeNsec, mtimeNsec, ctimeNsec, mode, nlink, uid, gid, rdev, blksize;
         boolean isDir() { return (mode & OsConstants.S_IFMT) == OsConstants.S_IFDIR; }
     }
 
-    /** a directory's entry: name, d_type, attributes */
     static final class Entry {
         final String name;
         final int type;
@@ -619,7 +616,6 @@ final class Fuse {
         } finally { unpin(parent); }
     }
 
-    /** unlink (UNLINK) or rmdir (RMDIR) */
     void remove(Caller c, List<String> path, int op) throws Errno {
         String name = last(path);
         Inode in = walk(c, path);
@@ -663,13 +659,11 @@ final class Fuse {
         } finally { unpin(in); }
     }
 
-    /** STATFS: blocks, bfree, bavail, files, ffree; bsize, namelen, frsize */
     ByteBuffer statfs(Caller c, List<String> path) throws Errno {
         Inode in = walk(c, path);
         try { return call(STATFS, in.id, c, new byte[0], null); } finally { unpin(in); }
     }
 
-    // --- helpers
 
     private static String last(List<String> path) throws Errno {
         if (path.isEmpty()) throw new Errno(OsConstants.EBUSY);
@@ -683,17 +677,14 @@ final class Fuse {
         return java.util.Arrays.copyOf(b, b.length + 1);
     }
 
-    /** fuse_read_in */
     private static byte[] read(long fh, long off, int size) {
         return le(40).putLong(fh).putLong(off).putInt(size).putInt(0).putLong(0).putInt(0).putInt(0).array();
     }
 
-    /** fuse_release_in */
     private static byte[] release(long fh, int flags) {
         return le(24).putLong(fh).putInt(flags).putInt(0).putLong(0).array();
     }
 
-    /** fuse_attr at at */
     private static Stat attr(ByteBuffer b, int at) {
         Stat s = new Stat();
         s.ino = b.getLong(at); s.size = b.getLong(at + 8); s.blocks = b.getLong(at + 16);

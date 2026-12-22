@@ -1,7 +1,7 @@
-# The device world (variant A): /system, /vendor and /apex of the device build (bionic x86_64), as broker/device-world.sh runs it.
-# Only what data/device-modules.txt installs (install closure in the ninja graph; the product directory is shared by all builds), no 32-bit files,
-# APEXes unpacked as apexd activates them; init's build-time role (linker configuration, real paths of the world in a Flatpak since the linker
-# checks namespaces at the realpath but compares permitted paths unresolved); composer3 with the Wayland bridge from the intermediates;
+# The device world: /system, /vendor and /apex of the device build (bionic x86_64), as broker/device-world.sh runs it.
+# Only what data/device-modules.txt installs (install closure in the ninja graph), no 32-bit files, APEXes unpacked as
+# apexd activates them; init's build-time role (linker configuration, real paths of the world in a Flatpak, since the
+# linker checks namespaces at the realpath but compares permitted paths unresolved); composer3 with the Wayland bridge;
 # the broker's natives for bionic (libahl_d_rt, libahl_d_lock public, libahl_d_prio preloaded).
 DEPS="aosp"
 LUNCH=ahl_x86_64-bp4a-userdebug   # the product of the tree $X (aosp.sh): every m in the tree has the same environment (aosp_env)
@@ -88,7 +88,7 @@ build() {
     --value "$(for l in $(sed -n 's/^SOONG_LLNDK_MOVED_TO_APEX_LIBRARIES := //p' $mv); do printf ' %s.so' $l; done)"
   $clc append --source $lc --output $lc --key provideLibs --value "$(for l in $(cat $OUT/.extra_stubs); do printf ' %s.so' $l; done)"
   rm -f $lc.step1 $OUT/.extra_stubs
-  # task profiles of libprocessgroup as the vendor file, each without actions (no cgroup is writable). NAMED DEVIATION: names stay so that applying one succeeds; without the file setThreadGroup/setProcessGroup throw
+  # task profiles of libprocessgroup, each without actions (no cgroup is writable): the names stay so that applying one succeeds, else setThreadGroup/setProcessGroup throw
   python3 -I -c 'import json,sys
 j = json.load(open(sys.argv[1]))
 for p in j.get("Profiles", []): p["Actions"] = []
@@ -101,7 +101,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
   mkdir -p $OUT/apex; local a info n v m
   { echo '<?xml version="1.0" encoding="utf-8"?>'; echo '<apex-info-list>'; } > $OUT/apex/apex-info-list.xml
   : > $OUT/apex/apex_file_contexts
-  # package files stay where the system image has them (PackageManagerService scans every active APEX); a compressed one is also decompressed as in /data/apex/decompressed; their paths are as apexd writes them since /system and /vendor are mount points here
+  # package files stay where the system image has them (PackageManagerService scans every active APEX); a compressed one is also decompressed as in /data/apex/decompressed
   mkdir -p $OUT/system/apex/decompressed
   for f in $(grep -E '^(system|vendor|system/system_ext)/apex/[^/]+\.c?apex$' $OUT/.inputs); do   # vendor: com.android.hardware.audio; system_ext: com.android.compos
     mkdir -p $OUT/${f%/*}; cp --reflink=auto $PO/$f $OUT/${f%/*}/
@@ -170,7 +170,7 @@ for l in sys.stdin:
   rm -f $OUT/.inputs; mv $OUT/.files $OUT/files.txt
   du -sh $OUT/system $OUT/vendor $OUT/apex
 }
-# Vulkan of the world's bionic processes: Mesa's Venus driver (external/mesa3d plus aosp/patches) as vendor/lib64/hw/vulkan.virtio.so; Soong builds no Venus, so Meson with the tree's clang against the NDK sysroot, Mesa's stub libraries for the link; reaches its render server over vtest, Gralloc via minigbm's gralloc0.
+# Vulkan of the world's bionic processes: Mesa's Venus driver (external/mesa3d plus aosp/patches) as vendor/lib64/hw/vulkan.virtio.so; Soong builds no Venus, so Meson with the tree's clang against the NDK sysroot.
 mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
   # the tree's default clang and its NDK libc++, linked statically (Mesa's few C++ files)

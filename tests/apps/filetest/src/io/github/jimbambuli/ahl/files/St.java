@@ -6,9 +6,8 @@ import android.os.ParcelFileDescriptor;
 import io.github.jimbambuli.ahl.rofd.RoFd;
 
 /**
- * The service ahl.storage (AHL 8.3 §15) as the library in an app's process will call it, without that library yet: its
- * stable AIDL's transactions by hand (aosp/vendor/ahl/storage, version 1). Commands st:OP:PATH[:ARG], lines
- * "FILES st OP PATH ok ..." or "FILES st OP PATH err ERRNO".
+ * The service ahl.storage as an app's library will call it, without that library: the stable AIDL's transactions by hand.
+ * Commands st:OP:PATH[:ARG], lines "FILES st OP PATH ok ..." or "FILES st OP PATH err ERRNO".
  */
 final class St {
     static final String DESCRIPTOR = "ahl.storage.IStorage";
