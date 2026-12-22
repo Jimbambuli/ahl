@@ -17,6 +17,8 @@ base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDw
 echo hello > $DL/note.txt
 mark() { echo $(cat $WL/$F1.log 2> /dev/null | wc -l):$(cat $WL/$F2.log 2> /dev/null | wc -l); }   # the apps' log lines so far
 since() { { tail -n +$((${1%:*} + 1)) $WL/$F1.log; tail -n +$((${1#*:} + 1)) $WL/$F2.log; } > $2 2> /dev/null; }   # MARK FILE: the lines after it
+# MARK REGEX S FILE: the apps' lines after MARK into FILE once one matches, within S seconds (waitfor counts the world's logcat too: each line twice)
+until_since() { for i in $(seq $(( $3 * 10 ))); do since $1 $4; grep -qaE "$2" $4 && return 0; sleep 0.1; done; return 1; }
 
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)
 WORLD_MAX_S=500 world_start
@@ -30,9 +32,9 @@ v=$(awk '$3 == "id/item_root" {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' 
 # the access kept is written to the world's urigrants.xml (UriGrantsManagerService, 10 s after the grant)
 await 60 grep -q 'note.txt' $H/broker/system/urigrants.xml; cp $H/broker/system/urigrants.xml $O/urigrants.xml 2> /dev/null
 # MediaStore: the own picture and download, Pictures, the own directory; the other app without, then with READ_MEDIA_IMAGES
-m=$(mark); start deny $F1/.Main -S --es url "own,ro,ext,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120; since $m $O/deny.log
+m=$(mark); start deny $F1/.Main -S --es url "own,ro,ext,next:$F2,probe:@URI"; until_since $m "FILES done $F2" 120 $O/deny.log
 sh activity force-stop $F2 >> $O/drive.txt 2>&1; sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
-m=$(mark); start grant $F1/.Main -S --es url "own,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120 2; since $m $O/grant.log
+m=$(mark); start grant $F1/.Main -S --es url "own,next:$F2,probe:@URI"; until_since $m "FILES done $F2" 120 $O/grant.log
 # free space
 m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:.*error)" 30; since $m $O/space.log; df -B1 --output=avail $WH | tail -1 > $O/df.txt
 # the world anew on its data: the kept access alone opens it
