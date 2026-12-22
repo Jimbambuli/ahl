@@ -25,7 +25,7 @@ build() {
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb out/host/linux-x86/bin/adb \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -58,7 +58,7 @@ build() {
     todo=$more; done
   mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
   # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no Flatpak has
-  mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; cp $R/tests/cts/adbd/{box.sh,init.sh,build.prop} $OUT/test/adbd/
+  mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{box.sh,init.sh,build.prop} $OUT/test/adbd/
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
   cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/

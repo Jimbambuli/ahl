@@ -9,7 +9,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -41,10 +40,6 @@ int prctl(int op, ...) {
     return (int32_t)rc;
 }
 __attribute__((constructor)) static void start(void) {
-    char exe[64];
-    const ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-    if (n > 0) exe[n] = '\0';
-    if (n <= 0 || strcmp(strrchr(exe, '/'), "/adbd") != 0) return;   // ahl_init_sockets before it
     if (!powerless()) {
         fprintf(stderr, "ahl_t_adbd: this process has rights, adbd does not start\n");
         _exit(1);

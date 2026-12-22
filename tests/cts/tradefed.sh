@@ -4,7 +4,7 @@
 # adb server, Tradefed and its devices' sockets are in a network namespace of their own without USB: no port of the machine, never the
 # user's adb server or phones.
 # usage: tradefed.sh TREE ANDROID-CTS OUTDIR N [run commandAndExit PLAN OPTIONS...]    without a command: OUTDIR/run.sh is run there, else a shell
-#   ANDROID-CTS: a suite directory (tools/, jdk/, testcases/); its results are in OUTDIR/results, its logs in OUTDIR/logs
+#   ANDROID-CTS: a suite directory (tools/, lib64/, jdk/, testcases/, empty results/ and logs/); its results are in OUTDIR/results, its logs in OUTDIR/logs
 T=$(readlink -f $1) A=$(readlink -f $2); mkdir -p $3; O=$(readlink -f $3) N=$4; shift 4; export CTSD=$(cd "$(dirname "$0")" && pwd -P)
 export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES   # as CTS sets a device up
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
@@ -18,7 +18,7 @@ finish() { local i; for i in $(seq $N); do touch $O/w$i/stop; done; wait "${WP[@
 trap 'finish; exit 143' TERM INT HUP
 cat > $O/inner.sh <<'IN'
 # inside the namespace: the adb server, its devices, Tradefed
-export PATH=$A/tools:$PATH ADB_MDNS_AUTO_CONNECT=0 ADB_EMU=0 ADB_USB=0
+export DISABLE_CLEARCUT=1 JAVA_TOOL_OPTIONS=-Duser.home=$HOME PATH=$A/tools:$PATH ADB_MDNS_AUTO_CONNECT=0 ADB_EMU=0 ADB_USB=0
 adb start-server
 for i in $(seq $N); do for s in $(seq 120); do adb connect localfilesystem:/tmp/w$i 2>&1 | grep -q '^connected\|already' && break; sleep 1; done; done
 for i in $(seq $N); do for s in $(seq 120); do [ "$(adb -s localfilesystem:/tmp/w$i shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && break; sleep 1; done; done
@@ -29,9 +29,9 @@ exit $r
 IN
 D=(); for i in $(seq $N); do D+=(--symlink $O/w$i/adbd.sock /tmp/w$i); done
 S=$O/suite; mkdir -p $S/android-cts
-export A O N USE_ATS=false CTS_ROOT=$S
+export T A O N USE_ATS=false CTS_ROOT=$S
 bwrap --unshare-net --unshare-pid --unshare-user --die-with-parent --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind $O $O "${D[@]}" \
-  --ro-bind $A/tools $S/android-cts/tools --ro-bind $A/jdk $S/android-cts/jdk --ro-bind $A/testcases $S/android-cts/testcases --bind $O/results $S/android-cts/results --bind $O/logs $S/android-cts/logs \
+  --ro-bind $A $S/android-cts --bind $O/results $S/android-cts/results --bind $O/logs $S/android-cts/logs \
   --setenv HOME $O/home bash $O/inner.sh "$@" & BW=$!; wait $BW; r=$?
 finish
 exit $r
