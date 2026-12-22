@@ -58,6 +58,8 @@ public class Main extends Activity {
 
             String mine = N.sessions();
             log("session main " + mine);
+            String host = getIntent().getStringExtra("host");
+            if (host != null) log("peers " + N.peers(host, N.fds(mine)[0]));
 
             String name = "ahl-idtest-" + Process.myPid();
             LocalServerSocket srv = new LocalServerSocket(name);

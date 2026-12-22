@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <jni.h>
 #include <poll.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -51,6 +52,36 @@ JNIEXPORT jstring JNICALL FN(sessions)(JNIEnv* env, jclass c) {
         if (n >= sizeof out) break;
     }
     return (*env)->NewStringUTF(env, out);
+}
+
+// the peer's uid as libc's SO_PEERCRED answers it (LocalSocket.getPeerCredentials, the zygote), or -errno as "eN"
+static void peer(char* out, size_t n, const char* what, int32_t fd) {
+    struct ucred u = {0, 0, 0};
+    socklen_t l = sizeof u;
+    const size_t at = strlen(out);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &u, &l) != 0) snprintf(out + at, n - at, " %s=e%d", what, errno);
+    else snprintf(out + at, n - at, " %s=%d", what, (int32_t)u.uid);
+}
+
+// host: an abstract socket of a process outside the world; broker: a connection to the broker
+JNIEXPORT jstring JNICALL FN(peers)(JNIEnv* env, jclass c, jstring host, jint broker) {
+    (void)c;
+    char out[256] = "";
+    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0), p[2] = {-1, -1}, f[2] = {-1, -1};
+    peer(out, sizeof out, "unconnected", s);
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    const char* h = (*env)->GetStringUTFChars(env, host, NULL);
+    const size_t hl = strnlen(h, sizeof a.sun_path - 1);
+    memcpy(a.sun_path + 1, h, hl);
+    (*env)->ReleaseStringUTFChars(env, host, h);
+    if (connect(s, (struct sockaddr*)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + hl)) == 0) peer(out, sizeof out, "outside", s);
+    else snprintf(out + strlen(out), sizeof out - strlen(out), " outside=unreached-e%d", errno);
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, p) == 0) peer(out, sizeof out, "own", p[0]);
+    if (pipe(f) == 0) peer(out, sizeof out, "pipe", f[0]);
+    peer(out, sizeof out, "broker", broker);
+    const int all[] = {s, p[0], p[1], f[0], f[1]};
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (all[i] >= 0) close(all[i]);
+    return (*env)->NewStringUTF(env, out + 1);
 }
 
 JNIEXPORT jint JNICALL FN(fork)(JNIEnv* env, jclass c) { (void)env; (void)c; pid_t p = fork(); return p < 0 ? -errno : p; }

@@ -11,6 +11,7 @@ final class N {
     static native String uids();
     static native int statUid(String path);
     static native String sessions();
+    static native String peers(String host, int broker);
     static native int fork();
     static native void exit(int code);
     static native int dup2(int from, int to);
