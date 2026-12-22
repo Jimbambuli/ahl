@@ -160,6 +160,7 @@ final class SystemServices {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW))
                 webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
         });
+        steps.put("rollback", () -> ssm.startService(com.android.server.rollback.RollbackManagerService.class));
         steps.put("tombstones", () -> ssm.startService(com.android.server.os.NativeTombstoneManagerService.class));
         steps.put("gpu", () -> ssm.startService("com.android.server.gpu.GpuService"));
         steps.put("keyattestation", () -> android.os.ServiceManager.addService("sec_key_att_app_id_provider",

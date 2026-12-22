@@ -66,6 +66,7 @@ step sysconfig          startOtherServices SystemConfigService
 step battery            startCoreServices :1467 BatteryService (health HAL)
 step usage              startCoreServices :1472-1474 UsageStatsService
 step webview            startCoreServices :1478-1481 WebViewUpdateService (FEATURE_WEBVIEW); its preparation at "ready" (:3360-3372, :3471)
+step rollback           :1500-1502 RollbackManagerService: the PackageManager asks it at every update that allows a downgrade (pm install -d) and ends without it
 step tombstones         startCoreServices :1505-1506 NativeTombstoneManagerService (ActivityManager.getHistoricalProcessExitReasons: WorkManager)
 step gpu                :1515-1517 GpuService (the updatable graphics driver's settings; the native service "gpu" is gpuservice above)
 step keyattestation     :1596-1598 KeyAttestationApplicationIdProviderService (keystore2 asks it for the application id of a key
