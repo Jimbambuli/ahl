@@ -88,6 +88,7 @@ static struct {
     AIBinder* (*check_service)(const char*);   /* libbinder_ndk's platform API, not in the NDK's stubs */
 } next;
 static int32_t resolved;
+static int32_t loaded;     /* the constructor ran: before it, libbinder's constructors may not have either */
 static int32_t mnt_user;   /* the system's packages: /mnt/user/USER/emulated */
 static int32_t zygote;     /* the zygote: its forks are app processes with sessions of their own */
 static int32_t forked;     /* a child forked without exec: its parent's session */
@@ -128,6 +129,7 @@ __attribute__((constructor)) static void load(void) {
         }
     }
     pthread_atfork(NULL, NULL, after_fork);
+    __atomic_store_n(&loaded, 1, __ATOMIC_RELEASE);
 }
 
 /* --- paths */
@@ -181,7 +183,7 @@ static int32_t based(int d, char* name);   /* the name of the directory a relati
 
 /* 1: ahl.storage's path in s; 0: the kernel's as given; 2: the kernel's by s (relative, out of the storage); -1: too long */
 static int32_t route2(int d, const char* p, char* s, char* name) {
-    if (p == NULL) return 0;
+    if (p == NULL || __atomic_load_n(&loaded, __ATOMIC_ACQUIRE) == 0) return 0;   /* an earlier preload's constructor: the kernel's */
     if (p[0] != '/') {
         char j[PATH_MAX];
         if (!based(d, j)) return 0;
