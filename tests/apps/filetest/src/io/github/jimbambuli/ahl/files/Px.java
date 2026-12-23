@@ -45,6 +45,28 @@ final class Px {
         return out.toString().trim().replace("\n", "\nFILES ");
     }
 
+    /** N calls, one after the other: what each threw, and the threads and descriptors of this app before and 2 s after them. */
+    static String many(Context c, int n) throws Exception {
+        HandlerThread t = new HandlerThread("proxy");
+        t.start();
+        java.util.Map<String, Integer> r = new java.util.TreeMap<>();
+        Thread.sleep(3000);   // the app's own start is over
+        String before = held();
+        long s = System.nanoTime();
+        for (int i = 0; i < n; i++) {
+            String k = "ok";
+            try { c.getSystemService(StorageManager.class).openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, callback(new byte[SIZE], new int[4]), new Handler(t.getLooper())).close(); }
+            catch (Exception e) { k = e.getClass().getName(); }
+            r.merge(k, 1, Integer::sum);
+        }
+        long ms = (System.nanoTime() - s) / 1000000;
+        Thread.sleep(2000);
+        String res = "px many " + n + " " + r + " ms " + ms + " before " + before + " after " + held();
+        t.quitSafely();
+        return res;
+    }
+    private static String held() { return "threads " + new java.io.File("/proc/self/task").list().length + " fds " + new java.io.File("/proc/self/fd").list().length; }
+
     private static void step(StringBuilder out, String name, Step s) {
         String r;
         try { r = String.valueOf(s.run()); }
