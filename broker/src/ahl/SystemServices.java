@@ -182,6 +182,7 @@ final class SystemServices {
         steps.put("keychain", () -> ssm.startService("com.android.server.security.KeyChainSystemService"));
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
+        steps.put("telecom", () -> ssm.startService(com.android.server.telecom.TelecomLoaderService.class));
         steps.put("telephonyregistry", () -> android.os.ServiceManager.addService("telephony.registry",
                 telephonyRegistry = new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
         steps.put("accounts", () -> ssm.startService("com.android.server.accounts.AccountManagerService$Lifecycle"));
