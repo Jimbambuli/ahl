@@ -259,7 +259,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -634,7 +634,10 @@ case $C in
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
     chk "... of a client of its own named as the app on the desktop (its name, its package, its entry's icon), still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); q=\"io.github.jimbambuli.ahl.systest\"; p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; sys.exit(not (all(x.get(\"application.id\")==q and x.get(\"application.icon_name\")==\"$ID.\"+q for x in (p, c)) and c.get(\"application.name\")==\"Systest\" and str(c.get(\"android.uid\"))==\"$U\" and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json"
-    chk "... played to the test's null sink, no device of the machine in the graph" "grep -q '\"node.name\": \"out\"' $O/pwdump.json && ! grep -q '\"node.name\": \"alsa_' $O/pwdump.json";;
+    chk "... played to the test's null sink, no device of the machine in the graph" "grep -q '\"node.name\": \"out\"' $O/pwdump.json && ! grep -q '\"node.name\": \"alsa_' $O/pwdump.json"
+    chk "an alarm with the default sound (RingtoneManager) plays to its end" "grep -q 'AUD case alarm none .* ok ' $O/logcat.txt"
+    chk "canonical paths of the partitions' files are below their mount points in an app's sub-sandbox" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/logcat.txt | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
+    chk "StorageStatsManager counts an app's files (natively the part contract)" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/logcat.txt";;
   mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
            # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
     N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest

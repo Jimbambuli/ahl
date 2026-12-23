@@ -16,6 +16,8 @@ am
 cmd dumpsys pm settings device_config appops input wm ime locksettings content sm
 # ... and what CTS's Tradefed and its host tests run over adb shell (base_system.mk): AOSP's scripts over cmd and app_process programs
 svc monkey uiautomator screencap reboot event-log-tags appwidget
+# text and archive tools an app's shell scripts run as on a device (base_system.mk); ziptool is unzip and zipinfo
+awk bc bzip2 ziptool
 # an app's zygote (AOSP's, box.sh appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
 libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
@@ -73,6 +75,17 @@ DownloadProvider
 # activity answers ACTION_PICK of a contact; without them ContentResolver finds no provider ("Unknown authority
 # com.android.contacts") and a pick no activity
 ContactsProvider contacts-provider-platform-compat-config CalendarProvider calendar-provider-compat-config Contacts privapp_whitelist_com.android.contacts
+# the user's own words (handheld_system.mk): the provider of UserDictionary.Words, which Settings' personal dictionary page and
+# apps with a spell check ask (shared uid android.uid.shared, in ContactsProvider's process)
+UserDictionaryProvider
+# "install a certificate" (handheld_system.mk): the activity of KeyChain.createInstallIntent and of Settings' page
+CertInstaller
+# Credential Manager's dialog (handheld_system.mk): CredentialManagerService (data/system-services.txt) has an app start it to choose a
+# password or passkey of the user's provider; without it the app's request never gets an answer
+CredentialManager
+# the verifier of App Links (aosp_product.mk): asks a web site whether it belongs to an app that claims its links; without it no
+# app is ever verified and a link from app to app opens the browser
+StatementService privapp_whitelist_com.android.statementservice
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
 # the platform's overlays (handheld_product.mk: the navigation bar's modes and transparency, display cutouts, fonts, the notes
@@ -249,3 +262,70 @@ ld.config.arm64.txt arm64_dyn arm64_exe
 # (com.android.pacprocessor evaluates the script with the WebView's PacProcessor, com.android.proxyhandler is the local proxy
 # whose port the PAC proxy has; data/system-services.txt step pacproxy)
 PacProcessor ProxyHandler
+
+# What AOSP's product installs and the world has not, each with the reason (tools/device-files.py: a file neither here nor in the
+# world ends the build): absent PATTERN,PATTERN REASON (* matches also /). Services: data/system-services.txt
+absent */oat/* compiled code of a jar or app named below; of the world's own it is there
+absent vendor/*_dlkm/*,vendor/etc/aconfig_flags.pb partitions of kernel modules; what developers read
+# --- the kernel, storage and start of a device
+absent system/bin/init,system/bin/ueventd,system/bin/watchdogd,system/bin/servicemanager,system/bin/hwservicemanager,system/bin/hw/android.system.suspend-service init's and the service managers' roles are AHL's (device-world.sh, ahl.Broker, ahl.Hals)
+absent system/etc/init/*,system/system_ext/etc/init/*,system/system_ext/etc/gsi/*,system/etc/ueventd.rc,system/etc/fstab.postinstall init's scripts of services the world does not start; those it starts are there (data/system-services.txt)
+absent system/bin/vold,system/bin/vold_prepare_subdirs,system/bin/vdc,system/bin/secdiscard,system/bin/sdcard,system/bin/installd,system/bin/migrate_legacy_obb_data,system/bin/storaged,system/etc/vintf/manifest/* no vold, installd, netd and suspend service: stand-ins (data/system-services.txt)
+absent system/bin/apexd,system/bin/apexd-lsof.sh,system/bin/otapreopt_script,system/bin/cppreopts.sh,system/bin/preloads_copy.sh,system/bin/preopt2cachename,system/bin/odsign,system/bin/idmap2,system/apex/com.android.apex.cts.shim.apex APEXes are unpacked in the build; the boot image is device-world.sh's
+absent system/bin/blkid,system/bin/e2*,system/bin/*f2fs*,system/bin/fsck*,system/bin/mk*fs*,system/bin/mke2fs,system/bin/newfs_msdos,system/bin/resize*,system/bin/tune2fs,system/bin/sgdisk,system/bin/dmctl,system/bin/dump.erofs,system/etc/mke2fs.conf tools for file systems and partitions of a device
+absent system/bin/update_engine,system/bin/update_verifier,system/bin/gsi*,system/bin/snapuserd,system/bin/lpdump*,system/bin/uncrypt,system/bin/recovery-*,system/bin/misctrl,system/bin/mtectrl,system/bin/kcmdlinectrl,system/bin/tradeinmode,system/bin/bootstat,system/framework/tradeinmode.jar,system/etc/security/otacerts.zip updates, boot slots and recovery of a device
+absent system/bin/bootanimation,system/bin/charger,system/bin/blank_screen,system/etc/res/* the screen of a starting or charging device; AHL's start has its own (native/splash.c)
+absent system/bin/usbd,system/bin/wificond,system/bin/mdnsd,system/bin/dnsmasq,system/bin/netd,system/bin/ndc*,system/bin/netutils-wrapper-1.0,system/bin/ip,system/bin/ip6*,system/bin/iptables*,system/bin/ip-wrapper-1.0,system/bin/tc,system/bin/tc-wrapper-1.0,system/bin/ss,system/bin/ethtool,system/bin/tcpdump,system/etc/xtables.lock the network is the desktop's; its administration needs rights no app has
+absent system/bin/prng_seeder,system/bin/boringssl_self_test64,system/bin/credstore,system/bin/auditctl,system/bin/dmesgd,system/bin/llkd,system/bin/rss_hwm_reset,system/bin/extra_free_kbytes.sh,system/bin/settaskprofile,system/bin/prefetch,system/bin/sensorservice,system/bin/virtual_camera,system/bin/drmserver root's services and helpers for a device's kernel, identity documents, forward lock; none is started (data/system-services.txt)
+absent system/etc/bpf/*,system/etc/kernel/*,system/etc/cgroups.json,system/etc/task_profiles.json,system/etc/fs_config_*,system/*/etc/fs_config_*,system/etc/passwd,system/etc/group,system/*/etc/passwd,system/*/etc/group,system/lib/modules,system/vendor BPF programs, cgroups, file owners and kernel modules, which no sandbox sets (the task profiles without actions: components/device.sh); passwd and group name vendors' ids: none
+# --- developers' tools and the maker's statistics
+absent system/bin/abb,system/bin/uinput,system/framework/uinput.jar,system/lib64/libuinputcommand_jni.so,system/bin/run-as only in a CTS test world (components/device.sh: test/)
+absent system/bin/hid,system/framework/hid.jar,system/lib64/libhidcommand_jni.so,system/bin/screenrecord,system/bin/vr,system/framework/vr.jar,system/bin/bmgr,system/framework/bmgr.jar,system/bin/bu,system/framework/bu.jar,system/bin/dpm,system/bin/telecom,system/framework/telecom.jar,system/bin/requestsync,system/framework/requestsync.jar,system/bin/abx*,system/bin/xml2abx,system/framework/abx.jar,system/bin/service,system/bin/aflags,system/bin/flags_health_check commands of adb's shell for a developer; no app runs them
+absent system/bin/atrace,system/bin/perfetto,system/bin/trace*,system/bin/trigger_perfetto,system/bin/heapprofd,system/bin/alloctop,system/bin/simpleperf*,system/bin/gpu_counter_producer,system/bin/procrank,system/bin/librank,system/bin/showmap,system/bin/dmabuf_dump,system/bin/schedtest,system/bin/sfdo,system/bin/pintool,system/bin/ldd,system/bin/lshal,system/bin/logwrapper,system/bin/secilc,system/bin/cpu-target-features,system/etc/perfetto/*,system/etc/ftrace_synthetic_events.conf tracing and measuring: need root or traced, which does not run here
+absent system/bin/debuggerd,system/bin/tombstoned,system/bin/pbtombstone,system/bin/dumpstate,system/bin/bugreport*,system/bin/incident*,system/framework/incident-helper-cmd.jar crash dumps and bug reports of a device
+absent system/etc/aconfig_flags.pb,system/*/etc/aconfig_flags.pb,system/etc/build_flags.json,system/*/etc/build_flags.json,system/etc/dirty-image-objects,system/*/etc/*.protolog.pb,system/etc/default_screenshot.png,system/etc/media_profiles_V1_0.dtd what build and developers read; the flags' values are in etc/aconfig
+absent system/etc/preloaded-classes classes every zygote would load before its first app: here each app has a zygote of its own, which would load them all for one app
+# --- libraries
+# (each by its name: one that is loaded by its name is in no closure)
+absent system/lib64/android.hardware.atrace@1.0.so,system/lib64/android.hardware.biometrics.fingerprint@2.1.so,system/lib64/android.hardware.boot-V1-ndk.so,system/lib64/android.hardware.boot@1.0.so,system/lib64/android.hardware.boot@1.1.so,system/lib64/android.hardware.boot@1.2.so,system/lib64/android.hardware.dumpstate-V1-ndk.so,system/lib64/android.hardware.dumpstate@1.0.so libraries of programs named here alone
+absent system/lib64/android.hardware.dumpstate@1.1.so,system/lib64/android.hardware.health-V2-ndk.so,system/lib64/android.hardware.health-V4-ndk.so,system/lib64/android.hardware.health@1.0.so,system/lib64/android.hardware.health@2.0.so,system/lib64/android.hardware.health@2.1.so,system/lib64/android.hardware.power.stats-V1-cpp.so,system/lib64/android.hardware.radio.config@1.0.so libraries of programs named here alone
+absent system/lib64/android.hardware.radio.deprecated@1.0.so,system/lib64/android.hardware.radio@1.0.so,system/lib64/android.hardware.radio@1.1.so,system/lib64/android.hardware.radio@1.2.so,system/lib64/android.hardware.radio@1.3.so,system/lib64/android.hardware.radio@1.4.so,system/lib64/android.hardware.secure_element@1.0.so,system/lib64/android.hardware.security.keymint-V1-cpp.so libraries of programs named here alone
+absent system/lib64/android.hardware.security.secureclock-V1-cpp.so,system/lib64/android.hardware.usb.gadget-V1-ndk.so,system/lib64/android.hardware.usb.gadget@1.0.so,system/lib64/android.system.keystore2-V1-cpp.so,system/lib64/android.system.net.netd-V1-ndk.so,system/lib64/android.system.net.netd@1.0.so,system/lib64/android.system.net.netd@1.1.so,system/lib64/apex_aidl_interface-cpp.so libraries of programs named here alone
+absent system/lib64/device_policy_aconfig_flags_c_lib.so,system/lib64/dnsresolver_aidl_interface-V7-cpp.so,system/lib64/drm/libfwdlockengine.so,system/lib64/dropboxmanager_aidl-cpp.so,system/lib64/gsi_aidl_interface-cpp.so,system/lib64/heapprofd_client.so,system/lib64/liballoctop.dylib.so,system/lib64/libandroid_gui.dylib.so libraries of programs named here alone
+absent system/lib64/libaudio-resampler.so,system/lib64/libaudiopolicyengineconfigurable.so,system/lib64/libbinder_ndk_sys.dylib.so,system/lib64/libbinder_rs.dylib.so,system/lib64/libbinderwrapper.so,system/lib64/libboot_control_client.so,system/lib64/libbootanimation.so,system/lib64/libbootloader_message.so libraries of programs named here alone
+absent system/lib64/libbrillo-binder.so,system/lib64/libbrillo-stream.so,system/lib64/libbrillo.so,system/lib64/libcgrouprc.so,system/lib64/libclang_rt.asan-x86_64-android.so,system/lib64/libcrypto_utils.so,system/lib64/libcups.so,system/lib64/libcurl.so libraries of programs named here alone
+absent system/lib64/libdowncast_rs.dylib.so,system/lib64/libdrm.so,system/lib64/libdumpstateaidl.so,system/lib64/libdumpstateutil.so,system/lib64/libdumputils.so,system/lib64/libext2_blkid.so,system/lib64/libext2_com_err.so,system/lib64/libext2_e2p.so libraries of programs named here alone
+absent system/lib64/libext2_misc.so,system/lib64/libext2_quota.so,system/lib64/libext2_uuid.so,system/lib64/libext2fs.so,system/lib64/libext4_utils.so,system/lib64/libf2fs_sparseblock.so,system/lib64/libfec.so,system/lib64/libfs_mgr.so libraries of programs named here alone
+absent system/lib64/libfs_mgr_binder.so,system/lib64/libfsverity.so,system/lib64/libgui_aidl_types_rs.dylib.so,system/lib64/libhidl-gen-hash.so,system/lib64/libhidl-gen-utils.so,system/lib64/libhidltransport.so,system/lib64/libhwbinder.so,system/lib64/libiprouteutil.so libraries of programs named here alone
+absent system/lib64/libjni_deviceAsWebcam.so,system/lib64/liblogwrap.so,system/lib64/liblp.so,system/lib64/liblpdump.so,system/lib64/liblpdump_interface-cpp.so,system/lib64/liblz4.so,system/lib64/libminui.so,system/lib64/libnetlink.so libraries of programs named here alone
+absent system/lib64/libnl.so,system/lib64/libparameter.so,system/lib64/libpcap.so,system/lib64/libperfetto.so,system/lib64/libperfetto_android_internal.so,system/lib64/libpolicy-subsystem.so,system/lib64/libpower.so,system/lib64/libprintspooler_jni.so libraries of programs named here alone
+absent system/lib64/libprocessgroup_setup.so,system/lib64/libradio_metadata.so,system/lib64/libremote-processor.so,system/lib64/libservices.so,system/lib64/libsmapinfo.so,system/lib64/libsnapshot.so,system/lib64/libsparse.so,system/lib64/libsquashfs_utils.so libraries of programs named here alone
+absent system/lib64/libstagefright_omx.so,system/lib64/libstatic_assertions.dylib.so,system/lib64/libtracingproxy.so,system/lib64/libupdate_engine_stable-V3-cpp.so,system/lib64/libwfds.so,system/lib64/libwifi-system-iface.so,system/lib64/libzerocopy.dylib.so,system/lib64/mdns_aidl_interface-V1-cpp.so libraries of programs named here alone
+absent system/lib64/netd_aidl_interface-V18-cpp.so,system/lib64/netd_event_listener_interface-V1-cpp.so,system/lib64/oemnetd_aidl_interface-cpp.so libraries of programs named here alone
+absent system/product/lib64/* libraries of the apps named below
+# --- configuration for what the world has not
+absent system/etc/selinux/*,system/*/etc/selinux/* sources and compatibility mappings of the policy; the world reads the compiled one (precompiled_sepolicy)
+absent system/etc/audio_effects.xml,system/etc/parameter-framework/*,system/etc/seccomp_policy/mediacodec.policy for a HIDL effects HAL, the configurable audio policy and the OMX codecs; the world's are AIDL's (com.android.hardware.audio, media.swcodec)
+absent system/etc/sysconfig/*,system/product/etc/sysconfig/*,system/system_ext/etc/sysconfig/* empty lists for a maker, user types of other users, hidden API of system apps without the platform's key
+absent system/etc/permissions/android.test.*.xml platform.xml names these libraries
+absent system/etc/permissions/android.software.credentials.xml the same file is in /vendor
+absent system/etc/permissions/android.software.live_wallpaper.xml,system/system_ext/etc/permissions/android.software.theme_picker.xml,system/etc/permissions/android.software.window_magnification.xml features the desktop has: wallpaper, theme, magnifier
+absent system/etc/compatconfig/*,system/etc/permissions/com.android.networkstack.xml,system/system_ext/etc/vintf/manifest.xml of modules the world has not
+absent system/product/etc/permissions/*,system/system_ext/etc/permissions/*,system/product/etc/apns-conf.xml permissions of the packages named below; the access points are ModemManager's
+# --- apps: a program of the desktop or nothing takes their place
+absent system/system_ext/priv-app/SystemUI/*,system/system_ext/priv-app/Launcher3QuickStep/*,system/system_ext/app/AccessibilityMenu/*,system/system_ext/priv-app/ThemePicker/*,system/system_ext/priv-app/WallpaperCropper/*,system/app/WallpaperBackup/*,system/priv-app/LiveWallpapersPicker/*,system/app/BasicDreams/*,system/product/app/PhotoTable/*,system/system_ext/overlay/* the desktop's panel, windows, launcher, theme, wallpaper and screen saver (AHL 8.3 §7)
+absent system/product/app/Browser2/*,system/product/app/Calendar/*,system/product/app/DeskClock/*,system/product/app/Music/*,system/product/app/QuickSearchBox/*,system/product/app/messaging/*,system/product/app/LatinIME/*,system/app/EasterEgg/* apps of a phone the user has on the desktop or installs himself; the input method is AhlInputMethod
+absent system/product/priv-app/Dialer/*,system/priv-app/Telecom/*,system/priv-app/CallLogBackup/*,system/priv-app/BlockedNumberProvider/*,system/system_ext/priv-app/EmergencyInfo/*,system/priv-app/MmsService/*,system/priv-app/ONS/*,system/app/Stk/*,system/app/SimAppDialog/*,system/app/CarrierDefaultApp/*,system/priv-app/CellBroadcastLegacyApp/*,system/apex/com.android.cellbroadcast.*,system/product/priv-app/ImsServiceEntitlement/*,system/system_ext/framework/SatelliteClient.jar no calls, MMS, broadcasts and SIM menus yet (vendor/ahl/hal/README.md)
+absent system/priv-app/NetworkStack/*,system/app/CaptivePortalLogin/*,system/priv-app/VpnDialogs/* the desktop's network (ahl.NetworkStack), its browser signs in to a captive portal; no VPN apps (AHL 8.3 §9)
+absent system/app/PrintSpooler/*,system/app/PrintRecommendationService/*,system/priv-app/BuiltInPrintService/*,system/app/BluetoothMidiService/*,system/app/SecureElement/*,system/priv-app/Tag/*,system/priv-app/MtpService/*,system/priv-app/DeviceAsWebcam/* features the world does not declare (printing, MIDI, secure element) or the desktop has (tags, USB as a device)
+absent system/priv-app/LocalTransport/*,system/priv-app/SharedStorageBackup/*,system/priv-app/BackupRestoreConfirmation/* no backup service
+absent system/priv-app/ManagedProvisioning/*,system/priv-app/PrivateSpace/*,system/system_ext/priv-app/AvatarPicker/*,system/system_ext/priv-app/Provision/*,system/priv-app/DynamicSystemInstallationService/*,system/priv-app/DeviceDiagnostics/*,system/app/Traceur/*,system/priv-app/E2eeContactKeysProvider/* one user, set up from the start; no other system image, diagnosis or key directory of a maker
+absent system/priv-app/MediaProviderLegacy/*,system/app/PartnerBookmarksProvider/*,system/app/BookmarkProvider/*,system/app/CameraExtensionsProxy/* upgrades of old media data, a maker's bookmarks and camera extensions: none
+absent system/priv-app/DownloadProviderUi/* DocumentsUI shows the downloads
+absent system/priv-app/InputDevices/* Android's keyboard layouts: the keymap is the desktop's (ahl.DesktopInput)
+absent system/priv-app/MusicFX/* equalizer page of music apps, which ask whether there is one
+absent system/product/priv-app/SettingsIntelligence/*,system/system_ext/priv-app/StorageManager/* the search of Settings and its page that removes old files
+absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobestats.* for vendor code of older releases; statistics
+# --- open: AOSP's part would serve apps, a round of its own decides (R131)
+absent system/system_ext/framework/androidx.window.* Jetpack WindowManager's part of the device: activities side by side in one window (activity embedding), which ahl.DesktopTasks does not know yet; apps without it show one activity
+absent system/system_ext/framework/com.android.extensions.appfunctions.jar AppFunctions' library for assistants: none here

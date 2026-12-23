@@ -1,6 +1,6 @@
 package io.github.jimbambuli.ahl.audtest;
 
-/** Runs the cases of extra "cases" (WAY:LOAD,...; see jni/audtest.c; way effect: the key click, 4 a second, load none only), each "seconds" long (default 4), in turn on a thread of its own: "AUD case WAY LOAD ABI START_MS END_MS RESULT", then "AUD done". */
+/** Runs the cases of extra "cases" (WAY:LOAD,...; see jni/audtest.c; way effect: the key click, 4 a second, way alarm: the default alarm sound, both load none only), each "seconds" long (default 4), in turn on a thread of its own: "AUD case WAY LOAD ABI START_MS END_MS RESULT", then "AUD done". */
 public final class Main extends android.app.Activity {
     static native String abi();
     static native String run(String way, String load, int seconds);
@@ -46,6 +46,19 @@ public final class Main extends android.app.Activity {
         return "ok clicks " + 4 * seconds;
     }
 
+    /** An alarm as a clock app rings: RingtoneManager's default alarm sound with the usage alarm. */
+    private String alarm(int seconds) throws InterruptedException {
+        android.net.Uri u = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM);
+        android.media.Ringtone r = android.media.RingtoneManager.getRingtone(this, u);
+        if (r == null) return "FAIL no ringtone for " + u;
+        r.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+        r.play();
+        Thread.sleep(1000L * seconds);
+        boolean playing = r.isPlaying();
+        r.stop();
+        return (playing ? "ok " : "FAIL not playing: ") + r.getTitle(this);
+    }
+
     @Override protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
         String cases = getIntent().getStringExtra("cases");
@@ -58,7 +71,7 @@ public final class Main extends android.app.Activity {
                 for (String c : (cases == null ? "callback:none" : cases).split(",")) {
                     String[] w = c.split(":");
                     long s = System.currentTimeMillis();
-                    String r = w[0].equals("track") ? track(w[1], seconds) : w[0].equals("effect") ? effect(seconds) : run(w[0], w[1], seconds);
+                    String r = w[0].equals("track") ? track(w[1], seconds) : w[0].equals("effect") ? effect(seconds) : w[0].equals("alarm") ? alarm(seconds) : run(w[0], w[1], seconds);
                     log("case " + w[0] + " " + w[1] + " " + abi + " " + s + " " + System.currentTimeMillis() + " " + r);
                 }
             } catch (Throwable t) { log("FAILED " + android.util.Log.getStackTraceString(t)); }

@@ -201,6 +201,12 @@ if [ "$role" = appzygote ]; then
   PASS="data user_de/0 $CP $RP"
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
+  # the partitions as mount points (AHL_PATHS, jni/ahlpath.c), so that a canonical path is below /product as on a device: MediaProvider hands out
+  # the system's sounds only below /product/media. Natively all but the links within /system are mounts
+  WL=/product=/system/product:/system_ext=/system/system_ext
+  if [ -n "$IN" ]; then WL+=:/product=$(readlink -f $WP/product) r=$(readlink -f $DV)
+    for e in system vendor apex odm oem; do WL+=:/$e=$r/$e; done
+    WL+=:/product=$r/system/product:/system_ext=$r/system/system_ext:/linkerconfig=$(readlink -f $WP/linkerconfig); fi
   # AHL_ZYGOTE_PRELOAD=lazy: no preload of classes and resources, to measure what it costs and gives (tests/smoke/zygcost.sh), not a product setting
   LP=(); [ "$AHL_ZYGOTE_PRELOAD" = lazy ] && LP=(--enable-lazy-preload)
   # the boot image of this start, loaded where it is, not relocated, so that its clean pages are every zygote's; AHL_BOOT_IMAGE also tells libahl_d_appzygote odsign checked it
@@ -223,9 +229,9 @@ if [ "$role" = appzygote ]; then
     ln -sfn $AHL_REAL /data
     # the shared storage: all of it for the system's packages (on a device their view is the volume's), else the app's own directories in an empty
     # skeleton. /storage/emulated is a symlink here, natively a mount point: AHL_PATHS (jni/ahlpath.c) makes it one (DownloadProvider rejects other paths)
-    mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so AP=()
+    mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so:/system/lib64/libahl_d_path.so AP=("AHL_PATHS=$WL")
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated; ln -sfn $AHL_STORE $AHL_REAL/media   # /data/media: below (natively)
-      PL+=:/system/lib64/libahl_d_path.so AP=(AHL_MNT_USER=1 "AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
+      AP=(AHL_MNT_USER=1 "AHL_PATHS=$WL:/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $EP "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
@@ -340,8 +346,8 @@ if [ "$role" = appzygote ]; then
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
   # the system's packages see a shared user id's directories in the storage as the links they are: libahl_d_path names what is in them by device paths
-  pl=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so ap=()
-  [ ${#PK[@]} -gt 0 ] && pl+=:/system/lib64/libahl_d_path.so ap=(--setenv AHL_MNT_USER 1 --setenv AHL_PATHS "/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  pl=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS $WL)
+  [ ${#PK[@]} -gt 0 ] && ap=(--setenv AHL_MNT_USER 1 --setenv AHL_PATHS "$WL:/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
   exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)

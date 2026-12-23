@@ -750,3 +750,35 @@ android.server.wm.pip.PinnedStackTests#testConfigurationChangeOrderDuringTransit
 
 [no lock screen without a credential (a device's «Swipe»): the display's sleep alone shows no keyguard, which would stop the projection; the desktop's lock does (part cast)]
 android.media.projection.cts.MediaProjectionStoppingTest#testMediaProjectionStopsOnKeyguard
+
+[no home screen on the desktop: when the launcher's page to confirm a pinned widget ends, ActivityTaskManager starts the home activity, which no task had yet, in front of the activity whose start it had allowed]
+android.appwidget.cts.RequestPinAppWidgetTest#testRequestPinAppWidgetAllowBal_directLaunch
+
+[no quotas on the file system of the world's data, which is the desktop's (data/system-services.txt, installd: sizes are measured); the free space of btrfs counts new files only once they are written]
+android.appsecurity.cts.StorageHostTest#testVerify
+android.appsecurity.cts.StorageHostTest#testCache
+
+[an app may list the directories above its own in the shared storage (they show nothing but its own: broker/box.sh), so the test counts the app's 18 MB twice; the system's number is right]
+android.appsecurity.cts.StorageHostTest#testVerifyStatsExternalConsistent
+
+[named deviation (AHL 8.3 §6.1, §10): /dev is the sandbox's own and writable (testSecondaryMountPoints); the .nomedia of an app's directory in the shared storage is in the hidden directory of its uid (testVerifyNoMediaCreated)]
+android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageWrite
+android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageNone29
+
+[no splash screen of Android (SystemUI's window organizer): the desktop shows an app's first window, and SplashScreen's exit listener is never called; the app is drawn and answers without it]
+android.server.wm.animations.SplashscreenTests#testDefineSplashScreenStyleFromTheme
+android.server.wm.animations.SplashscreenTests#testHandleExitAnimationOnCreate
+android.server.wm.animations.SplashscreenTests#testHandleExitAnimationOnResume
+android.server.wm.animations.SplashscreenTests#testHandleExitIconAnimatingActivity
+android.server.wm.animations.SplashscreenTests#testLaunchActivitiesWithIconOptions
+android.server.wm.animations.SplashscreenTests#testLaunchActivitiesWithSolidColorOptions
+android.server.wm.animations.SplashscreenTests#testLaunchAppWithIconOptions
+android.server.wm.animations.SplashscreenTests#testLaunchWithSolidColorOptions
+android.server.wm.animations.SplashscreenTests#testOverrideSplashscreenTheme
+android.server.wm.animations.SplashscreenTests#testSetBackgroundColorActivity
+android.server.wm.animations.SplashscreenTests#testSetBackgroundColorActivity_FreeformWindow
+android.server.wm.animations.SplashscreenTests#testShortcutChangeTheme
+android.server.wm.animations.SplashscreenTests#testSplashscreenBackgroundColor_forceInvertedOff
+android.server.wm.animations.SplashscreenTests#testSplashscreenBackgroundColor_forceInvertedOn
+android.server.wm.animations.SplashscreenTests#testSplashscreenContent
+android.server.wm.animations.SplashscreenTests#testSplashscreenContent_FreeformWindow

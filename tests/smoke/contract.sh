@@ -8,6 +8,7 @@ P=io.github.jimbambuli.ahl.contract
 world_start
 install_apks $B/contract.apk
 sh package list features > $O/features.txt 2>&1
+waitfor 'Scanned internal due to REASON_MOUNTED, found [1-9]' 60   # the system's sounds, at a world's first start
 start main $P/.Main
 waitfor 'CONTRACT details (started|failed)' 30
 waitfor 'Displayed com.android.settings/' 30
@@ -36,7 +37,13 @@ chk "the root certificates as files, as native TLS stacks read them (/system/etc
 chk "the font families of fonts.xml: cursive, casual, serif-monospace, sans-serif-smallcaps, source-sans-pro" "grep -q 'CONTRACT fonts cursive true casual true serif-monospace true sans-serif-smallcaps true source-sans-pro true no-such-family false' $O/app.log"
 chk "words are hyphenated (de, en-US)" "grep -qE 'CONTRACT hyphens de Donau[a-z]*-\$' $O/app.log && grep -qE 'CONTRACT hyphens en-US inter[a-z]*-\$' $O/app.log"
 chk "the system's sounds are in MediaStore: notification sounds to choose from, the default one plays (RingtoneManager)" "grep -qE 'CONTRACT tones [1-9][0-9]* default content://media/internal/audio/media/[0-9]+.* true\$' $O/app.log"
+chk "... the system's sounds are below /product, as on a device; the default ones are cached (SettingsProvider)" "grep -qE 'Scanned internal .*, found [1-9]' $L && ! grep -q 'Failed to cache ringtone' $L && ! grep -q 'appear under' $L"
 chk "an app lets the user choose a sound (RINGTONE_PICKER): AOSP's SoundPicker shows the notification sounds" "grep -q 'CONTRACT tone picker .*com.android.soundpicker' $O/app.log && [ \$(grep -c CheckedTextView $O/views-tones.txt) -ge 5 ]"
+# (of its own /data and storage a Flatpak's sandbox gives other canonical paths: not checked)
+chk "canonical paths of the partitions' files are below their mount points, as on a device" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/app.log | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
+chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
+chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"
+chk "an app that takes over the end of Android's splash screen (setOnExitAnimationListener; the desktop has none) shows its window" "grep -q 'Displayed $P/' $L"
 chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"
 chk "DocumentsUI's compatibility changes are known (an unknown one is on for every app)" "grep -q 'ChangeId(141600225; name=RESTRICT_STORAGE_ACCESS_FRAMEWORK' $O/compat.txt"
 chk "DropBoxManager: there and answering" "grep -q 'CONTRACT dropbox true tag ' $O/app.log"

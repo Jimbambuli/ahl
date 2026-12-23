@@ -388,7 +388,14 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SYS audio track state' $O/logcat.txt && break; sleep 0.1; done; sleep 0.5; : > $O/audio-now
     for i in $(seq 300); do grep -qs 'SYS audio track wrote' $O/logcat.txt && break; sleep 0.1; done
-    grep -h 'SYS audio' $O/logcat.txt > $O/app.txt;;   # the PipeWire graph now (devcase.sh)
+    grep -h 'SYS audio' $O/logcat.txt > $O/app.txt   # the PipeWire graph now (devcase.sh)
+    # an alarm with the default sound; canonical paths of the partitions and the sizes of an app's files, which differ in a portal sub-sandbox
+    for i in $(seq 300); do grep -qE 'Scanned internal .*, found [1-9]' $O/logcat.txt && break; sleep 0.1; done
+    for a in audtest contract; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.audtest/.Main --es cases alarm:none --ei seconds 2 >> $O/start.txt 2>&1
+    for i in $(seq 200); do grep -q 'AUD done' $O/logcat.txt && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.contract/.Main >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -q 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done;;
   mpris)   # systest's step mediasession: the app's session as a player on the session bus (devcase.sh); the desktop's calls from here
     N=org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.systest
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1

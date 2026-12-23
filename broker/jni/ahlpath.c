@@ -3,7 +3,7 @@
  * (MediaProvider, StorageManager, the PackageManager) expects mount points. AHL_PATHS ("ANDROID=REAL:...", at most MAXMAP)
  * makes them look like that to this process: realpath() of a path under REAL names it under ANDROID (the longest REAL; of two
  * mount points of one REAL the one the path named), lstat/fstatat/statx(AT_SYMLINK_NOFOLLOW) of ANDROID report a directory,
- * readlink() of it is EINVAL. The same holds for an app's USER/Android/TYPE/PKG, a link to the hidden directory
+ * readlink() of it is EINVAL. So does a link below a mount point to what has its own name (is_view_link). The same holds for an app's USER/Android/TYPE/PKG, a link to the hidden directory
  * USER/Android/.uid-UID/TYPE/PKG (box.sh appzygote), which a device has as a mount (BindMountStorageDirs). Everything else is the C library's; absolute paths only. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -129,9 +129,22 @@ static int32_t is_uid_group_link(const char* p) {
     return *q == '/' && strncmp(q + 1, type, tl) == 0 && q[1 + tl] == '/' && strlen(q + 2 + tl) == nl && memcmp(q + 2 + tl, name, nl) == 0;
 }
 
+/* is the link p, below a mount point, what has that very name on a device (/product/X, a link to /system/product/X: device-world.sh)? */
+static int32_t is_view_link(const char* p) {
+    char r[PATH_MAX];
+    int32_t i = 0;
+    while (i < nmap && !below(p, map[i].android, map[i].al)) i++;
+    if (i == nmap || libc_realpath(p, r) == NULL) return 0;
+    to_android(r, p);
+    return strcmp(r, p) == 0;
+}
+
 static int32_t at(int dirfd, const char* p, struct stat* b, int flags) {
-    if ((flags & AT_SYMLINK_NOFOLLOW) && (dirfd == AT_FDCWD || p[0] == '/') && (is_mount_point(p) || is_uid_group_link(p))) flags &= ~AT_SYMLINK_NOFOLLOW;
-    return (int32_t) syscall(SYS_newfstatat, dirfd, p, b, flags);
+    const int32_t here = (flags & AT_SYMLINK_NOFOLLOW) && (dirfd == AT_FDCWD || p[0] == '/');
+    if (here && (is_mount_point(p) || is_uid_group_link(p))) flags &= ~AT_SYMLINK_NOFOLLOW;
+    const int32_t r = (int32_t) syscall(SYS_newfstatat, dirfd, p, b, flags);
+    if (r != 0 || !here || !(flags & AT_SYMLINK_NOFOLLOW) || !S_ISLNK(b->st_mode) || !is_view_link(p)) return r;
+    return (int32_t) syscall(SYS_newfstatat, dirfd, p, b, flags & ~AT_SYMLINK_NOFOLLOW);
 }
 int lstat(const char* p, struct stat* b) { return at(AT_FDCWD, p, b, AT_SYMLINK_NOFOLLOW); }
 int lstat64(const char* p, struct stat64* b) { return at(AT_FDCWD, p, (struct stat*) b, AT_SYMLINK_NOFOLLOW); }
@@ -143,14 +156,21 @@ int __lxstat64(int v, const char* p, struct stat64* b) { (void) v; return at(AT_
 int __fxstatat(int v, int d, const char* p, struct stat* b, int f) { (void) v; return at(d, p, b, f); }
 int __fxstatat64(int v, int d, const char* p, struct stat64* b, int f) { (void) v; return at(d, p, (struct stat*) b, f); }
 int statx(int d, const char* p, int f, unsigned int mask, struct statx* b) {
-    if ((f & AT_SYMLINK_NOFOLLOW) && (d == AT_FDCWD || p[0] == '/') && (is_mount_point(p) || is_uid_group_link(p))) f &= ~AT_SYMLINK_NOFOLLOW;
-    return (int) syscall(SYS_statx, d, p, f, mask, b);
+    const int32_t here = (f & AT_SYMLINK_NOFOLLOW) && (d == AT_FDCWD || p[0] == '/');
+    if (here && (is_mount_point(p) || is_uid_group_link(p))) f &= ~AT_SYMLINK_NOFOLLOW;
+    const int32_t r = (int32_t) syscall(SYS_statx, d, p, f, mask, b);
+    if (r != 0 || !here || !(f & AT_SYMLINK_NOFOLLOW) || !S_ISLNK(b->stx_mode) || !is_view_link(p)) return r;
+    return (int32_t) syscall(SYS_statx, d, p, f & ~AT_SYMLINK_NOFOLLOW, mask, b);
 }
 ssize_t readlink(const char* p, char* buf, size_t n) {
     if (is_mount_point(p) || is_uid_group_link(p)) { errno = EINVAL; return -1; }
-    return syscall(SYS_readlinkat, AT_FDCWD, p, buf, n);
+    const ssize_t r = syscall(SYS_readlinkat, AT_FDCWD, p, buf, n);
+    if (r >= 0 && is_view_link(p)) { errno = EINVAL; return -1; }
+    return r;
 }
 ssize_t readlinkat(int d, const char* p, char* buf, size_t n) {
     if ((d == AT_FDCWD || p[0] == '/') && (is_mount_point(p) || is_uid_group_link(p))) { errno = EINVAL; return -1; }
-    return syscall(SYS_readlinkat, d, p, buf, n);
+    const ssize_t r = syscall(SYS_readlinkat, d, p, buf, n);
+    if (r >= 0 && (d == AT_FDCWD || p[0] == '/') && is_view_link(p)) { errno = EINVAL; return -1; }
+    return r;
 }

@@ -14,6 +14,7 @@
         <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA" /></intent>
         <intent><action android:name="android.media.action.VIDEO_CAMERA" /></intent>
         <intent><action android:name="android.intent.action.RINGTONE_PICKER" /></intent>
+        <intent><action android:name="android.credentials.INSTALL" /></intent>
     </queries>
     <application android:label="Contract" android:hasCode="true">
         <activity android:name=".Main" android:exported="true">
