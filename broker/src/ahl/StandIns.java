@@ -98,6 +98,27 @@ final class StandIns {
                     return true;
                 default: break;
             }
+            // no FUSE mount in the sandbox: a mount that has ended (its other end closed), so StorageManagerService cleans up and the app gets the documented IOException
+            if (m.equals("mountAppFuse")) {
+                data.enforceInterface("android.os.IVold");
+                final java.io.FileDescriptor k = new java.io.FileDescriptor(), d = new java.io.FileDescriptor();
+                try {
+                    android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET | android.system.OsConstants.SOCK_CLOEXEC, 0, k, d);
+                    close(k);
+                    reply.writeNoException();
+                    reply.writeRawFileDescriptor(d);
+                } catch (android.system.ErrnoException e) {
+                    reply.writeException(new android.os.ServiceSpecificException(e.errno, "AHL stand-in vold: mountAppFuse: " + e));
+                } finally {
+                    close(d);
+                }
+                return true;
+            }
+            if (m.equals("unmountAppFuse")) {
+                data.enforceInterface("android.os.IVold");
+                reply.writeNoException();
+                return true;
+            }
             if (m.equals("getUnlockedUsers")) {
                 data.enforceInterface("android.os.IVold");
                 reply.writeNoException();
