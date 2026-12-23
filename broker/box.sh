@@ -280,9 +280,11 @@ if [ "$role" = appzygote ]; then
     # place DIR PKG: PKG's data as real directories in the root, so that their real paths are below /data's; DIR/ce, de and prof link there;
     # data elsewhere (an earlier layout) moves, none is overwritten; only from the package's own directory: what is in a root/ is an app's to
     # change, a link it puts in the place of its data must not name another app's
+    # plain DIR: neither DIR nor a directory above it in the root is a link (without a process)
+    plain() { local x=$d/root/$1; while [ "$x" != "$d/root" ]; do [ ! -L "$x" ] || return 1; x=${x%/*}; done; }
     place() { local k t s r o=
       for k in ce:data de:user_de/0 prof:$CP; do t=$d/root/${k#*:}/$2 s=$1/${k%%:*}; [ ! -L $t ] || rm $t
-        [ -L $s ] && [ -d $t ] && [ $s -ef $t ] && continue   # there since an earlier start (told without a process: 60 packages at every start)
+        [ -L $s ] && [ -d $t ] && plain ${k#*:} && [ $s -ef $t ] && continue   # there since an earlier start (told without a process: 60 packages at every start)
         [ -n "$o" ] || o=$(readlink -f $1)
         # a link that leads nowhere: its directory moved into G below, the data is in the root
         if [ -L $s ] && [ ! -e $s ]; then mkdir -p $t; ln -sfn --relative $t $s; continue; fi
