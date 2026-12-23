@@ -16,7 +16,7 @@ import java.util.Map;
 /** The desktop's D-Bus for the broker in the device ART (bionic), which cannot load GIO: the desktop bridge (AHL draft 7.1 §3), a host process (ahl_desktop_bridge with libahl_dbusbridge, broker/jni/dbus_bridge.c) the broker starts and talks to over binder. */
 final class DesktopBridge {
     static final String NAME = "ahl.desktop";
-    private static final int ATTACH = 1;
+    private static final int ATTACH = 1, EVENTS = 2;
     static final int CONNECT = 1, CLOSE = 2, CALL = 3, SUBSCRIBE = 4, UNSUBSCRIBE = 5, WATCH = 6, EXPORT = 7, UNEXPORT = 8,
             EXPORT_SUBTREE = 9, UNEXPORT_SUBTREE = 10, UNIQUE_NAME = 11, REPLY = 12, ERROR = 13, EMIT = 14;
     private static final int ON_SIGNAL = 101, ON_NAME = 102, ON_CALL = 103;
@@ -44,6 +44,14 @@ final class DesktopBridge {
                 }
                 return true;
             }
+            if (code == EVENTS) { r.writeStrongBinder(EVENT_SINK); return true; }
+            return false;
+        }
+    };
+
+    /** the bridge's signals and calls: oneway, thus without a pid to check; HOST gives this binder to the bridge alone */
+    private static final Binder EVENT_SINK = new Binder() {
+        @Override protected boolean onTransact(int code, Parcel d, Parcel r, int flags) {
             synchronized (DesktopBridge.class) { if (bridge == null) return false; }
             In in = new In(d);
             switch (code) {

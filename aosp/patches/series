@@ -120,3 +120,4 @@ external/mesa3d external-mesa3d-0003-venus-descriptor-pools-with-room-for-an-ahb
 frameworks/native frameworks-native-0054-rpc-a-parcel-is-sent-again-as-over-the-kernel-s-binder.diff
 frameworks/base frameworks-base-0047-window-dumps-of-the-system-s-own-windows-are-complete.diff
 frameworks/native frameworks-native-0055-inputflinger-evdev-nodes-of-the-platform-s-own.diff
+frameworks/native frameworks-native-0056-rpc-a-oneway-call-has-no-calling-pid.diff
