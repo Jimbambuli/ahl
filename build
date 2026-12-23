@@ -27,7 +27,7 @@ TREE=${AHL_TREE:-$C/tree-$ARCH}
 export CCACHE_DIR=${CCACHE_DIR:-$C/ccache} CCACHE_BASEDIR=$C
 export PATH=$BASE/bin:$PATH                      # rmtree: removes directories (what is mounted below them unmounted first, then rm --one-file-system)
 case $ARCH in
-  x86_64) COMPONENTS="aosp device venus webview ${AHL_SIGN_KEYS:+sign }native broker"
+  x86_64) COMPONENTS="aosp device venus ${AHL_SIGN_KEYS:+sign }native broker"
     # the release's keys (docs/signing.md); without them everything has AOSP's public test keys, for development and CI
     if [ -n "${AHL_SIGN_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_SIGN_KEYS || exit 1
     elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release (AHL_RELEASE=1) needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"; exit 1; fi;;
@@ -224,9 +224,8 @@ link $STORE/native-$ARCH/${KEY[native]} own
 if [ $ARCH = x86_64 ]; then
   link $STORE/device-$ARCH/${KEY[device]} device   # the device world (broker/device-world.sh)
   link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (box.sh hal)
-  link $STORE/webview-$ARCH/${KEY[webview]} webview
   link $STORE/broker-$ARCH/${KEY[broker]} broker
-  [ -z "${KEY[sign]:-}" ] || { link $STORE/sign-$ARCH/${KEY[sign]} device; link $STORE/sign-$ARCH/${KEY[sign]}/webview webview; }   # both signed again
+  [ -z "${KEY[sign]:-}" ] || link $STORE/sign-$ARCH/${KEY[sign]} device   # signed again
   cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 fi
 cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)

@@ -1,7 +1,7 @@
 # AHL as a Flatpak: the assembled tree (build) under /app/ahl. The Android world and its broker run in the
 # app's sandbox (broker/device-world.sh), every app, native service and shell command in a portal sub-sandbox of its own
 # (broker/box.sh). An app id of its own: no data of another app id is read or taken over.
-# Built by flatpak/build.sh from a tree (TREE: broker own webview data device venus [starter], real files).
+# Built by flatpak/build.sh from a tree (TREE: broker own data device venus [starter], real files).
 # Command: ahl (broker/ahl with the tree /app/ahl); ahl-box: box.sh itself (tests).
 id: io.github.Jimbambuli.AHL
 runtime: org.freedesktop.Platform
@@ -65,7 +65,7 @@ modules:
   - name: tree
     buildsystem: simple
     build-commands:
-      - mkdir -p /app/ahl && cp -a broker own webview data /app/ahl/
+      - mkdir -p /app/ahl && cp -a broker own data /app/ahl/
       # the device world (components/device.sh, broker/device-world.sh): /app/ahl/device, read only
       - cp -a device /app/ahl/ && rm -r /app/ahl/device/test
       # the render server of its processes with the GPU (components/venus.sh, broker/box.sh hal)

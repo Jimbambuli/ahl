@@ -11,7 +11,7 @@
 #   env AHL_HZ=120000: the refresh rate of the desktop's output, in mHz (a custom mode).
 #   env AHL_OUTPUT2="1920x1080@50000 2": KWin with a second output right of the first: its mode (a custom one) and scale.
 #   env AHL_KEEP=1: keep the broker's and the apps' data of an earlier run in OUTDIR (a restart: persisted state).
-#   env AHL_HWUI_RENDERER=skiagl: GPU path. AHL_WEBVIEW=1: WebView provider installed. AHL_SYSAPPS=1: AOSP system apps. AHL_GUI_DRIVE: command run with OUTDIR APPLOG after the actions. exit 0 if the app showed its first frame and every action passed.
+#   env AHL_HWUI_RENDERER=skiagl: GPU path. AHL_SYSAPPS=1: AOSP system apps. AHL_GUI_DRIVE: command run with OUTDIR APPLOG after the actions. exit 0 if the app showed its first frame and every action passed.
 #   env AHL_EXTRA: another installed app (below). AHL_USER_DIRS: a user-dirs.dirs for the test's HOME (the desktop's folders).
 #   env AHL_USER_ICONS: a directory of icon themes, as the user's own ($XDG_DATA_HOME/icons) in the test's HOME.
 #   env AHL_GUI_HELPER: command run beside the broker on the session bus (a fake desktop service; output helper.log).
@@ -35,11 +35,6 @@ rm -f $O/shot-*.png $O/drive.txt $O/*.log
 cp $APK $AHL_REG/$PKG/base.apk
 [ -n "$AHL_APP_CONFIG" ] && mkdir -p ${AHL_RUN%/*}/broker/system && echo "$PKG $AHL_APP_CONFIG" > ${AHL_RUN%/*}/broker/system/app-config   # a setting of the app (AppConfig "KEY VALUE")
 echo "$PKG $UID_ $PERMS" > $AHL_REG/packages.conf
-# AHL_WEBVIEW=1: the WebView provider installed too (system package com.android.webview)
-if [ "$AHL_WEBVIEW" = 1 ]; then
-  mkdir -p $AHL_REG/com.android.webview; cp -a --reflink=auto $T/webview/webview.apk $AHL_REG/com.android.webview/base.apk
-  echo "com.android.webview 10050" >> $AHL_REG/packages.conf
-fi
 # AHL_EXTRA="APK PACKAGE UID [PERM=granted...]": another app installed (not started)
 if [ -n "$AHL_EXTRA" ]; then
   read -r xa xp xu xr <<< "$AHL_EXTRA"; mkdir -p $AHL_REG/$xp; cp $xa $AHL_REG/$xp/base.apk; echo "$xp $xu $xr" >> $AHL_REG/packages.conf
