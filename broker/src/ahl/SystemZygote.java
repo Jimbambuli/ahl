@@ -151,7 +151,7 @@ final class SystemZygote {
         return r.toArray(new String[0]);
     }
 
-    private static boolean appInet(String pkg) {
+    static boolean appInet(String pkg) {
         return SystemServices.ctx.getPackageManager().checkPermission(android.Manifest.permission.INTERNET, pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
@@ -232,7 +232,7 @@ final class SystemZygote {
     }
 
     /** the zygote of PKG's sandbox (inet: the network in it) */
-    private static AppZygote sandboxOf(String pkg, boolean inet) throws Exception {
+    static AppZygote sandboxOf(String pkg, boolean inet) throws Exception {
         android.content.pm.ApplicationInfo ai = SystemServices.ctx.getPackageManager().getApplicationInfo(pkg, 0);
         boolean installed = ai.sourceDir != null && ai.sourceDir.startsWith("/data/app/");
         // A package of the system's partitions (starter app, WebView provider, PackageInstaller ...) starts from the one shared zygote (AppZygote.system); an installed app from its own, with the code of every installed package of the uid (a shared uid has several) as PackageManagerService installed it.

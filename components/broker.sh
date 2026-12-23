@@ -15,6 +15,11 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
     $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $S/ahl-storage.jar
   mv $W/classes.dex $OUT/broker.dex
+  # a CTS test world's part of the broker (tests/cts/broker), a dex of its own, which the Flatpak leaves out
+  mkdir -p $OUT/test $W/tcts $W/tctsdex
+  $JDK/bin/javac --release 11 -nowarn -cp $W/cls:$S/framework-classes.jar:$S/services-classes.jar:$S/android.jar -d $W/tcts $(find $R/tests/cts/broker -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W/tctsdex $(find $W/tcts -name '*.class')
+  mv $W/tctsdex/classes.dex $OUT/test/adbd.dex
   cc -O2 -Wall -o $OUT/spawn $R/broker/jni/spawn.c   # starts a sandbox for the broker (box.sh)
   cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)
   # the glibc HALs' preload (box.sh hal): thread priorities through rtkit or the Realtime portal, mount points (ahlpath.c)

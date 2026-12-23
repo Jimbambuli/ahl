@@ -1,4 +1,4 @@
-/* Test networks of the CTS setup (libahl_d_testtap, components/device.sh): preloaded in the broker only with AHL_TEST_TAPS (tests/cts/cts.sh), whose network namespace has persistent TAP devices testtapN, up and with multicast.
+/* Test networks of the CTS setup (libahl_t_testtap, test part only): preloaded in the broker only with AHL_TEST_TAPS (tests/cts/session.sh), whose network namespace has persistent TAP devices testtapN, up and with multicast.
  * AOSP's TestNetworkService sets just these flags on the device it attached; the kernel refuses any change without CAP_NET_ADMIN, which the world never has. A refused request whose flags the device already has succeeds, every other one stays refused. */
 #include <dlfcn.h>
 #include <errno.h>
