@@ -235,11 +235,13 @@ await_socket /dev/socket/logdw 60 || log "no logd socket"
 # init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*)
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_sdk 2>> $AHL_LOG/device.log || log "derive_sdk: rc $?"
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
-# aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own
-mkdir -p $V/metadata/aconfig/flags $WP/aconfig/maps $WP/aconfig/boot; ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/
-world_link $V/metadata /metadata
+# aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own.
+# Made in this sandbox's tmpfs and copied: aconfigd syncs each of its files to the disk, which these, made anew at every start, need not be
+mkdir -p /metadata/aconfig/flags /metadata/aconfig/maps /metadata/aconfig/boot
 "${E0[@]}" /system/bin/aconfigd-system platform-init 2>> $AHL_LOG/device.log || log "aconfigd-system platform-init: rc $?"
 "${E0[@]}" /apex/com.android.configinfrastructure/bin/aconfigd-mainline init 2>> $AHL_LOG/device.log || log "aconfigd-mainline init: rc $?"
+mkdir $WP/aconfig; mv /metadata/aconfig/maps /metadata/aconfig/boot $WP/aconfig/; mv /metadata $V/metadata
+ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/; world_link $V/metadata /metadata
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # The boot image is relocated once per start at a random address (relocate_boot_image) into a view at the ART APEX data's place, and
