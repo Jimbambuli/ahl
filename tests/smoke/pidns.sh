@@ -171,6 +171,18 @@ if [ "$mode" = in ]; then
   run $A --es step share --es other $S1; wait_done $A share
   read -r I1 P1 < <(forked $S1); read -r I2 P2 < <(forked $S2)
   { row $S1 $P1; row $S2 $P2; } >> $O/ns.txt
+  # isoapp puts links to isoapp2's data in the place of its own directories, where its code can (step swap): its update (installd clears its
+  # code_cache), its next start, its data cleared and its removal follow none of them
+  run $A --es step medialink --es other $AB; wait_done $A medialink
+  run $A --es step swap --es host $AHL_APPS/$AB/ce/files/ns-marker; wait_done $A swap
+  left() { echo "swap $1 $(cat $AHL_APPS/$AB/ce/files/ns-marker 2>&1 | tr ' ' _) $(cat $AHL_STORE/0/Android/data/$AB/files/ns-marker 2>&1 | tr ' ' _)" >> $O/ns.txt; }
+  sh package install -r -S $(stat -c %s $K/isoapp.apk) < $K/isoapp.apk >> $O/install.txt 2>&1; left update
+  # (a new sandbox: the zygote of the uid ended after its grace period)
+  U=$(lines $A | sed -n "s/^NSP me $A uid \([0-9]*\) .*/\1/p" | tail -1); ended() { grep -c "system zygote: AOSP's zygote of uid $1 ended" $O/broker.log; }
+  e=$(ended $U); sh activity force-stop $A >> $O/start.txt 2>&1; for i in $(seq 300); do [ $(ended $U) -gt $e ] && break; sleep 0.1; done
+  echo "swap-zygote $U ended $e $(ended $U)" >> $O/ns.txt; run $A --es step swapped; wait_done $A swapped; left start
+  sh package clear $A >> $O/start.txt 2>&1; left clear
+  sh package uninstall $A >> $O/start.txt 2>&1; left uninstall
   # a process of the system's packages dies (killed, as above): its record of the end (dumpsys activity exit-info)
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-4.txt 2>&1
   read -r SK SKN SKU < <(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-4.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | grep -v '/1000$' | sed 's/^\([0-9]*\):\([^/]*\)\/u0a\([0-9]*\)$/\1 \2 \3/' | awk 'NF == 3' | head -1)
@@ -252,7 +264,8 @@ if [ "$mode" = check ]; then
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
     # the profiles (AHL 8.3 §6.5; box.sh appzygote): its own current ones as installd makes them, nothing of the other's
-    chk "$n: its current profiles at /data/misc/profiles/cur/0/$me, the only package there; no reference profiles" "grep -q '^NSP t prof:own list /data/misc/profiles/cur/0/$me =OPEN\$' $L && grep -q '^NSP profiles $me cur \\[$me\\] ref none\$' $L"
+    chk "$n: its current and reference profiles at /data/misc/profiles/cur/0/$me and ref/$me, the packages there not listed" "[ \$(grep -c '^NSP t prof:own list .*/$me =OPEN\$' $L) = 2 ] && grep -q '^NSP profiles $me cur null ref null\$' $L"
+    chk "$n: the directories the packages' data is in are not its own to change (mkdir: EACCES)" "[ \$(grep -c '^NSP t parent mkdir ' $L) = 5 ] && ! grep '^NSP t parent mkdir ' $L | grep -qv '=e13\$'"
     chk "$n: the other's current and reference profiles: ENOENT for every operation" "[ \$(grep -c '^NSP t prof:$other ' $L) = 12 ] && ! grep '^NSP t prof:$other ' $L | grep -qv '=e2\$'"
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
     for t in app zygote broker app-inner init native sys sys-zygote host; do pl=$(grep -m1 "^NSP pid $other $t " $L)
@@ -397,6 +410,7 @@ if [ "$mode" = check ]; then
     # context is "" for it (bionic), it sets none
     chk "$P reads the properties an app reads on a device: build_prop's area and its values (ro.build.version.sdk, ro.product.model)" "grep -q '^NSP props $P area [0-9]* files, build_prop true, userdebug_or_eng_prop false\$' $L && grep -qE '^NSP props $P get ro.build.version.sdk =[0-9]+\$' $L && grep -qE '^NSP props $P get ro.product.model =.+' $L"
     chk "... it finds no property of a context an app does not read (ro.debuggable, userdebug_or_eng_prop: \"\", its area file ENOENT), which the world has" "grep -q '^NSP props $P get ro.debuggable =\$' $L && grep -q '^NSP props $P open userdebug_or_eng_prop area ENOENT\$' $L && grep -q '^world-prop ro.debuggable=.' $O/props.txt"
+    chk "$P has the levels of the SDK extensions of the world's APEXes (derive_sdk)" "grep -q '^NSP extensions $P {.*30=[1-9]' $L && ! grep '^NSP extensions $P ' $L | grep -q '=0'"
     chk "... the build type user, the world not debuggable (a developer's userdebug: debuggable)" "case \$(grep -oE '^NSP props $P get ro.build.type =.*' $L | tail -1 | sed 's/.*=//')-\$(sed -n 's/^world-prop ro.debuggable=//p' $O/props.txt) in user-0|userdebug-1) ;; *) false;; esac"
     chk "... and sets none (SystemProperties.set refused)" "grep -q '^NSP props $P set debug.ahl.pidns refused ' $L"
     chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, network_watchlist, AHL's desktop bridge and its tasks' service), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default network_watchlist ahl.desktop ahl.desktop_tasks | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 9 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
@@ -409,6 +423,10 @@ if [ "$mode" = check ]; then
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
   chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
+  chk "isoapp with links to isoapp2's file in its own media directory: MediaProvider hands out none of it" "grep -q '^NSP medialink 1 ' $O/app-a.txt && ! grep '^NSP medialink ' $O/app-a.txt | grep -q 'marker-$AB'"
+  echo "note isoapp's links in the place of its own directories: $(grep '^NSP t swap ' $O/app-a.txt | awk '{print $4 $6}' | tr '\n' ' ')" >> $O/summary.txt
+  chk "isoapp with links to isoapp2's data in the place of its own directories: its next start has none of it" "grep -q '^NSP t swapped read ' $O/app-a.txt && ! grep '^NSP t swapped read ' $O/app-a.txt | grep -q 'marker-$AB'"
+  for x in update start clear uninstall; do chk "... isoapp2's data stays ($x)" "grep -q '^swap $x marker-$AB marker-$AB\$' $O/ns.txt"; done
   chk "keystore2 with AOSP's policy: the system user is unlocked (LockSettingsService's synthetic password, keystore2's locksettings namespace)" "grep -q '^user-state 0 RUNNING_UNLOCKED' $O/props.txt"
   chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
   # the pid may be the stopped process' number again (the pid holder made this namespace's pids go round; the kernel reuses an

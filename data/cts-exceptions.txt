@@ -113,8 +113,6 @@ android.server.wm.intent.IntentTests#verify
 [named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
 android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
-android.permission.cts.FileSystemPermissionTest#testDataDirectoryNotWritable
-android.permission.cts.FileSystemPermissionTest#testApplicationParentDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
@@ -564,3 +562,10 @@ android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncap
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncapReflected
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6Reflected
+
+[named deviation (AHL 8.3 §6.1, §6.3): an isolated process is in its app's sandbox and Landlock keeps it from the app's data: EACCES where a device's mount namespace gives ENOENT (the tests want no name to be there); nothing can be read, listed or made there]
+android.appsecurity.cts.AppDataIsolationTests#testIsolatedProcess
+android.appsecurity.cts.AppDataIsolationTests#testAppZygoteIsolatedProcess
+
+[named behaviour of the desktop: a start by the shell while a window of the world is active leaves the focus with that window (ahl.DesktopTasks, part window), so the activity below is resumed again and never stops, on which the test waits]
+android.server.wm.activity.ActivityVisibilityTests#testFinishActivityWithMoveTaskToBackAfterStop

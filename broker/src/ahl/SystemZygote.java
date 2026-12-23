@@ -495,6 +495,13 @@ final class SystemZygote {
             return false;
         }
 
+        /** PackageManager made no data directories for the app (AppDataHelper.shouldHaveAppStorage) */
+        private static boolean noData(String packages) {
+            if (packages == null || packages.indexOf(' ') >= 0) return false;
+            try { return SystemServices.ctx.getPackageManager().getProperty(android.content.pm.PackageManager.PROPERTY_NO_APP_DATA_STORAGE, packages).getBoolean(); }
+            catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+        }
+
         /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK) and waits for its socket; shared: the packages list file, null for an app's own */
         private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
@@ -508,6 +515,7 @@ final class SystemZygote {
             ProcessBuilder pb = new ProcessBuilder("/bin/bash", System.getenv("AHL_B") + "/box.sh", "appzygote", pkg, String.valueOf(uid),
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
+            if (shared == null && noData(packages)) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
             LogReaders.stop(z.logdr);

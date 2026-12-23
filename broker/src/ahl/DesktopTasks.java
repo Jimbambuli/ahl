@@ -95,6 +95,7 @@ final class DesktopTasks {
                     if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
                     D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
                     send("minimize " + i.taskId);
+                    if (i.taskId == kept) left(atm, i.taskId);
                 });
             }
             // picture-in-picture: the task is pinned
@@ -222,6 +223,7 @@ final class DesktopTasks {
                     } else if (w[0].equals("focus")) {
                         active = id;
                         wanted = 0;
+                        TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
                     } else if (w[0].equals("owner") && id >= 0) {
@@ -579,7 +581,22 @@ final class DesktopTasks {
         if (uid == caller || prompt) { send("launched " + id + " " + by); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
+        kept = by;
         atm.setFocusedTask(by);
+    }
+
+    private static int kept;   // the task that got the focus back from the last one started without the user
+
+    /** the app moved the task to the back as it lost the focus (onPause) and the focus given back crossed that: it goes back, its activity stops */
+    private static void left(com.android.server.wm.ActivityTaskManagerService atm, int id) {
+        kept = 0;
+        ActivityManager.RunningTaskInfo i = info(atm, id);
+        if (i == null || !i.isVisible) return;
+        D.log("desktop tasks: task " + id + " had left when it got the focus back: to the back again");
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.reorder(i.token, false);
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
     }
 
     /** HOME on the desktop is "show the desktop": every world window is minimized (the home activity is no window); activating a window brings its task back */

@@ -30,7 +30,9 @@ IN
 D=(); for i in $(seq $N); do D+=(--symlink $O/w$i/adbd.sock /tmp/w$i); done
 for m in $M/*/; do [ -d $m ] && D+=(--symlink ${m%/} /tmp/$(basename $m)); done   # MediaPreparer's cache in its java.io.tmpdir
 S=$O/suite; mkdir -p $S/android-cts
-export A O N USE_ATS=false CTS_ROOT=$S
+# in the place of Google's server for newer dynamic configurations: an answer without entries (AOSP's UrlReplacement), so the suite's own are used
+echo '{}' > $O/dynamic.json; echo "<urlReplacement><dynamicConfigUrl>file://$O/dynamic.json</dynamicConfigUrl></urlReplacement>" > $O/urls.xml
+export A O N USE_ATS=false CTS_ROOT=$S URL_REPLACEMENT_PATH=$O/urls.xml
 bwrap --unshare-net --unshare-pid --unshare-user --die-with-parent --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind $O $O "${D[@]}" \
   --ro-bind $A $S/android-cts --bind $O/results $S/android-cts/results --bind $O/logs $S/android-cts/logs \
   --setenv HOME $O/home bash $O/inner.sh "$@" & BW=$!
