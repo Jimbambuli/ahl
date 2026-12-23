@@ -43,7 +43,8 @@ to sign, and the check below looks for private keys in the tree.
 ```
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=FILE ./make-ahl package   # "The Flatpak repository"
-./make-ahl sources   # the source archives beside the release (README.md, "Licences")
+AHL_REPO_KEY=FILE ./make-ahl pages   # the update repository for GitHub Pages
+./make-ahl sources   # the source archives beside the release; all steps in order: README.md, "A release"
 ```
 
 The component `sign` (`components/sign.sh`) takes the finished device world, packs its signed parts as a
@@ -68,7 +69,7 @@ gpg --batch --passphrase '' --quick-generate-key "AHL Flatpak repository" rsa409
 
 ```
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=~/ahl-signing-keys/ahl-repo-private.asc \
-  AHL_REPO_URL=https://example.org/ahl/repo ./make-ahl package
+  AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo ./make-ahl package
 ```
 
 A release is the branch `stable` of the repository, any other build `master` (`AHL_BRANCH`): an installation gets the updates of its
@@ -82,6 +83,11 @@ branch only. The key is imported into a GnuPG home in `$TMPDIR` that ends with t
 | `ahl.flatpakrepo` | adds the repository only: `flatpak remote-add --user ahl ahl.flatpakrepo` |
 | `ahl-repo.gpg` | the public key, which the two files and the bundle contain |
 | `ahl-x86_64.flatpak` | the bundle; updates come from `AHL_REPO_URL` |
+
+`make-ahl pages` makes the site for GitHub Pages of it, `pages/` and as one file `ahl-VERSION-pages.tar`: the repository with the last commit alone (the
+one in the bundle) and without the debug symbols, its summary signed again, `ahl.flatpakref`, `ahl.flatpakrepo` and a page of text. It hangs at the
+release; the workflow `tools/github-pages.yml` unpacks and publishes it, so no object of the repository is ever pushed with git (GitHub takes no file
+above 100 MB there). It does not take a key other than the one `package` had, nor the placeholder address.
 
 Without `AHL_REPO_URL` the files name the placeholder `https://example.org/ahl/repo`. A lost or changed key means that every
 user has to add the repository again.

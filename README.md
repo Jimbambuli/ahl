@@ -16,6 +16,7 @@ runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
 runtime/make-ahl sources    # optional: the source archives that go beside a release
+runtime/make-ahl pages      # optional: the update repository of a release, for GitHub Pages
 runtime/make-ahl install    # optional: the bundle into your user installation (flatpak --user)
 runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
 flatpak run io.github.Jimbambuli.AHL
@@ -176,6 +177,27 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,
 location, camera, screen cast, USB) need no right of their own.
 
+## A release
+
+From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set. The keys and what each
+variable means: [docs/signing.md](docs/signing.md).
+
+1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
+   (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
+2. `runtime/make-ahl build`
+3. `runtime/make-ahl package`: checks the signatures and looks for paths and names of the build machine (`tools/buildpaths.py`); a finding ends it
+4. `runtime/make-ahl sources`
+5. `runtime/make-ahl pages`: ends if the site is larger than 1 GB, the limit of GitHub Pages
+6. install `out/ahl-x86_64.flatpak` and start it
+7. a release on GitHub with the state's tag and, from `out/`: `ahl-x86_64.flatpak`, everything in `sources/`, `ahl-VERSION-pages.tar` and
+   `ahl-VERSION-pages.tar.sha256`
+8. start the workflow "Publish updates" with the tag: from then on `flatpak update` gets the release. Only now, so that nobody gets an update whose
+   sources are not there yet
+
+Once, before the first release: `tools/github-pages.yml` as `.github/workflows/pages.yml` in the repository on GitHub, and there Settings, Pages,
+Source: GitHub Actions. The first installation is the bundle from the release, the updates come from Pages. An installation of the bundle knows the
+address and the key; both have to stay the same.
+
 ## Licences
 
 AHL is under the GNU General Public License, version 3 or later (`aosp/vendor/ahl/LICENSE`). The Flatpak has the licence texts of
@@ -191,7 +213,8 @@ The texts are collected by the build, `tools/licenses.py`, and it ends if a deli
 
 `make-ahl sources` makes the archives that go beside a release, into `out/sources`: `ahl-VERSION-source-android.tar.xz` (the
 directories of AOSP in the world's `sources.tsv`, at their pinned commits with our patches applied), `...-virglrenderer.tar.xz`,
-`...-ahl.tar.xz` (this repository), `SOURCES.txt` (what is in which) and `SHA256SUMS`. The same state gives the same files (with the
+`...-webview.tar.xz` (Blink, FFmpeg, NSPR and Eigen of the WebView's Chromium, `data/webview-sources.txt`: downloaded once from
+chromium.googlesource.com, checked against their git trees), `...-ahl.tar.xz` (this repository), `SOURCES.txt` (what is in which) and `SHA256SUMS`. The same state gives the same files (with the
 same version of xz). Upload all of them with every release, and keep them as long as the release is offered.
 
 `data/licenses.txt` has what the metadata lack: the files the recipe adds, the texts AOSP does not name, and the licences AOSP

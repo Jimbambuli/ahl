@@ -9,7 +9,7 @@
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
 #   make-ahl pages     the update repository for GitHub Pages: ahl-VERSION-pages.tar in out/, only the last state of out/repo, signed again
-#                      (AHL_REPO_KEY); it hangs at the release, tools/github-pages.yml publishes it (docs/signing.md, "A release")
+#                      (AHL_REPO_KEY); it hangs at the release, tools/github-pages.yml publishes it (README.md, "A release")
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
 #                      with SOURCES.txt and SHA256SUMS in out/sources; after build, from a git clone without uncommitted changes
 #   make-ahl install   the bundle into the user's Flatpak installation (flatpak --user)
@@ -212,7 +212,7 @@ pages() {
   # the app alone: no debug symbols (${ID}.Debug), nobody's installation asks for them
   for r in $(cd $S/repo/refs/heads && find app runtime -type f 2> /dev/null); do [[ $r == app/$ID/*/$BR ]] || rm $S/repo/refs/heads/$r; done
   run_group flatpak build-update-repo --title=AHL --default-branch=$BR --prune --prune-depth=0 --gpg-sign=$FB_GPG_KEY --gpg-homedir=$FB_GPG_HOME $S/repo
-  find $S/repo -type d -empty -delete; rm -f $S/repo/.lock
+  rm -f $S/repo/.lock
   cp $O/$F $O/ahl.flatpakrepo $S/; : > $S/.nojekyll
   sed "s|@VERSION@|$V|; s|@SITE@|${U%/repo}|g" $R/tools/github-pages.html > $S/index.html
   n=$(find $S -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
