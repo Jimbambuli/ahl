@@ -86,6 +86,7 @@ packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boo
 packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff
 packages/modules/Permission packages-modules-Permission-0002-sms-role-falls-back-to-no-other-app.diff
 packages/modules/DeviceLock packages-modules-DeviceLock-0001-apex-without-the-controller-app.diff
+packages/modules/Nfc packages-modules-Nfc-0001-apex-without-the-nfc-app.diff
 frameworks/native frameworks-native-0043-input-key-layout-without-the-kernel-s-configs.diff
 frameworks/native frameworks-native-0044-rpc-death-notices-on-a-thread-of-their-own.diff
 frameworks/base frameworks-base-0034-the-system-reads-the-clipboard-in-the-background.diff
