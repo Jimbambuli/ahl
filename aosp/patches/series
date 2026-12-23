@@ -142,3 +142,5 @@ external/chromium-webview external-chromium-webview-0001-libraries-of-the-produc
 build/make build-make-0001-no-32-bit-programs-of-the-build-machine.diff
 hardware/interfaces hardware-interfaces-0006-audio-apex-without-the-eraser-effect.diff
 packages/modules/OnDevicePersonalization packages-modules-OnDevicePersonalization-0001-apex-without-its-apps.diff
+frameworks/native frameworks-native-0060-inputflinger-a-pointer-s-events-go-to-the-window-the-host-has-it-on.diff
+frameworks/base frameworks-base-0050-audiomanager-output-buses-are-no-devices-of-an-app.diff

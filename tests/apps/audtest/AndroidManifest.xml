@@ -5,6 +5,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.audtest"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <!-- its notifications' sounds (tests/smoke/notesound.sh) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:label="Audtest" android:hasCode="true">
         <activity android:name=".Main" android:exported="true">
             <intent-filter>

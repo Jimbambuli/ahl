@@ -57,6 +57,7 @@ final class DesktopNotifications extends NotificationListenerService {
         t.start();
         handler = t.getThreadHandler();
         bar = IStatusBarService.Stub.asInterface(android.os.ServiceManager.getService(Context.STATUS_BAR_SERVICE));
+        DesktopSounds.start(sys);
         new DesktopNotifications().registerAsSystemService(sys, new ComponentName(sys.getPackageName(), DesktopNotifications.class.getName()), UserHandle.USER_ALL);
         DesktopStatusBar.register(sys, bar);
     }
@@ -70,9 +71,15 @@ final class DesktopNotifications extends NotificationListenerService {
         Ranking r = new Ranking();
         boolean ranked = rm != null && rm.getRanking(sbn.getKey(), r);
         String why = ranked ? hidden(sbn, r) : "no ranking";
-        if (why != null) { handler.post(() -> removed(sbn.getKey(), "not shown: " + why)); return; }
+        if (why != null) {
+            // a group that alerts with its summary (GROUP_ALERT_SUMMARY), which the desktop does not show: a child's sound
+            DesktopSounds.Sound s = ranked && sbn.getNotification().isGroupSummary() ? DesktopSounds.of(sbn.getKey(), r.getLastAudiblyAlertedMillis()) : null;
+            handler.post(() -> { removed(sbn.getKey(), "not shown: " + why); if (s != null) summary(sbn.getGroupKey(), s); });
+            return;
+        }
         int rank = r.getRank(), count = rm.getOrderedKeys().length, importance = r.getImportance();
-        handler.post(() -> show(sbn, rank, count, importance));
+        DesktopSounds.Sound sound = DesktopSounds.of(sbn.getKey(), r.getLastAudiblyAlertedMillis());
+        handler.post(() -> shown(sbn, rank, count, importance, sound));
     }
     @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rm, int reason) {
         handler.post(() -> removed(sbn.getKey(), "removed, reason " + reason));
@@ -86,7 +93,39 @@ final class DesktopNotifications extends NotificationListenerService {
         return null;
     }
 
-    private static void show(StatusBarNotification sbn, int rank, int count, int importance) {
+    // (handler) a child whose group alerts with the summary waits this long for it: a sound can only come with the notification
+    private static final long SUMMARY_MS = 300;
+    private static final Map<String, Runnable> WAITING = new java.util.LinkedHashMap<>();   // key: show()
+    private static final Map<String, String> GROUP = new HashMap<>();   // the waiting key's group
+    private static final Map<String, DesktopSounds.Sound> SUMMARY = new HashMap<>();   // group: its summary's sound, came first
+
+    private static void shown(StatusBarNotification sbn, int rank, int count, int importance, DesktopSounds.Sound sound) {
+        String key = sbn.getKey(), group = sbn.getGroupKey();
+        Notification n = sbn.getNotification();
+        waited(key);
+        if (sound == null && sbn.isGroup() && n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY) {
+            sound = SUMMARY.remove(group);
+            if (sound == null) {
+                Runnable r = () -> { WAITING.remove(key); show(sbn, rank, count, importance, SUMMARY.remove(GROUP.remove(key))); };
+                WAITING.put(key, r); GROUP.put(key, group);
+                handler.postDelayed(r, SUMMARY_MS);
+                return;
+            }
+        }
+        show(sbn, rank, count, importance, sound);
+    }
+    private static void waited(String key) {
+        Runnable r = WAITING.remove(key);
+        if (r != null) { handler.removeCallbacks(r); GROUP.remove(key); }
+    }
+    private static void summary(String group, DesktopSounds.Sound s) {
+        SUMMARY.put(group, s);
+        for (Map.Entry<String, Runnable> e : WAITING.entrySet())
+            if (group.equals(GROUP.get(e.getKey()))) { handler.removeCallbacks(e.getValue()); e.getValue().run(); return; }
+        handler.postDelayed(() -> SUMMARY.remove(group, s), SUMMARY_MS);
+    }
+
+    private static void show(StatusBarNotification sbn, int rank, int count, int importance, DesktopSounds.Sound sound) {
         Notification n = sbn.getNotification();
         String pkg = sbn.getPackageName();
         Context pc = packageContext(pkg, sbn.getUser());
@@ -109,9 +148,13 @@ final class DesktopNotifications extends NotificationListenerService {
         }
         int urgency = importance <= NotificationManager.IMPORTANCE_LOW ? LOW : importance >= NotificationManager.IMPORTANCE_HIGH ? HIGH : NORMAL;
         Shown old = BY_KEY.get(sbn.getKey());
-        String id = post(old == null ? null : old.id, pkg, label, title, text, bitmap(icon), urgency, n.contentIntent != null, buttons,
-                false, !sbn.isClearable(), (n.flags & Notification.FLAG_AUTO_CANCEL) == 0);
+        String wav = sound != null && !PORTAL ? DesktopSounds.forDesktop(sound) : null;
+        // an update with a sound is shown anew: KDE plays the sound of a new popup only
+        String id = post(old == null || wav != null ? null : old.id, pkg, label, title, text, bitmap(icon), urgency, n.contentIntent != null, buttons,
+                false, !sbn.isClearable(), (n.flags & Notification.FLAG_AUTO_CANCEL) == 0, wav);
         if (id == null) return;
+        if (old != null && !old.id.equals(id)) close(old.id);
+        if (sound != null && wav == null) DesktopSounds.play(sound);
         if (old != null) BY_ID.remove(old.id);
         Shown s = new Shown(id, sbn.getKey(), pkg, sbn.getUserId(), n.contentIntent, all, rank, count);
         s.actions.putAll(actions);
@@ -120,6 +163,7 @@ final class DesktopNotifications extends NotificationListenerService {
     }
 
     private static void removed(String key, String why) {
+        waited(key);
         Shown s = BY_KEY.remove(key);
         if (s == null) return;
         BY_ID.remove(s.id);
@@ -166,9 +210,9 @@ final class DesktopNotifications extends NotificationListenerService {
         pi.send(ctx, 0, null, null, null, null, o.toBundle());
     }
 
-    /** Shows or replaces (replace: its id) one; returns its id, null without a desktop notification service. transientHint: not kept in the desktop's list (a toast); persistent: not dismissable; resident: an action does not remove it. */
+    /** Shows or replaces (replace: its id) one; returns its id, null without a desktop notification service. transientHint: not kept in the desktop's list (a toast); persistent: not dismissable; resident: an action does not remove it; sound: the file the desktop plays with it, null: it is silent. */
     static synchronized String post(String replace, String pkg, CharSequence app, CharSequence title, CharSequence body, Bitmap image, int urgency,
-            boolean click, List<String[]> buttons, boolean transientHint, boolean persistent, boolean resident) {
+            boolean click, List<String[]> buttons, boolean transientHint, boolean persistent, boolean resident, String sound) {
         try {
             Dbus b = bus();
             if (PORTAL) {
@@ -185,6 +229,7 @@ final class DesktopNotifications extends NotificationListenerService {
                 List<String> hints = new ArrayList<>();
                 if (transientHint) hints.add("transient");
                 if (persistent) hints.add("persistent");
+                o.put("sound", "silent");   // no desktop's portal plays one yet (KDE 6.8, GNOME 50: version 1): DesktopSounds.play
                 if (!hints.isEmpty()) o.put("display-hint", new Dbus.Var("as", hints));
                 b.call(Portal.NAME, Portal.PATH, PORTAL_ITF, "AddNotification", "sa{sv}", id, o);
                 return id;
@@ -196,6 +241,7 @@ final class DesktopNotifications extends NotificationListenerService {
             hints.put("urgency", new Dbus.Var("y", (long) urgency));
             if (transientHint) hints.put("transient", true);
             if (resident) hints.put("resident", true);
+            if (sound != null) hints.put("sound-file", sound); else hints.put("suppress-sound", true);
             File data = DesktopEntries.data();
             if (pkg != null && data != null && DesktopEntries.entry(data, pkg).exists()) hints.put("desktop-entry", DesktopEntries.PREFIX + pkg);
             if (image != null) {
@@ -229,6 +275,19 @@ final class DesktopNotifications extends NotificationListenerService {
             done.countDown();
         });
         try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { }
+    }
+
+    /** The notification service plays the sound of a notification (capability "sound"), under its own Do Not Disturb. */
+    static synchronized boolean desktopPlays() {
+        if (PORTAL) return false;
+        try { return ((List<?>) bus().call(SERVICE, PATH, SERVICE, "GetCapabilities", "")[0]).contains("sound"); }
+        catch (Dbus.Error e) { closed(e); return false; }
+    }
+    /** Whether Android may play the sound itself: only where the desktop's Do Not Disturb holds for it. */
+    static synchronized boolean mayPlay() {
+        if (PORTAL) return DesktopTasks.KDE;   // no portal tells it; KDE mutes the streams of notifications (media.role, native/pipewire.c)
+        try { return Boolean.FALSE.equals(bus().get(SERVICE, PATH, SERVICE, "Inhibited")); }
+        catch (Dbus.Error e) { closed(e); return false; }
     }
 
     private static synchronized Dbus bus() throws Dbus.Error {

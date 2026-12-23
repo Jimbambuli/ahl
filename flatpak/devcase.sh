@@ -306,7 +306,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
-  if [ '$C' = audio ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
+  if [ '$C' = audio ] || [ '$C' = notify ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
     # no device of the machine: the test plays to a null sink
     echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
@@ -315,9 +315,14 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 100); do pactl info > /dev/null 2>&1 && break; sleep 0.1; done
     pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0   # where the manifest right xdg-run/pipewire-0 shares it (a runtime dir other than /run/user/UID: at its own path)
+    if [ '$C' = notify ]; then export XDG_CURRENT_DESKTOP=KDE   # what mutes the notifications'"'"' streams; the null sink is recorded
+      parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt
+      ( for i in $(seq 1200); do [ -e '$O'/mute-now ] && break; sleep 0.25; done
+        pw-metadata -n route-settings 0 restore.stream.Output/Audio.media.role:Notification "{\"mute\":true,\"volumes\":[1.0],\"channels\":[\"MONO\"]}" Spa:String:JSON > '$O'/mute.txt 2>&1 ) & fi
+    if [ '$C' = audio ]; then
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
-    ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi   # while the app runs (in.sh)
+    ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi; fi   # while the app runs (in.sh)
   if [ '$C' = camera ] || [ '$C' = camdialog ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one (camdialog: the desktop'"'"'s, below)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
     echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
@@ -956,7 +961,17 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "hello's notifications reach the session's Notification portal (AddNotification: title, body, icon; a click, a button)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'body': 'Click to open'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\" && grep '^AddNotification $NA ' $O/notify-portal.log | grep \"'priority': 'low'\" | grep -q \"'label': 'Ping'\""
     chk "the button at the portal sends the action's PendingIntent (hello's broadcast)" "grep -q 'HELLO notification action ping' $O/logcat.txt $O/log/*.log 2>/dev/null"
     chk "a click at the portal opens the activity it names (Hidden), NMS's auto-cancel removes it at the portal" "grep -q 'HELLO Hidden onCreate' $O/logcat.txt $O/log/*.log 2>/dev/null && grep -q '^RemoveNotification $NI ' $O/notify-portal.log"
-    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log";;
+    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log"
+    python3 -I - $O <<'PY' > $O/tones.txt
+import sys, struct
+o = sys.argv[1]; d = open(o + '/out.raw', 'rb').read(); t0 = int(open(o + '/rec-start.txt').read())
+for l in open(o + '/times-note.txt'):
+    n, s, e = l.split(); i, j = max(0, int(s) - t0) * 96, min(max(0, int(e) - t0) * 96, len(d)); c = struct.unpack('<%dh' % ((j - i) // 2), d[i:j]) if j > i else (0,)
+    print(n, '%.4f' % (max(map(abs, c)) / 32768))
+PY
+    lvl() { awk -v n=$1 '$1 == n {print $2}' $O/tones.txt; }
+    chk "no portal plays a sound yet (told silent): Android plays the channel's, for the app's own sound ($(lvl own)), none for a silent channel ($(lvl silent))" "grep '^AddNotification .*Note own' $O/notify-portal.log | grep -q \"'sound': 'silent'\" && awk -v a='$(lvl own)' -v b='$(lvl silent)' 'BEGIN {exit !(a > 0.01 && b != \"\" && b < 0.0005)}'"
+    chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl muted))" "[ \$(grep -c '^AddNotification .*Note again' $O/notify-portal.log) -ge 1 ] && awk -v a='$(lvl muted)' 'BEGIN {exit !(a != \"\" && a < 0.0005)}'";;
   home)
     chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
     chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"

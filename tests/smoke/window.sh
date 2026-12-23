@@ -332,6 +332,16 @@ T9=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $T9( |\$)" 20; s
 nf=$(grep -c "keyboard focus on task $T9\$" $L)
 if [ $C = kwin ]; then drive $E "tapxy:60,60" >> $O/drive.txt 2>&1; else combo 56 15 > /dev/null 2>&1; fi
 waitfor "keyboard focus on task $T9\$" 5 $((nf + 1)) || waitfor "keyboard focus on task $T9\$" 1; focused beside $E/
+# ... and where Android has the dialog over the app's window: the app's task on the dialog's place, clicks across it and on its buttons
+place() { grep -aoE "hwc3-wayland: task $1 at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | sed -E 's/.* (-?[0-9]+),(-?[0-9]+) ([0-9]+)x([0-9]+)/\1 \2 \3 \4/'; }
+if [ $C = kwin ]; then
+  read -r DX DY DW DH <<< "$(place $SW2)"
+  sh activity task resize $T9 $((DX - 40)) $((DY - 80)) $((DX + DW + 40)) $((DY + DH + 80)) > /dev/null 2>&1; sleep 1.5
+  read -r AX AY AW AH <<< "$(place $T9)"; NT=$(grep -c 'PAD touch down' $L)
+  for f in 20 50 80; do for g in 30 80; do drive $E "tapxy:$(( DX + DW * f / 100 - AX )),$(( DY + DH * g / 100 - AY ))" >> $O/drive.txt 2>&1; sleep 0.3; done; done
+  sleep 1; sh window dump-visible-window-views > $O/views-over.zip 2> /dev/null
+  echo "dialog $DX,$DY ${DW}x$DH app $AX,$AY ${AW}x$AH touches $(( $(grep -c 'PAD touch down' $L) - NT )) of 6, dialog there $(python3 -I $B/viewdump.py $O/views-over.zip 'Application Error' 2> /dev/null | grep -c aerr_close)" > $O/over.txt
+fi
 nf=$(grep -c "keyboard focus on task $SW2\$" $L)
 if [ $C = kwin ]; then drive android "minimize:0" >> $O/drive.txt 2>&1; else combo 56 15 > /dev/null 2>&1; fi
 waitfor "keyboard focus on task $SW2\$" 5 $((nf + 1)); focused dialog 'Application Error'
@@ -588,6 +598,7 @@ KL2=$(grep -cE "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \\(adj [0-9]+\\): c
 chk "the desktop closes a system dialog's window (hello's crash dialog anew, $SW2): Back to it (the bridge's close, the broker's Back), the dialog cancelled closes the crashed app (Dialog.cancel), its window goes" "[ -n '$SW2' ] && grep -q 'hwc3-wayland: task $SW2: the desktop.s close of a system dialog: Back to it' $L && grep -q 'desktop tasks: dialog $SW2 closed on the desktop: Back to it' $O/broker.log && [ '$KL2' -gt '$NKL' ] && grep -q 'hwc3-wayland: task $SW2: xdg_toplevel destroyed' $L"
 chk "while a crash dialog is open Android's focus is where the desktop's is: with the other app's window ($T9), then with the dialog" "[ -n '$T9' ] && grep -q 'keyboard focus on task $T9\$' $L && grep -qE 'mCurrentFocus=Window\{.* $E/' $O/window-beside.txt && grep -qE 'mCurrentFocus=Window\{.* Application Error' $O/window-dialog.txt"
 chk "... a click into the other app's window is the app's: it neither closes the dialog nor is dropped" "! grep -q 'Dropping untrusted touch event' $L && [ \$(ln1 'keyboard focus on task $T9\$') -lt \$(ln1 'hwc3-wayland: task $SW2: xdg_toplevel destroyed') ] && grep -q 'the desktop.s close of a system dialog: Back to it' $L"
+[ $C = kwin ] && chk "... also where Android has the dialog over the app's window ($(cat $O/over.txt)): the window the desktop has the pointer on gets the click" "grep -q ' touches 6 of 6, dialog there 1\$' $O/over.txt"
 # an event for the window of a crashed app times out as on a device (no ANR)
 chk "no window timed out waiting for input but the crashed app's (no ANR: the system dialog did not hold the focus unseen)" \
   "! grep -q 'ActivityManager: ANR in ' $L && [ \$(grep -c 'WindowManager: ANR in .*Input dispatching timed out' $L) = \$(grep -cE 'ActivityManager: (Crashing app|App already killed by AM) skipping ANR: .*Input dispatching timed out' $L) ]"

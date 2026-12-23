@@ -9,7 +9,7 @@ build() {
   python3 -I $R/tools/service-list.py $X/frameworks/base/services/java/com/android/server/SystemServer.java $R/broker/src/ahl/SystemServices.java $R/data/system-services.txt || return 1
   # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
   $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/ahl-storage.jar:$S/android.jar -d $W/cls \
-    $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java')
+    $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java') $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java   # (ahl.DesktopSounds)
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
@@ -206,7 +206,8 @@ build() {
   mkdir -p $W/aucls $W/audex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/aucls $(find $R/tests/apps/audtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/audex $(find $W/aucls -name '*.class')
-  $AAPT2 link --manifest $R/tests/apps/audtest/AndroidManifest.xml -I $S/android.jar -o $W/audtest.apk
+  $AAPT2 compile -o $W/aures.zip --dir $R/tests/apps/audtest/res   # a notification sound of its own
+  $AAPT2 link --manifest $R/tests/apps/audtest/AndroidManifest.xml -I $S/android.jar -o $W/audtest.apk $W/aures.zip
   (cd $W/audex && $JDK/bin/jar -u -M -f $W/audtest.apk classes.dex)
   # (arm64: atomics inline, as without -nostdlib the compiler-rt builtins would be missing)
   for a in x86_64:x86_64: arm64-v8a:aarch64:-mno-outline-atomics; do IFS=: read a t f <<< $a; mkdir -p $W/auapk/lib/$a

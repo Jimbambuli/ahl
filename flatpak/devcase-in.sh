@@ -639,7 +639,13 @@ case $C in
     click nope default; for i in $(seq 50); do grep -qs 'notification nope: action' $O/broker.log && break; sleep 0.1; done
     click "$NA" action0; for i in $(seq 100); do grep -qs 'HELLO notification action ping' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done
     click "$NI" default; for i in $(seq 100); do grep -qs "^RemoveNotification $NI " $O/notify-portal.log && break; sleep 0.1; done
-    for i in $(seq 50); do grep -qs 'HELLO Hidden onCreate' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done;;
+    for i in $(seq 50); do grep -qs 'HELLO Hidden onCreate' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done
+    # sounds (tests/smoke/notesound.sh): "NAME start end" of each notification's
+    N=io.github.jimbambuli.ahl.audtest; app $A/audtest.apk $N; sh package grant $N android.permission.POST_NOTIFICATIONS >> $O/post.txt 2>&1
+    sh activity start-activity -W -n $N/.Main --ez notes true >> $O/start.txt 2>&1; sleep 1
+    sh settings put system notification_cooldown_enabled 0 >> $O/post.txt 2>&1
+    note() { local s=$(date +%s%3N); sh activity broadcast -a $N.NOTE -p $N --es note $2 >> $O/post.txt 2>&1; sleep 3; echo "$1 $s $(date +%s%3N)" >> $O/times-note.txt; }
+    note own own; note silent silent; : > $O/mute-now; sleep 1; note muted again;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
     # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it has no DynamicLauncher while web is installed
     for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done

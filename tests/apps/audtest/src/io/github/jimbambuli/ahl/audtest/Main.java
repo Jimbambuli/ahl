@@ -59,8 +59,36 @@ public final class Main extends android.app.Activity {
         return (playing ? "ok " : "FAIL not playing: ") + r.getTitle(this);
     }
 
+    /** The notification of broadcast NOTE's extra "note": the channels default, own (tone880.mp3), silent, low; again and once: own's anew; group: a child and its summary, which alerts; loop: insistent; end: none left. */
+    private void note(String what) {
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        if (what.equals("end")) { nm.cancelAll(); log("note end"); return; }
+        android.media.AudioAttributes aa = new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build();
+        for (String c : new String[] {"default", "own", "silent", "low"}) {
+            android.app.NotificationChannel n = new android.app.NotificationChannel(c, c, c.equals("low") ? android.app.NotificationManager.IMPORTANCE_LOW
+                    : android.app.NotificationManager.IMPORTANCE_DEFAULT);
+            if (c.equals("own")) n.setSound(android.net.Uri.parse("android.resource://" + getPackageName() + "/raw/tone880"), aa);
+            if (c.equals("silent")) n.setSound(null, null);
+            nm.createNotificationChannel(n);
+        }
+        boolean channel = nm.getNotificationChannel(what) != null, group = what.equals("group");
+        android.app.Notification.Builder n = new android.app.Notification.Builder(this, channel ? what : "own").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Note " + what).setContentText("at " + System.currentTimeMillis()).setOnlyAlertOnce(what.equals("once"));
+        if (group) n.setGroup("g").setGroupAlertBehavior(android.app.Notification.GROUP_ALERT_SUMMARY);
+        android.app.Notification built = n.build();
+        if (what.equals("loop")) built.flags |= android.app.Notification.FLAG_INSISTENT;
+        nm.notify(what.equals("again") || what.equals("once") ? "own" : what, 1, built);
+        if (group) nm.notify("summary", 1, new android.app.Notification.Builder(this, "own").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Summary").setGroup("g").setGroupSummary(true).setGroupAlertBehavior(android.app.Notification.GROUP_ALERT_SUMMARY).build());
+        log("note " + what);
+    }
+
     @Override protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { note(in.getStringExtra("note")); }
+        }, new android.content.IntentFilter(getPackageName() + ".NOTE"), RECEIVER_EXPORTED);
+        if (getIntent().hasExtra("notes")) return;
         String cases = getIntent().getStringExtra("cases");
         int seconds = getIntent().getIntExtra("seconds", 4);
         new Thread(() -> {

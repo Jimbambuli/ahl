@@ -97,6 +97,9 @@ constexpr int32_t kSeat = 0, kSeatFocus = 1;
 constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
+// ... the desktop's window a device's pointer is on from here on (type kSeatWindow, code the device, value the task id or minus
+// the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks-native-0060)
+constexpr int32_t kSeatWindow = 6;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
 // process): this prefix and the desktop's name of the layout. KeyboardLayoutManager takes a keyboard of such a map as set up,
@@ -202,6 +205,16 @@ public:
     }
 
     void setTracer(std::shared_ptr<InputReaderTracer>) override {}
+
+    // (both on the reader's thread) the desktop's window the device's pointer is on, 0: not told; the device of a descriptor
+    int32_t windowOf(int32_t device) const {
+        const auto w = mWindow.find(device);
+        return w != mWindow.end() ? w->second : 0;
+    }
+    static int32_t pointing(const std::string& descriptor) {
+        return descriptor == "ahl-wayland-pointer" ? kTouch : descriptor == "ahl-wayland-gestures" ? kGestures
+                : descriptor == "ahl-wayland-touchscreen" ? kTouchScreen : 0;
+    }
 
     // A device of AOSP's EventHub (evdev(id)) answers for itself; below it the seat's devices
     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId id) const override {
@@ -330,6 +343,7 @@ public:
                 LOG(INFO) << "event hub source: the bridge went";
                 std::scoped_lock l(mClientLock);
                 mClient.reset();
+                mWindow.clear();
                 seatFocus(false);   // with it the seat
                 keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
                 touchScreen(events, false, systemTime(SYSTEM_TIME_MONOTONIC));
@@ -344,6 +358,7 @@ public:
                 if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
                 if (w[i].device == kSeat && w[i].type == kSeatTouch) touchScreen(events, w[i].value != 0, w[i].when);
                 if (w[i].device == kSeat && w[i].type == kSeatCaptureEnd) captureEnd();
+                if (w[i].device == kSeat && w[i].type == kSeatWindow) mWindow[w[i].code] = w[i].value;
                 if (w[i].device != kTouch && w[i].device != kKeyboard && w[i].device != kGestures && w[i].device != kRelative &&
                     (w[i].device != kTouchScreen || !mTouchScreen))
                     continue;
@@ -846,6 +861,7 @@ private:
     InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mTouchScreenId, mRelativeId, mVirtualId;
     KeyMap mKeyMap, mVirtualMap;
     PropertyMap mTouchConfig, mGesturesConfig, mTouchScreenConfig;
+    std::map<int32_t, int32_t> mWindow;   // per device: the desktop's window its events are on (the reader's thread)
     bool mTouchScreen = false;   // the seat has touch: the touch screen is there (the reader's thread)
     bool mAdded = false;
     // the keyboard (the reader's thread): the desktop's keymap, its layout in use, the character map made of them
@@ -876,9 +892,20 @@ public:
     explicit ReaderListener(InputListenerInterface& next) : mNext(next) {
         if (gSource != nullptr) gSource->setCaptureEnd([this] { end(); });
     }
-    void notifyInputDevicesChanged(const NotifyInputDevicesChangedArgs& a) override { mNext.notify(a); }
+    void notifyInputDevicesChanged(const NotifyInputDevicesChangedArgs& a) override {
+        mSeat.clear();   // the reader's ids of the seat's pointing devices
+        for (const InputDeviceInfo& d : a.inputDeviceInfos)
+            if (const int32_t id = EventHubSource::pointing(d.getIdentifier().descriptor); id != 0) mSeat[d.getId()] = id;
+        mNext.notify(a);
+    }
     void notifyKey(const NotifyKeyArgs& a) override { mNext.notify(a); }
-    void notifyMotion(const NotifyMotionArgs& a) override { mNext.notify(a); }
+    void notifyMotion(const NotifyMotionArgs& a) override {
+        const auto seat = mSeat.find(a.deviceId);
+        if (seat == mSeat.end() || gSource == nullptr) { mNext.notify(a); return; }
+        NotifyMotionArgs on(a);
+        on.hostWindow = gSource->windowOf(seat->second);
+        mNext.notify(on);
+    }
     void notifySwitch(const NotifySwitchArgs& a) override { mNext.notify(a); }
     void notifySensor(const NotifySensorArgs& a) override { mNext.notify(a); }
     void notifyVibratorState(const NotifyVibratorStateArgs& a) override { mNext.notify(a); }
@@ -900,6 +927,7 @@ private:
     InputListenerInterface& mNext;
     IdGenerator mIds{IdGenerator::Source::INPUT_READER};
     bool mCaptured = false;
+    std::map<DeviceId, int32_t> mSeat;
 };
 
 // The mouse's pointer, which the desktop draws (PointerChoreographer's controller of the absolute mouse): it follows the icon

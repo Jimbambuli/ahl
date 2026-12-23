@@ -1,0 +1,362 @@
+inputflinger: a pointer's events go to the window the host has it on
+
+A composer that shows Android's windows among a desktop's leaves their order
+to the desktop, and Android's own may differ: a dialog or a task may lie over
+another one here while the desktop shows it beside or below. A click on the
+window the user sees went to the one on top in Android, and could answer a
+crash dialog with "Close app". The event hub library (frameworks-native-0048)
+says with a motion which of the host's windows the pointer is on; the
+dispatcher looks for the touched window in that one, for a press, a hover, the
+wheel and a drag. SurfaceFlinger tells the dispatcher the host's window of
+each input window, as it tells the composer (frameworks-native-0022). Another
+task or a dialog of the system over a window here does not obscure it either.
+Injected events, and devices of which the host says nothing, are AOSP's.
+
+diff --git a/libs/gui/WindowInfo.cpp b/libs/gui/WindowInfo.cpp
+index 3fb66d1..b5a0e3e 100644
+--- a/libs/gui/WindowInfo.cpp
++++ b/libs/gui/WindowInfo.cpp
+@@ -124,7 +124,7 @@ bool WindowInfo::operator==(const WindowInfo& info) const {
+             info.replaceTouchableRegionWithCrop == replaceTouchableRegionWithCrop &&
+             info.applicationInfo == applicationInfo && info.layoutParamsType == layoutParamsType &&
+             info.layoutParamsFlags == layoutParamsFlags &&
+-            info.canOccludePresentation == canOccludePresentation;
++            info.canOccludePresentation == canOccludePresentation && info.hostWindow == hostWindow;
+ }
+ 
+ status_t WindowInfo::writeToParcel(android::Parcel* parcel) const {
+@@ -171,6 +171,7 @@ status_t WindowInfo::writeToParcel(android::Parcel* parcel) const {
+         parcel->writeStrongBinder(windowToken) ?:
+         parcel->writeStrongBinder(focusTransferTarget) ?:
+         parcel->writeBool(canOccludePresentation) ?:
++        parcel->writeInt32(hostWindow) ?:
+         parcel->writeBool(cloneLayerStackTransform.has_value());
+     // clang-format on
+     if (cloneLayerStackTransform) {
+@@ -223,6 +224,7 @@ status_t WindowInfo::readFromParcel(const android::Parcel* parcel) {
+         parcel->readNullableStrongBinder(&windowToken) ?:
+         parcel->readNullableStrongBinder(&focusTransferTarget) ?:
+         parcel->readBool(&canOccludePresentation)?:
++        parcel->readInt32(&hostWindow) ?:
+         parcel->readBool(&hasCloneLayerStackTransform);
+     // clang-format on
+ 
+@@ -292,6 +294,7 @@ std::ostream& operator<<(std::ostream& out, const WindowInfo& info) {
+         << "ms, token=" << info.token.get()
+         << ", touchOcclusionMode=" << ftl::enum_string(info.touchOcclusionMode);
+     if (info.canOccludePresentation) out << ", canOccludePresentation";
++    if (info.hostWindow != 0) out << ", hostWindow=" << info.hostWindow;
+     std::string transform;
+     info.transform.dump(transform, "transform", "    ");
+     out << "\n" << transform;
+diff --git a/libs/gui/include/gui/WindowInfo.h b/libs/gui/include/gui/WindowInfo.h
+index b2dff48..c195930 100644
+--- a/libs/gui/include/gui/WindowInfo.h
++++ b/libs/gui/include/gui/WindowInfo.h
+@@ -259,6 +259,11 @@ struct WindowInfo : public Parcelable {
+     // computing TrustedPresentation Thresholds.
+     bool canOccludePresentation = false;
+ 
++    // The window of the host this window is shown in, where a composer shows the windows among a
++    // desktop's: its task's id, or minus the layer id of a window of no task. 0: none of its own.
++    // Filled in by SurfaceFlinger.
++    int32_t hostWindow = 0;
++
+     void setInputConfig(ftl::Flags<InputConfig> config, bool value);
+ 
+     void addTouchableRegion(const Rect& region);
+diff --git a/services/inputflinger/NotifyArgs.cpp b/services/inputflinger/NotifyArgs.cpp
+index ffae227..51a15f2 100644
+--- a/services/inputflinger/NotifyArgs.cpp
++++ b/services/inputflinger/NotifyArgs.cpp
+@@ -104,7 +104,8 @@ bool NotifyMotionArgs::operator==(const NotifyMotionArgs& rhs) const {
+             xPrecision == rhs.xPrecision && yPrecision == rhs.yPrecision &&
+             isCursorPositionEqual(xCursorPosition, rhs.xCursorPosition) &&
+             isCursorPositionEqual(yCursorPosition, rhs.yCursorPosition) &&
+-            downTime == rhs.downTime && videoFrames == rhs.videoFrames;
++            downTime == rhs.downTime && videoFrames == rhs.videoFrames &&
++            hostWindow == rhs.hostWindow;
+ }
+ 
+ std::string NotifyMotionArgs::dump() const {
+diff --git a/services/inputflinger/dispatcher/Entry.h b/services/inputflinger/dispatcher/Entry.h
+index 37c0faa..d0a384a 100644
+--- a/services/inputflinger/dispatcher/Entry.h
++++ b/services/inputflinger/dispatcher/Entry.h
+@@ -172,6 +172,7 @@ struct MotionEntry : EventEntry {
+     std::vector<PointerProperties> pointerProperties;
+     std::vector<PointerCoords> pointerCoords;
+     std::unique_ptr<trace::EventTrackerInterface> traceTracker;
++    int32_t hostWindow = 0; // NotifyMotionArgs::hostWindow
+ 
+     size_t getPointerCount() const { return pointerProperties.size(); }
+ 
+diff --git a/services/inputflinger/dispatcher/InputDispatcher.cpp b/services/inputflinger/dispatcher/InputDispatcher.cpp
+index ae4ea5d..82066a3 100644
+--- a/services/inputflinger/dispatcher/InputDispatcher.cpp
++++ b/services/inputflinger/dispatcher/InputDispatcher.cpp
+@@ -1285,7 +1285,8 @@ bool InputDispatcher::shouldPruneInboundQueueLocked(const MotionEntry& motionEnt
+         const bool isStylus = isPointerFromStylus(motionEntry, /*pointerIndex=*/0);
+ 
+         sp<WindowInfoHandle> touchedWindowHandle =
+-                mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus);
++                mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus,
++                                                 /*ignoreWindow=*/nullptr, motionEntry.hostWindow);
+         if (touchedWindowHandle != nullptr &&
+             touchedWindowHandle->getApplicationToken() !=
+                     mAwaitedFocusedApplication->getApplicationToken()) {
+@@ -1299,7 +1300,7 @@ bool InputDispatcher::shouldPruneInboundQueueLocked(const MotionEntry& motionEnt
+         // Alternatively, maybe there's a spy window that could handle this event.
+         const std::vector<sp<WindowInfoHandle>> touchedSpies =
+                 findTouchedSpyWindowsAt(displayId, x, y, isStylus, motionEntry.deviceId,
+-                                        mWindowInfos);
++                                        mWindowInfos, motionEntry.hostWindow);
+         for (const auto& windowHandle : touchedSpies) {
+             const std::shared_ptr<Connection> connection =
+                     mConnectionManager.getConnection(windowHandle->getToken());
+@@ -1405,9 +1406,14 @@ void InputDispatcher::addRecentEventLocked(std::shared_ptr<const EventEntry> ent
+     }
+ }
+ 
++// Whether the window is in another window of the host's than the one the host has the pointer on.
++static bool isInOtherHostWindow(const WindowInfo& info, int32_t hostWindow) {
++    return hostWindow != 0 && info.hostWindow != 0 && info.hostWindow != hostWindow;
++}
++
+ sp<WindowInfoHandle> InputDispatcher::DispatcherWindowInfo::findTouchedWindowAt(
+         ui::LogicalDisplayId displayId, float x, float y, bool isStylus,
+-        const sp<android::gui::WindowInfoHandle> ignoreWindow) const {
++        const sp<android::gui::WindowInfoHandle> ignoreWindow, int32_t hostWindow) const {
+     // Traverse windows from front to back to find touched window.
+     const auto& windowHandles = getWindowHandlesForDisplay(displayId);
+     for (const sp<WindowInfoHandle>& windowHandle : windowHandles) {
+@@ -1416,7 +1422,8 @@ sp<WindowInfoHandle> InputDispatcher::DispatcherWindowInfo::findTouchedWindowAt(
+         }
+ 
+         const WindowInfo& info = *windowHandle->getInfo();
+-        if (!info.isSpy() && windowAcceptsTouchAt(info, displayId, x, y, isStylus)) {
++        if (!info.isSpy() && !isInOtherHostWindow(info, hostWindow) &&
++            windowAcceptsTouchAt(info, displayId, x, y, isStylus)) {
+             return windowHandle;
+         }
+     }
+@@ -1454,13 +1461,14 @@ std::vector<InputTarget> InputDispatcher::DispatcherTouchState::findOutsideTarge
+ 
+ std::vector<sp<WindowInfoHandle>> InputDispatcher::findTouchedSpyWindowsAt(
+         ui::LogicalDisplayId displayId, float x, float y, bool isStylus, DeviceId deviceId,
+-        const DispatcherWindowInfo& windowInfos) {
++        const DispatcherWindowInfo& windowInfos, int32_t hostWindow) {
+     // Traverse windows from front to back and gather the touched spy windows.
+     std::vector<sp<WindowInfoHandle>> spyWindows;
+     const auto& windowHandles = windowInfos.getWindowHandlesForDisplay(displayId);
+     for (const sp<WindowInfoHandle>& windowHandle : windowHandles) {
+         const WindowInfo& info = *windowHandle->getInfo();
+-        if (!windowInfos.windowAcceptsTouchAt(info, displayId, x, y, isStylus)) {
++        if (isInOtherHostWindow(info, hostWindow) ||
++            !windowInfos.windowAcceptsTouchAt(info, displayId, x, y, isStylus)) {
+             // Skip if the pointer is outside of the window.
+             continue;
+         }
+@@ -2457,7 +2465,8 @@ InputDispatcher::DispatcherTouchState::findTouchedWindowTargets(
+         // be a pointer that would generate ACTION_DOWN, *and* touch should not already be down.
+         const bool isStylus = isPointerFromStylus(entry, pointerIndex);
+         sp<WindowInfoHandle> newTouchedWindowHandle =
+-                mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus);
++                mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus,
++                                                 /*ignoreWindow=*/nullptr, entry.hostWindow);
+ 
+         if (isDown) {
+             targets += findOutsideTargets(displayId, newTouchedWindowHandle, pointer.id, dump);
+@@ -2491,7 +2500,8 @@ InputDispatcher::DispatcherTouchState::findTouchedWindowTargets(
+         }
+ 
+         std::vector<sp<WindowInfoHandle>> newTouchedWindows =
+-                findTouchedSpyWindowsAt(displayId, x, y, isStylus, entry.deviceId, mWindowInfos);
++                findTouchedSpyWindowsAt(displayId, x, y, isStylus, entry.deviceId, mWindowInfos,
++                                        entry.hostWindow);
+         if (newTouchedWindowHandle != nullptr) {
+             // Process the foreground window first so that it is the first to receive the event.
+             newTouchedWindows.insert(newTouchedWindows.begin(), newTouchedWindowHandle);
+@@ -2617,7 +2627,8 @@ InputDispatcher::DispatcherTouchState::findTouchedWindowTargets(
+                     tempTouchState.getFirstForegroundWindowHandle(entry.deviceId);
+             LOG_ALWAYS_FATAL_IF(oldTouchedWindowHandle == nullptr);
+             sp<WindowInfoHandle> newTouchedWindowHandle =
+-                    mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus);
++                    mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus,
++                                                     /*ignoreWindow=*/nullptr, entry.hostWindow);
+ 
+             // Verify targeted injection.
+             if (const auto err = verifyTargetedInjection(newTouchedWindowHandle, entry); err) {
+@@ -2818,14 +2829,15 @@ InputDispatcher::DispatcherTouchState::findTouchedWindowTargets(
+     return targets;
+ }
+ 
+-void InputDispatcher::finishDragAndDrop(ui::LogicalDisplayId displayId, float x, float y) {
++void InputDispatcher::finishDragAndDrop(ui::LogicalDisplayId displayId, float x, float y,
++                                        int32_t hostWindow) {
+     // Prevent stylus interceptor windows from affecting drag and drop behavior for now, until we
+     // have an explicit reason to support it.
+     constexpr bool isStylus = false;
+ 
+     sp<WindowInfoHandle> dropWindow =
+             mWindowInfos.findTouchedWindowAt(displayId, x, y, isStylus, /*ignoreWindow=*/
+-                                             mDragState->dragWindow);
++                                             mDragState->dragWindow, hostWindow);
+     if (dropWindow) {
+         vec2 local = dropWindow->getInfo()->transform.transform(x, y);
+         sendDropWindowCommandLocked(dropWindow->getToken(), local.x, local.y);
+@@ -2872,7 +2884,7 @@ void InputDispatcher::addDragEventLocked(const MotionEntry& entry) {
+             bool isStylusButtonDown =
+                     (entry.buttonState & AMOTION_EVENT_BUTTON_STYLUS_PRIMARY) != 0;
+             if (mDragState->isStylusButtonDownAtStart && !isStylusButtonDown) {
+-                finishDragAndDrop(entry.displayId, x, y);
++                finishDragAndDrop(entry.displayId, x, y, entry.hostWindow);
+                 return;
+             }
+ 
+@@ -2882,7 +2894,8 @@ void InputDispatcher::addDragEventLocked(const MotionEntry& entry) {
+ 
+             sp<WindowInfoHandle> hoverWindowHandle =
+                     mWindowInfos.findTouchedWindowAt(entry.displayId, x, y, isStylus,
+-                                                     /*ignoreWindow=*/mDragState->dragWindow);
++                                                     /*ignoreWindow=*/mDragState->dragWindow,
++                                                     entry.hostWindow);
+             // enqueue drag exit if needed.
+             if (hoverWindowHandle != mDragState->dragHoverWindowHandle &&
+                 !haveSameToken(hoverWindowHandle, mDragState->dragHoverWindowHandle)) {
+@@ -2906,7 +2919,7 @@ void InputDispatcher::addDragEventLocked(const MotionEntry& entry) {
+             // The drag pointer is up.
+             [[fallthrough]];
+         case AMOTION_EVENT_ACTION_UP:
+-            finishDragAndDrop(entry.displayId, x, y);
++            finishDragAndDrop(entry.displayId, x, y, entry.hostWindow);
+             break;
+         case AMOTION_EVENT_ACTION_CANCEL: {
+             ALOGD("Receiving cancel when drag and drop.");
+@@ -3091,6 +3104,11 @@ static bool canBeObscuredBy(const sp<WindowInfoHandle>& windowHandle,
+         return false;
+     } else if (otherInfo->displayId != info->displayId) {
+         return false;
++    } else if (isInOtherHostWindow(*otherInfo, info->hostWindow) &&
++               (otherInfo->hostWindow > 0 || otherInfo->ownerUid.val() % AID_USER_OFFSET < AID_APP_START)) {
++        // Another task or a dialog of the system: what lies over what is the host's to say. An
++        // app's overlay lies over the others there too.
++        return false;
+     }
+     return true;
+ }
+@@ -4637,6 +4655,7 @@ void InputDispatcher::notifyMotion(const NotifyMotionArgs& args) {
+                                               args.xCursorPosition, args.yCursorPosition,
+                                               args.downTime, args.pointerProperties,
+                                               args.pointerCoords);
++        newEntry->hostWindow = args.hostWindow;
+         if (mTracer) {
+             newEntry->traceTracker = mTracer->traceInboundEvent(*newEntry);
+         }
+diff --git a/services/inputflinger/dispatcher/InputDispatcher.h b/services/inputflinger/dispatcher/InputDispatcher.h
+index 189e1b5..72c2705 100644
+--- a/services/inputflinger/dispatcher/InputDispatcher.h
++++ b/services/inputflinger/dispatcher/InputDispatcher.h
+@@ -332,10 +332,12 @@ private:
+ 
+         bool isWindowPresent(const sp<android::gui::WindowInfoHandle>& windowHandle) const;
+ 
+-        // Returns the touched window at the given location, excluding the ignoreWindow if provided.
++        // Returns the touched window at the given location, excluding the ignoreWindow if provided,
++        // and the windows that are in another window of the host's than hostWindow.
+         sp<android::gui::WindowInfoHandle> findTouchedWindowAt(
+                 ui::LogicalDisplayId displayId, float x, float y, bool isStylus = false,
+-                const sp<android::gui::WindowInfoHandle> ignoreWindow = nullptr) const;
++                const sp<android::gui::WindowInfoHandle> ignoreWindow = nullptr,
++                int32_t hostWindow = 0) const;
+ 
+         TouchOcclusionInfo computeTouchOcclusionInfo(
+                 const sp<android::gui::WindowInfoHandle>& windowHandle, float x, float y) const;
+@@ -829,14 +831,16 @@ private:
+     // Enqueue a drag event if needed, and update the touch state.
+     // Uses findTouchedWindowTargetsLocked to make the decision
+     void addDragEventLocked(const MotionEntry& entry) REQUIRES(mLock);
+-    void finishDragAndDrop(ui::LogicalDisplayId displayId, float x, float y) REQUIRES(mLock);
++    void finishDragAndDrop(ui::LogicalDisplayId displayId, float x, float y,
++                           int32_t hostWindow) REQUIRES(mLock);
+ 
+     std::string getApplicationWindowLabel(const InputApplicationHandle* applicationHandle,
+                                           const sp<android::gui::WindowInfoHandle>& windowHandle);
+ 
+     static std::vector<sp<android::gui::WindowInfoHandle>> findTouchedSpyWindowsAt(
+             ui::LogicalDisplayId displayId, float x, float y, bool isStylus, DeviceId deviceId,
+-            const DispatcherWindowInfo& windowInfos);
++            const DispatcherWindowInfo& windowInfos,
++            int32_t hostWindow);
+ 
+     static bool shouldDropInput(const EventEntry& entry,
+                                 const sp<android::gui::WindowInfoHandle>& windowHandle,
+diff --git a/services/inputflinger/include/NotifyArgs.h b/services/inputflinger/include/NotifyArgs.h
+index b1e33e2..4e89705 100644
+--- a/services/inputflinger/include/NotifyArgs.h
++++ b/services/inputflinger/include/NotifyArgs.h
+@@ -103,6 +103,8 @@ struct NotifyMotionArgs {
+     nsecs_t downTime;
+     nsecs_t readTime;
+     std::vector<TouchVideoFrame> videoFrames;
++    // The host's window the pointer is on (WindowInfo::hostWindow), 0: the host does not say.
++    int32_t hostWindow = 0;
+ 
+     inline NotifyMotionArgs() {}
+ 
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+index 5075eda..d195b04 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+@@ -28,6 +28,7 @@
+ #include <common/trace.h>
+ #include <ftl/small_map.h>
+ #include <math/vec2.h>
++#include <private/android_filesystem_config.h>
+ #include <ui/DisplayMap.h>
+ #include <ui/FloatRect.h>
+ 
+@@ -350,6 +351,35 @@ void updateTaskBounds(LayerSnapshot& snapshot, const RequestedLayerState& reques
+                                                std::vector<uint8_t>(bytes, bytes + sizeof(ltrb))});
+ }
+ 
++// The window of the desktop that the composer shows a layer in: its task's (the task id), or that of a
++// window of no task (minus the id of the layer that carries it): a system dialog's or an app's.
++int32_t hostWindowOf(const LayerSnapshot& snapshot, gui::Uid owner) {
++    const auto value = [&](const char* key, size_t at) {
++        int32_t v = 0;
++        const auto it = snapshot.metadata.find(key);
++        if (it != snapshot.metadata.end() && it->second.value.size() >= at + sizeof(v)) {
++            memcpy(&v, it->second.value.data() + at, sizeof(v));
++        }
++        return v;
++    };
++    if (const int32_t task = value("org.chromium.arc.V1_0.TaskId", 0); task != 0) {
++        return task;
++    }
++    const int32_t window = -(value("org.ahl.V1_0.Window", sizeof(int32_t)) & 0x7fffffff);
++    using Type = gui::WindowInfo::Type;
++    switch (static_cast<Type>(value("org.ahl.V1_0.Window", 0))) {
++        case Type::SYSTEM_ALERT:
++        case Type::SYSTEM_DIALOG:
++        case Type::KEYGUARD_DIALOG:
++        case Type::SYSTEM_ERROR:
++            return window;
++        case Type::WALLPAPER:
++            return 0;
++        default:
++            return owner.val() % AID_USER_OFFSET >= AID_APP_START ? window : 0;
++    }
++}
++
+ // The input flags of a layer's window as a uint32_t (1: not touchable, 2: not focusable): those of
+ // the layer that carries the window's input, which its layers without input of their own take.
+ void updateWindowInput(LayerSnapshot& snapshot, const RequestedLayerState& requested,
+@@ -1391,6 +1421,7 @@ void LayerSnapshotBuilder::updateInput(LayerSnapshot& snapshot,
+     snapshot.touchCropId = requested.touchCropId;
+ 
+     snapshot.inputInfo.id = static_cast<int32_t>(snapshot.uniqueSequence);
++    snapshot.inputInfo.hostWindow = hostWindowOf(snapshot, requested.ownerUid);
+     snapshot.inputInfo.displayId =
+             ui::LogicalDisplayId{static_cast<int32_t>(snapshot.outputFilter.layerStack.id)};
+     snapshot.inputInfo.touchOcclusionMode = requested.hasInputInfo()

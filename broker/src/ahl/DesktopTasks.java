@@ -362,7 +362,7 @@ final class DesktopTasks {
     static boolean remembers(String pkg) { return !"off".equals(AppConfig.get(pkg, "remember")); }
 
     // KDE: Mutter gave a new window the minimized state of the window before, KWin its place
-    private static final boolean KDE = java.util.Arrays.asList(String.valueOf(System.getenv("XDG_CURRENT_DESKTOP")).split(":")).contains("KDE");
+    static final boolean KDE = java.util.Arrays.asList(String.valueOf(System.getenv("XDG_CURRENT_DESKTOP")).split(":")).contains("KDE");
     /** the app's window place is remembered (xdg-session-management): KDE only, AppConfig place, on unless "off" */
     static boolean keepsPlace(String pkg) { return KDE && !"off".equals(AppConfig.get(pkg, "place")); }
 
