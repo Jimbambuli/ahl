@@ -1,0 +1,108 @@
+minigbm: a format that is no image for the GPU is refused for it
+
+A format the Vulkan driver has no linear image of got a buffer laid out by the
+format, also for the GPU: SurfaceFlinger could not import it and ended
+("Failed to create a valid texture"), e.g. P010 on a GPU without it. The
+allocator now answers that it does not support the format for the GPU, and the
+decoders give 8 bits then. The same for BLOB and Y8, which an app can set as
+the format of its Surface.
+
+diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_driver.cc
+--- a/cros_gralloc/cros_gralloc_driver.cc
++++ b/cros_gralloc/cros_gralloc_driver.cc
+@@ -192,6 +192,13 @@
+ 	uint64_t resolved_use_flags;
+ 	struct combination *combo;
+ 
++	// Bytes and raw luma are no images for the GPU (AHardwareBuffer_isValidDescription), but a
++	// Surface's consumer asks for that whatever format its producer sets.
++	if ((descriptor->droid_format == HAL_PIXEL_FORMAT_BLOB ||
++	     descriptor->droid_format == HAL_PIXEL_FORMAT_Y8) &&
++	    (descriptor->use_flags & (BO_USE_TEXTURE | BO_USE_RENDERING)))
++		return false;
++
+ 	uint64_t use_flags = descriptor->use_flags;
+ 	if (is_running_with_software_rendering_ && (use_flags & BO_USE_GPU_HW) != 0) {
+ 		use_flags |= (BO_USE_SW_READ_OFTEN | BO_USE_SW_WRITE_OFTEN);
+diff --git a/udmabuf.c b/udmabuf.c
+--- a/udmabuf.c
++++ b/udmabuf.c
+@@ -328,6 +328,16 @@
+ 	return udmabuf_bo_sync(bo, mapping, DMA_BUF_SYNC_END);
+ }
+ 
++/* A format the GPU has no image of is refused for it: who draws the buffer could not import it. */
++static void udmabuf_resolve_format_and_use_flags(struct driver *drv, uint32_t format,
++						 uint64_t use_flags, uint32_t *out_format,
++						 uint64_t *out_use_flags)
++{
++	drv_resolve_format_and_use_flags_helper(drv, format, use_flags, out_format, out_use_flags);
++	if ((*out_use_flags & (BO_USE_TEXTURE | BO_USE_RENDERING)) && udmabuf_vk_lacks(*out_format))
++		*out_format = DRM_FORMAT_NONE;
++}
++
+ const struct backend backend_udmabuf = {
+ 	.name = "udmabuf",
+ 	.init = udmabuf_init,
+@@ -341,7 +351,7 @@
+ 	.bo_unmap = drv_bo_munmap,
+ 	.bo_invalidate = udmabuf_bo_invalidate,
+ 	.bo_flush = udmabuf_bo_flush,
+-	.resolve_format_and_use_flags = drv_resolve_format_and_use_flags_helper,
++	.resolve_format_and_use_flags = udmabuf_resolve_format_and_use_flags,
+ };
+ 
+ struct driver *drv_create_udmabuf(void)
+diff --git a/udmabuf_vk.c b/udmabuf_vk.c
+--- a/udmabuf_vk.c
++++ b/udmabuf_vk.c
+@@ -395,3 +395,28 @@
+ 	vk_release();
+ 	return ret;
+ }
++
++bool udmabuf_vk_lacks(uint32_t format)
++{
++	/* The answers: 0 not asked yet, 1 it has the format, 2 it lacks it. */
++	static uint8_t answers[ARRAY_SIZE(vk_formats)];
++	size_t i = 0;
++	uint8_t answer;
++
++	while (i < ARRAY_SIZE(vk_formats) && vk_formats[i].drm_format != format)
++		i++;
++	if (i == ARRAY_SIZE(vk_formats))
++		return false;
++	answer = __atomic_load_n(&answers[i], __ATOMIC_RELAXED);
++	if (!answer) {
++		if (vk_acquire())
++			return false;
++		answer = vk_linear_planes(vk_formats[i].format) ? 1 : 2;
++		vk_release();
++		if (answer == 2)
++			drv_logi("%.4s: no linear image in %s, not for the GPU\n",
++				 (const char *)&format, udmabuf_vk_device_name());
++		__atomic_store_n(&answers[i], answer, __ATOMIC_RELAXED);
++	}
++	return answer == 2;
++}
+diff --git a/udmabuf_vk.h b/udmabuf_vk.h
+--- a/udmabuf_vk.h
++++ b/udmabuf_vk.h
+@@ -7,6 +7,7 @@
+ #ifndef UDMABUF_VK_H
+ #define UDMABUF_VK_H
+ 
++#include <stdbool.h>
+ #include <stdint.h>
+ 
+ #include "drv.h"
+@@ -28,6 +29,9 @@
+ int udmabuf_vk_layout(uint32_t format, uint32_t width, uint32_t height,
+ 		      const struct udmabuf_vk_layout *wanted, struct udmabuf_vk_layout *layout);
+ 
++/* Whether the process's Vulkan device has no linear image of the format; false without a device. */
++bool udmabuf_vk_lacks(uint32_t format);
++
+ /* The name of the Vulkan device a layout was asked from, NULL without one. */
+ const char *udmabuf_vk_device_name(void);
+ 
