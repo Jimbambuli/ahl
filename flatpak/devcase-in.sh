@@ -653,6 +653,11 @@ case $C in
     sh settings put system notification_cooldown_enabled 0 >> $O/post.txt 2>&1
     note() { local s=$(date +%s%3N); sh activity broadcast -a $N.NOTE -p $N --es note $2 >> $O/post.txt 2>&1; sleep 3; echo "$1 $s $(date +%s%3N)" >> $O/times-note.txt; }
     note own own; note silent silent; : > $O/mute-now; sleep 1; note muted again;;
+  print)   # printtest's jobs on the session's Print portal (devcase.sh: tests/smoke/printfake.py)
+    N=io.github.jimbambuli.ahl.print; sh package install -S $(stat -c %s $A/printtest.apk) < $A/printtest.apk >> $O/install.txt 2>&1
+    for j in "a5 completed" "no cancelled"; do set -- $j
+      sh activity start-activity -W -n $N/.Main --es go text --es title $1 >> $O/start.txt 2>&1
+      for i in $(seq 300); do grep -qs "PR $1 state . $2" $AHL_HOME/log/$N.log && break; sleep 0.1; done; done;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
     # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it has no DynamicLauncher while web is installed
     for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
