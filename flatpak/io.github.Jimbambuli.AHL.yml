@@ -19,7 +19,7 @@ finish-args:
   - --device=input
   # the broker (ConnectivityService) and apps holding INTERNET; apps without it get --no-network
   - --share=network
-  # the desktop's PipeWire: the audio HAL's streams (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
+  # the desktop's PipeWire: the audio HAL's streams and the MIDI devices (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
   # through the Realtime portal
   - --filesystem=xdg-run/pipewire-0
   # the desktop's folders Download, Documents, Pictures, Music and Videos as Android's (broker/device-world.sh, each switched
@@ -79,7 +79,7 @@ modules:
       - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete && rm -r /app/ahl/broker/test
       # ... nor are the build's own records
       - find /app/ahl -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
-      - rm /app/ahl/own/bin/fakein /app/ahl/own/bin/testim /app/ahl/own/bin/testdnd /app/ahl/own/bin/testlaunch
+      - rm /app/ahl/own/bin/fakein /app/ahl/own/bin/testim /app/ahl/own/bin/testdnd /app/ahl/own/bin/testlaunch /app/ahl/own/bin/testmidi
       - install -Dm644 -t /app/share/metainfo io.github.Jimbambuli.AHL.metainfo.xml
       - install -Dm644 -t /app/share/applications io.github.Jimbambuli.AHL.desktop
       - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.AHL.svg

@@ -44,10 +44,7 @@ EOF
 run() {   # run NAME PERMS [apk abi]
   AHL_GUI_DRIVE="bash $O/drive.sh" bash $B/gui.sh $T $O/$1 $B/hwtest.apk io.github.jimbambuli.ahl.hwtest 10150 "$2" > $O/$1.txt 2>&1
 }
-# MIDI: a test program's port on the ALSA sequencer (AHL_MIDI); the machine's other ports are only listed, never opened
-SE=; if [ -r /dev/snd/seq ] && [ -w /dev/snd/seq ]; then $B/test/seqecho 120 > $O/seqecho.txt 2>&1 & SE=$!; export AHL_MIDI=/dev/snd/seq; fi
 run granted "android.permission.ACCESS_FINE_LOCATION=granted android.permission.ACCESS_COARSE_LOCATION=granted"
-[ -n "$SE" ] && { kill $SE; wait $SE 2>/dev/null; unset AHL_MIDI; }
 A=$O/granted/app.log
 run() {   # denied: the same app without the permissions, only until its window is there
   bash $B/gui.sh $T $O/$1 $B/hwtest.apk io.github.jimbambuli.ahl.hwtest 10150 "$2" "waitlog:HW wifi dhcp" > $O/$1.txt 2>&1
@@ -110,11 +107,6 @@ chk $A 'HW usb first /dev/bus/usb/001/002 4660:22136 class 0 AHL Testgerät 1.00
 chk $A 'HW usb permission false open gave null serial refused' "USB: no permission, openDevice null (UsbManager catches the SecurityException), no serial"
 chk $A 'HW usb answer granted false device true' "USB permission request answered: not granted"
 chk $A 'HW cas plugins 1 f6d8 Clear Key CAS supported true session true other UnsupportedCasException' "MediaCas with the ClearKey plugin of the CAS HAL"
-if [ -n "$SE" ]; then
-chk $A 'HW midi device ahl-echo type 2 in 1 out 1 port echo' "MIDI: a program's ALSA sequencer port as a device"
-chk $O/seqecho.txt 'got type 6 from' "MIDI: an app's note on the port"
-chk $A 'HW midi got 90 3d 64' "MIDI: the port's answer to the app"
-else echo "skip MIDI: no ALSA sequencer here"; fi
 } > $O/summary.txt
 cat $O/summary.txt
 exit $ok

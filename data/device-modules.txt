@@ -258,6 +258,8 @@ android.hardware.biometrics.fingerprint-service.ahl
 # (berberis.rc, left out: no process of the world may write /proc/sys/fs/binfmt_misc); libahl_d_appzygote applies them at
 # an app's execve
 ld.config.arm64.txt arm64_dyn arm64_exe
+# the equalizer page of music apps (handheld_system.mk; ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL): effects of the app's own session
+MusicFX
 # a PAC script's proxy (handheld_system.mk): AOSP's PacProcessor and ProxyHandler, which PacProxyService binds
 # (com.android.pacprocessor evaluates the script with the WebView's PacProcessor, com.android.proxyhandler is the local proxy
 # whose port the PAC proxy has; data/system-services.txt step pacproxy)
@@ -317,13 +319,13 @@ absent system/system_ext/priv-app/SystemUI/*,system/system_ext/priv-app/Launcher
 absent system/product/app/Browser2/*,system/product/app/Calendar/*,system/product/app/DeskClock/*,system/product/app/Music/*,system/product/app/QuickSearchBox/*,system/product/app/messaging/*,system/product/app/LatinIME/*,system/app/EasterEgg/* apps of a phone the user has on the desktop or installs himself; the input method is AhlInputMethod
 absent system/product/priv-app/Dialer/*,system/priv-app/Telecom/*,system/priv-app/CallLogBackup/*,system/priv-app/BlockedNumberProvider/*,system/system_ext/priv-app/EmergencyInfo/*,system/priv-app/MmsService/*,system/priv-app/ONS/*,system/app/Stk/*,system/app/SimAppDialog/*,system/app/CarrierDefaultApp/*,system/priv-app/CellBroadcastLegacyApp/*,system/apex/com.android.cellbroadcast.*,system/product/priv-app/ImsServiceEntitlement/*,system/system_ext/framework/SatelliteClient.jar no calls, MMS, broadcasts and SIM menus yet (vendor/ahl/hal/README.md)
 absent system/priv-app/NetworkStack/*,system/app/CaptivePortalLogin/*,system/priv-app/VpnDialogs/* the desktop's network (ahl.NetworkStack), its browser signs in to a captive portal; no VPN apps (AHL 8.3 §9)
-absent system/app/PrintSpooler/*,system/app/PrintRecommendationService/*,system/priv-app/BuiltInPrintService/*,system/app/BluetoothMidiService/*,system/app/SecureElement/*,system/priv-app/Tag/*,system/priv-app/MtpService/*,system/priv-app/DeviceAsWebcam/* features the world does not declare (printing, MIDI, secure element) or the desktop has (tags, USB as a device)
+absent system/app/PrintSpooler/*,system/app/PrintRecommendationService/*,system/priv-app/BuiltInPrintService/*,system/app/SecureElement/*,system/priv-app/Tag/*,system/priv-app/MtpService/*,system/priv-app/DeviceAsWebcam/* features the world does not declare (printing, secure element) or the desktop has (tags, USB as a device)
+absent system/app/BluetoothMidiService/* Bluetooth MIDI devices are the desktop's, at its sound server as every other (ahl.DesktopMidi)
 absent system/priv-app/LocalTransport/*,system/priv-app/SharedStorageBackup/*,system/priv-app/BackupRestoreConfirmation/* no backup service
 absent system/priv-app/ManagedProvisioning/*,system/priv-app/PrivateSpace/*,system/system_ext/priv-app/AvatarPicker/*,system/system_ext/priv-app/Provision/*,system/priv-app/DynamicSystemInstallationService/*,system/priv-app/DeviceDiagnostics/*,system/app/Traceur/*,system/priv-app/E2eeContactKeysProvider/* one user, set up from the start; no other system image, diagnosis or key directory of a maker
 absent system/priv-app/MediaProviderLegacy/*,system/app/PartnerBookmarksProvider/*,system/app/BookmarkProvider/*,system/app/CameraExtensionsProxy/* upgrades of old media data, a maker's bookmarks and camera extensions: none
 absent system/priv-app/DownloadProviderUi/* DocumentsUI shows the downloads
 absent system/priv-app/InputDevices/* Android's keyboard layouts: the keymap is the desktop's (ahl.DesktopInput)
-absent system/priv-app/MusicFX/* equalizer page of music apps, which ask whether there is one
 absent system/product/priv-app/SettingsIntelligence/*,system/system_ext/priv-app/StorageManager/* the search of Settings and its page that removes old files
 absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobestats.* for vendor code of older releases; statistics
 # --- open: AOSP's part would serve apps, a round of its own decides (R131)

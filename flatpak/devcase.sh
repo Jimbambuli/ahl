@@ -146,6 +146,8 @@
 #          right on org.freedesktop.Notifications): hello's two reach the portal (AddNotification); its button there sends the
 #          action's PendingIntent, a click (ActionInvoked of the portal) opens the activity the notification names and NMS's
 #          auto-cancel removes it at the portal (RemoveNotification); an action of an id the world did not add is refused
+#   midi   the desktop's MIDI devices (tests/smoke/midi.sh) through the manifest right xdg-run/pipewire-0, as audio: listed, notes and
+#          system exclusive messages both ways, the NDK
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
 #          what was changed a moment before is there at the next start (natively the part persist)
@@ -259,7 +261,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -306,7 +308,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
-  if [ '$C' = audio ] || [ '$C' = notify ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
+  if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
     # no device of the machine: the test plays to a null sink
     echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
@@ -319,6 +321,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt
       ( for i in $(seq 1200); do [ -e '$O'/mute-now ] && break; sleep 0.25; done
         pw-metadata -n route-settings 0 restore.stream.Output/Audio.media.role:Notification "{\"mute\":true,\"volumes\":[1.0],\"channels\":[\"MONO\"]}" Spa:String:JSON > '$O'/mute.txt 2>&1 ) & fi
+    if [ '$C' = midi ]; then mkfifo '$O'/keys.ctl; PIPEWIRE_REMOTE=$AHL_PIPEWIRE '${FP_APKS%/broker}'/own/bin/testmidi "Test Keys" 1 2 0<> '$O'/keys.ctl > '$O'/keys.txt 2>&1 &
+      ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; sleep 1; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi
     if [ '$C' = audio ]; then
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
@@ -972,6 +976,14 @@ PY
     lvl() { awk -v n=$1 '$1 == n {print $2}' $O/tones.txt; }
     chk "no portal plays a sound yet (told silent): Android plays the channel's, for the app's own sound ($(lvl own)), none for a silent channel ($(lvl silent))" "grep '^AddNotification .*Note own' $O/notify-portal.log | grep -q \"'sound': 'silent'\" && awk -v a='$(lvl own)' -v b='$(lvl silent)' 'BEGIN {exit !(a > 0.01 && b != \"\" && b < 0.0005)}'"
     chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl muted))" "[ \$(grep -c '^AddNotification .*Note again' $O/notify-portal.log) -ge 1 ] && awk -v a='$(lvl muted)' 'BEGIN {exit !(a != \"\" && a < 0.0005)}'";;
+  midi)
+    M=$O/app.txt
+    chk "WirePlumber gives the world's client the rights of a Flatpak" "grep -q 'pipewire.access.*flatpak' $O/pwdump.json"
+    chk "the device is there at the app's first question ($(grep -o 'devices . in .*' $M | head -1)): its ports with their names" "grep -q 'feature true devices 1 ' $M && grep -qF 'device \"Test Keys\" type 1 in 1 out 2 ports in:Test Keys MIDI 1 out:Test Keys MIDI 1 out:Test Keys MIDI 2' $M"
+    chk "notes there and back: $(grep -o 'echo 200.*' $M)" "grep -qE 'echo 200 lost [0-4] ' $M"
+    chk "a system exclusive message there and back" "grep -q 'exclusive 700 back 700 same true' $M"
+    chk "the NDK: $(grep -o 'native .*' $M | head -1)" "grep -qE 'native type 1 in 1 out 2 got 91 41 50 ' $M"
+    chk "no command failed, no crash" "! grep -q 'MUSIC FAILED' $M && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
   home)
     chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
     chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"

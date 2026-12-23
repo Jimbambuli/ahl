@@ -1,4 +1,4 @@
-# Our own C code outside the AOSP tree (Meson): the audio HAL's PipeWire library libahl_pipewire, the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the splash screen ahl_splash and the test tools. ccache via Meson.
+# Our own C code outside the AOSP tree (Meson): the audio HAL's PipeWire library libahl_pipewire, the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the broker's MIDI helper ahl_midi, the splash screen ahl_splash and the test tools. ccache via Meson.
 DEPS=""
 MESON_ARGS=""
 # PipeWire's headers where the machine has none (libahl_pipewire): the Flatpak SDK's (architecture independent)
@@ -35,6 +35,6 @@ build() {
   cp $R/native/modem.c $R/aosp/vendor/ahl/hal/radio/ahl_modem.h $OUT/flatpak-src/
   cp $R/native/fprint.c $R/aosp/vendor/ahl/hal/fingerprint/ahl_fprint.h $OUT/flatpak-src/
   cp $R/native/splash.c $OUT/flatpak-src/
-  cp $R/native/seat.c $OUT/flatpak-src/
+  cp $R/native/seat.c $R/native/midi.c $OUT/flatpak-src/
   release_slots
 }

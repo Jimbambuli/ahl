@@ -147,3 +147,4 @@ frameworks/base frameworks-base-0050-audiomanager-output-buses-are-no-devices-of
 frameworks/native frameworks-native-0060-inputflinger-a-node-s-close-holds-nobody-up.diff
 frameworks/av frameworks-av-0005-a-just-opened-output-has-no-mute-to-wait-for.diff
 packages/modules/Connectivity packages-modules-Connectivity-0004-tethering-in-the-system-s-process.diff
+frameworks/av frameworks-av-0007-bass-boost-and-virtualizer-on-a-bus.diff

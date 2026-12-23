@@ -1,0 +1,26 @@
+libbundleaidl: bass boost and virtualizer on a bus
+
+Both effects are off on an output device they are not meant for, and on for a
+submix, whose device is not known. A bus is such an output as well: what is
+behind it is the mixer's matter. An app on the bus of a dynamic policy mix had
+neither effect, whatever it played on.
+
+diff --git a/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp b/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
+--- a/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
++++ b/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
+@@ -300,6 +300,7 @@
+                                              AudioDeviceDescription::CONNECTION_BT_SCO} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_SPEAKER,
+                                              AudioDeviceDescription::CONNECTION_BT_A2DP} &&
++            device != AudioDeviceDescription{AudioDeviceType::OUT_BUS, ""} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_SUBMIX,
+                                              AudioDeviceDescription::CONNECTION_VIRTUAL}) {
+             return false;
+@@ -319,6 +320,7 @@
+                                              AudioDeviceDescription::CONNECTION_BT_A2DP} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_HEADSET,
+                                              AudioDeviceDescription::CONNECTION_USB} &&
++            device != AudioDeviceDescription{AudioDeviceType::OUT_BUS, ""} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_SUBMIX,
+                                              AudioDeviceDescription::CONNECTION_VIRTUAL}) {
+             return false;

@@ -396,6 +396,13 @@ case $C in
     for i in $(seq 200); do grep -q 'AUD done' $O/logcat.txt && break; sleep 0.1; done
     sh activity start-activity -W -n io.github.jimbambuli.ahl.contract/.Main >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -q 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done;;
+  midi)   # the MIDI devices of the desktop (devcase.sh)
+    P=io.github.jimbambuli.ahl.music; sh package install -S $(stat -c %s $A/musictest.apk) < $A/musictest.apk > $O/install.txt 2>&1
+    for c in list 'open,Test Keys;sleep,300;echo,200;exclusive,700' 'close;sleep,300;native,Test Keys'; do
+      [ $c = list ] || : > $O/audio-now
+      sh activity start-activity -W -n $P/.Main --es do "$c" >> $O/start.txt 2>&1
+      for i in $(seq 400); do grep -qF "MUSIC done $c" $O/logcat.txt && break; sleep 0.1; done; done
+    grep -h 'MUSIC ' $O/logcat.txt > $O/app.txt;;
   mpris)   # systest's step mediasession: the app's session as a player on the session bus (devcase.sh); the desktop's calls from here
     N=org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.systest
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
