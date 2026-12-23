@@ -232,8 +232,15 @@ final class StandIns {
                     if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
                     java.nio.file.Path p = java.nio.file.Paths.get(path).normalize();
                     if (!p.toString().equals(path) || !p.startsWith("/storage/emulated") || p.getNameCount() < 6 || !p.getName(3).toString().equals("Android")) return false;
-                    new java.io.File(path).mkdirs();
-                    return true;
+                    // its package's directory is the system's to make; below it is the app's, no link followed
+                    java.nio.file.Path own = p.getRoot().resolve(p.subpath(0, Math.min(6, p.getNameCount())));
+                    try {
+                        if (!java.nio.file.Files.isDirectory(own)) java.nio.file.Files.createDirectories(own);
+                        HeldDir d = HeldDir.at(own);
+                        for (int i = 6; d != null && i < p.getNameCount(); i++) try (HeldDir in = d) { d = in.make(p.getName(i).toString()); }
+                        if (d != null) d.close();
+                        return d != null;
+                    } catch (java.io.IOException e) { D.warn("stand-in: vold setupAppDir " + path + ": " + e); return false; }
                 }
                 default: return false;
             }
@@ -444,7 +451,7 @@ final class StandIns {
                         if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteExternal(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
                         // all of user 0's data: the app's place goes with it, also the root of its sandbox's /data
                         if (user == 0 && (fl & 3) == 3) {
-                            deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
+                            HeldDir.deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
                         }
                         D.log("stand-in: installd destroyAppData " + pkg + " user " + user + " flags " + fl);
                         reply.writeNoException();
@@ -458,11 +465,11 @@ final class StandIns {
                         // as InstalldNativeService::clearAppData; in the shared storage Android/data/PKG's and Android/media/PKG's, not obb
                         String sub = (fl & 0x10) != 0 ? "cache" : (fl & 0x20) != 0 ? "code_cache" : null;
                         if ((fl & 4) != 0 && (fl & 0x20) == 0) for (String t : sub == null ? new String[] {"data", "media"} : new String[] {"data"}) {
-                            deleteContents(settled(external(user, t, pkg)), sub);
+                            deleteContents(external(user, t, pkg), sub);
                         }
                         for (boolean ce : new boolean[] {true, false}) {
                             if ((fl & (ce ? 2 : 1)) == 0) continue;
-                            deleteContents(settled(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce)), sub);
+                            deleteContents(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce), sub);
                         }
                         D.log("stand-in: installd clearAppData " + pkg + " user " + user + " flags " + fl);
                         reply.writeNoException();
@@ -477,7 +484,7 @@ final class StandIns {
                             reply.writeException(new IllegalArgumentException("not a package directory: " + d));
                             return true;
                         }
-                        deleteTree(d);
+                        HeldDir.deleteTree(d);
                         D.log("stand-in: installd rmPackageDir " + pkg + " " + d);
                         reply.writeNoException();
                         return true;
@@ -561,7 +568,7 @@ final class StandIns {
         }
 
         /** As InstalldNativeService::getAppSize without quotas; the external sizes are 0 (the shared storage is the desktop's folders) */
-        private void getAppSize(android.os.Parcel data, android.os.Parcel reply) {
+        private void getAppSize(android.os.Parcel data, android.os.Parcel reply) throws java.io.IOException {
             data.enforceInterface("android.os.IInstalld");
             data.readString();   // uuid: the internal volume only
             String[] pkgs = data.createStringArray();
@@ -570,36 +577,19 @@ final class StandIns {
             data.createLongArray();           // ceDataInodes
             String[] code = data.createStringArray();
             long[] st = new long[6];          // code, data, cache; external code, data, cache
-            for (String c : code) st[0] += treeSize(java.nio.file.Paths.get(c));
-            for (String pkg : pkgs) for (boolean ce : new boolean[] {true, false}) {
-                java.nio.file.Path d = settled(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce));
-                java.io.File[] l = d == null ? null : d.toFile().listFiles();
-                if (l == null) continue;
-                st[1] += blocks(d);
-                for (java.io.File f : l) {
-                    if (f.getName().equals("lib") && java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
-                    long n = treeSize(f.toPath());
+            for (String c : code) st[0] += HeldDir.size(java.nio.file.Paths.get(c));
+            for (String pkg : pkgs) for (boolean ce : new boolean[] {true, false}) try (HeldDir d = HeldDir.at(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce))) {
+                if (d == null) continue;
+                st[1] += d.size();
+                for (String f : d.list()) {
+                    if (f.equals("lib") && d.isLink(f)) continue;
+                    long n = d.size(f);
                     st[1] += n;
-                    if (f.isDirectory() && (f.getName().equals("cache") || f.getName().equals("code_cache"))) st[2] += n;
+                    if ((f.equals("cache") || f.equals("code_cache")) && !d.isLink(f)) st[2] += n;
                 }
             }
             reply.writeNoException();
             reply.writeLongArray(st);
-        }
-
-        private static long treeSize(java.nio.file.Path p) {
-            long[] n = {0};
-            try {
-                java.nio.file.Files.walkFileTree(p, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
-                    @Override public java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes x) { n[0] += blocks(f); return java.nio.file.FileVisitResult.CONTINUE; }
-                    @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes x) { n[0] += blocks(f); return java.nio.file.FileVisitResult.CONTINUE; }
-                    @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) { return java.nio.file.FileVisitResult.CONTINUE; }
-                });
-            } catch (java.io.IOException e) { /* gone meanwhile */ }
-            return n[0];
-        }
-        private static long blocks(java.nio.file.Path p) {
-            try { return android.system.Os.lstat(p.toString()).st_blocks * 512; } catch (android.system.ErrnoException e) { return 0; }
         }
 
         private static java.nio.file.Path external(int user, String type, String pkg) {
@@ -617,7 +607,7 @@ final class StandIns {
             java.nio.file.Path real = shared(pkg, ce);
             directory(real);
             if (!java.nio.file.Files.isSymbolicLink(d)) {
-                if (java.nio.file.Files.isDirectory(d)) deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
+                if (java.nio.file.Files.isDirectory(d)) HeldDir.deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
                 // /data/user/0 is a link to /data/data, which createDirectories takes for a file
                 if (!java.nio.file.Files.isDirectory(d.getParent())) java.nio.file.Files.createDirectories(d.getParent());
                 java.nio.file.Files.createSymbolicLink(d, real);
@@ -636,120 +626,58 @@ final class StandIns {
          *  where the sandbox has them, with a link here because artd reads them by the device's path */
         private static void profiles(int user, String pkg) throws java.io.IOException {
             java.nio.file.Path cur = curProfiles(user, pkg);
-            if (user != 0) prepare(cur, "rwx------");
+            if (user != 0) prepare(cur, 0700);
             else {
                 java.nio.file.Path real = java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof");
-                prepare(real, "rwx------");
+                prepare(real, 0700);
                 if (!java.nio.file.Files.isSymbolicLink(cur)) {
-                    if (java.nio.file.Files.isDirectory(cur)) deleteTree(cur);   // no app wrote to one here
+                    if (java.nio.file.Files.isDirectory(cur)) HeldDir.deleteTree(cur);   // no app wrote to one here
                     java.nio.file.Files.createDirectories(cur.getParent());
                     java.nio.file.Files.createSymbolicLink(cur, real);
                 }
             }
-            prepare(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg), "rwxrwx---");
+            prepare(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg), 0770);
         }
         private static java.nio.file.Path curProfiles(int user, String pkg) {
             return java.nio.file.Paths.get("/data/misc/profiles/cur/" + user + "/" + pkg);
         }
-        private static void prepare(java.nio.file.Path d, String mode) throws java.io.IOException {
+        private static void prepare(java.nio.file.Path d, int mode) throws java.io.IOException {
             directory(d);
-            java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+            try (HeldDir h = HeldDir.at(d)) { if (h != null) h.chmod(mode); }
         }
         private static void directory(java.nio.file.Path d) throws java.io.IOException {
             if (!java.nio.file.Files.isDirectory(d)) java.nio.file.Files.createDirectories(d);
         }
         private static void removeProfiles(int user, String pkg) throws java.io.IOException {
-            if (user == 0) deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof"));
-            deleteLinked(curProfiles(user, pkg));
-            deleteTree(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
+            if (user == 0) HeldDir.deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof"));
+            HeldDir.deleteLinked(curProfiles(user, pkg));
+            HeldDir.deleteTree(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
         }
 
         private static void remove(int user, String pkg, boolean ce) throws java.io.IOException {
             java.nio.file.Path d = dir(user, pkg, ce);
-            if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
-            if (user == 0) deleteLinked(shared(pkg, ce));
+            if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else HeldDir.deleteTree(d);
+            if (user == 0) HeldDir.deleteLinked(shared(pkg, ce));
         }
     }
 
     /** an app's directory of the shared storage: of user 0 a link to a hidden directory of the app's uid (box.sh appzygote), which
      *  rmdir of a link refuses (ENOTDIR), so the hidden ones go too */
     static void deleteExternal(java.nio.file.Path p) throws java.io.IOException {
-        java.nio.file.Path type = p.getParent();
-        java.io.File[] uids = type.getParent().toFile().listFiles((d, n) -> n.startsWith(".uid-"));
-        if (uids != null) for (java.io.File u : uids) deleteTree(u.toPath().resolve(type.getFileName()).resolve(p.getFileName()));
-        try { android.system.Os.remove(p.toString()); }
-        catch (android.system.ErrnoException e) {
-            if (e.errno == android.system.OsConstants.ENOTEMPTY) deleteTree(p);
-            else if (e.errno != android.system.OsConstants.ENOENT) throw new java.io.IOException(p + ": " + e.getMessage());
+        String type = p.getParent().getFileName().toString();
+        try (HeldDir android = HeldDir.at(p.getParent().getParent())) {
+            if (android == null) return;
+            for (String u : android.list()) if (u.startsWith(".uid-"))
+                try (HeldDir uid = android.dir(u); HeldDir t = uid == null ? null : uid.dir(type)) { if (t != null) t.remove(p.getFileName().toString()); }
+            try (HeldDir t = android.dir(type)) { if (t != null) t.remove(p.getFileName().toString()); }
         }
     }
 
-    /** a directory with what is in it; a link (box.sh appzygote) goes with the directory it names */
-    static void deleteLinked(java.nio.file.Path d) throws java.io.IOException {
-        if (!java.nio.file.Files.isSymbolicLink(d)) { deleteTree(d); return; }
-        java.nio.file.Path t = settled(d);
-        if (t != null) deleteTree(t);
-        java.nio.file.Files.delete(d);
-    }
-
-    /** the directory of an app that d names, itself or as box.sh's link; null: there is none, or the app put a link of its own in its
-     *  place or on the way there (in a portal sub-sandbox that directory is its to change), which may name another app's data */
-    static java.nio.file.Path settled(java.nio.file.Path d) {
-        try {
-            java.nio.file.Path in = d.getParent().toRealPath(), t = in.resolve(d.getFileName());
-            if (java.nio.file.Files.isSymbolicLink(t)) t = in.resolve(java.nio.file.Files.readSymbolicLink(t)).normalize();
-            java.nio.file.Path real = t.toRealPath();
-            if (real.equals(t)) return t;
-            D.warn("stand-in: installd: " + d + " leads to " + real + ", not to the app's directory: left alone");
-        } catch (java.io.IOException e) { /* none */ }
-        return null;
-    }
-
-    /** what is in an app's directory d (settled), or in its directory sub, unless that is a link */
+    /** what is in an app's directory d (its own place or box.sh's link), or in its directory sub */
     private static void deleteContents(java.nio.file.Path d, String sub) throws java.io.IOException {
-        if (d != null && sub != null) d = d.resolve(sub);
-        if (d == null || java.nio.file.Files.isSymbolicLink(d)) return;
-        java.io.File[] l = d.toFile().listFiles();
-        if (l != null) for (java.io.File f : l) deleteTree(f.toPath());
-    }
-
-    /** a directory with what is in it, without following links; installd removes as root, so a directory its owner may not change
-     *  (an app's /data/data in a portal sub-sandbox) is made its owner's first */
-    static void deleteTree(java.nio.file.Path d) throws java.io.IOException {
-        if (!java.nio.file.Files.exists(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
-        java.nio.file.Files.walkFileTree(d, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
-            @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes x) throws java.io.IOException {
-                deleteEntry(f);
-                return java.nio.file.FileVisitResult.CONTINUE;
-            }
-            @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
-                if (!(e instanceof java.nio.file.AccessDeniedException)) throw e;
-                try {
-                    android.system.StructStat s = android.system.Os.lstat(f.toString());
-                    if (!android.system.OsConstants.S_ISDIR(s.st_mode) || (s.st_mode & 0700) == 0700) throw e;
-                    android.system.Os.chmod(f.toString(), 0700);
-                } catch (android.system.ErrnoException x) { throw e; }
-                deleteTree(f);
-                return java.nio.file.FileVisitResult.CONTINUE;
-            }
-            @Override public java.nio.file.FileVisitResult postVisitDirectory(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
-                if (e != null) throw e;
-                deleteEntry(f);
-                return java.nio.file.FileVisitResult.CONTINUE;
-            }
-        });
-    }
-    private static void deleteEntry(java.nio.file.Path f) throws java.io.IOException {
-        try {
-            java.nio.file.Files.delete(f);
-        } catch (java.nio.file.AccessDeniedException e) {
-            String dir = f.toAbsolutePath().getParent().toString();
-            try {
-                int mode = android.system.Os.stat(dir).st_mode & 07777;
-                if ((mode & 0300) == 0300) throw e;
-                android.system.Os.chmod(dir, mode | 0300);
-                try { java.nio.file.Files.delete(f); } finally { android.system.Os.chmod(dir, mode); }
-            } catch (android.system.ErrnoException x) { throw e; }
+        try (HeldDir h = HeldDir.at(d); HeldDir s = h == null || sub == null ? null : h.dir(sub)) {
+            HeldDir x = sub == null ? h : s;
+            if (x != null) x.clear();
         }
     }
 }

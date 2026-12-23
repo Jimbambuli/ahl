@@ -13,7 +13,7 @@ import java.nio.file.Files;
 
 /**
  * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
- * mark, probe, listen, steal, share, reach, look, walk, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped (extras per step in the code).
+ * mark, probe, listen, steal, share, reach, look, walk, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, links (tests/smoke/links.sh; extras per step in the code).
  * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -57,6 +57,7 @@ public class NsProbe extends Activity {
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("paths".equals(step)) paths(i.getStringExtra("mate"), i.getStringExtra("other"), i.getStringExtra("host"));
             else if ("medialink".equals(step)) medialink(i.getStringExtra("other"));
+            else if ("links".equals(step)) Links.step(this, i);
             else if ("swap".equals(step)) swap(i.getStringExtra("host"));
             else if ("swapped".equals(step)) for (String p : new String[] {"/data/data/" + pkg, "/data/user_de/0/" + pkg, "/data/data/" + pkg + "/code_cache"}) open("swapped", "read", p + "/files/ns-marker", RD);
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);

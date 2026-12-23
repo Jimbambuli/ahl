@@ -12,7 +12,7 @@ JNIEXPORT jstring JNICALL Java_ahl_SystemZygote_nIsolatedProtection(JNIEnv* env,
 }
 
 JNIEXPORT jstring JNICALL Java_ahl_SystemZygote_nSysView(JNIEnv* env, jclass c) {
-    char r[150];
+    char r[250];
     seal_sys_report(r, sizeof(r));
     return (*env)->NewStringUTF(env, r);
 }

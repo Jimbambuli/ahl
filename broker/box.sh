@@ -179,6 +179,7 @@ if [ "$role" = appzygote ]; then
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
   # an app of android.internal.PROPERTY_NO_APP_DATA_STORAGE (AHL_APP_NO_DATA) has no directories of its own, nor in the shared storage
   EP=$pkg; [ -z "$AHL_APP_NO_DATA" ] || EP=
+  OWN="$EP ${UP[*]}"   # whose directories the app's processes make and remove entries in (jni/seal.h seal_sys_view)
   # their sandbox' directory is the uid's, no package's, so that one package's removal removes no other's data
   [ -n "$IN" ] || [ ${#UP[@]} = 0 ] || d=$AHL_APPS/uid-$uid
   # an app's directories of the shared storage, of all packages of its uid, live in one hidden directory SG (.nomedia) with Android/TYPE/PKG a
@@ -196,7 +197,7 @@ if [ "$role" = appzygote ]; then
   # /data/misc/profiles/cur/0/PKG; its reference profile (artd's), read only, at /data/misc/profiles/ref/PKG; no other package's
   CP=misc/profiles/cur/0 RP=misc/profiles/ref
   # what an app passes through but neither lists nor changes (a device: root's 0751 tmpfs): natively 0111 mounts, in a portal sub-sandbox
-  # directories the zygote makes 0111 (jni/appzygote_device.c) and which are their owner's again when the sandbox ends (ahl.StandIns.deleteTree)
+  # directories the zygote makes 0111 (jni/appzygote_device.c) and which are their owner's again when the sandbox ends (ahl.HeldDir)
   PASS="data user_de/0 $CP $RP"
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
@@ -231,6 +232,7 @@ if [ "$role" = appzygote ]; then
     [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ $n != "$AHL_STORE_FD" ] && [ -e $f ] && exec {n}>&-; done   # nothing else inherited reaches the zygote
     CV=(AHL_DATA=$d/root AHL_CODE=$AHL_REAL/reg)   # libahl_d_appzygote's views of /data
+    [ ${#SH[@]} -gt 0 ] || CV+=("AHL_OWN=$OWN")
     $B/spawn - - env -i PATH=$DP "${ENV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD ${AHL_WEBVIEW_ADDRESS:+AHL_WEBVIEW_ADDRESS=$AHL_WEBVIEW_ADDRESS} ${AHL_BOOT_IMAGE:+AHL_BOOT_IMAGE=$AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
@@ -242,7 +244,8 @@ if [ "$role" = appzygote ]; then
   # isolateAppData), so that /data/data/PKG/... is the same file by either name; an older root's user/0 directory becomes data
   mkdir -p $d; d=$(readlink -f $d); export AHL_APP_DIR=$d
   PD=$AHL_APPS/$pkg; mkdir -p $PD   # the app's own directory (natively its data, in a Flatpak links to it)
-  for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP; do [ ! -L $d/root/$e ] || rm $d/root/$e; done   # root/ is the app's to change: no link of its own leads this start elsewhere
+  # no link of an app's own leads this start elsewhere (root/ is its /data: without Landlock's layer below AHL_OWN, and before it, its to change)
+  for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP misc/apexdata misc/apexdata/com.android.art; do [ ! -L $d/root/$e ] || rm $d/root/$e; done
   mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP $d/root/$RP; [ -n "$FP$AHL_APP_NO_DATA" ] || mkdir -p $PD/ce $PD/de $PD/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
   mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
@@ -265,9 +268,11 @@ if [ "$role" = appzygote ]; then
     if [ -n "$FP" ]; then [ -L $l ] || rm -rf $l; mkdir -p ${l%/*}; ln -sfn ${m#*:} $l; else [ -L $l ] && rm $l; mkdir -p $l; fi; done
   . $B/render-server.sh; render_server ${AHL_VIEW}venus-app-$uid || exit 1
   # the app's own directories of the shared storage, of each package of its uid, made before its sandbox shows them
+  [ -z "$SG" ] || for t in data media obb; do [ ! -L $SG/$t ] || rm $SG/$t; done   # (as above)
   if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $EP "${UP[@]}"; do e=$AHL_STORE/0/Android/$t/$p
     if [ -n "$SG" ] && [ ! -L $e ]; then mkdir -p $e $SG/$t; mv -T $e $SG/$t/$p; ln -s ../.uid-$uid/$t/$p $e; fi
-    e=$(own $t $p); [ ! -L $e ] || rm $e; mkdir -p $e; done; done; if [ -n "$SG" ]; then mkdir -p $SG; touch $SG/.nomedia; fi; fi
+    e=$(own $t $p); [ ! -L $e ] || rm $e; mkdir -p $e; done; done; if [ -n "$SG" ]; then mkdir -p $SG; touch $SG/.nomedia
+    find $SG -mindepth 2 \( -type l -o -type p -o -type s \) -delete; fi; fi   # what an app has made there before: as on a device none (jni/seal.h)
   if [ -n "$FP" ]; then
     # a portal call passes a descriptor per path and dbus-daemon takes 16 per message; a view of the data directory costs none, so the paths stay
     # few: every package's data is real directories in the root (place), the directories of several packages in one directory G
@@ -339,6 +344,7 @@ if [ "$role" = appzygote ]; then
   exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)
   # an app of a CTS test world: what adb's shell shares with it (run-as, /data/local/tmp) is the tree's test part, which the Flatpak does not have
   dbg=(); [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/app.sh ] || . $DV/test/adbd/app.sh
+  own=(); [ ${#PK[@]} -gt 0 ] || own=(--setenv AHL_OWN "$OWN")
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
@@ -346,7 +352,7 @@ if [ "$role" = appzygote ]; then
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
-    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
+    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh reader SOCK: the reader (jni/reader.c), one per world: a read-only descriptor the broker hands to an app of another uid group is the
 # reader's descriptor of the same file, opened in its read-only view, so that no write, truncate, chmod or utimes through it works (EROFS). It

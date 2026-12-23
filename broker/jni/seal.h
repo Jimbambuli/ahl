@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/landlock.h>
@@ -29,13 +30,17 @@ static long seal_landlock_abi(void) {
     return syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
 }
 
+// making and removing what a directory has
+#define SEAL_FILES (LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR)
+#define SEAL_MAKE (SEAL_FILES | LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO | LANDLOCK_ACCESS_FS_MAKE_CHAR | LANDLOCK_ACCESS_FS_MAKE_BLOCK)
+
 // a rule for what fd names (a file: without the rights only a directory has); a symbolic link itself (O_NOFOLLOW) gets none
 static int32_t seal_rule_fd(int32_t rs, int32_t fd, uint64_t access) {
     struct landlock_path_beneath_attr b = {.allowed_access = access, .parent_fd = fd};
     struct stat st;
     if (fstat(fd, &st) != 0) return -1;
     if (S_ISLNK(st.st_mode)) return 0;
-    if (!S_ISDIR(st.st_mode)) b.allowed_access &= ~(uint64_t)(LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER);
+    if (!S_ISDIR(st.st_mode)) b.allowed_access &= ~(uint64_t)(LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER | SEAL_MAKE);
     return (int32_t)syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &b, 0);
 }
 
@@ -70,6 +75,15 @@ static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, cons
     return e;
 }
 
+// making and removing below path (links followed: box.sh's, before any app code runs), if it is there
+static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
+    const int32_t fd = (int32_t)syscall(SYS_openat, AT_FDCWD, path, O_PATH | O_DIRECTORY | O_CLOEXEC);   // not a preloaded library's open
+    if (fd < 0) return errno == ENOENT ? 0 : -1;
+    const int32_t e = seal_rule_fd(rs, fd, make);
+    close(fd);
+    return e;
+}
+
 // The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote (single-threaded) before it forks, so every process has it and none can loosen it.
 // It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and hides /usr, which a
 // portal sub-sandbox shows (Flatpak's own /sys and runtime /usr) and no mount may cover; no app process needs it. No boundary between apps, replaces no mount.
@@ -82,11 +96,14 @@ static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, cons
 // As on a device unless said: / itself is not listed. A descriptor of a file below none of these (another app's file from its provider, or a desktop
 // file the broker handed over: NAMED DEVIATION) is read and written through itself, opens again for writing only. NAMED DEVIATION: stat, access and
 // readlink of a name in /sys and /usr are not covered, and refusals are EACCES where the native mount gives ENOENT.
+// own (an app's sandbox; NULL: the system's packages'): the packages of its uid, ' ' between. It makes and removes entries only in their data (every
+// kind), their current profiles and their directories of the shared storage (files and directories: AOSP's policy gives an app no link, socket or
+// pipe in media_rw_data_file or user_profile_data_file) and in /dev, so that no link of its own is on the way where the system works.
 // 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
-static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
+static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* own) {
     if (seal_landlock_abi() < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
-    struct landlock_ruleset_attr a = {.handled_access_fs = R};
+    struct landlock_ruleset_attr a = {.handled_access_fs = own != NULL ? R | SEAL_MAKE : R};
     int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, sizeof(a.handled_access_fs), 0);
     int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (rs < 0 || at < 0) return -1;
@@ -121,6 +138,16 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
     }
     if (sys >= 0) close(sys);
     if (store >= 0) e |= seal_rule_fd(rs, store, R);
+    if (own != NULL) {
+        static const struct { const char* dir; uint64_t make; } in[] = {{"/data/data", SEAL_MAKE}, {"/data/user_de/0", SEAL_MAKE}, {"/data/misc/profiles/cur/0", SEAL_FILES},
+            {"/storage/emulated/0/Android/data", SEAL_FILES}, {"/storage/emulated/0/Android/media", SEAL_FILES}, {"/storage/emulated/0/Android/obb", SEAL_FILES}};
+        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE);   // (/dev/socket: elsewhere in a portal sub-sandbox)
+        for (char* p = strtok(own, " "); p != NULL; p = strtok(NULL, " "))
+            for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
+                char d[PATH_MAX];
+                e |= snprintf(d, sizeof(d), "%s/%s", in[i].dir, p) < (int)sizeof(d) ? seal_rule_make(rs, d, in[i].make) : -1;
+            }
+    }
     e |= prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
     e |= (int32_t)syscall(SYS_landlock_restrict_self, rs, 0);
     close(rs);
@@ -131,7 +158,7 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
 static void seal_sys_report(char* out, size_t n) {
     const long abi = seal_landlock_abi();
     if (abi >= 2) snprintf(out, n, "device: landlock %ld", abi);
-    else snprintf(out, n, "reduced: %s (in a Flatpak an app reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
+    else snprintf(out, n, "reduced: %s (an app may make links in the shared storage; in a Flatpak it reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below; devs: a directory of devices, or NULL; sockets: the only Unix socket paths to connect to (each a socket or a directory; ABI 9), NULL: no confinement; sockdir: the only directory to bind a Unix socket in (a child zygote's own), or NULL

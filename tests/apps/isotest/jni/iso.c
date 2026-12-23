@@ -87,3 +87,36 @@ JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_peerPidfd(JNIE
     int64_t r = sys(getsockopt_nr, fd, 1 /* SOL_SOCKET */, 77 /* SO_PEERPIDFD */, (int64_t)(intptr_t)&pidfd, (int64_t)(intptr_t)&len, 0);
     return r < 0 ? r : pidfd;
 }
+
+// swap(a, b, ms): a process of the app's own, which outlives the app's end by ActivityManagerService, exchanges a[i] and b[i] (renameat2) for ms
+// milliseconds: a directory and a symbolic link take turns at one name while the system works there (tests/smoke/links.sh). Its pid or -errno.
+#define SWAPS 400
+static char swaps[2][SWAPS][256];
+JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_swap(JNIEnv* env, jclass c, jobjectArray a, jobjectArray b, jint ms) {
+#if defined(__aarch64__)
+    const int64_t clone_nr = 220, rename_nr = 276, clock_nr = 113, exit_nr = 94, setsid_nr = 157;
+#else
+    const int64_t clone_nr = 56, rename_nr = 316, clock_nr = 228, exit_nr = 231, setsid_nr = 112;
+#endif
+    const jsize n = (*env)->GetArrayLength(env, a);
+    if (n > SWAPS || (*env)->GetArrayLength(env, b) != n) return -9999;
+    for (jsize i = 0; i < n; i++) for (int32_t k = 0; k < 2; k++) {
+        jstring s = (*env)->GetObjectArrayElement(env, k == 0 ? a : b, i);
+        const jsize l = (*env)->GetStringUTFLength(env, s);
+        if (l > 255) return -9999;
+        (*env)->GetStringUTFRegion(env, s, 0, (*env)->GetStringLength(env, s), swaps[k][i]);
+        swaps[k][i][l] = 0;
+        (*env)->DeleteLocalRef(env, s);
+    }
+    const int64_t pid = sys(clone_nr, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
+    if (pid != 0) return pid;
+    int64_t t0[2], t[2];
+    sys(setsid_nr, 0, 0, 0, 0, 0, 0);
+    sys(clock_nr, 1, (int64_t)(intptr_t)t0, 0, 0, 0, 0);
+    do {
+        for (jsize i = 0; i < n; i++) sys(rename_nr, -100, (int64_t)(intptr_t)swaps[0][i], -100, (int64_t)(intptr_t)swaps[1][i], 2 /* RENAME_EXCHANGE */, 0);
+        sys(clock_nr, 1, (int64_t)(intptr_t)t, 0, 0, 0, 0);
+    } while ((t[0] - t0[0]) * 1000 + (t[1] - t0[1]) / 1000000 < ms);
+    sys(exit_nr, 0, 0, 0, 0, 0, 0);
+    return 0;
+}

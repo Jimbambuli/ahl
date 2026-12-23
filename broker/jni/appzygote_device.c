@@ -804,9 +804,9 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
         close(af);
     }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp);
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp, getenv("AHL_OWN"));
     if (store >= 0) close(store);
-    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD");
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_OWN");
     if (view < 0) {
         fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
         _exit(1);

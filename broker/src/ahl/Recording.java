@@ -128,7 +128,7 @@ final class Recording {
                 Files.copy(p, z);
             }
         }
-        StandIns.deleteTree(dir.toPath());
+        HeldDir.deleteTree(dir.toPath());
         D.log("broker: recording " + zip + " (" + zip.length() / 1024 + " kB, " + steps.size() + " snapshots)");
         File[] all = root().listFiles((x, f) -> f.endsWith(".zip"));
         if (all == null) return;
