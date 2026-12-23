@@ -21,6 +21,9 @@ libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
 # MediaProvider's process (com.android.providers.media.module)
 libdrmframework_jni
+# android.media.effect and the filter framework below it (base_system.mk, media_system.mk): the JNI library and the native
+# filters its programs load by name
+libfilterfw libfilterpack_imageproc
 # RenderScript's JNI library (handheld_system.mk) and its compilers (base_system.mk): without them an app that uses it ends
 librs_jni bcc ld.mc
 # android.media.FaceDetector's library with its data (base_system.mk): without it the class finds no face in any picture
@@ -173,6 +176,10 @@ com.android.hardware.audio
 # software codecs' service media.swcodec is in the APEX com.android.media.swcodec (above)
 mediaserver mediaextractor
 android.hardware.power-service.example android.hardware.lights-service.example
+# AOSP's ClearKey plugin of MediaDrm as goldfish has it: a lazy HAL (IDrmFactory/clearkey), started when an app asks for it
+android.hardware.drm-service-lazy.clearkey
+# ... and of MediaCas: AOSP's lazy CAS HAL (IMediaCasService/default) with its ClearKey plugin (base_vendor.mk)
+android.hardware.cas-service.example-lazy libclearkeycasplugin
 # the APEX packages of the boot and system server class paths (P6b, FW1: 29 of them with files in use)
 com.android.adservices com.android.appsearch com.android.art com.android.bt com.android.configinfrastructure
 com.android.conscrypt com.android.crashrecovery com.android.devicelock com.android.extservices com.android.healthfitness

@@ -36,13 +36,15 @@ if [ -n "$hp" ]; then tr '\0' '\n' < /proc/$hp/environ > $O/audio-hal.env; cp /p
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 added() { grep -q "hals: $1 added by uid $2" $O/broker.log; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
-awk '$1 == "service" {n = $2} $1 == "class" && n != "" && ($2 == "hal" || $2 == "early_hal") {print n; n = ""}' $(readlink -f $T/device)/vendor/etc/init/*.rc | sort > $O/hal-services.txt
+# the vendor's HALs init starts with their class, and those it starts only for their interface ("disabled": lazy ones)
+awk 'function put() { if (n != "" && hal) print n > (off ? L : H); n = "" } FNR == 1 {put()} $1 == "service" {put(); n = $2; hal = off = 0} $1 == "class" && ($2 == "hal" || $2 == "early_hal") {hal = 1}
+  $1 == "disabled" {off = 1} END {put()}' H=$O/hal-services.tmp L=$O/hal-lazy.tmp $(readlink -f $T/device)/vendor/etc/init/*.rc; sort $O/hal-services.tmp > $O/hal-services.txt
 grep -q 'hals: no GPS in this world' $O/broker.log && sed -i '/^vendor.gnss-ahl$/d' $O/hal-services.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "native" {print $2}' | sort > $O/native-services.txt
 # init's lazy services not in the list: started when NAME is first asked for (ahl.Hals.startLazy); artd by the boot dexopt of the first start
 D=$(readlink -f $T/device)
 awk '$1 == "service" {n = $2} $1 == "interface" && $2 == "aidl" && n != "" {print n}' $D/system/etc/init/*.rc $D/system_ext/etc/init/*.rc $D/apex/*/etc/*.rc 2>/dev/null \
-  | sort -u | comm -23 - $O/native-services.txt > $O/lazy-services.txt
+  | cat - $O/hal-lazy.tmp | sort -u | comm -23 - $O/native-services.txt > $O/lazy-services.txt
 sed 's/.*started \([^ ]*\) .*/\1/' $O/started-before.txt | sort > $O/started-names.txt
 chk "the list's native services started before its steps (beside them only init's lazy services asked for)" "[ -s $O/native-services.txt ] && [ \"\$(comm -23 $O/started-names.txt $O/hal-services.txt | comm -23 - $O/lazy-services.txt)\" = \"\$(cat $O/native-services.txt)\" ]"
 chk "the HALs started when the list's services first looked up an instance, before the shell's lookups" "[ \"\$(comm -12 $O/started-names.txt $O/hal-services.txt)\" = \"\$(cat $O/hal-services.txt)\" ]"
