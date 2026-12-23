@@ -82,6 +82,9 @@ CtsJvmtiRunTest913HostTestCases
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
 --skip-system-status-check com.android.tradefed.suite.checker.EnforcedSeLinuxChecker
 
+[option: sdk_sandbox (advertising SDKs) is left out of the world on purpose, data/system-services.txt; the module only sets the service's test allowlist, for a run in such a sandbox, and AOSP gives up when that command fails]
+--module-arg CtsWidgetTestCases:throw-if-cmd-fail:false
+
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases
 CtsAlarmManagerTestCases
