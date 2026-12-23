@@ -21,6 +21,9 @@ libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
 # MediaProvider's process (com.android.providers.media.module)
 libdrmframework_jni
+# android.media.effect and the filter framework below it (base_system.mk, media_system.mk): the JNI library and the native
+# filters its programs load by name
+libfilterfw libfilterpack_imageproc
 # RenderScript's JNI library (handheld_system.mk) and its compilers (base_system.mk): without them an app that uses it ends
 librs_jni bcc ld.mc
 # android.media.FaceDetector's library with its data (base_system.mk): without it the class finds no face in any picture
