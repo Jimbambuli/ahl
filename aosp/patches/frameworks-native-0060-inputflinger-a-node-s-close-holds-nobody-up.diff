@@ -1,0 +1,69 @@
+inputflinger: a node's close holds nobody up
+
+The kernel's close of an evdev or mousedev node waits for an RCU grace period,
+about 20 ms. EventHub closes with its lock held, so whoever asks the reader
+something meanwhile waits: at the start of a system whose /dev/input has the
+nodes of a desktop, which are closed again, InputManagerService and
+AudioService wait about half a second together. The node is closed by a thread
+of its own; nothing reads it any more by then (it has left the epoll set).
+
+diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
+--- a/services/inputflinger/reader/EventHub.cpp
++++ b/services/inputflinger/reader/EventHub.cpp
+@@ -59,6 +59,7 @@
+ #include <filesystem>
+ #include <optional>
+ #include <regex>
++#include <thread>
+ #include <utility>
+ 
+ #include "EventHub.h"
+@@ -98,6 +99,12 @@
+     return ::ioctl(fd, request, arg);
+ }
+ 
++// Closing a node waits until no processor uses it (the kernel's synchronize_rcu, about 20 ms for each):
++// not under mLock, where every caller of the reader would wait for a desktop's two dozen devices.
++static void closeNodeLater(int fd) {
++    std::thread([fd] { ::close(fd); }).detach();
++}
++
+ // v4l2 devices go directly into /dev
+ static const char* DEVICE_PATH = "/dev";
+ 
+@@ -609,7 +616,7 @@
+ 
+ void EventHub::Device::close() {
+     if (fd >= 0) {
+-        ::close(fd);
++        closeNodeLater(fd);
+         fd = -1;
+     }
+ }
+@@ -2394,7 +2401,7 @@
+         const std::string& item = mExcludedDevices[i];
+         if (identifier.name == item) {
+             ALOGI("ignoring event id %s driver %s\n", devicePath.c_str(), item.c_str());
+-            close(fd);
++            closeNodeLater(fd);
+             return;
+         }
+     }
+@@ -2403,7 +2410,7 @@
+     int driverVersion;
+     if (ioctl(fd, EVIOCGVERSION, &driverVersion)) {
+         ALOGE("could not get driver version for %s, %s\n", devicePath.c_str(), strerror(errno));
+-        close(fd);
++        closeNodeLater(fd);
+         return;
+     }
+ 
+@@ -2411,7 +2418,7 @@
+     struct input_id inputId;
+     if (ioctl(fd, EVIOCGID, &inputId)) {
+         ALOGE("could not get device input id for %s, %s\n", devicePath.c_str(), strerror(errno));
+-        close(fd);
++        closeNodeLater(fd);
+         return;
+     }
+     identifier.bus = inputId.bustype;
