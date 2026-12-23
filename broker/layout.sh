@@ -43,8 +43,10 @@ ahl_shared() {
 ahl_clear_caches() {
   find $AHL_HOME/dalvik-cache $AHL_SYS/system/package_cache -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true
   find $AHL_REG -mindepth 2 -maxdepth 2 -name oat -type d -exec rm -r --one-file-system {} + 2> /dev/null || true
-  for d in $AHL_APPS/*/ce/cache $AHL_APPS/*/ce/code_cache $AHL_APPS/*/de/cache $AHL_APPS/*/de/code_cache; do
-    [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true; done
+  # an app's ce and de may be box.sh's links into its root/: past those no link is followed, the app's own may lead anywhere
+  local a c e l d; for a in $AHL_APPS/*/; do a=$(readlink -f "$a"); for e in ce de; do l=$(readlink "$a/$e" || echo $e); for c in cache code_cache; do
+    d=$(realpath -ms "$a/$l/$c"); [ -d "$d" ] && [ "$(readlink -f "$d")" = "$d" ] || continue
+    find "$d" -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true; done; done; done
   echo "ahl: the world's caches cleared" >> $AHL_LOG/broker.log
 }
 
