@@ -760,8 +760,8 @@ struct WaylandFrameComposer::State {
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
     // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
     // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
-    // the app's window with the button held, the bridge carries it on as the desktop's drag (wl_data_device.start_drag with
-    // the press's serial, copy; its icon a surface for the app's drag shadow) and says "drag out"; the broker answers with
+    // the app's window with the button held, or the finger, the bridge carries it on as the desktop's drag
+    // (wl_data_device.start_drag with the press's serial, copy; its icon a surface for the app's drag shadow) and says "drag out"; the broker answers with
     // the shadow as Android shows it then ("drag icon W H X Y" with a memfd of W x H premultiplied ARGB8888 pixels touched at
     // X Y); the pointer's button stays held for Android until the broker ended Android's drag ("drag released"); "drag gone"
     // when the desktop's drag made of it ended
@@ -783,7 +783,8 @@ struct WaylandFrameComposer::State {
     struct DragOut {   // an app's drag that may leave its window: its text, links and files' transfer key in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
         size_t text = 0, uris = 0, key = 0;
-        int32_t task = 0;   // the window the pointer's press is on
+        int32_t task = 0;   // the window the press is on
+        int32_t touch = -1;   // the touch point it began with (wl_touch id; -1: the pointer)
     };
     wl_surface* dragIcon = nullptr;            // the drag icon of the app's drag that went to the desktop: its shadow
     wp_viewport* dragIconViewport = nullptr;
@@ -794,8 +795,13 @@ struct WaylandFrameComposer::State {
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
     bool heldFinger = false;                   // ... the left button as a finger (its window's app takes the pointer so)
+    bool heldTouch = false;                    // ... or the touch screen's point, until "drag released"
     void dragLine(const std::string& line);
     void dragOutOf(Task* t);
+    bool outside(const Task* t, double x, double y) const {   // a point of its surface (logical) off Android's window
+        const double m = t->margin;
+        return x < m || y < m || x >= m + t->w / scale || y >= m + t->h / scale;
+    }
     void releaseHeld();
     uint32_t selectionNo = 0;                  // the number of the selection told last ("clip offer N")
     struct ClipOut {   // the world's clip as the bridge's selection: its text, HTML, links, files' key and image in a memfd
@@ -1250,7 +1256,8 @@ void pointerLeave(void* data, wl_pointer*, uint32_t, wl_surface*) {
     auto* st = static_cast<State*>(data);
     if (st->two.on) st->fingersEnd("the pointer left the window");
     if (st->pointerTask == nullptr) return;
-    if (st->dragOut && st->buttons != 0 && st->band == 0) st->dragOutOf(st->pointerTask);   // (no implicit grab's motion outside)
+    if (st->dragOut && st->dragOut->touch == -1 && st->buttons != 0 && st->band == 0) 
+        st->dragOutOf(st->pointerTask);   // (no implicit grab's motion outside)
     if (st->dragHeld) {   // the app's drag went to the desktop: its button stays held for Android until "drag released"
         st->pointerTask = nullptr;
         return;
@@ -1281,13 +1288,10 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
         return;
     }
     if (st->finger() && st->buttons == 0) return;
-    if (st->dragOut && st->buttons != 0) {   // an app's drag that may leave its window: outside it, the desktop's
-        const State::Task* t = st->pointerTask;
-        const double m = t->margin;
-        if (st->px < m || st->py < m || st->px >= m + t->w / st->scale || st->py >= m + t->h / st->scale) {
-            st->dragOutOf(st->pointerTask);
-            return;
-        }
+    // an app's drag that may leave its window: outside it, the desktop's
+    if (st->dragOut && st->dragOut->touch == -1 && st->buttons != 0 && st->outside(st->pointerTask, st->px, st->py)) {
+        st->dragOutOf(st->pointerTask);
+        return;
     }
     st->touchAt();
     st->sync(kTouch);
@@ -1320,7 +1324,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     }
     if (pressed) st->pointerTask->pressSerial = serial;
     if (pressed && st->pointerTask->framesWatched && st->pointerTask->inputWaiting == 0) st->pointerTask->inputWaiting = nowNs();
-    if (!pressed && st->dragOut) {   // the app's drag ended in its window: Android's
+    if (!pressed && st->dragOut && st->dragOut->touch == -1) {   // the app's drag ended in its window: Android's
         ALOGI("hwc3-wayland: an app's drag ended in its window on task %d", st->pointerTask->id);
         st->dragOut.reset();
     }
@@ -1701,7 +1705,7 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
         wl_touch_release(st->touch);
         st->touch = nullptr;
         st->touches.clear();
-        st->touchReport = false;
+        st->touchReport = st->heldTouch = false;
         st->seatTouch();
         ALOGI("hwc3-wayland: the seat has no touch");
     }
@@ -2465,6 +2469,8 @@ void touchUp(void* data, wl_touch*, uint32_t serial, uint32_t time, int32_t id) 
     if (it == st->touches.end()) return;
     if (State::Task* t = st->taskById(it->second.task)) t->inputSerial = serial, t->inputAt = nowNs();
     st->seatSerial = serial;
+    if (st->heldTouch) return;   // (lifted for Android with "drag released")
+    if (st->dragOut && st->dragOut->touch == id) st->dragOut.reset();   // the app's drag ended in its window: Android's
     const int64_t when = eventNs(time);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, -1);
@@ -2476,7 +2482,11 @@ void touchMotion(void* data, wl_touch*, uint32_t time, int32_t id, wl_fixed_t x,
     auto* st = static_cast<State*>(data);
     auto it = st->touches.find(id);
     State::Task* t = it != st->touches.end() ? st->taskById(it->second.task) : nullptr;
-    if (t == nullptr || t->surface == nullptr) return;   // (its window went: the point stays where it was until it lifts)
+    if (t == nullptr || t->surface == nullptr || st->heldTouch) return;   // (its window went: the point stays where it was until it lifts)
+    if (st->dragOut && st->dragOut->touch == id && st->outside(t, wl_fixed_to_double(x), wl_fixed_to_double(y))) {
+        st->dragOutOf(t);
+        return;
+    }
     const int64_t when = eventNs(time);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
     st->touchPut(t, wl_fixed_to_double(x), wl_fixed_to_double(y), when);
@@ -2490,6 +2500,8 @@ void touchFrame(void* data, wl_touch*) {
 // the compositor took the points (a gesture of its own): palms, which the reader cancels, then lifted
 void touchCancel(void* data, wl_touch*) {
     auto* st = static_cast<State*>(data);
+    if (st->heldTouch) return;   // the compositor took the point for the drag made of the app's
+    if (st->dragOut && st->dragOut->touch != -1) st->dragOut.reset();
     st->touchReport = false;
     if (st->touches.empty()) {
         st->pending.erase(std::remove_if(st->pending.begin(), st->pending.end(),
@@ -3329,24 +3341,30 @@ void State::dragLine(const std::string& line) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
-        if (pointerTask == nullptr || buttons == 0 || dataDevice == nullptr) {   // (the press ended meanwhile)
-            ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
+        const bool pressed = pointerTask != nullptr && buttons != 0, touched = !pressed && touches.size() == 1;
+        if ((!pressed && !touched) || dataDevice == nullptr) {   // (the press ended meanwhile)
+            ALOGI("hwc3-wayland: an app's drag: no press of the pointer or a finger on a window of Android's: it stays Android's");
             return;
         }
-        dragOut = DragOut{fd, text, uris, key, pointerTask->id};
-        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
-              pointerTask->id, text, uris, key);
+        dragOut = DragOut{fd, text, uris, key, pressed ? pointerTask->id : touches.begin()->second.task,
+                          pressed ? -1 : touches.begin()->first};
+        ALOGI("hwc3-wayland: an app's drag on task %d (%s) may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
+              dragOut->task, pressed ? "pointer" : "touch", text, uris, key);
         return;
     }
     if (line == "drag released") {
+        if (heldTouch) {
+            heldTouch = false;
+            touchCancel(this, touch);
+        }
         if (dragHeld) releaseHeld();
         return;
     }
     ALOGE("hwc3-wayland: %s?", line.c_str());
 }
 
-// the pointer with the button held leaves the window of the app's drag (dragOut): the desktop's drag from the press, with the
-// app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
+// the pointer with the button held, or the finger, leaves the window of the app's drag (dragOut): the desktop's drag from the
+// press, with the app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
 void State::dragOutOf(Task* t) {
     const DragOut d = *dragOut;
     dragOut.reset();
@@ -3366,8 +3384,12 @@ void State::dragOutOf(Task* t) {
         if (viewporter != nullptr) dragIconViewport = wp_viewporter_get_viewport(viewporter, dragIcon);
     }
     wl_data_device_start_drag(dataDevice, s, t->surface, dragIcon, t->pressSerial);
-    dragHeld = true;
-    heldFinger = finger();
+    if (d.touch != -1) {
+        heldTouch = true;
+    } else {
+        dragHeld = true;
+        heldFinger = finger();
+    }
     ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
           dragIcon != nullptr ? ", its drag icon for its shadow" : "");
     tell("drag out");

@@ -56,11 +56,17 @@ public class Main extends Activity {
             return v.onApplyWindowInsets(in);
         });
     }
-    /** A drag from the app: a press on "carry" moved 10 px starts a drag with the text "carried"; "fling": global drag "flung-W10"; "link": global drag of a link; "file": the app's own file via its provider, DRAG_FLAG_GLOBAL_URI_READ. */
+    /** A drag from the app: a press on "carry" moved 10 px starts a drag with the text "carried"; "fling": global drag "flung-W10"; "link": global drag of a link; "file": the app's own file via its provider, DRAG_FLAG_GLOBAL_URI_READ; "app": an app to start. */
     View carry() { return carry(0xff447799, "carry", "carried", 0); }
     View carry(int color, String name, String text, int flags) { return carry(color, name, android.content.ClipData.newPlainText("", text), flags); }
     static final android.net.Uri LINK = android.net.Uri.parse("https://example.org/linked-R6d");
     static final android.net.Uri FILE = android.net.Uri.parse("content://io.github.jimbambuli.ahl.win.files/out-R6d.txt");
+    /** An app to start, as AOSP's launchers drag one (MIMETYPE_APPLICATION_ACTIVITY). */
+    android.content.ClipData launcher() {
+        Intent i = new Intent().putExtra("android.intent.extra.PENDING_INTENT", android.app.PendingIntent.getActivity(this, 0, new Intent(this, Main.class), android.app.PendingIntent.FLAG_IMMUTABLE))
+                .putExtra(Intent.EXTRA_USER, android.os.Process.myUserHandle());
+        return new android.content.ClipData("app", new String[] {"application/vnd.android.activity"}, new android.content.ClipData.Item(i));
+    }
     View carry(int color, String name, android.content.ClipData clip, int flags) {
         View v = block(color, name, () -> { });
         float[] at = new float[2];
@@ -143,7 +149,7 @@ public class Main extends Activity {
                         block(0xff5599dd, "client", () -> { Up.phase = 0; startActivityForResult(new Intent(this, Up.class), 7); })), block(0xff66ccaa, "watch", this::watch), row(carry(), carry(0xffcc3366, "fling", "flung-W10", View.DRAG_FLAG_GLOBAL), carry(0xff6699ff, "drop", "dropped", 0)),
                 row(carry(0xff7733aa, "link", android.content.ClipData.newRawUri("", LINK), View.DRAG_FLAG_GLOBAL),
                         carry(0xff33aa77, "file", new android.content.ClipData("file", new String[] {"text/plain"}, new android.content.ClipData.Item(FILE)),
-                                View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ)), text());
+                                View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ), carry(0xff22bbcc, "app", launcher(), View.DRAG_FLAG_GLOBAL)), text());
         root.setOnTouchListener((v, e) -> pen(e)); root.setOnHoverListener((v, e) -> pen(e));
         setContentView(root);
     }

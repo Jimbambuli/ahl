@@ -234,10 +234,7 @@ final class AppConfig {
                 else DesktopOpen.request(pkg, x, uid);
                 return null;
             }
-            if (uid != android.os.Process.SHELL_UID) {
-                android.content.pm.ApplicationInfo s = info(pm, STARTER);
-                if (s == null || s.uid != uid || !s.isPrivilegedApp()) throw new SecurityException("uid " + uid + ": only for the starter");
-            }
+            if (uid != android.os.Process.SHELL_UID && !starter(uid)) throw new SecurityException("uid " + uid + ": only for the starter");
             if (method.equals("location")) return HostLocation.call(pkg, x);
             if (method.equals("display")) return DesktopState.display();
             if (method.equals("desktopkey")) return DesktopKey.state();
@@ -364,6 +361,11 @@ final class AppConfig {
                 default: return null;
             }
         } finally { Binder.restoreCallingIdentity(id); }
+    }
+    /** Whether UID is AHL Settings, the world's privileged app of that name. */
+    static boolean starter(int uid) {
+        android.content.pm.ApplicationInfo s = info(SystemServices.ctx.getPackageManager(), STARTER);
+        return s != null && s.uid == uid && s.isPrivilegedApp();
     }
     private static android.content.pm.ApplicationInfo info(android.content.pm.PackageManager pm, String pkg) {
         try { return pkg == null ? null : pm.getApplicationInfo(pkg, 0); }
