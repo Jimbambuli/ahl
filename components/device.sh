@@ -160,7 +160,6 @@ for l in sys.stdin:
       -lc $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
   done
   cp $I/system/core/rootdir/public.libraries.android.txt/android_x86_64/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
-  printf '%s\n' libahl_d_rt.so libahl_d_lock.so libahl_d_seal.so libandroid_servers.so libalarm_jni.so >> $OUT/system/etc/public.libraries.txt
   mesa_venus $X/external/mesa3d || return 1
   mkdir -p $OUT/linkerconfig
   $HX/bin/linkerconfig --root $OUT --treblelize --target $OUT/linkerconfig > $OUT/.linkerconfig.log 2>&1 || { tail -5 $OUT/.linkerconfig.log; return 1; }
