@@ -71,7 +71,8 @@ def package(f, rel, own=False):
         if len(c) != 1 or read(c[0]) != inner: row(True, None, 'the decompressed package is another', 'apex', rel)
         return None
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR', '/var/tmp')) as t, zipfile.ZipFile(f) as z:
-        img, pub = z.extract('apex_payload.img', t), z.read('apex_pubkey')
+        try: img, pub = z.extract('apex_payload.img', t), z.read('apex_pubkey')
+        except zipfile.BadZipFile as e: row(True, None, str(e), 'apex payload', rel); return None
         v, i = run(*AVB, 'verify_image', '--image', img), run(*AVB, 'info_image', '--image', img).stdout
         m = re.search(r'Public key \(sha1\):\s*(\w+)', i)
         if v.returncode or not m or m[1] != hashlib.sha1(pub).hexdigest(): row(True, sha(pub), 'does not verify', 'apex payload', rel)
