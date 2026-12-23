@@ -43,6 +43,7 @@ device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-frame-composer
 external/selinux external-selinux-0001-userspace-policy.diff
 packages/modules/Connectivity packages-modules-Connectivity-0001-no-clat-without-bpf-filesystem.diff
 packages/modules/Connectivity packages-modules-Connectivity-0002-dns-helper-without-bpf-filesystem.diff
+packages/modules/Connectivity packages-modules-Connectivity-0003-apex-without-the-thread-daemon.diff
 system/core system-core-0006-no-process-group-without-cgroup-v2.diff
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-import-fence-export.diff
 hardware/interfaces hardware-interfaces-0003-bufferpool2-connection-id-pid-namespace.diff
