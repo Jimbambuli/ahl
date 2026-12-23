@@ -78,6 +78,12 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
         try { return wav(s).getPath(); }
         catch (Exception e) { D.warn("broker: notification sound " + s.uri + " not for the desktop: " + e); return null; }
     }
+    static long lengthMs(String wav) {
+        try (RandomAccessFile r = new RandomAccessFile(wav, "r")) {
+            r.seek(28);   // the header's bytes per second
+            return Math.max(1000, (r.length() - 44) * 1000 / Integer.reverseBytes(r.readInt()));
+        } catch (java.io.IOException | ArithmeticException e) { return MAX_S * 1000; }
+    }
     static void play(Sound s) {
         if (!DesktopNotifications.mayPlay()) { D.log("broker: notification sound " + s.uri + " not played: the desktop's Do Not Disturb is on or not known"); return; }
         D.log("broker: notification sound " + s.uri + (s.looping ? " (insistent)" : ""));

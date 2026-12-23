@@ -630,8 +630,14 @@ final class DesktopTasks {
 
     /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks-base-0033) */
     private static void hostFocus(int focus) {
+        hostFocus = focus;
         com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class)
                 .setDisplayHostFocus(android.view.Display.DEFAULT_DISPLAY, focus);
+    }
+
+    private static volatile int hostFocus = com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN;
+    static boolean focused() {
+        return hostFocus != com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN && hostFocus != com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE;
     }
 
     private static int uid(android.content.Context ctx, String pkg) {

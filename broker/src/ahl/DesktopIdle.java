@@ -49,6 +49,14 @@ final class DesktopIdle {
     private static DesktopIdle instance;
     private static boolean bootCompleted;
 
+    /** The desktop is locked, idle or asleep: also while a wake lock (Telecom's for a call) has the display on. */
+    static boolean away() {
+        DesktopIdle d;
+        synchronized (DesktopIdle.class) { d = instance; }
+        if (d == null) return false;
+        synchronized (d) { return d.asleep; }
+    }
+
     static void beforeBoot(Context ctx) {
         ctx.registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, android.content.Intent i) {
