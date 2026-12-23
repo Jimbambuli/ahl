@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """signatures.py [--certs DIR] [--release] TREE [APK...]: whose keys the tree's parts are signed with (docs/signing.md).
 
-One line for each APK, APEX (container and payload) and other part that names a key: state, SHA-256 of the certificate (of
-the AVB public key for a payload), key, kind, path. RED: signed with a public test key while a release is asked for, not
+One line for each APK, APEX (container, and the public key it names) and other part that names a key: state, SHA-256 of the
+certificate (of the AVB public key), key, kind, path. RED: signed with a public test key while a release is asked for, not
 with a key of DIR, or broken. --certs DIR: the release's certificates (*.x509.pem, apex.avbpubkey; private keys are not
 read); implies --release. APK: further packages with a key of their own, e.g. AHL Settings. Exit 1 if a line is RED.
-env: AHL_AOSP (the AOSP tree, for avbtool and apksigner), AHL_JDK"""
-import argparse, base64, glob, hashlib, os, re, subprocess, sys, tempfile, zipfile
+env: AHL_AOSP (the AOSP tree, for apksigner), AHL_JDK"""
+import argparse, base64, glob, hashlib, os, re, subprocess, sys, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 A = os.environ.get('AHL_AOSP') or os.path.expanduser('~/ahl-build/work/aosp64')
 JAVA = os.path.join(os.environ.get('AHL_JDK') or A + '/prebuilts/jdk/jdk21/linux-x86', 'bin/java')
 TOOLS = A + '/prebuilts/sdk/tools/linux'
-AVB = [sys.executable, A + '/external/avb/avbtool.py']
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 p.add_argument('--certs'); p.add_argument('--release', action='store_true')
 p.add_argument('tree'); p.add_argument('apk', nargs='*')
@@ -64,13 +63,11 @@ def package(f, rel, own=False):
     if kind == 'apk':
         m = re.search(r'sharedUserId\(0x0101000b\)="([^"]+)"', run(TOOLS + '/bin/aapt2', 'dump', 'xmltree', '--file', 'AndroidManifest.xml', f).stdout)
         return (m[1], d, rel) if m else None
-    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR', '/var/tmp')) as t, zipfile.ZipFile(f) as z:
-        try: img, pub = z.extract('apex_payload.img', t), z.read('apex_pubkey')
-        except zipfile.BadZipFile as e: row(True, None, str(e), 'apex payload', rel); return None
-        v, i = run(*AVB, 'verify_image', '--image', img), run(*AVB, 'info_image', '--image', img).stdout
-        m = re.search(r'Public key \(sha1\):\s*(\w+)', i)
-        if v.returncode or not m or m[1] != hashlib.sha1(pub).hexdigest(): row(True, sha(pub), 'does not verify', 'apex payload', rel)
-        else: judge(sha(pub), 'AVB key', 'apex payload', rel)
+    # delivered without its image (tools/apex.sh), so there is no payload signature: the key it names, and that /apex has the same module
+    with zipfile.ZipFile(f) as z: names, pub, man = z.namelist(), z.read('apex_pubkey'), z.read('apex_manifest.pb')
+    judge(sha(pub), 'AVB key', 'apex public key', rel)
+    if 'apex_payload.img' in names: row(True, None, 'has its image', 'apex', rel)
+    if man not in manifests: row(True, None, 'not the module unpacked in /apex', 'apex', rel)
 
 
 T = os.path.realpath(a.tree)
@@ -81,6 +78,7 @@ for top in ('device', 'starter', 'own', 'broker', 'data', 'venus'):   # parts of
         if rel == 'device': ds[:] = [x for x in ds if x != 'test']   # no Flatpak has test/
         files += [(os.path.join(d, f), os.path.join(rel, f)) for f in fs if not os.path.islink(os.path.join(d, f))]
 if not any(r.startswith('device/system/') for _, r in files): sys.exit('signatures: no device world in ' + T)
+manifests = {read(m) for m in glob.glob(glob.escape(T) + '/device/apex/*/apex_manifest.pb')}
 work, tests = [], 0
 for f, rel in sorted(files, key=lambda x: x[1]):
     if re.fullmatch(r'broker/[^/]+\.apk', rel): tests += 1; continue   # the test apps, which the Flatpak leaves out

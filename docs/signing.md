@@ -51,6 +51,25 @@ target-files archive and lets AOSP's `sign_target_files_apks` sign it, as a devi
 modules again. The AOSP tree and the test-key components are not changed, so both kinds of build can use the same tree and
 store. It takes about three minutes and 2.5 GB in the store.
 
+### APEX modules without their image
+
+A device mounts the image (`apex_payload.img`) of an APEX file, so its content is on the device once. AHL cannot mount (no root,
+no loop devices), so the content is delivered unpacked, in `/apex`. The image in the package would be a second copy that nothing
+reads, and the packages are delivered without it: `tools/apex.sh`, called by `components/device.sh` and again by
+`components/sign.sh` after the signing. What is left is what PackageManager and the module's licence page need: the manifests, the
+public key `apex_pubkey` and the notice. The container is signed again with its own key (APK signature scheme v3, as Soong signs
+it), so module names, versions and signers are those of the full package. Such a package cannot be installed on a device.
+
+This is a deviation from Android, and it decides who checks what:
+
+- **Payload signature:** checked once, in the build, before the image is taken out. In what is delivered there is none any more.
+- **Content of `/apex`:** Android checks it with dm-verity against the payload signature. AHL never could: also with the image in
+  the package nothing compared the unpacked files with it. They are protected as every other file of AHL is, by the OSTree
+  commit of the Flatpak: signed with the repository's OpenPGP key and checked, file by file, when it is downloaded. `flatpak repair`
+  checks the installed files again. Nothing checks them while AHL runs.
+- **Without a repository key** (a bundle or a repository built without `AHL_REPO_KEY`) only the checksums protect against damage,
+  nothing against a changed copy.
+
 AHL Settings is signed by Gradle with its own key (README, "AHL Settings and its key").
 
 ## The Flatpak repository
@@ -92,9 +111,10 @@ user has to add the repository again.
 AHL_AOSP=~/ahl-build/work/aosp64 python3 tools/signatures.py --certs ~/ahl-signing-keys ~/ahl-build/work/tree-x86_64 ~/ahl-build/out/ahl-settings.apk
 ```
 
-It lists each APK, each APEX container and payload, build tags, shared user ids (all packages of one must have the same
+It lists each APK, each APEX container and the public key the APEX names, build tags, shared user ids (all packages of one must have the same
 signer), `mac_permissions.xml`, OTA certificates and AVB keys if there are any, and the one signer whose packages may be
-reported with another certificate (microG). A line is `RED` if the signature does not verify, if it is a public test key, or if it is not
+reported with another certificate (microG). An APEX must have no image and be the module unpacked in `/apex` (the same
+`apex_manifest.pb`). A line is `RED` if the signature does not verify, if it is a public test key, or if it is not
 one of the keys in the directory. A build with `AHL_SIGN_KEYS` runs the check and fails on a red line, `make-ahl package`
 runs it again with AHL Settings if `AHL_RELEASE=1`. The public test keys are listed in `data/aosp-test-keys.txt`. The test
 apps in `broker/` stay signed with test keys; the Flatpak does not contain them.
