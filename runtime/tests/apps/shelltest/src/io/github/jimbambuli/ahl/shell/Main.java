@@ -29,7 +29,6 @@ public class Main extends Activity {
         }
     }
 
-    /** A property as this process reads it (SystemProperties, a system API) */
     static String prop(String name) {
         try {
             return (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, name);

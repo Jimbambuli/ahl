@@ -1,11 +1,4 @@
-# Smoke test "pkg" (sourced by pkg.sh, run with LANG=de_CH.UTF-8): the command line installs the split test app as one
-# session (base + language split; the base alone is refused: it requires its splits), lists it, writes its desktop
-# entry (Name and Name[de], icon); a split alone goes into the installed package (install -p: the session inherits the
-# base); the entry's Exec starts it (label from the split, the desktop's language as the system's); the command line
-# uninstalls it (entry, icon, data gone). The shell's debugging commands on the running app (ahl shell: dumpsys
-# activity top, cmd window dump-visible-window-views, input). A WebView app; an app for Android 8 (its shared libraries).
-# AOSP's means of the device world's driver world.sh (its functions on this world: sh, dumpsys, frames, winpos, chk): the start's
-# first frame from am start -W (TotalTime, ahl start prints it) and the frames from dumpsys gfxinfo. Results in $O/summary.txt.
+# Smoke test "pkg" (sourced by pkg.sh, LANG=de_CH.UTF-8): the command line installs the split test app as one session (base alone refused), lists it, writes its desktop entry (Name, Name[de], icon); a split alone goes in with install -p; the entry's Exec starts it; uninstall removes entry, icon, data. Also the shell's debugging commands on the running app, a WebView app, an app for Android 8 (shared libraries), first frame from am start -W and frames from dumpsys gfxinfo.
 B=$T/broker WL=$APPSLOG L=$AHL_HOME/log/system.log; export AHL_B=$B; . $B/layout.sh; ahl_layout $AHL_HOME   # as world_start
 . $B/world.sh; ok=0; : > $O/summary.txt
 P=io.github.jimbambuli.ahl.split
@@ -24,7 +17,7 @@ F=$(frames $P)
 $CLI shell dumpsys activity top > $O/top.txt 2>&1
 dumpsys window windows > $O/windows.txt 2>&1
 $CLI shell cmd window dump-visible-window-views > $O/views.zip 2> $O/views.err
-# a tap in the middle of the app's window (its top is the world's caption with Back since FL1: frameworks-base' caption overlay)
+# a tap in the middle of the app's window (its top is the world's caption with Back)
 WF=$(dumpsys window windows | awk -v p="$P/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 7, RLENGTH - 7); gsub(/[][,]/, " ", s); print s; exit}')
 set -- $WF; TX=$(( (${3:-20} - ${1:-0}) / 2 )) TY=$(( (${4:-24} - ${2:-0}) / 2 )); echo "frame $WF tap $TX $TY in the window" > $O/input.txt
 $CLI shell input tap $((${1:-0} + TX)) $((${2:-0} + TY)) >> $O/input.txt 2>&1; $CLI shell input keyevent A >> $O/input.txt 2>&1
@@ -38,7 +31,7 @@ $CLI list > $O/list-after.txt 2>&1
 $CLI install $T/broker/split_o.apk $T/broker/split_de.apk > $O/install-old.txt 2>&1; : > $APPSLOG/io.github.jimbambuli.ahl.split.log; $CLI start io.github.jimbambuli.ahl.split > $O/start-old.txt 2>&1
 waitlog $APPSLOG/io.github.jimbambuli.ahl.split.log 'SPLIT libs app' 30 > /dev/null; cp $APPSLOG/io.github.jimbambuli.ahl.split.log $O/app-old.log; $CLI uninstall io.github.jimbambuli.ahl.split > /dev/null 2>&1
 J=/system/framework
-# (ApplicationPackageManager asks with GET_SHARED_LIBRARY_FILES always: its sDefaultFlags, so flags 0 has the files too)
+# ApplicationPackageManager asks with GET_SHARED_LIBRARY_FILES always, so flags 0 has the files too
 chk "uses-library: required, optional, a library's dependencies; not the one nobody has" "grep -q 'SPLIT libs app lib lib lib lib' $O/app.log"
 chk "... in an isolated process" "grep -q 'SPLIT libs iso lib lib lib lib' $O/app.log"
 chk "... ApplicationInfo, PackageManager" "grep -qF 'SPLIT files [$J/android.test.base.jar, $J/android.test.mock.jar, $J/android.test.runner.jar, $J/org.apache.http.legacy.jar] queried [$J/android.test.base.jar, $J/android.test.mock.jar, $J/android.test.runner.jar, $J/org.apache.http.legacy.jar] [$J/android.test.base.jar, $J/android.test.mock.jar, $J/android.test.runner.jar, $J/org.apache.http.legacy.jar] system true used by [android.test.base, android.test.mock, android.test.runner, org.apache.http.legacy]' $O/app.log"

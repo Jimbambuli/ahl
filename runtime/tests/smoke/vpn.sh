@@ -1,13 +1,6 @@
 #!/bin/bash
-# Smoke test "vpn": a VPN of the machine on the device world (world.sh), headless, netlink, no NetworkManager. The world runs in
-# a network namespace of its own (a user namespace with our uid, as tests/cts/cts.sh's netns: its capabilities only to set
-# the namespace up, the world starts without them): eth0 192.0.2.10/24 to a router namespace with the default route (main
-# table, metric 100), and a TUN device tun0 10.66.0.2 that takes everything else by a rule of its own (table 51820, as
-# wg-quick does), held open by a program as a VPN program holds it (tunhold.py). Without NetworkManager (no system bus)
-# NetworkAgents reads the kernel's networks (HostNetwork, netlink). io.github.jimbambuli.ahl.systest (step vpn), installed
-# through PackageManagerService and started through ActivityManagerService, sees two networks: tun0 as TRANSPORT_VPN over
-# eth0 (its transport too, no NOT_VPN, VpnTransportInfo) and eth0; the default network is the VPN, getActiveNetworkInfo
-# the underlying network's. Nothing of the machine's networks is touched.
+# Smoke test "vpn": a VPN of the machine on the device world, headless, netlink, no NetworkManager, in its own network namespace (no capabilities in the world): eth0 to a router namespace (default route metric 100) and tun0 10.66.0.2 taking everything else by its own rule (table 51820, as wg-quick), held by tunhold.py.
+# App systest (step vpn) sees two networks: tun0 as TRANSPORT_VPN over eth0 and eth0; the default is the VPN, getActiveNetworkInfo the underlying network's.
 # usage: vpn.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as ahl's
   . $(dirname $0)/world.sh; world_init "$1" "$2"

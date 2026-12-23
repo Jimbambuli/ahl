@@ -8,42 +8,27 @@ import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
 import java.nio.charset.StandardCharsets;
 
-/**
- * The desktop's text input (owner's decision 18.12.2026, G6 way A; AHL 8.3 §7: text-input-v3, §9: Android's IME replaced by
- * the desktop's input). The world's only input method is AhlInputMethod's DesktopInputMethod (aosp/vendor/ahl/inputmethod,
- * a process of its own with the system's uid); InputMethodManagerService is unchanged and gives it the focused editor's InputConnection as to any IME.
- * This class joins it to the Wayland bridge's zwp_text_input_v3 (composer3), on the socket of the desktop's tasks
- * (DesktopTasks):
- *  - the input method attaches to ahl.desktop_input (apps do not find it: Broker.Sm.canFind "ahl."; only the system's uid
- *    may call it, the input method's) and tells the editor's state: "on TYPE OPTIONS" becomes the bridge's "ime on HINT PURPOSE" (text-input-v3's
- *    content type from the editor's inputType and imeOptions: content()), "off", "text HEX CURSOR ANCHOR" (the text around
- *    the cursor, UTF-8 in hex, byte offsets) and "cursor X Y W H" (the insertion marker, display pixels) go on as "ime ...";
- *    the bridge enables text input while an editor is on and a window of the world has the keyboard;
- *  - the bridge's "ime apply BEFORE AFTER COMMIT PREEDIT BEGIN END" (a done event: bytes to delete around the cursor, the
- *    commit and the preedit as UTF-8 in hex or "-", the preedit's cursor in bytes) goes to the input method, which applies
- *    it to the editor in text-input-v3's order.
- * Stylus and tablet input (zwp_tablet_v2): a named limit (owner's decision 18.12.2026), not here. Nothing of the text is logged.
- */
+/** The desktop's text input (AHL 8.3 §7: text-input-v3, §9: Android's IME replaced by the desktop's input). The world's only input method is AhlInputMethod's DesktopInputMethod, which this class feeds with the Wayland bridge's text and editor state. */
 final class DesktopInput {
     private DesktopInput() {}
 
     static final String NAME = "ahl.desktop_input";
     private static final int ATTACH = IBinder.FIRST_CALL_TRANSACTION, STATE = IBinder.FIRST_CALL_TRANSACTION + 1;
-    private static final int APPLY = IBinder.FIRST_CALL_TRANSACTION;   // DesktopInputMethod's callback
+    private static final int APPLY = IBinder.FIRST_CALL_TRANSACTION;
     // text-input-v3's content hints and purposes (text-input-unstable-v3.xml)
     static final int COMPLETION = 0x1, SPELLCHECK = 0x2, AUTO_CAPITALIZATION = 0x4, UPPERCASE = 0x10, TITLECASE = 0x20,
             HIDDEN_TEXT = 0x40, SENSITIVE_DATA = 0x80, MULTILINE = 0x200;
     static final int NORMAL = 0, DIGITS = 2, NUMBER = 3, PHONE = 4, URL = 5, EMAIL = 6, PERSON = 7, PASSWORD = 8, PIN = 9,
             DATE = 10, TIME = 11, DATETIME = 12;
 
-    private static volatile IBinder ime;   // the input method's callback
+    private static volatile IBinder ime;
 
     static void start() {
         Broker.SERVICES.put(NAME, new Service());
         D.log("desktop input: the world's input method (AhlInputMethod) and the desktop's text input (the Wayland bridge)");
     }
 
-    /** ahl.desktop_input: the input method's attach and its editor's state; the system's uid only (the input method's) */
+    /** ahl.desktop_input: the input method's attach and its editor's state; the system's uid only */
     static final class Service extends Binder {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code != ATTACH && code != STATE) return super.onTransact(code, data, reply, flags);
@@ -73,7 +58,6 @@ final class DesktopInput {
         }
     }
 
-    /** the bridge's line "ime apply ..." (DesktopTasks' connection) */
     static void line(String[] w) {
         if (!w[1].equals("apply") || w.length != 8) return;
         IBinder b = ime;
@@ -94,7 +78,6 @@ final class DesktopInput {
         }
     }
 
-    /** a line of the bridge as it is logged: without the text */
     static String logged(String[] w) {
         if (w.length == 8 && w[1].equals("apply"))
             return "ime apply delete " + w[2] + "/" + w[3] + " bytes, commit " + bytes(w[4]) + " bytes, preedit " + bytes(w[5]) + " bytes";
@@ -103,7 +86,6 @@ final class DesktopInput {
 
     private static int bytes(String hex) { return hex.equals("-") ? 0 : hex.length() / 2; }
 
-    /** UTF-8 in hex ("-": empty) */
     static String text(String hex) {
         if (hex.equals("-")) return "";
         byte[] b = new byte[hex.length() / 2];
@@ -111,7 +93,6 @@ final class DesktopInput {
         return new String(b, StandardCharsets.UTF_8);
     }
 
-    /** text-input-v3's content type {hint, purpose} of an editor's inputType and imeOptions */
     static int[] content(int type, int options) {
         int c = type & InputType.TYPE_MASK_CLASS, v = type & InputType.TYPE_MASK_VARIATION, hint = 0, purpose = NORMAL;
         if (c == InputType.TYPE_CLASS_TEXT) {
@@ -139,7 +120,7 @@ final class DesktopInput {
         } else if (c == InputType.TYPE_CLASS_DATETIME) {
             purpose = v == InputType.TYPE_DATETIME_VARIATION_DATE ? DATE : v == InputType.TYPE_DATETIME_VARIATION_TIME ? TIME : DATETIME;
         }
-        if ((options & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) hint |= SENSITIVE_DATA;   // not to be learned
+        if ((options & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) hint |= SENSITIVE_DATA;
         return new int[] {hint, purpose};
     }
 }

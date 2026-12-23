@@ -64,6 +64,19 @@
  * deadlocks with whoever holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call
  * to a dead app's window, ActivityManagerService's AppDeathRecipient).
  *
+ * large: a reply as large as the kernel's binder delivers arrives (keystore2 lists as many aliases at once as it takes,
+ * aosp/patches/frameworks-native-0053), a larger one is refused and the session goes on.
+ *
+ * sent again: a Parcel is sent as often as with the kernel's binder (aosp/patches/frameworks-native-0054). One made for a
+ * session, with a binder only the Parcel holds and a file descriptor,
+ *   - arrives twice at its session, at another session and at the first again; oneway likewise;
+ *   - arrives after it was emptied and filled again;
+ *   - received by a handler, it is handed on to the caller's own binder on the same session, with the reply Parcel
+ *     (RELAY), as a proxy written by hand does; a received reply is sent on;
+ *   - with the target's own proxy in it, which another session refuses, the call there returns an error, and the Parcel
+ *     arrives at its session again.
+ * Afterwards nothing is left of it: the binder is gone and the process has as many descriptors as before.
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
@@ -109,7 +122,7 @@ using namespace std::chrono_literals;
 
 namespace {
 enum : uint32_t { HOLD = IBinder::FIRST_CALL_TRANSACTION, NOTE, COUNT, RELEASE, SET_CALLBACK, WAIT, ECHO,
-                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER };                                             // the service
+                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER, FILL, RELAY };                                             // the service
 enum : uint32_t { CALLBACK = IBinder::FIRST_CALL_TRANSACTION, PING, C_BLOCK, C_RECURSE };               // the client's callback
 constexpr auto kHold = 10s;         // a waiting handler waits for its release at most that long
 constexpr int32_t kRounds = 64;     // more than the session has connections
@@ -209,6 +222,15 @@ class Service : public BBinder {
                 return send(data.readStrongBinder(), C_BLOCK, 0, 0) ? OK : UNKNOWN_ERROR;
             case OTHER:
                 return reply->writeStrongBinder(other);
+            case RELAY:   // the call's own Parcels to the callback, whose ECHO answers
+                return callback()->transact(ECHO, data, reply);
+            case FILL: {
+                const int32_t size = data.readInt32();
+                void* p = size < 0 ? nullptr : reply->writeInplace(static_cast<size_t>(size));
+                if (p == nullptr) return BAD_VALUE;
+                memset(p, 'x', static_cast<size_t>(size));
+                return OK;
+            }
             default:
                 break;
         }
@@ -555,6 +577,24 @@ bool handWritten(const std::string& dir, const Parcel& early, const Parcel& earl
     return own && other && refused && kernelPlain && kernelObjectsRefused && binderMarked > 0 && binderOther > 0;
 }
 
+// a reply of keystore2's listEntriesBatched at its own limit (358400 bytes of aliases, UTF-16 in the Parcel), and one beyond the kernel's buffer
+bool large(const std::string& dir) {
+    constexpr int32_t kList = 2 * 358400 + 16 * 1024, kBeyond = 1024 * 1024;
+    Pair p;
+    if (!p.connect(dir, "large", RpcSession::kConnections)) return false;
+    auto fill = [&](int32_t size) {
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        data.writeInt32(size);
+        const status_t st = p.remote->transact(FILL, data, &reply);
+        return st == OK && reply.dataSize() != static_cast<size_t>(size) ? BAD_VALUE : st;
+    };
+    const status_t list = fill(kList), beyond = fill(kBeyond), after = fill(16);
+    printf("rpcbinder large: a reply of %d bytes: %s; of %d bytes, more than the kernel's binder takes: %s; the next call: %s\n", kList,
+           list == OK ? "arrived" : "failed", kBeyond, beyond == FAILED_TRANSACTION ? "refused" : "not refused", after == OK ? "answered" : "failed");
+    return list == OK && beyond == FAILED_TRANSACTION && after == OK;
+}
+
 bool withoutSession(const std::string& dir) {
     Pair q, p;   // p ends first: what it was sent (the forwarder to q's service) goes before q does
     if (!p.connect(dir, "first", RpcSession::kConnections) || !q.connect(dir, "second", RpcSession::kConnections)) return false;
@@ -666,6 +706,69 @@ size_t threadsNamed(const char* name, int32_t* nice = nullptr) {
     }
     closedir(d);
     return n;
+}
+
+int32_t openDescriptors() {
+    DIR* d = opendir("/proc/self/fd");
+    if (d == nullptr) return -1;
+    int32_t n = 0;
+    while (readdir(d) != nullptr) ++n;
+    closedir(d);
+    return n;
+}
+
+bool sentAgain(const std::string& dir) {
+    Pair p, q;
+    if (!p.connect(dir, "again", RpcSession::kConnections) || !q.connect(dir, "elsewhere", RpcSession::kConnections)) return false;
+    const sp<Service> own = sp<Service>::make();   // RELAY's callback
+    Parcel set, none;
+    set.markForBinder(p.remote);
+    set.writeStrongBinder(own);
+    Pipe pipe;
+    if (p.remote->transact(SET_CALLBACK, set, &none) != OK || !pipe.make(32)) return false;
+    const int32_t before = openDescriptors();
+    wp<IBinder> held;
+    bool twice, elsewhere, back, oneway, relayed, reply, refused, afterRefused, refilled;
+    {
+        sp<IBinder> callback = sp<Callback>::make(nullptr);
+        held = callback;
+        Parcel data, proxy, answer;
+        data.markForBinder(p.remote);
+        proxy.markForBinder(p.remote);
+        if (!fill(&data, true, callback, nullptr, pipe.in.get()) || !fill(&proxy, true, callback, p.remote, pipe.in.get())) return false;
+        callback.clear();
+        twice = arrived(p.remote, data, true, false) && arrived(p.remote, data, true, false);
+        elsewhere = arrived(q.remote, data, true, false);
+        back = arrived(p.remote, data, true, false);
+        oneway = p.remote->transact(ECHO, data, nullptr, IBinder::FLAG_ONEWAY) == OK &&
+                p.remote->transact(ECHO, data, nullptr, IBinder::FLAG_ONEWAY) == OK && arrived(p.remote, data, true, false);
+        relayed = p.remote->transact(RELAY, data, &answer) == OK && answer.readInt32() == kNumber && answer.readBool() &&
+                !answer.readBool() && answer.readBool() && answer.readBool();
+        Parcel other, on;   // a reply with a binder, received and sent on, twice
+        other.markForBinder(p.remote);
+        p.service->other = sp<Service>::make();
+        reply = p.remote->transact(OTHER, other, &on) == OK && p.remote->transact(SET_CALLBACK, on, &none) == OK &&
+                p.remote->transact(SET_CALLBACK, on, &none) == OK && p.service->callback() == p.service->other;
+        refused = arrived(p.remote, proxy, true, true) && q.remote->transact(ECHO, proxy, &none) != OK;
+        afterRefused = arrived(p.remote, proxy, true, true);
+        data.setDataSize(0);
+        refilled = fill(&data, true, sp<Callback>::make(nullptr), nullptr, pipe.in.get()) && arrived(p.remote, data, true, false) &&
+                arrived(p.remote, data, true, false);
+    }
+    bool gone = false;
+    for (int32_t i = 0; i < 300 && !gone; ++i) {   // the far side gives its references back on threads of its own
+        std::this_thread::sleep_for(10ms);
+        gone = held.promote() == nullptr && openDescriptors() == before;
+    }
+    auto text = [](bool ok) { return ok ? "arrived" : "failed"; };
+    printf("rpcbinder sent again: a Parcel with a binder and a file descriptor twice to its session: %s; to another one: %s; to "
+           "the first again: %s; oneway twice: %s; handed on by the handler that received it: %s; a received reply sent on "
+           "twice: %s; emptied, filled and sent twice: %s\n",
+           text(twice), text(elsewhere), text(back), text(oneway), text(relayed), text(reply), text(refilled));
+    printf("rpcbinder sent again: with a proxy the other session does not take: %s, then to its own session: %s; afterwards "
+           "its binder and descriptors: %s\n",
+           refused ? "refused" : "not refused", text(afterRefused), gone ? "released" : "NOT released");
+    return twice && elsewhere && back && oneway && relayed && reply && refused && afterRefused && refilled && gone;
 }
 
 // true: within 3 s the process has `server` threads of the servers and `client` threads of the clients, and still has 300 ms later
@@ -1133,9 +1236,11 @@ int main(int argc, char** argv) {
     const bool single = nested(dir, "single", 1);   // tells the difference: one incoming thread does not take them
     const bool handWrittenOk = handWritten(dir, early, earlyObjects);
     const bool withoutSessionOk = withoutSession(dir);
+    const bool largeOk = large(dir);
     const bool objectsOk = objectsKept();
     const bool rootOk = rootWithoutLock(dir);
     const bool deathOk = death(dir);
+    const bool againOk = sentAgain(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk && rootOk && deathOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk ? 0 : 1;
 }

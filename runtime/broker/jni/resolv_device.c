@@ -1,29 +1,16 @@
-// ahl_resolv NETDIR: the host of AOSP's DnsResolver module (APEX com.android.resolv, libnetd_resolv.so, unchanged) as
-// netd hosts it on a device (system/netd/server/main.cpp: initDnsResolver), for the device world (AHL draft 7.2 §4 network;
-// data/ahl_resolv.rc, started by the broker as a native service, ahl.Hals). netd itself is not run: it programs the
-// kernel's routing, firewall and BPF, which a desktop's network belongs to (NetworkManager; netd is a stand-in in the
-// broker). What the module asks of netd here:
-//   (init's part of netd.rc "socket dnsproxyd", the socket of DnsProxyListener, the resolver of every bionic process
-//     (getaddrinfo, gethostbyname, res_nsend over libnetd_client): made as init's sockets of every service, ahl_init_sockets)
-//   get_network_context    netd's NetworkController::getNetworkContext without fwmarks: a lookup without a network
-//     (NETID_UNSET) goes to the default network, whose netId the broker writes as netd would know it from
-//     ConnectivityService (networkSetDefault): NETDIR/networks, first line "default NETID" (ahl.StandIns.Netd). No marks:
-//     Linux routes by the desktop's tables, the sockets stay unmarked (MARK_UNSET, res_send.cpp sets none then)
-//   check_calling_permission  the caller's uid instead of IPermissionController: system uids (below the first app uid)
-//     hold NETWORK_STACK, MAINLINE_NETWORK_STACK and CONNECTIVITY_USE_RESTRICTED_NETWORKS on a device, apps do not
-//   tagSocket              no traffic accounting (no BPF cookie tag map): the socket stays untagged
-//   evaluate_domain_name   netd's: a uid may use the network (no per-uid network restrictions here)
-// and netd's fwmark server (system/netd/server/FwmarkServer.cpp; netd.rc "socket fwmarkd"), which bionic's netd client
-// (libnetd_client: Network.bindSocket, bindProcessToNetwork, every socket of a process bound to a network) sends a socket to.
-// Without fwmarks and netd's routing rules a socket of a network is bound to that network's interface (SO_BINDTOIFINDEX;
-// NETDIR/networks "NETID IFINDEX ..."): what an app may do to its own socket itself (allowed without CAP_NET_RAW on a socket
-// not bound to an interface yet), so the server grants nothing an app has not. A stream socket is bound when it connects
-// (the client's ON_CONNECT names the address), and not to an address of this machine: on Android those go through the local
-// table before any network's rules, so a socket of a network reaches 127.0.0.1 and the machine's own addresses; until then
-// it may be moved to another network, as on Android (the choice kept by the socket's cookie). Other sockets (datagrams:
-// sendto has no report to the server) are bound at once. NAMED DEVIATION: such a socket, once bound, is not bound to
-// another network or unbound (the kernel wants CAP_NET_RAW for that: EPERM), and reaches only addresses over its network.
-// The other commands (send reports, protect, tags) answer 0 as netd's do without traffic accounting.
+// ahl_resolv NETDIR: hosts AOSP's DnsResolver module (APEX com.android.resolv, libnetd_resolv.so, unchanged) as netd does on a device
+// (system/netd/server/main.cpp: initDnsResolver); started by the broker as a native service (data/ahl_resolv.rc). netd itself is not
+// run: it programs routing, firewall and BPF, which belong to the desktop's NetworkManager. What the module asks of netd here:
+//   dnsproxyd socket (init's, made by ahl_init_sockets), get_network_context without fwmarks: NETID_UNSET goes to the default
+//     network, whose netId the broker writes as NETDIR/networks first line "default NETID" (ahl.StandIns.Netd); sockets stay unmarked
+//   check_calling_permission: system uids (below the first app uid) hold NETWORK_STACK & co, apps do not
+//   tagSocket: no traffic accounting; evaluate_domain_name: a uid may use the network
+// and netd's fwmark server (netd.rc "socket fwmarkd"), to which bionic's netd client sends sockets bound to a network.
+// Without fwmarks a socket of a network is bound to its interface (SO_BINDTOIFINDEX; NETDIR/networks "NETID IFINDEX ..."), which an app may do
+// itself, so the server grants nothing more. A stream socket is bound when it connects (ON_CONNECT) and not to an address of this
+// machine (on Android those use the local table first); until then it may move to another network (choice kept by socket cookie).
+// Datagram sockets are bound at once. NAMED DEVIATION: a bound socket cannot be rebound or unbound (the kernel wants CAP_NET_RAW)
+// and reaches only addresses over its network. The other commands (reports, protect, tags) answer 0.
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
 #include <android/log.h>
@@ -47,8 +34,7 @@
 #define MARK_UNSET 0u
 #define FIRST_APPLICATION_UID 10000u
 
-// packages/modules/DnsResolver/include/netd_resolv/resolv.h (the members; the C++ struct's initializers and its non-virtual
-// toString do not change the layout)
+// packages/modules/DnsResolver/include/netd_resolv/resolv.h (the members; initializers and the non-virtual toString do not change the layout)
 struct android_net_context {
     uint32_t app_netid;
     uint32_t app_mark;
@@ -68,7 +54,7 @@ struct ResolverNetdCallbacks {
 
 static char networks[256];
 
-// "default NETID" of NETDIR/networks, else NETID_UNSET (no default network: the module answers as netd's would)
+// "default NETID" of NETDIR/networks, else NETID_UNSET (no default network)
 static uint32_t default_netid(void) {
     FILE* f = fopen(networks, "re");
     if (f == NULL) return NETID_UNSET;
@@ -98,8 +84,7 @@ enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2 };
 struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t traffic_ctrl_info; };
 struct fwmark_connect_info { int32_t error; uint32_t latency_ms; union { struct sockaddr s; struct sockaddr_in sin; struct sockaddr_in6 sin6; } addr; };
 
-// stream sockets of a network not connected yet, by cookie (SO_COOKIE, unique while the machine runs): bound when they
-// connect. A ring: the oldest choice of a socket that never connected goes first
+// stream sockets of a network not connected yet, by cookie (SO_COOKIE): bound when they connect. A ring: the oldest choice of a never-connected socket goes first
 #define CHOSEN 4096
 static struct { uint64_t cookie; uint32_t netid; } chosen[CHOSEN];
 static uint32_t chosen_next;
@@ -122,7 +107,6 @@ static uint32_t taken(uint64_t cookie) {   // the socket's network, and its entr
     return r;
 }
 
-// an address of this machine: loopback, or one a socket can bind to
 static bool local_address(const struct fwmark_connect_info* c) {
     const int32_t f = c->addr.s.sa_family;
     if (f == AF_INET && (ntohl(c->addr.sin.sin_addr.s_addr) >> 24) == 127) return true;
@@ -139,7 +123,6 @@ static bool local_address(const struct fwmark_connect_info* c) {
     return r;
 }
 
-// binds the socket to the interface of network netid; 0 or -errno, as netd answers
 static int32_t bind_network(int fd, uint32_t netid) {
     const int32_t ifindex = network_ifindex(netid);
     if (ifindex < 0) return -ENONET;   // netd: an unknown network
@@ -150,7 +133,6 @@ static int32_t bind_network(int fd, uint32_t netid) {
     return setsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &ifindex, sizeof(ifindex)) == 0 ? 0 : -errno;
 }
 
-// SELECT_NETWORK: a socket of the caller to network netid (NETID_UNSET: no network)
 static int32_t select_network(int fd, uint32_t netid) {
     struct stat st;
     int32_t domain = 0, type = 0;
@@ -175,7 +157,6 @@ static int32_t select_network(int fd, uint32_t netid) {
     return bind_network(fd, netid);
 }
 
-// ON_CONNECT: a stream socket of a network to its interface, unless it connects to an address of this machine
 static int32_t on_connect(int fd, const struct fwmark_connect_info* c, bool has_address) {
     uint64_t cookie = 0;
     socklen_t clen = sizeof(cookie);
@@ -246,7 +227,7 @@ static bool evaluate_domain_name(const struct android_net_context* c, const char
 int main(int argc, char** argv) {
     if (argc != 2) { fprintf(stderr, "usage: ahl_resolv NETDIR\n"); return 2; }
     snprintf(networks, sizeof(networks), "%s/networks", argv[1]);
-    // the module's library through the linker namespace of the APEX (the system's default namespace links it)
+    // the module's library through the linker namespace of the APEX
     void* lib = dlopen("libnetd_resolv.so", RTLD_NOW);
     bool (*init)(const struct ResolverNetdCallbacks*) = lib != NULL ? (bool (*)(const struct ResolverNetdCallbacks*))dlsym(lib, "resolv_init") : NULL;
     if (init == NULL) { __android_log_print(ANDROID_LOG_ERROR, TAG, "libnetd_resolv.so: %s", dlerror()); return 1; }
@@ -258,14 +239,13 @@ int main(int argc, char** argv) {
         .evaluate_domain_name = evaluate_domain_name,
     };
     if (!init(&callbacks)) { __android_log_write(ANDROID_LOG_ERROR, TAG, "resolv_init failed"); return 1; }
-    // init's socket of netd.rc's "socket fwmarkd" (ANDROID_SOCKET_fwmarkd, ahl_init_sockets: listening)
+    // init's socket of netd.rc's "socket fwmarkd" (ANDROID_SOCKET_fwmarkd)
     const char* fs = getenv("ANDROID_SOCKET_fwmarkd");
     pthread_t ft;
     if (fs != NULL && pthread_create(&ft, NULL, fwmark_server, (void*)(intptr_t)atoi(fs)) == 0) pthread_detach(ft);
     else __android_log_write(ANDROID_LOG_ERROR, TAG, "no fwmarkd socket");
     __android_log_print(ANDROID_LOG_INFO, TAG, "DnsResolver up: dnsresolver, /dev/socket/dnsproxyd, /dev/socket/fwmarkd");
-    // the module started the binder thread pool (DnsResolverService::start); this thread joins it as netd's main does
-    // (libbinder_ndk's ABinderProcess_joinThreadPool: not in the NDK's stubs, so looked up)
+    // the module started the binder thread pool; this thread joins it as netd's main does (not in the NDK's stubs, so looked up)
     void (*join)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "ABinderProcess_joinThreadPool");
     if (join != NULL) join(); else pause();
     return 1;

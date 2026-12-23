@@ -1,7 +1,4 @@
-// comp.c: the test's guest compositor with a stylus (W15). No compositor of the test setup makes a tablet without a real
-// device (KWin's fake-input, Mutter's RemoteDesktop and libei know pointer, keyboard and touch only; a uinput tablet would
-// reach the user's own session), so this one has a synthetic one: wlroots headless (one output WxH), xdg-shell, a seat
-// and tablet-v2 with a pen and an eraser. Lines on stdin drive the tool on the first toplevel (surface coordinates):
+// comp.c: the test's guest compositor with a stylus. No test compositor makes a tablet without a real device (KWin's fake-input, Mutter's RemoteDesktop and libei know pointer, keyboard and touch only; a uinput tablet would reach the user's own session), so this one has a synthetic one: wlroots headless (one output WxH), xdg-shell, a seat and tablet-v2 with a pen and an eraser. Lines on stdin drive the tool on the first toplevel (surface coordinates):
 //   in X Y | ein X Y (eraser) | move X Y [PRESSURE TILTX TILTY] | down | up | button 0|1 | out
 // Built by win.sh part stylus against the machine's wlroots (0.18 to 0.20). Logs to stderr.
 #define _POSIX_C_SOURCE 200809L

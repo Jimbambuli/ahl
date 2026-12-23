@@ -16,42 +16,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * The desktop's clipboard (AHL draft 7.3 §9, AHL 8.3 §7: wl_data_device). ClipboardService is unchanged and the world's only
- * clipboard; the desktop's selection is one more participant in its clip, not a second store. This class is a client of
- * ClipboardService through its own interface, as SystemUI's ClipboardListener is (addPrimaryClipChangedListener, the system's
- * READ_CLIPBOARD_IN_BACKGROUND), and sets the desktop's text as a clip of the system (setPrimaryClip, uid 1000, as AOSP's
- * EmulatorClipboardMonitor does). The Wayland bridge (composer3) is the desktop's side, on the socket of the desktop's tasks
- * (DesktopTasks):
- *  - the desktop's selection comes to the bridge only while a window of the world has the keyboard (wl_data_device.selection),
- *    which matches AOSP's rule that only the focused app reads the clip: "clip offer N TYPES" (text, HTML, text/uri-list, the
- *    document portal's FileTransfer, images); this class reads what it takes through pipes it gives the bridge ("clip receive
- *    N TYPE", wl_data_offer.receive) and sets it as the clip, marked as the desktop's (an extra of its description, MARK) so
- *    that it does not go back. Files (a FileTransfer, as a file manager offers its files to a sandboxed program, else
- *    text/uri-list's file:// URIs) and an image (image/png first) become documents of AhlDesktopFiles' provider; a clip with
- *    them is set by that provider's package (its call "clip"), as the owner of the documents, whose grant ClipboardService
- *    gives the app that reads the clip (the system's uid may issue none: UriGrantsManagerService). Links (other URIs) are
- *    URIs of the clip; files go before text (a file manager's text is the same paths), an image comes with the text there is;
- *  - an app's clip (any clip without the mark) goes to the desktop: its text (the items' text, an HTML item's text, joined by
- *    newlines as TextView pastes them) and HTML (one item's own, else the text escaped); its content URIs, which the system
- *    package reads with ClipboardService's grant: regular files as documents of the session's document portal (their places
- *    in its mount as text/uri-list and in the text, all of them a FileTransfer, alive until the next clip), the first image
- *    also as itself (its type); all in a memfd with "clip set T H U K I TYPE". The bridge makes it the desktop's selection
- *    when a window of the world has the keyboard (Wayland's rule; else the clip stays in the world). The desktop's selection
- *    the broker took last is not taken again at the next focus (an app's newer clip stays), until the bridge says that a
- *    program of the desktop made a new one ("clip lost").
- * A clip of an Intent is not offered to the desktop. A text or HTML of the desktop larger than MAX bytes is not taken (a clip
- * goes through a binder transaction), an image larger than MAX_IMAGE neither. Who may read the clip in the world is
- * ClipboardService's decision (the focused app; its notice "APP pasted from your clipboard" for a clip of another uid, as on
- * a device).
- */
+/** The desktop's clipboard (AHL draft 7.3 §9, 8.3 §7: wl_data_device). ClipboardService is unchanged and the world's only clipboard; the desktop's selection is one more participant in its clip, not a second store. */
 final class DesktopClipboard {
     private DesktopClipboard() {}
 
-    static final String MARK = "io.github.jimbambuli.ahl.desktop";   // the extra of a clip that came from the desktop
-    static final int MAX = 1 << 20;            // bytes of a text type of the desktop's selection
-    static final int MAX_IMAGE = 64 << 20;     // bytes of an image (a document: no binder transaction)
-    static final int WAIT_MS = 3000;           // for the desktop's program to write its selection
+    static final String MARK = "io.github.jimbambuli.ahl.desktop";
+    static final int MAX = 1 << 20;
+    static final int MAX_IMAGE = 64 << 20;
+    static final int WAIT_MS = 3000;
     private static final String PKG = "android";
     private static final String[] TEXT = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
     private static final String[] IMAGES = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"};
@@ -60,12 +32,11 @@ final class DesktopClipboard {
     private static IClipboard clipboard;
     private static final ExecutorService ONE = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "desktop-clipboard"); t.setDaemon(true); return t; });
-    // the desktop's selection taken last (its text, HTML, URIs and image): the bridge tells the selection at each focus of a
-    // window of the world, the same one again is not taken again (a newer clip of an app stays), until the desktop has a new one
+    // the desktop's selection taken last: the bridge tells it at each focus of a world window, the same one again is not taken again (a newer app clip stays) until the desktop has a new one
     private static String inKey;
-    private static final java.util.List<android.net.Uri> inDocs = new java.util.ArrayList<>();   // its documents (ONE)
-    private static ClipData out;   // the clip handed to the desktop last (ClipboardService tells a clip again once classified)
-    private static Dbus outBus;    // the FileTransfer of its files lives as long as this connection (ONE)
+    private static final java.util.List<android.net.Uri> inDocs = new java.util.ArrayList<>();
+    private static ClipData out;
+    private static Dbus outBus;
 
     static void start(Context ctx) throws android.os.RemoteException {
         clipboard = IClipboard.Stub.asInterface(android.os.ServiceManager.getService(Context.CLIPBOARD_SERVICE));
@@ -75,8 +46,7 @@ final class DesktopClipboard {
         D.log("desktop clipboard: ClipboardService's clip and the desktop's selection (the Wayland bridge)");
     }
 
-    /** a line of the bridge (DesktopTasks' connection): "clip offer N TYPES"; "clip lost", a program of the desktop replaced
-     *  the world's clip as the desktop's selection: its selection is new, also with the same text */
+    /** a line of the bridge: "clip offer N TYPES"; "clip lost": a desktop program replaced the world's clip as selection, which is new also with the same text */
     static void line(String[] w) {
         if (clipboard == null || w.length < 2) return;
         if (w[1].equals("lost")) { ONE.execute(() -> { inKey = null; }); return; }
@@ -91,10 +61,9 @@ final class DesktopClipboard {
         return null;
     }
 
-    /** the desktop's selection N as the clip (ONE) */
     private static void take(String n, java.util.List<String> types) {
         java.util.List<String> uris = null;
-        if (types.contains(TRANSFER)) {   // (a file manager's paths: not ours to open in a sandbox)
+        if (types.contains(TRANSFER)) {
             byte[] k = read(n, TRANSFER, MAX);
             if (k != null && !new String(k, StandardCharsets.UTF_8).trim().isEmpty())
                 uris = DesktopDrag.retrieve(new String(k, StandardCharsets.UTF_8).trim(), "desktop clipboard: the desktop's selection " + n);
@@ -161,13 +130,13 @@ final class DesktopClipboard {
         for (int i = 1; i < items.size(); i++) clip.addItem(items.get(i));
         try {
             if (docs.isEmpty()) clipboard.setPrimaryClip(clip, PKG, null, 0, Context.DEVICE_ID_DEFAULT);
-            else {   // by the documents' owner, whose grant the reader gets
+            else {
                 android.os.Bundle b = new android.os.Bundle();
                 b.putParcelable("clip", clip);
                 SystemServices.ctx.getContentResolver().call(AppConfig.DOCUMENTS, "clip", null, b);
             }
             inKey = key;
-            for (android.net.Uri u : inDocs) AppConfig.forgetDocument(u);   // the clip before: its documents go
+            for (android.net.Uri u : inDocs) AppConfig.forgetDocument(u);
             inDocs.clear();
             inDocs.addAll(docs);
             D.log("desktop clipboard: the desktop's selection " + n + " is the clip: " + (text != null ? text.length() : 0) + " chars of text"
@@ -180,11 +149,10 @@ final class DesktopClipboard {
         }
     }
 
-    /** an image of the desktop's selection as a document (a memfd named clipboard.EXT); null: none */
     private static android.net.Uri imageDocument(String n, byte[] image, String type) {
         FileDescriptor fd = null;
         try {
-            fd = Os.memfd_create("ahl-clip-image", 1);   // MFD_CLOEXEC
+            fd = Os.memfd_create("ahl-clip-image", 1);
             for (int o = 0; o < image.length; ) o += Os.write(fd, image, o, image.length - o);
             String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
             return AppConfig.document(android.os.ParcelFileDescriptor.dup(fd), "clipboard." + (ext != null ? ext : "png"));
@@ -198,11 +166,10 @@ final class DesktopClipboard {
 
     private static String string(byte[] b) { return b == null ? null : new String(b, StandardCharsets.UTF_8); }
 
-    /** the desktop's selection N in TYPE, through a pipe given to the bridge; null: none, more than max bytes, or not in time */
     private static byte[] read(String n, String type, int max) {
         android.os.ParcelFileDescriptor[] p = null;
         try {
-            p = android.os.ParcelFileDescriptor.createPipe();   // (close-on-exec)
+            p = android.os.ParcelFileDescriptor.createPipe();
             try { DesktopTasks.clip("clip receive " + n + " " + type, p[1].getFileDescriptor()); } finally { p[1].close(); }
             FileDescriptor in = p[0].getFileDescriptor();
             ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -234,7 +201,6 @@ final class DesktopClipboard {
         }
     }
 
-    /** the clip changed (ONE): an app's goes to the desktop */
     private static void changed() {
         ClipData clip;
         try { clip = clipboard.getPrimaryClip(PKG, null, 0, Context.DEVICE_ID_DEFAULT); }
@@ -243,11 +209,11 @@ final class DesktopClipboard {
             D.warn("desktop clipboard: the clip is empty or not readable: the desktop keeps its selection");
             return;
         }
-        if (clip == out) return;   // (the service's own object in this process: the same clip, told again)
+        if (clip == out) return;
         out = clip;
         PersistableBundle x = clip.getDescription().getExtras();
-        if (x != null && x.getBoolean(MARK)) return;   // the desktop's own
-        if (outBus != null) { outBus.close(); outBus = null; }   // the files of the clip before
+        if (x != null && x.getBoolean(MARK)) return;
+        if (outBus != null) { outBus.close(); outBus = null; }
         StringBuilder text = new StringBuilder();
         String html = null, imageType = null;
         byte[] image = null;
@@ -256,7 +222,7 @@ final class DesktopClipboard {
         for (int i = 0; i < clip.getItemCount(); i++) {
             ClipData.Item it = clip.getItemAt(i);
             android.net.Uri u = it.getUri();
-            if (u != null && "content".equals(u.getScheme())) {   // read with the grant ClipboardService gave the system's package
+            if (u != null && "content".equals(u.getScheme())) {
                 files++;
                 try {
                     android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
@@ -273,7 +239,7 @@ final class DesktopClipboard {
             }
             CharSequence t = it.getText();
             if (t == null && it.getHtmlText() != null) t = android.text.Html.fromHtml(it.getHtmlText(), android.text.Html.FROM_HTML_MODE_LEGACY);
-            if (t == null && u != null && !"content".equals(u.getScheme())) t = u.toString();   // a link
+            if (t == null && u != null && !"content".equals(u.getScheme())) t = u.toString();
             if (t == null) continue;
             if (text.length() > 0) text.append('\n');
             text.append(t);
@@ -296,13 +262,13 @@ final class DesktopClipboard {
                     + clip.getItemCount() + " items" + (files > 0 ? ", " + files + " files stay in the world" : "") + "): not offered to the desktop");
             return;
         }
-        if (html == null && text.length() > 0) html = android.text.Html.escapeHtml(text);   // HTML with text: the bridge's selection keeps its types
+        if (html == null && text.length() > 0) html = android.text.Html.escapeHtml(text);
         byte[] t = text.toString().getBytes(StandardCharsets.UTF_8), h = html == null ? new byte[0] : html.getBytes(StandardCharsets.UTF_8),
                ul = uris.toString().getBytes(StandardCharsets.UTF_8), k = key == null ? new byte[0] : key.getBytes(StandardCharsets.UTF_8),
                im = image == null ? new byte[0] : image;
         FileDescriptor fd = null;
         try {
-            fd = Os.memfd_create("ahl-clip", 1);   // MFD_CLOEXEC
+            fd = Os.memfd_create("ahl-clip", 1);
             for (byte[] part : new byte[][] {t, h, ul, k, im}) for (int o = 0; o < part.length; ) o += Os.write(fd, part, o, part.length - o);
             D.log("desktop clipboard: the clip to the desktop: " + t.length + " bytes of text" + (h.length > 0 ? ", " + h.length + " of HTML" : "")
                     + (exported > 0 ? ", " + exported + " files through the document portal" : "")
@@ -317,9 +283,8 @@ final class DesktopClipboard {
         }
     }
 
-    /** all of an open file, null: more than max bytes */
     private static byte[] readAll(android.os.ParcelFileDescriptor f, int max) throws java.io.IOException {
-        java.io.FileInputStream in = new java.io.FileInputStream(f.getFileDescriptor());   // (f stays open: the caller's)
+        java.io.FileInputStream in = new java.io.FileInputStream(f.getFileDescriptor());
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         for (int k; (k = in.read(buf)) > 0; ) { b.write(buf, 0, k); if (b.size() > max) return null; }

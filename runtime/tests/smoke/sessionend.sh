@@ -1,11 +1,6 @@
 #!/bin/bash
-# Smoke test "sessionend": the world ends with the desktop session (AHL draft 7.3 §4, ahl.SessionEnd), on the device world
-# without a desktop of its own (world.sh) with systemd-logind from deskfake.py on buses of the test's own, never the machine's.
-# Checked: the broker holds a delay inhibitor of logind for the machine's shutdown; logind's PrepareForShutdown(true) shuts
-# Android down as a device (AOSP's ShutdownThread, sys.powerctl) while an app runs; the world has ended within logind's default
-# InhibitDelayMaxSec (5 s) plus the world's own end (device-world.sh: 5 s), its delay inhibitor is released with it, and no
-# sandbox started after the session's end. (The end of the session's Flatpak portal: Flatpak case life, part session.)
-# usage: sessionend.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "sessionend": the world ends with the desktop session (ahl.SessionEnd), on the device world without a desktop, with systemd-logind from deskfake.py on the test's own buses.
+# The broker holds a logind delay inhibitor; PrepareForShutdown(true) shuts Android down while an app runs, within InhibitDelayMaxSec (5 s) plus the world's own end (5 s); the inhibitor is released and no sandbox starts after.
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.screentest
 mkfifo $O/desk.ctl

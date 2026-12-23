@@ -8,8 +8,7 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** The app's own files (its files directory), for its clip of an image or a file (Main, clipboard.sh): not exported, granted
- *  by ClipboardService to the app that reads the clip. */
+/** The app's own files for its clip of an image or file (clipboard.sh): not exported, granted by ClipboardService to the reading app. */
 public class Files extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {

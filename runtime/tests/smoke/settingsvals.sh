@@ -1,18 +1,6 @@
 #!/bin/bash
-# Smoke test "settingsvals" (R60): what each setting, value and button of AHL Settings does, beside settingsui (its pages, Android's
-# pages from them, the error report, restart and cache). Its texts from its own dump (settingsdrive.sh: texts), the values the
-# world has from the world (AppConfig through the shell's `config get`, dumpsys, the package manager, the tree's build.prop):
-#  - an app's details: its facts against the package manager's, Start, the window bar, the window's size, fullscreen,
-#    remember size and place, mouse as touch, the gestures, the debug app (each to AppConfig or Android's setting and back),
-#    Uninstall through Android's dialog;
-#  - the pages Apps (search, sort, Install APK: Android's file picker, Get apps: the question), Input (an app's gestures, Back
-#    with a swipe, Back's shortcut), Display (theme, density, language as the world has them, the bar of all apps), Devices
-#    (network, Bluetooth, cameras, audio inputs, features against the world's), Privacy, Google services, Desktop integration
-#    (a shared folder, the background, Add widget), Location (the modes, accuracy, altitude, remove, a click on the map, the
-#    search without a network), Performance, Troubleshooting (versions, HALs, sound, features, the log's filter, the error
-#    report of AHL, starting for a debugger), Storage, Updates, About (the versions against the tree's);
-#  - the settings stay when AHL Settings starts again and when the world starts again on its data;
-#  - the pages in German and Japanese (screenshots; the texts are the language's).
+# Smoke test "settingsvals": what each setting, value and button of AHL Settings does (beside settingsui), texts from its own dump, values checked against the world (AppConfig via `config get`, dumpsys, package manager, build.prop).
+# Covers app details, all pages (Apps, Input, Display, Devices, Privacy, Google services, Desktop integration, Location, Performance, Troubleshooting, Storage, Updates, About), persistence across restarts, and German/Japanese texts.
 # Needs AHL_SETTINGS_APK.  usage: settingsvals.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 WORLD_OUTPUT=2400x1800; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"   # (KWin places the window where its first size had it: all of it on the output)
 P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello PF=io.github.jimbambuli.ahl.perftest
@@ -75,6 +63,7 @@ start back $P/.MainActivity; sleep 2; waitview shown_app 5 || details hello; sle
 setting() {   # NAME TAP-KIND LABEL PACKAGE KEY ON-VALUE: the choice, AppConfig's value, then back
   local r; $2 "$3"; awaitv "cfg $4 $5" "$6" 20 && r=set || r="not set ($(cfg $4 $5))"; note "$1 $r"
 }
+sh activity force-stop $H0 >> $O/drive.txt 2>&1; sleep 1   # (its window lies beside AHL Settings' where the desktop had put that; the desktop moved it later, over the switches)
 setting bar radio 'With back button' $H0 bar back
 setting window radio 'Phone, upright' $H0 window phone
 setting fullscreen tapswitch 'Fullscreen at the start' $H0 fullscreen 1
@@ -226,7 +215,7 @@ chk "Troubleshooting: the HALs as the system lists them (audio, camera), the sou
 NF=$(grep -c '^feature:android' $O/features.txt)
 chk "Troubleshooting: the features ($NF) as the package manager has them" "fv Features tr-troubleshooting | grep -q '^$NF: '"
 chk "Troubleshooting: the log's filter (perftest): only lines with it" "grep -qE '^log filtered [1-9][0-9]* lines, 0 without\$' $O/steps.txt"
-chk "Troubleshooting: the error report of AHL saved through the desktop's file dialog (ahl-debug/1, the world without an app)" "[ -n '$Z' ] && grep -q '\"format\": \"ahl-debug/1\"' $O/report/*/manifest.json"
+chk "Troubleshooting: the error report of AHL saved through the desktop's file dialog (the world without an app)" "[ -n '$Z' ] && grep -q '\"target\": \"ahl\"' $O/report/*/manifest.json"
 chk "Storage: free space as df of the world's data, its folder, the apps' sum" "[ \"\$(fv 'Where AHL keeps the data' st-storage)\" = '$WH' ] && fv 'Free space on the disk' st-storage | grep -qE '^[0-9.]+ [kMGT]B free of [0-9.]+ [kMGT]B\$'"
 chk "Updates and About: AHL Settings' version ($SV) and the runtime ($RT); About: ART as the tree's build" "fv 'AHL Settings' up-updates | grep -qF '$SV (' && fv 'AHL Settings' ab-about | grep -qF '$SV (' && [ \"\$(fv Runtime up-updates)\" = '$RT' ] && [ \"\$(fv Runtime ab-about)\" = '$RT' ] && fv ART ab-about | grep -q \"^$(prop ro.build.id) (art \""
 chk "the world anew on its data: the settings stay (AppConfig, the details show them)" "st 'after restart bar back remember null gestures null' && st 'anew: bar on remember on'"

@@ -1,28 +1,11 @@
 package ahl;
 
-/**
- * The world's JDWP transport (AHL 8.3 §6.3, the debug way): the role adbd's jdwp service has on a device, without adbd. ART
- * starts its adbconnection plugin in a process of a debuggable app only (ActivityManagerService gives DEBUG_ENABLE_JDWP to
- * an app with android:debuggable, ZygoteHooks; persist.debug.dalvik.vm.jdwp.enabled is not set in the world), which
- * connects to adbd's control socket "jdwp-control" (libadbconnection_client: SOCK_SEQPACKET, its ProcessEntry), and
- * receives a descriptor there for each debugger that connects (one byte with SCM_RIGHTS), where it answers the JDWP
- * handshake and starts the JDWP agent (dt_fd_forward).
- * Here the control socket is one per sandbox of a debuggable app, NAME.jdwp in the broker's socket directory, which the
- * sandbox shows as /dev/socket/jdwp-control (box.sh appzygote: AHL_APP_JDWP; libahl_d_appzygote sends the abstract name
- * there, which would be the host's network namespace's, and shows the broker as adbd, uid shell, and init.svc.adbd as
- * running in that sandbox only). The sandbox of an app that is not debuggable has none: it is not loosened (§6.3: its
- * processes stay not dumpable, and so do the debuggable app's; JDWP needs no ptrace). For each process that connects, the
- * debugger's side is a Unix socket of the user, AHL_RUN/jdwp/PID (its pid here, as ActivityManagerService has it): every
- * connection there is handed to the process as adbd hands it on. No app's sandbox shows that directory; a TCP port would be
- * open to every app with INTERNET (the host's loopback, AHL 8.3 §9), so none is opened here (ahl debug: socat).
- */
+/** The world's JDWP transport (AHL 8.3 §6.3, the debug way): the role adbd's jdwp service has on a device, without adbd. ART starts its adbconnection plugin only in a process of a debuggable app and connects to this control socket. */
 final class Jdwp {
     private static final java.util.Map<String, android.net.LocalServerSocket> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
-    /** kept with SERVED: the socket whose descriptor the listening socket's is (collected, its finalizer would close it:
-     *  the sandbox' control socket refused every connection, R17) */
+    /** kept with SERVED: a collected socket's finalizer would close the descriptor the listening socket has, and the sandbox' control socket refused every connection */
     private static final java.util.Map<String, android.net.LocalSocket> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** the control socket of the sandbox NAME (its uid), listening when this returns; null if it cannot be (no debugging) */
     static String serve(String name) {
         String path = Broker.sockDir + "/" + name + ".jdwp";
         try {
@@ -36,7 +19,7 @@ final class Jdwp {
                 for (;;) try {
                     android.net.LocalSocket c = srv.accept();
                     daemon("jdwp-process", () -> process(c));
-                } catch (java.io.IOException e) { return; }   // stopped
+                } catch (java.io.IOException e) { return; }
             });
             return path;
         } catch (java.io.IOException e) {
@@ -54,21 +37,38 @@ final class Jdwp {
         new java.io.File(path).delete();
     }
 
-    /** one process' control connection: its ProcessEntry, then the debuggers' socket, until the process ends */
+    /** a CTS test world's adbd (the tree's test part, tests/cts/adbd; the Flatpak has none): the debuggable app's connection goes to it */
+    static final String ADBD = System.getenv("AHL_TEST_ADBD") == null || !new java.io.File(System.getenv("AHL_TREE") + "/device/test/adbd/box.sh").exists()
+            ? null : System.getenv("AHL_SHELL") + "/jdwp.sock";
+
+    private static void toAdbd(android.net.LocalSocket c) {
+        try (android.net.LocalSocket s = c) {
+            try (android.net.LocalSocket a = new android.net.LocalSocket()) {
+                a.connect(new android.net.LocalSocketAddress(ADBD, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                a.setFileDescriptorsForSend(new java.io.FileDescriptor[] {s.getFileDescriptor()});
+                a.getOutputStream().write(String.valueOf(s.getPeerCredentials().getPid()).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            } catch (java.io.IOException e) {
+                D.warn("jdwp: no adbd at " + ADBD + ": " + e);
+                android.os.SystemClock.sleep(1000);   // ART asks again as soon as this closes
+            }
+        } catch (java.io.IOException e) { }
+    }
+
     private static void process(android.net.LocalSocket c) {
+        if (ADBD != null) { toAdbd(c); return; }
         android.net.LocalSocket l = null;
         android.net.LocalServerSocket debuggers = null;
         java.io.File path = null, link = null;
         try (android.net.LocalSocket s = c) {
-            int pid = s.getPeerCredentials().getPid();   // here (0: not seen here)
+            int pid = s.getPeerCredentials().getPid();
             java.io.InputStream in = s.getInputStream();
             byte[] b = new byte[4096];
             int n = in.read(b);
             if (n <= 0) return;
-            if (pid <= 0) pid = (int) varint(b, n, 1);   // its own pid then
+            if (pid <= 0) pid = (int) varint(b, n, 1);
             path = new java.io.File(System.getenv("AHL_RUN") + "/jdwp/" + pid);
             path.getParentFile().mkdirs();
-            try { android.system.Os.chmod(path.getParent(), 0700); } catch (android.system.ErrnoException e) { }   // the user's alone
+            try { android.system.Os.chmod(path.getParent(), 0700); } catch (android.system.ErrnoException e) { }
             path.delete();
             l = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
             l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
@@ -84,10 +84,10 @@ final class Jdwp {
                         s.setFileDescriptorsForSend(null);
                     }
                     D.log("jdwp: a debugger at " + where);
-                } catch (java.io.IOException e) { return; }   // the process ended
+                } catch (java.io.IOException e) { return; }
             });
             String name = null;
-            for (; n > 0; n = in.read(b)) {   // a ProcessEntry per message (updates: its name, its packages)
+            for (; n > 0; n = in.read(b)) {
                 String now = field(b, n, 6);
                 if (now != null && !now.isEmpty() && !now.equals(name) && !now.contains("/") && !now.startsWith(".")) {
                     // found by its process' name as well: AHL_RUN/jdwp/NAME links to it (ahl --debug)
@@ -109,7 +109,6 @@ final class Jdwp {
         }
     }
 
-    /** the varint field NUMBER of a protobuf message (ProcessEntry: 1 pid), or -1 */
     static long varint(byte[] b, int n, int number) {
         int i = 0;
         while (i < n) {
@@ -132,7 +131,6 @@ final class Jdwp {
         return -1;
     }
 
-    /** the string field NUMBER of a protobuf message (app_processes.proto ProcessEntry: 6 process_name), or null */
     static String field(byte[] b, int n, int number) {
         int i = 0;
         while (i < n) {

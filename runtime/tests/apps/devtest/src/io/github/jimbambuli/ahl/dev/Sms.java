@@ -10,7 +10,7 @@ import android.telephony.SmsMessage;
 public class Sms extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String who = c.getPackageName() + " pid " + android.os.Process.myPid();
-        if (i.getByteArrayExtra("pdu") != null) {   // a delivery intent: the status report
+        if (i.getByteArrayExtra("pdu") != null) {
             SmsMessage r = SmsMessage.createFromPdu(i.getByteArrayExtra("pdu"), i.getStringExtra("format"));
             Main.log("tel report " + i.getAction() + " result " + getResultCode() + " status " + (r != null ? r.getStatus() + " report " + r.isStatusReportMessage() : "none"));
             return;

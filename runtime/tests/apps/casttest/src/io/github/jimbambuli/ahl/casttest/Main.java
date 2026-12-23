@@ -22,12 +22,8 @@ import android.util.Log;
 import android.view.View;
 
 /**
- * Screen capture test (public SDK): the consent (createScreenCaptureIntent), a foreground service of type mediaProjection,
- * a 400x400 virtual display into an ImageReader; logs of the fifth frame how many pixels have this activity's colour (green
- * 00c000, its whole window, drawn anew every frame so that the display keeps changing) and how many the test desktop's
- * screen cast colour (magenta ff00ff), and the colour near its top edge (the display, wider than high, fits with black above
- * and below); that the token cannot make a second display, and the projection's end. Extra "hold": the projection is not
- * stopped here (the desktop ends it). Lines "CAST ..." in the log (tag casttest).
+ * Screen capture test (public SDK): consent, a mediaProjection foreground service, a 400x400 virtual display into an ImageReader; logs of the fifth frame how many pixels are this activity's green (00c000)
+ * and the desktop's screen cast magenta (ff00ff), the colour near the top edge, that the token cannot make a second display, and the projection's end. Extra "hold": the desktop ends the projection. "CAST ..." lines.
  */
 public class Main extends Activity {
     static Main self;
@@ -49,8 +45,7 @@ public class Main extends Activity {
         startActivityForResult(mpm.createScreenCaptureIntent(), 7);
     }
 
-    /** the broker's way from the consent dialog to the desktop (ahl.app_config "desktop screencast"), called by this app:
-     *  the service's answer ("direct SecurityException": only for the dialog's package) */
+    /** The broker's way from the consent dialog to the desktop (app_config "desktop screencast"); the service answers "direct SecurityException": only for the dialog's package. */
     void direct() {
         String r;
         try {
@@ -74,7 +69,7 @@ public class Main extends Activity {
         log("result " + req + " " + code + " " + (data != null && data.hasExtra("android.media.projection.extra.EXTRA_MEDIA_PROJECTION")));
         if (code != RESULT_OK) { log("done"); return; }
         this.code = code; this.data = data;
-        startForegroundService(new Intent(this, Rec.class));   // then capture() from the service
+        startForegroundService(new Intent(this, Rec.class));
     }
 
     void capture() {
@@ -93,7 +88,7 @@ public class Main extends Activity {
                 int stride = i.getPlanes()[0].getRowStride();
                 log("frame " + i.getWidth() + "x" + i.getHeight() + " green " + count(p, stride, i.getWidth(), i.getHeight(), 0x00, 0xc0, 0x00)
                         + " magenta " + count(p, stride, i.getWidth(), i.getHeight(), 0xff, 0x00, 0xff) + " top " + rgb(p, stride, 200, 10));
-                if (hold) { log("holding"); i.close(); return; }   // (a second display on the token stops the projection: AOSP's)
+                if (hold) { log("holding"); i.close(); return; }  // a second display on the token stops the projection (AOSP)
                 try { mp.createVirtualDisplay("again", 100, 100, 160, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null); log("again created"); }
                 catch (SecurityException e) { log("again SecurityException"); }
                 h.postDelayed(mp::stop, 200);
@@ -103,7 +98,6 @@ public class Main extends Activity {
         VirtualDisplay vd = mp.createVirtualDisplay("cast", 400, 400, 160, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.getSurface(), null, h);
         log("display " + vd.getDisplay().getDisplayId() + " " + vd.getDisplay().getWidth() + "x" + vd.getDisplay().getHeight());
     }
-    /** pixels within 24 of the colour R G B in each channel */
     static int count(java.nio.ByteBuffer p, int stride, int w, int h, int r, int g, int b) {
         int n = 0;
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {

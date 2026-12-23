@@ -1,19 +1,6 @@
 #!/bin/bash
-# Smoke test "rpcrace": a client that goes away while it sets up its RPC session ends its session, never the broker
-# (AHL 8.3 §5: the end of a session). A process connects each of its session's connections on its own (20 for its calls,
-# 20 for the calls into it); killed meanwhile (ActivityManagerService ends a process that has just started), the broker's
-# server finds connections of a session whose client is gone. rpcrace.py is such a client at the shell's socket, 25
-# times each way: a connection for the server's calls that takes no data (the server's init on it fails for certain), and
-# a process killed with its connections half set up. Each time the session ends, the broker serves the next one, and
-# at the end it is the same process and runs a command (frameworks-native-0036). And a client that breaks the protocol of
-# the reference counts on the server's binder (released while a oneway call on it waits for its turn, then released
-# again by nothing, called, or left with the call waiting): each ended its session, not the broker (frameworks-native-0037).
-# And a process that knows a session's id without being its client: its connections for that session are refused in
-# both directions, the session's own process adds them (frameworks-native-0038, AHL 8.3 §5: only the session's process),
-# for the server's calls no more than a direction has (16 + 4; frameworks-native-0041).
-# And a session that holds a binder of one of the broker's Java services when the server ends it on the thread of a
-# connection being set up (the client gone, or a connection closed before its init; also while the threads of its other
-# connections end it at the same time): what a shell command that ends early does to the broker. That thread releases the Java binder, so it has to be one of the Java VM's (frameworks-native-0039).
+# Smoke test "rpcrace": a client that goes away or breaks the protocol while setting up its RPC session ends its own session, never the broker.
+# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks-native-0036..0041), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -33,9 +20,7 @@ if [ "$mode" = in ]; then
   echo "python $?" >> $O/race.txt
   # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
   python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
-  # The pid a native service's call carries to a client outside every app sandbox: the service's pid as the broker sees it,
-  # but never for a client whose own pid, in a pid namespace of its own, is that number (the client would take the call
-  # for its own). Natively only: the client makes its pid namespace itself, which a Flatpak's sandbox does not allow.
+  # the pid a native service's call carries to a client outside every app sandbox: the service's pid, never a client's own number in its own pid namespace; natively only (a Flatpak forbids the pid namespace)
   rm -f $O/callerpid.txt
   if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
     for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
@@ -75,7 +60,7 @@ if [ "$mode" = check ]; then
   exit $ok
 fi
 
-# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
+# natively: the world as ahl's sandbox, the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 WORLD_MAX_S=240 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/rpcrace.sh in $O"

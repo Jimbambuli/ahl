@@ -1,20 +1,6 @@
 #!/bin/bash
-# Smoke test "arm64": arm64 code of apps on the device world, through its native bridge (Berberis with Digitalis' arm64
-# guest, ro.dalvik.vm.native.bridge; AHL 8.3 §13 step 8), in a desktop session of the test's own (world.sh):
-#  - hello installed with --abi arm64-v8a, as PackageManagerService installs an app of that ABI: its JNI library from its
-#    native library directory lib/arm64, and Vulkan from arm64 code on a SurfaceView (the bridge's proxy of libvulkan, Venus);
-#  - nbtest (tests/apps/nbtest) installed as x86_64 and as arm64-v8a: JNI in both directions with arguments on the stack
-#    and a native thread that attaches itself, thread-local storage (the library's own, pthread keys, bionic's buffers of
-#    basename and dirname), signals (to itself, to another thread, blocked, a timer's, a fault recovered from on an alternate
-#    stack), direct system calls, and code written at run time, run, changed and run again, each on the main thread and on a
-#    Java thread: the same lines from both;
-#  - a native app (nattest: android.app.NativeActivity with the NDK's glue, no Java code) as x86_64 and as arm64 code:
-#    android_main with its data directory and asset, an EGL window on its surface, 120 frames by the choreographer, a
-#    pointer and a key from its input queue (resize, rest and hidden: part native, open);
-#  - refused alike: a system call AOSP's seccomp filter of apps does not allow (swapoff, a direct call) ends the process with
-#    SIGSYS, from arm64 code as from x86_64 code (the filter is the process', the translated call is one of the process);
-#  - no 32-bit ARM: an APK with armeabi-v7a code only is not installed (INSTALL_FAILED_NO_MATCHING_ABIS).
-# Isolated processes with arm64 code: part iso (its run arm64).
+# Smoke test "arm64": arm64 code of apps on the device world through its native bridge (Berberis, ro.dalvik.vm.native.bridge), on world.sh in a desktop session.
+# hello as arm64 (JNI, Vulkan on a SurfaceView), nbtest as x86_64 and arm64 (the same lines from both), nattest as a native app, SIGSYS from the seccomp filter alike, no 32-bit ARM (INSTALL_FAILED_NO_MATCHING_ABIS). Isolated arm64: part iso.
 # usage: arm64.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.nbtest; NT=io.github.jimbambuli.ahl.nattest
@@ -47,6 +33,5 @@ chk "no 32-bit ARM: an APK with armeabi-v7a code only is not installed" "grep -q
 chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
   "grep -q '^Success' $O/install-arm64-v8a-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -qE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/app.log"
 chk "Vulkan from arm64 code on a SurfaceView: 30 frames ($(grep -ao 'HELLO vulkan .*' $O/app.log | head -1))" "grep -qE 'HELLO vulkan .* 30 frames' $O/app.log"
-# the processes whose native code is x86_64 (by their own lines) have no line of the translator's start
 chk "the native bridge starts in the arm64 processes only" "grep -aq 'berberis: Initialized Berberis' $L && grep -a 'System.err: NB abi \|nattest *: NAT start \|berberis: Initialized Berberis' $L | awk '/NB abi x86_64|NAT start x86_64/ {x[\$3] = 1} /Initialized Berberis/ {b[\$3] = 1} END {for (p in x) if (p in b) exit 1}'"
 world_end

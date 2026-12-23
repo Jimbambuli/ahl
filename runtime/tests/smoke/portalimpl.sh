@@ -1,20 +1,14 @@
 #!/bin/bash
-# portalimpl.sh DIR [documents]: in a test's private session (gui.sh AHL_GUI_HELPER) a real xdg-desktop-portal on that
-# session bus, with the fake backend portalimpl.py (FileChooser, AppChooser, Email, ScreenCast) chosen by portals.conf of the test's
-# XDG_CONFIG_HOME; never the machine's system bus. "documents": the permission store and the document portal too (FUSE
-# at $XDG_RUNTIME_DIR/doc of the test, unmounted at the end), as a Flatpak app needs them. Ends them on TERM. Logs in DIR.
+# portalimpl.sh DIR [documents]: in a test's private session a real xdg-desktop-portal with the fake backend portalimpl.py (FileChooser, AppChooser, Email, ScreenCast) chosen by the test's portals.conf; never the machine's system bus. "documents": also the permission store and document portal (FUSE at $XDG_RUNTIME_DIR/doc, unmounted at the end). Ends on TERM. Logs in DIR.
 D=$(mkdir -p $1 && readlink -f $1); B=$(dirname $(readlink -f $0)); DOCS=$2
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus XDG_DESKTOP_PORTAL_DIR=$D/portals XDG_CURRENT_DESKTOP=ahl
 mkdir -p $D/portals $XDG_CONFIG_HOME/xdg-desktop-portal
-# only test programs as targets (OpenURI, AppChooser): XDP sees the desktop entries of the test's XDG_DATA_HOME, none of the
-# machine (no /usr/share/applications, no Flatpak exports in XDG_DATA_DIRS); the machine's MIME database (file types) and
-# GSettings schemas (XDP needs them) stay
+# only test programs as targets: XDP sees only the test's XDG_DATA_HOME desktop entries; the machine's MIME database and GSettings schemas stay
 mkdir -p $D/share; ln -sfn /usr/share/mime $D/share/mime; ln -sfn /usr/share/glib-2.0 $D/share/glib-2.0; export XDG_DATA_DIRS=$D/share
 printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.ahl\nInterfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Email;org.freedesktop.impl.portal.ScreenCast;\nUseIn=ahl\n' > $D/portals/ahl.portal
 printf '[preferred]\ndefault=ahl\n' > $XDG_CONFIG_HOME/xdg-desktop-portal/ahl-portals.conf
 P=()
-# AHL_IMPL_OPENED=FILE: the test desktop's default program for links, mail and files (OpenURI starts it): it writes its
-# arguments to FILE
+# AHL_IMPL_OPENED=FILE: the test desktop's default program for links, mail and files writes its arguments to FILE
 if [ -n "$AHL_IMPL_OPENED" ]; then
   mkdir -p $XDG_DATA_HOME/applications
   printf '#!/bin/sh\necho "OPENED $*" >> %s\n' "$AHL_IMPL_OPENED" > $D/opener.sh

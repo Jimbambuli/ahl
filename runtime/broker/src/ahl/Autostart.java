@@ -11,21 +11,13 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/**
- * The broker's entry in the desktop session's autostart (AHL draft 7.3 §4): while something stands that has to come back after
- * the world's end (the session's end or the machine's), the session starts the broker (ahl boot), as a device boots.
- * What comes back is AOSP's: persisted jobs from JobStore, BOOT_COMPLETED to the packages that are not stopped, which set their
- * alarms again. DeviceLife says when it stands. AHL_AUTOSTART: the desktop's autostart directory (natively an XDG autostart
- * entry), or "portal" (a Flatpak: the Background portal; after a no it is not asked again until the user switches
- * "background" on); unset: none.
- */
+/** The broker's entry in the desktop session's autostart (AHL draft 7.3 §4): while something has to come back after the world's end, the session starts the broker (ahl boot). */
 final class Autostart {
     static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");
     private static final Path ENTRY = Paths.get("/data/system/autostart-entry"), REFUSED = Paths.get("/data/system/autostart-refused");
-    private static Boolean wanted;   // this class; the last one set by this broker
+    private static Boolean wanted;
 
-    /** For AHL Settings: entry, refused or none. */
     static String state() {
         return Files.exists(ENTRY) ? "entry" : Files.exists(REFUSED) ? "refused" : "none";
     }
@@ -36,7 +28,7 @@ final class Autostart {
             if (MODE == null || Boolean.valueOf(on).equals(wanted)) return;
             wanted = on;
         }
-        if (on && background) mark(REFUSED, false);   // the user switched it on: asked again
+        if (on && background) mark(REFUSED, false);
         if (sync) write(on); else new Thread(() -> write(on), "autostart").start();
     }
 
@@ -70,7 +62,7 @@ final class Autostart {
             if (on && !set && r != 2) mark(REFUSED, true);
             l.countDown();
         });
-        try { l.await(on ? 120 : 5, TimeUnit.SECONDS); } catch (InterruptedException e) { /* the broker ends */ }
+        try { l.await(on ? 120 : 5, TimeUnit.SECONDS); } catch (InterruptedException e) { }
     }
 
     private static void mark(Path p, boolean v) {

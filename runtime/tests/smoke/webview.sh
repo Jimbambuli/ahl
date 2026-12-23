@@ -1,15 +1,6 @@
 #!/bin/bash
-# Smoke test "webview": a WebView in an app on the device-ART path (AHL draft 7.2 §4, model L), the broker started as
-# ahl starts it (broker/device-world.sh, in a sandbox like the one of part sysserv):
-#  - the WebView provider is AOSP's prebuilt Chromium WebView of the device build (/product/app/webview), which the
-#    unchanged PackageManagerService scanned, and the unchanged WebViewUpdateService (step webview of the list) names it;
-#  - the shell installs the test app web through the PackageManagerService and starts it through the
-#    ActivityManagerService; its WebView loads the local page of its assets: onPageFinished with the page's title, and
-#    the page drawn (View.draw into a bitmap: the page's background colour #e0f2f1);
-#  - the page's renderer is an isolated process of the app (AOSP: of the WebView zygote; here forked by the app's zygote,
-#    AOSP's, with its own broker socket and under Landlock, AHL draft 7.2 §3, §6), the provider's own process runs;
-#  - the WebView zygote's socket takes connections also after a garbage collection of the system process (pendency G1);
-#  - every process ends with the broker.
+# Smoke test "webview": a WebView in an app on the device-ART path, broker started as ahl starts it.
+# Provider is AOSP's prebuilt Chromium WebView scanned by unchanged PMS; the app loads a local asset page (title, drawn background); the renderer is an isolated process forked by the app's zygote under Landlock; the WebView zygote's socket survives a GC of the system process.
 # usage: webview.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done   # of an earlier run in this OUTDIR: the sandbox would end at once
@@ -32,31 +23,29 @@ export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 sh package list packages -f com.android.webview > $O/provider.txt 2>&1
 sh package dump com.android.webview 2>&1 | grep -a -m3 'codePath=\|legacyNativeLibraryDir=\|primaryCpuAbi=' >> $O/provider.txt 2>&1
+timeout 60 bash $B/box.sh am cmd dumpsys webviewupdate > $O/update.txt 2>&1
 sh package install -S $(stat -c %s $B/web.apk) < $B/web.apk > $O/install.txt 2>&1
 sh activity start-activity -W -n io.github.jimbambuli.ahl.web/.Main > $O/start.txt 2>&1
 # the app's lines: System.err of a device-ART app goes to logd
 for i in $(seq 600); do grep -rqs 'WEB pixels' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhos 'WEB .*' $H/log $O/logcat.txt > $O/web.txt
-# the WebView library's relro file (frameworks-base-0043): mapped by the app and its renderer; their PSS and the private dirty
-# pages of webview.apk's mappings (the library's relocated ones, which the relro file shares)
+# the WebView library's relro file: mapped by the app and its renderer; their PSS and private dirty pages of webview.apk's mappings
 desc() { local c; echo $1; for c in $(pgrep -P $1); do desc $c; done; }   # (an app's sandbox is a session of its own)
 for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -d' ' -f1)
   case $n in io.github.jimbambuli.ahl.web|com.android.webview:sandboxed_process*) ;; *) continue;; esac
   echo "${n%%:org*} relro $(grep -c shared_relro /proc/$p/maps) pss_kb $(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup) apk_private_dirty_kb $(awk '/^[0-9a-f]+-/ {f = /webview\.apk/} f && /^Private_Dirty:/ {s += $2} END {print s + 0}' /proc/$p/smaps)"
 done > $O/relro.txt 2>&1
-# the WebView zygote's socket: the world's socket directory, and the abstract sockets of the network namespace (the host's)
+# the WebView zygote's socket: the world's socket directory and the network namespace's abstract sockets
 ls $H/run/device/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt
-# not drawn: the broker's threads (ART's dump on SIGQUIT goes to the log); the app logs its own after 20 s (tests/apps/web)
+# not drawn: the broker's threads (ART's dump on SIGQUIT goes to the log)
 grep -q 'WEB pixels' $O/web.txt || { pkill -QUIT -s $BW -f 'ahl.D broker'; sleep 3; }
-# the WebView zygote's socket after a garbage collection of the system process (ART collects on SIGUSR1, the finalizers run):
-# it still takes connections, one after another (pendency G1: a collected LocalSocket closed the listening socket, the
-# WebView zygote's connections were refused, no renderer started)
+# the WebView zygote's socket after a GC of the system process (SIGUSR1): it still takes connections one after another (a collected LocalSocket once closed the listening socket)
 Z=$(head -1 $O/zygote-child.txt); pkill -USR1 -s $BW -f 'ahl.D broker'; sleep 3
 zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(sys.argv[1]); s.close(); print("ok")' $H/run/device/socket/zygote_child/$Z 2>&1 | tail -1; }
 ZC1=$(zc); sleep 0.5; ZC2=$(zc); sleep 0.5; ZC3=$(zc)
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'system services: [0-9]* steps after' $O/broker.log && ! grep -q 'system services: step [a-z_]* FAILED' $O/broker.log"
-chk "the provider is AOSP's WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Started executing WebViewFactoryPreparation' $O/logcat.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
+chk "the provider is AOSP's WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
 chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
 chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider com.android.webview' $O/web.txt"
 chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"

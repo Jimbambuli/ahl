@@ -9,4 +9,5 @@
     <string name="key_password_none">Nessun lettore di impronte. Per confermare con la password del desktop, configuralo una volta: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Password del desktop non confermata</string>
     <string name="key_try_again">Riprova</string>
+    <string name="pick_audio_not_in_library">Questo file non è nella raccolta multimediale. Scegline un altro.</string>
 </resources>

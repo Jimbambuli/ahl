@@ -1,15 +1,14 @@
 #!/bin/bash
 # build: build every component with a content key, reuse it from the store if present, assemble a runnable tree, smoke test.
-# usage: build [--arch x86_64|aarch64] [--no-smoke] [--keep-going] [--cts] [--keys] [--parts a,b,c]
-#   --parts a,b,c: only these smoke parts (the names of tests/smoke/parts/*.part, e.g. sysserv,window,e2e); dexopt runs always (its image is the
-#     one of the others), device only when named
+# usage: build [--arch x86_64|aarch64] [--no-smoke] [--keep-going] [--cts] [--keys] [--parts a,b,c] [--make 'TARGET...']
+#   --parts a,b,c: only these smoke parts (tests/smoke/parts/*.part names); dexopt always runs (its image is shared), device only when named
 #   --keys: only the components' keys (no build, no tree)
-#   AHL_PEER_STORE: the store of another build machine (rsync source host:dir, AHL_PEER_SSH its ssh command): a component
-#   missing here whose key is there is fetched instead of built (the key text has to be the same, it is compared)
+#   AHL_SIGN_KEYS=DIR: the device world signed with the keys in DIR (docs/signing.md); a release (AHL_RELEASE=1) needs it
+#   AHL_PEER_STORE: another build machine's store (rsync source host:dir, AHL_PEER_SSH): a missing component whose key is there is fetched, not built
 #   --keep-going: a smoke part that fails does not end the run; all parts run, at the end the list of the failed ones (exit 1 if any)
-#   --cts: selected CTS packages (data/cts.txt: built in the AOSP tree, their media files from dl.google.com, not part of the result) against the known failures (data/cts-exceptions.txt)
-#   smoke tests (x86_64): the parts of tests/smoke/parts/*.part, each with what it checks in its file; a part whose function the
-#   product does not have yet is named with its reason (tests/smoke/new-path-open.txt) and not run
+#   --cts: the short CTS selection (tests/cts/README.md, data/cts-modules.txt) against the known failures (data/cts-exceptions.txt)
+#   --make 'TARGET...': only m TARGET... in the AOSP tree, in the builds' queue and environment (tests/cts/cts build)
+#   smoke tests (x86_64): the parts of tests/smoke/parts/*.part; a part the product cannot do yet is named with its reason (tests/smoke/new-path-open.txt) and not run
 #   AOSP builds queue first come, first served (QDIR: tickets, position and expected wait are printed); m uses the whole machine (-j nproc)
 #   key(component) = sha256(arch, recipe components/<c>.sh, its keytext: sources, patches, toolchain versions, dep keys)
 #   store: $AHL_STORE/<c>-<arch>/<key>/   tree: $AHL_TREE (symlinks into the store)   logs: $LOGD/
@@ -23,13 +22,16 @@ JDK=${AHL_JDK:-$C/src/jdk21}
 STORE=${AHL_STORE:-$C/store}
 BUILD=${AHL_BUILD:-$C/build}                  # persistent build dirs (meson); own value per checkout when several build at once
 LOGD=${AHL_LOG:-$C/log/build}
-ARCH=x86_64; SMOKE=1; CTS=0; KEEP_GOING=; KEYS=0; PARTS=
-while [ $# -gt 0 ]; do case $1 in --arch) ARCH=$2; shift;; --parts) PARTS=,$2,; shift;; --no-smoke) SMOKE=0;; --keep-going) KEEP_GOING=1;; --cts) CTS=1;; --keys) KEYS=1;; *) echo "unknown: $1"; exit 2;; esac; shift; done
+ARCH=x86_64; SMOKE=1; CTS=0; KEEP_GOING=; KEYS=0; PARTS= MAKE=
+while [ $# -gt 0 ]; do case $1 in --arch) ARCH=$2; shift;; --parts) PARTS=,$2,; shift;; --no-smoke) SMOKE=0;; --keep-going) KEEP_GOING=1;; --cts) CTS=1;; --keys) KEYS=1;; --make) MAKE=$2; shift;; *) echo "unknown: $1"; exit 2;; esac; shift; done
 TREE=${AHL_TREE:-$C/tree-$ARCH}
 export CCACHE_DIR=${CCACHE_DIR:-$C/ccache} CCACHE_BASEDIR=$C
 export PATH=$BASE/bin:$PATH                      # rmtree: removes directories (what is mounted below them unmounted first, then rm --one-file-system)
 case $ARCH in
-  x86_64) COMPONENTS="aosp device venus webview native broker";;
+  x86_64) COMPONENTS="aosp device venus ${AHL_SIGN_KEYS:+sign }native broker"
+    # the release's keys (docs/signing.md); without them everything has AOSP's public test keys, for development and CI
+    if [ -n "${AHL_SIGN_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_SIGN_KEYS || exit 1
+    elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release (AHL_RELEASE=1) needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"; exit 1; fi;;
   aarch64) COMPONENTS="native"                   # AOSP host-cross not covered (see report)
     SYSROOT=${AHL_SYSROOT_AARCH64:-$C/sysroot-aarch64}; SYSROOT_ID=$(cat $SYSROOT/.id);;
   *) echo "arch?"; exit 2;;
@@ -38,14 +40,11 @@ mkdir -p $STORE $LOGD $BUILD
 
 hashfiles() { (cd $R && find "$@" -type f | LC_ALL=C sort | xargs -r sha256sum); }
 
-# build machine slots: run.lock.1..NSLOTS, each <= 4 cores; held only while building. NSLOTS per machine: 4 as before (24 threads), with 32 or
-# more threads a quarter of them (40 cores: 10 slots); AHL_SLOTS sets it. Locks and store are files of the machine ($BASE, $C): every build machine has its own.
+# build machine slots: run.lock.1..NSLOTS, each <= 4 cores, held only while building. NSLOTS: 4, or a quarter of the threads from 32 up; AHL_SLOTS sets it. Locks and store are per machine.
 NSLOTS=${AHL_SLOTS:-$(( $(nproc) >= 32 ? $(nproc) / 4 : 4 ))}
 declare -a HELD=()
 SQ_BASE=$BASE SQ_SLOTS=$NSLOTS; . $R/tools/slotq.sh   # the slots' queue (first come, first served), shared with bin/slot.sh
-# Locks are held by a helper process (flock -o: its own child does not have the lock), never by an fd of build: the programs build
-# starts (test compositors, daemons) would inherit such an fd, and one that outlives its test keeps the lock for good (7.12.:
-# a test kwin_wayland of 6.12. held run.lock.1 on build host). The helper ends with build (tail --pid).
+# Locks are held by a helper process (flock -o), never by an fd of build: programs build starts (test compositors, daemons) would inherit it and a leaked one keeps the lock for good. The helper ends with build (tail --pid).
 # lock_hold FILE: one try; on success LOCKPID is the helper's pid
 lock_hold() {
   local i
@@ -58,14 +57,13 @@ lock_hold() {
   lock_free $LOCKPID; return 1
 }
 lock_free() { local p; for p in "$@"; do grep -qa 'lock' /proc/$p/cmdline 2> /dev/null && { pkill -P $p 2> /dev/null; kill $p 2> /dev/null || :; }; done; true; }
-# the holders of busy slots, as /proc/locks has them (a pid that is not there is a process in another pid namespace or an
-# inherited fd of an ended one)
+# the holders of busy slots from /proc/locks (a pid not found is in another pid namespace or an inherited fd)
 busy_slots() {
   local n i
   for n in $(seq 1 $NSLOTS); do i=$(stat -c %i $BASE/run.lock.$n 2> /dev/null) || continue
     awk -v i=":$i" -v n=$n 'index($6, i) && substr($6, length($6) - length(i) + 1) == i {printf "%s:pid%s ", n, $5}' /proc/locks; done
 }
-# all or nothing, one try (no one waits while holding part of the slots: no deadlock between builds)
+# all or nothing, one try, so no build waits while holding part of the slots (no deadlock)
 try_slots() {
   local n
   [ ${#HELD[@]} -ge $1 ] && return 0
@@ -75,15 +73,13 @@ try_slots() {
   done
   lock_free "${HELD[@]}"; HELD=(); return 1
 }
-# after every 10 minutes at the front of the queue: a message with the busy slots and one slot less (at least 1), so that a slot held for
-# good (a leftover process) does not block the build
+# after 10 minutes at the front of the queue: report the busy slots and take one slot less (at least 1), so a slot held for good does not block the build
 SLOT_WAIT=${AHL_SLOT_WAIT:-600}
 slots_waited() {   # slots_waited SECONDS N: prints the new N
   if [ $(($1 % SLOT_WAIT)) = 0 ]; then echo "build: waited $1 s for $2 slots, busy: $(busy_slots)" >&2; [ $2 -gt 1 ] && { echo $(($2 - 1)); return; }; fi
   echo $2
 }
-# take_slots N LABEL: a ticket in the slots' queue; at its turn (front) all N at once, tried every 2 s; the seconds waited
-# in the queue and for the slots go to the log
+# take_slots N LABEL: a ticket in the slots' queue; at the front all N at once, tried every 2 s; the waiting time goes to the log
 take_slots() {
   local n=$1 t=0 t0=$(date +%s); SQ_LABEL="build-$2 (pid $$)"
   sq_join build-$2 $n; sq_turn 2147483647
@@ -93,9 +89,7 @@ take_slots() {
 release_slots() { lock_free "${HELD[@]}"; HELD=(); sq_leave; }
 # tree_lock: the AOSP tree's lock (waits); TREELOCK is its helper
 tree_lock() { until lock_hold $X-tree.lock; do sleep 5; done; TREELOCK=$LOCKPID; }
-# Stall guard (7.12.: a bare `wait` also waited for the lock helpers, which end only with build: the smoke groups were done and build stood still
-# for an hour). AHL_STALL_SECS (default 90, 0 = off) seconds without progress end the run with a report: progress is CPU time of the
-# processes below the given pids, or a changed file in the log dir.
+# Stall guard: a bare `wait` also waited for the lock helpers, which end only with build. AHL_STALL_SECS (default 90, 0 = off) without progress (CPU time below the pids, or a changed file in the log dir) ends the run with a report.
 tree_pids() { local p; for p in "$@"; do echo $p; tree_pids $(pgrep -P $p 2> /dev/null); done; }
 tree_cpu() { local p s=0 x; for p in $(tree_pids "$@"); do x=$(sed 's/^.*) //' /proc/$p/stat 2> /dev/null | awk '{print $12 + $13}'); s=$((s + ${x:-0})); done; echo $s; }
 alive_any() { local p; for p in "$@"; do kill -0 $p 2> /dev/null && return 0; done; return 1; }
@@ -105,7 +99,7 @@ stall_report() {   # stall_report FILE TEXT PID...: what each process waits for 
     echo "slots busy: $(busy_slots)"; echo "newest logs:"; find $LOGD -type f -printf '%TT %p\n' 2> /dev/null | sort | tail -5; } > $1
   cat $1
 }
-# stall_guard LABEL PID...: (in the background) ends the processes below PIDS and writes $LOGD/stalled after STALL seconds without progress
+# stall_guard LABEL PID...: (background) ends the processes below PIDS and writes $LOGD/stalled after STALL seconds without progress
 stall_guard() {
   local label=$1 secs=${AHL_STALL_SECS:-90} last= cur t0; shift; [ "$secs" -gt 0 ] || return 0; t0=$(date +%s)
   while alive_any "$@"; do
@@ -118,12 +112,7 @@ stall_guard() {
     sleep 5
   done
 }
-# The AOSP tree takes one build at a time (patches, vendor sync, m, output copy), and one m uses the whole machine (-j nproc), so the
-# builds that need the tree wait in a queue: first come, first served. A ticket is a file in $QDIR (name: nanoseconds since 1970 and the
-# pid of build; content: pid, label, key, enq = when it joined, run = when it got the tree); the oldest live ticket takes the tree lock
-# (flock, tree_lock) and builds, the others wait without holding anything. A build whose key is already being built by an older ticket
-# does not queue a second time: it waits for the result in the store (and takes over when that build ends without one). Light
-# components (java, broker, native, ...) and the smoke parts do not use the queue; the smoke parts still share the slots.
+# The AOSP tree takes one build at a time and m uses the whole machine, so builds that need it queue first come, first served. A ticket is a file in $QDIR (name: nanoseconds + pid of build; content: pid, label, key, enq, run); the oldest live ticket takes the tree lock, the others wait holding nothing. A build whose key an older ticket is building waits for its result in the store. Light components and smoke parts do not queue; smoke parts still share the slots.
 QDIR=${AHL_QUEUE:-$BASE/queue-$(basename "$(readlink -f $X)")}; MYTICKET=
 tk() { sed -n "s/^$2=//p" $QDIR/$1 2> /dev/null | head -1 || true; }   # tk TICKET FIELD
 queue_live() {   # the live tickets, oldest first; one of a dead build is removed
@@ -150,7 +139,7 @@ queue_leave() {   # the ticket away; the duration of what ran is recorded
   [ -n "$r" ] && { mkdir -p $QDIR; echo "$l $(( $(date +%s) - r ))" >> $QDIR/durations; }
   rm -f $QDIR/$MYTICKET; MYTICKET=; lock_free ${TREELOCK:-}; TREELOCK=
 }
-# queue_enter LABEL KEY DEST: 0 = it is my turn and I hold the tree lock (queue_leave when done); 1 = another build built the same KEY, DEST is there
+# queue_enter LABEL KEY DEST: 0 = my turn, I hold the tree lock (queue_leave when done); 1 = another build built the same KEY, DEST is there
 queue_enter() {
   local label=$1 key=$2 dest=$3 other last= st front cur prog= pt=$(date +%s) t0=$(date +%s)
   mkdir -p $QDIR; trap queue_leave EXIT
@@ -188,13 +177,17 @@ queue_enter() {
   done
 }
 
-# peer_fetch C K: the store entry of the other build machine, if it is there with the same key text
+# peer_fetch C K: the other build machine's store entry, if it is there with the same key text
 peer_fetch() {
   local t=$STORE/.peer-$1-$2-$$
   if rsync -aH ${AHL_PEER_SSH:+-e "$AHL_PEER_SSH"} "$AHL_PEER_STORE/$1-$ARCH/$2/" $t/ > /dev/null 2>&1 && cmp -s $t/.keytext $LOGD/$1.keytext \
       && [ ! -e $STORE/$1-$ARCH/$2 ]; then mkdir -p $STORE/$1-$ARCH; mv $t $STORE/$1-$ARCH/$2; return 0; fi
   [ -e $t ] && rmtree $t; return 1
 }
+if [ -n "$MAKE" ]; then
+  queue_enter make make-$$ /nonexistent || exit 1
+  (source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh > /dev/null && lunch $LUNCH > /dev/null && nice -n 19 ionice -c3 m -j$(aosp_jobs) $MAKE); exit
+fi
 declare -A KEY
 for c in $COMPONENTS; do
   T0=$(date +%s%N)
@@ -211,7 +204,7 @@ for c in $COMPONENTS; do
   if [ -n "${AHL_PEER_STORE:-}" ] && peer_fetch $c $K; then
     printf '%-8s %s  peer  %6d ms\n' $c ${K:0:12} $(( ($(date +%s%N)-T0)/1000000 )); continue
   fi
-  if { [ $c = aosp ] || [ $c = device ]; } && ! queue_enter $c $K $DEST; then   # the AOSP tree: one build at a time
+  if [[ $c = @(aosp|device|sign) ]] && ! queue_enter $c $K $DEST; then   # the AOSP tree: one build at a time
     printf '%-8s %s  shared (built by another build)\n' $c ${K:0:12}; continue
   fi
   OUT=$STORE/.tmp-$c-$K-$$; mkdir -p $OUT
@@ -224,66 +217,52 @@ for c in $COMPONENTS; do
   [ $RC = 0 ] || { echo "$c: build FAILED, log $LOG"; tail -20 $LOG; exit 1; }
   cp $LOGD/$c.keytext $OUT/.keytext
   mkdir -p $STORE/$c-$ARCH; mv $OUT $DEST
-  { [ $c = aosp ] || [ $c = device ]; } && queue_leave
+  [[ $c = @(aosp|device|sign) ]] && queue_leave
   printf '%-8s %s  built %6d ms\n' $c ${K:0:12} $(( ($(date +%s%N)-T0)/1000000 ))
 done
 
 [ $KEYS = 1 ] && exit 0
-# assemble: symlinks into the store + launcher + run data (a few small files)
+# assemble: symlinks into the store + launcher + run data
 mkdir -p $TREE/data
 link() { ln -sfn $1 $TREE/$2; }
 link $STORE/native-$ARCH/${KEY[native]} own
 if [ $ARCH = x86_64 ]; then
   link $STORE/device-$ARCH/${KEY[device]} device   # the device world (broker/device-world.sh)
   link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (box.sh hal)
-  link $STORE/webview-$ARCH/${KEY[webview]} webview
   link $STORE/broker-$ARCH/${KEY[broker]} broker
+  [ -z "${KEY[sign]:-}" ] || link $STORE/sign-$ARCH/${KEY[sign]} device   # signed again
   cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 fi
 cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
-# what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and the revision of AOSP's art (the repo
-# manifest in the aosp key)
+# what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and AOSP's art revision
 RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
-# AHL's version, one source (VERSION): a release (AHL_RELEASE=1) as it is, else with the commit, VERSION-dev+COMMIT; ahl, its splash
-# screen, the Flatpak's metainfo and AHL Settings (make-ahl) take it from data/version
+# AHL's version (VERSION): a release (AHL_RELEASE=1) as is, else VERSION-dev+COMMIT; others take it from data/version
 V=$(cat $R/VERSION); [ "${AHL_RELEASE:-}" = 1 ] || V=$V-dev+${RC:0:8}
 echo $V > $TREE/data/version
 if [ $ARCH = x86_64 ]; then
   ART=$(grep -oP '<project [^>]*path="art" revision="\K[0-9a-f]{12}' $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext || echo unknown)
-  # ro.ahl.build.tree: the tree's content (its components' content-addressed keys), the world's build number derives from it
-  # (broker/device-world.sh); the same content, the same value, whatever commit or time it is built at
+  # ro.ahl.build.tree: the tree's content keys; the world's build number derives from it, so the same content gives the same value
   printf 'ro.ahl.build.runtime=%s\nro.ahl.build.art=%s\nro.ahl.build.tree=%s\n' $RC $ART $(sha256sum < $TREE/components.txt | cut -c1-16) > $TREE/data/build.prop
 fi
 echo "tree     $TREE"
+if [ -n "${KEY[sign]:-}" ]; then
+  AHL_AOSP=$X AHL_JDK=$JDK python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $TREE > $LOGD/signatures.txt || { echo "sign     FAILED ($LOGD/signatures.txt)"; grep '^RED' $LOGD/signatures.txt | head -20; exit 1; }
+  echo "sign     $(tail -1 $LOGD/signatures.txt) ($LOGD/signatures.txt)"
+fi
 
 FAILED_PARTS=()
 failed() { FAILED_PARTS+=("$1"); echo "$1" >> $LOGD/failed-parts; [ -n "$KEEP_GOING" ] || exit 1; }   # a smoke part failed (in a group: ends the group)
-# A smoke part that makes no progress hangs (tools/wd.sh, the one watchdog of every run): no new file or output in OUTDIR or
-# OUTDIR.txt and no CPU for 90 s, or longer than its limit (default 300 s; limit= in its part file, win and files 600 s). Then the stacks of its processes go
-# to OUTDIR/wd.log.hang (ART writes its thread dumps to the app's log or the device world's logcat, copied there too), the part's
-# processes end and build says "hang: PART ...". Its processes: its process group and those whose command line or environment names
-# OUTDIR (the broker runs in a session of its own). A part is no run of its own in wd.sh's register (WD_RUN set): build's caller
-# registers the whole build.
+# A smoke part without progress hangs (tools/wd.sh, the one watchdog): no new file or output in OUTDIR or OUTDIR.txt and no CPU for 90 s, or longer than its limit (default 300 s; limit= in its part file). Then its processes' stacks go to OUTDIR/wd.log.hang, they end and build says "hang: PART ...". Its processes: its process group and those naming OUTDIR. A part is no run of its own in wd.sh's register (WD_RUN set).
 guard() {
   local o=$1 part lim=${limit:-300} r; shift; part=${o##*/smoke-}; [ "$part" = "$o" ] && part=${o##*/}   # limit: the part's file
-  # a fresh OUTDIR: build keeps its log directory, and a part that waits for a line of its app's log must not find the last run's
-  # (8.12.: smoke-broker/log/...hello.log of the run before let the broker part end before the app ran)
-  # (what a part left that hung stays, beside it: the watchdog's diagnostics with the world's log and its threads' stacks are
-  # the only record of a hang that does not come again)
+  # a fresh OUTDIR: a part waiting for a line of its app's log must not find the last run's; what a hung part left stays beside it (wd.log.hang is the only record of a hang that does not come again)
   [ ! -e $o/wd.log.hang ] || mv $o $o.hang-$(date +%Y%m%d-%H%M%S)
-  # so does what a part left that failed (the mark below), with its output: a failure that comes once in many runs has no
-  # other record, and the next run of the part would remove it (16.12.: part ndk, its client without a service at the start).
-  # The latest three of a part
+  # so does what a failed part left (the mark below), with its output: a rare failure has no other record. The latest three of a part
   if [ -e $o/wd.failed ]; then local k=$o.failed-$(date +%Y%m%d-%H%M%S) old; mv $o $k; [ ! -e $o.txt ] || cp $o.txt $k/part.txt
     for old in $(ls -d $o.failed-* | sort | head -n -3); do rmtree $old > /dev/null; done; fi
   [ -e $o ] && { rmtree $o > /dev/null || return 1; }
-  # a client of the world's shell that is still there after ${slow:-90} s (slow= in the part's file): the world does not
-  # answer it. The stacks of the part's processes then, at once (wd.sh WD_SLOW): the part waits within its own bounds and
-  # its world ends before a stall would be seen (13.12.: part sensors, `am start` after a force-stop)
-  # AHL_PART_LIMIT: the world's bound too (a fixed 180 s ended worlds in slow parts under load)
-  # the bound is in seconds of an idle machine: on a busy one the part gets its share of the CPUs, the bound grows with the load
-  # per CPU, at most 3 times (a hang is the stall watchdog's: 90 s without progress)
+  # a client of the world's shell still there after ${slow:-90} s (slow= in the part's file): the world does not answer; stacks of the part's processes then (wd.sh WD_SLOW). AHL_PART_LIMIT: the world's bound too. The bound is in seconds of an idle machine: on a busy one it grows with the load per CPU, at most 3 times
   lim=$(awk -v n=$(nproc) -v l=$lim '{f = $1 / n; print int(l * (f < 1 ? 1 : f > 3 ? 3 : f))}' /proc/loadavg)
   mkdir -p $o; echo "bound $lim s (load $(cut -d' ' -f1 /proc/loadavg), $(nproc) CPUs)" > $o/wd.log
   AHL_PART_LIMIT=$lim WD_RUN=${WD_RUN:-part} WD_KEEP_OUTPUT=1 WD_WATCH="$o $o.txt" WD_MARK=$o WD_SLOW="${slow:-90} ^/system/bin/app_process64 .*ahl\.D shell " bash $R/tools/wd.sh 90 $lim $o/wd.log -- bash $R/tools/appscope.sh "$@" 3>&-; r=$?
@@ -293,9 +272,7 @@ guard() {
 }
 # smoke parts whose function the product does not have yet (tests/smoke/new-path-open.txt: part, reason): named, not run
 open_part() { local r; r=$(awk -v p=$1 '$1 == p {$1 = ""; print substr($0, 2)}' $R/tests/smoke/new-path-open.txt); [ -n "$r" ] && printf '%-8s open on the new path: %s\n' $1 "$r"; }
-# The smoke parts run in AHL_SMOKE_GROUPS (default 3, one slot each; 1 = one after the other) groups at the same time. Each part has a
-# private runtime directory, compositor socket, bus and output directory; the groups share the tree and the dexopt image (read only).
-# The assignment balances the durations of 7.12. (id/full3, s2fork/full1; longest part files 408 s, sum 1780 s): 594/594/592 s.
+# The smoke parts run in AHL_SMOKE_GROUPS (default 3, one slot each) groups at the same time, each part with a private runtime directory, compositor socket, bus and output directory; groups share the tree and the dexopt image (read only). The assignment balances the part durations.
 declare -A PG=()   # part -> group, from tests/smoke/parts/*.part (group=N); a new part is one file there
 PARTS_ORDER=()   # the parts' files by their order=N
 for f in $R/tests/smoke/parts/*.part; do PG[$(basename $f .part)]=$(sed -n 's/^group=//p' $f); done
@@ -343,26 +320,9 @@ if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
   release_slots
   [ ${#FAILED_PARTS[@]} = 0 ] || { echo "failed smoke parts: ${FAILED_PARTS[*]}"; exit 1; }
 fi
-# the APKs of data/cts.txt: test packages and the helper APKs of its push lines
-ctsapks() { awk '$1 == "push" { for (i = 3; i <= NF; i++) print $i; next } $1 == "btfake" { print $2; next } /^Cts/ || (NF == 1 && /^[A-Za-z]/) { print $1 }' $R/data/cts.txt | sort -u; }
 if [ $CTS = 1 ] && [ $ARCH = x86_64 ]; then
-  T0=$(date +%s); O=$LOGD/cts; mkdir -p $LOGD/cts-apk; queue_enter cts cts-$(date +%s) /nonexistent || exit 1
-  (source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh > /dev/null && lunch $LUNCH > /dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $(ctsapks)) > $O.m 2>&1 || { echo "cts      build FAILED ($O.m)"; exit 1; }
-  PO=$X/$(source $R/components/aosp.sh; echo $PRODUCT_OUT)
-  for a in $(ctsapks); do   # a helper without a test suite of its own is in the directory of the test package that has it as data
-    f=$PO/testcases/$a/x86_64/$a.apk; [ -f $f ] || f=$(ls $PO/testcases/*/$a.apk | head -1)
-    cp $f $LOGD/cts-apk/
-  done
-  # the media files of the packages: where their DynamicConfig.xml says, fetched once
-  export AHL_CTS_MEDIA=$C/cts-media; mkdir -p $AHL_CTS_MEDIA
-  for a in $(grep -o '^CtsMedia[A-Za-z]*' $R/data/cts.txt | sort -u); do
-    u=$(grep -rhoE "https://[^<]*/$a-[0-9.]+\.zip" $X/cts/tests/tests/media/*/DynamicConfig.xml | head -1 || true); n=${u##*/}   # none: a package without media files (grep's 1 under pipefail); n=${n%.zip}
-    # (an if, not an && list: a list that ends false as the loop's last command would end build under set -e)
-    if [ -n "$n" ] && [ ! -d $AHL_CTS_MEDIA/$n ]; then curl -sSfL -o $AHL_CTS_MEDIA/$n.zip $u && unzip -qo $AHL_CTS_MEDIA/$n.zip -d $AHL_CTS_MEDIA && rmtree $AHL_CTS_MEDIA/$n.zip; fi
-  done
-  queue_leave; take_slots 1 cts
-  export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus AHL_LOGS=verbose
-  if AHL_CTS=$LOGD/cts-apk bash $R/tests/cts/cts.sh $TREE $O > $O.sum; then echo "cts      ok $(( $(date +%s)-T0 )) s ($O): $(tail -1 $O.sum)"; else echo "cts      FAILED ($O.sum)"; tail -20 $O.sum; exit 1; fi
-  release_slots
+  T0=$(date +%s); O=$LOGD/cts; [ ! -d $O ] || rmtree $O > /dev/null
+  python3 -I $R/tests/cts/cts build --default > $O.m 2>&1 || { echo "cts      build FAILED ($O.m)"; exit 1; }
+  take_slots 1 cts
+  if python3 -I $R/tests/cts/cts run --worlds 2 --group default --tree $TREE --out $O > $O.sum 2>&1; then echo "cts      ok $(( $(date +%s)-T0 )) s ($O): $(tail -1 $O.sum)"; else echo "cts      FAILED ($O.sum)"; tail -20 $O.sum; exit 1; fi
 fi

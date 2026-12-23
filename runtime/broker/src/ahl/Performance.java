@@ -4,16 +4,7 @@ import android.os.Bundle;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * What AHL Settings' page Performance shows of an app that only the world knows (AppConfig "perf"): the frames of its windows
- * as the desktop showed them, and the memory and processor time of its processes.
- * Frames: the Wayland bridge tells, for a task the broker watches ("frames ID on", DesktopTasks), when the desktop showed each
- * frame of its window (wp_presentation), the frames it discarded, and the time from a key or button press on the window to
- * the next frame shown ("frames ID DISCARDED TIME... [| LATENCY...]", microseconds of CLOCK_MONOTONIC). A call watches the
- * app's tasks for LEASE_MS; then they are told "off", so nothing is counted while nobody looks.
- * Processes: PSS as ActivityManagerService measures it (Debug.getPss, ProcessMemory), the processor time from /proc/PID/stat
- * of this pid namespace, where the apps' processes are seen.
- */
+/** What AHL Settings' page Performance shows of an app that only the world knows (AppConfig "perf"): the frames of its windows as the desktop showed them, and the memory and processor time of its processes. */
 final class Performance {
     static final int KEEP = 1200, KEEP_INPUT = 64;
     static final long LEASE_MS = 5000;
@@ -37,7 +28,6 @@ final class Performance {
     private static final java.util.concurrent.ScheduledExecutorService LEASES =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "performance"); t.setDaemon(true); return t; });
 
-    /** a line "frames ..." of the bridge */
     static synchronized void frames(String line) {
         String[] w = line.split(" ");
         if (w.length < 3) return;
@@ -82,7 +72,7 @@ final class Performance {
         r.putLong("now", now);
         java.util.List<android.app.ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
-        java.util.List<long[]> values = new java.util.ArrayList<>();   // pid, pss kB, cpu ticks
+        java.util.List<long[]> values = new java.util.ArrayList<>();
         if (ps != null) for (android.app.ActivityManager.RunningAppProcessInfo p : ps) {
             if (p.pkgList == null || !java.util.Arrays.asList(p.pkgList).contains(pkg)) continue;
             names.add(p.processName);
@@ -114,11 +104,10 @@ final class Performance {
         DesktopTasks.frames(id, false);
     }
 
-    /** utime + stime of the process (/proc/PID/stat fields 14 and 15), -1 if it is gone */
     private static long ticks(int pid) {
         try {
             String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/" + pid + "/stat")), java.nio.charset.StandardCharsets.UTF_8);
-            String[] f = s.substring(s.lastIndexOf(')') + 2).split(" ");   // from field 3 (the state) on
+            String[] f = s.substring(s.lastIndexOf(')') + 2).split(" ");
             return Long.parseLong(f[11]) + Long.parseLong(f[12]);
         } catch (java.io.IOException | RuntimeException e) {
             return -1;

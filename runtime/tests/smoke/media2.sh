@@ -1,31 +1,6 @@
 #!/bin/bash
-# Smoke test "media2": media on the device-ART path (AHL draft 7.2 §7 Codecs), AOSP's media stack unchanged: started as
-# ahl starts the broker (broker/device-world.sh, as part devaudio), with a private PipeWire whose default sink is a
-# null sink "out" (its own runtime directory, no session or system bus; never the user's):
-#  - mediaextractor (media.extractor), mediaserver (media.player: the codec list) and media.swcodec (AOSP's software codecs
-#    of the APEX com.android.media.swcodec as the Codec2 store IComponentStore/software, declared by mediaserver's framework
-#    manifest fragment) start unchanged as native services of the list (data/system-services.txt);
-#  - a process of the test app apprun (a child of its main process, as in devaudio) plays a small file (H.264 with
-#    B-frames, 320x240, 3 s; AAC 440 Hz) with the NDK's media API (tests/apps/apprun: libahl_mediaplay.so): AMediaExtractor reads it
-#    in mediaextractor, AMediaCodec decodes in the app's process through CCodec against media.swcodec (c2.android.avc.decoder,
-#    c2.android.aac.decoder), AAudio plays the sound through audioserver;
-#  - all 90 video frames decoded, bit-exact against the host's ffmpeg (SHA-256 of the I420 frames), the frames' count and
-#    decoding time in the summary; MediaCodec chooses by type AHL's hardware decoder c2.ahl.avc.decoder (aosp/vendor/ahl/hal/
-#    codec2: AOSP's AIDL ComponentStore in a vendor process, VA-API in its glibc helper) where the machine's VA-API driver
-#    decodes H.264, else AOSP's c2.android.avc.decoder; for each of H.264, HEVC, VP9 and AV1 the driver decodes a 1080p
-#    stream by c2.ahl.TYPE.decoder (by type) and by AOSP's software decoder (by name), both bit-exact, the time per frame
-#    of each in the summary;
-#  - the sound: AOSP's AAC decoder (in media.swcodec, its output blocks from the bufferpool media.swcodec makes for the app)
-#    decodes the whole track; its PCM is the same as ffmpeg's with the same decoder library (libfdk_aac) up to the last
-#    AAC frame; the app's AAudio stream reaches the private PipeWire on the app's own node
-#    (android.app.UID, as part devaudio) and the recording of the sink has 440 Hz at a level above silence;
-#  - 12 extractors at once in a process of the app that read all samples: mediaextractor lives on while its session adds
-#    connections, whose threads end joined (a detached one's end is not in its seccomp policy for x86_64);
-#  - every process ends with the broker; the same file plays a second time in the world, and again after a restart of the
-#    world on its data (as the next start of ahl), each time by the same decoder, bit-exact;
-#  - the VA-API helper's codec process (native/vaapi_helper.c: FFmpeg, libva and the GPU's driver) runs only while a codec is
-#    in use: in the restarted world it has ended after the HAL's probe, the helper stays, and the play there starts a new one.
-# usage: media2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "media2": media on the device-ART path with AOSP's media stack unchanged, started as devaudio does, on a private PipeWire (null sink "out").
+# apprun plays a small H.264/AAC file through the NDK media API: frames bit-exact against ffmpeg, hardware decoders (c2.ahl.TYPE.decoder on VA-API) where the driver has them, AAC PCM against ffmpeg, replay after a world restart.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
@@ -41,7 +16,6 @@ for i in $(seq 100); do [ -S $O/xdg/pipewire-0 ] && break; sleep 0.1; done
 wireplumber > $O/wireplumber.log 2>&1 & PW2=$!; pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PW3=$!
 for i in $(seq 100); do [ -S $O/xdg/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
 pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
-# the test file: H.264 (high profile, B-frames) and AAC (stereo, 44.1 kHz, 440 Hz), 3 s; the reference frames from ffmpeg
 F="ffmpeg -hide_banner -loglevel error -y"
 $F -f lavfi -i "testsrc=s=320x240:r=30:d=3" -f lavfi -i "sine=f=440:r=44100:d=3" -c:v libx264 -profile:v high -bf 2 -pix_fmt yuv420p \
   -c:a aac -ac 2 -b:a 128k -shortest $O/a.mp4
@@ -74,8 +48,7 @@ AF=$AHL_APPS/$PKG/ce/files; mkdir -p $AF   # the app's files directory (its /dat
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 ( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1 ) & DUMP=$!
 apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
-  # its main process, as an app runs an executable it ships), in the app's files directory AF; its output and "rc N" to
-  # $O/NAME.txt (rc 124: not done in BOUND s)
+  # runs in a child of the app's main process, as an app runs a shipped executable; output and "rc N" in $O/NAME.txt (rc 124: not done in BOUND s)
   local n=$1 b=$2 p=$3 i; shift 3; rm -f $AF/$n.rc
   sh activity start-activity -W --activity-single-top -n $PKG/.Run --es prog $p --es name $n --esa args "$(IFS=,; echo "$*")" >> $O/run.txt 2>&1
   for i in $(seq $((b * 10))); do [ -e $AF/$n.rc ] && break; sleep 0.1; done
@@ -88,15 +61,12 @@ play() {   # play FILE NAME [VIDEO_CODEC|- [p010]]: libahl_mediaplay.so in a pro
 }
 play $O/a.mp4 play; cp $O/play.txt $O/mediaplay.txt
 play $O/a.mp4 again   # a second time in the same world
-# 12 extractors at once that read all samples: mediaextractor's session adds connections, their threads end joined
+# 12 extractors at once: mediaextractor's session adds connections whose threads must end joined (a detached end is not in its seccomp policy for x86_64)
 cp $O/a.mp4 $AF/load.mp4; apprun extractload 60 ahl_extractload load.mp4 12; rm -f $AF/load.mp4; sleep 2
 grep -a 'hals: mediaextractor exited' $O/broker.log > $O/extractor-exits.txt
 for t in /proc/[0-9]*/task/*/comm; do [ "$(cat $t 2>/dev/null)" = RpcReaper ] && tr '\0' ' ' < ${t%/task/*}/cmdline 2>/dev/null && echo; done | grep '^media.extractor' > $O/extractor-reaper.txt   # evidence: an RPC thread of it ended, joined
 wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
-# the hardware decoders (AHL's Codec2 HAL on VA-API, AHL draft 7.3 §7): the HAL logs what its helper decodes; where the
-# machine's VA-API driver decodes H.264, MediaCodec chooses c2.ahl.avc.decoder by type for the file above. For each type the
-# driver decodes (H.264, HEVC, VP9, AV1) a 1080p stream (2 s) by c2.ahl.TYPE.decoder (chosen by type) and by AOSP's
-# software decoder (by name), both bit-exact against ffmpeg, with the time per frame of each
+# hardware decoders (AHL's Codec2 HAL on VA-API): per type the driver decodes, a 1080p stream by c2.ahl.TYPE.decoder and by AOSP's software decoder, both bit-exact against ffmpeg
 VA=$(sed -n 's/.*VA-API helper: mask 0x\([0-9a-f]*\).*/\1/p' $O/logcat.txt | tail -1)
 HW=0; [ -n "$VA" ] && [ $(( 0x$VA & 1 )) = 1 ] && HW=1
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -117,10 +87,7 @@ hwtype 0 avc video/avc b-avc.mp4 c2.android.avc.decoder -c:v libx264 -profile:v 
 hwtype 1 hevc video/hevc b-hevc.mp4 c2.android.hevc.decoder -c:v libx265 -preset ultrafast -x265-params bframes=3:log-level=error -tag:v hvc1
 hwtype 2 vp9 video/x-vnd.on2.vp9 b-vp9.webm c2.android.vp9.decoder -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 4M
 hwtype 3 av1 video/av01 b-av1.mp4 c2.android.av1.decoder -c:v libsvtav1 -preset 10
-# 10 bit (HEVC Main10, VP9 profile 2, AV1 profile 0 with 10 bit) where the driver decodes it: asked for P010
-# (COLOR_FormatYUVP010) the hardware decoder gives the 10-bit samples bit-exact against ffmpeg (yuv420p10le), as AOSP's
-# software decoder by name does (it has no HEVC Main10); asked for nothing (YUV420Flexible) it gives 8 bit, by the
-# video processor rounded (at most 1 off the 10-bit sample / 4, probe MED4 p2): all 60 frames
+# 10 bit (Main10, VP9 profile 2, AV1): P010 is bit-exact against ffmpeg; YUV420Flexible gives 8 bit rounded by the video processor (at most 1 off)
 hwtype10() {   # hwtype10 BIT TYPE MIME FILE SOFTWARE_DECODER|- FFMPEG_ENCODER_ARGS...
   local bit=$(( $1 + 4 )) t=$2 mime=$3 f=$O/$4 sw=$5; shift 5
   if [ -z "$VA" ] || [ $(( 0x$VA >> bit & 1 )) = 0 ]; then echo "1080p $t: not decoded by the machine's VA-API driver" >> $O/hwtypes.txt; return; fi
@@ -150,8 +117,7 @@ for k, c in enumerate(sec):   # RMS and the strongest of 200..2000 Hz (DFT in 20
     best = max(range(200, 2001, 20), key=lambda f: abs(sum(c[j] * cmath.exp(-2j * math.pi * f * j / r) for j in range(0, r, 8))))
     print('second', k, 'rms', int(rms), 'peak frequency', best if rms > 20 else '-')
 PY
-# the decoder's PCM against ffmpeg's with the same decoder library (libfdk_aac): both start after the encoder delay; they are
-# compared up to the track's last AAC frame (1024 PCM frames), whose end each decoder makes in its own way
+# PCM against ffmpeg's with the same library (libfdk_aac): compared up to the last AAC frame, whose end each decoder makes its own way
 ffmpeg -hide_banner -loglevel error -c:a libfdk_aac -i $O/a.mp4 -map 0:a:0 -f s16le $O/ref.s16
 python3 -I - $O/play/audio.s16 $O/ref.s16 > $O/pcm.txt <<'PY'
 import sys, hashlib
@@ -191,11 +157,9 @@ echo "reference $REF decoded ${GOT:-none}" >> $O/summary.txt
 grep 'mediaplay: c2' $O/mediaplay.txt >> $O/summary.txt
 world_end
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
-# the world again on the same data, as the next start of ahl: the app plays the file as before
 world 2
 sh activity start-activity -W -n $PKG/.Run > $O/start2.txt 2>&1
 for i in $(seq 300); do [ -S $H/run/sock/$U.sock ] && grep -q "app audio: uid $U on bus" $O/broker2.log && break; sleep 0.1; done
-# the helper's codec process: started by the HAL's probe, ended when idle (at the latest 20 s after it); the play starts one
 codecs() { pgrep -s $BW -x ahl_vaapi_codec | wc -l; }
 for i in $(seq 300); do grep -q 'VA-API helper: mask' $O/logcat2.txt && break; sleep 0.1; done
 for i in $(seq 300); do [ $(codecs) = 0 ] && break; sleep 0.1; done

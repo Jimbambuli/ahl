@@ -1,11 +1,7 @@
 #!/bin/bash
-# Smoke test "win": windows of an app on the desktop (io.github.jimbambuli.ahl.win), at the scales 1, 1.5 and 2: dialogs, panels and dialog-themed
-# activities with a shadow lie where they are clicked, a translucent activity shows the one below it, nothing is relaunched at the
-# start, and once when a drag of the window's edge (through several buckets of its resources) ends. Parts minimize (W1), header (W2, our own app header: only where the desktop draws no frame), bar (A3, the window bar setting), buttons (9d, the desktop's button order), back (W3), client (W1: what an activity asks of its activity client controller), widget (W3, app widgets),
-# touch (W7, fingers through fake-input), capture (W8, pointer capture), outputs (W9, two outputs), clear (W11, CLEAR_TOP/CLEAR_TASK), translucent (W14), dnd (W10, drops from the desktop, WIN_DND=0), a11y (W13, node queries of a UiAutomation, WIN_A11Y=0), atspi (W13 b, an assistive technology through AT-SPI, WIN_ATSPI=0), stylus (W15, tablet-v2 tools of the stylus test compositor, WIN_STYLUS=0), keys (the desktop's layout, WIN_KEYS=0), icon (W6) and look (W5a), each off with WIN_OUTPUTS=0, WIN_CLEAR=0, WIN_TRANSLUCENT=0, WIN_MINIMIZE=0, WIN_HEADER=0, WIN_BAR=0, WIN_BUTTONS=0, WIN_BACK=0, WIN_CLIENT=0, WIN_WIDGET=0, WIN_TOUCH=0,
-# WIN_CAPTURE=0, WIN_ICON=0, WIN_DESK=0 (desk: W2b, "with Back" in the desktop's style), WIN_LOOK=0 (look with the accent color, W5b).
-# env WIN_ICONS: a directory with Breeze's icon theme for desk-kde where the machine has none (the user's own themes, gui.sh AHL_USER_ICONS).
-# env WIN_GUESTS="mutter phoc": also under these guest compositors (gui.sh AHL_COMPOSITOR, AHL_COMPOSITOR_ENV): first frame.
+# Smoke test "win": windows of an app (io.github.jimbambuli.ahl.win) on the desktop at scales 1, 1.5 and 2: dialogs, panels and shadowed activities lie where clicked, translucent shows the one below, nothing is relaunched at start, once after a drag resize.
+# Parts, each off with WIN_<NAME>=0: minimize, header, bar, buttons, back, client, widget, touch, capture, outputs, clear, translucent, dnd, a11y, atspi, stylus, keys, icon, look, desk.
+# env WIN_ICONS: dir with Breeze's icon theme for desk-kde where the machine has none; env WIN_GUESTS="mutter phoc": also under these guest compositors (first frame).
 # usage: win.sh TREE OUTDIR    exit 0 if the checks pass (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $S $1" >> $O/summary.txt; else echo "FAIL $S $1" >> $O/summary.txt; ok=1; fi; }
@@ -31,7 +27,7 @@ for S in ${SCALES:-1 1.5 2}; do
   if grep -q "decoration client_side" $L; then echo "info $S relaunch at the end of a drag: not checked (the compositor draws no frame: client_side)" >> $O/summary.txt
   else chk "relaunches: one, at the end of the drag" "[ \$(grep -cE 'WIN [0-9]+ relaunch' $L) = 1 ] && grep -qE 'relaunch .*CONFIG_SCREEN_SIZE' $L"; fi
   chk "not a phone (the desktop offers minimize, W4): multi-window (freeform)" "grep -q 'WINT mode Main multi-window' $L && ! grep -q 'a phone.s task' $L"
-  # app header (W2): no window bar chosen = "with Back" (A3, as 0.9.5): our header with Back, client_side asked for (the desktop's frame: bar-system)
+  # app header: no window bar chosen = "with Back": our header with Back, client_side asked for
   chk "none chosen: own header with Back, client_side, caption inset of its height" "grep -q 'header with Back' $L && grep -q 'decoration client_side' $L && grep -qE 'WIN [0-9]+ caption [0-9]+ px shown' $L && grep -qE 'WINT insets Main caption [1-9]' $L"
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
 done
@@ -79,7 +75,7 @@ if [ "$WIN_BAR" != 0 ]; then   # the app's window bar (A3): "with Back" = our he
   chk "from the system: no header of ours, no caption inset" "grep -q 'WINT insets Main caption 0' $L && ! grep -qE 'WIN [0-9]+ caption ' $L"
   if grep -q "decoration client_side" $L; then echo "info $S relaunch at the end of a drag: not checked (the compositor draws no frame: client_side)" >> $O/summary.txt
   else chk "relaunches: one, at the end of the drag" "[ \$(grep -cE 'WIN [0-9]+ relaunch' $L) = 1 ] && grep -qE 'relaunch .*CONFIG_SCREEN_SIZE' $L"; fi
-  # "+ navigation bar": SystemUI's three-button bar at the bottom (Back, Home; Recents hidden without an overview), the app's navigationBars inset
+  # "+ navigation bar": SystemUI's three-button bar (Back, Home), the app's navigationBars inset
   S=bar-nav; G=$O/gui-$S; L=$G/app.log; B="btn,272,1,sleep,40,btn,272,0"
   AHL_APP_CONFIG="bar nav" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 shot:nav \
     "clickcolor:339966=>WINT click glass" wait:2 "clickcolor:00ccff=>WINT click glass dialog" "waitlog:WINT info" "clickcolor:ff8800=>WINT click in dialog" "clickcolor:663366=>WINT click end glass" wait:1 \
@@ -95,7 +91,7 @@ if [ "$WIN_BAR" != 0 ]; then   # the app's window bar (A3): "with Back" = our he
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
 fi
 if [ "$WIN_COORDS" != 0 ]; then   # W2d: what an app reads of its places under our header, as AOSP gives them in a freeform task with WMShell's caption
-  # (the window is the task, at the display's origin: on screen = in window); Coords is an activity over Main in its task
+  # the window is the task, at the display's origin; Coords is an activity over Main
   for S in back-1 back-1.5 nav-1 system-1; do
     G=$O/gui-coords-$S; L=$G/app.log; D=$G/drive.txt; H=; [ ${S%-*} = back ] && H=color:dce2f9=1.5   # the header's light background
     AHL_SCALE=${S#*-} AHL_APP_CONFIG="bar ${S%-*}" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
@@ -167,7 +163,7 @@ if [ "$WIN_BACK" != 0 ]; then   # Back without a button (W3): mouse side button,
   chk "Escape no view takes: Back" "grep -q 'PASS fake:key,1,1' $G/drive.txt"
   chk "horizontal wheel: AXIS_HSCROLL" "grep -q 'PASS fake:haxis' $G/drive.txt"
   chk "Back reaches the activity each time" "[ \$(grep -c 'WINT back Main' $L) -ge 2 ]"
-  # Meta+Escape/Meta+Left: KWin keeps both (its own shortcuts; the app sees Meta, not the key): only noted, Back if they come
+  # Meta+Escape/Meta+Left: KWin keeps both (the app sees Meta): only noted, Back if they come
   for k in ESCAPE DPAD_LEFT; do if grep -q "INPUT back (meta+KEYCODE_$k" $L; then echo "info $S Meta+$k: Back" >> $O/summary.txt
     else echo "info $S Meta+$k: not at the app (the compositor keeps it)" >> $O/summary.txt; fi; done
 fi
@@ -303,7 +299,7 @@ if [ "$WIN_LOOK" != 0 ]; then   # the desktop's look (W5a) through the Settings 
   chk "the contrast change reaches UiModeManager's listeners" "grep -q 'WINT contrast changed 0.0' $L"
   chk "the activity is relaunched for night mode and text size" "grep -qE 'WIN [0-9]+ relaunch io.github.jimbambuli.ahl.win.Main: .*UI_MODE' $L && grep -qE 'WIN [0-9]+ relaunch io.github.jimbambuli.ahl.win.Main: .*FONT_SCALE' $L"
   chk "and has them then" "grep -q 'WINT look Main night false fontScale 1.5 contrast 0.0' $L"
-  # Dynamic Color (W5b): the accent color as seed of the framework's palette (orange #ff8000: hue 30; then green #1ab333: hue 128)
+  # Dynamic Color: the accent color seeds the framework's palette (orange hue 30; green hue 128)
   hue() { grep -o "WINT colors Main .* hue [0-9]*" $L | sed -n "$1p" | awk '{print $NF}'; }
   chk "at the start: the system palette from the accent color (orange; hue of accent1 500: $(hue 1))" "h=\$(hue 1); [ -n \"\$h\" ] && [ \$h -ge 10 ] && [ \$h -le 50 ]"
   chk "the new accent color gives new overlays to the process and a relaunch for the assets" "grep -qE 'WIN [0-9]+ relaunch io.github.jimbambuli.ahl.win.Main: .*ASSETS_PATHS' $L"
@@ -329,7 +325,7 @@ if [ "$WIN_DND" != 0 ]; then   # drag and drop from the desktop (W10): text from
   I=$(grep -oP 'DND drag icon \K[0-9]+' $L | head -1)
   chk "the drag shadow is the drag's icon (start_drag with the shadow's surface, the composer shows its buffer there)" "[ -n '$I' ] && grep -q 'icon $I at' $G/app.log && grep -q 'WIN $I buffer' $L"
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
-  # files (15b): a file manager's drag of two files, one in the desktop's Download (the broker's sandbox has it), one not
+  # files: a file manager's drag of two files, one in the desktop's Download (in the broker's sandbox), one not
   S=dndf; G=$O/gui-$S; L=$G/app.log; X=$G/files; mkdir -p $X/Downloads
   echo file-content-W10 > $X/Downloads/dropped-W10.txt; echo secret-W10 > $X/secret-W10.txt; printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
   AHL_SYSAPPS=1 AHL_USER_DIRS=$X/user-dirs.dirs AHL_GUI_HELPER="$T/own/bin/testdnd file://$X/Downloads/dropped-W10.txt file://$X/secret-W10.txt" AHL_HWUI_RENDERER=skiagl \
@@ -338,7 +334,7 @@ if [ "$WIN_DND" != 0 ]; then   # drag and drop from the desktop (W10): text from
   chk "... only the file the broker can open is given (1 of 2), a content URI (the drag's description stays text/uri-list, ViewRootImpl), not readable before take" "grep -q 'drop for io.github.jimbambuli.ahl.win: 1 of 2 file' $G/broker.log && grep -q 'WINT drop Main file text/uri-list before take' $L && ! grep -q 'before take file-content' $L"
   chk "... readable after requestDragAndDropPermissions; the drop taken, the source hears it finished" "grep -q 'WINT drop Main file permissions true read file-content-W10' $L && grep -q 'DND drop taken' $L && grep -q 'testdnd .* finished' $G/helper.log"
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
-  # files through the FileTransfer portal (as Dolphin/Nautilus offer them to a sandbox): the test session's document portal
+  # files through the FileTransfer portal: the test session's document portal
   S=dndft; G=$O/gui-$S; L=$G/app.log; X=$G/files; mkdir -p $X/Downloads
   echo file-content-W10 > $X/Downloads/dropped-W10.txt; echo secret-W10 > $X/secret-W10.txt; printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
   AHL_SYSAPPS=1 AHL_USER_DIRS=$X/user-dirs.dirs AHL_GUI_HELPER="bash $T/broker/dndportal.sh $G/portal $T/own/bin/testdnd --ft file://$X/Downloads/dropped-W10.txt file://$X/secret-W10.txt" AHL_HWUI_RENDERER=skiagl \
@@ -362,10 +358,10 @@ if [ "$WIN_KEYS" != 0 ]; then   # the desktop's keyboard layout (Swiss German, t
   S=keys; G=$O/gui-$S; L=$G/app.log
   k() { for c in "$@"; do printf 'key,%s,1,sleep,20,key,%s,0,sleep,40,' $c $c; done; }
   m() { printf 'key,%s,1,sleep,20,' $1; k $2; printf 'key,%s,0,sleep,40,' $1; }   # modifier held around one key
-  # ch: Shift+A, the keys of y and z (evdev Z, Y), space, ä (apostrophe key), AltGr+2 = @, dead ^ then e = ê
+  # ch: Shift+A, y and z keys (evdev Z, Y), space, ä, AltGr+2 = @, dead ^ then e = ê
   CH="$(m 42 30)$(k 44 21 57 40)$(m 100 3)$(k 13 18)sleep,200"
   SW="key,125,1,sleep,20,key,56,1,sleep,20,key,37,1,sleep,20,key,37,0,sleep,20,key,56,0,sleep,20,key,125,0,sleep,300"
-  # the desktop's keyboards and pointers: the broker's reader leaves them alone (the user may read them: group input)
+  # the desktop's keyboards and pointers: the broker's reader leaves them alone
   IN=""; for e in /dev/input/event*; do [ -r $e ] && IN=/dev/input && break; done
   AHL_INPUT=$IN AHL_XKB=ch,us AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/hello.apk io.github.jimbambuli.ahl.hello 10123 "" \
     "click:Type here" "fake:$CH" wait:1 "fake:$SW=>wlwin: xkb layout 1" "fake:$(k 44 21)sleep,200" wait:1 > $O/gui-$S.txt 2>&1
@@ -373,8 +369,7 @@ if [ "$WIN_KEYS" != 0 ]; then   # the desktop's keyboard layout (Swiss German, t
   chk "one character per key in the layout (y z, space, ä, AltGr @, dead key ê, capital)" "grep -q 'HELLO text \"Ayz ä@ê\"' $L"
   chk "layout switched on the desktop: the next key in US" "grep -q 'wlwin: xkb layout 1 ' $L && grep -q 'HELLO text \"Ayz ä@êzy\"' $L"
   chk "nothing else typed" "[ \"\$(grep -o 'HELLO text .*' $L | tail -1)\" = 'HELLO text \"Ayz ä@êzy\"' ]"
-  # (not even opened: sorted by sysfs; the reader opened no keyboard, pointer or touch device, EventHub logs each it opens;
-  # a game controller is the reader's, EventHub gives it KEYBOARD for its buttons as on Android)
+  # not even opened (EventHub logs each it opens); a game controller is the reader's, with KEYBOARD for its buttons as on Android
   if [ -n "$IN" ]; then chk "the desktop's keyboards are not the broker's" "grep -q \"the desktop's keyboard, not opened\" $G/broker.log && ! grep -E 'EventHub: New device: .*classes=[^,]*(KEYBOARD|CURSOR|TOUCH)' $G/broker.log | grep -qv 'classes=[^,]*GAMEPAD' && ! grep -q 'input: no focused app.*KeyEvent.*source=0x101' $G/broker.log"
   else echo "info $S the broker's reader: no readable /dev/input here, not checked" >> $O/summary.txt; fi
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"

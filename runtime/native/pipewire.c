@@ -1,11 +1,7 @@
-// libahl_pipewire: the playback and capture streams of the desktop's PipeWire for the audio HAL (aosp/vendor/ahl/hal/audio,
-// interface pipewire.h there): one client of the sound server per process, and one more per app whose stream is on an app bus,
-// named as that app. The HAL's worker thread moves a stream's
-// data through a ring buffer; PipeWire's process callback (its real-time thread) takes it out or puts it in, so the sound
-// server's clock paces the HAL as an ALSA device's would. A capture stream that the graph does not run while the sound server
-// has no source (a desktop without a microphone: the session manager links it to nothing, WirePlumber ends it with "no
-// target node available") records silence, paced by the stream's own rate, and is connected anew once a source is there
-// (round R27).
+// libahl_pipewire: playback and capture streams of the desktop's PipeWire for the audio HAL (interface pipewire.h there): one sound-server client per
+// process, one more per app whose stream is on an app bus. The HAL's worker moves data through a ring buffer that PipeWire's real-time process callback
+// drains or fills, so the sound server's clock paces the HAL. A capture stream the graph does not run while there is no source records silence at the
+// stream's rate and is connected anew once a source is there.
 #include <errno.h>
 #include <pthread.h>
 #include <pipewire/extensions/metadata.h>
@@ -98,12 +94,9 @@ static enum spa_audio_format spa_format(uint32_t f) {
     }
 }
 
-// ---- the process's one client of the sound server, as a desktop program has one: a thread loop, its context and the
-// connection, for every stream and for the graph's clock. The context loads PipeWire's client modules once; among them
-// module-rt asks rtkit or the Realtime portal over D-Bus and waits for the answers (2 s each, three of them when the
-// portal does not answer), which must not come again with each query of the period or each stream. Only the sound server
-// that PIPEWIRE_REMOTE names is used (box.sh: the launcher's AHL_PIPEWIRE, never guessed): without one there is no client
-// at all, as an audio HAL without its card.
+// ---- the process's one client of the sound server, as a desktop program has one: a thread loop, context and connection. The context loads the client
+// modules once; module-rt asks rtkit or the Realtime portal over D-Bus and waits (2 s each), which must not repeat per query or stream. Only the server PIPEWIRE_REMOTE
+// names is used (the launcher's AHL_PIPEWIRE, never guessed): without one there is no client, as an audio HAL without its card.
 static struct client {
     struct pw_thread_loop* loop;
     struct pw_context* context;
@@ -135,8 +128,7 @@ static uint8_t client(void) {
     return pw.context != NULL;
 }
 
-// the graph's clock: the sound server's settings (metadata "settings": clock.quantum and clock.rate, or their forced
-// values), kept current while connected
+// the graph's clock: the sound server's settings (metadata "settings": clock.quantum and clock.rate, or their forced values), kept current while connected
 static int on_setting(void* d, uint32_t subject, const char* key, const char* type, const char* value) {
     (void)d; (void)type;
     if (subject != PW_ID_CORE) return 0;
@@ -151,12 +143,7 @@ static int on_setting(void* d, uint32_t subject, const char* key, const char* ty
 
 static const struct pw_metadata_events SETTINGS_EVENTS = { PW_VERSION_METADATA_EVENTS, .property = on_setting };
 
-// ---- the devices that come and go (ahl_pw_watch_devices): the sound server's sinks and sources (nodes Audio/Sink,
-// Audio/Source) and its audio devices (Audio/Device, whose properties a node of theirs may not repeat), bound for their
-// full properties. A node is a USB device's when it or its device (device.id) is on bus "usb" (device.bus), a headset's
-// when its form factor (device.form-factor, PulseAudio's device.form_factor) says headset or headphone; an HDMI (or
-// DisplayPort) sink when its ALSA profile or node name says hdmi. Others (the desktop's own card, Bluetooth, virtual
-// sinks) are not reported: the attached speaker and microphone are the desktop's default ones.
+// ---- the devices that come and go (ahl_pw_watch_devices): sinks, sources and audio devices, bound for their full properties. USB: the node or its device is on bus "usb"; headset: form factor headset or headphone; HDMI: ALSA profile or node name says hdmi. Others (the desktop's own card, Bluetooth, virtual sinks) are not reported: the attached speaker and microphone are the desktop's default ones.
 #define AHL_PW_OBJECTS 64
 static struct object {
     uint32_t id;          // the registry's, 0: a free entry
@@ -293,8 +280,7 @@ static void client_disconnect(void) {
     pw.quantum = pw.force_quantum = pw.rate = pw.force_rate = 0;
 }
 
-// connected and its settings known, with the loop's lock held: 0, or < 0 (-errno). A sound server that does not answer
-// is not waited for: one second, as a stream's transfer gives it.
+// connected and its settings known, with the loop's lock held: 0, or < 0 (-errno); a sound server that does not answer is not waited for (one second)
 static int32_t client_connect(void) {
     if (pw.broken) client_disconnect();
     if (pw.core == NULL) {
@@ -313,10 +299,7 @@ static int32_t client_connect(void) {
     return pw.broken ? -EPIPE : pw.synced ? 0 : -ETIMEDOUT;
 }
 
-// An app's own client (connection) of the sound server, for its streams: the desktop's mixer lists streams by their client's
-// application properties, and Plasma's task manager gives a window the streams whose client's application.name is the
-// window's app's name (its desktop entry's Name; portal app id and pid do not tell the world's apps apart). Created with the
-// app's first stream, ended with its last (with the loop's lock held).
+// An app's own client of the sound server for its streams, so the desktop's mixer and Plasma's task manager match streams to the window by application.name (the desktop entry's Name; portal app id and pid do not tell the world's apps apart). Created with the app's first stream, ended with its last (loop's lock held).
 #define AHL_PW_APPS 64
 static struct app_client {
     char app[512];          // "UID:PACKAGE\nAPPID\nNAME\nICON" as the HAL gave it
@@ -339,7 +322,7 @@ static void app_unref(struct app_client* a) {
     memset(a, 0, sizeof(*a));
 }
 
-// the client of the app (uid, package, its names on the desktop: app id, name, icon), NULL if it could not be made
+// the client of the app (uid, package, its desktop names), NULL if it could not be made
 static struct app_client* app_ref(const char* app, const char* uid, int uid_len, const char* package, const char* id,
                                   const char* name, const char* icon) {
     struct app_client* free_slot = NULL;
@@ -384,8 +367,7 @@ EXPORT int32_t ahl_pw_clock(uint32_t* quantum, uint32_t* rate) {
     return *quantum != 0 && *rate != 0 ? 0 : -ENODATA;
 }
 
-// the node of the device with Android's address device (pipewire.h, ahl_pw_open) into node (with the loop's lock held):
-// false if the sound server has none (then the stream goes where the desktop says)
+// the node of the device with Android's address device (ahl_pw_open) into node (loop's lock held): false if the sound server has none (the stream goes where the desktop says)
 static uint8_t device_node(const char* device, uint8_t is_input, char* node, size_t size) {
     int32_t card = -1, pcm = -1;
     const uint8_t alsa = sscanf(device, "card=%d;device=%d", &card, &pcm) == 2;
@@ -425,7 +407,7 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     s->input = is_input;
     s->rate = rate;
     s->stride = channels * (format == AHL_PW_S16 ? 2u : format == AHL_PW_S24_PACKED ? 3u : 4u);
-    // room for two HAL buffers, so that a write of one never waits for more than the graph's next cycle
+    // room for two HAL buffers, so a write never waits longer than the graph's next cycle
     uint64_t want = (uint64_t)buffer_frames * 2u * s->stride;
     for (s->size = 4096; s->size < want; s->size <<= 1) { }
     s->data = calloc(1, s->size);
@@ -434,8 +416,7 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
 
     char latency[32];
     snprintf(latency, sizeof(latency), "%u/%u", buffer_frames, rate);
-    // an app's stream (app bus): its own node and its own client, named as the app on the desktop where the HAL knows its
-    // names (app: "UID:PACKAGE\nAPPID\nNAME\nICON"), else after the package; its session uid a property
+    // an app's stream (app bus): its own node and client, named as the app where the HAL knows its names (app: "UID:PACKAGE\nAPPID\nNAME\nICON"), else after the package
     char copy[512] = "";
     const char *package = NULL, *id = NULL, *label = NULL, *icon = NULL;
     int uid_len = 0;
@@ -465,8 +446,7 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
             NULL);
     if (package != NULL) {
         pw_properties_setf(props, "android.uid", "%.*s", uid_len, copy);
-        // the app's desktop entry (ahl.DesktopEntries: its id, and natively its icon's name in the icon theme); the icon's
-        // name under PipeWire's key and under PulseAudio's, which the desktops' mixers read (through pipewire-pulse)
+        // the app's desktop entry (ahl.DesktopEntries: id and natively the icon name), under PipeWire's key and PulseAudio's, which the mixers read via pipewire-pulse
         if (id != NULL) {
             pw_properties_set(props, PW_KEY_APP_ID, id);
             pw_properties_set(props, PW_KEY_APP_ICON_NAME, icon);
@@ -480,8 +460,7 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     pw_thread_loop_lock(s->loop);
     int32_t r = client_connect();
     if (r < 0) { pw_thread_loop_unlock(s->loop); pw_properties_free(props); ahl_pw_close(s); return NULL; }
-    // a device Android routes the stream to: its node, as the desktop's mixer moves a stream there (the session manager
-    // keeps the target while the node is there, and moves the stream to the default one when it goes)
+    // a device Android routes the stream to: its node, as the desktop's mixer moves a stream there (the session manager keeps the target while the node is there)
     char target[128];
     if (device != NULL && device[0] != '\0' && device_node(device, is_input, target, sizeof(target))) {
         pw_properties_set(props, PW_KEY_TARGET_OBJECT, target);
@@ -508,7 +487,7 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     return s;
 }
 
-// the sound server has a source (with the loop's lock held)
+// the sound server has a source (loop's lock held)
 static uint8_t has_source(void) {
     for (uint32_t i = 0; i < SPA_N_ELEMENTS(pw.sources); i++) if (pw.sources[i] != 0) return 1;
     return 0;
@@ -520,8 +499,7 @@ static int64_t monotonic_ns(void) {
     return (int64_t)t.tv_sec * SPA_NSEC_PER_SEC + t.tv_nsec;
 }
 
-// A capture stream that the graph does not run (with the loop's lock held): unlinked or ended by the session manager, the
-// sound server still there
+// A capture stream that the graph does not run (loop's lock held): unlinked or ended by the session manager, the sound server still there
 static uint8_t unlinked(const struct ahl_pw_stream* s) {
     return s->input && !pw.broken && (s->error != 0 || (!s->streaming && !has_source()));
 }
@@ -546,8 +524,7 @@ EXPORT int32_t ahl_pw_transfer(ahl_pw_stream* s, void* buf, uint32_t frames) {
         n = SPA_MIN(n, bytes - done);
         n -= n % s->stride;
         if (n == 0 && unlinked(s)) {
-            // nothing to record from (a desktop without a microphone): silence at the stream's rate, as a device's
-            // microphone that hears nothing; once a source is there the stream is connected anew and its data follow
+            // nothing to record from (no microphone): silence at the stream's rate; connected anew once a source is there
             const int64_t now = monotonic_ns();
             reconnect(s, now);
             if (!unlinked(s)) continue;
@@ -602,7 +579,7 @@ EXPORT int32_t ahl_pw_position(ahl_pw_stream* s, int64_t* pending, int64_t* now_
     uint32_t index;
     struct pw_time t = { 0 }, again = { 0 };
     int32_t filled = 0;
-    // the ring's fill and the graph's time of the same cycle: its process callback runs without the loop's lock
+    // the ring's fill and the graph's time of the same cycle: the process callback runs without the loop's lock
     pw_thread_loop_lock(s->loop);
     for (uint8_t i = 0; i < 3; i++) {
         pw_stream_get_time_n(s->stream, &t, sizeof(t));

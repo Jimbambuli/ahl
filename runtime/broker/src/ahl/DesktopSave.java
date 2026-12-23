@@ -8,11 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A file of the starter saved where the user picks it in the desktop's file dialog (FileChooser.SaveFile; AHL Settings' error
- * report, AppConfig "save"): the portal names the file (file:// URI; in a Flatpak the document portal's path), the broker
- * writes it. The answer goes to the starter's Messenger: what 0 saved, 1 the user cancelled, 2 failed.
- */
+/** A file of the starter saved where the user picks it in the desktop's file dialog (FileChooser.SaveFile; AHL Settings' error report, AppConfig "save"): the portal names the file (file:// URI; in a Flatpak the document portal's) and this writes it. */
 final class DesktopSave {
     static final String FILE_CHOOSER = "org.freedesktop.portal.FileChooser";
 
@@ -47,7 +43,6 @@ final class DesktopSave {
         t.start();
     }
 
-    /** writes data to the first of the portal's uris: 0, or 2 if it cannot */
     private static int write(Object uris, byte[] data) {
         Object u = uris instanceof List ? ((List<?>) uris).get(0) : uris instanceof Object[] ? ((Object[]) uris)[0] : null;
         if (!(u instanceof String) || !((String) u).startsWith("file://")) return 2;
@@ -61,6 +56,6 @@ final class DesktopSave {
     }
 
     private static void answer(Messenger to, int what) {
-        try { to.send(Message.obtain(null, what)); } catch (android.os.RemoteException e) { /* the starter is gone */ }
+        try { to.send(Message.obtain(null, what)); } catch (android.os.RemoteException e) { }
     }
 }

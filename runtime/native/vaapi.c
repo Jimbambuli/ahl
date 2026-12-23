@@ -1,25 +1,14 @@
 /*
- * ahl_vaapi_codec FD PARENT: the codec process of the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2,
- * protocol ahl_vaapi.h). The helper (vaapi_helper.c, process PARENT) starts it with the control socket at fd FD when a
- * message waits there; it serves the control socket and its sessions, ends with the helper, and ends by itself when it
- * had no session and no message for AHL_VAAPI_IDLE_MS (the helper starts the next one with the next message), so that
- * FFmpeg, libva and the GPU's driver are loaded only while a codec is in use or was a moment ago. A new codec process
- * probes the GPU again. It decodes with FFmpeg's VA-API decoders (hardware only: a stream the GPU does not decode
- * fails, there is no software path here) and copies a picture by the video processor into the dma-buf of the HAL's
- * graphic block (imported as a VA surface, DRM PRIME 2, linear NV12). It encodes with FFmpeg's VA-API encoders (H.264 and
- * HEVC): the video processor copies the dma-buf of the HAL's input block (NV12, planar YUV or RGBA, linear) into a picture
- * of the encoder, which converts RGB on the way; the bitstream goes back to the HAL in a memfd per packet.
+ * ahl_vaapi_codec FD PARENT: the codec process of the VA-API helper of AHL's Codec2 HAL (protocol ahl_vaapi.h). The helper
+ * (vaapi_helper.c) starts it with the control socket at FD; it ends with the helper, or when idle for AHL_VAAPI_IDLE_MS, so
+ * FFmpeg, libva and the GPU driver load only while a codec is in use. Decodes with FFmpeg's VA-API decoders (hardware only,
+ * no software path) into the dma-buf of the HAL's graphic block via the video processor; encodes H.264 and HEVC from the
+ * HAL's input block, the bitstream going back in a memfd per packet.
  *
- * NAMED DEVIATION: each encoder session is a process of its own. The codec process serves an OPEN of an encoder by spawning
- * a fresh instance of itself (`ahl_vaapi_codec --encoder KIND PID`, /proc/self/exe) with the session's end of a socket pair
- * at fd AHL_VAAPI_SESSION_FD; it opens its own VA-API device, encodes one stream and ends with the socket or with the codec
- * process (PR_SET_PDEATHSIG). The decoders stay sessions (threads) of the one codec process. Reason: on AMD's VCN an encoder created in a
- * process after another one there was destroyed hangs the ring (MED6 probe C: picture 0 of the second session, "ring
- * vcn_unified_0 timeout", then every VA-API call of that process fails; one session per process clean, F1 to F5; VCN ENC
- * firmware 1.24 rev. 55). Mesa issue #16824 (open) reports the same and that a process per session avoids it; Mesa MR
- * !46500 (closed, not merged) names the cause: the session buffer is not cleared and the firmware reads stale data;
- * drm/amd issue #6158 was resolved by an older firmware. Mesa has no switch for it (AMD_DEBUG). This goes away with a fix
- * in Mesa (the session buffer) or in the VCN firmware. At most AHL_VAAPI_MAX_ENCODERS encoder sessions run at once.
+ * NAMED DEVIATION: each encoder session is a process of its own (`ahl_vaapi_codec --encoder KIND PID`, session socket at
+ * AHL_VAAPI_SESSION_FD, dies with the codec process). Reason: on AMD VCN an encoder created after another one was destroyed
+ * in the same process hangs the ring (Mesa issue #16824, MR !46500: the session buffer is not cleared); goes away with a
+ * Mesa or VCN firmware fix. At most AHL_VAAPI_MAX_ENCODERS encoder sessions run at once; decoders are threads.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -50,18 +39,15 @@
 
 #define LOG(...) fprintf(stderr, "ahl_vaapi: " __VA_ARGS__)
 #define MAX_PICTURES 64u
-/* the encoder sessions (processes) at once; one more is refused with ENOSPC (the component fails to start, MediaCodec takes
- * the next codec of the type), as the codec list's concurrent-instances says */
+/* encoder sessions (processes) at once; one more is refused with ENOSPC (MediaCodec takes the next codec of the type) */
 #define AHL_VAAPI_MAX_ENCODERS 8u
 #define AHL_VAAPI_SESSION_FD 3   /* an encoder instance's end of its session socket */
-/* the codec process ends when it had no session and no message for this long (checked at this interval: at the latest
- * after twice the time) */
+/* the codec process ends when idle for this long (checked at this interval, so at the latest after twice the time) */
 #define AHL_VAAPI_IDLE_MS 10000
 
 extern char** environ;
 
-/* FFmpeg's own decoder of each kind by name: those have the VA-API hwaccel (for AV1 FFmpeg's default is libdav1d, without);
- * the VA-API profiles of its 8 and 10 bit streams (VAProfileNone: none; AV1's profile 0 has both) */
+/* FFmpeg's own decoder of each kind by name (those have the VA-API hwaccel; for AV1 the default is libdav1d, without) and the VA-API profiles of its 8 and 10 bit streams (VAProfileNone: none) */
 static const struct { const char* decoder; VAProfile profile, profile10; } kinds[AHL_VAAPI_KINDS] = {
     [AHL_VAAPI_AVC] = {"h264", VAProfileH264High, VAProfileNone},
     [AHL_VAAPI_HEVC] = {"hevc", VAProfileHEVCMain, VAProfileHEVCMain10},
@@ -69,7 +55,6 @@ static const struct { const char* decoder; VAProfile profile, profile10; } kinds
     [AHL_VAAPI_AV1] = {"av1", VAProfileAV1Profile0, VAProfileAV1Profile0},
 };
 
-/* FFmpeg's VA-API encoder of the kinds the HAL encodes, and the VA-API profile the GPU must encode for it */
 static const struct { const char* encoder; VAProfile profile; } encoders[AHL_VAAPI_KINDS] = {
     [AHL_VAAPI_AVC] = {"h264_vaapi", VAProfileH264Main},
     [AHL_VAAPI_HEVC] = {"hevc_vaapi", VAProfileHEVCMain},
@@ -94,7 +79,6 @@ static int32_t send_msg(int32_t s, const ahl_vaapi_msg* m, int32_t fd) {
     return sendmsg(s, &h, MSG_NOSIGNAL) == (ssize_t)sizeof *m ? 0 : -1;
 }
 
-/* one message and its descriptor (-1 if none); 0, or -1 at the socket's end */
 static int32_t recv_msg(int32_t s, ahl_vaapi_msg* m, int32_t* fd) {
     struct iovec io = {.iov_base = m, .iov_len = sizeof *m};
     union { char buf[CMSG_SPACE(sizeof(int32_t))]; struct cmsghdr align; } c;
@@ -112,7 +96,6 @@ static int32_t done(int32_t s, int32_t status) {
     return send_msg(s, &m, -1);
 }
 
-/* 1 if the driver decodes streams of profile */
 static int32_t decodes(VAProfile profile) {
     VAEntrypoint ep[32];
     int32_t n = 0;
@@ -122,7 +105,6 @@ static int32_t decodes(VAProfile profile) {
     return 0;
 }
 
-/* 1 if the driver encodes pictures of profile */
 static int32_t encodes(VAProfile profile) {
     VAEntrypoint ep[32];
     int32_t n = 0;
@@ -132,9 +114,7 @@ static int32_t encodes(VAProfile profile) {
     return 0;
 }
 
-/* the picture sizes the driver's encoder of profile takes (the surface attributes of its configuration, as FFmpeg checks
- * them when it opens the encoder): the smallest into m's width x height, the largest into max_width x max_height; 0 or
- * -errno */
+/* the picture sizes the driver's encoder of profile takes (as FFmpeg checks them): the smallest into m's size, the largest into max_*; 0 or -errno */
 static int32_t encode_limits(VAProfile profile, ahl_vaapi_msg* m) {
     VAEntrypoint ep[32], use = (VAEntrypoint)0;
     int32_t n = 0;
@@ -182,7 +162,6 @@ static uint32_t probe(void) {
     return mask;
 }
 
-/* ---------------- a session: one decoder or encoder of a component ---------------- */
 typedef struct session {
     int32_t sock;
     uint32_t kind;
@@ -219,7 +198,6 @@ static void drop_pictures(session* s) {
     for (uint32_t i = 0; i < MAX_PICTURES; i++) av_frame_free(&s->pictures[i]);
 }
 
-/* the decoder's pictures so far as FRAME messages; 0, or < 0 */
 static int32_t receive(session* s) {
     for (;;) {
         AVFrame* f = av_frame_alloc();
@@ -247,7 +225,7 @@ static int32_t decode(session* s, const ahl_vaapi_msg* m) {
         p->pts = (int64_t)m->tag;
         r = avcodec_send_packet(s->ctx, p);
         av_packet_free(&p);
-        /* broken data: the decoder skips it as a device's would (its pictures conceal it) */
+        /* broken data: the decoder skips it as a device's would */
         if (r < 0 && r != AVERROR_INVALIDDATA) return -EIO;
         if ((r = receive(s)) < 0) return r;
     }
@@ -259,8 +237,7 @@ static int32_t decode(session* s, const ahl_vaapi_msg* m) {
     return 0;
 }
 
-/* a VA surface on the linear dma-buf fd, one layer per plane (DRM PRIME 2): layers[i] its DRM format, at offset[i] with
- * pitch[i]; 0 or -errno */
+/* a VA surface on the linear dma-buf fd, one layer per plane (DRM PRIME 2: layers[i] format, offset[i], pitch[i]); 0 or -errno */
 static int32_t import_surface(int32_t fd, uint32_t va_fourcc, uint32_t rt_format, uint32_t width, uint32_t height,
                               uint32_t n, const uint32_t layers[], const uint32_t offset[], const uint32_t pitch[], VASurfaceID* out) {
     const off_t size = lseek(fd, 0, SEEK_END);
@@ -281,7 +258,6 @@ static int32_t import_surface(int32_t fd, uint32_t va_fourcc, uint32_t rt_format
     return vaCreateSurfaces(display(), rt_format, width, height, out, 1, a, 2) == VA_STATUS_SUCCESS ? 0 : -EINVAL;
 }
 
-/* the video processor copies width x height of src into dst (converting the format); 0 or -errno */
 static int32_t vpp_copy(session* s, VASurfaceID src, VASurfaceID dst, uint32_t width, uint32_t height) {
     if (s->vpp == VA_INVALID_ID) {
         if (vaCreateConfig(display(), VAProfileNone, VAEntrypointVideoProc, NULL, 0, &s->vpp_config) != VA_STATUS_SUCCESS
@@ -309,7 +285,6 @@ static int32_t vpp_copy(session* s, VASurfaceID src, VASurfaceID dst, uint32_t w
 #define DRM_R16 0x20363152u
 #define DRM_GR1616 0x32335247u
 
-/* picture id by the video processor into the dma-buf fd (linear NV12 or P010 by the HAL's plane layout) */
 static int32_t output(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     AVFrame* f = m->id < MAX_PICTURES ? s->pictures[m->id] : NULL;
     if (f == NULL) return -ENOENT;
@@ -325,14 +300,12 @@ static int32_t output(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     return r;
 }
 
-/* ---------------- encoding ---------------- */
 
 static void close_encoder(session* s) {
     avcodec_free_context(&s->ctx);
     av_buffer_unref(&s->frames);
 }
 
-/* the encoder with the settings of the stream's first picture m */
 static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     const AVCodec* c = avcodec_find_encoder_by_name(encoders[s->kind].encoder);
     if (c == NULL || (s->ctx = avcodec_alloc_context3(c)) == NULL) return -ENOSYS;
@@ -357,7 +330,6 @@ static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     if (m->rate == AHL_VAAPI_RATE_CQP) av_opt_set_int(x->priv_data, "qp", m->qp ? m->qp : 26, 0);
     else { x->bit_rate = m->bitrate; x->rc_max_rate = m->bitrate; }
     av_opt_set_int(x->priv_data, "async_depth", 1, 0);   /* each picture's packet before the next picture */
-    /* the VUI's colour description */
     x->color_primaries = (enum AVColorPrimaries)m->primaries;
     x->color_trc = (enum AVColorTransferCharacteristic)m->transfer;
     x->colorspace = (enum AVColorSpace)m->matrix;
@@ -368,7 +340,6 @@ static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     return 0;
 }
 
-/* n bytes as a PACKET in a memfd of their own */
 static int32_t send_packet(session* s, const uint8_t* data, uint32_t n, uint64_t tag, uint32_t flags) {
     const int32_t fd = memfd_create("ahl-vaapi-packet", MFD_CLOEXEC);
     if (fd < 0) return -ENOMEM;
@@ -383,7 +354,6 @@ static int32_t send_packet(session* s, const uint8_t* data, uint32_t n, uint64_t
     return r;
 }
 
-/* the encoder's packets so far; 0, or < 0 */
 static int32_t send_packets(session* s) {
     AVPacket* p = av_packet_alloc();
     if (p == NULL) return -ENOMEM;
@@ -397,7 +367,6 @@ static int32_t send_packets(session* s) {
     return r == AVERROR(EAGAIN) || r == AVERROR_EOF ? 0 : r < 0 && r > -4096 ? r : -EIO;
 }
 
-/* the input picture's planes as VA-API imports them: its VA fourcc, render target format and a DRM format per plane */
 static int32_t input_format(uint32_t fourcc, uint32_t* va_fourcc, uint32_t* rt, uint32_t* n, uint32_t layers[3]) {
     switch (fourcc) {
     case AHL_VAAPI_FOURCC_NV12: *va_fourcc = VA_FOURCC_NV12; *rt = VA_RT_FORMAT_YUV420; *n = 2; layers[0] = DRM_R8; layers[1] = DRM_GR88; return 0;
@@ -409,7 +378,6 @@ static int32_t input_format(uint32_t fourcc, uint32_t* va_fourcc, uint32_t* rt, 
     }
 }
 
-/* picture m (dma-buf fd, -1 for none) into the encoder, its packets back; the end of the stream with flags EOS */
 static int32_t encode(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     int32_t r = 0;
     if (fd >= 0) {
@@ -418,7 +386,6 @@ static int32_t encode(session* s, const ahl_vaapi_msg* m, int32_t fd) {
         if ((r = input_format(m->fourcc, &va_fourcc, &rt, &n, layers)) != 0) return r;
         if (s->ctx == NULL) {
             if ((r = open_encoder(s, m)) != 0) { close_encoder(s); return r; }
-            /* the headers first, as the codec specific data */
             if ((r = send_packet(s, s->ctx->extradata, (uint32_t)s->ctx->extradata_size, m->tag, AHL_VAAPI_FLAG_PACKET_CONFIG)) != 0) return r;
         }
         AVFrame* f = av_frame_alloc();
@@ -502,14 +469,12 @@ static void* serve_decoder(void* arg) {
 
 static _Atomic uint32_t encoder_instances;
 
-/* waits for an encoder instance to end (no zombie) and frees its place */
 static void* reap(void* pid) {
     waitpid((pid_t)(intptr_t)pid, NULL, 0);
     atomic_fetch_sub(&encoder_instances, 1u);
     return NULL;
 }
 
-/* an encoder instance of kind with the session socket sv1 (see the head); 0 or -errno */
 static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
     if (atomic_fetch_add(&encoder_instances, 1u) >= AHL_VAAPI_MAX_ENCODERS) {
         atomic_fetch_sub(&encoder_instances, 1u);
@@ -534,7 +499,6 @@ static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
     return e != 0 ? -e : -EAGAIN;
 }
 
-/* a session for a kind (an encoder with encoder): its socket to the HAL, or -errno */
 static int32_t open_session(uint32_t kind, int32_t encoder, int32_t* out) {
     const uint32_t mask = probe();   /* a codec process' first message may be an OPEN: the HAL probed an earlier one */
     if (kind >= AHL_VAAPI_KINDS || device == NULL || !(mask & (1u << ((encoder ? AHL_VAAPI_ENCODES : 0) + kind)))) return -ENOSYS;
@@ -558,8 +522,7 @@ static int32_t open_session(uint32_t kind, int32_t encoder, int32_t* out) {
     return r != 0 ? r : -EAGAIN;
 }
 
-/* serves the control socket until the HAL closes it or this process was idle (see AHL_VAAPI_IDLE_MS): it ends only here,
- * between two messages, so what arrives later waits in the socket for the next codec process */
+/* serves the control socket until the HAL closes it or this process was idle; it ends only between two messages, so later ones wait for the next codec process */
 static void serve(int32_t control) {
     ahl_vaapi_msg m;
     int32_t fd, idle = 0;
@@ -591,8 +554,7 @@ static void serve(int32_t control) {
     }
 }
 
-/* an encoder instance (see the head): the session at AHL_VAAPI_SESSION_FD on a VA-API device of its own; ends with the
- * socket or with the helper (parent) */
+/* an encoder instance: the session at AHL_VAAPI_SESSION_FD on its own VA-API device; ends with the socket or the helper */
 static int32_t encoder_main(uint32_t kind, pid_t parent) {
     prctl(PR_SET_PDEATHSIG, SIGKILL);
     if (getppid() != parent) return 0;

@@ -223,7 +223,7 @@
 #          (natively the part bt)
 #   camera the desktop's cameras (AHL 8.3 §8): a private PipeWire (through the manifest right xdg-run/pipewire-0, as audio) and a
 #          fake camera portal on the session bus (camportal.py) that refuses the first two requests and allows the third. First
-#          the placeholder, streamed without a portal call (round R33); then a test camera takes its place: camtest
+#          no camera (no features camera and camera.front); then a test camera comes: camtest
 #          lists the camera and reads its characteristics without a call of the portal; its first stream asks
 #          the portal (AccessCamera), is refused and does not start, the user is told once by a desktop notification (the
 #          Notification portal, the fake's), not again for the second refusal; its next is allowed and runs on the PipeWire connection
@@ -305,9 +305,13 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
   if [ '$C' = audio ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
+    # no device of the machine: the test plays to a null sink
+    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
     pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 & pipewire-pulse > '$O'/pipewire-pulse.log 2>&1 & sleep 1
+    wireplumber > '$O'/wireplumber.log 2>&1 & pipewire-pulse > '$O'/pipewire-pulse.log 2>&1 &
+    for i in $(seq 100); do pactl info > /dev/null 2>&1 && break; sleep 0.1; done
+    pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0   # where the manifest right xdg-run/pipewire-0 shares it (a runtime dir other than /run/user/UID: at its own path)
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
@@ -321,7 +325,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done; }
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
     if [ '$C' = camera ]; then python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,1,0 '$O'/notifications.log > '$O'/camportal.log 2>&1 &
-      # the test camera only when in.sh asks: first the placeholder
+      # the test camera only when in.sh asks: first none
       ( for i in $(seq 2400); do [ -e '$O'/cam-want ] && break; sleep 0.25; done; testcam; : > '$O'/cam-done ) &
     else   # the desktop: the compositor of this session, AT-SPI'"'"'s bus, the permission store, the desktop'"'"'s portal backend, xdg-desktop-portal
       testcam
@@ -557,7 +561,7 @@ case $C in
   net)
     chk "the shell installs the app through PackageManagerService, ActivityManagerService starts it (AOSP's zygote)" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]* seq [0-9]* forked' $O/broker.log"
     chk "NetworkManager's network is an agent, validated by its result" "grep -q 'broker: net: agent up: [0-9]* ethernet fake-eth0 default' $O/broker.log"
-    chk "DnsResolver runs unchanged in ahl_resolv: no stand-in dnsresolver" "grep -q 'ahl_resolv: DnsResolver up' $O/logcat.txt && ! grep -q 'stand-in: dnsresolver ' $O/broker.log"
+    chk "DnsResolver runs unchanged in ahl_resolv: no stand-in dnsresolver" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv ' $O/broker.log && ! grep -q 'stand-in: dnsresolver ' $O/broker.log"
     chk "the app's active network: ethernet, internet, validated" "grep -q 'SYS net active [0-9]* wifi=false ethernet=true internet=true validated=true' $O/app.txt"
     chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 'SYS net dns example.org -> [1-9][0-9]* addresses' $O/app.txt && grep -q 'SYS net dns via network [1-9][0-9]* addresses' $O/app.txt"
     chk "the app fetches https://example.org/ with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.txt"
@@ -593,10 +597,8 @@ case $C in
     HL=$(ls $O/log/vendor.camera.provider-ext.log $O/home-log/vendor.camera.provider-ext.log 2>/dev/null | head -1)
     chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null}"
     chk "the app lists the camera (back and front) and reads its characteristics without a call of the camera portal" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/app-list.txt && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/app-list.txt && [ ! -s $O/camportal-list.log ]"
-    chk "the features camera and camera.front (the product's, round R33), not camera.autofocus" "grep -q 'CAM feature camera true' $O/app-list.txt && grep -q 'CAM feature camera.front true' $O/app-list.txt && grep -q 'CAM feature camera.autofocus false' $O/app-list.txt"
-    chk "the world started without a camera of the desktop: the placeholder is cameras 0 and 1 with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480, 1280x720, 1920x1080' $O/app-ph-list.txt && grep -q 'CAM id 1 facing 0 sizes \[640x480, 1280x720, 1920x1080' $O/app-ph-list.txt && grep -aq 'ahl_camera: camera 0: AHL: no camera (the placeholder)' ${HL:-/dev/null}"
-    chk "... it streams without a call of the camera portal: preview and JPEG of its picture (dark grey, its text: $(grep -ao "the placeholder's text in [a-z]*" ${HL:-/dev/null} | head -1)), a clip" "grep -qE 'CAM preview results [0-9]+ .* bars 000 000 000 000 000 000 000 other' $O/app-placeholder.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 000 000 000 000 000 000 000' $O/app-placeholder.txt && grep -qE 'CAM recorded [0-9]+ ms frames [1-9][0-9]* .* bytes [1-9]' $O/app-placeholder.txt && ! grep -q 'CAM FAIL' $O/app-placeholder.txt && [ ! -s $O/camportal-placeholder.log ]"
-    chk "... the test camera comes and takes its place (cameras 0 and 1 of its size)" "grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null} && [ \$(grep -c 'CAM id ' $O/app-list.txt) = 2 ]"
+    chk "the world started without a camera of the desktop: a device without one: no features camera and camera.front, camera.any and camera.external stay, no camera listed" "grep -q 'CAM feature camera false' $O/app-ph-list.txt && grep -q 'CAM feature camera.front false' $O/app-ph-list.txt && grep -q 'CAM feature camera.any true' $O/app-ph-list.txt && grep -q 'CAM feature camera.external true' $O/app-ph-list.txt && ! grep -q 'CAM id ' $O/app-ph-list.txt"
+    chk "the test camera comes (hotplug): cameras 0 and 1 of its size" "grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null} && [ \$(grep -c 'CAM id ' $O/app-list.txt) = 2 ]"
     chk "its first stream asks the portal (AccessCamera); refused: the stream does not start (the session is not configured), no PipeWire connection of the portal" "grep -q 'CAM opened 0' $O/app-refused.txt && grep -q 'CAM FAIL configure' $O/app-refused.txt && ! grep -q 'CAM preview results' $O/app-refused.txt && [ \"\$(cat $O/camportal-refused.log)\" = 'AccessCamera not allowed' ] && grep -aq 'the camera portal: access refused' ${HL:-/dev/null}"
     case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in de*) NT='Kamera nicht erlaubt';; ""|C|C.*|POSIX|en*) NT='Camera not allowed';; *) NT=;; esac
     chk "... the user is told once by a desktop notification (Notification portal) in the desktop's language${NT:+ ($NT)}" "[ \$(grep -c '^camera-refused ' $O/notifications-refused.log 2>/dev/null) = 1 ] && grep -q '^camera-refused ${NT:-.}' $O/notifications-refused.log && grep -aq 'the refusal told on the desktop' ${HL:-/dev/null}"
@@ -621,11 +623,12 @@ case $C in
     chk "the audio HAL's pid is one the broker sees (its portal sub-sandbox with --expose-pids): its uid by its start (getUidForPid)" "grep -qE 'IModule/default added by uid 1041 pid [1-9][0-9]* \(getUidForPid 1041\)' $O/broker.log"
     chk "SchedulingPolicyService runs (the list's step schedulingpolicy)" "grep -q 'system services: step schedulingpolicy ok' $O/broker.log"
     chk "with a Realtime portal that never answers, AudioService's step is done within ahl's 30 s" "grep -q '^owned' $O/portalhung.log && grep -qE 'system services: step audio ok [0-9]{1,4} ms|system services: step audio ok [12][0-9]{4} ms' $O/broker.log"
-    chk "the audio HAL is one client of the sound server (its streams and the graph's clock)" "[ \"\$(python3 -I -c 'import json,sys; print(sum(1 for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\" and o[\"info\"][\"props\"].get(\"application.process.binary\") == \"ahl_audio_hal\"))' $O/pwdump.json)\" = 1 ]"
+    chk "the audio HAL has one client of its own at the sound server (the graph's clock), each app another" "[ \"\$(python3 -I -c 'import json,sys; p=[o[\"info\"][\"props\"] for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\"]; h=[c for c in p if c.get(\"application.process.binary\") == \"ahl_audio_hal\"]; print(sum(1 for c in h if not c.get(\"android.uid\")), sum(1 for c in h if c.get(\"android.uid\")))' $O/pwdump.json)\" = '1 1' ]"
     chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -q 'setVendorParameters: bus[0-9]* is app uid $U' $O/log/vendor.audio-hal-aidl.log"
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
-    chk "... named as its desktop entry (application.id, application.icon_name), the client still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; e=\"$ID.io.github.jimbambuli.ahl.systest\"; sys.exit(not (p.get(\"application.id\")==e and p.get(\"application.icon_name\")==e and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json";;
+    chk "... of a client of its own named as the app on the desktop (its name, its package, its entry's icon), still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); q=\"io.github.jimbambuli.ahl.systest\"; p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; sys.exit(not (all(x.get(\"application.id\")==q and x.get(\"application.icon_name\")==\"$ID.\"+q for x in (p, c)) and c.get(\"application.name\")==\"Systest\" and str(c.get(\"android.uid\"))==\"$U\" and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json"
+    chk "... played to the test's null sink, no device of the machine in the graph" "grep -q '\"node.name\": \"out\"' $O/pwdump.json && ! grep -q '\"node.name\": \"alsa_' $O/pwdump.json";;
   mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
            # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
     N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
@@ -698,11 +701,14 @@ $RH/Pic
 $RH/Mus
 $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/broker.log && grep -q \"device-world: folders: Documents is the desktop's\" $O/broker.log"
     chk "an app's download (DownloadManager) is in the desktop's Download, owned by the desktop's user" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt' $O/app.txt && [ \"\$(cat $O/dl-file.txt)\" = \"\$(cat $O/www/file.txt)\" ] && [ \"\$(cat $O/dl-owner.txt)\" = $(id -u) ]"
+    chk "... DownloadProvider's descriptor of it stays read only in the app (RoFd, AHL 8.3 §15)" "grep -q 'SYS RO download result PASS' $O/app.txt"
     chk "the desktop's pictures from before the start and from while the world runs: an app with READ_MEDIA_IMAGES sees and reads them" "grep -q 'FILES seek desk-before.png visible 1 in Documents/ type 1 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-live.png visible 1 in Documents/ type 1 read ok [1-9]' $O/app.txt"
     chk "... an app without it sees neither the picture nor the other app's download" "grep -q 'FILES seek desk-before.png visible 0' $O/app.txt && grep -q 'FILES seek ahl-download.txt visible 0' $O/app.txt"
     chk "the desktop's song (Music): an app with READ_MEDIA_AUDIO reads it, one without sees none" "grep -q 'FILES seek desk-song.wav visible 1 in Music/ type 2 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-song.wav visible 0' $O/app.txt"
     chk "the system's packages' portal calls with all five folders: at most 16 descriptors ($(sort -n $O/fds.txt | tail -1)), none failed" "[ -s $O/fds.txt ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ] && ! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt && grep -qx desk-song.wav $O/desk-files.txt"
+    chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen (AHL 8.3 §15)" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
+    chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only (AHL 8.3 §15)" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
     chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"

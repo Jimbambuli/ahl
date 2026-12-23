@@ -61,29 +61,16 @@ Named limits of the camera (decisions of 17.12.2026):
   tells the user once by a desktop notification (Notification portal, in the desktop's language as far as the starter app
   has it); the next refusal after an allowed stream is told again.
 
-### A desktop without a camera: the placeholder (a named deviation of AHL 8.3 §8, round R33)
+### A desktop without a camera (round R76; the placeholder of round R33 is gone)
 
-A device without a camera has neither the feature `android.hardware.camera` nor `camera.front`, and no camera to open. Here
-both features are the product's on every desktop (`ahl_x86_64.mk`, AOSP's `android.hardware.camera.xml` and
-`camera.front.xml`; not `camera.autofocus`), as Wi-Fi's, Bluetooth's and the microphone's: Google Play implies
-`android.hardware.camera` from an app's permission `CAMERA` and offers such apps no device without it (58 apps of the corpus
-of round R24 lack it), and apps written for phones take a camera for granted. A desktop without a camera is a device whose
-camera sees a still picture:
-
-| A device | Here, without a camera of the desktop |
-|---|---|
-| no camera, `getCameraIdList()` empty | the camera helper's placeholder as the desktop's first camera: camera 0 on the back, camera 1 on the front, one camera as a desktop's camera is (conflicting devices) |
-| the camera's frames | a still picture: a calm dark grey, a camera crossed out, "No camera on this computer" in the desktop's language as far as the starter app has it (13 languages) where a font of the desktop has its letters, else in English (pangocairo, the desktop's fonts by fontconfig; in the Flatpak the runtime's and the host's); 1920x1080, 1280x720 and 640x480 at 30 frames per second; preview, still JPEG and video as with a camera. Both devices show it unmirrored, as a camera sees a picture held in front of it: the front camera's preview mirrors it as AOSP mirrors a front camera's |
-| the user's consent to the camera | none asked for the placeholder: it shows nothing of the desktop (no camera portal, no dialog) |
-| a camera plugged in | it takes the placeholder's place at once (hotplug): the placeholder's devices go, a stream on them ends as when a camera is unplugged (`onDisconnected`), the camera comes as cameras 0 and 1; when the last camera goes the placeholder comes back. So also when the desktop's PipeWire ends, and while no PipeWire is named or reachable |
-
-Expected CTS consequences (not run): with the features the camera tests are applicable on a desktop without a camera. They
-run against the placeholder as against an external camera (AOSP's external camera HAL, level `EXTERNAL`, no autofocus):
-`SystemFeaturesTest#testCameraFeatures` holds (a back and a front camera, no autofocus feature, no autofocus mode); the tests
-of the API, the streams, the sizes, JPEG and timestamps hold as with a webcam; tests that need a scene or a change in the
-picture (the ITS scenes, exposure and focus) fail there as on a device whose camera sees a wall. "Technically open", none
-relabelled. With a camera nothing changes. Tests: part `camera` (a world without a camera: placeholder, then a camera that
-comes and goes), the Flatpak's case `camera` (no portal for the placeholder).
+A desktop without a camera is a device without one: `getCameraIdList()` is empty, the features `android.hardware.camera` and
+`camera.front` are not there (`broker/device-world.sh`: the camera helper's `ahl_camera --probe` at the world's start; the
+features are written only with a camera, not the product's), `camera.external` and `camera.any` stay (a camera plugged in is
+listed at once; the two features come with the world's next start). The number of cameras is the desktop's: none, or the
+first as devices 0 and 1 and every further one external. A camera plugged in takes its devices at once, one that goes
+(also the desktop's PipeWire ending) takes them away, a stream on them ends as when a camera is unplugged
+(`onDisconnected`). Tests: part `camera` (a world without a camera, then a camera that comes and goes), the Flatpak's case
+`camera`.
 
 ## A HAL of AOSP with a part of its own: the sensors
 
@@ -473,6 +460,57 @@ Named deviations: the descriptor's offset starts at 0 and `readlink` of it names
 cannot write through a read-only descriptor of its own media file either (a device's FUSE asks MediaProvider again); a copy
 costs its size once, the reader some 10 to 30 µs per descriptor (another app's provider: 115 µs before, 146 µs with it, R78). Not covered: pipes (their other end may be opened again), a
 descriptor two apps with INTERNET pass each other over an abstract socket, a descriptor handed over for writing only.
+
+## The shared storage's FUSE session over a socket (AHL 8.3 §15, round R79)
+
+| A device | Here |
+|---|---|
+| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages-providers-MediaProvider-0001`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (natively a bind, in a Flatpak a link that `libahl_d_path` names as a mount point), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
+
+Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
+the volume once it is mounted, as on a device (pendenz 3ab). Since R82 the broker's INIT offers Android's passthrough and the
+daemon agrees (`persist.sys.fuse.passthrough.enable`); MediaProvider then opens every file of a ContentResolver open through
+`/mnt/user/USER/emulated` (below).
+
+## The shared storage by path: the broker in the kernel's role, the service ahl.storage (AHL 8.3 §15, rounds R81 to R83)
+
+| A device | Here |
+|---|---|
+| the kernel's FUSE client: an app's path call goes to the daemon with the caller's uid and pid in the header; dentries and attributes cached as long as the daemon's replies say, each lookup counted until its FORGET, invalidated by the daemon's notifications | the broker's FUSE client (`ahl.Fuse`) on the kernel's end: INIT (7.39, Android's passthrough), the dentry and inode cache with the daemon's valid times, BATCH_FORGET when an entry is dropped (the daemon's `notify_inval_entry`/`delete`, an unlink or rename, the least used above 8192 nodes), READ at most 128 KiB (the socket's send buffer), 30 s per request (then EIO, a late reply given back); the daemon's end closing fails every call with ENOTCONN until StorageManagerService mounts the volume anew (a new session) |
+| an app calls the C library, the kernel walks the path | no mount in an app's sandbox: the service `ahl.storage` (stable AIDL `aosp/vendor/ahl/storage`, `ahl.Storage`): stat, access, list, open, mkdir, unlink, rmdir, rename, truncate, utimens, statfs, chmod (version 2: SETATTR with the mode, which the daemon checks and keeps) by absolute path below `/storage/emulated`, the uid and pid from the caller's RPC session, never from an argument (MediaProvider's own `tid` for its `openWithFuse` alone); an isolated process does not find it; what is in `Android/data` and `Android/obb` and `Android/.uid-UID` (where box.sh keeps a uid's own directories in the volume) are ENOENT there (each sandbox's own binds, as vold's on a device); `Android/data` and `Android/obb` themselves are the daemon's (MediaProvider refuses their listing, EACCES). Every decision and every file operation is MediaProvider's |
+| `open` gives the file itself (passthrough) or a FUSE file | the daemon's descriptor of the lower file, with the reply (passthrough), reading, writing, `O_CREAT` (CREATE); where the daemon opened it `O_RDWR` without `O_APPEND` for the kernel's sake, the broker opens it again with the caller's flags, and asks the daemon for the attributes of a file opened for writing each time (written past it); a read-only one reaches an app as the reader's view of the file (R78). Without a descriptor (MediaProvider redacts, e.g. GPS without `ACCESS_MEDIA_LOCATION`, or transcodes) a read-only open is copied over READ: a sealed memfd, above 64 MiB the reader's view of a file in the copies' directory; writing without one is EROFS. Without passthrough agreed writing is EROFS before the daemon is asked |
+| an app's C library calls go to the kernel (`open`, `fopen`, the `stat`, `access`, directory, `mkdir`, `rename`, `unlink` and `rmdir` families, `realpath`, `statfs`/`statvfs`, `truncate`, `utimes`/`utimensat`, `chmod`, `readlink`, `chdir`/`fchdir`/`getcwd`), also those of the programs it runs; a directory has a descriptor (OPENDIR) for `fdopendir`, `fstat` and the `*at` calls | `libahl_d_storage` (`broker/jni/storage_device.c`, LD_PRELOAD of every app process after `libahl_d_appzygote` and before `libahl_d_path`, inherited by the programs it runs, and of the shell's, R84) sends them for `/storage/emulated/0`, `/sdcard` and `/storage/self/primary` to `ahl.storage` (its stable AIDL by hand over libbinder_ndk), except `Android` and the own packages' `Android/data/PKG` and `Android/obb/PKG`, the sandbox' binds, and for the shell `Android/data` and `Android/obb` themselves (the volume's, as vold binds them with `MOUNT_MODE_EXTERNAL_ANDROID_WRITABLE`); before its constructor every call is the kernel's (an earlier preload's constructor: libbinder is not initialized yet); `Android/media` with the own directories in it is the daemon's, as on a device. A directory opened (`O_DIRECTORY`, `O_PATH`, or read only: the daemon's OPENDIR at the open) is a descriptor of the sandbox' skeleton that stands for it (`fdopendir`, `fstat`, the `*at` calls, `dup`, `fchdir`); `chdir` into the storage keeps the working directory in the process for relative paths and `getcwd`. Checked: nftw, fts with and without chdir, opendir+dirfd+fstatat, java.nio `Files.walk`/`Files.list`, toybox `ls` (part fuse). A listing's attributes are kept 1 s for `stat` (a gallery), dropped at any change made in the process. Compatibility, not a boundary: the sandbox shows no shared folder |
+| MediaProvider opens a file it redacts or transcodes, and the picker's, through vold's FUSE mount `/mnt/user/USER/emulated` (`openWithFuse`); its daemon finds the open it waits for by the thread's id, and takes the mount's device id (`lstat`) | no mount: in the system's packages (`AHL_MNT_USER`) `libahl_d_storage` sends the calls on such a path to `ahl.storage` as `/storage/emulated/...`, `open` with the thread's id; the broker puts it into the header as the pid for MediaProvider's uid alone. `st_dev` of a path is the volume's lower file system, that of the descriptors an open gives (the daemon's `CheckFdAccess` takes them) |
+
+Checked by part fuse (an app's uid at each stage: none, pictures, location, revoked, partial access, all, MANAGE and its
+revocation, by hand and by path with Java's File API, the NDK's `fopen` and a program the app runs; writing and creating,
+ContentResolver `"r"` redacted through `/mnt/user`; a forked child; a gallery of 1000 pictures; the daemon killed and the
+volume mounted anew), parts files and pidns and the Flatpak case folders.
+
+Named deviations (AHL 8.3 §9, §15): direct system calls, static programs and programs without the inherited LD_PRELOAD
+find the sandbox' skeleton (ENOENT); a child forked without exec gets ENOENT (its parent's session); a directory's
+descriptor is the skeleton's to a direct system call (`getdents64`) and after exec, `O_PATH` of a file is EOPNOTSUPP, a
+working directory in the storage is the process' own (a program it runs starts in the kernel's); inotify/FileObserver
+are not supported; a directory's stream is the listing at `opendir`; the shell's `Android` is the volume's, with the
+hidden `.uid-UID` directories in it; another process' change may show in `stat` up to 1 s after a listing; arm64 code over the
+bridge needs a hook in its system call layer; redacted files come as a copy (another inode in `fstat`), AppFuse's
+proxies read only as a copy; `readlink(/proc/self/fd/N)` names the host's path; a metadata call costs some 30 µs over
+`ahl.storage` (part fuse's notes) instead of the kernel's cache, a read-only open the reader's 9 µs more.
+
+### CTS of the shared storage (R84)
+
+CtsScopedStorageDeviceOnlyTest, CtsScopedStorageGeneralTest, CtsScopedStorageRedactUriTest and
+CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are these named deviations:
+
+| A device | Here | Tests |
+|---|---|---|
+| the emulated volume's lower file system is casefolded (ext4/f2fs `+F` on `/data/media`): names differ in case only once | the desktop's file system, case-sensitive | ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase, #testCreateLowerCaseDeleteUpperCase, #testCreateMixedCaseDeleteDifferentMixedCase, #testCacheConsistencyForCaseInsensitivity, #testInsertDefaultPrimaryCaseInsensitiveCheck, #testAndroidDataObbDoesNotForgetMount; MediaStore_FilesTest#testCaseSensitivity |
+| a ContentResolver descriptor with passthrough is a FUSE file (`readlink` of `/proc/self/fd/N`: `/mnt/user/...`) | no FUSE mount: the daemon's descriptor of the lower file (`/storage/emulated/...`) | ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath, #testOpenContentResolverFirstWriteContentResolver, #testOpenFilePathFirstWriteFilePath, #testOpenFilePathFirstWriteContentResolver, #testOpenContentResolverWriteOnly, #testOpenContentResolverDup |
+| without fuse-bpf an app can probe another app's `Android/data/PKG` and `Android/obb/PKG` (`ro.fuse.bpf.is_running` unset) | each sandbox has its own alone, as with fuse-bpf (R81); the property stays unset, since the daemon would then take its BPF path | ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs |
+
+Picking media (ACTION_PICK): pictures and videos in Gallery2, which has no other part here (no icon, no VIEW), with its action
+bar also without a touchscreen; audio with AhlDesktopFiles' `AudioPicker`, since AOSP's MusicPicker is an empty placeholder:
+the file picker (DocumentsUI), its answer handed to the app as MediaStore's audio item with a read grant.
 
 ## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
 

@@ -8,10 +8,8 @@ import android.os.Parcel;
 import android.os.Process;
 
 public class Svc extends Service {
-    /** A binder of another process handed over (Main.pass): its death has to come here as on a device. */
     static final int PASS = IBinder.FIRST_CALL_TRANSACTION + 1;
-    /** "during": linked at once, the death comes as binderDied. "after": the binder was dead before it came: its obituary
-     *  is here at once (isBinderAlive false), then linkToDeath says DEAD_OBJECT (DeadObjectException), as BpBinder after it. */
+    /** "during": linked at once, the death comes as binderDied. "after": the binder was dead before it came: isBinderAlive is false at once, linkToDeath says DEAD_OBJECT, as BpBinder does. */
     static void passed(String tag, IBinder b) {
         // on a thread of its own: the binder thread that brought it is free for what comes next (the obituary)
         if (tag.equals("after")) new Thread(() -> {

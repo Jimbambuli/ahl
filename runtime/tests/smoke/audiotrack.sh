@@ -1,18 +1,8 @@
 #!/bin/bash
-# Smoke test "audiotrack": sound output of an app's native code as x86_64 and as arm64 code (the arm64 one through the native
-# bridge: Berberis with Digitalis' arm64 guest), in a desktop session of the test's own with a private PipeWire (world_pipewire).
-# io.github.jimbambuli.ahl.audtest (tests/apps/audtest), installed with --abi x86_64 and with --abi arm64-v8a, plays a sine of
-# 440 Hz through each way an app has, each for AUD_SECONDS (default 3) s: AAudio with a data callback (as Unity's engine),
-# AAudio with blocking writes, OpenSL ES with a buffer queue, android.media.AudioTrack in streaming mode; each without load,
-# with a busy thread per processor, and with the stop-the-world signals of a garbage collector (Boehm's, as IL2CPP and Mono
-# have it on Android: SIGPWR to the thread that moves the sound, its handler waits for SIGXCPU) every 2 ms. Per case:
-#  - the frames went out in time (at least 90 %, no pause of 500 ms), no call failed, the stream had no error;
-#  - the tone is in the null sink's recording while the case plays;
-#  - AudioTrack's client never fails to obtain a buffer ("obtainBuffer unexpected error": the error of Angry Birds 2, an
-#    arm64 Unity game, on 19.12.2026; Berberis' host signal handler did not keep errno, frameworks-libs-binary_translation-0004).
-# The system's sounds as AOSP's product has them (frameworks/base/data/sounds/AllAudio.mk through aosp_product.mk, in
-# /product/media/audio): AudioService loads every sound effect, and the key click the app plays (AudioManager.playSoundEffect)
-# is in the null sink; the default ringtone and notification sound the product's properties name are there.
+# Smoke test "audiotrack": sound output of an app's native code as x86_64 and as arm64 code (through the native bridge), in a desktop session with a private PipeWire (world_pipewire).
+# audtest plays 440 Hz for AUD_SECONDS (default 3) through AAudio (callback and blocking), OpenSL ES and AudioTrack, each idle, with a busy thread per CPU, and with a GC's stop-the-world signals (Boehm's SIGPWR/SIGXCPU) every 2 ms.
+# Per case: at least 90 % of frames in time with no 500 ms pause, no failed call, the tone in the null sink, and no "obtainBuffer unexpected error" (Angry Birds 2 on arm64: the host signal handler lost errno, frameworks-libs-binary_translation-0004).
+# The product's system sounds (/product/media/audio) are loaded by AudioService, the key click reaches the null sink, the default ringtone and notification sound exist.
 # usage: audiotrack.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.audtest; SEC=${AUD_SECONDS:-3}
@@ -31,7 +21,6 @@ sleep 0.5; kill $REC; wait $REC 2>/dev/null
 world_stop
 applog $P | grep -a 'AUD ' | sed 's/.*AUD //' > $O/app.log
 applog $P | grep -a -E 'AudioTrackShared|AudioTrack *:.*(obtain|giving up)' > $O/audiotrack-errors.txt
-# the recording's RMS (of full scale) in the middle half of each case's time
 python3 -I -c 'import sys, struct, math
 d = open(sys.argv[1], "rb").read(); t0 = int(open(sys.argv[2]).read())
 for l in open(sys.argv[3]):

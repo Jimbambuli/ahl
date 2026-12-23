@@ -1,41 +1,8 @@
-// JNI_OnLoad of libahl_d_rt, loaded by the broker as a process of the device build (app_process64, which has started
-// AndroidRuntime): the ahl.Rpc natives
-//   IBinder connect(String socketPath, int peerUid, boolean threadPool)
-//       RpcSession::setupUnixDomainClient -> root object as BinderProxy, and as the process's C++ service manager; calls from the peer (broker) arrive
-//       with Binder.getCallingUid() == peerUid; the session's connections: RpcSession::kConnections in both directions
-//       (threadPool false: none for calls into this process)
-//   boolean serve(String socketPath, IBinder root, int uid, int sandbox)
-//       RpcServer::setupUnixDomainServer, root = Java Binder; listens when it returns. Every session of this socket gets the
-//       (an app sandbox, checked(): each of its sockets serves only a process the system zygote forked for the socket's
-//       uid, forked(), or a descendant of one; any other peer gets no root object: another uid's process of a sandbox
-//       with several uids, an isolated process at its app's socket, an app's process at an isolated one's)
-//       caller identity (SO_PEERCRED pid as this process sees it, uid): the socket is bound into one app sandbox only,
-//       whose user namespace uid the kernel reports as our own uid. The pid is never the app's pid in its own pid
-//       namespace: every sandbox counts from 1 there, so that pid may be this process' own (ActivityManagerService
-//       grants MY_PID everything) or another app's. Binders of one session handed to another are forwarded
-//       (RpcSession::setForwardForeignBinders) with the original caller's uid, and with its pid as the kernel's binder
-//       gives it where the receiver is an app's process: the one of its own pid namespace when the receiver is in the
-//       same app sandbox (sandbox, the same non-zero number for the sockets of one sandbox), else 0; a native service
-//       (sandbox 0) gets the pid as this process sees it (forwardedPid). RPC threads are attached to the VM by libbinder (patch frameworks/native).
-//   void stop(String socketPath)   ends serving: the socket is removed at once, its sessions and threads end
-//   void endSessions(String socketPath, int pid)   ends the sessions of the socket whose peer is PID (as this process sees
-//       it), of every socket for socketPath null: a process' session ends with the process, also where another process holds
-//       duplicates of its descriptors (whose data no server reads anyway: libbinder RpcTransportRaw reads only the peer's)
-//   void setServiceManager(IBinder sm)   sm (the broker's) as the process's C++ service manager
-// and android.os.ServiceManager.waitForServiceNative for a service manager in the process (serviceManagerWaitForService)
-//   int innerPid(int pid)   the pid that process PID (as this process sees it) has in its own pid namespace, PID if unknown
-//   boolean serveSmaps(String path), void stopSmaps(String path)   the datagram socket of an app sandbox on which its processes
-//       hand over a descriptor of their own /proc/self/smaps (ahl.ProcessMemory), kept with the record of each one's fork for
-//       Debug.getMemoryInfo and Debug.getPss of this process (frameworks-base-0026); each kept or refused one logged
-//   String raise(int pid, int tid, int prio)   thread priority (ahl.Priority): jni/prio.c's ahl_raise, null without it
-//   long hold(IBinder b, Runnable died), IBinder held(long), int heldReferences(long), void release(long)   the service
-//       manager's native reference to a service with client callbacks (ahl.ClientCallbacks), and the count of its clients
-//   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
-//       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
-//       external-selinux-0001)
-//   boolean mayAdd(String context, String name)    its Access::canAdd: the same for adding the service
-// and, once connected (an app process), the thread priority request to the broker for setpriority() of libahluid.so
-// (jni/ahlprio.c): service "ahl.thread_priority" (ahl.Priority), transaction 1 (tid, niceness) -> 0 or an errno.
+// JNI_OnLoad of libahl_d_rt, loaded by the broker (app_process64 of the device build): the ahl.Rpc natives, the RPC binder
+// sessions between the processes of the world. Each socket of an app sandbox serves only processes the system zygote
+// forked for its uid (the kernel reports the sandbox's one uid for all), so the caller identity is the SO_PEERCRED pid as
+// seen here plus that uid; the pid is never the app's own, every sandbox counts from 1.
+// innerPid: a pid's value in its own pid namespace; raise: jni/prio.c's ahl_raise; mayFind/mayAdd: servicemanager's Access.
 #include <android-base/logging.h>
 #include <android-base/unique_fd.h>
 #include <android/os/BnServiceManager.h>
@@ -90,8 +57,7 @@ extern void setHandedOverSmaps(int (*source)(pid_t pid));
 using namespace android;
 
 namespace {
-// Thread priority above what this process may set itself: asked of the broker for this thread (jni/ahlprio.c). Runs
-// where setpriority() is called (in ART with its thread list locked): native binder only, nothing of the VM.
+// thread priority above what this process may set itself, asked of the broker (jni/ahlprio.c); no VM code here, setpriority() runs in ART with its thread list locked
 int32_t raiseByBroker(pid_t tid, int32_t prio) {
     static const sp<IBinder> service = defaultServiceManager()->checkService(String16("ahl.thread_priority"));
     if (service == nullptr) return EACCES;
@@ -108,8 +74,7 @@ int32_t raiseByBroker(pid_t tid, int32_t prio) {
 jobject rpcConnect(JNIEnv* env, jclass, jstring path, jint peerUid, jboolean threadPool) {
     const char* p = env->GetStringUTFChars(path, nullptr);
     sp<RpcSession> session = RpcSession::make();
-    // the connections of a process of the kernel's binder, in both directions (RpcSession::kConnections); a process
-    // that takes no calls has no threads for them, as one that never starts ProcessState's thread pool
+    // a process that takes no calls has no threads for them, as one that never starts ProcessState's thread pool
     session->setMaxIncomingThreads(threadPool ? RpcSession::kConnections : 0);
     session->setMaxOutgoingConnections(RpcSession::kConnections);
     session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX); // fds as SCM_RIGHTS
@@ -118,19 +83,15 @@ jobject rpcConnect(JNIEnv* env, jclass, jstring path, jint peerUid, jboolean thr
     if (st != OK) { LOG(ERROR) << "setupUnixDomainClient: " << statusToString(st); return nullptr; }
     session->setCallerIdentity(0, peerUid); // peer pid is outside our pid namespace
     session->setTrustForwardedCaller(true);  // the broker forwards other apps' calls with their identity
-    // every remote binder of this process comes through this session: Parcels without a target (Parcel.obtain() in
-    // app-compiled AIDL proxies) are crafted for it
+    // every remote binder of this process comes through this session, so Parcels without a target are crafted for it
     Parcel::setDefaultRpcSession(session);
     sp<IBinder> root = session->getRootObject();
-    // native code (libandroid, libbinder_ndk): the same service manager, as defaultServiceManager() on a device
     setDefaultServiceManager(getServiceManagerShimFromAidlServiceManagerForTests(os::IServiceManager::asInterface(root)));
-    // thread priority over the broker (libahluid.so's setpriority; not there: as the kernel answers)
     if (auto set = reinterpret_cast<void (*)(int32_t (*)(pid_t, int32_t))>(dlsym(RTLD_DEFAULT, "ahl_set_raise"))) set(raiseByBroker);
     return javaObjectForIBinder(env, root);
 }
 
-// The pid a process has in its own (innermost) pid namespace, from /proc/PID/status "NSpid:" (pid as seen here first),
-// -1 if that is not readable.
+// the pid in its own (innermost) pid namespace, from /proc/PID/status NSpid; -1 if unreadable
 pid_t ownNamespacePid(pid_t pid) {
     char name[64];
     snprintf(name, sizeof name, "/proc/%d/status", pid);
@@ -148,7 +109,7 @@ pid_t ownNamespacePid(pid_t pid) {
     return r;
 }
 
-// ... PID if unknown: apps run in their own pid namespace and know themselves by that pid (Process.myPid()).
+// apps know themselves by their pid in their own pid namespace (Process.myPid()), PID if unknown
 pid_t innermostPid(pid_t pid) {
     const pid_t r = ownNamespacePid(pid);
     return r > 0 ? r : pid;
@@ -156,19 +117,15 @@ pid_t innermostPid(pid_t pid) {
 
 std::mutex gServersMutex;
 std::map<std::string, sp<RpcServer>> gServers;   // by socket path
-// A session's peer: its sandbox (0: none, ahl.Rpc.serve), and its pid in its own pid namespace (ownNamespacePid), read
-// when it opens the session: a process keeps both for its life.
+// a session's peer: its sandbox and its pid in its own namespace, read when it opens the session and kept for its life
 struct Peer {
     int32_t sandbox;
     pid_t own;
 };
 std::map<pid_t, Peer> gPeers;                    // with gServersMutex: by the peer's pid as seen here
 
-// The sockets of an app sandbox serve the processes AOSP's zygote forked for their uid (ahl.SystemZygote): which uid a
-// process of the sandbox has is known from its fork alone. The kernel reports the sandbox's one uid for all of them
-// (SO_PEERCRED): the app's processes, its isolated processes (their own sockets), and in the shared sandbox the processes
-// of all the system's packages. A process is its pid together with its start time (/proc/PID/stat): a pid an ended process
-// had names another process later (pid reuse), which the record of the fork does not describe.
+// A process is its pid with its start time (/proc/PID/stat): a pid an ended process had names another process later.
+// The uid of a sandbox's process is known from its fork alone, as the kernel reports one uid for all of them.
 struct Forked {
     uid_t uid;
     uint64_t start;   // in clock ticks after boot, /proc/PID/stat field 22
@@ -176,12 +133,10 @@ struct Forked {
 std::set<int32_t> gCheckedSandboxes;             // with gServersMutex
 std::map<pid_t, Forked> gForkedUid;              // with gServersMutex: pid (as seen here) -> its fork
 std::condition_variable gForked;
-// The forks the system zygote has asked an app's zygote for and not recorded yet (rpcForking, rpcForkEnded), with
-// gServersMutex: each has the number it was asked with, gForkSeq the last one given.
+// forks the system zygote asked an app's zygote for and not recorded yet; each has the number it was asked with
 uint64_t gForkSeq;
 std::set<uint64_t> gForking;
 
-// /proc/PID/stat: the parent and the start time, false when there is no such process
 bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
     char name[64], line[1024];
     snprintf(name, sizeof name, "/proc/%d/stat", pid);
@@ -200,7 +155,6 @@ bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
     return true;
 }
 
-// /proc/TID/status "Tgid:": the process of thread tid (as seen here), tid itself for a process' main thread; 0 if none
 pid_t processOf(pid_t tid) {
     char name[64], line[256];
     snprintf(name, sizeof name, "/proc/%d/status", tid);
@@ -212,9 +166,7 @@ pid_t processOf(pid_t tid) {
     return r;
 }
 
-// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for, with gServersMutex held; a
-// thread's is its process' (Process.getUidForPid of a tid, as the kernel's Uid of /proc/TID/status). An entry of a pid that
-// names another process now (its start time differs) is dropped.
+// the uid pid or its nearest forked ancestor was forked for (a thread's is its process'); an entry of a reused pid is dropped
 bool recordedUid(pid_t pid, uid_t* uid) {
     pid_t parent = -1;
     uint64_t start = 0;
@@ -228,10 +180,8 @@ bool recordedUid(pid_t pid, uid_t* uid) {
     return false;
 }
 
-// recordedUid; a process just forked may connect before ahl.SystemZygote has its pid: waits for the entry while a fork
-// that was asked for before is not recorded yet (the process that connects exists, so a fork asked for later is not its
-// own), 5 s at most (an app's zygote that does not answer). With none of those there is nothing to wait for: a process
-// without an entry is no fork of the system zygote.
+// a process just forked may connect before ahl.SystemZygote has its pid: waits (5 s at most) while an earlier fork is not
+// recorded yet; with none pending a process without an entry is no fork of the system zygote
 bool forkedUid(pid_t pid, uid_t* uid) {
     std::unique_lock<std::mutex> l(gServersMutex);
     const uint64_t asked = gForkSeq;
@@ -254,7 +204,6 @@ void rpcForkEnded(JNIEnv*, jclass, jlong seq) {
     gForked.notify_all();
 }
 
-// Process.getUidForPid in this process (frameworks-base-0022): the uid of the record, -1 without one
 jint rpcUidOf(JNIEnv*, jclass, jint pid) {
     std::lock_guard<std::mutex> l(gServersMutex);
     uid_t uid = 0;
@@ -266,13 +215,8 @@ void rpcChecked(JNIEnv*, jclass, jint sandbox) {
     gCheckedSandboxes.insert(sandbox);
 }
 
-// The descriptors processes handed over of their own /proc/self/smaps (ahl.ProcessMemory): libahl_d_appzygote opens and
-// sends it at the zygote's specialization, before any code of the app, so the first one of a process the system zygote
-// forked is its own (it can open no other process' smaps: its processes are not dumpable). Each is kept with the process'
-// start time; it is read for that process only while the record of its fork names the same process (pid reuse), and
-// closed when the process ends: its end reported (rpcForked), or found at the next hand-over. A process' later one comes
-// from the app's own code and is refused; so is one of a process not (yet) recorded as forked beyond kMaxUnforkedSmaps of
-// its sandbox (a sandbox fills its own share only).
+// smaps descriptors processes handed over (ahl.ProcessMemory): sent at the zygote's specialization, before any code of the app,
+// so the first one of a forked process is its own (no process may open another's smaps); a later one comes from the app and is refused
 struct HandedOver {
     uint64_t start;
     android::base::unique_fd fd;
@@ -281,7 +225,6 @@ struct HandedOver {
 std::map<pid_t, HandedOver> gSmaps;   // with gServersMutex: pid (as seen here) -> its smaps
 constexpr size_t kMaxUnforkedSmaps = 64;
 
-// Drops the descriptors of processes that ended (their pid gone or another process' now), with gServersMutex held.
 void dropEndedSmaps() {
     for (auto it = gSmaps.begin(); it != gSmaps.end();) {
         pid_t parent = -1;
@@ -292,8 +235,7 @@ void dropEndedSmaps() {
     }
 }
 
-// A descriptor of a /proc/PID/smaps file of procfs, read only, of the process inner (its pid in its own pid namespace):
-// the path the kernel gives for it ends in /INNER/smaps (opened as /proc/self/smaps by that process). Else why not.
+// a read-only procfs descriptor of /INNER/smaps (opened as /proc/self/smaps by that process), else why not
 const char* notOwnSmaps(int fd, pid_t inner) {
     struct statfs fs;
     struct stat st;
@@ -310,8 +252,6 @@ const char* notOwnSmaps(int fd, pid_t inner) {
     return nullptr;
 }
 
-// The descriptor process pid (as seen here, from the kernel's credentials of the message) handed over on the socket of
-// sandbox: kept (nullptr), else why not (closed).
 const char* takeSmaps(pid_t pid, android::base::unique_fd f, uint32_t sandbox) {
     pid_t parent = -1;
     uint64_t start = 0;
@@ -329,10 +269,8 @@ const char* takeSmaps(pid_t pid, android::base::unique_fd f, uint32_t sandbox) {
     return nullptr;
 }
 
-// The sockets the hand-overs come on, one per app sandbox (ahl.ProcessMemory; box.sh appzygote: /dev/socket/ahl_smaps):
-// datagrams, so that no sender waits (libahl_d_appzygote sends without blocking; a full queue refuses it at once) and one
-// sandbox's messages fill its own queue only. The sender is the kernel's credentials of each message (SO_PASSCRED), its pid
-// as seen here. One thread takes one message of each ready socket in turn: a sandbox that sends without end delays no other.
+// one datagram socket per app sandbox (box.sh appzygote): no sender waits and one sandbox's messages fill its own queue only;
+// one thread serves the ready sockets in turn, so a sandbox that sends without end delays no other
 std::mutex gSmapsSocketsMutex;
 std::map<std::string, std::pair<int, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
 uint32_t gSmapsSandboxes;                                         // with gSmapsSocketsMutex: numbers given
@@ -425,8 +363,7 @@ void rpcStopSmaps(JNIEnv* env, jclass, jstring path) {
     unlink(p.c_str());
 }
 
-// setHandedOverSmaps' source: a duplicate of the descriptor pid handed over, while the record of its fork names the
-// same process; -1 for any other
+// a duplicate of the descriptor pid handed over while its fork record names the same process, else -1
 int handedOverSmaps(pid_t pid) {
     std::lock_guard<std::mutex> l(gServersMutex);
     auto h = gSmaps.find(pid);
@@ -447,17 +384,11 @@ void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
     gForked.notify_all();
 }
 
-// RpcSession::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (AHL 8.3 §5: the kernel's pid
-// of the peer, never what the caller says). Every sandbox has a pid namespace of its own inside this process' one.
-//  - The receiver is a process of no app sandbox (ahl.Hals: a native service, in its own pid namespace or in this one):
-//    the caller's pid as this process sees it, the one ActivityManagerService knows the process by (a native service
-//    asks it about its clients: ProcessInfoService). In a pid namespace of its own the receiver has that number for one
-//    process only, itself (AOSP's services take a call with their own pid for their own): another process whose number
-//    is the receiver's own pid there has pid 0, and so has every caller of a receiver whose own pid is not known.
-//  - The receiver is a process of an app sandbox: the caller's pid of that sandbox' namespace if it is in the same one,
-//    else 0, as the kernel's binder gives a caller without a pid in the receiver's namespace.
-// A pid's entry is that of the last session it opened: a process that reuses a pid replaces it with its first session,
-// before it can call or be called.
+// RpcSession::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (the kernel's, never the caller's say).
+//  - A receiver of no app sandbox gets the caller's pid as seen here, the one ActivityManagerService knows; in a pid namespace of
+//    its own only its own pid is valid (AOSP's services take a call with their own pid for their own), the rest gets 0.
+//  - A receiver in an app sandbox gets the pid of that sandbox' namespace if the caller is in it, else 0, as the kernel's binder.
+// A pid's entry is that of the last session it opened, so a reused pid replaces it before it can call or be called.
 pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
     std::lock_guard<std::mutex> l(gServersMutex);
     auto caller = gPeers.find(callerPid);
@@ -473,18 +404,13 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
     return inner > 0 && inner != callerPid ? inner : 0;
 }
 
-// RpcSession::setFileDescriptorFilter (frameworks-native-0051), AHL 8.3 §15: a read-only descriptor of a regular file that
-// goes to an app's process (an app sandbox, its isolated processes included) and is not its own uid group's stays read only
-// there. Every process of the world has one kernel uid, so owner and mode bits do not keep it read only: opened again by
-// /proc/self/fd/N it would be writable. In this order: unchanged where its mount is read only or it is a memfd sealed for
-// writing; else the reader's descriptor of the same file (box.sh reader: a view of the storage and the apps' data that is
-// read only, same st_dev and st_ino); else a private copy, sealed (a memfd up to kCopyMax, above a file of the copies'
-// directory the reader opens, then removed). Nothing is decided about who may read what: that was the sender's.
+// RpcSession::setFileDescriptorFilter: a read-only regular file going to an app's process of another uid group stays read only
+// there, as all processes of the world have one kernel uid and /proc/self/fd/N would reopen it writable. In this order:
+// unchanged (read-only mount or sealed memfd), the reader's descriptor (box.sh reader), a sealed private copy (memfd or file).
 constexpr off_t kCopyMax = 64 << 20;
 std::mutex gReaderMutex;
 int32_t gReader = -1;   // with gReaderMutex: the connection to the reader
 
-// the reader's descriptor of the file of fd (path as /proc/self/fd shows it), or -errno
 int32_t askReader(int32_t fd, const char* path, int32_t flags) {
     const char* sock = getenv("AHL_READER");
     if (sock == nullptr) return -ENOENT;
@@ -539,7 +465,6 @@ int32_t askReader(int32_t fd, const char* path, int32_t flags) {
     return -EIO;
 }
 
-// fd's file, the same and read only: the descriptor (fd's, as the reader's) or -errno
 int32_t sameReadOnly(int32_t fd, int32_t got) {
     if (got < 0) return got;
     struct stat a, b;
@@ -552,7 +477,6 @@ int32_t sameReadOnly(int32_t fd, int32_t got) {
     return -EXDEV;
 }
 
-// a private copy of fd's content (size bytes), sealed, read only: the descriptor or -errno
 int32_t privateCopy(int32_t fd, off_t size) {
     char buf[65536];
     if (size <= kCopyMax) {
@@ -630,6 +554,15 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     return c;
 }
 
+// ahl.Fuse's large copies: the reader's view of the file at path (fd)
+jint rpcReaderView(JNIEnv* env, jclass, jint fd, jstring path) {
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (p == nullptr) return -ENOMEM;
+    const int32_t r = sameReadOnly(fd, askReader(fd, p, 0));
+    env->ReleaseStringUTFChars(path, p);
+    return r;
+}
+
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
 
 jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
@@ -663,12 +596,8 @@ static jboolean mayAccess(JNIEnv* env, jstring context, jstring name, const char
 jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) { return mayAccess(env, context, name, "find"); }
 jboolean rpcMayAdd(JNIEnv* env, jclass, jstring context, jstring name) { return mayAccess(env, context, name, "add"); }
 
-// init's domain of a service whose rc file names no seclabel (system/core/init/service.cpp, ComputeContextFromExecutable): the
-// policy's type transition from init's domain on the label of its executable, which file_contexts gives (the device's files
-// carry it as their xattr; the world's files carry none). A program of an APEX has the label its image gives it, which the
-// world records as file_contexts lines of its paths (/apex/apex_file_contexts, components/device.sh); the partitions'
-// file_contexts do not label APEX files. Null where there is no transition (init refuses to start such a service) or the
-// executable has no label here.
+// init's domain of a service whose rc names no seclabel (ComputeContextFromExecutable): the type transition on its executable's
+// label, which a device's files carry as xattr; an APEX program has the label of file_contexts lines the world records for its paths
 jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     static selabel_handle* const handle = selinux_android_file_context_handle();
     static selabel_handle* const apexHandle = [] {
@@ -733,7 +662,7 @@ private:
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
-    RpcSession::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only (AHL 8.3 §15)
+    RpcSession::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only
     const char* c = env->GetStringUTFChars(path, nullptr);
     const std::string p(c);
     env->ReleaseStringUTFChars(path, c);
@@ -763,10 +692,8 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
             return denied;
         }
         session->setCallerIdentity(pid, uid);
-        // A socket of no app sandbox is one process' (ahl.Hals: a native service's, the shell's, the desktop bridge's), which
-        // the broker started with it: the uid of the socket is the process' (and its children's), its record of that
-        // start (Process.getUidForPid, frameworks-base-0022), as the zygote's forks are for an app's processes. A peer in a
-        // pid namespace this process does not see has no pid here (0): nothing to record, no pid to ask about either.
+        // a socket of no app sandbox is one process' (a native service's, the shell's): its uid is recorded at that start
+        // (Process.getUidForPid); a peer in a pid namespace not seen here has no pid (0), nothing to record
         uint64_t start = 0;
         pid_t parent = -1;
         const bool record = sandbox == 0 && pid > 0 && statOf(pid, &parent, &start);
@@ -798,11 +725,8 @@ JNIEnv* attachedEnv() {
 std::mutex gNotifyMutex;
 std::map<std::string, std::vector<sp<os::IServiceCallback>>> gNotify;
 
-// The broker's service manager (Broker.Sm, a Java object of this process) for the broker's own native code
-// (defaultServiceManager(): libgui, libbinder_ndk, ...). Each call goes straight to the Java object, without a Parcel:
-// through a Parcel (the AIDL proxy on the Java Binder) an in-process call is a kernel binder transaction, and a service
-// of an RPC session (another process', e.g. SurfaceFlinger's) cannot be written into it ("Sending a socket binder over
-// kernel binder is prohibited"). On a device servicemanager is a process of its own and every Parcel crosses the driver.
+// the broker's service manager (a Java object of this process) for its native code: calls go straight to it, as a service of an
+// RPC session cannot be written into the Parcel of an in-process call (kernel binder: "Sending a socket binder ... prohibited")
 class InProcessServiceManager : public os::BnServiceManager {
 public:
     InProcessServiceManager(JNIEnv* env, jobject sm) : mSm(env->NewGlobalRef(sm)) {
@@ -833,8 +757,7 @@ public:
         JNIEnv* env = attachedEnv();
         return strings(env, static_cast<jobjectArray>(env->CallObjectMethod(mSm, mListServices, static_cast<jint>(dumpPriority))), out);
     }
-    // The callbacks of this process' native code (libbinder's waitForService): called directly, without a Parcel, when
-    // the Java service manager adds the service (rpcServiceAdded); a Parcel could not carry an RPC session's binder (above)
+    // called directly, without a Parcel, when the Java service manager adds the service (an RPC binder cannot go through one)
     binder::Status registerForNotifications(const std::string& name, const sp<os::IServiceCallback>& cb) override {
         std::lock_guard<std::mutex> l(gNotifyMutex);
         gNotify[name].push_back(cb);
@@ -875,9 +798,7 @@ public:
     binder::Status getUpdatableNames(const std::string& apex, std::vector<std::string>* out) override {
         return stringsCall(mGetUpdatableNames, apex, out);
     }
-    // No service is reached over a network (Broker.Sm: no accessor); this process' native code registers no lazy service
-    // (the client callbacks of other processes' services: ahl.ClientCallbacks); access checks are the Java service
-    // manager's own (Broker.Sm.canFind)
+    // no lazy services and no accessors here; access checks are the Java service manager's (Broker.Sm.canFind)
     binder::Status getConnectionInfo(const std::string&, std::optional<os::ConnectionInfo>* out) override {
         *out = std::nullopt;
         return binder::Status::ok();
@@ -897,7 +818,6 @@ public:
     }
 
 private:
-    // A Java exception of the call as the status a Parcel would have carried (Parcel.writeException's codes).
     static binder::Status pendingException(JNIEnv* env) {
         jthrowable e = env->ExceptionOccurred();
         if (e == nullptr) return binder::Status::ok();
@@ -962,15 +882,12 @@ private:
             mGetUpdatableNames;
 };
 
-// The broker's own native code (android.os.ServiceManager.waitForService, libbinder_ndk, libgui) reaches its service
-// manager (Broker.Sm, a Java object) as defaultServiceManager(), as native code on a device reaches servicemanager.
 bool gServiceManagerInProcess = false;
 void rpcSetServiceManager(JNIEnv* env, jclass, jobject sm) {
     gServiceManagerInProcess = true;
     setDefaultServiceManager(getServiceManagerShimFromAidlServiceManagerForTests(sp<InProcessServiceManager>::make(env, sm)));
 }
 
-// The Java service manager has added a service: the native callbacks registered for its name
 void rpcServiceAdded(JNIEnv* env, jclass, jstring name, jobject service) {
     const char* c = env->GetStringUTFChars(name, nullptr);
     const std::string n(c);
@@ -986,12 +903,8 @@ void rpcServiceAdded(JNIEnv* env, jclass, jstring name, jobject service) {
     for (const auto& cb : cbs) (void)cb->onRegistration(n, b);
 }
 
-// android.os.ServiceManager.waitForServiceNative as frameworks/base/core/jni/android_os_ServiceManager.cpp has it: the
-// wait on defaultServiceManager().
-// In the broker the service manager is a Java object of the same process: the native wait would pass the service as a
-// binder of an RPC session through an in-process (kernel binder) Parcel, which libbinder refuses ("Sending a socket binder
-// over kernel binder is prohibited"). There the wait asks the Java service manager itself, as often as libbinder's wait
-// asks again (and starts a declared HAL: ServiceManager.checkService -> Broker.Sm).
+// as android_os_ServiceManager.cpp has it, but the native wait would pass an RPC binder through an in-process Parcel, which libbinder
+// refuses: so it asks the Java service manager itself, as often as libbinder would (and starts a declared HAL)
 jobject serviceManagerWaitForService(JNIEnv* env, jclass clazz, jstring name) {
     if (gServiceManagerInProcess) {
         const jmethodID check = env->GetStaticMethodID(clazz, "checkService", "(Ljava/lang/String;)Landroid/os/IBinder;");
@@ -1008,11 +921,8 @@ jobject serviceManagerWaitForService(JNIEnv* env, jclass clazz, jstring name) {
     return service == nullptr ? nullptr : javaObjectForIBinder(env, service);
 }
 
-// A reference of the broker's service manager to a service with client callbacks (ahl.ClientCallbacks), as servicemanager
-// holds one to every service: native, so that the binder's Java proxy lives only while this process uses the service or
-// hands it out. The strong references to the binder are then what servicemanager reads from the kernel for a node: this
-// one, and one per holder in this process (the Java proxy; the forwarder of the processes of other sessions, libbinder's
-// RpcForwarder; native code). The death of the binder's process runs the Java Runnable of the reference.
+// a native reference of the broker's service manager to a service with client callbacks, as servicemanager holds one, so that
+// the Java proxy lives only while this process uses the service; the binder's death runs the Java Runnable
 struct HeldService : public IBinder::DeathRecipient {
     sp<IBinder> binder;
     jobject died = nullptr;   // global
@@ -1100,6 +1010,7 @@ const JNINativeMethod gRpc[] = {
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
+        {"readerView", "(ILjava/lang/String;)I", (void*)rpcReaderView},
         {"serveSmaps", "(Ljava/lang/String;)Z", (void*)rpcServeSmaps},
         {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},

@@ -1,14 +1,6 @@
 #!/bin/bash
-# Smoke test "locale" (R67): the system's language and region formats are the desktop's (AHL 8.3 §4): the desktop's LANG and
-# LC_TIME, LC_MEASUREMENT (LC_ALL, LANGUAGE) reach Android as one locale with the Unicode extensions of Settings' regional
-# preferences (ahl.DesktopFormats), and a change of the desktop's is taken at the next start of the world. The app
-# localetest prints what an app sees of the locale, the clock, the number format, the first day of the week and the
-# temperature unit; AHL Settings' page Display shows the language and region of the desktop.
-#  - world 1, de_CH: 24 hours, Monday, apostrophe thousands, Celsius;
-#  - world 2 (the data of world 1), en_US: 12 hours, Sunday, comma thousands, Fahrenheit, the change logged at the start;
-#  - world 3 (again): the messages' en_US, the formats' de_CH (LC_TIME, LC_MEASUREMENT): English with 24 hours, Monday, Celsius;
-#  - world 4 (again): C: the world stays as it was (the device build's language is not overwritten).
-# Needs AHL_SETTINGS_APK (the page Display's screenshot).
+# Smoke test "locale": the system's language and region formats are the desktop's (LANG, LC_TIME, LC_MEASUREMENT reach Android as one locale with Unicode extensions: ahl.DesktopFormats); a change is taken at the next start. Needs AHL_SETTINGS_APK.
+# World 1 de_CH (24 h, Monday, apostrophe, Celsius); 2 en_US on the same data (12 h, Sunday, Fahrenheit, change logged); 3 en_US messages with de_CH formats; 4 C: the world stays as it was.
 # usage: locale.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.localetest; SP=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}

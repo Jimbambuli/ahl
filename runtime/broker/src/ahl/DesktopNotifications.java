@@ -24,46 +24,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * SystemUI's notification side with the desktop's notification service as its surface (AHL 8.3 §7: only the parts of SystemUI
- * that are needed, no Android status bar; §8 Desktop). As SystemUI's NotificationListener, a NotificationListenerService
- * registered with NotificationManagerService as the system's (registerAsSystemService; NMS allows it to the system only) hears
- * every notification NMS posts and removes; the desktop shows them and the user's answers go back the way SystemUI sends them:
- * <ul>
- * <li>Shown: title, text (the big text where there is one), the large icon or else the app's icon, the app's name and desktop
- *     entry (natively), the notification's actions as buttons. NMS's importance as the desktop's urgency (min and low: low,
- *     default: normal, high: high). Not shown, as SystemUI shows none of them in its list: group summaries (the desktop has no
- *     groups: their children are shown), notifications of a suspended package, those Do Not Disturb hides from the list.
- *     Actions that need the user's text (RemoteInput: the desktop's notification service has no reply field) and contextual
- *     ones are not offered.</li>
- * <li>A click on it: its contentIntent sent as SystemUI sends it (StatusBarNotificationActivityStarter: from the system, a
- *     background activity start allowed, source TYPE_NOTIFICATION), then IStatusBarService.onNotificationClick (NMS cancels it
- *     when it auto-cancels). An action: its PendingIntent, then onNotificationActionClick. Both only for a notification this
- *     side showed, with the PendingIntents of that notification.</li>
- * <li>Dismissed by the user on the desktop: onNotificationClear (NMS keeps notifications that cannot be cleared). Removed in
- *     NMS (cancelled by the app, clicked, the package gone): removed on the desktop.</li>
- * </ul>
- * The desktop's side: natively the session bus's org.freedesktop.Notifications; in the Flatpak, whose bus rights have no such
- * name, the Notification portal (org.freedesktop.portal.Notification). The portal names the Flatpak, not the Android app, and
- * tells no dismissal (its version 2 has no such signal): there a notification dismissed on the desktop stays in NMS.
- * The broker's end (DeviceLife) takes its notifications off the desktop: NMS's end with it ends them.
- * The text toasts of StatusBarManagerService's bar (DesktopStatusBar) use the same desktop side (post, close) from a thread of
- * their own: a toast is not held up by the notifications waiting before it (CtsNotificationTestCases' pressure apps post
- * hundreds), as SystemUI's ToastUI does not wait for its notification list.
- */
+/** SystemUI's notification side with the desktop's notification service as its surface (AHL 8.3 §7, §8): a NotificationListenerService registered as the system's, as SystemUI's NotificationListener, with no Android status bar. */
 final class DesktopNotifications extends NotificationListenerService {
     static final String SERVICE = "org.freedesktop.Notifications", PATH = "/org/freedesktop/Notifications";
     static final String PORTAL_ITF = "org.freedesktop.portal.Notification";
     static final boolean PORTAL = Dbus.FLATPAK;
-    /** desktop urgency */
     static final int LOW = 0, NORMAL = 1, HIGH = 2;
     static final int ICON_PX = 128;
 
-    /** What the desktop shows for a notification and what its answers may do. */
     static final class Shown {
         final String id, key, pkg; final int user;
         final PendingIntent content;
-        final Map<String, Integer> actions = new HashMap<>();   // the desktop's action name -> index in Notification.actions
+        final Map<String, Integer> actions = new HashMap<>();
         final Notification.Action[] all;
         final int rank, count;
         Shown(String id, String key, String pkg, int user, PendingIntent content, Notification.Action[] all, int rank, int count) {
@@ -71,15 +43,14 @@ final class DesktopNotifications extends NotificationListenerService {
         }
     }
 
-    static Handler handler;   // all desktop calls, in order, on "desktop notifications"
+    static Handler handler;
     private static Context ctx;
     private static IStatusBarService bar;
-    private static final Map<String, Shown> BY_ID = new HashMap<>(), BY_KEY = new HashMap<>();   // only on handler
-    private static Dbus bus;   // the notifications' and the toasts' thread: bus(), post and close are synchronized
+    private static final Map<String, Shown> BY_ID = new HashMap<>(), BY_KEY = new HashMap<>();
+    private static Dbus bus;
     private static int portalIds;
-    private static boolean noService;   // logged once
+    private static boolean noService;
 
-    /** Step desktopnotify (data/system-services.txt): the listener, as SystemUI registers its own, and the status bar. */
     static void start(Context sys) throws Exception {
         ctx = sys;
         android.os.HandlerThread t = new android.os.HandlerThread("desktop notifications");
@@ -90,7 +61,6 @@ final class DesktopNotifications extends NotificationListenerService {
         DesktopStatusBar.register(sys, bar);
     }
 
-    // ---- NotificationManagerService's side (its calls arrive on the main looper: registerAsSystemService)
     @Override public void onListenerConnected() {
         StatusBarNotification[] active = getActiveNotifications();
         RankingMap rm = getCurrentRanking();
@@ -100,7 +70,7 @@ final class DesktopNotifications extends NotificationListenerService {
         Ranking r = new Ranking();
         boolean ranked = rm != null && rm.getRanking(sbn.getKey(), r);
         String why = ranked ? hidden(sbn, r) : "no ranking";
-        if (why != null) { handler.post(() -> removed(sbn.getKey(), "not shown: " + why)); return; }   // an update may hide one shown before
+        if (why != null) { handler.post(() -> removed(sbn.getKey(), "not shown: " + why)); return; }
         int rank = r.getRank(), count = rm.getOrderedKeys().length, importance = r.getImportance();
         handler.post(() -> show(sbn, rank, count, importance));
     }
@@ -108,7 +78,6 @@ final class DesktopNotifications extends NotificationListenerService {
         handler.post(() -> removed(sbn.getKey(), "removed, reason " + reason));
     }
 
-    /** Why SystemUI's list would not show it (null: shown) */
     private static String hidden(StatusBarNotification sbn, Ranking r) {
         if (r.getImportance() < NotificationManager.IMPORTANCE_MIN) return "blocked";
         if (sbn.getNotification().isGroupSummary()) return "a group summary";
@@ -124,7 +93,7 @@ final class DesktopNotifications extends NotificationListenerService {
         CharSequence label = label(pc, pkg);
         CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE), big = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
         CharSequence text = big != null ? big : n.extras.getCharSequence(Notification.EXTRA_TEXT);
-        if (empty(title) && empty(text)) title = label;   // only custom views: the app's name, as their header has it
+        if (empty(title) && empty(text)) title = label;
         Drawable icon = null;
         try { icon = n.getLargeIcon() != null ? n.getLargeIcon().loadDrawable(pc) : pc.getPackageManager().getApplicationIcon(pkg); }
         catch (Exception e) { D.warn("broker: notification icon of " + pkg + ": " + e); }
@@ -158,7 +127,6 @@ final class DesktopNotifications extends NotificationListenerService {
         D.log("broker: desktop notification " + s.id + " of " + key + " closed: " + why);
     }
 
-    // ---- the desktop's answers (on handler)
     private static void invoked(String id, String action) {
         Shown s = BY_ID.get(id);
         if (s == null) { D.warn("broker: desktop notification " + id + ": action " + action + " of none shown here, ignored"); return; }
@@ -181,7 +149,7 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     private static void dismissed(String id) {
         Shown s = BY_ID.remove(id);
-        if (s == null) return;   // a toast, or one closed meanwhile
+        if (s == null) return;
         BY_KEY.remove(s.key);
         NotificationVisibility nv = NotificationVisibility.obtain(s.key, s.rank, s.count, true);
         try {
@@ -190,7 +158,6 @@ final class DesktopNotifications extends NotificationListenerService {
         } catch (Exception e) { D.warn("broker: desktop notification " + id + " dismissed: " + e); }
         finally { nv.recycle(); }
     }
-    /** as SystemUI (CentralSurfaces.getActivityOptions): from the system, which may start the activity from the background */
     private static void send(PendingIntent pi) throws PendingIntent.CanceledException {
         ActivityOptions o = ActivityOptions.makeBasic();
         o.setSplashScreenStyle(android.window.SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR);
@@ -199,11 +166,7 @@ final class DesktopNotifications extends NotificationListenerService {
         pi.send(ctx, 0, null, null, null, null, o.toBundle());
     }
 
-    // ---- the desktop's notification service (on handler)
-    /**
-     * Shows or replaces (replace: its id) one; returns its id, null if the desktop has no notification service. transientHint:
-     * not kept in the desktop's list (a toast); persistent: the user cannot dismiss it; resident: an action does not remove it.
-     */
+    /** Shows or replaces (replace: its id) one; returns its id, null without a desktop notification service. transientHint: not kept in the desktop's list (a toast); persistent: not dismissable; resident: an action does not remove it. */
     static synchronized String post(String replace, String pkg, CharSequence app, CharSequence title, CharSequence body, Bitmap image, int urgency,
             boolean click, List<String[]> buttons, boolean transientHint, boolean persistent, boolean resident) {
         try {
@@ -237,7 +200,7 @@ final class DesktopNotifications extends NotificationListenerService {
             if (pkg != null && data != null && DesktopEntries.entry(data, pkg).exists()) hints.put("desktop-entry", DesktopEntries.PREFIX + pkg);
             if (image != null) {
                 java.nio.ByteBuffer px = java.nio.ByteBuffer.allocate(image.getByteCount());
-                image.copyPixelsToBuffer(px);   // ARGB_8888 is R, G, B, A in memory: the hint's byte order
+                image.copyPixelsToBuffer(px);
                 hints.put("image-data", new Dbus.Var("(iiibiiay)", new Object[] {(long) image.getWidth(), (long) image.getHeight(),
                         (long) image.getRowBytes(), true, 8L, 4L, px.array()}));
             }
@@ -257,7 +220,6 @@ final class DesktopNotifications extends NotificationListenerService {
             else bus().call(SERVICE, PATH, SERVICE, "CloseNotification", "u", Long.parseLong(id));
         } catch (Dbus.Error e) { closed(e); D.warn("broker: desktop notification " + id + " not closed: " + e.getMessage()); }
     }
-    /** The broker ends (DeviceLife): its notifications leave the desktop, as NMS's end ends them; waits at most 2 s. */
     static void endAll() {
         if (handler == null) return;
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
@@ -266,10 +228,9 @@ final class DesktopNotifications extends NotificationListenerService {
             BY_ID.clear(); BY_KEY.clear();
             done.countDown();
         });
-        try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { /* ends anyway */ }
+        try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { }
     }
 
-    /** The connection, opened with its signals: only those of the desktop's service (a match on its bus name: its owner). */
     private static synchronized Dbus bus() throws Dbus.Error {
         if (bus != null) return bus;
         Dbus b = Dbus.session();
@@ -286,8 +247,7 @@ final class DesktopNotifications extends NotificationListenerService {
             b.subscribe(SERVICE, PATH, SERVICE, "NotificationClosed", (p, i, m, a) -> {
                 String id = String.valueOf(((Number) a[0]).longValue());
                 long reason = ((Number) a[1]).longValue();
-                if (reason == 2) handler.post(() -> dismissed(id));   // 2: dismissed by the user; expired (1) or closed by us (3): a
-                // notification stays in NMS, as one that left SystemUI's heads-up view stays in its list
+                if (reason == 2) handler.post(() -> dismissed(id));
             });
         }
         bus = b;
@@ -297,7 +257,6 @@ final class DesktopNotifications extends NotificationListenerService {
         if (bus != null && (e.name.contains("Disconnected") || String.valueOf(e.getMessage()).contains("is closed"))) { bus.close(); bus = null; }
     }
 
-    // ---- helpers
     static Context packageContext(String pkg, UserHandle user) {
         try { return ctx.createPackageContextAsUser(pkg, 0, user); } catch (Exception e) { return ctx; }
     }

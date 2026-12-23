@@ -11,21 +11,19 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Test app for the broker smoke test: logs its lifecycle and the broker's permission answers; a small window
- *  (label, text field, button) for the windowed test (tests/smoke/gui.sh), on a background of its own colour (#2a7f62) whose
- *  pixels a screenshot finds, and its input as the activity receives it (tests/smoke/window.sh). */
+/** Broker smoke test app: logs its lifecycle and permission answers; a small window on a #2a7f62 background (gui.sh, window.sh) that logs the input it receives. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("HELLO " + s); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         log("onCreate " + getPackageName() + " uid " + Process.myUid() + " pid " + Process.myPid() + " app " + getApplication());
-        // its one resource, which its overlay replaces when enabled (tests/smoke/zygend.sh)
+        // its one resource, replaced by its overlay when enabled (zygend.sh)
         int ov = getResources().getIdentifier("overlaid", "string", getPackageName());
         log("resource overlaid=" + (ov == 0 ? "-" : getString(ov)));
         try { System.loadLibrary("hellojni"); log("native " + Native.abi() + " add " + Native.add(40, 2) + " dir " + getApplicationInfo().nativeLibraryDir); }
         catch (Throwable t) { log("native failed " + t); }
-        if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) return;   // broker smoke test without a desktop
+        if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) return;
         setTitle("Hello AHL");
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -35,7 +33,7 @@ public class Main extends Activity {
         label.setTextSize(24);
         EditText edit = new EditText(this);
         edit.setHint("Type here");
-        // its focus (clipboard.sh: a click of the desktop's pointer into it, then Ctrl+V)
+        // focus target of clipboard.sh
         edit.setOnFocusChangeListener((v, f) -> log("edit focus " + f + " in touch mode " + v.isInTouchMode()));
         edit.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
@@ -55,16 +53,16 @@ public class Main extends Activity {
         Button vk = new Button(this);
         vk.setText("Vulkan");
         vk.setOnClickListener(v -> startActivity(new android.content.Intent(this, Vk.class)));
-        // the hand over Notify, as a view chooses it (cursor.sh; AOSP 16's buttons keep the arrow: enableArrowIconOnHoverWhenClickable)
+        // AOSP 16's buttons keep the arrow on hover (enableArrowIconOnHoverWhenClickable), so the hand is set explicitly (cursor.sh)
         note.setPointerIcon(android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_HAND));
-        // an app's own pointer over Vulkan (cursor.sh): a 24x24 bitmap, red with a white top-left quarter, hot spot 2,2
+        // own pointer over Vulkan (cursor.sh): 24x24 bitmap, hot spot 2,2
         android.graphics.Bitmap own = android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888);
         own.eraseColor(0xffcc0000);
         for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) own.setPixel(x, y, 0xffffffff);
         vk.setPointerIcon(android.view.PointerIcon.create(own, 2, 2));
         l.addView(label); l.addView(edit); l.addView(button); l.addView(note); l.addView(gl); l.addView(vk);
         setContentView(l);
-        // where the views lie in the window (cursor.sh: the pointer over each of them), whenever the layout changes
+        // view positions on every layout change (cursor.sh)
         l.addOnLayoutChangeListener((v, l0, t0, r0, b0, l1, t1, r1, b1) -> {
             StringBuilder at = new StringBuilder();
             String[] names = {"label", "edit", "button", "note", "vk"};
@@ -77,16 +75,14 @@ public class Main extends Activity {
             }
             log("views" + at + " task " + getTaskId());
         });
-        // its text field's input type (textinput.sh, G6: the content type the desktop's input method gets), asked by the shell's
-        // broadcast (an int extra "type"; the field keeps its text and its focus: the input restarts)
+        // text field input type by broadcast (textinput.sh); the input restarts, text and focus stay
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 edit.setInputType(in.getIntExtra("type", android.text.InputType.TYPE_CLASS_TEXT));
                 log("edit input type 0x" + Integer.toHexString(edit.getInputType()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.INPUT_TYPE"), RECEIVER_EXPORTED);
-        // whether the app finds a service of the service manager by its name (textinput.sh: not the broker's ahl.desktop_input),
-        // asked by the shell's broadcast (a string extra "name")
+        // whether the app finds a service by name (textinput.sh), by broadcast
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 String name = in.getStringExtra("name");
@@ -96,7 +92,7 @@ public class Main extends Activity {
                 log("service " + name + " " + (b == null ? "not found" : "found " + b) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.SERVICE"), RECEIVER_EXPORTED);
-        // a start without the user's input (window.sh): asked by the shell's broadcast, a task of its own (not the active one)
+        // a start without user input, in a task of its own (window.sh)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 log("start of Hidden in a task of its own");
@@ -104,14 +100,11 @@ public class Main extends Activity {
                         | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.START_HIDDEN"), RECEIVER_EXPORTED);
-        // layers of their own over the window (window.sh, G4): two surfaces with a buffer transform (a quarter turn clockwise;
-        // a horizontal flip, then the turn) of a picture in quarters, a third green one at half its alpha, each above the
-        // window (setZOrderOnTop), asked by the shell's broadcast (again: they go)
+        // by broadcast (again: they go): two surfaces with buffer transforms and a third at half alpha, each above the window (window.sh)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) { layers(l); }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LAYERS"), RECEIVER_EXPORTED);
-        // its own toast view (window.sh, G3): a window of no task of the app (TYPE_TOAST, Toast.setView), purple 160x96 at
-        // 40,60 of the window's content (Toast's gravity: on the display), shown for Toast.LENGTH_LONG; asked by the shell's broadcast
+        // own toast view (window.sh): a window of no task (TYPE_TOAST), shown for LENGTH_LONG, by broadcast
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 int[] at = new int[2];
@@ -129,31 +122,27 @@ public class Main extends Activity {
                 log("toast view shown task " + getTaskId() + " at " + (at[0] + 40) + "," + (at[1] + 60));
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.TOAST_VIEW"), RECEIVER_EXPORTED);
-        // a layer of YCbCr pixels over the window (window.sh, G17): a surface of 64x64 pixels (shown 128x128) written through an
-        // ImageWriter as YUV_420_888 in BT.601's limited range (DataSpace BT601_625): red (Y 81, Cb 90, Cr 240), asked by the
-        // shell's broadcast (again: it goes)
+        // YCbCr layer over the window (window.sh): 64x64 surface written via ImageWriter as YUV_420_888, BT.601 limited, by broadcast (again: it goes)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) { yuv(l); }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.YUV"), RECEIVER_EXPORTED);
-        // its task moved to the back by the app (Activity.moveTaskToBack, as an app does on Back at its root), asked by the
-        // shell's broadcast (window.sh: the desktop minimizes the window)
+        // moveTaskToBack by broadcast: the desktop minimizes the window (window.sh)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 log("moveTaskToBack " + moveTaskToBack(true) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.TO_BACK"), RECEIVER_EXPORTED);
-        // its notifications asked by the shell's broadcast (flatpak/devcase.sh notify: no desktop to tap on)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) { notifyDesktop(); }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.NOTIFY"), RECEIVER_EXPORTED);
-        // a crash of the app with its window shown (window.sh): the system's crash dialog (AppErrorDialog), a window of no task
+        // crash with the window shown (window.sh): the system's crash dialog is a window of no task
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 log("crash asked task " + getTaskId());
                 throw new IllegalStateException("HELLO crash asked by the test");
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CRASH"), RECEIVER_EXPORTED);
-        // Back as the app gets it (windowbar.sh): asked by the shell's broadcast, an OnBackInvokedCallback (the window stays)
+        // Back as the app gets it, by broadcast (windowbar.sh)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -161,9 +150,7 @@ public class Main extends Activity {
                 log("back callback registered task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.BACK_CALLBACK"), RECEIVER_EXPORTED);
-        // the clipboard (clipboard.sh), asked by the shell's broadcast: what the app reads of it (ClipboardService: null while
-        // its window has no focus), or a clip of text and HTML it sets (extra "set"), of its own file NAME (extra "file": a PNG
-        // it draws for NAME.png, else the text "file-content-R6e"; its provider Files, which ClipboardService grants the reader)
+        // clipboard by broadcast (clipboard.sh): what the app reads (null while its window has no focus), or sets a text/HTML clip (extra "set") or a file clip (extra "file")
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
@@ -188,7 +175,7 @@ public class Main extends Activity {
                 }
                 android.content.ClipData d = cm.getPrimaryClip();
                 android.net.Uri u = d == null ? null : d.getItemAt(0).getUri();
-                if (u != null) {   // a file or an image: what the app reads of it with the clip's grant
+                if (u != null) {
                     String what;
                     try (java.io.InputStream i = getContentResolver().openInputStream(u)) {
                         byte[] b = i.readAllBytes();
@@ -200,7 +187,7 @@ public class Main extends Activity {
                 log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\" html " + d.getItemAt(0).getHtmlText()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CLIP"), RECEIVER_EXPORTED);
-        // the insets of the window's bars (windowbar.sh: the world's caption and navigation bar) whenever they change
+        // bar insets on every change (windowbar.sh)
         final String[] insets = {null};
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
             String now = "captionBar " + in.getInsets(android.view.WindowInsets.Type.captionBar()) + " navigationBars "
@@ -208,15 +195,14 @@ public class Main extends Activity {
             if (!now.equals(insets[0])) { insets[0] = now; log("insets " + now + " task " + getTaskId()); }
             return v.onApplyWindowInsets(in);
         });
-        // the window's bounds on the display whenever its size changes (a desktop's resize: no relaunch below the app's size buckets)
+        // window bounds on every size change (a resize does not relaunch below the app's size buckets)
         getWindow().getDecorView().addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)
                 log("window " + getWindowManager().getCurrentWindowMetrics().getBounds().toShortString() + " task " + getTaskId());
         });
     }
 
-    /** A notification whose click opens Hidden (PendingIntent of this app); a second one with an action (a broadcast of this
-     *  app) on a channel of low importance, which the app cancels when the shell asks (CANCEL_ACTION). */
+    /** A notification whose click opens Hidden, and a second with a broadcast action on a low-importance channel that the app cancels on CANCEL_ACTION. */
     void notifyDesktop() {
         android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
         nm.createNotificationChannel(new android.app.NotificationChannel("hello", "Hello", android.app.NotificationManager.IMPORTANCE_DEFAULT));
@@ -241,10 +227,9 @@ public class Main extends Activity {
         log("notified");
     }
 
-    /** Broadcasts, services and PendingIntents across apps (io.github.jimbambuli.ahl.prov) and within the app (headless smoke). */
     void probeComponents() {
         final String own = "io.github.jimbambuli.ahl.hello.PING";
-        android.content.Context app = getApplicationContext();   // outlives the activity (headless: finished in onResume)
+        android.content.Context app = getApplicationContext();
         app.registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 log("broadcast registered got " + in.getAction() + " x=" + in.getStringExtra("x"));
@@ -281,7 +266,6 @@ public class Main extends Activity {
         catch (Throwable e) { r = e.getClass().getSimpleName(); }
         log("service " + what + " = " + r);
     }
-    /** Typical first calls of apps on system services (services without hardware must not make them fail). */
     void probeServices() {
         probe("uimode.getCurrentModeType", () -> ((android.app.UiModeManager) getSystemService(UI_MODE_SERVICE)).getCurrentModeType());
         probe("uimode.getNightMode", () -> ((android.app.UiModeManager) getSystemService(UI_MODE_SERVICE)).getNightMode());
@@ -301,7 +285,6 @@ public class Main extends Activity {
         probe("netstats", () -> getSystemService(NETWORK_STATS_SERVICE));
     }
 
-    /** SHA-256 of the package's certificate as apps see it: GET_SIGNATURES and GET_SIGNING_CERTIFICATES. */
     String signer(String pkg) {
         try {
             PackageManager pm = getPackageManager();
@@ -329,7 +312,7 @@ public class Main extends Activity {
         return super.dispatchTouchEvent(e);
     }
 
-    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {   // the desktop's wheel (window.sh)
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() == android.view.MotionEvent.ACTION_SCROLL)
             log("scroll v " + e.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL) + " h " + e.getAxisValue(android.view.MotionEvent.AXIS_HSCROLL)
                     + " at " + (int) e.getX() + "," + (int) e.getY() + " task " + getTaskId());
@@ -338,16 +321,14 @@ public class Main extends Activity {
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
         log("key " + (e.getAction() == android.view.KeyEvent.ACTION_DOWN ? "down " : "up ") + android.view.KeyEvent.keyCodeToString(e.getKeyCode()) + " task " + getTaskId());
-        // the user's key L starts another app (window.sh: a start by the app of the active window, from the user's input),
-        // at an activity of it that goes on to its main one
+        // key L starts another app from the active window, at an activity that goes on to its main one (window.sh)
         if (e.getAction() == android.view.KeyEvent.ACTION_UP && e.getKeyCode() == android.view.KeyEvent.KEYCODE_L) {
             log("start of io.github.jimbambuli.ahl.st");
             startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
                     .setClassName("io.github.jimbambuli.ahl.st", "io.github.jimbambuli.ahl.st.Tramp")
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         }
-        // T and U: the same start by a timer of the app, 2 s and 12 s after the user's key (window.sh: whether its window takes
-        // the focus within AOSP's grace period of 10 s after the user's input)
+        // T and U: the same start by timer, 2 s and 12 s after the key (window.sh: focus within AOSP's 10 s grace period)
         if (e.getAction() == android.view.KeyEvent.ACTION_UP && (e.getKeyCode() == android.view.KeyEvent.KEYCODE_T
                 || e.getKeyCode() == android.view.KeyEvent.KEYCODE_U)) {
             final long ms = e.getKeyCode() == android.view.KeyEvent.KEYCODE_T ? 2000 : 12000;
@@ -359,8 +340,7 @@ public class Main extends Activity {
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             }, ms);
         }
-        // G: a dialog, P: a popup window, each of a colour of its own; the same key again takes it away (window.sh: windows of
-        // the task other than the activity's are in the task's window on the desktop)
+        // G: dialog, P: popup, each its own colour, same key removes it (window.sh: non-task windows land in the task's window)
         if (e.getAction() == android.view.KeyEvent.ACTION_UP && e.getKeyCode() == android.view.KeyEvent.KEYCODE_G) dialog();
         if (e.getAction() == android.view.KeyEvent.ACTION_UP && e.getKeyCode() == android.view.KeyEvent.KEYCODE_P) {
             if (popup == null) {
@@ -378,12 +358,10 @@ public class Main extends Activity {
 
     private android.widget.PopupWindow popup;
 
-    // a row of three surfaces of 128x192 pixels at the window's top (layers): their buffers of 96x64 pixels turned a quarter
-    // show 64x96, drawn twice as large; asked again, the row goes. Transforms as ANativeWindow's (SurfaceControl's
-    // BUFFER_TRANSFORM_*): 4 a quarter turn clockwise, 5 a horizontal flip, then the turn
+    // three 128x192 surfaces at the top with 96x64 buffers turned a quarter (shown 64x96, drawn twice as large); asked again, they go. BUFFER_TRANSFORM_*: 4 a quarter turn clockwise, 5 a horizontal flip then the turn
     private void layers(LinearLayout l) {
         android.view.View had = l.findViewWithTag("layers");
-        if (had != null) {   // asked again: they go
+        if (had != null) {
             l.removeView(had);
             log("layers removed task " + getTaskId());
             return;
@@ -420,9 +398,9 @@ public class Main extends Activity {
             @Override public void surfaceCreated(android.view.SurfaceHolder h) {}
             @Override public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int ht) {
                 boolean drawn = false;
-                try {   // (the writer stays until the surface goes: its buffer is the one shown)
+                try {  // the writer stays until the surface goes
                     if (yuvWriter != null) yuvWriter.close();
-                    // (the image's format, not the builder's hardware buffer format: a data space on the builder takes the latter)
+                    // the image's format, not the builder's hardware buffer format: a data space on the builder takes the latter
                     android.media.ImageWriter iw = yuvWriter = new android.media.ImageWriter.Builder(h.getSurface()).setWidthAndHeight(64, 64)
                             .setImageFormat(android.graphics.ImageFormat.YUV_420_888).setMaxImages(2).build();
                     android.media.Image img = iw.dequeueInputImage();
@@ -450,7 +428,6 @@ public class Main extends Activity {
         final android.view.SurfaceView v = new android.view.SurfaceView(this);
         v.setZOrderOnTop(true);
         if (half) v.setAlpha(0.5f);
-        // the surface's size as the turned buffer has it (BLASTBufferQueue takes only buffers of that size), scaled to the view
         boolean turned = (transform & 4) != 0;
         v.getHolder().setFixedSize(turned ? 64 : 96, turned ? 96 : 64);
         v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
@@ -477,7 +454,7 @@ public class Main extends Activity {
         final android.app.Dialog d = new android.app.Dialog(this);
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         d.setContentView(coloured(0xffc2185b), new android.view.ViewGroup.LayoutParams(240, 160));
-        d.setOnKeyListener((dialog, code, event) -> {   // the dialog has the keys while it is shown
+        d.setOnKeyListener((dialog, code, event) -> {
             if (event.getAction() != android.view.KeyEvent.ACTION_UP || code != android.view.KeyEvent.KEYCODE_G) return false;
             dialog.dismiss();
             log("dialog dismissed task " + getTaskId());
@@ -487,7 +464,7 @@ public class Main extends Activity {
         log("dialog shown task " + getTaskId());
     }
 
-    // the window's focus (window.sh: lost when the desktop activates a window that is not Android's, back with hello's)
+    // focus: lost when the desktop activates a non-Android window (window.sh)
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         log("window focus " + hasFocus + " task " + getTaskId());
@@ -517,7 +494,6 @@ public class Main extends Activity {
                 + " android_id=" + (android.provider.Settings.Secure.getString(cr, android.provider.Settings.Secure.ANDROID_ID) != null ? "set" : "null")
                 + " (" + android.provider.Settings.Secure.getString(cr, android.provider.Settings.Secure.ANDROID_ID) + ")"
                 + " system write " + w);
-        // a provider of another app (io.github.jimbambuli.ahl.prov, own process and uid), started by the broker on demand
         android.net.Uri pu = android.net.Uri.parse("content://io.github.jimbambuli.ahl.prov/answer");
         probe("provider getType", () -> cr.getType(pu));
         probe("provider query", () -> { try (android.database.Cursor c = cr.query(pu, null, null, null, null)) {
@@ -526,10 +502,9 @@ public class Main extends Activity {
             return r != null ? r.getString("reply") : null; });
         log("own pid " + android.os.Process.myPid() + " uid " + android.os.Process.myUid() + " processes visible "
                 + new java.io.File("/proc").list((d, n) -> n.matches("[0-9]+")).length);
-        // latency: call() on a provider in the broker (settings, one hop) and on the other app's (forwarded, two hops)
         try (android.content.ContentProviderClient sc = cr.acquireContentProviderClient("settings");
              android.content.ContentProviderClient pc = cr.acquireContentProviderClient("io.github.jimbambuli.ahl.prov")) {
-            for (int round = 0; round < 2; round++) {   // round 0 warms up
+            for (int round = 0; round < 2; round++) {  // round 0 warms up
                 long t0 = System.nanoTime();
                 for (int i = 0; i < 500; i++) sc.call("GET_system", "screen_off_timeout", null);
                 long t1 = System.nanoTime();
@@ -544,7 +519,6 @@ public class Main extends Activity {
         probeServices();
         probeComponents();
         log("onResume wall " + System.currentTimeMillis());
-        // headless: no window (finished before handleResumeActivity would add it); the process keeps running
         if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) finish();
     }
 }

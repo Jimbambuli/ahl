@@ -1,23 +1,14 @@
 /*
- * ahl_location: the location helper of AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue; decision F-R26 of 19.12.2026). The HAL
- * is AHL's own implementation of AOSP's GNSS HAL interface in a sandbox of its own (bionic, no bus:
- * aosp/vendor/ahl/hal/gnss/Gnss.cpp); it gets its locations from this helper over a socket (protocol ahl_location.h).
+ * ahl_location: the location helper of AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss/Gnss.cpp, bionic, no bus): gets locations from here over a socket (protocol ahl_location.h).
  *
- *   ahl_location FD PROGRAM ARG...  starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD and
- *                                   serves the other end until PROGRAM's side closes
+ *   ahl_location FD PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
  *
- The world has the GNSS HAL (the GPS) only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' choice "place
- * set by hand, also as GPS" (mode gps), or "desktop location" (mode desktop) with a satellite receiver of the desktop. What it
- * reports, as the broker keeps it in /data/system/ahl-location (ahl.HostLocation, AHL_LOCATION_CONF; read again while the HAL
- * wants locations, so a change acts at once):
- *  - mode gps (and a place): the place set by hand, its altitude, a receiver's accuracy (AHL_LOCATION_GPS_ACCURACY), at the
- *    HAL's interval: the same place as the world's network provider (owner's decision of 19.12.2026), never the desktop's;
- *  - mode manual: nothing (the place is the network provider's alone: the network's place and the GPS's never differ);
- *  - mode desktop: the desktop's satellite locations: GeoClue's through xdg-desktop-portal's location portal (a session while the HAL
- *    wants locations, its interval as GeoClue's time threshold, exact accuracy asked; the portal asks a Flatpak's user at the
- *    first use and keeps the answer), only those GeoClue made of a receiver's sentences (Description "GPS GGA", "GPS RMC",
- *    "GPS GGA+RMC": geoclue's gclue_location_create_from_nmeas, sources modem GPS and NMEA); GeoClue's others (Wi-Fi, IP, a
- *    static place) are the network provider's, not a receiver's.
+ * The world has the GNSS HAL only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' "place set by hand, also as GPS" (mode gps), or
+ * "desktop location" (mode desktop) with a satellite receiver. It reports per the broker's /data/system/ahl-location (ahl.HostLocation, AHL_LOCATION_CONF; re-read while the HAL wants locations):
+ *  - mode gps (and a place): the place set by hand, its altitude and receiver accuracy (AHL_LOCATION_GPS_ACCURACY) at the HAL's interval: the network provider's place, never the desktop's;
+ *  - mode manual: nothing (the network provider's place alone, so network and GPS never differ);
+ *  - mode desktop: GeoClue's locations through xdg-desktop-portal's location portal (a session while the HAL wants locations, exact accuracy asked), only those GeoClue made of a
+ *    receiver's sentences (Description "GPS GGA", "GPS RMC", "GPS GGA+RMC"); its Wi-Fi, IP or static places are the network provider's.
  * Never the place in a log.
  */
 #define _GNU_SOURCE
@@ -56,7 +47,6 @@ enum { DESKTOP, MANUAL, GPS };
 static int32_t mode = -1;    /* the source: the desktop's receiver, none (the place is the network provider's alone), the place */
 static struct ahl_location_msg place;   /* the place set by hand, as a fix */
 
-/* the broker's file: mode gps with a place: the place set by hand is the GPS's (place); manual: none; else the desktop's */
 static int32_t read_conf(void) {
     g_autofree gchar* text = NULL;
     const char* conf = getenv("AHL_LOCATION_CONF");   /* box.sh: the world's /data/system/ahl-location */
@@ -129,7 +119,6 @@ static void on_response(GDBusConnection* c, const gchar* sender, const gchar* pa
     state(r == 0 ? 1 : r == 1 ? 0 : 2);
 }
 
-/* the request object of a call with the token: /org/freedesktop/portal/desktop/request/SENDER/TOKEN */
 static gchar* request_path(const char* token) {
     g_autofree gchar* sender = g_strdup(g_dbus_connection_get_unique_name(bus) + 1);
     for (gchar* p = sender; *p; p++) if (*p == '.') *p = '_';
@@ -180,7 +169,6 @@ static void start_session(void) {
     fprintf(stderr, "ahl_location: session asked (interval %u ms)\n", interval);
 }
 
-/* the portal went (its sessions with it) or came: a session that is wanted is asked for anew */
 static void on_portal_gone(GDBusConnection* c, const gchar* name, gpointer data) {
     unsubscribe(&fixes); unsubscribe(&response);
     if (session != NULL) fprintf(stderr, "ahl_location: the portal went\n");
@@ -199,7 +187,6 @@ static gboolean on_tick(gpointer data) {
 
 static void stop_tick(void) { if (tick) { g_source_remove(tick); tick = 0; } }
 
-/* the source the file says while the HAL wants locations: the place at the HAL's interval, none, or the portal's session */
 static void apply(void) {
     const int32_t was = mode;
     mode = read_conf();

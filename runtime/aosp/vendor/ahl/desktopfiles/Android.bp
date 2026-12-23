@@ -26,3 +26,11 @@ prebuilt_etc {
     filename_from_src: true,   // SystemConfig reads *.xml only
     sub_dir: "permissions",
 }
+
+// its media permissions, granted by default (DefaultPermissionGrantPolicy)
+prebuilt_etc {
+    name: "default_permissions_ahl_desktopfiles",
+    src: "default-permissions-ahl-desktopfiles.xml",
+    filename_from_src: true,   // *.xml only
+    sub_dir: "default-permissions",
+}

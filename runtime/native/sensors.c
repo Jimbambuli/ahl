@@ -1,42 +1,27 @@
 /*
- * ahl_sensors: the sensors helper of AHL's sensors HAL (AHL 8.3 §8 Hardware: sensors). The HAL is AOSP's sensors multi-HAL
- * with AHL's sub-HAL in a sandbox of its own (bionic, no bus); the sub-HAL (aosp/vendor/ahl/hal/sensors/SubHal.cpp) gets the
- * desktop's sensors from this helper over a socket (protocol ahl_sensors.h).
+ * ahl_sensors: the sensors helper of AHL's sensors HAL. The HAL's sub-HAL (aosp/vendor/ahl/hal/sensors/SubHal.cpp) is in a
+ * bionic sandbox without a bus and gets the desktop's sensors from here over a socket (protocol ahl_sensors.h).
  *
  *   ahl_sensors                         prints the sensors the desktop has now, one name per line (light, proximity,
- *                                       orientation, magnetic_field, magnetic_field_uncalibrated): the sensors a world starts
- *                                       with (device-world.sh)
- *   ahl_sensors FD BOOT PROGRAM ARG...  starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD
- *                                       and serves the other end until PROGRAM's side closes; BOOT: the names the world
- *                                       started with, separated by spaces
+ *                                       orientation, magnetic_field, magnetic_field_uncalibrated)
+ *   ahl_sensors FD BOOT PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other
+ *                                       end; BOOT: the names the world started with, separated by spaces
  *
- * The desktop's sensors are those of iio-sensor-proxy (net.hadess.SensorProxy on the system bus), as a desktop's shell reads
- * them:
- *   HasAmbientLight with LightLevelUnit "lux": LightLevel         the light in lux (a "vendor" unit is no lux: no sensor)
- *   HasProximity: ProximityNear                                    near or not
- *   HasAccelerometer: AccelerometerOrientation                     the side that is up: normal, right-up, bottom-up, left-up
- * The service updates a reading only while a client has claimed the sensor: a sensor is claimed while the HAL has it
- * active, and released after. A claim the service refuses (polkit: no active session) is the answer to the HAL's
- * activation: the sensor is not activated, as a device's sensor that cannot be enabled (the app's registerListener is
- * false), and the reason is in the HAL's log. Its compass is GeoClue's alone and its heading alone is no Android sensor: not read.
- * Without the system bus or the service's name (in a Flatpak: without the right to talk to it) there is no sensor.
+ * iio-sensor-proxy (net.hadess.SensorProxy on the system bus): HasAmbientLight with unit "lux" (LightLevel; a "vendor" unit
+ * is no lux), HasProximity (ProximityNear), HasAccelerometer (AccelerometerOrientation: normal, right-up, bottom-up, left-up).
+ * The service updates a reading only while a client has claimed the sensor: claimed while the HAL has it active. A refused claim
+ * (polkit: no active session) fails the activation like a device's sensor that cannot be enabled. Its compass is no Android sensor.
+ * Without the system bus or the service's name there is no sensor.
  *
- * The magnetometer is SensorFW's (sensord: com.nokia.SensorService on the system bus, where a Linux phone's desktop runs it), as
- * waydroid-sensors reads it; iio-sensor-proxy has none (its compass is a heading alone). sensord's interface
- * (sailfishos/sensorfw: core/sensormanager_a.h, core/abstractsensor_a.h, core/sockethandler.cpp):
- *   /SensorManager local.SensorManager: loadPlugin("magnetometersensor"), requestSensor(id, pid) -> a session (-1: refused),
- *     releaseSensor(id, session, pid)
- *   /SensorManager/magnetometersensor local.MagnetometerSensor: start, stop, setInterval (ms), getAvailableIntervals (ms),
- *     getAvailableDataRanges (nT)
- *   the session's samples on its data socket /run/sensord.sock (SENSORFW_SOCKET_PATH instead, as waydroid-sensors has it): the
- *     client writes its session, sensord a byte; then frames of a count and CalibratedMagneticFieldData (a timestamp in us of
- *     CLOCK_MONOTONIC, the calibrated and the raw field in nT, the calibration level 0..3)
- * The service has the magnetometer when it loads its plugin and names its intervals and data range (the sensors' minimum and
- * maximum period, range and resolution; asked with a session of their own, released at once). Both of Android's magnetic field
- * sensors are that one magnetometer: a session runs while one of them is active, at the shorter period wanted; a sample is the
- * calibrated field with the level as the accuracy and the raw field with the bias between them, in µT, at the time SensorFW
- * measured it (CLOCK_BOOTTIME, Android's elapsedRealtimeNanos). A session the service refuses fails the activation. Without
- * the service's name or its socket (in a Flatpak: without the right to talk to it or to the socket) there is no magnetometer.
+ * The magnetometer is SensorFW's (sensord: com.nokia.SensorService, as waydroid-sensors reads it); interface per
+ * sailfishos/sensorfw core/sensormanager_a.h, abstractsensor_a.h, sockethandler.cpp:
+ *   /SensorManager: loadPlugin("magnetometersensor"), requestSensor(id, pid) -> session (-1: refused), releaseSensor
+ *   /SensorManager/magnetometersensor: start, stop, setInterval (ms), getAvailableIntervals (ms), getAvailableDataRanges (nT)
+ *   samples on the data socket /run/sensord.sock (or SENSORFW_SOCKET_PATH): the client writes its session, sensord a byte;
+ *     then frames of a count and CalibratedMagneticFieldData (timestamp us CLOCK_MONOTONIC, calibrated and raw field in nT, level 0..3)
+ * Both Android magnetic field sensors are that one magnetometer: a session runs while one is active, at the shorter period
+ * wanted; a sample is the calibrated field with the level as accuracy and the raw field with the bias between them, in µT,
+ * timed CLOCK_BOOTTIME. A refused session fails the activation. Without the service's name or socket there is no magnetometer.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -68,7 +53,6 @@
 #define FW_ITF "local.MagnetometerSensor"
 #define FW_SOCKET "/run/sensord.sock"
 
-/* a sample of SensorFW's magnetometer on its data socket (datatypes/orientationdata.h: CalibratedMagneticFieldData) */
 struct fw_sample {
     uint64_t timestamp;   /* us of CLOCK_MONOTONIC */
     int32_t x, y, z;      /* calibrated, nT */
@@ -101,7 +85,6 @@ struct sensor {
     bool answer;     /* the HAL waits for the answer to its activation */
 };
 
-/* SensorFW's magnetometer */
 static struct {
     bool there;                  /* the service has it (and named its info) */
     int32_t min_us, max_us;      /* its fastest and slowest period */
@@ -132,7 +115,6 @@ static void send_msg(uint32_t type, uint32_t sensor, double value) {
     send_whole(&m);
 }
 
-/* the desktop has the sensor now */
 static bool has(GDBusProxy* p, uint32_t k) {
     if (sensorfw(k)) return fw.there;
     if (p == NULL) return false;
@@ -147,7 +129,7 @@ static bool has(GDBusProxy* p, uint32_t k) {
     return true;
 }
 
-/* a reading of the service as the protocol's value; false: none (an orientation that is not known) */
+/* a reading of the service as the protocol's value; false: none (an unknown orientation) */
 static bool reading(uint32_t k, GVariant* v, double* value) {
     if (k == AHL_SENSOR_LIGHT && g_variant_is_of_type(v, G_VARIANT_TYPE_DOUBLE)) { *value = g_variant_get_double(v); return true; }
     if (k == AHL_SENSOR_PROXIMITY && g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN)) { *value = g_variant_get_boolean(v) ? 1 : 0; return true; }
@@ -164,7 +146,6 @@ static void send_reading(uint32_t k, GVariant* v) {
     if (sensors[k].claimed && sensors[k].wanted && reading(k, v, &value)) send_msg(AHL_SENSORS_VALUE, k, value);
 }
 
-/* the answer to the HAL's activation, if it waits for one */
 static void answered(uint32_t k, bool active) {
     if (!sensors[k].answer) return;
     sensors[k].answer = false;
@@ -176,7 +157,7 @@ static void release(uint32_t k) {
     g_dbus_proxy_call(proxy, kinds[k].release, NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
 }
 
-/* the reading of now, asked from the service itself: the proxy's copy is as old as the last change it was sent */
+/* the reading of now, asked from the service itself: the proxy's copy is as old as the last change sent */
 static void on_got(GObject* source, GAsyncResult* result, gpointer data) {
     const uint32_t k = GPOINTER_TO_UINT(data);
     g_autoptr(GError) error = NULL;
@@ -209,9 +190,7 @@ static void on_claimed(GObject* source, GAsyncResult* result, gpointer data) {
 
 static void update(void);
 
-/* ---- SensorFW's magnetometer */
 
-/* a call of sensord, NULL: failed (the reason in the log) */
 static GVariant* fw_call(const char* path, const char* itf, const char* method, GVariant* args, const char* type) {
     g_autoptr(GError) error = NULL;
     GVariant* r = g_dbus_connection_call_sync(sysbus, FW_SERVICE, path, itf, method, args, type ? G_VARIANT_TYPE(type) : NULL,
@@ -224,7 +203,6 @@ static void fw_call_async(const char* path, const char* itf, const char* method,
     g_dbus_connection_call(sysbus, FW_SERVICE, path, itf, method, args, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, 3000, NULL, NULL, NULL);
 }
 
-/* a session of the magnetometer, -1: refused */
 static int32_t fw_request(void) {
     g_autoptr(GVariant) r = fw_call(FW_MANAGER, FW_MANAGER_ITF, "requestSensor", g_variant_new("(sx)", FW_PLUGIN, (gint64)getpid()), "(i)");
     int32_t session = -1;
@@ -236,7 +214,6 @@ static void fw_release(int32_t session) {
     fw_call_async(FW_MANAGER, FW_MANAGER_ITF, "releaseSensor", g_variant_new("(six)", FW_PLUGIN, session, (gint64)getpid()));
 }
 
-/* the extremes of a list of DataRange (min, max, resolution) */
 static bool fw_ranges(const char* method, double* lo, double* hi, double* resolution) {
     g_autoptr(GVariant) r = fw_call(FW_OBJECT, FW_ITF, method, NULL, "(a(ddd))");
     if (r == NULL) return false;
@@ -253,7 +230,6 @@ static bool fw_ranges(const char* method, double* lo, double* hi, double* resolu
     return any;
 }
 
-/* whether the service has the magnetometer, with its info (fw.there) */
 static void fw_probe(void) {
     fw.there = false;
     if (sysbus == NULL) return;
@@ -290,7 +266,6 @@ static void fw_rate(void) {
     fw_call_async(FW_OBJECT, FW_ITF, "setInterval", g_variant_new("(ii)", fw.session, ms));
 }
 
-/* the session ends; calls: tell the service (not when it is gone) */
 static void fw_end(bool calls) {
     if (fw.session < 0) return;
     if (calls) {
@@ -309,7 +284,6 @@ static bool recv_all(int32_t fd, void* buffer, size_t size) {
     return recv(fd, buffer, size, MSG_WAITALL) == (ssize_t)size;
 }
 
-/* the session's samples */
 static gboolean on_fw_data(gint fd, GIOCondition condition, gpointer data) {
     uint32_t count;
     if (!recv_all(fw.sock, &count, sizeof count) || count > 1000) {
@@ -342,7 +316,6 @@ static gboolean on_fw_data(gint fd, GIOCondition condition, gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
-/* the session's data socket: its session written, sensord's byte read; -1: none */
 static int32_t fw_connect(int32_t session) {
     const char* path = getenv("SENSORFW_SOCKET_PATH");
     if (path == NULL || path[0] == 0) path = FW_SOCKET;
@@ -363,7 +336,6 @@ static int32_t fw_connect(int32_t session) {
     return fd;
 }
 
-/* a session runs while a magnetic field sensor is wanted and the service has the magnetometer; the HAL's activations answered */
 static void fw_update(void) {
     const uint32_t mine[] = {AHL_SENSOR_MAGNETIC_FIELD, AHL_SENSOR_MAGNETIC_FIELD_UNCALIBRATED};
     bool wanted = false;
@@ -403,7 +375,6 @@ static void on_fw_vanished(GDBusConnection* c, const gchar* name, gpointer data)
     update();
 }
 
-/* what the desktop has, told to the HAL; a wanted sensor that is there is claimed */
 static void update(void) {
     if (!started) return;
     for (uint32_t k = 0; k < AHL_SENSOR_COUNT; k++) {
@@ -463,7 +434,7 @@ static gboolean on_hal(gint fd, GIOCondition condition, gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
-/* the service on the system bus; NULL: no bus. Never started by this (a machine with sensors runs it) */
+/* the service on the system bus; NULL: no bus (never started from here) */
 static GDBusProxy* service(void) {
     g_autoptr(GError) error = NULL;
     GDBusConnection* bus = sysbus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
@@ -474,7 +445,6 @@ static GDBusProxy* service(void) {
     return p;
 }
 
-/* SensorFW runs (never started by this) */
 static bool fw_owned(void) {
     if (sysbus == NULL) return false;
     g_autoptr(GVariant) r = g_dbus_connection_call_sync(sysbus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",

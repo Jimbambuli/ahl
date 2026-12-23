@@ -23,46 +23,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The desktop's networks as NetworkAgents of a NetworkProvider (AHL 8.3 §9: ConnectivityService unchanged, a NetworkAgent maps
- * NetworkManager), as a device's Wi-Fi or Ethernet service registers its networks with the unchanged ConnectivityService; a
- * Wi-Fi network with its WifiInfo as TransportInfo (WifiService runs without a Wi-Fi interface of its own: the desktop's
- * NetworkManager runs the device). The state comes from the desktop side: NetworkManager over the system bus through the desktop bridge,
- * else the kernel's interfaces (HostNetwork). Each network of the host (an active connection of NetworkManager) is offered
- * as a device's Ethernet service offers its interfaces (EthernetNetworkFactory): a NetworkProvider of its own with one
- * NetworkOffer (its score and capabilities). ConnectivityService says when a request needs it (onNetworkNeeded): then it is
- * an agent (a new netId each time); when no request needs it any more (onNetworkUnneeded for the last one) or
- * ConnectivityService finds it unwanted, the agent unregisters and the offer stays: a network that is not the default one
- * is up while an app's request needs it and comes back with the next request, though the desktop keeps it all along. One
- * provider per network: ConnectivityService counts an offer as needed for every request a network of its provider serves.
- * The network goes on the desktop -> its offer goes; a change -> the offer is updated, an agent sends its LinkProperties,
- * capabilities and score and its monitor reports NetworkManager's result again (NetworkStack). Every agent declines clat:
- * AHL runs no clatd, the host does NAT64 itself.
- * A VPN of the host (a TUN device, WireGuard; NetworkManager's vpn and wireguard connections) is a network of its own over
- * its underlying network, as a VPN app's network is (Vpn.java's agent): TRANSPORT_VPN without NOT_VPN, VpnTransportInfo
- * TYPE_VPN_PLATFORM, for every uid, its underlying network the first network that is no VPN and reaches the internet
- * (ConnectivityService adds its transports and metered state). The host routes an app's sockets through it, as the host's
- * rules say; ConnectivityService reports it as each app's default network. Like Vpn.java's agent it is no offer: an agent
- * for as long as the desktop has it (ConnectivityService never tears a VPN down as unneeded).
- * What netd learns from ConnectivityService (the networks, their interface, the default network) goes to the host of the
- * DnsResolver module (ahl.StandIns.Netd).
- */
+/** The desktop's networks as NetworkAgents of a NetworkProvider (AHL 8.3 §9): a NetworkAgent maps each NetworkManager network, as a device's Wi-Fi or Ethernet service registers its networks with the unchanged ConnectivityService. */
 final class NetworkAgents {
     private final Context ctx;
     private final Handler handler;
     private final ConnectivityManager cm;
     private final HostNetwork host = new HostNetwork();
-    private final HostWifi wifi;   // null: no WifiService
-    private final Map<String, Net> nets = new HashMap<>();   // by HostNetwork.State.path, on the handler's thread
+    private final HostWifi wifi;
+    private final Map<String, Net> nets = new HashMap<>();
 
-    /** A network of the desktop: its provider, its offer (none for a VPN), the requests that need it, its agent while up. */
     private final class Net implements NetworkProvider.NetworkOfferCallback {
         final String path;
         final NetworkProvider provider;
         final Set<Integer> needed = new HashSet<>();
         HostNetwork.State s;
-        String state;     // what the offer or agent last got
-        Network under;    // a VPN's underlying network, as its agent last got it
+        String state;
+        Network under;
         NetworkAgent agent;
 
         Net(HostNetwork.State s) {
@@ -105,7 +81,7 @@ final class NetworkAgents {
             now.put(s.path, s);
             if (w == null && s.transport.equals("wifi")) w = s;
         }
-        if (wifi != null) wifi.connection(w);   // WifiService's connection: the (first) Wi-Fi network
+        if (wifi != null) wifi.connection(w);
         for (String path : new ArrayList<>(nets.keySet())) if (!now.containsKey(path)) {
             Net n = nets.remove(path);
             D.log("broker: net: gone from the desktop: " + path);
@@ -119,7 +95,6 @@ final class NetworkAgents {
         vpns();
     }
 
-    /** The network s as an offer (a VPN: as an agent), or its offer and agent updated if it changed. */
     private void offer(HostNetwork.State s) {
         Net n = nets.get(s.path);
         String text = s.toString() + " " + s.connectivity;
@@ -141,13 +116,11 @@ final class NetworkAgents {
         return new NetworkScore.Builder().setLegacyInt(s.dflt ? 60 : 50).setTransportPrimary(s.dflt).build();
     }
 
-    /** The first network that is no VPN, reaches the internet and is up: a VPN's underlying network. */
     private Network underlying() {
         for (Net u : nets.values()) if (!u.vpn() && u.s.internet && u.agent != null) return u.agent.getNetwork();
         return null;
     }
 
-    /** Each VPN's underlying network again (a network came up or went). */
     private void vpns() {
         Network under = underlying();
         for (Net n : nets.values()) if (n.vpn() && n.agent != null && !java.util.Objects.equals(under, n.under)) {
@@ -202,9 +175,8 @@ final class NetworkAgents {
         }
     }
 
-    /** withInfo: a Wi-Fi network's WifiInfo as TransportInfo (an agent's; an offer has none) */
     static NetworkCapabilities capabilities(HostNetwork.State s, boolean withInfo) {
-        if (s.transport.equals("vpn")) {   // as Vpn.java's agent: its underlying networks' transports come from ConnectivityService
+        if (s.transport.equals("vpn")) {
             NetworkCapabilities.Builder b = new NetworkCapabilities.Builder().addTransportType(NetworkCapabilities.TRANSPORT_VPN)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VCN_MANAGED)
@@ -223,22 +195,22 @@ final class NetworkAgents {
             b.addCapability(c);
         if (s.internet) b.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         if (!s.metered) b.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-        if (transport == NetworkCapabilities.TRANSPORT_WIFI && withInfo) b.setTransportInfo(wifiInfo(s));
+        if (transport == NetworkCapabilities.TRANSPORT_WIFI && withInfo) {
+            android.net.wifi.WifiInfo w = wifiInfo(s);
+            b.setTransportInfo(w);
+            // as ClientModeImpl.getCapabilities; ConnectivityService removes it for callers without NETWORK_SETTINGS
+            if (!android.net.wifi.WifiManager.UNKNOWN_SSID.equals(w.getSSID())) b.setSsid(w.getSSID());
+        }
         return b.build();
     }
 
-    /** A Wi-Fi network's WifiInfo, as a device's Wi-Fi agent gives it as the network's TransportInfo (ClientModeImpl) and
-     *  WifiService as the connection info (HostWifi), from NetworkManager's access point: SSID, BSSID, RSSI, frequency, link
-     *  speed, security type; the supplicant state COMPLETED, the IPv4 address, the network id the saved connection's number in
-     *  NetworkManager's settings. ConnectivityService and WifiService redact it for each app as on a device (location: SSID,
-     *  BSSID, network id). RSSI from NetworkManager's strength (percent; its nm_wifi_utils_level_to_quality maps -100..-40 dBm
-     *  linearly to 0..100). The setters beyond the builder's are the Wi-Fi service's (@hide, in framework-wifi). */
+    /** A Wi-Fi network's WifiInfo as a device's Wi-Fi agent gives it (TransportInfo, ClientModeImpl) and WifiService as connection info (HostWifi), from NetworkManager's access point: SSID, BSSID, RSSI, frequency, link speed, security type. */
     static android.net.wifi.WifiInfo wifiInfo(HostNetwork.State s) {
         android.net.wifi.WifiInfo.Builder b = new android.net.wifi.WifiInfo.Builder();
         if (s.ssid != null) b.setSsid(s.ssid);
         if (s.bssid != null) b.setBssid(s.bssid.toLowerCase(java.util.Locale.ROOT));
         if (s.strength >= 0) b.setRssi(-100 + Math.min(s.strength, 100) * 60 / 100);
-        int km = s.wpaFlags | s.rsnFlags;   // NM_802_11_AP_SEC_KEY_MGMT_PSK 0x100, _802_1X 0x200, _SAE 0x400, _OWE 0x800
+        int km = s.wpaFlags | s.rsnFlags;
         b.setCurrentSecurityType((km & 0x400) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_SAE
                 : (km & 0x200) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_EAP
                 : (km & 0x100) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_PSK

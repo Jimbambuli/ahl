@@ -1,12 +1,5 @@
-/* Thread priority above what the desktop lets a process set itself (ahlprio.c), in the broker: for its own threads
- * (setpriority() of this library, preloaded in the broker) and for app threads (ahl.Priority, binder). The broker asks
- * rtkit (org.freedesktop.RealtimeKit1 on the system bus, natively) or the Realtime portal (org.freedesktop.portal.Realtime
- * on the session bus, in a Flatpak) for exactly that thread, with its pid and tid as the broker sees them (the portal maps
- * them out of the Flatpak's pid namespace), never below their MinNiceLevel (rtkit's default -15).
- * EXCEPTION (data/cts-exceptions.txt, thread priority): without rtkit or the portal, or when they refuse (polkit, their
- * limits, their rate limit), the broker sets the nearest niceness the kernel allows (the thread's own RLIMIT_NICE: none
- * below the current one on a desktop) and reports success. On Android this never fails (RLIMIT_NICE 40 for every process);
- * an error here would break every app that starts a HandlerThread from a thread with a higher niceness.
+/* Thread priority above what the desktop lets a process set itself (ahlprio.c), in the broker: for its own threads (setpriority() of this library, preloaded) and app threads (ahl.Priority, binder). Asks rtkit (system bus, natively) or the Realtime portal (session bus, in a Flatpak) for exactly that thread, with pid and tid as the broker sees them, never below MinNiceLevel (rtkit's default -15).
+ * EXCEPTION (data/cts-exceptions.txt, thread priority): without rtkit or the portal, or when they refuse, the nearest niceness the kernel allows (the thread's own RLIMIT_NICE) is set and success reported: on Android this never fails, and an error would break every app starting a HandlerThread from a thread with a higher niceness.
  * D-Bus through libsystemd's sd-bus (loaded on first use; no thread of its own), one connection per request. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -47,9 +40,7 @@ static void sd_load(void) {
 }
 
 static int32_t min_nice = 1;   /* MinNiceLevel once read (1: not yet) */
-/* rtkit or the portal did not answer the read of MinNiceLevel within the timeout: for this process it is not there, as
- * without libsystemd (PipeWire's module-rt reads its limits once per context the same way and goes on without them). A
- * thread that asks would otherwise wait the timeout each time: with a hung portal, every stream of the audio HAL 1 s. */
+/* no answer to the MinNiceLevel read within the timeout: for this process rtkit/portal is not there (as PipeWire's module-rt), else every request would wait the timeout (a hung portal: every stream of the audio HAL 1 s) */
 static _Atomic int32_t no_answer;
 
 /* Asks rtkit or the portal; 0 and *got if it says yes, else a message in why. */
@@ -82,9 +73,7 @@ static int32_t ask(pid_t pid, pid_t tid, int32_t prio, int32_t *got, const char 
     return r < 0 ? -1 : 0;
 }
 
-/* Thread tid of process pid (as this process sees them) to niceness prio, which is below what the kernel lets the
- * process set itself. Returns 0 (rtkit/portal set it, or the nearest allowed niceness is set: the exception above) or
- * ESRCH (no such thread); msg: what happened. */
+/* Thread tid of process pid (as this process sees them) to niceness prio, below what the kernel lets the process set itself. Returns 0 (rtkit/portal set it, or the nearest allowed niceness: the exception above) or ESRCH; msg: what happened. */
 int32_t ahl_raise(pid_t pid, pid_t tid, int32_t prio, char *msg, size_t n) {
     int32_t got = prio;
     const char *who = "";
@@ -111,7 +100,6 @@ int32_t ahl_raise(pid_t pid, pid_t tid, int32_t prio, char *msg, size_t n) {
     return 0;
 }
 
-/* the broker's own threads */
 void ahl_set_raise(int32_t (*f)(pid_t, int32_t));
 static int32_t raise_self(pid_t tid, int32_t prio) {
     char msg[400];

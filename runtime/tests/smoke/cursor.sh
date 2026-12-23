@@ -1,17 +1,6 @@
 #!/bin/bash
-# Smoke test "cursor": the pointer's look over an app's window and the window's minimal size in the Wayland bridge (AHL 8.3
-# §7; pendencies 3ai and 3aj), in a test session of its own as windowbar.sh (KWin, or Mutter with AHL_TEST_COMPOSITOR=mutter):
-#  - the desktop draws the pointer: over hello the icon its views choose (frameworks-native-0032: the mouse tool is an
-#    absolute mouse, PointerChoreographer's controller is the desktop's, EventHubSource sends the icon to the bridge) as a
-#    shape of the desktop's theme (cursor-shape-v1): the layout's colour and a button the default arrow (AOSP 16), the text field
-#    text, the button Notify the hand it chose (cursor-shape "pointer"); the Vulkan button's own bitmap (PointerIcon.create) on the pointer's surface;
-#  - the bridge's resize band shows the arrows of its edges (right e_resize, bottom s_resize, corner se_resize);
-#  - the pointer that comes from another client's window (testdnd) gets the default arrow when it enters hello's window,
-#    whatever that client or hello's button showed before (the enter's serial);
-#  - the minimal size (pendency 3aj): the task's (220 dp without the app's own, Task.adjustForMinimalTaskDimensions) is the
-#    window's (xdg_toplevel.set_min_size); drags on the band far below it in height and width end at it, the task and the
-#    window keep the same size, a click still arrives in hello and a later drag still resizes the window.
-# usage: cursor.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "cursor": the pointer's look over an app's window and the window's minimal size in the Wayland bridge, in a test session as windowbar.sh.
+# The desktop draws the pointer: icons by cursor-shape-v1 and a custom bitmap, resize band arrows, the default arrow after entering from another client; the task's minimal size (220 dp) is the window's (xdg_toplevel.set_min_size).
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "cursor.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -61,8 +50,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... of the pointer (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; screenshot pixels = logical, scale 1): KWin's fake
-# input in one process, Mutter's seat line by line
+# STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS (screenshot pixels = logical, scale 1)
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi
   python3 -I $B/windowshot.py $O/shot-$1.png 2a7f62 > $O/areas-$1.txt 2>&1; }
@@ -74,15 +62,12 @@ shell start $P > $O/start.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; waitfor "HELLO views .* task $T1" 10; sleep 2
-# another client's window the pointer comes from (testdnd: 100x100, 7f3f1f; the compositors place it over hello's middle)
 $T/own/bin/testdnd cursor-test > $O/testdnd.log 2>&1 & DP=$!
 for i in $(seq 50); do grep -q shown $O/testdnd.log && break; sleep 0.1; done; sleep 1; shot one
 python3 -I $B/windowshot.py $O/shot-one.png 7f3f1f > $O/areas-dnd.txt 2>&1
 read -r DX DY DW DH < <(awk '$1 == "area" {print $2, $3, $4, $5; exit}' $O/areas-dnd.txt)
 read -r X Y W Hh < <(area one); read -r TW TH < <(at $T1)
-# a point of a view on the screen (logical = display pixels at scale 1; hello's colour spans the window's width and reaches its
-# bottom, the views lie in window coordinates): NAME [DY]: a sixth of its width in (left of the other client's window over
-# hello's middle), three quarters of its height down (hello's action bar covers the top of the text field), DY px further down
+# a point of a view on screen (scale 1): NAME [DY]: a sixth of its width in, three quarters of its height down (the action bar covers the text field's top), DY px further
 view() { grep -oE "HELLO views .* task $T1" $L | tail -1 | grep -oE "$1 [0-9]+,[0-9]+ [0-9]+x[0-9]+" | tr ',x' '  ' |
   awk -v x=$X -v y=$((Y + Hh - TH)) -v d=${2:-0} '{print x + $2 + int($4 / 6), y + $3 + int($5 * 3 / 4) + d}'; }
 mark() { M=$(wc -l < $L); }
@@ -108,8 +93,7 @@ if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
 fi
 kill $DP 2>/dev/null; wait $DP 2>/dev/null
 
-# the minimal size: the bottom edge 720 px up, the right edge 720 px left (60 steps of 16 ms on the band), then a click in the
-# middle of the window and a drag of the right edge 100 px to the right
+# the minimal size: drag the bottom edge 720 px up and the right edge 720 px left, then a click in the middle and a drag of the right edge 100 px right
 band() {   # X Y DX DY: a drag from X Y by 60 steps of DX DY
   local a=(abs $1 $2 sleep 200 btn 272 1 sleep 50); for i in $(seq 60); do a+=(abs $(($1 + $3 * i)) $(($2 + $4 * i)) sleep 16); done
   input "${a[@]}" btn 272 0 sleep 300; sleep 2; }

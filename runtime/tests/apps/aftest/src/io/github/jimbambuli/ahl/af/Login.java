@@ -11,12 +11,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 
 /**
- * A login form as apps have it: user name and password with their autofill hints (public SDK only). Extra "url", comma
- * separated commands one after the other: enabled (waits until the user chose an autofill service: AutofillManager.isEnabled),
- * fill (focuses the user name: the service's fill request, the popup of its dataset), filled (waits until both fields
- * were filled), save (types a new password and commits: the service's save request after the user agreed), cred (Credential
- * Manager: whether a component is an enabled provider, a password request without any provider). Every result is a line
- * "AF ..." in the app's log.
+ * A login form with autofill hints (public SDK). Extra "url": commands in turn: enabled (waits for an autofill service), fill, filled (waits until both fields are filled),
+ * save (types a new password and commits), cred (Credential Manager: enabled provider, a password request without a provider). "AF ..." log lines.
  */
 public class Login extends Activity {
     static void log(String s) { System.err.println("AF " + s); }
@@ -29,7 +25,7 @@ public class Login extends Activity {
         user = new EditText(this); user.setHint("User name"); user.setAutofillHints(View.AUTOFILL_HINT_USERNAME);
         password = new EditText(this); password.setHint("Password"); password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        l.addView(new EditText(this) {{ setHint("Search"); setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO); }});   // focused first, nothing to fill
+        l.addView(new EditText(this) {{ setHint("Search"); setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO); }});  // focused first, nothing to fill
         l.addView(user); l.addView(password);
         setContentView(l);
         TextWatcher w = new TextWatcher() {

@@ -24,17 +24,10 @@ import java.security.MessageDigest;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Test app (public SDK only): what an app that uses Google Play Services gets from microG, the way the client libraries
- *  ask: the signature of com.google.android.gms (GoogleApiAvailability), the "com.google" account authenticator, a
- *  registration for push (the REGISTER intent of GCM/FCM clients), Play licensing and the location service of Play
- *  Services. It asks for signature spoofing itself, as microG does, and reports what it got (nothing: it is not
- *  microG's). With the extra "microg" false only the signatures (a package named as GmsCore that is not microG's).
- *  Every result is a "GT ..." line on stderr; without a Google account only up to the honest answer (an error or a
- *  sign-in screen). */
+/** Test app (public SDK): what an app using Google Play Services gets from microG: the gms signature, the "com.google" authenticator, push registration, Play licensing and the location service. It asks for signature spoofing as microG does and reports what it got. Extra "microg" false: signatures only. Results are "GT ..." lines; without a Google account only up to the honest answer. */
 public class Main extends Activity {
     static final String GMS = "com.google.android.gms", VENDING = "com.android.vending";
     static final String FAKE = "android.permission.FAKE_PACKAGE_SIGNATURE";
-    /** SHA-256 of Google's certificate (what microG asks to be reported with) and of microG's own. */
     static final String GOOGLE = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83";
     static final String MICROG = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165";
     static void log(String s) { System.err.println("GT " + s); }
@@ -56,8 +49,7 @@ public class Main extends Activity {
         });
     }
 
-    /** A package as its signer is reported (GET_SIGNATURES: GoogleSignatureVerifier; GET_SIGNING_CERTIFICATES), whether
-     *  it holds the spoofing permission, and what the package manager itself answers for Google's and microG's certificates. */
+    /** A package as its signer is reported (GET_SIGNATURES, GET_SIGNING_CERTIFICATES), whether it holds the spoofing permission, and what the package manager answers for Google's and microG's certificates. */
     void signer(String p) throws Exception {
         PackageManager pm = getPackageManager();
         try {
@@ -86,14 +78,13 @@ public class Main extends Activity {
         for (AuthenticatorDescription d : am.getAuthenticatorTypes())
             if (d.type.equals("com.google")) log("authenticator com.google " + d.packageName);
         log("accounts com.google " + am.getAccountsByType("com.google").length);
-        try {   // no account: the authenticator answers with its sign-in screen
+        try {
             Bundle r = am.addAccount("com.google", null, null, null, null, null, null).getResult(30, TimeUnit.SECONDS);
             Intent i = r.getParcelable(AccountManager.KEY_INTENT, Intent.class);
             log("addAccount " + (i != null ? "intent " + (i.getComponent() != null ? i.getComponent().flattenToShortString() : i.getAction()) : r.keySet()));
         } catch (Exception e) { log("addAccount " + e); }
 
-        // push: what GCM/FCM clients send (com.google.android.c2dm.intent.REGISTER); the answer comes to the messenger or
-        // as the REGISTRATION broadcast
+        // push as GCM/FCM clients send it (c2dm REGISTER); the answer comes to the messenger or as REGISTRATION broadcast
         CountDownLatch got = new CountDownLatch(1);
         String[] answer = new String[1];
         HandlerThread ht = new HandlerThread("reply"); ht.start();
@@ -115,7 +106,7 @@ public class Main extends Activity {
             log("register answer " + (got.await(60, TimeUnit.SECONDS) ? answer[0] : "none in 60 s"));
         } catch (Exception e) { log("register " + e); }
 
-        CountDownLatch bound = new CountDownLatch(1);   // Play licensing (LVL): the service of the Play Store
+        CountDownLatch bound = new CountDownLatch(1);  // Play licensing (LVL)
         ServiceConnection sc = new ServiceConnection() {
             public void onServiceConnected(ComponentName n, IBinder s) { log("licensing connected " + n.flattenToShortString()); bound.countDown(); }
             public void onServiceDisconnected(ComponentName n) {}
@@ -126,8 +117,7 @@ public class Main extends Activity {
             if (ok) unbindService(sc);
         } catch (SecurityException e) { log("licensing " + e); }
 
-        // location as an app with Play Services asks for it (FusedLocationProviderClient binds this service of
-        // com.google.android.gms and speaks to the broker it returns); a fix needs the user's settings in microG
+        // location as FusedLocationProviderClient asks (binds the gms service); a fix needs the user's settings in microG
         CountDownLatch loc = new CountDownLatch(1);
         ServiceConnection lc = new ServiceConnection() {
             public void onServiceConnected(ComponentName n, IBinder s) {
@@ -141,8 +131,7 @@ public class Main extends Activity {
             if (!ok || !loc.await(30, TimeUnit.SECONDS)) log("location service " + (ok ? "no connection in 30 s" : "none"));
             if (ok) unbindService(lc);
         } catch (SecurityException e) { log("location service " + e); }
-        // the system's providers: microG installed by the user is no system package, so it is not the system's network
-        // provider (LocationManagerService), and neither is this app's NotAProvider
+        // microG installed by the user is no system package, so not the system's network provider; neither is this app's NotAProvider
         LocationManager lm = getSystemService(LocationManager.class);
         log("location providers " + lm.getAllProviders() + " network " + lm.hasProvider(LocationManager.NETWORK_PROVIDER));
     }

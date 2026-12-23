@@ -6,11 +6,7 @@ import android.app.NotificationManager;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
-/**
- * Notification listener of the smoke test "events" (granted by the shell): once connected it posts a notification of
- * its own app, sees it posted, lists the active ones, asks for hints and the interruption filter, tries the privileged
- * calls (refused without a companion device) and cancels it again ("EV listener ..." lines).
- */
+/** Notification listener of the "events" smoke test (granted by the shell): posts its own notification, sees it, lists the active ones, asks for hints and the interruption filter, tries the privileged calls (refused without a companion device), cancels it ("EV listener ..."). */
 public class Listener extends NotificationListenerService {
     @Override public void onListenerConnected() {
         Main.log("listener connected");

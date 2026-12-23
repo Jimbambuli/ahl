@@ -1,17 +1,6 @@
 #!/bin/bash
-# Smoke test "sensors": the desktop's sensors in the device world (AHL 8.3 §8), on the driver world.sh in a desktop session of
-# the test's own. The desktop's sensors are those of a fake iio-sensor-proxy (sensorfake.py) on a bus of the test's own as
-# the world's system bus; never the machine's system bus.
-#  - SensorService (unchanged) has the sensors of AOSP's sensors multi-HAL (unchanged) with AHL's sub-HAL, which gets them
-#    from the sensors helper (aosp/vendor/ahl/hal/sensors, native/sensors.c);
-#  - world 1, the service with a light, a proximity and an orientation sensor at the start: the app senstest (public SDK)
-#    lists them with the features, gets the reading of now and every change as a SensorEvent, a flush; the display's
-#    rotation with the orientation; a sensor that goes and comes back, the service that goes and comes back; no events
-#    while the app's uid is idle (SensorService's rule), again after; the claims are released when the app unregisters;
-#    a claim the desktop refuses (polkit) fails the app's registerListener, the reason is in the HAL's log, and the sensor
-#    registers when the desktop allows it again;
-#  - world 2, no service at the start: no sensor and no feature; the service comes: its sensors are dynamic sensors
-#    (DynamicSensorCallback), with events; it goes: they are disconnected.
+# Smoke test "sensors": the desktop's sensors in the device world on world.sh in a test desktop session, from a fake iio-sensor-proxy (sensorfake.py) on the test's own bus.
+# World 1: light, proximity, orientation at start (list, readings, events, flush, rotation, sensor/service going and coming, idle uid gets no events, claim release, polkit refusal); world 2: no service at start, sensors appear as dynamic sensors and disconnect.
 # usage: sens.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.senstest; HL=vendor.sensors-hal-multihal.log
@@ -45,7 +34,7 @@ mark; start listen $P/.Main; step first-light 'SENS event 5 120.0 age ok' 30; st
 since > $O/a-listen.txt
 mark; c set LightLevel 300.5; step light 'SENS event 5 300.5 age ok'
 c set ProximityNear true; step near 'SENS event 8 0.0 age ok'
-# the display's rotation with the device on its side, Android's auto-rotate setting on (off by default)
+# the display's rotation with the device on its side, auto-rotate on (off by default)
 echo "auto-rotate $(sh settings get system accelerometer_rotation) $(rotation)" > $O/a-rotation.txt
 sh settings put system accelerometer_rotation 1 >> $O/drive.txt 2>&1
 c set AccelerometerOrientation '"left-up"'; step left-up 'SENS event 27 3.0 age ok'
@@ -59,9 +48,7 @@ c set HasProximity true; step back-proximity 'SENS event 8 5.0 age ok'
 # the service goes and comes back
 mark; c drop; c set LightLevel 50.0; none dropped-silent 'SENS event 5 '
 c own; step back-light 'SENS event 5 50.0 age ok'
-# the app's uid idle: SensorService sends it no events
-# (its activity finished, its process cached and its listener still registered; `am make-uid-idle` instead of the minute
-# ActivityManager waits)
+# the app's uid idle: SensorService sends it no events (`am make-uid-idle` instead of waiting a minute)
 mark; app --es do finish; step finish 'SENS finish'; sleep 2
 sh activity make-uid-idle $P > $O/idle.txt 2>&1
 for i in $(seq 50); do dumpsys sensorservice > $O/a-dumpsys-idle.txt 2>&1; grep -q 'has sensor access: false' $O/a-dumpsys-idle.txt && break; sleep 0.1; done

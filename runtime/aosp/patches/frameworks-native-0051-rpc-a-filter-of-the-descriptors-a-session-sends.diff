@@ -1,11 +1,9 @@
 libbinder: a filter of the descriptors an RPC session sends to its peer
 
-A process that forwards the calls of other processes (the broker) hands on
-their descriptors. setFileDescriptorFilter lets it decide how each one reaches
-the peer of a session with a caller identity: the same, another one, or none,
-and then the transaction or reply fails as a whole, as the kernel's binder
-fails one it cannot deliver. A forwarded call and its reply name whose
-descriptors they carry: the caller, and the target.
+A process that forwards calls (the broker) hands on their descriptors.
+setFileDescriptorFilter decides how each one reaches the peer of a session with
+a caller identity: the same, another one, or none, and then the transaction or
+reply fails as a whole, as in the kernel's binder.
 
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 index c69f037..840ae30 100644
@@ -170,16 +168,11 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
 index 3a2eff6..dd2c90d 100644
 --- a/libs/binder/include/binder/RpcSession.h
 +++ b/libs/binder/include/binder/RpcSession.h
-@@ -153,6 +153,14 @@ public:
+@@ -153,6 +153,9 @@ public:
       * Process-wide: forwarded calls carry the pid mapper(callerPid, receiverPid), else 0.
       */
      LIBBINDER_EXPORTED static void setForwardedPidMapper(pid_t (*mapper)(pid_t callerPid, pid_t receiverPid));
-+    /**
-+     * Process-wide: each descriptor sent to the peer of a session with a caller identity (the
-+     * receiver) goes as filter returns it: fd itself, a new descriptor (the session owns it) or
-+     * -errno, then nothing of the transaction or reply is sent. sender: whose descriptor it is,
-+     * the caller of a forwarded call or the target of its reply; pid 0 where this process sends it.
-+     */
++    /** Process-wide: each descriptor sent to a session peer with a caller identity goes as filter returns it: fd, a new descriptor or -errno. */
 +    LIBBINDER_EXPORTED static void setFileDescriptorFilter(int (*filter)(int fd, pid_t receiverPid, uid_t receiverUid,
 +                                                                         pid_t senderPid, uid_t senderUid));
      /**

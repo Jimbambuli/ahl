@@ -7,7 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.RemoteViews;
-/** The widget (W3): its text "widget ID", a click on it comes back here as a broadcast and turns the text into "clicked". */
+/** The widget: its text "widget ID"; a click comes back as a broadcast and turns it into "clicked". */
 public class WidgetProvider extends AppWidgetProvider {
     static final String CLICK = "io.github.jimbambuli.ahl.win.WIDGET_CLICK";
     static RemoteViews views(Context c, int id, String text) {

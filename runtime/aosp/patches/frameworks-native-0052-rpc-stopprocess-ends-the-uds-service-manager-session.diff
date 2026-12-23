@@ -1,0 +1,49 @@
+libbinder: stopProcess ends the UDS service manager session
+
+Without the binder driver a process' remote binders come over one RPC
+session, whose incoming threads are attached to the Java VM. An app_process
+program (content, sm) returns from main, and DestroyJavaVM waits for them
+forever. Closing the driver ends kernel binder's threads; end the session
+the same way.
+
+diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendUnifiedServiceManager.cpp
+index 5785afa..a1a9800 100644
+--- a/libs/binder/BackendUnifiedServiceManager.cpp
++++ b/libs/binder/BackendUnifiedServiceManager.cpp
+@@ -566,6 +566,10 @@ sp<IBinder> getUdsContextObject() {
+     return gUdsServiceManagerRoot;
+ }
+ 
++void shutdownUdsServiceManagerSession() {
++    if (hasUdsServiceManagerSession()) (void)gUdsServiceManagerSession->shutdownAndWait(false);
++}
++
+ sp<BackendUnifiedServiceManager> getBackendUnifiedServiceManager() {
+     std::call_once(gUSmOnce, []() {
+ #if defined(__BIONIC__) && !defined(__ANDROID_VNDK__)
+diff --git a/libs/binder/BackendUnifiedServiceManager.h b/libs/binder/BackendUnifiedServiceManager.h
+index 2a5d6e4..98d1722 100644
+--- a/libs/binder/BackendUnifiedServiceManager.h
++++ b/libs/binder/BackendUnifiedServiceManager.h
+@@ -180,6 +180,8 @@ sp<BackendUnifiedServiceManager> getBackendUnifiedServiceManager();
+ bool hasUdsServiceManagerSession();
+ // The root object of that session, or null.
+ sp<IBinder> getUdsContextObject();
++// Ends that session: its threads leave, as kernel binder's when the driver is closed.
++void shutdownUdsServiceManagerSession();
+ 
+ android::binder::Status getInjectedAccessor(const std::string& name, android::os::Service* service);
+ void appendInjectedAccessorServices(std::vector<std::string>* list);
+diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
+index e716d12..16255dc 100644
+--- a/libs/binder/IPCThreadState.cpp
++++ b/libs/binder/IPCThreadState.cpp
+@@ -962,6 +962,8 @@ void IPCThreadState::stopProcess(bool /*immediate*/)
+ {
+     //ALOGI("**** STOPPING PROCESS");
+     (void)flushCommands();
++    // Its incoming threads are the Java VM's: the VM's end waits for them.
++    if (mProcess->mDriverFD < 0) shutdownUdsServiceManagerSession();
+     int fd = mProcess->mDriverFD;
+     mProcess->mDriverFD = -1;
+     close(fd);

@@ -1,5 +1,4 @@
-// libisosh (io.github.jimbambuli.ahl.isotest, tests/smoke/pidns.sh): a command through bionic's popen, the shell an app's native
-// code gets (/bin/sh where it exists, else /system/bin/sh): its output, then "status exit N" or "status signal N"
+// libisosh: a command through bionic's popen, the shell an app's native code gets (/bin/sh or /system/bin/sh): its output, then "status exit N" or "status signal N" (pidns.sh)
 #include <jni.h>
 #include <stdint.h>
 #include <stdio.h>

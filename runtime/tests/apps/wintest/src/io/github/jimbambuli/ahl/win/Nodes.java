@@ -9,9 +9,7 @@ import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
 
-/** Node queries of a UiAutomation (W13, tests/smoke/win.sh part a11y, through `am instrument`): Main's window as the active one,
- *  its root, a child (by id), the block "dialog" by its text (content description) and a click on it as an action; the
- *  descriptions in the other windows (the header). */
+/** UiAutomation node queries (win.sh part a11y, `am instrument`): Main's window as the active one, its root, a child by id, the block "dialog" by content description and a click on it, and the descriptions in the other windows. */
 public class Nodes extends Instrumentation {
     @Override public void onCreate(Bundle arguments) { start(); }
 
@@ -35,7 +33,7 @@ public class Nodes extends Instrumentation {
             StringBuilder walk = new StringBuilder();
             walk(root, walk, 0);
             r.putString("walk", walk.toString());
-            StringBuilder header = new StringBuilder();   // the other windows: our header (WMShell's on Android)
+            StringBuilder header = new StringBuilder();
             for (android.view.accessibility.AccessibilityWindowInfo w : ua.getWindows()) if (!w.isActive()) walk(w.getRoot(), header, 0);
             r.putString("header", header.toString());
             List<AccessibilityNodeInfo> found = root == null ? List.of() : root.findAccessibilityNodeInfosByText("dialog");
@@ -48,7 +46,6 @@ public class Nodes extends Instrumentation {
         }
     }
 
-    /** The content descriptions below n (by id, each child asked for), in the order of the tree. */
     static void walk(AccessibilityNodeInfo n, StringBuilder s, int depth) {
         if (n == null || depth > 12) return;
         if (n.getContentDescription() != null) s.append(n.getContentDescription()).append(n.isVisibleToUser() ? "" : "(hidden)").append(' ');

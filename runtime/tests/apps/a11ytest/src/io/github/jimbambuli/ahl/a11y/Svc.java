@@ -14,12 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * The enabled service: once Main's window is there (asked for after the connection, and on each of the app's events) it
- * finds the button by its text and clicks it (ACTION_CLICK), taps it with a gesture (dispatchGesture), lists the windows
- * and the system actions, hides the soft keyboard and lets it show again, goes back (GLOBAL_ACTION_BACK) and disables
- * itself. An event is not waited for: the app's window may have sent its last one before the service was bound.
- */
+/** The enabled service: once Main's window is there it clicks the button by its text (ACTION_CLICK), taps it by gesture, lists windows and system actions, hides and shows the soft keyboard, goes back and disables itself. No waiting for an event: the window may have sent its last one before the service was bound. */
 public class Svc extends AccessibilityService {
     private final Handler h = new Handler(Looper.getMainLooper());
     private boolean started;
@@ -47,7 +42,7 @@ public class Svc extends AccessibilityService {
         List<AccessibilityNodeInfo> l = root.findAccessibilityNodeInfosByText("Press me");
         if (l.isEmpty()) { Main.log("no button in " + root.getPackageName() + " children " + root.getChildCount()); return; }
         started = true;
-        // as the app sees it now (its state listener may have heard "on" before the service was bound)
+        // the app's state listener may have heard "on" before the service was bound
         AccessibilityManager am = getSystemService(AccessibilityManager.class);
         Main.log("state " + am.isEnabled() + " services "
                 + am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_GENERIC).size());

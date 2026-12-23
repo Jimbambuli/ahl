@@ -22,59 +22,33 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/**
- * The desktop is the key of Android's screen lock (owner's decision of 21.12.2026): no PIN of Android, no login of its own,
- * and still keys bound to the lock and passkeys. The screen lock of user 0 is a long random password that nobody types: the
- * HMAC-SHA256 of a random salt of the world (/data/system/ahl_desktop_key) under the secret the desktop's keyring keeps for
- * AHL, which xdg-desktop-portal's Secret portal hands out (RetrieveSecret; KDE: ksecretd, GNOME: gnome-keyring; no Flatpak
- * permission). Set once, when user 0 has no screen lock at a world's start (LockSettingsService.setLockCredential).
- *  - the world's start: the secret fetched without a prompt of Android, the credential verified (LockSettingsService: CE
- *    unlocked, keystore's keys, gatekeeper's token for keys with a time of validity);
- *  - the desktop locked (logind's LockedHint, the screen saver, the machine's sleep: DesktopIdle): Android's display sleeps and
- *    its keyguard locks (DesktopKeyguard); nothing is verified while it is so; the desktop unlocked: verified again, the
- *    keyguard told (TELL_UNLOCKED, through the broker's binding of it: DESKTOP_KEY, its Messenger; a binding, as a started
- *    service of an app in the background is not allowed);
- *  - the keyguard asks before it would show Android's prompt (ASK_UNLOCK, a start of an app while locked), BiometricPrompt's
- *    view of the device credential asks for gatekeeper's token of an operation (ASK_CONFIRM, after the user's fingerprint):
- *    through the Messenger the keyguard and the dialog get from here, answered only to AhlDesktopFiles' uid.
- * The lock is always the desktop's key (owner's decision of 21.12.2026, R65: Settings has no screen lock page, its overlay
- * config_show_unlock_set_or_change). A world whose user set a lock of its own before (no salt file, or LockSettingsService's
- * protector changed since) keeps Android's behaviour: its prompt (changing it needs its credential).
- * Confirming a use without the desktop's fingerprint reader (BiometricPrompt's device credential): polkit asks the desktop
- * user's own password (its agent, action ACTION: auth_self each time; the action file on the host, ahl --setup-auth).
- * A recovery code (24 characters of Crockford's base32: 120 bits), made with the desktop's key: the credential encrypted under
- * a key of the code (PBKDF2) in the world's data, the code itself under a key of the keyring's secret (shown in AHL Settings
- * only with it). A world whose keyring lost the secret (none, or another one: CHECK differs) asks for the code
- * (AhlDesktopFiles' DesktopKeyguardRecovery, ASK_RECOVER); with it the user unlocks, and with the keyring's new secret the
- * lock becomes a new desktop's key (the same code).
- */
+/** The desktop is the key of Android's screen lock: no PIN of Android, no login of its own, and still keys bound to the lock and passkeys. User 0's screen lock is a long random password nobody types, the HMAC-SHA256 of a random salt of the world under the desktop keyring's secret (Secret portal); with a recovery code as fallback. */
 final class DesktopKey {
     static final ComponentName KEYGUARD = new ComponentName(AppConfig.DESKTOP_FILES, AppConfig.DESKTOP_FILES + ".DesktopKeyguard");
-    static final String ACTION_KEY = AppConfig.DESKTOP_FILES + ".action.DESKTOP_KEY";   // the keyguard's binding of the broker
-    static final int ASK_UNLOCK = 1, ASK_CONFIRM = 2, ASK_RECOVER = 3, ASK_CANCEL = 4;   // from the keyguard, the dialog, the recovery window
-    static final int TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3;   // to the keyguard (its Messenger of the binding; the first says whether the lock is the desktop's key)
-    // an answer's arg2: 1 the user's own lock (Android's prompt), 2 the code is needed (recovery), 3 no password of the desktop
-    // here (polkit without AHL's action), 4 the desktop's password not confirmed
+    static final String ACTION_KEY = AppConfig.DESKTOP_FILES + ".action.DESKTOP_KEY";
+    static final int ASK_UNLOCK = 1, ASK_CONFIRM = 2, ASK_RECOVER = 3, ASK_CANCEL = 4;
+    static final int TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3;
+    // an answer's arg2: 1 the user's own lock (Android's prompt), 2 the code is needed (recovery), 3 no desktop password here (polkit without AHL's action), 4 the desktop's password not confirmed
     static final int OWN = 1, RECOVER = 2, NO_PASSWORD = 3, NOT_CONFIRMED = 4;
     static final String POLKIT = "org.freedesktop.PolicyKit1", ACTION = "io.github.jimbambuli.ahl.confirm-credential";
     static final String SECRET = "org.freedesktop.portal.Secret";
     private static final int USER = UserHandle.USER_SYSTEM;
-    private static final long WAIT_S = 30;   // an answer waits this long for the keyring (it may ask the user to open it)
+    private static final long WAIT_S = 30;
 
     private static DesktopKey instance;
     private final Context ctx;
     private final LockPatternUtils lpu;
     private final AtomicFile file = new AtomicFile(new File(android.os.Environment.getDataSystemDirectory(), "ahl_desktop_key"));
     private final AtomicFile recovery = new AtomicFile(new File(android.os.Environment.getDataSystemDirectory(), "ahl_desktop_key_recovery"));
-    private static final String CODE_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // Crockford's base32
+    private static final String CODE_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private static final int KDF_ROUNDS = 200000;
-    private volatile boolean recover;   // the keyring has not the key's secret (none, or another): the code is needed
-    private final java.util.Map<Long, Dbus> checks = new java.util.concurrent.ConcurrentHashMap<>();   // polkit's checks waiting, by request
+    private volatile boolean recover;
+    private final java.util.Map<Long, Dbus> checks = new java.util.concurrent.ConcurrentHashMap<>();
     private final CompletableFuture<byte[]> secret = new CompletableFuture<>();
     private final Handler handler;
     private final Messenger messenger;
-    private Messenger keyguard;   // the keyguard's (the binding), on handler
-    private static volatile boolean locked;   // the desktop's lock, its screen saver or the machine's sleep (DesktopIdle's last)
+    private Messenger keyguard;
+    private static volatile boolean locked;
 
     private DesktopKey(Context ctx) {
         this.ctx = ctx;
@@ -88,18 +62,16 @@ final class DesktopKey {
     static void start(Context ctx) {
         DesktopKey k = new DesktopKey(ctx);
         synchronized (DesktopKey.class) { instance = k; }
-        k.handler.post(k::bindKeyguard);   // before the secret: the keyguard's asks wait for it
+        k.handler.post(k::bindKeyguard);
         k.handler.post(k::fetch);
     }
 
-    /** the Messenger for BiometricPrompt's dialog, while user's lock is the desktop's key; else null */
     static Messenger forPrompt(int user) {
         DesktopKey k;
         synchronized (DesktopKey.class) { k = instance; }
         return k != null && user == USER && k.active() ? k.messenger : null;
     }
 
-    /** DesktopIdle's state: locked (the desktop's lock, screen saver or sleep); awake: Android's display woke now */
     static void desktop(boolean locked, boolean awake) {
         DesktopKey.locked = locked;
         DesktopKey k;
@@ -112,8 +84,7 @@ final class DesktopKey {
         return s != null && lpu.isSecure(USER) && Long.parseLong(s[1]) == protector();
     }
 
-    /** the salt file: "SALT PROTECTOR [CHECK]" (hex; LockSettingsService's LSKF protector when it was set; CHECK: the
-     *  keyring's secret's mark, check()); null without one */
+    /** the salt file: "SALT PROTECTOR [CHECK]" (hex; LockSettingsService's LSKF protector; CHECK: the keyring secret's mark); null without one */
     private String[] salt() {
         try {
             String[] f = new String(file.readFully(), StandardCharsets.UTF_8).trim().split(" ");
@@ -123,9 +94,7 @@ final class DesktopKey {
         } catch (IOException | NumberFormatException e) { return null; }
     }
 
-    /** the desktop's state for AHL Settings (AppConfig "desktopkey"): state desktop (the lock is the desktop's key), recover
-     *  (its code needed), own (the user's own lock), none (no lock yet), waiting (no answer of the keyring yet); code: the
-     *  recovery code, only while the desktop is unlocked and its keyring has the key's secret */
+    /** the state for AHL Settings: desktop (lock is the desktop's key), recover (code needed), own (user's own lock), none, waiting (keyring has not answered); code: the recovery code, only while unlocked and the keyring has the key */
     static Bundle state() {
         DesktopKey k;
         synchronized (DesktopKey.class) { k = instance; }
@@ -157,20 +126,17 @@ final class DesktopKey {
         return LockscreenCredential.createPassword(com.android.internal.util.HexDump.toHexString(hmac("AHL screen lock " + salt)));
     }
 
-    /** HMAC-SHA256 of text under the keyring's secret */
     private byte[] hmac(String text) throws java.security.GeneralSecurityException {
         javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
         mac.init(new javax.crypto.spec.SecretKeySpec(secret.getNow(null), "HmacSHA256"));
         return mac.doFinal(text.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** the mark of the keyring's secret in the salt file: whether it is the key's, without a failed attempt at gatekeeper */
+    /** the mark of the keyring's secret in the salt file: tells whether it is the key's without a failed attempt at gatekeeper */
     private String check(String salt) throws java.security.GeneralSecurityException {
         return com.android.internal.util.HexDump.toHexString(java.util.Arrays.copyOf(hmac("AHL key check " + salt), 16));
     }
 
-    // ---- the recovery code: the file "v1 KDFSALT ROUNDS IV CREDENTIAL IV2 CODE" (hex): the credential AES-GCM under PBKDF2 of
-    // the code, the code AES-GCM under the HMAC of the keyring's secret
 
     static String newCode() {
         java.security.SecureRandom r = new java.security.SecureRandom();
@@ -179,7 +145,6 @@ final class DesktopKey {
         return b.toString();
     }
 
-    /** the code as typed: its 24 characters (case, spaces and dashes ignored; O as 0, I and L as 1: Crockford's); null if not one */
     static String normalize(String typed) {
         StringBuilder b = new StringBuilder();
         for (char c : typed.toUpperCase(java.util.Locale.ROOT).toCharArray()) {
@@ -207,7 +172,6 @@ final class DesktopKey {
     private static String hex(byte[] b) { return com.android.internal.util.HexDump.toHexString(b); }
     private static byte[] unhex(String s) { return com.android.internal.util.HexDump.hexStringToByteArray(s); }
 
-    /** the recovery file for code and the key of salt (the keyring's secret there) */
     private void writeRecovery(String code, String salt) throws java.security.GeneralSecurityException, IOException {
         byte[] ks = random(16), iv = random(12), iv2 = random(12);
         byte[] cred = gcm(javax.crypto.Cipher.ENCRYPT_MODE, codeKey(code, ks, KDF_ROUNDS), iv,
@@ -221,7 +185,6 @@ final class DesktopKey {
         catch (IOException e) { return null; }
     }
 
-    /** the code, under the keyring's secret (on handler); null without */
     private String code(String salt) {
         String[] f = recoveryFile();
         if (f == null) return null;
@@ -229,7 +192,6 @@ final class DesktopKey {
         catch (java.security.GeneralSecurityException | RuntimeException e) { return null; }
     }
 
-    /** the credential the code opens; null for a wrong code (off handler: PBKDF2 takes a while) */
     private LockscreenCredential opened(String code) {
         String[] f = recoveryFile();
         if (f == null || normalize(code) == null) return null;
@@ -239,7 +201,6 @@ final class DesktopKey {
         } catch (java.security.GeneralSecurityException | RuntimeException e) { return null; }
     }
 
-    /** the keyring's secret is the key's (on handler; for a salt file without its mark: verified once, the mark then written) */
     private boolean secretMatches(String[] s) throws java.security.GeneralSecurityException, IOException {
         if (s.length == 3) return s[2].equals(check(s[0]));
         try (LockscreenCredential c = credential(s[0])) {
@@ -249,7 +210,6 @@ final class DesktopKey {
         return true;
     }
 
-    /** the keyring's secret for AHL (the Secret portal: written to a pipe, then the request's Response) */
     private void fetch() {
         Dbus bus;
         try { bus = Dbus.session(); }
@@ -259,15 +219,15 @@ final class DesktopKey {
             try {
                 Portal.request(bus, SECRET, "RetrieveSecret", "ha{sv}", new Object[] {p[1].getFd()}, (response, results) -> {
                     byte[] s = response == 0 ? read(p[0]) : null;
-                    try { p[0].close(); } catch (IOException e) { /* closed */ }
-                    handler.post(bus::close);   // (not on the bus' own thread)
+                    try { p[0].close(); } catch (IOException e) { }
+                    handler.post(bus::close);
                     if (s == null || s.length == 0) {
                         D.warn("broker: desktop key: the desktop's keyring gave no secret (response " + response + ")");
                         secret.completeExceptionally(new IOException("no secret"));
                         handler.post(this::noSecret);
                     } else handler.post(() -> { secret.complete(s); arrived(); });
                 });
-            } finally { p[1].close(); }   // the portal has its copy
+            } finally { p[1].close(); }
         } catch (Dbus.Error | IOException | RuntimeException e) {
             D.log("broker: desktop key: no Secret portal of the desktop: " + e.getMessage());
             secret.completeExceptionally(e);
@@ -276,8 +236,7 @@ final class DesktopKey {
         }
     }
 
-    /** what the portal wrote (before its Response): up to the end, or what is there when nothing more comes within 2 s (a
-     *  copy of the pipe's other end may live on elsewhere); never blocks the bus' thread longer */
+    /** what the portal wrote before its Response: up to the end, or what is there when nothing more comes within 2 s (another copy of the pipe's end may live on); never blocks the bus' thread longer */
     private static byte[] read(ParcelFileDescriptor r) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         try {
@@ -290,11 +249,10 @@ final class DesktopKey {
                 if (n <= 0) break;
                 out.write(b, 0, n);
             }
-        } catch (android.system.ErrnoException | java.io.InterruptedIOException e) { /* what came */ }
+        } catch (android.system.ErrnoException | java.io.InterruptedIOException e) { }
         return out.toByteArray();
     }
 
-    /** no secret of the keyring (on handler): a world with the desktop's key needs its code */
     private void noSecret() {
         if (!active()) return;
         if (recoveryFile() == null) { D.log("broker: desktop key: no secret and no recovery code: the world stays locked"); return; }
@@ -302,7 +260,6 @@ final class DesktopKey {
         D.log("broker: desktop key: the keyring has no secret: the recovery code unlocks");
     }
 
-    /** the secret is there (on handler): the lock set once, or the user unlocked with it */
     private void arrived() {
         String[] s = salt();
         boolean secure = lpu.isSecure(USER);
@@ -319,7 +276,7 @@ final class DesktopKey {
                 return;
             }
             if (s == null) { D.log("broker: desktop key: the user's own screen lock: Android's prompt"); return; }
-            if (Long.parseLong(s[1]) != protector()) {   // the user chose another lock (before R65, or the shell's lock_settings)
+            if (Long.parseLong(s[1]) != protector()) {
                 file.delete();
                 recovery.delete();
                 D.log("broker: desktop key: the user's own screen lock since: Android's prompt");
@@ -331,7 +288,7 @@ final class DesktopKey {
                 D.log("broker: desktop key: the keyring's secret is not the key's: the recovery code unlocks");
                 return;
             }
-            if (recoveryFile() == null) {   // a world of the desktop's key before its code (R63)
+            if (recoveryFile() == null) {
                 writeRecovery(newCode(), s[0]);
                 D.log("broker: desktop key: a recovery code made");
             }
@@ -347,7 +304,6 @@ final class DesktopKey {
         catch (IOException e) { f.failWrite(o); throw e; }
     }
 
-    /** the credential verified (on handler): LockSettingsService unlocks the user (CE, keystore, gatekeeper's token); the keyguard told */
     private boolean unlock(String why) {
         String[] s = salt();
         if (locked || recover || s == null || !secret.isDone() || secret.isCompletedExceptionally()) return false;
@@ -361,7 +317,6 @@ final class DesktopKey {
         return true;
     }
 
-    /** the keyguard's Messenger for the broker (DesktopKeyguard.onBind of DESKTOP_KEY); bound again when its process came back */
     private void bindKeyguard() {
         android.content.ServiceConnection c = new android.content.ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, android.os.IBinder b) {
@@ -373,8 +328,6 @@ final class DesktopKey {
             D.warn("broker: desktop key: no keyguard to bind");
     }
 
-    /** to the keyguard (on handler): TELL_KEY (this Messenger: the lock is the desktop's key), TELL_UNLOCKED; dropped
-     *  while it is not bound (it asks when it is) */
     private void tellKeyguard(int what) {
         if (keyguard == null) return;
         Message m = Message.obtain(null, what);
@@ -383,35 +336,32 @@ final class DesktopKey {
         catch (android.os.RemoteException e) { D.warn("broker: desktop key: the keyguard: " + e); }
     }
 
-    /** the secret, waited for (WAIT_S at most) on handler's thread's caller; false without */
     private boolean waitSecret() {
         try { secret.get(WAIT_S, TimeUnit.SECONDS); return true; }
         catch (Exception e) { return false; }
     }
 
-    /** the keyguard's and the dialog's asks (on handler): only from AhlDesktopFiles; the answer to replyTo (arg1 1: done) */
     private boolean asked(Message m) {
         int uid;
         try { uid = ctx.getPackageManager().getPackageUidAsUser(AppConfig.DESKTOP_FILES, USER); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { return true; }
         if (m.sendingUid != uid || m.replyTo == null) { D.warn("broker: desktop key: ask " + m.what + " of uid " + m.sendingUid + " refused"); return true; }
         Messenger to = m.replyTo;
-        Bundle in = new Bundle(m.getData());   // (the message is recycled when this returns)
+        Bundle in = new Bundle(m.getData());
         int what = m.what;
         if (what == ASK_CANCEL) { cancelCheck(in.getLong("requestId")); return true; }
-        new Thread(() -> {   // (waiting for the secret off the handler, which completes it; polkit's agent and PBKDF2 take a while)
+        new Thread(() -> {
             boolean have = waitSecret();
             int asked = what == ASK_CONFIRM && in.getBoolean("password") && have && !locked && !recover && active() ? polkit(in.getLong("requestId")) : 0;
             LockscreenCredential opened = what == ASK_RECOVER ? opened(in.getString("code", "")) : null;
             CompletableFuture<Message> done = new CompletableFuture<>();
             handler.post(() -> done.complete(what == ASK_RECOVER ? recovered(what, in, opened) : answer(what, in, have, asked)));
-            try { to.send(done.join()); } catch (android.os.RemoteException e) { /* gone */ }
+            try { to.send(done.join()); } catch (android.os.RemoteException e) { }
         }, "desktop key ask").start();
         return true;
     }
 
-    /** polkit's check of the desktop user's own password for ACTION (its agent asks; each time: auth_self): 0 confirmed,
-     *  NOT_CONFIRMED, NO_PASSWORD (no polkit, or AHL's action not on the host: ahl --setup-auth) */
+    /** polkit's check of the desktop user's own password (each time: auth_self): 0 confirmed, NOT_CONFIRMED, NO_PASSWORD (no polkit, or AHL's action missing: ahl --setup-auth) */
     private int polkit(long request) {
         Dbus bus;
         try { bus = Dbus.system(); }
@@ -421,7 +371,7 @@ final class DesktopKey {
             java.util.Map<String, Object> name = new java.util.HashMap<>();
             name.put("name", new Dbus.Var("s", bus.uniqueName()));
             Object[] r = bus.callLong(POLKIT, "/org/freedesktop/PolicyKit1/Authority", POLKIT + ".Authority", "CheckAuthorization",
-                    "(sa{sv})sa{ss}us", new Object[] {"system-bus-name", name}, ACTION, new java.util.HashMap<String, String>(), 1 /* AllowUserInteraction */,
+                    "(sa{sv})sa{ss}us", new Object[] {"system-bus-name", name}, ACTION, new java.util.HashMap<String, String>(), 1 ,
                     "ahl" + request);
             Object[] result = (Object[]) r[0];
             boolean ok = Boolean.TRUE.equals(result[0]);
@@ -440,7 +390,6 @@ final class DesktopKey {
         }
     }
 
-    /** the dialog ended while polkit's agent asks: the check cancelled (its agent's dialog goes) */
     private void cancelCheck(long request) {
         Dbus bus = checks.get(request);
         if (bus == null) return;
@@ -450,8 +399,7 @@ final class DesktopKey {
         }, "desktop key cancel").start();
     }
 
-    /** the recovery window's code (on handler): the old credential verified (the user unlocked); with the keyring's secret the
-     *  lock becomes a new desktop's key (the same code); arg1 1 unlocked */
+    /** the recovery window's code (on handler): the old credential verified; with the keyring's secret the lock becomes a new desktop key (the same code) */
     private Message recovered(int what, Bundle in, LockscreenCredential old) {
         Message r = Message.obtain(null, what);
         if (!recover || old == null) {
@@ -475,7 +423,7 @@ final class DesktopKey {
                     D.log("broker: desktop key: recovery: the screen lock is a new desktop's key now (the same recovery code)");
                 } else D.warn("broker: desktop key: recovery: LockSettingsService did not set the new key");
             } else {
-                recover = true;   // no keyring: the old key stays, the code is asked again after the desktop's lock
+                recover = true;
                 D.log("broker: desktop key: recovery: no keyring's secret: the key stays until the keyring is back");
             }
         } catch (java.security.GeneralSecurityException | IOException e) { D.warn("broker: desktop key: recovery: " + e); }
@@ -486,15 +434,15 @@ final class DesktopKey {
     private Message answer(int what, Bundle in, boolean have, int asked) {
         Message r = Message.obtain(null, what);
         r.getData().putLong("requestId", in.getLong("requestId"));
-        if (!active()) r.arg2 = OWN;   // the user's own screen lock (or none): Android's prompt
+        if (!active()) r.arg2 = OWN;
         else if (recover && what == ASK_UNLOCK && !locked) { r.arg2 = RECOVER; return r; }
         if (!have || locked || !active() || recover) {
             D.log("broker: desktop key: ask " + what + " not answered: " + (recover ? "the recovery code is needed" : !have ? "no secret" : locked ? "the desktop is locked" : "not the screen lock"));
             return r;
         }
-        if (asked != 0) { r.arg2 = asked; return r; }   // the desktop's password: not confirmed, or none here
+        if (asked != 0) { r.arg2 = asked; return r; }
         if (what == ASK_UNLOCK) { r.arg1 = unlock("the keyguard asked") ? 1 : 0; return r; }
-        // ASK_CONFIRM: gatekeeper's token for the operation, as CredentialInteractor (LockSettingsService's handle, then its token)
+        // ASK_CONFIRM: gatekeeper's token for the operation, as CredentialInteractor
         int user = in.getInt("userId");
         try (LockscreenCredential c = credential(salt()[0])) {
             VerifyCredentialResponse v = lpu.verifyCredential(c, user, LockPatternUtils.VERIFY_FLAG_REQUEST_GK_PW_HANDLE);

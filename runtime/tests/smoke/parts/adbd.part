@@ -1,0 +1,11 @@
+# smoke part adbd: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=2
+order=427
+files="notifyd.py pkg.sh adbdtest.sh"
+# AOSP's adbd in a CTS test world and nowhere else (tests/cts/adbd)
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-adbd
+  if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/adbdtest.sh > $O.txt 2>&1
+  then echo "adbd ok $(( $(date +%s)-T0 )) s ($O)"; else echo "adbd FAILED ($O.txt)"; cat $O.txt; failed adbd; fi
+}

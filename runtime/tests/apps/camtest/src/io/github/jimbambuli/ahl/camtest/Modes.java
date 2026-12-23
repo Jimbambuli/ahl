@@ -31,7 +31,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** The other runs: the words of the file "mode" in the app's external files directory. */
 final class Modes {
     static void log(String s) { Main.log(s); }
     final Main a; final CameraManager cm; final Handler h;
@@ -67,7 +66,6 @@ final class Modes {
         return true;
     }
 
-    /** The runtime permissions, asked of the user. */
     void ask() throws Exception {
         String[] p = {"android.permission.CAMERA", "android.permission.RECORD_AUDIO"};
         log("ask before " + a.checkSelfPermission(p[0]) + " " + a.checkSelfPermission(p[1]));
@@ -80,10 +78,9 @@ final class Modes {
         a.runOnUiThread(() -> a.requestPermissions(p, 1));
         for (int i = 0; i < 600 && (a.checkSelfPermission(p[0]) != 0 || a.checkSelfPermission(p[1]) != 0); i++) Thread.sleep(100);
         log("ask after " + a.checkSelfPermission(p[0]) + " " + a.checkSelfPermission(p[1]));
-        Thread.sleep(500);   // the dialog's activity is gone
+        Thread.sleep(500);
     }
 
-    /** Without the permission. */
     void denied() throws Exception {
         try { cm.openCamera(cm.getCameraIdList()[0], new Cb(), h); log("FAIL open without permission"); }
         catch (SecurityException e) { log("open without permission: SecurityException: " + e.getMessage()); }
@@ -104,7 +101,6 @@ final class Modes {
         return c.d;
     }
 
-    /** YUV_420_888: layout, colours of the SMPTE bars (BT.601 full range, JFIF) and brightness of the picture. */
     static String yuv(Image i) {
         Image.Plane[] p = i.getPlanes();
         int w = i.getWidth(), hh = i.getHeight();
@@ -124,7 +120,6 @@ final class Modes {
                 + " bars " + Main.classify(rgb) + (Main.classify(rgb).equals(Main.BARS) ? " pattern ok" : " other");
     }
 
-    /** Every camera size (at most five): YUV stream, JPEG still. */
     void sizes() throws Exception {
         String id = cm.getCameraIdList()[0];
         CameraCharacteristics cc = cm.getCameraCharacteristics(id);
@@ -152,7 +147,7 @@ final class Modes {
             CaptureRequest.Builder b = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             b.addTarget(r.getSurface());
             s.setRepeatingRequest(b.build(), null, h);
-            for (int k = 0; k < 300 && n.get() < 60; k++) Thread.sleep(100);   // 60 frames (2 s of the camera), 30 s at most: a busy world starts late
+            for (int k = 0; k < 300 && n.get() < 60; k++) Thread.sleep(100);  // 60 frames (2 s of the camera), 30 s at most: a busy world starts late
             log("yuv " + z + " frames " + n.get() + " fps " + String.format("%.1f", n.get() > 1 ? (n.get() - 1) * 1e9 / (t[1] - t[0]) : 0) + " age ms "
                     + (System.nanoTime() - t[1]) / 1000000 + " " + last[0]);
             CaptureRequest.Builder jb = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
@@ -169,7 +164,6 @@ final class Modes {
                 jpeg("jpeg " + z, by);
             }
             s.close();
-            // the readers closed on their listener's thread: an image the listener reads is not closed under it
             CountDownLatch gone = new CountDownLatch(1);
             h.post(() -> { r.close(); j.close(); gone.countDown(); });
             gone.await(5, TimeUnit.SECONDS);
@@ -187,7 +181,6 @@ final class Modes {
                 + " date " + (x.getAttribute("DateTimeOriginal") != null) + (bm != null && Main.classify(rgb).equals(Main.BARS) ? " pattern ok" : " other"));
     }
 
-    /** MediaRecorder with the camera: H.264 and HEVC clips (files clip-*.mp4), 1280x720 if the camera has it. */
     MediaRecorder recorder(String file, boolean sound, boolean video, int enc, int w, int hh) throws Exception {
         MediaRecorder mr = new MediaRecorder(a);
         if (sound) mr.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
@@ -216,7 +209,7 @@ final class Modes {
         CaptureRequest.Builder b = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
         b.addTarget(mr.getSurface());
         s.setRepeatingRequest(b.build(), null, h);
-        Thread.sleep(500);   // the camera runs before the recorder
+        Thread.sleep(500);
         long t = System.nanoTime();
         mr.start();
         body.go(mr);
@@ -238,7 +231,6 @@ final class Modes {
     }
     void clip() throws Exception { record("clip-av.mp4", MediaRecorder.VideoEncoder.H264, true, null, m -> Thread.sleep(6000)); }
 
-    /** AudioRecord: samples, level, zero samples at the start, timestamps. */
     void mic() throws Exception {
         for (int src : new int[] {MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.CAMCORDER}) {
             AudioRecord r = new AudioRecord(src, 48000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 48000);
@@ -261,7 +253,6 @@ final class Modes {
         }
     }
 
-    /** android.hardware.Camera. */
     void camera1() throws Exception {
         int n = Camera.getNumberOfCameras();
         int index = Integer.parseInt(a.camera(new String[] {"0"}));
@@ -270,7 +261,7 @@ final class Modes {
         log("cam1 cameras " + n + " index " + index + " facing " + ci.facing + " orientation " + ci.orientation);
         Camera[] got = new Camera[1]; Exception[] ex = new Exception[1];
         CountDownLatch l = new CountDownLatch(1);
-        h.post(() -> { try { got[0] = Camera.open(index); } catch (RuntimeException e) { ex[0] = e; } l.countDown(); });   // its callbacks on this looper
+        h.post(() -> { try { got[0] = Camera.open(index); } catch (RuntimeException e) { ex[0] = e; } l.countDown(); });
         l.await();
         if (got[0] == null) { log("cam1 open " + ex[0]); return; }
         Camera c = got[0];
@@ -328,9 +319,7 @@ final class Modes {
         log("cam1 released");
     }
 
-    /** Camera held open with a preview: 0 until its end is told (camera gone), 1 the activity finishes (idle uid), 2 another
-     *  process of the app opens it too, 3 is closed later, 4 (killed meanwhile), 5 the camera's other device (camera 1, the same
-     *  camera on the front) is opened by this process too. */
+    /** Camera held open with a preview: 0 until its end is told (camera gone), 1 the activity finishes (idle uid), 2 another process opens it too, 3 closed later, 4 killed meanwhile, 5 the camera's other device (camera 1, same front camera) opened by this process too. */
     void hold(int what) throws Exception {
         String id = a.camera(cm.getCameraIdList());
         log("own pid " + android.os.Process.myPid() + " of " + a.getPackageName());
@@ -342,7 +331,7 @@ final class Modes {
         Cb c = new Cb();
         cm.openCamera(id, c, h);
         if (!c.opened.await(10, TimeUnit.SECONDS) || c.d == null) { log("FAIL hold: " + c.end); return; }
-        CameraCharacteristics cc = cm.getCameraCharacteristics(id);   // before the camera may go
+        CameraCharacteristics cc = cm.getCameraCharacteristics(id);
         android.util.Size size = cc.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888)[0];
         Byte depth = cc.get(CameraCharacteristics.REQUEST_PIPELINE_MAX_DEPTH);
         ImageReader r = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 3);
@@ -354,7 +343,7 @@ final class Modes {
         s.setRepeatingRequest(b.build(), null, h);
         Thread.sleep(1500);
         log("holding " + id + " frames " + n.get() + (what == 6 ? " at " + android.os.SystemClock.elapsedRealtime() : ""));
-        Thread.sleep(500);   // cam.sh counts the streams now
+        Thread.sleep(500);
         if (what == 1) a.runOnUiThread(a::finish);
         if (what == 2) a.startService(new Intent(a, Other.class));
         if (what == 5) {
@@ -368,7 +357,7 @@ final class Modes {
             c.d.close(); r.close();
             return;
         }
-        if (what == 6) {   // the camera held for 8 s, as another app may hold another camera meanwhile
+        if (what == 6) {
             int at = n.get();
             boolean ended = c.ended.await(8, TimeUnit.SECONDS);
             log("shared " + (ended ? c.end : "still open") + " frames after " + (n.get() - at) + " until " + android.os.SystemClock.elapsedRealtime());
@@ -379,21 +368,20 @@ final class Modes {
         boolean ended = c.ended.await(20, TimeUnit.SECONDS);
         int at = n.get();
         Thread.sleep(1500);
-        // frames of requests in flight may follow the disconnect (cameraservice drains after it tells the client)
+        // requests in flight may deliver frames after the disconnect
         log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " in flight at most " + depth + " ids " + Arrays.toString(cm.getCameraIdList()));
-        // cameraservice tells the client before it disconnects it (CameraService: notifyError, then disconnect): 10 s at most
+        // cameraservice tells the client before it disconnects it: 10 s at most
         String dev = "device still usable";
         for (int k = 0; k < 100 && dev.equals("device still usable"); k++) {
             try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); Thread.sleep(100); } catch (Exception e) { dev = "device " + e.getClass().getSimpleName(); }
         }
         log(dev);
-        if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
+        if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
         c.d.close(); r.close();
     }
 
-    /** A slow consumer of the preview: each image held 600 ms before it is closed (the camera's buffers wait for it, so the
-     *  HAL's requests for buffers are answered late), then the device closed: it closes without an error. */
+    /** A slow consumer of the preview: each image held 600 ms, so the HAL's buffer requests are answered late; the device then closes without an error. */
     void slow() throws Exception {
         String id = a.camera(cm.getCameraIdList());
         Cb c = new Cb();
@@ -424,8 +412,7 @@ final class Modes {
         ht.quitSafely();
     }
 
-    /** The camera opened as a process the app is not: its CameraManager on a context whose AttributionSource names the pid of
-     *  the start intent's extra "pid" as the app's own (the hidden constructor: the test allows it, as AOSP's tests do). */
+    /** The camera opened as a process the app is not: CameraManager on a context whose AttributionSource names the extra "pid" as the app's own (hidden constructor, allowed in the test as in AOSP's tests). */
     void spoof() throws Exception {
         int pid = Integer.parseInt(a.getIntent().getStringExtra("pid"));
         log("own pid " + android.os.Process.myPid() + " of " + a.getPackageName());
@@ -442,7 +429,12 @@ final class Modes {
         if (opened) { Thread.sleep(3000); c.d.close(); }
     }
 
-    /** The cameras, camera2's and camera1's, and the profiles for them. */
+    private static String sizeOf(int camera, int quality) {
+        if (!android.media.CamcorderProfile.hasProfile(camera, quality)) return "none";
+        android.media.CamcorderProfile p = android.media.CamcorderProfile.get(camera, quality);
+        return p.videoFrameWidth + "x" + p.videoFrameHeight;
+    }
+
     void list() throws Exception {
         for (String id : cm.getCameraIdList()) {
             CameraCharacteristics c = cm.getCameraCharacteristics(id);
@@ -451,7 +443,7 @@ final class Modes {
         for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
             Camera.CameraInfo ci = new Camera.CameraInfo();
             Camera.getCameraInfo(i, ci);
-            log("index " + i + " facing " + ci.facing + " orientation " + ci.orientation + " profile 480p " + android.media.CamcorderProfile.hasProfile(i, android.media.CamcorderProfile.QUALITY_480P));
+            log("index " + i + " facing " + ci.facing + " orientation " + ci.orientation + " profile 480p " + android.media.CamcorderProfile.hasProfile(i, android.media.CamcorderProfile.QUALITY_480P) + " lowest " + sizeOf(i, android.media.CamcorderProfile.QUALITY_LOW) + " highest " + sizeOf(i, android.media.CamcorderProfile.QUALITY_HIGH));
         }
         log("default profile 480p " + android.media.CamcorderProfile.hasProfile(android.media.CamcorderProfile.QUALITY_480P) + " concurrent " + cm.getConcurrentCameraIds());
         android.content.pm.PackageManager p = a.getPackageManager();
@@ -461,7 +453,7 @@ final class Modes {
     /** "While in use": the activity finishes; the camera ends, the microphone gives silence until the next activity. */
     static volatile boolean background;
     void foreground() throws Exception {
-        if (background) return;   // the activity that comes back
+        if (background) return;
         background = true;
         Cb c = new Cb();
         cm.openCamera("0", c, h);
@@ -470,7 +462,7 @@ final class Modes {
         r.startRecording();
         short[] b = new short[24000];
         long left = 0; boolean silent = false, back = false;
-        for (int i = 0; i < 80 && !back; i++) {   // half a second each
+        for (int i = 0; i < 80 && !back; i++) {
             int n = 0, peak = 0;
             while (n < b.length) { int k = r.read(b, n, b.length - n); if (k <= 0) break; n += k; }
             for (int j = 0; j < n; j++) peak = Math.max(peak, Math.abs(b[j]));
@@ -483,7 +475,6 @@ final class Modes {
         r.release();
     }
 
-    /** Another process of the app that opens the camera. */
     public static class Other extends Service {
         @Override public IBinder onBind(Intent i) { return null; }
         @Override public int onStartCommand(Intent i, int f, int id) {

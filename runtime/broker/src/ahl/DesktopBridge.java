@@ -13,13 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The desktop's D-Bus for the broker in the device ART (bionic), which cannot load GIO: the desktop bridge (AHL draft 7.1 §3),
- * a host process (aosp/vendor/ahl/desktop: ahl_desktop_bridge with libahl_dbusbridge, broker/jni/dbus_bridge.c), started on
- * first need, reached over RPC binder (§5) on a socket of its own (uid system). ahl.Dbus keeps its operations; here each one
- * becomes a transaction to the bridge: a byte stream (format in dbus_bridge.c) and the descriptors of type h. Signals, name
- * changes and calls to exported objects come back as oneway transactions to {@link #HOST} and go to ahl.Dbus's handlers.
- */
+/** The desktop's D-Bus for the broker in the device ART (bionic), which cannot load GIO: the desktop bridge (AHL draft 7.1 §3), a host process (ahl_desktop_bridge with libahl_dbusbridge, broker/jni/dbus_bridge.c) the broker starts and talks to over binder. */
 final class DesktopBridge {
     static final String NAME = "ahl.desktop";
     private static final int ATTACH = 1;
@@ -29,10 +23,9 @@ final class DesktopBridge {
 
     private static IBinder bridge;
     private static Process process;
-    private static int pid;   // the bridge's
+    private static int pid;
     private static String token;
 
-    /** the broker's side: the bridge attaches here, its callbacks arrive here */
     static final Binder HOST = new Binder() {
         @Override protected boolean onTransact(int code, Parcel d, Parcel r, int flags) {
             // only the bridge this broker started (its socket has uid system, the connection the bridge's pid)
@@ -69,7 +62,6 @@ final class DesktopBridge {
 
     static void start() throws Dbus.Error { bridge(); }
 
-    /** the bridge, started if it is not running; throws if it does not attach */
     private static synchronized IBinder bridge() throws Dbus.Error {
         if (bridge != null) return bridge;
         try {
@@ -80,8 +72,7 @@ final class DesktopBridge {
             byte[] t = new byte[16];
             new java.security.SecureRandom().nextBytes(t);
             token = new java.math.BigInteger(1, t).toString(16);
-            // the device world's host programs beside its system (components/device.sh), in the tree the world was made of
-            // (device-world.sh: /system is a mount point for the broker, AHL_PATHS); a glibc process: no loader variables
+            // the device world's host programs beside its system, in the tree the world was made of (/system is a mount point for the broker, AHL_PATHS); a glibc process: no loader variables
             String bin = System.getenv("AHL_TREE") + "/device/host/bin/ahl_desktop_bridge";
             ProcessBuilder pb = new ProcessBuilder(bin, sock, System.getenv("AHL_B") + "/libahl_dbusbridge.so").redirectErrorStream(true);
             pb.environment().remove("LD_PRELOAD");
@@ -102,7 +93,6 @@ final class DesktopBridge {
         return bridge;
     }
 
-    /** an operation: the stream and descriptors out, the result in; an 'E' result is thrown */
     static In op(int code, Out o) throws Dbus.Error {
         IBinder b = bridge();
         Parcel d = Parcel.obtain(b), r = Parcel.obtain();
@@ -116,12 +106,10 @@ final class DesktopBridge {
             throw new Dbus.Error("org.freedesktop.DBus.Error.Disconnected", "desktop bridge: " + e);
         } finally { d.recycle(); r.recycle(); }
     }
-    /** an operation whose ahl.Dbus counterpart throws nothing: an error is logged */
     static In quiet(int code, Out o) {
         try { return op(code, o); } catch (Dbus.Error e) { D.warn("broker: dbus: " + e.getMessage()); return null; }
     }
 
-    // ---- the byte stream (broker/jni/dbus_bridge.c), little endian
     static final class Out {
         private final ByteArrayOutputStream b = new ByteArrayOutputStream();
         private final List<Integer> fds = new ArrayList<>();
@@ -135,10 +123,8 @@ final class DesktopBridge {
             return i32(u.length).raw(u);
         }
         private Out raw(byte[] a) { b.write(a, 0, a.length); return this; }
-        /** the parameters of a call, reply or signal, by their D-Bus signature (dbus_jni.c params) */
         Out params(String sig, Object[] args) { return typed("(" + (sig == null ? "" : sig) + ")", args); }
 
-        /** dbus_jni.c fromJava: the value o as D-Bus type t */
         @SuppressWarnings("unchecked")
         Out typed(String t, Object o) {
             char c = t.charAt(0);
@@ -146,7 +132,7 @@ final class DesktopBridge {
                 case 'b': return u8((Boolean) o ? 1 : 0);
                 case 'd': return f64(((Number) o).doubleValue());
                 case 's': case 'o': case 'g': return str((String) o);
-                case 'v': {   // Dbus.Var names its type, else by the Java class
+                case 'v': {
                     if (o instanceof Dbus.Var) { Dbus.Var v = (Dbus.Var) o; return str(v.sig).typed(v.sig, v.value); }
                     String s = o instanceof String ? "s" : o instanceof Boolean ? "b" : o instanceof Integer ? "i" : o instanceof Long ? "x"
                             : o instanceof Double ? "d" : o instanceof byte[] ? "ay" : o instanceof Map ? "a{sv}" : "as";
@@ -185,7 +171,6 @@ final class DesktopBridge {
             }
         }
     }
-    /** the end of the complete type that begins at i in signature s */
     static int end(String s, int i) {
         char c = s.charAt(i);
         if (c == 'a') return end(s, i + 1);
@@ -203,7 +188,7 @@ final class DesktopBridge {
             b = ByteBuffer.wrap(a == null ? new byte[0] : a).order(ByteOrder.LITTLE_ENDIAN);
             for (int i = 0, n = p.readInt(); i < n; i++) {
                 ParcelFileDescriptor f = p.readFileDescriptor();
-                fds.add(f == null ? -1 : f.detachFd());   // now the broker's, as the descriptors GIO hands out (dbus_jni.c)
+                fds.add(f == null ? -1 : f.detachFd());
             }
         }
         int u8() { return b.get() & 0xff; }
@@ -215,7 +200,6 @@ final class DesktopBridge {
             byte[] u = new byte[n]; b.get(u);
             return new String(u, StandardCharsets.UTF_8);
         }
-        /** dbus_jni.c toJava */
         Object value() {
             int tag = u8(), n;
             switch (tag) {

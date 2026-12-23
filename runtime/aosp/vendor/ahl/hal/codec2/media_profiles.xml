@@ -5,7 +5,7 @@
      encoders), which every machine has; the GPU's encoders (c2.ahl.*, media_codecs.xml) take more where there are any.
      MediaProfiles takes a file only with camcorder profiles of at least one camera id (it aborts without). The profiles of
      the camera ids 0 and 1, the desktop's first camera on the back and on the front (hal/camera), are what the software
-     encoders record; further cameras are external ones, which have no profiles (an app takes their sizes from the stream
+     encoders record; the world takes of them those in a size the camera has (broker/device-world.sh); further cameras are external ones, which have no profiles (an app takes their sizes from the stream
      configurations). -->
 <MediaSettings>
     <CamcorderProfiles cameraId="0">
@@ -13,12 +13,16 @@
             <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
             <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
         </EncoderProfile>
+        <EncoderProfile quality="qvga" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="512000" width="320" height="240" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
         <EncoderProfile quality="cif" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="720000" width="352" height="288" frameRate="30" />
             <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
         </EncoderProfile>
         <EncoderProfile quality="480p" fileFormat="mp4" duration="60">
-            <Video codec="h264" bitRate="2000000" width="720" height="480" frameRate="30" />
+            <Video codec="h264" bitRate="2000000" width="640" height="480" frameRate="30" />
             <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
         </EncoderProfile>
         <EncoderProfile quality="720p" fileFormat="mp4" duration="60">
@@ -32,6 +36,18 @@
         <EncoderProfile quality="timelapseqcif" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
             <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapseqvga" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="512000" width="320" height="240" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapse480p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="2000000" width="640" height="480" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapse720p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="4000000" width="1280" height="720" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
         </EncoderProfile>
         <EncoderProfile quality="timelapse1080p" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="8000000" width="1920" height="1080" frameRate="30" />
@@ -47,12 +63,16 @@
             <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
             <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
         </EncoderProfile>
+        <EncoderProfile quality="qvga" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="512000" width="320" height="240" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
         <EncoderProfile quality="cif" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="720000" width="352" height="288" frameRate="30" />
             <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
         </EncoderProfile>
         <EncoderProfile quality="480p" fileFormat="mp4" duration="60">
-            <Video codec="h264" bitRate="2000000" width="720" height="480" frameRate="30" />
+            <Video codec="h264" bitRate="2000000" width="640" height="480" frameRate="30" />
             <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
         </EncoderProfile>
         <EncoderProfile quality="720p" fileFormat="mp4" duration="60">
@@ -66,6 +86,18 @@
         <EncoderProfile quality="timelapseqcif" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
             <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapseqvga" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="512000" width="320" height="240" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapse480p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="2000000" width="640" height="480" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapse720p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="4000000" width="1280" height="720" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
         </EncoderProfile>
         <EncoderProfile quality="timelapse1080p" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="8000000" width="1920" height="1080" frameRate="30" />

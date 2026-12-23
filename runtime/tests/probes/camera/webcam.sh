@@ -1,8 +1,5 @@
 #!/bin/bash
-# Probe "webcam": the machine's own camera in the device world, by hand (no part of build: it needs a camera and switches it on
-# for some seconds). As the smoke part camera (tests/smoke/cam.sh, driver world.sh in a desktop session of the test's own), but
-# the private PipeWire's WirePlumber keeps its V4L2 monitor: the cameras are the machine's /dev/video* as the desktop's
-# PipeWire would list them. Never the user's PipeWire or session.
+# Probe "webcam": the machine's own camera in the device world, by hand (no part of build: it needs a camera and switches it on for some seconds). As the smoke part camera (tests/smoke/cam.sh) but the private PipeWire's WirePlumber keeps its V4L2 monitor: the cameras are the machine's /dev/video*. Never the user's PipeWire or session.
 #  - camtest's run: the camera's characteristics, a preview (SurfaceView and YUV_420_888), a JPEG still, a recorder's clip;
 #  - its mode sizes: up to five of the camera's sizes as a YUV stream and a JPEG.
 # usage: webcam.sh TREE OUTDIR    (TREE: an assembled tree of build); OUTDIR/summary.txt, still.jpg, clip.mp4, shot-preview.png

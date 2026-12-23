@@ -1,10 +1,5 @@
-/* File owners in the device world without rights (libahl_d_owner, components/device.sh; AHL draft 7.2 §5): preloaded
- * (LD_PRELOAD, box.sh hal) in the native services whose init rc grants them "capabilities CHOWN" (ART's artd, which gives
- * an app's compiled code to system and the app's shared gid). On a device such a service may give a file to any uid; here
- * all Android uids are one Linux user and the service's sandbox maps only its own uid, so the kernel refuses an owner it
- * cannot represent (EINVAL). Apps' files are kept apart by their sandboxes (read-only binds), not by owners.
- * NAMED DEVIATION (AHL draft 7.2 §5): such a refused change of owner succeeds without effect, the file keeps the user as
- * owner. Each refused call is written once to stderr. */
+/* File owners in the device world without rights (libahl_d_owner, components/device.sh): preloaded (LD_PRELOAD, box.sh hal) in native services whose init rc grants "capabilities CHOWN" (ART's artd). On a device they may give a file to any uid; here all Android uids are one Linux user and the sandbox maps only its own uid, so the kernel refuses (EINVAL); apps' files are kept apart by their sandboxes, not by owners.
+ * NAMED DEVIATION: such a refused change of owner succeeds without effect. Each refused call is written once to stderr. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -17,9 +12,7 @@
 
 static uint32_t reported;   /* one bit per function that had a refusal */
 
-/* The C library's functions this library stands in front of, resolved once while the process has one thread (the
- * constructor below, or an earlier library's constructor calling one of them), never later at a call (jni/prio_device.c,
- * jni/appzygote_device.c: dlsym takes the linker's lock). */
+/* The C library's functions this library stands in front of, resolved once while single-threaded, never at a call (dlsym takes the linker's lock; see jni/prio_device.c) */
 static struct {
     int (*chown)(const char *, uid_t, gid_t);
     int (*lchown)(const char *, uid_t, gid_t);

@@ -1,4 +1,4 @@
-/* io.github.jimbambuli.ahl.ndktest: what is there works (Works.java); NDK functions by dlopen/dlsym, so that a missing one is a failed check */
+/* what is there works (Works.java); NDK functions by dlopen/dlsym, so that a missing one is a failed check */
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -13,7 +13,6 @@
 #define F(lib, ret, name, ...) ret (*name)(__VA_ARGS__) = (ret (*)(__VA_ARGS__))dlsym(dlopen(lib, RTLD_NOW), #name); if (!name) return "no " #name
 static char out[300];
 
-/* libandroid system_fonts.cpp: the fonts of /system/etc/fonts.xml, and which one draws a character */
 static const char *fonts(void)
 {
 	F("libandroid.so", void *, ASystemFontIterator_open, void);
@@ -48,7 +47,6 @@ static const char *fonts(void)
 	return out;
 }
 
-/* libjnigraphics imagedecoder.cpp: a PNG of 2x1 pixels, red and blue */
 static const char *decode(JNIEnv *e, jbyteArray png)
 {
 	F("libjnigraphics.so", int, AImageDecoder_createFromBuffer, const void *, size_t, void **);
@@ -73,7 +71,6 @@ static const char *decode(JNIEnv *e, jbyteArray png)
 	return out;
 }
 
-/* libjnigraphics bitmap.cpp: the bitmap's own pixels (no copy), RGBA */
 static const char *bitmap(JNIEnv *e, jobject bmp)
 {
 	struct { uint32_t width, height, stride; int32_t format; uint32_t flags; } info = {0};
@@ -95,7 +92,6 @@ static const char *bitmap(JNIEnv *e, jobject bmp)
 	return out;
 }
 
-/* libandroid sharedmem.cpp: once read-only, always */
 static const char *sharedmem(void)
 {
 	F("libandroid.so", int, ASharedMemory_create, const char *, size_t);
@@ -112,7 +108,6 @@ static const char *sharedmem(void)
 	return out;
 }
 
-/* libbinder_ndk on the process's service manager; libandroid thermal.cpp and permission_manager.cpp through it */
 static const char *binder(JNIEnv *e, jobject jbinder, uid_t uid)
 {
 	F("libbinder_ndk.so", void *, AServiceManager_checkService, const char *);
@@ -143,7 +138,6 @@ static const char *binder(JNIEnv *e, jobject jbinder, uid_t uid)
 	return out;
 }
 
-/* input events as native code reads them (libandroid input.cpp) */
 static const char *input(JNIEnv *e, jobject motion, jobject key)
 {
 	F("libandroid.so", const void *, AMotionEvent_fromJava, JNIEnv *, jobject);
@@ -158,7 +152,6 @@ static const char *input(JNIEnv *e, jobject motion, jobject key)
 	return out;
 }
 
-/* bionic's sigset_t is 8 bytes; a mask set and read back; what libc_bio and glibc do not have */
 #include <signal.h>
 static const char *signals(void)
 {
@@ -175,8 +168,6 @@ static const char *signals(void)
 	return out;
 }
 
-/* libc: locks with a timeout on bionic's objects (a held one times out), semaphores, posix_spawn with its attributes and
- * file actions, signal names, long double (binary128), funopen64, what glibc names differently */
 #include <math.h>
 #include <poll.h>
 #include <pthread.h>
@@ -260,7 +251,6 @@ static const char *libc(void)
 	return out;
 }
 
-/* no tracing; no DRM; a missing OBB */
 static const char *rest(void)
 {
 	F("libandroid.so", bool, ATrace_isEnabled, void);
@@ -283,7 +273,6 @@ static const char *rest(void)
 	return out;
 }
 
-/* performance hints and headroom: there, and not supported; an input transfer token from Java and back */
 static const char *hints(JNIEnv *e, jobject token)
 {
 	F("libandroid.so", void *, APerformanceHint_getManager, void);
@@ -314,8 +303,6 @@ static const char *hints(JNIEnv *e, jobject token)
 	return out;
 }
 
-/* hardware buffers: one goes through a socket; what another process changed in it (layout, descriptors) is refused; nobody can
- * shrink the memory under a mapping */
 #include <sys/socket.h>
 #include <sys/syscall.h>
 struct hwdesc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; };
@@ -356,7 +343,6 @@ static const char *buffers(void)
 	socketpair(AF_UNIX, SOCK_STREAM, 0, s);
 	int r1 = AHardwareBuffer_sendHandleToUnixSocket(a, s[0]), r2 = AHardwareBuffer_recvHandleFromUnixSocket(s[1], &b);
 	if (!r1 && !r2 && !AHardwareBuffer_lock(b, 3, -1, NULL, &px)) { same = ((uint32_t *)px)[100] == 100; AHardwareBuffer_unlock(b, NULL); }
-	/* the message as it is sent */
 	int msg[256], fds[8], nfds = 0;
 	char ctl[CMSG_SPACE(sizeof fds)] = {0};
 	struct iovec v = {msg, sizeof msg};
@@ -397,7 +383,6 @@ static const char *buffers(void)
 	return out;
 }
 
-/* android/multinetwork.h: the network Java bound the process to (a: its handle), then unbound here */
 static const char *procnet(JNIEnv *e, jobject a)
 {
 	F("libandroid.so", int, android_getprocnetwork, uint64_t *);
@@ -428,7 +413,6 @@ JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_nativeChec
 	return (*e)->NewStringUTF(e, r);
 }
 
-/* the process's shared memory descriptors whose name contains the given one: what a writer reaches through them */
 JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_writable(JNIEnv *e, jclass c, jint fd)
 {
 	char p[64];
@@ -445,7 +429,6 @@ JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_writable(J
 	}
 	return (*e)->NewStringUTF(e, r);
 }
-/* a read-only mapping of it: made writable, or opened again */
 JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_mappedWritable(JNIEnv *e, jclass c, jlong from, jlong to, jstring file)
 {
 	const char *f = (*e)->GetStringUTFChars(e, file, NULL), *r = "refused";
@@ -456,7 +439,6 @@ JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_mappedWrit
 	return (*e)->NewStringUTF(e, r);
 }
 
-/* AChoreographer on this thread's looper: frame time and wake-up of n frames, then the period of its refresh rate callback */
 #include <time.h>
 static int64_t vsyncs[2000];
 static int32_t vsyncN, vsyncMax;

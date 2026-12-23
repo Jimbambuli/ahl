@@ -1,4 +1,4 @@
-# CTS tests that fail, and why (tests/cts/cts.sh): class#method under a [reason]. A new failure fails, a listed test that passes too.
+# CTS tests that fail, and why (tests/cts/cts result): class#method under a [reason]. A new failure fails, a listed test that passes too.
 
 [what the colors of a layer mean: the composer hands buffers to the desktop as they are (no lookup tables, tone mapping, P3)]
 android.view.surfacecontrol.cts.ASurfaceControlTest#testSurfaceTransaction_setLuts_1DLut
@@ -17,6 +17,8 @@ android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setDes
 android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setDesiredPresentTime_now
 android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setFrameTimeline_nonPreferredIndex
 android.view.surfacecontrol.cts.SurfaceControlTest#testSurfaceTransaction_setFrameTimeline_preferredIndex
+android.view.surfacecontrol.cts.ASurfaceControlTest#testSurfaceTransaction_setFrameTimeline_notPreferredIndex
+android.view.surfacecontrol.cts.ASurfaceControlTest#testSurfaceTransaction_setFrameTimeline_preferredIndex
 
 [AttachedSurfaceControlTest: the rotation cases parse `dumpsys window` (here only the window list, no display rotation state); jank data callbacks (SurfaceFlinger's JankTracker) are not there]
 android.view.surfacecontrol.cts.AttachedSurfaceControlTest#testOnBufferTransformHintChangedListener
@@ -62,9 +64,6 @@ android.graphics.fonts.SystemFontsTest#testFontsFallbackUnreadable
 [our media_codecs.xml is in /system/etc, where AOSP's list is read too; the test only looks into the codec module]
 android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 
-[System.loadLibrary of an NDK library by its name (libamidi), not of the app: the class loader's search does not reach the NDK's mapping (F2f rest)]
-android.nativemidi.cts.NativeMidiEchoTest#test_AA_LibAMidiExists
-
 [network: traffic per uid, which Linux does not count for a process (NetworkStatsService without its BPF programs)]
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
 
@@ -97,33 +96,18 @@ android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCal
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testCameraPerfClassCharacteristics
 android.hardware.camera2.cts.FeatureCombinationTest#testVPerfClassRequirements
 
-[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists ("Back Sensor resolution should be at least 2000000 pixels, is 307200"); with cameras that have them it passes (CTS_CAMERA=libcamera of tests/cts/ctstest.sh, libcamera's virtual cameras: R10c); technically open in the setup of the CTS run, whose test cameras have 640x480]
+[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists ("Back Sensor resolution should be at least 2000000 pixels, is 307200"); with cameras that have them it passes (CTS_CAMERA=libcamera of tests/cts/desktop.sh, libcamera's virtual cameras: R10c); technically open in the setup of the CTS run, whose test cameras have 640x480]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStreamConfigs
 
 [thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) comes from rtkit or the Realtime portal, never below their MinNiceLevel (rtkit: -15); without them or on their refusal the nearest allowed niceness, reported as success (exception, broker/jni/prio.c): THREAD_PRIORITY_AUDIO (-16) and -20 are not reached; in the device world (device-ART path) a refused niceness or scheduling policy succeeds without effect, until RTKit for the audio thread (named deviation, broker/jni/prio_device.c, AHL draft 7.1 §5)]
 android.os.cts.ProcessTest#testMiscMethods
-
-[DownloadManagerTest: an app writes into the shared storage's Download or Documents by path (Android 11+: MediaProvider's FUSE file system lets it create files there); here an app sees only its own directories and the rest through MediaStore and the file picker (broker/box.sh, scoped storage of round P1)]
-android.app.cts.downloadmanager.DownloadManagerTest#testAddCompletedDownload_downloadDir
-android.app.cts.downloadmanager.DownloadManagerTest#testAddCompletedDownload_invalidPaths
-android.app.cts.downloadmanager.DownloadManagerTest#testDownload_onMediaStoreDownloadsDeleted
-
-[UiAutomationTest: no accessibility services of apps (an Android AccessibilityService is not bound; the desktop's assistive technology is AT-SPI), "Test accessibility service not found"]
-android.app.uiautomation.cts.UiAutomationTest#testDontSuppressAccessibility_canStartA11yService
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationSuppressingA11yServices_a11yServiceStartsWhenDestroyed
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationSuppressingA11yServices_a11yServiceStartsWhenFlagsChange
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationWithDontUseAccessibilityFlag_shutsDownA11yService
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationWithNoFlags_shutsDownA11yService
 
 [UiAutomationTest: no home screen on the desktop (ActivityLaunchUtils waits for it), and the display's picture is the desktop's (takeScreenshot: null)]
 android.app.uiautomation.cts.UiAutomationTest#testTakeScreenshot
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats_NoAnimation
 
-[technically open: UiAutomationShellTest#testExecuteShellCommand_script gives the device's sh a script on stdin and gets no output; the other cases (echo, stdin, stderr, an invalid command and program) pass since the shell's commands are in the device world; cause not examined]
-android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_script
-
-[IntentTests (one parameterized test, ctsresult.py compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
+[IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
 
 [named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
@@ -146,9 +130,6 @@ android.permission.cts.FileSystemPermissionTest#testIdletimerDirectoryExistsAndS
 
 [deliberately not supported: run-as, the shell's way into a debuggable app's uid (file capabilities CAP_SETUID/CAP_SETGID), does not exist in the device world]
 android.permission.cts.FileSystemPermissionTest#testRunAsHasCorrectCapabilities
-
-[not applicable (AHL 8.3 §5): the test writes at byte 8 of a Parcel with a file descriptor, inside the kernel's 24-byte flat_binder_object; an app's Parcel has the RPC format (no kernel binder), whose file descriptor object is 8 bytes, so byte 8 is past it. Appending into an object's bytes is refused there as well (Parcel::validateRpcReadData; tests/smoke/devhal.sh "the bytes of an object of a Parcel")]
-android.security.cts.BinderAcquireObjectTest#testBinderAcquireObjectTest
 
 [Bluetooth is the desktop's BlueZ (AHL 8.3 §8, named exception): no L2CAP or LE connection-oriented channels in its D-Bus interface, and no Bluetooth sockets of the kernel for the world]
 android.bluetooth.cts.BluetoothServerSocketTest#accept
@@ -189,3 +170,86 @@ android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled
 [deliberately not supported: Android does not switch the desktop's Wi-Fi (owner's decision 14.12.2026, W1: changes are refused with the user restrictions of a managed device): NetworkingHelper.setWifiState(false) runs `svc wifi disable` and asserts that Wi-Fi is disconnected]
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReasons_connectivity
+
+[the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateLowerCaseDeleteUpperCase
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateMixedCaseDeleteDifferentMixedCase
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCacheConsistencyForCaseInsensitivity
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testInsertDefaultPrimaryCaseInsensitiveCheck
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testAndroidDataObbDoesNotForgetMount
+android.provider.cts.media.MediaStore_FilesTest#testCaseSensitivity
+
+[no FUSE mount: a ContentResolver descriptor with passthrough is the daemon's of the lower file, readlink names /storage/..., not /mnt/user/... (hal/README)]
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverFirstWriteContentResolver
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenFilePathFirstWriteFilePath
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenFilePathFirstWriteContentResolver
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverWriteOnly
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverDup
+
+[another app's Android/data and Android/obb are not there, as with fuse-bpf, while ro.fuse.bpf.is_running stays unset (the daemon would take its BPF path) (hal/README)]
+android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs
+
+[the test waits until the display itself is portrait; an app's window turns, the desktop's screen does not]
+android.view.cts.PixelCopyTest#testWindowProducer
+android.view.cts.PixelCopyTest#testWindowProducerAutoSize
+android.view.cts.PixelCopyTest#testWindowProducerCopyToRGBA16F
+android.view.cts.PixelCopyTest#testWindowProducerCropBottomHalf
+android.view.cts.PixelCopyTest#testWindowProducerCropCenter
+android.view.cts.PixelCopyTest#testWindowProducerCropTopLeft
+android.view.cts.PixelCopyTest#testWindowProducerScaling
+android.view.cts.PixelCopyTest#testViewProducer
+android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
+
+[RADV answers an empty submit with the fence of the work before it, which is older than the test]
+android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
+
+[no FUSE in the sandbox (the Flatpak has no /dev/fuse): StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
+android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor
+android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_async
+android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_error
+android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_largeFile
+android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_largeRead
+android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_largeWrite
+com.android.cts.blob.BlobStoreManagerTest#testAccessBlob_withExpiredLease
+com.android.cts.blob.BlobStoreManagerTest#testAccessExpiredBlob
+com.android.cts.blob.BlobStoreManagerTest#testAccessExpiredBlob_withLeaseAcquired
+com.android.cts.blob.BlobStoreManagerTest#testAcquireLease_leaseExpired
+com.android.cts.blob.BlobStoreManagerTest#testAcquireLease_multipleLeasees
+com.android.cts.blob.BlobStoreManagerTest#testAcquireLease_multipleLeases
+com.android.cts.blob.BlobStoreManagerTest#testAcquireReleaseLease
+com.android.cts.blob.BlobStoreManagerTest#testAcquireRelease_deleteAfterDelay
+com.android.cts.blob.BlobStoreManagerTest#testAllowPackageAccess
+com.android.cts.blob.BlobStoreManagerTest#testAllowPackageAccess_allowMultiple
+com.android.cts.blob.BlobStoreManagerTest#testAllowPackageAccess_countLimitExceeded
+com.android.cts.blob.BlobStoreManagerTest#testAllowPublicAccess
+com.android.cts.blob.BlobStoreManagerTest#testAllowSameSignatureAccess
+com.android.cts.blob.BlobStoreManagerTest#testCloseSession
+com.android.cts.blob.BlobStoreManagerTest#testCommitBlobAfterIdleMaintenance
+com.android.cts.blob.BlobStoreManagerTest#testCommitSession_countLimitExceeded
+com.android.cts.blob.BlobStoreManagerTest#testCommitSession_multipleReadWrites
+com.android.cts.blob.BlobStoreManagerTest#testCommitSession_multipleWrites
+com.android.cts.blob.BlobStoreManagerTest#testExpiredLease_countLimitExceeded
+com.android.cts.blob.BlobStoreManagerTest#testExpiredSessionsDeleted_withPartialData
+com.android.cts.blob.BlobStoreManagerTest#testLeaseBlob_countLimitExceeded
+com.android.cts.blob.BlobStoreManagerTest#testLeaseQuotaExceeded
+com.android.cts.blob.BlobStoreManagerTest#testLeaseQuotaExceeded_singleFileExceedsLimit
+com.android.cts.blob.BlobStoreManagerTest#testLeaseQuotaExceeded_withExpiredLease
+com.android.cts.blob.BlobStoreManagerTest#testMixedAccessType
+com.android.cts.blob.BlobStoreManagerTest#testMixedAccessType_fromMultiplePackages
+com.android.cts.blob.BlobStoreManagerTest#testOpenBlob
+com.android.cts.blob.BlobStoreManagerTest#testOpenReadWriteSession
+com.android.cts.blob.BlobStoreManagerTest#testOpenSessionAndAbandon
+com.android.cts.blob.BlobStoreManagerTest#testPrivateAccess
+com.android.cts.blob.BlobStoreManagerTest#testRecommitBlob
+com.android.cts.blob.BlobStoreManagerTest#testRecommitBlob_fromMultiplePackages
+com.android.cts.blob.BlobStoreManagerTest#testRemainingLeaseQuota
+com.android.cts.blob.BlobStoreManagerTest#testRemainingLeaseQuota_withExpiredLease
+com.android.cts.blob.BlobStoreManagerTest#testSessionCommit
+com.android.cts.blob.BlobStoreManagerTest#testSessionCommit_incompleteData
+com.android.cts.blob.BlobStoreManagerTest#testSessionCommit_incorrectData
+com.android.cts.blob.BlobStoreManagerTest#testSessionCommit_largeBlob
+com.android.cts.blob.BlobStoreManagerTest#testStorageAttributedToSelf
+com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_acquireLease
+com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_withExpiredLease

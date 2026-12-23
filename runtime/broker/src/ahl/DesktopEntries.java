@@ -13,26 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 
-/**
- * Desktop entries of installed apps (the launcher's job on Android; here the desktop's menu is the launcher): on
- * install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and its icon in DATA/icons/hicolor
- * (256x256 PNG drawn from the app's icon, adaptive icons with their mask), removed on uninstall. DATA is
- * AHL_DESKTOP_DATA (the desktop's XDG_DATA_HOME, bound into the broker's sandbox by box.sh); without it nothing is
- * written. The entry starts the app with the command line (AHL_CLI, else ahl on PATH): "start PACKAGE".
- * StartupWMClass is the xdg_toplevel app_id of the app's windows (the package, in a Flatpak PREFIX + package), so the desktop groups the windows with it.
- * MimeType: the link schemes its activities take (VIEW + BROWSABLE, exported) and the file types they open (VIEW, EDIT; not
- * for the system's packages); the link or file comes with %u. Natively the desktop's MIME cache of the directory follows
- * (update-desktop-database, as xdg-desktop-menu does after an entry). In a Flatpak
- * (AHL_DESKTOP_DATA=portal) the DynamicLauncher portal asks the user and writes the entry. The user can have none (AppConfig "menu";
- * the portal's dialog cancelled is the same). The entry is offered once per installation (AppConfig "offered"), as a desktop
- * asks once: not again after the dialog ended without one or the entry was removed on the desktop (an update asks again only
- * when its file types or links are not all in the portal's entry: new ones; the answer no leaves the entry as it is); an offer that did not reach
- * the portal (none there, or known not to answer) is made at the next start (missing). The starter's switch makes it at any time.
- * The portal's calls are made one at a time; one that ran into its timeout marks the portal as not answering (portalSlow), and
- * until it answers again only GetDesktopEntry asks it (in the background).
- * Name follows the desktop's language (desktopLocale): Name from the app's default resources, Name[ll] from the first desktop language's.
- * A shortcut the default launcher (the starter) pinned has an entry of its own (shortcuts), which starts it.
- */
+/** Desktop entries of installed apps (the desktop's menu is the launcher): on install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and a 256x256 PNG icon in DATA/icons/hicolor, removed on uninstall. DATA is AHL_DESKTOP_DATA (bound into the broker's sandbox by box.sh); without it nothing is written. */
 final class DesktopEntries {
     static final String PRODUCT = "io.github.Jimbambuli.AHL", PREFIX = PRODUCT + ".";
 
@@ -42,16 +23,13 @@ final class DesktopEntries {
     static File entry(File data, String pkg) { return new File(data, "applications/" + PREFIX + pkg + ".desktop"); }
     static File icon(File data, String pkg) { return new File(data, "icons/hicolor/256x256/apps/" + PREFIX + pkg + ".png"); }
 
-    /** Exec argument quoting of the Desktop Entry spec (reserved characters in double quotes, % doubled). */
     static String quote(String a) {
         if (a.matches("[A-Za-z0-9_./=:+-]+")) return a.replace("%", "%%");
         return "\"" + a.replaceAll("([\"`$\\\\])", "\\\\$1").replace("\\", "\\\\").replace("%", "%%") + "\"";
     }
-    /** A value on one line (the spec's escapes for newline and backslash). */
     static String value(CharSequence s) { return s.toString().replace("\\", "\\\\").replace("\n", " ").replace("\r", " ").strip(); }
 
-    /** A package of the PackageManager (PackageManagerInternal.getPackage: its parsed activities). asked: the user's switch
-     *  (AppConfig "menu" on), else the offer of an installation or update. */
+    /** asked: the user's switch (AppConfig "menu" on), else the offer of an installation or update. */
     static void installed(String pkg, Context sys, boolean asked) {
         com.android.server.pm.pkg.AndroidPackage p = com.android.server.LocalServices.getService(android.content.pm.PackageManagerInternal.class).getPackage(pkg);
         if (p == null) return;
@@ -60,18 +38,17 @@ final class DesktopEntries {
             if (a.isExported()) for (com.android.internal.pm.pkg.component.ParsedIntentInfo i : a.getIntents()) f.add(i.getIntentFilter());
         installed(pkg, sys, f, asked);
     }
-    /** filters: the intent filters of its exported activities */
     private static void installed(String pkg, Context sys, java.util.List<android.content.IntentFilter> filters, boolean asked) {
         File data = data();
         if (data == null && !PORTAL || AppConfig.get(pkg, "menu") != null) return;
         if (!launchable(pkg, sys)) {
-            D.log("broker: " + pkg + " has no launcher activity: no desktop entry");   // as a launcher shows it
-            if (offered(pkg) && Boolean.TRUE.equals(has(pkg))) removed(pkg);   // an update without one: its entry goes
+            D.log("broker: " + pkg + " has no launcher activity: no desktop entry");
+            if (offered(pkg) && Boolean.TRUE.equals(has(pkg))) removed(pkg);
             return;
         }
         Boolean has = has(pkg);
-        boolean update = !asked && PORTAL && Boolean.TRUE.equals(has);   // an update: no dialog again, the entry stays unless it has new types
-        if (!asked && offered(pkg) && !Boolean.TRUE.equals(has)) return;   // once per installation
+        boolean update = !asked && PORTAL && Boolean.TRUE.equals(has);
+        if (!asked && offered(pkg) && !Boolean.TRUE.equals(has)) return;
         try {
             Context ctx = sys.createPackageContext(pkg, 0);
             ApplicationInfo ai = ctx.getApplicationInfo();
@@ -81,9 +58,9 @@ final class DesktopEntries {
             Locale desk = desktopLocale();
             CharSequence local = null;
             if (desk != null) { c.setLocale(desk); local = label(ctx.createConfigurationContext(c), ai, pkg); }
-            // the icon: 256 px, as the launcher draws it (adaptive icons: foreground on background in the system mask)
+            // the icon: 256 px as the launcher draws it (adaptive icons: foreground on background in the system mask)
             Drawable d = ai.loadIcon(ctx.getPackageManager());
-            // the desktop gives a link or a file (file:// Uri or path, Shell.startFile) with %u
+            // the desktop gives a link or a file (Shell.startFile) with %u
             String links = links(filters) + ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? "" : fileTypes(filters));
             if (update && !newTypes(pkg, links)) return;
             write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links, update);
@@ -94,17 +71,13 @@ final class DesktopEntries {
         }
     }
 
-    /** Its entry was offered in this installation (AppConfig "offered", gone with the package). */
     static boolean offered(String pkg) { return AppConfig.get(pkg, "offered") != null; }
 
-    /** It has an activity a launcher shows (MAIN, LAUNCHER). */
     static boolean launchable(String pkg, Context sys) {
         return !sys.getPackageManager().queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).isEmpty();
     }
 
-    /** The entry KEY (PREFIX + KEY + ".desktop") of package pkg: name (local: in the desktop's language desk), icon d, the
-     *  command line's arguments args, the link and file types mime; through the portal in a Flatpak. */
     private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Drawable d, String args, String mime, boolean update)
             throws java.io.IOException, Dbus.Error {
         java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
@@ -140,14 +113,12 @@ final class DesktopEntries {
         mimeCache(data);
     }
 
-    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType):
-     *  update-desktop-database, the desktop's own program (desktop-file-utils); without it, the desktops that read the
-     *  entries (KDE) still have the types. */
+    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType): without it the desktops that read the entries (KDE) still have the types. */
     private static void mimeCache(File data) {
         try {
             ProcessBuilder pb = new ProcessBuilder("update-desktop-database", "-q", new File(data, "applications").getPath())
                     .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")));
-            pb.environment().remove("LD_PRELOAD");   // a glibc program of the host
+            pb.environment().remove("LD_PRELOAD");
             pb.environment().remove("LD_LIBRARY_PATH");
             int r = pb.start().waitFor();
             if (r != 0) D.warn("broker: update-desktop-database " + data + "/applications: exit " + r);
@@ -155,22 +126,17 @@ final class DesktopEntries {
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
-    // ---- pinned shortcuts: the starter is the default launcher (role HOME), the desktop's menu is where it shows what it
-    // pinned (as a launcher shows them on its home screen): each shortcut it pinned has an entry of its own that starts it
-    // through LauncherApps (the command line's `shortcut PACKAGE ID`), gone when it is no longer pinned
+    // pinned shortcuts: the starter is the default launcher (role HOME), so each shortcut it pinned gets an entry that starts it through LauncherApps (`shortcut PACKAGE ID`), gone when unpinned
 
-    /** the keys of the shortcuts' entries written, one per line */
     private static final java.nio.file.Path SHORTCUTS = java.nio.file.Paths.get("/data/system/shortcut_entries");
 
-    /** After ShortcutService's start: its changes of an app's shortcuts reach the entries. */
     static void shortcuts() {
         com.android.server.LocalServices.getService(android.content.pm.ShortcutServiceInternal.class).addListener((pkg, user) -> {
-            if (user == 0) ASK.execute(() -> shortcutsOf(pkg));   // (ShortcutService's handler: not there)
+            if (user == 0) ASK.execute(() -> shortcutsOf(pkg));
         });
     }
 
-    /** The key of the entry of shortcut id of pkg: PACKAGE.shortcut.ID, the id hex-coded unless it has only the characters
-     *  of a desktop file id */
+    /** The key of the entry of shortcut id of pkg: PACKAGE.shortcut.ID, the id hex-coded unless it has only desktop file id characters */
     static String shortcutKey(String pkg, String id) {
         if (id.matches("[A-Za-z0-9_-]+")) return pkg + ".shortcut." + id;
         StringBuilder h = new StringBuilder("x");
@@ -178,7 +144,6 @@ final class DesktopEntries {
         return pkg + ".shortcut." + h;
     }
 
-    /** the shortcuts of pkg changed: the entries of those the default launcher pinned follow them */
     private static synchronized void shortcutsOf(String pkg) {
         File data = data();
         if (data == null && !PORTAL) return;
@@ -210,8 +175,6 @@ final class DesktopEntries {
         catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); }
     }
 
-    /** A shortcut the launcher pinned: an entry that starts it (`shortcut PACKAGE ID`), with its short label and its icon
-     *  (null: the app's); false: not written */
     private static boolean shortcut(String pkg, String id, CharSequence label, Drawable icon) {
         try {
             Drawable d = icon != null ? icon : SystemServices.ctx.getPackageManager().getApplicationIcon(pkg);
@@ -223,7 +186,6 @@ final class DesktopEntries {
         }
     }
 
-    /** the shortcut's icon as the launcher gets it (a resource of the app or the saved bitmap), null: none */
     private static Drawable shortcutIcon(android.content.pm.ShortcutServiceInternal s, String launcher, String pkg, String id) {
         try {
             int res = s.getShortcutIconResId(0, launcher, pkg, id, 0);
@@ -239,7 +201,6 @@ final class DesktopEntries {
         }
     }
 
-    /** The name of pkg's desktop entry as the desktop shows it (its Name in the desktop's language), null if unknown */
     static String desktopName(Context sys, String pkg) {
         try {
             Context ctx = sys.createPackageContext(pkg, 0);
@@ -266,10 +227,7 @@ final class DesktopEntries {
         return b.toString();
     }
 
-    /** The file types its activities open (VIEW) or edit (EDIT), as a file manager starts them (Shell.startFile): exported,
-     *  DEFAULT, with a type and no scheme or content/file. A wildcard ("image/*") as the types of that kind Android knows
-     *  (a desktop file's type is Android's by its extension, AppConfig.typeOf; GLib takes no wildcard); never a catch-all
-     *  (any type, application/octet-stream). */
+    /** The file types its activities open (VIEW) or edit (EDIT): exported, DEFAULT, with a type and no scheme or content/file. A wildcard ("image/*") becomes the types of that kind Android knows (GLib takes no wildcard); never a catch-all. */
     static String fileTypes(java.util.List<android.content.IntentFilter> filters) {
         java.util.Set<String> s = new java.util.TreeSet<>();
         for (android.content.IntentFilter i : filters) {
@@ -280,7 +238,7 @@ final class DesktopEntries {
             if (!files) continue;
             for (int n = 0; n < i.countDataTypes(); n++) {
                 String t = i.getDataType(n).toLowerCase(Locale.ROOT);
-                if (t.endsWith("/*")) t = t.substring(0, t.length() - 2);   // IntentFilter keeps "image/*" as "image"
+                if (t.endsWith("/*")) t = t.substring(0, t.length() - 2);
                 if (t.equals("*") || t.startsWith("*/")) continue;
                 if (t.contains("/")) s.add(t);
                 else for (String m : libcore.content.type.MimeMap.getDefault().mimeTypes()) if (m.startsWith(t + "/")) s.add(m);
@@ -293,9 +251,7 @@ final class DesktopEntries {
         return b.toString();
     }
 
-    /** The installed apps (not the system's) with a launcher activity, without an entry and without the user's no (AppConfig
-     *  "menu") whose entry was not offered in their installation (no portal then, or one known not to answer): offered now.
-     *  Asked only where the entries can be told (the portal answered, or natively the file). */
+    /** Installed apps (not the system's) with a launcher activity, no entry and no user's no ("menu"), whose entry was not offered in their installation: offered now, only where the entries can be told. */
     static void missing(Context sys) {
         for (android.content.pm.ApplicationInfo a : sys.getPackageManager().getInstalledApplications(0)) {
             String pkg = a.packageName;
@@ -307,8 +263,7 @@ final class DesktopEntries {
         }
     }
 
-    /** An update's types (mime: MimeType's value) the portal's entry does not have yet (a type that fell away leaves it as it
-     *  is); false where the portal cannot tell its entry: no dialog then. */
+    /** An update's types the portal's entry does not have yet (a type that fell away stays); false where the portal cannot tell: no dialog then. */
     private static boolean newTypes(String pkg, String mime) {
         String[] had = new String[1];
         try {
@@ -325,7 +280,6 @@ final class DesktopEntries {
         return false;
     }
 
-    /** The portal's dialog (name editable, as every menu entry of a Flatpak app); what it decides comes later. */
     private static void portal(String pkg, String name, byte[] png, String entry, boolean update) throws Dbus.Error {
         Dbus bus = bus();
         java.util.Map<String, Object> o = new java.util.HashMap<>();
@@ -336,69 +290,64 @@ final class DesktopEntries {
                     call("Install", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()));
                     ENTRIES.put(pkg, true); DesktopTasks.retell(pkg);
                 }
-                else if (r == 1 && !update) AppConfig.put(pkg, "menu", "off");   // the user said no: as the starter's switch "menu" off (to the new types of an update: the entry stays)
+                else if (r == 1 && !update) AppConfig.put(pkg, "menu", "off");
                 D.log("broker: desktop entry of " + pkg + ": portal response " + r);
             }));
         } catch (Dbus.Error e) { closed(e); throw e; }
     }
 
     private static Dbus bus;
-    /** The connection of all DynamicLauncher calls, kept open: xdg-desktop-portal up to 1.22.1 deadlocks when a peer of the
-     *  session bus disconnects while it checks a PrepareInstall's icon (its main thread's on_peer_disconnect waits for the
-     *  request lock the checking thread holds, which waits for the main thread's context; upstream issue 2133, fixed after
-     *  1.22.1). A connection of its own per call ended right before the next call was such a disconnect. */
+    /** The connection of all DynamicLauncher calls, kept open: xdg-desktop-portal up to 1.22.1 deadlocks when a peer of the session bus disconnects while it checks a PrepareInstall's icon (upstream issue 2133). */
     private static synchronized Dbus bus() throws Dbus.Error {
         if (bus == null) bus = Dbus.session();
         return bus;
     }
-    /** a call that found the connection closed: the next one opens a new one */
     private static synchronized void closed(Dbus.Error e) {
         if (bus != null && (e.name.contains("Disconnected") || String.valueOf(e.getMessage()).contains("is closed"))) { bus.close(); bus = null; }
     }
 
     interface Call { void run() throws Dbus.Error; }
     private static final Object CALLS = new Object();
-    /** A call of the portal's DynamicLauncher: one at a time; not made while the portal is known not to answer (only
-     *  GetDesktopEntry asks it then); one that runs into its timeout marks it so. */
+    /** A DynamicLauncher call: one at a time; not made while the portal is known not to answer; one that runs into its timeout marks it so. */
     private static void call(String method, Call c) throws Dbus.Error {
         synchronized (CALLS) {
             if (portalSlow && !method.equals("GetDesktopEntry"))
                 throw new Dbus.Error("org.freedesktop.DBus.Error.NoServer", method + " not called: the desktop portal does not answer");
-            try { c.run(); }
+            try { c.run(); answers(); }
             catch (Dbus.Error e) {
                 if (slow(e)) {
                     if (!portalSlow) D.warn("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
                     portalSlow = true;
-                }
+                } else answers();
                 throw e;
             }
         }
     }
-    /** a call's timeout (GDBus: NoReply, or its own "Timeout was reached") */
+    /** under CALLS: a call that waited for this one must find the portal answering */
+    private static void answers() {
+        if (portalSlow) D.log("broker: desktop portal answers again");
+        portalSlow = false;
+    }
     static boolean slow(Dbus.Error e) {
         return e.name.contains("NoReply") || e.name.contains("Timeout") || String.valueOf(e.getMessage()).contains("Timeout was reached");
     }
 
-    /** The portal's answers on the entries (GetDesktopEntry, and what Install and Uninstall did), kept: the settings
-     *  provider asks at each "get", and a portal whose backend does not answer costs the D-Bus timeout (10 s) per call. */
+    /** The portal's answers on the entries, kept: the settings provider asks at each "get", and a silent portal backend costs the D-Bus timeout (10 s) per call. */
     private static final java.util.Map<String, Boolean> ENTRIES = new java.util.concurrent.ConcurrentHashMap<>();
-    /** Its last question ran into the timeout: nobody waits for it until it answers again (asked in the background). */
     private static volatile boolean portalSlow;
-    static boolean portalSlow() { return portalSlow; }   // the self-test (AppConfig "selftest")
+    static boolean portalSlow() { return portalSlow; }
     private static final java.util.Map<String, java.util.concurrent.CompletableFuture<Boolean>> ASKING = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService ASK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "desktop-entries"); t.setDaemon(true); return t;
     });
-    static final long WAIT_MS = 1000;   // a portal that answers does so in milliseconds
+    static final long WAIT_MS = 1000;
 
-    /** Whether there is one; null: cannot be told here (or not yet: the portal has not answered). Through the portal: what
-     *  it said last, asked again in the background; without an answer so far, waited for at most WAIT_MS, and not at all
-     *  while it is known not to answer. */
+    /** Whether there is one; null: cannot be told (or not yet). Through the portal: what it said last, asked again in the background; without an answer so far waited for at most WAIT_MS, and not at all while it is known not to answer. */
     static Boolean has(String pkg) {
         File data = data();
         if (data != null) return entry(data, pkg).exists();
         if (!PORTAL) return null;
-        java.util.concurrent.CompletableFuture<Boolean> f = ASKING.computeIfAbsent(pkg, p -> {   // one question per entry at a time
+        java.util.concurrent.CompletableFuture<Boolean> f = ASKING.computeIfAbsent(pkg, p -> {
             java.util.concurrent.CompletableFuture<Boolean> n = new java.util.concurrent.CompletableFuture<>();
             ASK.execute(() -> { ASKING.remove(p); n.complete(ask(p)); });
             return n;
@@ -409,31 +358,28 @@ final class DesktopEntries {
         catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException | InterruptedException e) { return ENTRIES.get(pkg); }
     }
 
-    /** GetDesktopEntry; the answer kept (null: no such portal, nothing kept) */
     private static Boolean ask(String pkg) {
         try {
             Dbus bus = bus();
             try { call("GetDesktopEntry", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")); return known(pkg, true); }
             catch (Dbus.Error e) {
                 closed(e);
-                if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) { portalSlow = false; return null; }
+                if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) return null;
                 if (slow(e)) return ENTRIES.get(pkg);
                 return known(pkg, false);
             }
         } catch (Dbus.Error e) { return null; }
     }
     private static Boolean known(String pkg, boolean b) {
-        if (portalSlow) D.log("broker: desktop portal answers again");
-        portalSlow = false; ENTRIES.put(pkg, b); return b;
+        ENTRIES.put(pkg, b); return b;
     }
 
     static CharSequence label(Context res, ApplicationInfo ai, String pkg) {
-        if (ai.labelRes != 0) try { return res.getResources().getText(ai.labelRes); } catch (RuntimeException e) { /* below */ }
+        if (ai.labelRes != 0) try { return res.getResources().getText(ai.labelRes); } catch (RuntimeException e) { }
         return ai.nonLocalizedLabel != null ? ai.nonLocalizedLabel : pkg;
     }
 
-    /** The desktop's first language (LANGUAGE's first entry where LC_ALL, LC_MESSAGES or LANG name a locale, else that
-     *  locale), null for C/POSIX. */
+    /** The desktop's first language (LANGUAGE's first entry where LC_ALL, LC_MESSAGES or LANG name a locale, else that locale), null for C/POSIX. */
     static Locale desktopLocale() {
         String base = null;
         for (String n : new String[] {"LC_ALL", "LC_MESSAGES", "LANG"}) { String e = System.getenv(n); if (e != null && !e.isEmpty()) { base = posixTag(e); break; } }

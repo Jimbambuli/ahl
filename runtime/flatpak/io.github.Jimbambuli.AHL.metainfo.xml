@@ -4,7 +4,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>AHL</name>
-  <summary>AOSP Host Layer: run Android apps as desktop programs</summary>
+  <summary>Android apps on the Linux desktop</summary>
   <description>
     <p>Runs Android apps with the unchanged Android framework, each app in its own sandbox and its own window.</p>
     <p>The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</p>

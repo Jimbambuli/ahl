@@ -1,18 +1,7 @@
-# world.sh: the smoke parts' driver on the device world (AHL draft 7.3 §14), sourced by a part's script. One place for what
-# window.sh, sysserv.sh and e2e.sh do each: the world in a sandbox as ahl's (broker/device-world.sh), with or without
-# a desktop session of the test's own, and AOSP's means to drive and read it, no hooks in the apps:
-#   install and start through the unchanged PackageManager and ActivityManager (`cmd package install`, `cmd activity
-#   start-activity -W`: its TotalTime is the time to the first frame drawn), the frames from `dumpsys gfxinfo`, views and their
-#   places from WindowManager's view dump (`cmd window dump-visible-window-views`, viewdump.py), input through InputManager
-#   (`cmd input tap|text|keyevent`), the apps' logs from their log files (AHL_LOG: PKG.log) and the world's logcat.
-# env WORLD_SCALE (desktop): the scale of KWin's virtual output (kscreen-doctor) at the world's start.
-# env WORLD_OUTPUT (desktop): the size of KWin's virtual output, WxH (default 1600x1400).
-# usage (at the top of a part's script):  . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"
-#   desktop: a test session of its own (kwin_wayland --virtual, a private runtime directory on the test bus data/bus.conf);
-#   never the desktop's own session. Then world_start [BWRAP-ARGS...], the steps, world_stop, chk ..., world_end.
-# The views carry no text: WindowManager's dump leaves the views' text out (ViewDebug.dumpEncoded: no user properties), and
-# uiautomator's needs AccessibilityManagerService, which the world has not (data/system-services.txt). A view is named by
-# its resource id (id/NAME, PACKAGE:id/NAME) or by its class and number in the window (Button#2: the second android.widget.Button).
+# world.sh: the smoke parts' driver on the device world, sourced by a part's script: the world in a sandbox as ahl's, with or without a test desktop session, driven by AOSP's own means (cmd package/activity/input/window, dumpsys gfxinfo), no hooks in apps.
+# env WORLD_SCALE, WORLD_OUTPUT (desktop): scale and WxH (default 1600x1400) of KWin's virtual output.
+# usage: . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"; then world_start [BWRAP-ARGS...], steps, world_stop, chk ..., world_end.
+# Views carry no text (WindowManager's dump omits it, no accessibility service); a view is named by resource id (id/NAME, PACKAGE:id/NAME) or class#number (Button#2).
 
 . $(dirname ${BASH_SOURCE[0]})/serving.sh
 world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new start in the test session)
@@ -37,10 +26,10 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
   trap world_reap EXIT
 }
-# at the script's end, whatever the end: the test's own buses (theirs and its fakes' sockets in OUTDIR) end with it
+# at the script's end, whatever the end: the test's own buses end with it
 world_reap() { pkill -f -- "--address=unix:path=$O/" 2>/dev/null; return 0; }
 
-# world_prio: WP, a command prefix giving the desktop's stand-ins (KWin, PipeWire, test cameras) their CPU share first, as window.sh
+# world_prio: WP, a command prefix giving the desktop's stand-ins their CPU share first, as window.sh
 world_prio() {
   local ur=/run/user/$(id -u); WP=()
   [ -n "$WPOK" ] || { env XDG_RUNTIME_DIR=$ur DBUS_SESSION_BUS_ADDRESS=unix:path=$ur/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1 && WPOK=yes || WPOK=no; }
@@ -50,10 +39,8 @@ world_prio() {
 }
 
 world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime directory (no device monitors), its default sink a
-  # null sink "out"; for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. It ends in world_stop.
-  # libcamera DIR: WirePlumber's libcamera monitor too, on libcamera's virtual pipeline handler alone with its configuration
-  # DIR/virtual.yaml (bound over the system's /usr/share/libcamera/pipeline/virtual), without the machine's /dev: never a
-  # real camera
+  # null sink "out"; for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. Ends in world_stop.
+  # libcamera DIR: also WirePlumber's libcamera monitor on the virtual pipeline handler (config DIR/virtual.yaml), never a real camera
   local lc=disabled bw=
   if [ "$1" = libcamera ]; then
     lc="required, monitor.camera.seat-monitoring = disabled, support.logind = disabled"
@@ -72,8 +59,7 @@ world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime
 }
 
 world_bus() {   # a session bus of the test's own with its socket in OUTDIR, which the world's sandbox binds (the test session's bus
-  # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it
-  # (before world_start); it ends in world_stop
+  # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it; ends in world_stop
   rm -f $O/bus.txt; dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
   await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
@@ -102,7 +88,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     [ -z "$AHL_WORLD_IN" ] || $AHL_WORLD_IN &   # a part'"'"'s driver beside the broker (world_start --setenv AHL_WORLD_IN COMMAND)
     for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-  # (a bound in s, not in rounds of the loop: a busy machine makes each round longer; 180 s of an idle one, as build's bounds)
+  # a bound in s, not in rounds: a busy machine makes each round longer
   await_serving $O/broker.log $BW
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
 }
@@ -112,7 +98,7 @@ dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
 install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
 uidof() { sh package list packages -U $1 | sed -n "s/^package:$1 uid:\([0-9]*\)$/\1/p"; }
 applog() { cat $WL/$1.log $WL/$1.*.log 2>/dev/null; }   # PACKAGE: its processes' log (AHL_LOG; after world_stop the copy in OUTDIR/log)
-# await S CMD...: CMD again until it holds, S seconds at most (a state, not a time; slow under load is fine, a hang ends at S)
+# await S CMD...: CMD again until it holds, S seconds at most (a state, not a time)
 await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.1; done; }
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }

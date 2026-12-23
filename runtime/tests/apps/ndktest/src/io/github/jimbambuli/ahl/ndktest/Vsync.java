@@ -11,23 +11,18 @@ import android.view.View;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 
-/** The display's vsync: Java's Choreographer on the main thread (a view that draws every frame) and on a thread of its own, the
- *  NDK's on a native thread; frame times against the refresh rate, how regular the wake-ups are, CPU time when nobody waits. */
+/** The display's vsync: Choreographer on the main thread and on a thread of its own, the NDK's on a native thread; frame times against the refresh rate, wake-up regularity, CPU time when nobody waits. */
 final class Vsync {
     static final int N = 300;
-    static native long[] frames(int n);   // frame time, wake-up, ... of n frames of AChoreographer; last: refresh period of its callback
+    static native long[] frames(int n);
 
-    /** Time this thread waited on the run queue for a CPU so far (ns; schedstat), -1 if the kernel does not say. */
     static long runDelay() {
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/thread-self/schedstat"))) {
             return Long.parseLong(r.readLine().split(" ")[1]);
         } catch (Exception e) { return -1; }
     }
 
-    /** one line: period (median interval of the frame times, each divided by the periods it spans: a frame the thread was too late
-     *  for leaves out a vsync, not the display's period), frames left out, deviation of the frame times from the grid and of
-     *  the wake-ups (us), how long the thread waited on the run queue meanwhile (ms; a frame that the thread was too late for
-     *  because the machine had no CPU for it is left out by the scheduler, not by the vsync) */
+    /** One line: period (median frame interval divided by the periods it spans: a late frame leaves out a vsync), frames left out, deviation of frame times and wake-ups from the grid (us), run queue wait (ms). */
     static void report(String who, long[] frame, long[] wake, int n, double hz, long queued) {
         long[] d = new long[n - 1], w = new long[n - 1], s = new long[n - 1];
         for (int i = 1; i < n; i++) d[i - 1] = frame[i] - frame[i - 1];
@@ -51,7 +46,7 @@ final class Vsync {
         long[] frame = new long[N], wake = new long[N], queue = new long[2];
         CountDownLatch done = new CountDownLatch(1);
         h.post(() -> Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
-            int n = -20;   // the first frames: until the animation is steady
+            int n = -20;
             @Override public void doFrame(long t) {
                 if (n >= 0) { wake[n] = System.nanoTime(); frame[n] = t; }
                 if (n == 0) queue[0] = runDelay();
@@ -99,7 +94,7 @@ final class Vsync {
         java("thread", new Handler(ht.getLooper()), hz);
         ht.quit();
         long q0 = runDelay();
-        long[] r = frames(N);   // on this thread
+        long[] r = frames(N);
         long q1 = runDelay();
         long[] frame = new long[N], wake = new long[N];
         for (int i = 0; i < N; i++) { frame[i] = r[2 * i]; wake[i] = r[2 * i + 1]; }

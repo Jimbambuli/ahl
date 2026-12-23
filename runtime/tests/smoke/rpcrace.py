@@ -1,55 +1,5 @@
-# rpcrace.py SOCKET ROUNDS [gone|killed]: (test helper, beside the broker) a client of the broker's RPC server that goes
-# away while it sets up its session, ROUNDS times each way (or only the one named). It speaks libbinder's RPC wire format
-# (RpcWireFormat.h) itself, as far as a session's setup goes: a session (its first connection, the session's id from the
-# server), then further connections of that session, among them the ones the server is to call back on
-# (RPC_CONNECTION_OPTION_INCOMING), to which the server sends its init.
-#   gone    such a connection whose client reads nothing any more (shutdown(SHUT_RD) before the header): the server's
-#           init fails for certain. "gone N: session ended" when the server ended the session (the first connection's end)
-#   killed  a process with a session whose connections are half set up (some without their init, some for the
-#           server's calls) killed: "killed N: signal 9"
-# and a client that breaks the protocol of the reference counts on a binder of the server (the session's root object), on its
-# session's first connection (frameworks-native-0037):
-#   zero     a oneway call on the binder that waits for its turn (a number ahead: the server keeps it), the binder released
-#            (RPC_COMMAND_DEC_STRONG), then a release of nothing (amount 0)
-#   unsent   the same, then a call on the released binder
-#   pending  a oneway call that waits for its turn, a call with a reply (after it the server holds no count of the client's
-#            use any more), then the binder released with that oneway call still waiting
-#            each "WAY N: session ended": the server ended the session
-# and a process that knows a session's id without being its client (a session adds connections while it runs,
-# frameworks-native-0038: only its own process may):
-#   other    a session, a further connection for the client's calls and one for the server's calls from its own process
-#            ("own process: taken taken"), then the same from a child process ("another process: refused refused": the
-#            server ends each without serving it), and the session still answers ("session alive")
-# and a session that holds a binder of a Java service of the server (IServiceManager.checkService on the root object: the
-# node of the session is then the binder's only native reference), ended by the server on the thread of a connection that
-# is being set up, which is no thread of the Java VM by itself (frameworks-native-0039: attached while it releases them):
-#   heldgone    then a connection for the server's calls that takes no data (as gone)
-#   heldclosed  then a connection for the client's calls closed before its init
-#   heldjoined  as heldgone, the session with 8 further connections for its calls whose threads at the server are up: each
-#            of them ends the session too, at the same time (one may release the binder while that thread still holds it to
-#            tell its death recipients: RpcState::sendObituaries)
-#            each "WAY N: session ended"
-# and a session whose own process adds connections for the server's calls beyond those of a direction (16 + 4,
-# frameworks-native-0041):
-#   full     25 such connections: "taken 20 refused 5", and the session still answers ("session alive")
-# and, at the socket of a test server whose handlers wait until the client lets them go on (ahl_rpcbinder serve, part
-# devhal; only when named), a client that releases a binder of the server while its calls on it are being handled, at
-# moments that are a matter of timing otherwise (frameworks-native-0037, the cases without a test until now):
-#   late     two calls on the binder at once on two connections; the first returns, the binder released, then the second
-#            returns: the server finds the binder's node gone when it settles that call's reference
-#   window   the session's state ended by a release that breaks the protocol (as pending), and the thread that ended it
-#            kept from shutting the session down (it releases a binder whose destructor waits); a command on another
-#            connection meanwhile
-#            each "WAY N: session ended": the server ended the session, and it answers on another session
-# After each round a new session must get its id: "... served". Exit 0 if every round went so.
-#   callerpid NAME PID   (only when named, not in a Flatpak: it makes a pid namespace of its own) a client whose pid in a pid
-#            namespace of its own is PID sends the native service NAME a shell command with its own binder as the result's
-#            receiver; the service calls that binder through the server's forwarder: "callerpid: own PID caller N uid U",
-#            the caller's pid the forwarder sent with that call (AHL 8.3 §5; RpcLoader.cpp forwardedPid: never the
-#            receiver's own pid in its namespace for another process, 0 then)
-#   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
-#            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
-#            each to the server's init: "dial out|in: MS ..." (only when named)
+# rpcrace.py SOCKET ROUNDS [WAY]: test helper, a client of the broker's RPC server that breaks its session setup or the reference-count protocol (libbinder's RPC wire format spoken by hand). Each round must end with a fresh session getting its id ("... served"); exit 0 if every round did.
+# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, unsent, pending (release/oneway protocol breaks); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (forwarded caller pid check, not in a Flatpak); dial K (timing measurement only).
 import array, os, select, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
@@ -104,8 +54,7 @@ def gone():
     return ended(first)
 def held(way):
     s, sid = session(); a = root(s)
-    # the interface token as the product's libbinder writes it over RPC too (frameworks-native-0001: the StrictMode policy,
-    # no work source, the system's header 'SYST', the descriptor)
+    # the interface token as the product's libbinder writes it over RPC: StrictMode policy, no work source, header 'SYST', descriptor
     token = struct.pack("<iii", 0, -1, 0x53595354) + string16("android.os.IServiceManager")
     transact(s, a, CHECK_SERVICE, data=token + string16("device_config")); status, parcel = reply(s)
     exception, kind = struct.unpack_from("<ii", parcel) if len(parcel) >= 8 else (-1, 0)
@@ -169,8 +118,7 @@ def late(k):   # k: this round's first number (what the server lets go on stays 
     call(third, a, S_LET, k); status, _ = reply(s)   # the first returns: the server tells that it holds no count of the client's use
     if status != 0: raise ValueError(f"first call: status {status}")
     release(third, x, 1); call(third, a, PING)   # released; the call after it on this connection: the release is done
-    # the second returns, let go on from another session: the server ends this one when it settles that call, at any
-    # moment after the let, so a reply on a connection of this session may never come
+    # the second returns, let go from another session: the server ends this one when it settles that call, so a reply may never come
     b, _ = session(); call(b, root(b), S_LET, k + 1)
     return ended(s)
 def window(k):

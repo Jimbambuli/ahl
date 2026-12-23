@@ -1,11 +1,6 @@
 # slotq.sh (sourced by build and bin/slot.sh): one first-come-first-served queue for the run slots run.lock.N of a machine.
-# Who wants slots joins with a ticket (a file in SQ_DIR, name: nanoseconds since 1970 and the pid; content: pid, label, slots
-# wanted, enq). Only the oldest live ticket tries to take its slots (all or nothing, the caller's own try, e.g. build's try_slots);
-# the others wait and hold nothing, so no one waits while holding part of the slots (no deadlock) and no later run overtakes an
-# earlier one. With its slots the ticket becomes a hold record (hold-TICKET, run = when it got them) until the slots are given
-# back; its duration per label goes to SQ_DIR/durations, from which the expected wait of a new ticket is estimated.
-# A ticket or hold record whose pid is gone is removed by whoever looks next.
-# Needs SQ_BASE (the directory of run.lock.N), SQ_SLOTS (their number).
+# A ticket (a file in SQ_DIR, name: nanoseconds + pid; content: pid, label, slots wanted, enq) joins; only the oldest live ticket tries to take its slots (all or nothing, the caller's own try), so nobody waits holding part of the slots and no later run overtakes an earlier one. With its slots it becomes a hold record (hold-TICKET) until they are given back; durations per label go to SQ_DIR/durations to estimate the wait of a new ticket.
+# A ticket or hold record whose pid is gone is removed by whoever looks next. Needs SQ_BASE (the directory of run.lock.N), SQ_SLOTS (their number).
 SQ_DIR=${SQ_BASE:?}/slotq; SQ_TICKET=
 _sq() { sed -n "s/^$2=//p" $SQ_DIR/$1 2> /dev/null | head -1 || true; }   # _sq FILE FIELD
 sq_live() {   # sq_live [hold-]: the live tickets (or hold records), oldest first
@@ -16,8 +11,7 @@ sq_live() {   # sq_live [hold-]: the live tickets (or hold records), oldest firs
 sq_expect() {   # sq_expect LABEL: typical duration in s (median of the last 5 recorded), empty if none
   tail -n 400 $SQ_DIR/durations 2> /dev/null | awk -v l="$1" '$1 == l {print $2}' | tail -5 | sort -n | awk '{a[NR]=$1} END {if (NR) print a[int((NR + 1) / 2)]}'
 }
-# sq_status: position of my ticket and the expected wait: the slot-seconds still to come of the holders and of the tickets ahead
-# (each its label's typical duration times its slots), spread over all slots
+# sq_status: position of my ticket and the expected wait: the slot-seconds still to come of the holders and tickets ahead (typical duration of each label times its slots), spread over all slots
 sq_status() {
   local t n=0 w=0 e r unk= now=$(date +%s)
   for t in $(sq_live hold-); do

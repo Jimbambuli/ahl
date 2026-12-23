@@ -267,7 +267,8 @@ if [ "$mode" = check ]; then
     # AHL 8.3 §6.5: the host's (a marker in its HOME, its runtime directory and the test's directory; the system bus), the system's packages' and a native
     # service's (keystore2) files by their paths, as the app's sandbox and as the broker's has them
     chk "$n: the host's, the system's packages' and a native service's files by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t reach:' $L) = 16 ] && ! grep '^NSP t reach:' $L | grep -qv '=e2\$'"
-    chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own" "grep -qE '^NSP walk $me entries [0-9]{4,} found 0\$' $L"
+    # Android/media lists every package's directory, as on a device (MediaProvider's)
+    chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own, but its Android/media directory" "grep -qE '^NSP walk $me entries [0-9]{4,} found (0|1 /storage/emulated/0/Android/media/$other)\$' $L"
     # the host's fonts: natively none (the app's sandbox has nothing of the host's /usr and home); in a Flatpak every sandbox
     # has /run/host/fonts from Flatpak itself (flatpak-run.c add_font_path_args, also for flatpak-spawn --sandbox): recorded
     if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: the host's fonts in a Flatpak's sandbox (Flatpak's own, owner point SF1): $(grep '^NSP t look:' $L | awk '{print $5 $6}' | tr '\n' ' ')" >> $O/summary.txt
@@ -312,6 +313,7 @@ if [ "$mode" = check ]; then
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
   chk "another app's private file from its provider (a FileProvider's descriptor \"r\"): read only in the app, the owner's file unchanged (RoFd)" "grep -q '^NSP RO other result PASS\$' $O/app-a.txt"
+  chk "... one of a file removed once opened (the reader has no path to it): a private copy, read only (RoFd)" "grep -q '^NSP RO gone copy true' $O/app-a.txt && grep -q '^NSP RO gone result PASS\$' $O/app-a.txt"
   echo "note read-only descriptors (RoFd, median of 5, us): media $(sed -n 's/^NSP RO media open-us //p' $O/app-a.txt | head -1) other $(sed -n 's/^NSP RO other open-us //p' $O/app-a.txt | head -1)" >> $O/summary.txt
   chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
@@ -384,7 +386,7 @@ if [ "$mode" = check ]; then
   # AHL draft 8.3 §6.2: what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app);
   # each name found in one of the app's probes at least (a native service that restarts meanwhile is not there for a moment)
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
-    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority)" "[ \$(grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority | tr ' ' '|')) found\$' $L | sort -u | wc -l) = 9 ]"
+    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority and shared storage)" "[ \$(grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority ahl.storage | tr ' ' '|')) found\$' $L | sort -u | wc -l) = 10 ]"
     O2=$A; [ $P = $A ] && O2=$AB
     chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -qE '^NSP keys $P aliases .*ns-key-$O2[],]' $L"
     chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
@@ -395,6 +397,7 @@ if [ "$mode" = check ]; then
     # context is "" for it (bionic), it sets none
     chk "$P reads the properties an app reads on a device: build_prop's area and its values (ro.build.version.sdk, ro.product.model)" "grep -q '^NSP props $P area [0-9]* files, build_prop true, userdebug_or_eng_prop false\$' $L && grep -qE '^NSP props $P get ro.build.version.sdk =[0-9]+\$' $L && grep -qE '^NSP props $P get ro.product.model =.+' $L"
     chk "... it finds no property of a context an app does not read (ro.debuggable, userdebug_or_eng_prop: \"\", its area file ENOENT), which the world has" "grep -q '^NSP props $P get ro.debuggable =\$' $L && grep -q '^NSP props $P open userdebug_or_eng_prop area ENOENT\$' $L && grep -q '^world-prop ro.debuggable=.' $O/props.txt"
+    chk "... the build type user, the world not debuggable (a developer's userdebug: debuggable)" "case \$(grep -oE '^NSP props $P get ro.build.type =.*' $L | tail -1 | sed 's/.*=//')-\$(sed -n 's/^world-prop ro.debuggable=//p' $O/props.txt) in user-0|userdebug-1) ;; *) false;; esac"
     chk "... and sets none (SystemProperties.set refused)" "grep -q '^NSP props $P set debug.ahl.pidns refused ' $L"
     chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, network_watchlist, AHL's desktop bridge and its tasks' service), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default network_watchlist ahl.desktop ahl.desktop_tasks | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 9 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
     # on a device servicemanager sees system_server as the caller of a lookup it makes while it serves an app: the app's

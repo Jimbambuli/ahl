@@ -1,0 +1,32 @@
+// The service ahl.storage (AHL 8.3 §15): the shared storage by path. The broker serves it (broker/src/ahl/Storage.java,
+// the java backend, components/broker.sh); the library in the apps' processes calls it (ndk backend).
+
+aidl_interface {
+    name: "ahl.storage",
+    system_ext_specific: true,
+    srcs: ["aidl/ahl/storage/*.aidl"],
+    local_include_dir: "aidl",
+    backend: {
+        java: {
+            enabled: true,
+            sdk_version: "module_current",
+        },
+        ndk: {
+            enabled: true,
+        },
+        cpp: {
+            enabled: false,
+        },
+    },
+    versions_with_info: [
+        {
+            version: "1",
+            imports: [],
+        },
+        {
+            version: "2",
+            imports: [],
+        },
+    ],
+    frozen: true,
+}

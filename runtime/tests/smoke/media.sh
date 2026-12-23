@@ -1,27 +1,6 @@
 #!/bin/bash
-# Smoke test "media": what a video app does with AOSP's media stack on the device world (AHL draft 7.3 §7, §11), driven
-# through world.sh in a test session of its own (kwin_wayland --virtual) with a private PipeWire (world_pipewire):
-# io.github.jimbambuli.ahl.mediatest, installed and started through PackageManager and ActivityManager, works on test
-# media of the host's ffmpeg in its own storage (getFilesDir; shared storage is not in the device world yet): four
-# quadrants red/green/blue/white around a moving testsrc box, sine tones.
-#  - MediaCodecList, MediaExtractor (tracks, samples, seek), damaged files (no crash of the app or of a media service);
-#  - decoders by type (AHL's c2.ahl.TYPE.decoder on VA-API where the machine decodes the type) and AOSP's software ones by
-#    name, into ByteBuffers (sync and callback mode): every frame bit-exact against ffmpeg (SHA-256 of the I420 frames),
-#    AAC by AOSP's software decoder;
-#  - MediaMuxer (remux with the rotation, the encoders' output), encoders: AOSP's software encoders (c2.android.avc and
-#    .hevc.encoder) and, where the machine encodes on the GPU, AHL's (c2.ahl.avc and .hevc.encoder on VA-API, by type before
-#    AOSP's) from YUV buffers and from an input surface, the pictures checked by ffmpeg; no end-of-stream flag;
-#  - output on a SurfaceView: the decoder by type and the software decoders (YV12: SurfaceFlinger's RenderEngine imports it
-#    through ANGLE and Venus into the machine's GPU driver, external-minigbm-0001) render into the view's Surface; the HAL's output
-#    pool is then the Surface's (BUFFERQUEUE or IGBA: the helper writes the frame on the GPU into the buffer the consumer
-#    gets, no copy by the CPU); the screenshot of the test session shows the quadrants' colours in their places; the time per
-#    frame at 1080p on the Surface (c2.ahl against c2.android);
-#  - grey bars of BT.601 video (SMPTE 170M) show their encoded values whether the desktop composes the layer (the decoder by
-#    type on the GPU: matrix and range by color-representation-v1, no transfer) or SurfaceFlinger (YV12 of the software decoder);
-#  - MediaPlayer on the SurfaceView (520 Hz) and a MediaCodec + AudioTrack player (780 Hz): both heard in the null sink;
-#    MediaPlayer from an http source (an http server of the machine), MediaRecorder from a Surface the app draws: the proxies
-#    of mediaserver's calls into the app over the RPC binder (Parcels for the session in libbinder, frameworks-native-0027).
-# usage: media.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "media": what a video app does with AOSP's media stack on the device world, via world.sh in a kwin_wayland --virtual session with a private PipeWire.
+# The mediatest app works on test media from the host's ffmpeg in its own storage: extractor, decoders by type and by name (bit-exact against ffmpeg), muxer, encoders, SurfaceView output, MediaPlayer, recorder.
 . $(dirname $0)/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.mediatest
 world_pipewire
@@ -36,34 +15,27 @@ $F -f lavfi -i "$Q" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 1M -pix_
 $F -f lavfi -i "$Q" -f lavfi -i "sine=f=780:r=48000:d=3" -c:v libx264 -bf 0 -pix_fmt yuv420p -c:a aac -ac 2 -shortest $M/tone2.mp4
 $F -f lavfi -i "testsrc2=s=1920x1080:r=60:d=5" -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p $M/perf-avc.mp4
 $F -f lavfi -i "testsrc2=s=1920x1080:r=60:d=5" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -row-mt 1 -b:v 6M -pix_fmt yuv420p $M/perf-vp9.webm
-# damaged ones: bytes changed, cut off, sizes that are too large (the same every time)
 $F -f lavfi -i "sine=f=440:r=44100:d=2" -c:a libvorbis $O/a.ogg; $F -f lavfi -i "sine=f=440:r=44100:d=2" -c:a aac $O/a.aac
 for x in mp3 flac wav; do $F -f lavfi -i "sine=f=440:r=44100:d=2" $O/a.$x; done
 $F -i $M/quad.mp4 -c:v copy -c:a copy -f mpegts $O/a.ts
 mkdir -p $M/broken; python3 -I $B/mediabroken.py $M/broken $M/quad.mp4 $M/quad.webm $O/a.ogg $O/a.mp3 $O/a.flac $O/a.wav $O/a.aac $O/a.ts
 ref() { ffmpeg -hide_banner -loglevel error -noautorotate -i $1 -map 0:v:0 -fps_mode passthrough -f rawvideo -pix_fmt yuv420p - | sha256sum | cut -c1-64; }
 REF_AVC=$(ref $M/quad.mp4) REF_VP9=$(ref $M/quad.webm)
-# bars of BT.601 video (SMPTE 170M, limited range): greys 16 32 64 96 128 192, red, blue, 80 px each
 G="color=0x101010:s=640x480:r=30:d=1"; x=80; for c in 202020 404040 606060 808080 c0c0c0 ff0000 0000ff; do G="$G,drawbox=x=$x:y=0:w=80:h=480:color=0x$c:t=fill"; x=$((x + 80)); done
 $F -f lavfi -i "$G" -vf format=yuv420p -c:v libx264 -bf 0 -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv $M/bars.mp4
-# an http server of the machine for MediaPlayer's http source (the app has INTERNET: the machine's network)
 HP=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); echo $HP > $M/http-port
 python3 -I -m http.server --bind 127.0.0.1 --directory $M $HP > $O/http.log 2>&1 & HS=$!
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!
 start main $P/.Main
 AL=$WL/$P.log
-# the first decoder by type holds its last frame on the SurfaceView: the screenshot, then the app goes on
 waitfor 'MEDIA surface c2[^ ]* holding the last frame' 240 && sleep 0.5
 spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; touch $M/shot-done
-# the bars by the decoder by type (on the GPU: the desktop composes its buffer) and by the software one (YV12: SurfaceFlinger does)
 for k in type sw; do waitfor "MEDIA surface c2[^ ]* holding the last frame for bars-$k" 120 && sleep 0.5
   spectacle -b -n -f -o $O/bars-$k.png > /dev/null 2>&1; touch $M/bars-$k-done; done
-# the clocks of the machine, and every process whose time namespace is not the machine's (none: the world's clocks are the
-# machine's; the app writes its own at the MediaCodec + AudioTrack player)
+# clocks of the machine and every process in a time namespace other than the machine's (none; the app writes its own)
 { echo "host $(python3 -I -c 'import time; print("wall", time.time_ns() // 1000000, "ms monotonic", time.monotonic_ns(), "ns boottime", time.clock_gettime_ns(time.CLOCK_BOOTTIME), "ns")') zone $(readlink /etc/localtime | sed "s,.*zoneinfo/,,") TZ=${TZ:-}"
   for p in /proc/[0-9]*; do [ "$(readlink $p/ns/time 2>/dev/null)" = "$(readlink /proc/self/ns/time)" ] || [ ! -r $p/ns/time ] || echo "$(cat $p/comm) $(tr '\n' ' ' < $p/timens_offsets)"; done; } > $O/clocks.txt 2>&1
-# while the MediaCodec + AudioTrack player plays: the sound server's quantum per node (QUANT), AudioFlinger's threads
-# after it (HAL frame count, timestamp stats)
+# while the MediaCodec + AudioTrack player plays: the sound server's quantum per node, AudioFlinger's threads after it
 waitfor 'MEDIA avplayer c2' 300 && timeout 10 pw-top -b -n 3 > $O/pw-top.txt 2>&1
 waitfor 'MEDIA avplayer shown' 60 && dumpsys media.audio_flinger > $O/audioflinger.txt 2>&1
 waitfor 'MEDIA done' 300
@@ -71,19 +43,17 @@ kill $REC $HS; wait $REC $HS 2>/dev/null
 cp $AL $O/app.log; mkdir -p $O/files; cp $M/*.mp4 $M/*.bin $O/files/ 2>/dev/null; rm -f $O/files/perf-*
 world_stop
 M=$O/files; AL=$O/app.log
-# remuxed and encoded files
 probe() { ffprobe -v error -count_frames -show_entries stream=codec_name,nb_read_frames -of csv=p=0 $1 2>&1 | tr '\n' ' '; }
 { echo "REF avc $REF_AVC vp9 $REF_VP9"
   echo "REMUX $(probe $M/remux.mp4) sha $(ref $M/remux.mp4)"
   echo "ROT $(ffprobe -v error -show_entries stream_side_data=rotation -of csv=p=0 $M/remux.mp4 2>&1)"
   echo "ENC $(probe $M/enc.mp4)"
-  # picture 20 of the moving gradient (luma (x + 4 * 20) & 255 as written): its row 120, at most 10 off
+  # picture 20 of the moving gradient (luma (x + 4 * 20) & 255): its row 120, at most 10 off
   [ -f $M/enc-hw.mp4 ] && echo "ENCHW $(probe $M/enc-hw.mp4) luma $(ffmpeg -v error -i $M/enc-hw.mp4 -vf "select=eq(n\,20)" -frames:v 1 -f rawvideo -pix_fmt yuv420p - | python3 -I -c "
 import sys; d = sys.stdin.buffer.read(); print('as written' if all(abs(d[120 * 320 + x] - ((x + 80) & 255)) <= 10 for x in (0, 50, 100, 150, 200, 250, 300)) else 'off')")"
   echo "REC $(probe $M/rec.mp4)"
   for k in sw hevc-sw hw hevc-hw; do [ -f $M/in-$k.mp4 ] && echo "IN $k $(probe $M/in-$k.mp4) colors $(for t in 4 14 24; do ffmpeg -v error -i $M/in-$k.mp4 -vf "select=eq(n\,$t)" -frames:v 1 -f rawvideo -pix_fmt rgb24 - | python3 -I -c "
 import sys; d = sys.stdin.buffer.read(); o = (120 * 320 + 160) * 3; print(''.join('1' if v > 128 else '0' for v in d[o:o + 3]), end=' ')"; done)"; done
-  # luma against the pictures that went in, of every one of the first five
   for k in $M/noeos-*.bin; do [ -f $k ] && echo "NOEOS $(basename $k .bin) $(ffmpeg -v error -f $([[ $k = *hevc* ]] && echo hevc || echo h264) -i $k -f rawvideo -pix_fmt gray - 2>&1 | python3 -I -c "
 import sys, numpy as np; d = np.frombuffer(sys.stdin.buffer.read(), np.uint8); n = len(d) // 76800
 print(n, max([int(abs(d[i * 76800:(i + 1) * 76800].astype(int) - np.tile(16 + (np.arange(320) + i * 8) % 220, 240)).mean()) for i in range(n)] or [255]))")"; done; true; } > $O/files.txt
@@ -149,10 +119,7 @@ chk "MediaPlayer plays the file on the SurfaceView to its end" "grep -q 'MEDIA p
 chk "MediaPlayer plays an http source to its end: mediaserver reads through the app's IMediaHTTPService and IMediaHTTPConnection over the RPC binder (frameworks-native-0027)" "grep -q 'MEDIA http prepared duration 3[0-9][0-9][0-9] video 640x480' $AL && grep -q 'MEDIA http completed true' $AL && grep -q 'GET /quad.mp4' $O/http.log"
 chk "MediaRecorder records the app's Surface (H.264 in MP4); its maximal duration comes back to the app (IMediaRecorderClient over the RPC binder, frameworks-native-0027)" "grep -q 'MEDIA recorder max duration reached true' $AL && grep -qE 'REC h264,[1-9][0-9]' $O/files.txt"
 chk "the MediaCodec + AudioTrack player shows the video by the audio clock" "grep -q 'MEDIA avplayer shown [5-9][0-9] ' $AL"
-# AudioFlinger's output runs at the sound server's rate, as a sound card's HAL lists its card's rates: no resampling between
-# AudioFlinger and PipeWire (the app's node has the driver's rate); an app's audio clock (the head position it reads after
-# each write) then moves by whole mixer cycles: a write that blocked returns once half of the track's minimal buffer
-# (2 x (cycle + 2) frames, AudioSystem::calculateMinFrameCount) is free, i.e. after two cycles, as on a device
+# AudioFlinger runs at the sound server's rate (no resampling), so an app's audio clock moves by whole mixer cycles: a blocked write returns after two cycles, as on a device
 GRATE=$(awk '$NF == "out" && $1 == "R" { print $(NF - 1) }' $O/pw-top.txt | tail -1)
 ARATE=$(awk '$NF ~ /^android\.app\./ && $1 == "R" { print $(NF - 2) }' $O/pw-top.txt | tail -1)
 ORATE=$(sed -n 's/.*MEDIA avsync track buffer .* output [0-9]* frames per buffer at \([0-9]*\) Hz.*/\1/p' $AL | head -1)

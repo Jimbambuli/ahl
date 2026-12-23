@@ -12,45 +12,25 @@ import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import java.util.Map;
 
-/**
- * The health HAL of the device world (AHL 8.3 §8 Hardware and Desktop): android.hardware.health.IHealth/default (AIDL V4,
- * declared by data/ahl_health.xml) on the desktop's power state, which UPower has from the machine's batteries and
- * chargers. AOSP's BatteryService talks to it unchanged (HealthServiceWrapperAidl) and sends from its values what it sends on
- * a device: the sticky ACTION_BATTERY_CHANGED, POWER_CONNECTED/DISCONNECTED, BATTERY_LOW/OKAY; BatteryManager, JobScheduler's
- * charging and battery-not-low constraints and DeviceIdleController's power state follow it.
- * UPower's display device is the machine's batteries as one, as the desktop shows them; its OnBattery is the charger.
- * Without UPower, without a display device or without a battery in it: a device on mains power without a battery, as
- * healthd's BatteryMonitor reports a device without a battery supply (always plugged, level 100, status unknown).
- * What UPower does not give (charge counter, currents, cycle count, storage, hinges, charging policy) is unsupported, as a
- * HAL without the hardware answers (EX_UNSUPPORTED_OPERATION); BatteryService then leaves those values out.
- * The HAL is a service of the broker on its own service manager, not a process: it has no device of its own to open, and
- * the desktop's D-Bus is the broker's (the desktop bridge); its callbacks reach BatteryService as on a device. Only the
- * broker's own process calls it (see the constructor): other processes (dumpsys, lshal) do not reach it.
- */
+/** The health HAL of the device world (AHL 8.3 §8): android.hardware.health.IHealth/default (AIDL V4, declared by data/ahl_health.xml) on the desktop's power state from UPower, for AOSP's BatteryService and BatteryStats. */
 final class HealthHal extends IHealth.Stub {
     static final String NAME = IHealth.DESCRIPTOR + "/default";
     private static final String UPOWER = "org.freedesktop.UPower", PATH = "/org/freedesktop/UPower", DISPLAY = PATH + "/devices/DisplayDevice";
-    // UPower's device type and states (up-types.h)
     private static final int TYPE_BATTERY = 2, CHARGING = 1, DISCHARGING = 2, EMPTY = 3, FULLY_CHARGED = 4, PENDING_CHARGE = 5, PENDING_DISCHARGE = 6;
 
     private final RemoteCallbackList<IHealthInfoCallback> callbacks = new RemoteCallbackList<>();
     private HealthInfo info = read(null);
     private Dbus bus;
 
-    /** The services.jar of the device build has IHealth.Stub only for its Proxy (no server of it in system_server), and R8
-     *  left out what a server needs: its constructor leaves the interface unattached (getInterfaceDescriptor() null,
-     *  measured), so asInterface would give BatteryService a Proxy of this local object, and asBinder is gone
-     *  (AbstractMethodError, measured). Both here as the Stub's source has them (aidl: attachInterface(this, DESCRIPTOR),
-     *  asBinder() returns this). Its onTransact is gone as well: the HAL serves the broker's own process only. */
+    /** services.jar has IHealth.Stub only for its Proxy and R8 left out what a server needs: its constructor leaves the interface unattached (getInterfaceDescriptor() null), so asInterface would give a proxy, not this object */
     private HealthHal() {
         if (getInterfaceDescriptor() == null) attachInterface(this, DESCRIPTOR);
     }
     @Override public android.os.IBinder asBinder() { return this; }
 
-    /** Adds the HAL to the service manager (before BatteryService asks for it, step battery) and follows UPower. */
     static void start() {
         HealthHal h = new HealthHal();
-        h.follow();   // UPower's values before BatteryService registers: its first values are the machine's (JobScheduler, BatteryStats)
+        h.follow();
         android.os.ServiceManager.addService(NAME, h);
     }
 
@@ -58,10 +38,9 @@ final class HealthHal extends IHealth.Stub {
         try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: health: no system bus, no battery: " + e.getMessage()); return; }
         bus.subscribe(UPOWER, null, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> changed());
         changed();
-        bus.watch(UPOWER, false, present -> changed());   // UPower started or gone
+        bus.watch(UPOWER, false, present -> changed());
     }
 
-    /** The health info as UPower has it now; bus null: none. */
     private static HealthInfo read(Dbus bus) {
         HealthInfo h = new HealthInfo();
         h.batteryStatus = BatteryManager.BATTERY_STATUS_UNKNOWN;
@@ -101,12 +80,9 @@ final class HealthHal extends IHealth.Stub {
 
     private static long num(Object o) { return o instanceof Number ? ((Number) o).longValue() : -1; }
 
-    private final Object telling = new Object();   // one change at a time is read and told
+    private final Object telling = new Object();
 
-    /** UPower's values read anew and told to the callbacks. Called from the bus' thread (a change of UPower's) and from a
-     *  thread per update() (BatteryService and BatteryStats ask for it, at boot more than one at once): one at a time, a
-     *  RemoteCallbackList takes one broadcast at a time (a second beginBroadcast throws, which ended the broker), and the
-     *  callbacks get the values in the order they were read. */
+    /** UPower's values read anew and told to the callbacks, one at a time: from the bus' thread and from a thread per update() (at boot several at once) */
     private void changed() {
         synchronized (telling) {
             HealthInfo h = read(bus);
@@ -127,7 +103,7 @@ final class HealthHal extends IHealth.Stub {
     @Override public void registerCallback(IHealthInfoCallback c) throws RemoteException {
         if (c == null) throw new IllegalArgumentException("callback");
         callbacks.register(c);
-        c.healthInfoChanged(info());   // as AOSP's Health::registerCallback: the current values at once
+        c.healthInfoChanged(info());
     }
     @Override public void unregisterCallback(IHealthInfoCallback c) {
         if (!callbacks.unregister(c)) throw new IllegalArgumentException("not registered");

@@ -1,50 +1,35 @@
-# The device world (AHL draft 7.2 §18, variant A): /system, /vendor and /apex of the device build (bionic x86_64), as
-# broker/device-world.sh runs it. Only what data/device-modules.txt installs (the install closure in the ninja graph: the
-# product directory is shared by every build of the tree, leftovers of other builds stay out), without 32-bit files; APEX packages unpacked as apexd activates them, apex/apex-info-list.xml;
-# init's role at build time: linker configuration (the host linkerconfig with this world as root) plus the real paths of the
-# world in a Flatpak (/app/ahl/device: the linker checks namespaces at the library's realpath, bionic linker.cpp:1217, but
-# compares permitted paths without resolving them, linker_config.cpp:592; FW1). The composer3 service with the Wayland
-# bridge (HWC3: not installable, goldfish is not an exported namespace) and its vendor libraries come from the
-# intermediates. The broker's natives for bionic: libahl_d_rt (rpc/Android.bp) and libahl_d_lock (broker/jni/lock_device.c),
-# public libraries of the default namespace as libandroid_runtime is; libahl_d_prio (broker/jni/prio_device.c, alarm_device.c), preloaded.
+# The device world: /system, /vendor and /apex of the device build (bionic x86_64), as broker/device-world.sh runs it. Only what
+# data/device-modules.txt installs, no 32-bit files, APEXes unpacked as apexd activates them; init's build-time role (linker
+# configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"
-LUNCH=ahl_x86_64-bp4a-userdebug   # the product of the tree $X (aosp.sh): every m in the tree has the same environment (aosp_env)
+LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)   # the product of the tree $X: every m in the tree has the same environment (aosp_env)
 FLATPAK_ROOT=/app/ahl/device   # where the Flatpak has this world (flatpak/io.github.Jimbambuli.AHL.yml)
 HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_x86_64/android.hardware.graphics.composer3-service.ranchu
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
-    aosp/vendor/ahl/appconfig
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
+    aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {
-  # the tree: build's AOSP queue holds its lock (queue_enter)
-  # the tree as the aosp component leaves it (another branch may have built in between): series and vendor/ahl
+  # the tree as the aosp component leaves it (another branch may have built in between)
   ( source $R/components/aosp.sh; sync_manifest && apply_series )
   ( source $R/components/aosp.sh; sync_vendor )
-  # modules, and files of the make part of the build that no module's install brings (system/..., vendor/...: the product's paths)
   local mods=$(sed 's/#.*//' $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1out/target/product/ahl_x86_64/\2#g')
   mods="$mods $(cat $R/data/aosp-font-targets.txt | xargs)"   # the system fonts (Typeface: system_server's and the apps' font map)
-  # the native bridge's packages, as the product names them (frameworks/libs/binary_translation/berberis_config.mk)
   local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && get_build_var BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64 ) && [ -n "$nb" ] || { echo "device: no native bridge packages in the product"; return 1; }
   mods="$mods $nb"
-  # the product's sounds, its PRODUCT_COPY_FILES into media/audio (frameworks/base/data/sounds/AllAudio.mk through
-  # aosp_product.mk): AudioService's sound effects (/product/media/audio/ui), the ringtones, notifications and alarms the
-  # product's properties name (ro.config.ringtone ...) and offer
   local snd; snd=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && get_build_var PRODUCT_COPY_FILES | tr ' ' '\n' | cut -d: -f2 | grep -E '^system/product/media/audio/' | sort -u ) && [ -n "$snd" ] \
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb out/host/linux-x86/bin/adb \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
-  # the install closure of the modules: their installed files and all they install along. `ninja -t inputs` does not list
-  # them (it prints the inputs of non-phony edges only, and an installed file is an input of the module's phony target), so
-  # walk the graph with `ninja -t query`, level by level, through phony targets and installed files only (an install edge has
-  # the installed files of its dependencies as inputs; compile steps below it are not followed).
+  # the install closure: `ninja -t inputs` misses installed files (inputs of a phony target), so walk `ninja -t query` through them
   local front=$mods next n seen=" " lvl=0 q
   for n in $front; do seen="$seen$n "; done
   for n in $front; do [[ $n = $rel/* ]] && echo "${n#$rel/}"; done > $OUT/.inputs
@@ -64,43 +49,30 @@ build() {
   while read -r f; do [ -f $PO/$f ] || [ -L $PO/$f ] || continue;   # symlinks too: /system/bin/linker64, /system/lib64/libc.so point into /apex
     mkdir -p $OUT/${f%/*}; cp -a --reflink=auto $PO/$f $OUT/$f; done < $OUT/.files
   cp $PO/root/init.environ.rc $OUT/init.environ.rc; mkdir -p $OUT/vendor/etc
-  # the empty mount points of the root, /odm and /oem (a device without those partitions has them read only on its root;
-  # an app's sandbox shows them: broker/box.sh)
   mkdir -p $OUT/odm $OUT/oem
-  # the audio HAL of AHL (aosp/vendor/ahl/hal/audio, AOSP's reference HAL on PipeWire): a host program (glibc role) of this
-  # build, with the host libraries of the build it needs, beside it as its RUNPATH ($ORIGIN/../lib64) finds them; likewise
-  # the desktop bridge (aosp/vendor/ahl/desktop, ahl.DesktopBridge: the desktop's D-Bus for the broker over RPC binder)
   mkdir -p $OUT/host/bin $OUT/host/lib64; cp $HX/bin/ahl_audio_hal $HX/bin/ahl_desktop_bridge $OUT/host/bin/
   local todo="$OUT/host/bin/ahl_audio_hal $OUT/host/bin/ahl_desktop_bridge" more
   while [ -n "$todo" ]; do more=
     for f in $todo; do for l in $(readelf -d $f | sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p'); do
       [ -f $HX/lib64/$l ] && [ ! -f $OUT/host/lib64/$l ] && { cp $HX/lib64/$l $OUT/host/lib64/; more="$more $OUT/host/lib64/$l"; }; done; done
     todo=$more; done
-  # test programs of the smoke parts (aosp/vendor/ahl/tests), not in the world's partitions: test/bin, which the Flatpak leaves out
-  # (ahl_rpcbinder: a host program, its libraries those of host/lib64; ahl_camerabuf: a vendor test, its libraries the world's)
   mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
-  # its init service and VINTF fragment, where the broker reads those of the world's HALs (ahl.Hals)
+  # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no Flatpak has
+  mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{world.sh,box.sh,app.sh,init.sh,build.prop} $OUT/test/adbd/
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
-  # the health HAL's instance: a service of the broker on UPower (ahl.HealthHal), declared as a device declares its health HAL
   cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/
-  # the device's additions to the seccomp policies of the media services (minijail reads them after the APEX's own)
+  # the device's additions to the media services' seccomp policies (minijail reads them after the APEX's own)
   mkdir -p $OUT/vendor/etc/seccomp_policy; cp $R/data/seccomp/*.policy $OUT/vendor/etc/seccomp_policy/
-  # the audio policy configuration of a generic device, as its prebuilt_etc modules install it (frameworks/av/services/audiopolicy/
-  # config/Android.bp; a Soong namespace of its own that the product does not import): the HAL makes its modules from it
-  # (AudioPolicyConfigXmlConverter: none without it), audioserver its policy
+  # the audio policy configuration of a generic device (not in the product's Soong namespace)
   local ap=$X/frameworks/av/services/audiopolicy/config
   cp $ap/audio_policy_configuration_generic.xml $OUT/vendor/etc/audio_policy_configuration.xml
   for f in r_submix_audio_policy_configuration audio_policy_volumes default_volume_tables surround_sound_configuration_5_0; do
     cp $ap/$f.xml $OUT/vendor/etc/; done
   cp $R/data/primary_audio_policy_configuration.xml $OUT/vendor/etc/   # AHL's primary module: the desktop's devices that come and go
-  # the effects HAL's configuration where its prebuilt_etc module installs it (hardware/interfaces/audio/aidl/default/Android.bp
-  # audio_effects_config.xml: enabled only by a Soong config variable the product does not set; the APEX has none): AOSP's
-  # without the echo canceller (data/audio_effects_config.xml)
+  # the effects HAL's configuration (enabled only by a Soong variable the product does not set): AOSP's without the echo canceller
   cp $R/data/audio_effects_config.xml $OUT/vendor/etc/
-  # system/etc/linker.config.pb as the make part of the build writes it for the system image (build/make/core/Makefile,
-  # SYSTEM_LINKER_CONFIG), over this world's system: the stub libraries it provides and what it requires from the APEXes
-  # (libnativeloader of the ART APEX ...); without it linkerconfig links the default namespace to no APEX
+  # linker.config.pb as the make part writes it; without it linkerconfig links the default namespace to no APEX
   local mv=$X/out/soong/make_vars-${LUNCH%%-*}.mk clc=$HX/bin/conv_linker_config lc=$OUT/system/etc/linker.config.pb
   $clc proto --force -s $X/system/core/rootdir/etc/linker.config.json -o $lc.step1
   $clc systemprovide --source $lc.step1 --output $lc --value "$(sed -n 's/^SOONG_STUB_LIBRARIES := //p' $mv)" --system $OUT/system
@@ -108,28 +80,17 @@ build() {
     --value "$(for l in $(sed -n 's/^SOONG_LLNDK_MOVED_TO_APEX_LIBRARIES := //p' $mv); do printf ' %s.so' $l; done)"
   $clc append --source $lc --output $lc --key provideLibs --value "$(for l in $(cat $OUT/.extra_stubs); do printf ' %s.so' $l; done)"
   rm -f $lc.step1 $OUT/.extra_stubs
-  # the task profiles of libprocessgroup (/etc/task_profiles.json on a device; /etc of the Flatpak is the runtime's) as the vendor
-  # file it reads beside it, each profile without actions: no cgroup of the sandbox is writable. NAMED DEVIATION: the profiles'
-  # names stay, so that applying one succeeds without effect (without the file no profile is found, and Process.setThreadGroup
-  # and setProcessGroup throw: android_util_Process.cpp). Not what system-core-0006 covers: that is createProcessGroup.
+  # task profiles without actions (no cgroup is writable): the names stay so that applying one succeeds, else setThreadGroup throws
   python3 -I -c 'import json,sys
 j = json.load(open(sys.argv[1]))
 for p in j.get("Profiles", []): p["Actions"] = []
 j["Attributes"] = []
 json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/profiles/task_profiles.json $OUT/vendor/etc/task_profiles.json
   ln -s system/product $OUT/product; ln -s system/system_ext $OUT/system_ext   # system-as-root: /product, /system_ext
-  # the WebView provider of the tree (component webview, 330 MB, not copied) where the registry links it (ahl seed:
-  # /system/webview/webview.apk); the tree is at /app/ahl in the Flatpak and in ahl's native sandbox
-  ln -s /app/ahl/webview $OUT/system/webview
-  # APEX packages, unpacked as apexd activates them (flattened, apex-info-list.xml)
   mkdir -p $OUT/apex; local a info n v m
   { echo '<?xml version="1.0" encoding="utf-8"?>'; echo '<apex-info-list>'; } > $OUT/apex/apex-info-list.xml
   : > $OUT/apex/apex_file_contexts
-  # The package files stay where the system image has them (PackageManagerService parses every active one, InstallPackageHelper
-  # scanApexPackages); a compressed one also decompressed, as apexd keeps it in /data/apex/decompressed (its active path).
-  # Their paths as apexd writes them (/system/apex/..., /vendor/apex/...): the broker sees /system and /vendor as the mount points
-  # they are on a device (device-world.sh AHL_PATHS), so their canonical paths lie in the partitions' canonical folders, where
-  # PackageManagerService scans the APKs of an APEX (InstallPackageHelper resolveApexToScanPartition).
+  # package files stay where the system image has them (PackageManagerService scans every active APEX); a compressed one is also decompressed
   mkdir -p $OUT/system/apex/decompressed
   for f in $(grep -E '^(system|vendor|system/system_ext)/apex/[^/]+\.c?apex$' $OUT/.inputs); do   # vendor: com.android.hardware.audio; system_ext: com.android.compos
     mkdir -p $OUT/${f%/*}; cp --reflink=auto $PO/$f $OUT/${f%/*}/
@@ -137,9 +98,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
     info=$($HX/bin/deapexer info $a); n=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
     v=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("version",0))')
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs extract $a $OUT/apex/$n > /dev/null
-    # the labels its image gives its programs (their security.selinux, from the APEX's file_contexts at build time), which init
-    # reads from the file when it starts one as a service: the unpacked files carry none, so as file_contexts lines of their
-    # paths under /apex (the broker's init role: Rpc.execDomain)
+    # the labels its image gives its programs (from the APEX's file_contexts), which init reads when it starts a service: the unpacked files carry none, so write them as file_contexts lines under /apex (Rpc.execDomain)
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs list -Z $a | python3 -I -c 'import re, sys
 for l in sys.stdin:
     p, _, c = l.rstrip("\n").rpartition(" ")
@@ -149,54 +108,50 @@ for l in sys.stdin:
     echo "  <apex-info moduleName=\"$n\" modulePath=\"$m\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml
   done
   echo '</apex-info-list>' >> $OUT/apex/apex-info-list.xml
-  # the gatekeeper HAL's init service and VINTF fragments (in its vendor APEX, which init and VINTF read on a device), where
-  # the broker reads those of the world's HALs (ahl.Hals)
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $OUT/apex/com.android.hardware.gatekeeper/etc/*.rc $OUT/vendor/etc/init/ && cp $OUT/apex/com.android.hardware.gatekeeper/etc/vintf/*.xml $OUT/vendor/etc/vintf/manifest/ \
     || { echo "device: no gatekeeper HAL in the APEX com.android.hardware.gatekeeper"; return 1; }
-  # the composer3 service with the Wayland bridge and the vendor libraries it needs that the world does not have
   mkdir -p $OUT/vendor/bin/hw $OUT/vendor/lib64 $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest; cp $X/$HWC3 $OUT/vendor/bin/hw/
   cp $X/device/generic/goldfish/hals/hwc3/hwc3.rc $OUT/vendor/etc/init/; cp $X/device/generic/goldfish/hals/hwc3/hwc3.xml $OUT/vendor/etc/vintf/manifest/   # its init service and instance
   local re=$(ls $X/prebuilts/clang/host/linux-x86/clang-*/bin/llvm-readelf | tail -1) q=($OUT/vendor/bin/hw/${HWC3##*/}) seen=" " c
   while [ ${#q[@]} -gt 0 ]; do f=${q[0]}; q=("${q[@]:1}")
     for l in $($re -d $f | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p'); do
       [[ "$seen" = *" $l "* ]] && continue; seen="$seen$l "
-      # a vendor program links vendor libraries, the LLNDK and bionic only (not the system's variant of a library)
       [ -f $OUT/vendor/lib64/$l ] || grep -qx "$l" $OUT/system/etc/llndk.libraries.txt || [ -f $OUT/apex/com.android.runtime/lib64/bionic/$l ] && continue
       c=$(find $I -path "*/android_vendor_x86_64_shared*/$l" -not -path '*unstripped*' | head -1)
       [ -n "$c" ] || { echo "device: $l (of ${f##*/}) not built"; return 1; }
       cp $c $OUT/vendor/lib64/$l; q+=($OUT/vendor/lib64/$l)
     done
   done
-  # the broker's natives for bionic: libahl_d_rt (installed above), the others with the tree's clang against the NDK sysroot
   local S=$X/out/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
-  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c path:ahlpath.c seal:seal_device.c; do
+  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
-      -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1
+      -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1
   done
-  # ahl_resolv: the host of the DnsResolver module (netd's part of it), a native service of the product's system_ext partition
-  # with its init service there (/system_ext/etc/init, where the broker reads it: ahl.Hals.startNative) and its label
-  # netd_exec there (aosp/vendor/ahl/sepolicy/system_ext): init starts it in netd's domain, as netd on a device
   mkdir -p $OUT/system/system_ext/bin $OUT/system/system_ext/etc/init
   $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
     $R/broker/jni/resolv_device.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl -llog -lbinder_ndk $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
   cp $R/data/ahl_resolv.rc $OUT/system/system_ext/etc/init/
-  # ahl_init_sockets: init's sockets of a native service (rc "socket NAME TYPE PERM"), made before its program runs (box.sh hal)
   $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/bin/ahl_init_sockets \
     $R/broker/jni/initsock_device.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
-  # ahl_preload: the test program of the preloaded libraries above (smoke part devhal; test/bin: not in the Flatpak). Its
-  # dlsym is the one they call (exported: the program comes first in the symbol lookup)
   $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -Wl,--export-dynamic-symbol=dlsym -o $OUT/test/bin/ahl_preload \
     $R/broker/jni/preload_test.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
-  # the system's public libraries (data/device-modules.txt; the module has no install rule, no_full_install), then AHL's
+  for n in libahl_t_adbd:adbd_rights libahl_t_testtap:testtap; do
+    $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,${n%:*}.so -Wl,--no-undefined -o $OUT/test/lib64/${n%:*}.so \
+      $R/tests/cts/adbd/${n#*:}.c $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o || return 1
+  done
+  for n in ahl_t_jdwp:jdwp_relay run-as:run_as; do
+    $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/test/bin/${n%:*} \
+      $R/tests/cts/adbd/${n#*:}.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
+      -lc $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
+  done
   cp $I/system/core/rootdir/public.libraries.android.txt/android_x86_64/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
   printf '%s\n' libahl_d_rt.so libahl_d_lock.so libahl_d_seal.so libandroid_servers.so libalarm_jni.so >> $OUT/system/etc/public.libraries.txt
   mesa_venus $X/external/mesa3d || return 1
-  # init's linker configuration for this world, with its real paths in the Flatpak
   mkdir -p $OUT/linkerconfig
   $HX/bin/linkerconfig --root $OUT --treblelize --target $OUT/linkerconfig > $OUT/.linkerconfig.log 2>&1 || { tail -5 $OUT/.linkerconfig.log; return 1; }
   for f in $OUT/linkerconfig/ld.config.txt $OUT/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
@@ -204,20 +159,12 @@ for l in sys.stdin:
   rm -f $OUT/.inputs; mv $OUT/.files $OUT/files.txt
   du -sh $OUT/system $OUT/vendor $OUT/apex
 }
-# Vulkan of the world's bionic processes (AHL draft 7.2 §11): Mesa's Venus driver of the tree (external/mesa3d with
-# aosp/patches/external-mesa3d-*), vendor/lib64/hw/vulkan.virtio.so as ro.hardware.vulkan=virtio loads it. Soong builds
-# no Venus, so Meson with the tree's clang against the NDK sysroot (as the natives above); android-stub: Mesa's stub
-# libraries of libcutils, libhardware, liblog, libnativewindow and libsync for the link, the world's at run time; libdrm the
-# world's vendor library (minigbm's). It reaches its render server over vtest (device-world.sh: debug.mesa.vn.debug,
-# debug.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API;
-# a YUV buffer's model and range from its dataspace: external-minigbm-0002, external-mesa3d-0002).
+# Vulkan of the world's bionic processes: Mesa's Venus driver as vendor/lib64/hw/vulkan.virtio.so; Soong builds no Venus, so Meson with the tree's clang against the NDK sysroot.
 mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
-  # the tree's default clang (Soong's ClangDefaultVersion) and its NDK libc++, linked statically (Mesa's few C++ files)
   local CLV=$(sed -n 's/^[[:space:]]*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' $X/build/soong/cc/config/global.go)
   local CLD=$X/prebuilts/clang/host/linux-x86/$CLV/bin CXX=$X/prebuilts/clang/host/linux-x86/$CLV/android_libc++/ndk/x86_64
   mkdir -p $B.crt $B.pc
-  # the crt objects of the device build (the NDK sysroot of the tree has none for API 35)
   for f in crtbegin_so crtend_so crtbegin_dynamic crtend_android; do ln -sfn $I/bionic/libc/$f/android_x86_64/$f.o $B.crt/$f.o; done
   local v=$(sed -n "s/^ *version *: *'\(2\.4\.[0-9]*\)'.*/\1/p" $X/external/libdrm/meson.build | head -1)
   printf 'Name: libdrm\nDescription: libdrm of the device world\nVersion: %s\nCflags: -I%s -I%s/include/drm\nLibs: -L%s -ldrm\n' \

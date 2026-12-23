@@ -1,29 +1,7 @@
 #!/bin/bash
-# Smoke test "btaudio": a Bluetooth headset of the desktop as Android sees it (AHL 8.3 §8: audio stays with the desktop's
-# PipeWire; named exception Bluetooth), on the driver world.sh without a desktop session. The desktop's BlueZ is a fake one
-# (btfake.py) on a bus of the test's own as the world's system bus, the desktop's sound server a private PipeWire; never the
-# machine's system bus, adapter or sound server. "The desktop connects a headset" is here: BlueZ has the device connected
-# with an A2DP media transport, and the sound server has a sink for it that is its default sink (a null sink "headset").
-#  - world a: without a headset an app has no Bluetooth audio device and no device in the profiles A2DP and Headset. The
-#    headset comes: the profiles' broadcasts and devices (the stack app's state from BlueZ), an output device
-#    TYPE_BLUETOOTH_A2DP with its name (AudioService, told by the stack as by AOSP's Bluetooth app), an app's tone arrives
-#    at the headset's sink. What on a phone would switch the headset or the desktop's choice (the communication device,
-#    SCO, the profiles' connect, disconnect and setActiveDevice) changes nothing at the desktop: no call reaches BlueZ, the
-#    sound server's sinks and default sink stay. A track's preferred device is the app's choice of where its track plays,
-#    as on a phone: the track goes to the headset's sink also while the desktop's default sink is another one (Android
-#    routes it to its shared output on the A2DP device, the audio HAL's stream targets that device's node, as the desktop's
-#    mixer moves a stream); a track without one plays at the desktop's default sink. The headset goes in the middle of a tone:
-#    AUDIO_BECOMING_NOISY, the device is removed, the track is written to its end, a new tone plays at the sink the
-#    desktop has then, audioserver neither hangs nor restarts; the interrupted tone plays on at the sink the desktop has
-#    then (AudioService mutes music while it takes the Bluetooth device away, as on a device, for an app to pause at
-#    AUDIO_BECOMING_NOISY; the end of that mute reaches the app's bus output, which follows the volume of the device the
-#    engine selects, frameworks-av-0002). The media volume changed while a track plays reaches its app bus. Android's own
-#    Bluetooth off: no Bluetooth audio device; on
-#    again: there again.
-#  - world b, no BlueZ (Bluetooth off and cannot be switched on: no profile connects), the same sink at the sound server:
-#    no Bluetooth audio device. A USB
-#    headset and an HDMI sink come (sinks with their properties): a track with one of them preferred plays at its sink, not
-#    at the desktop's default sink or the other.
+# Smoke test "btaudio": a Bluetooth headset of the desktop as Android sees it (audio stays with the desktop's PipeWire), on world.sh without a desktop session.
+# Fake BlueZ (btfake.py) and a private PipeWire; "headset connected" = BlueZ device with an A2DP transport plus a default null sink "headset". Never the machine's bus, adapter or sound server.
+# World a: the device appears, tones arrive at its sink, phone-style switching changes nothing at the desktop, headset loss mid-tone; world b: no BlueZ, USB/HDMI sinks.
 # usage: btaudio.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 export WORLD_MAX_S=400
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
@@ -49,8 +27,7 @@ stepped() { grep -qx "$1 ok" $O/steps.txt; }
 run() {   # NAME PACKAGE COMMANDS [S]: the app runs the commands (a new activity of it); until the last one is done
   mark $2; start $1 $2/$P.Main --es url "$3"; step $1 "BT done ${3##*,}\$" ${4:-20}
 }
-# the desktop's side of a headset: the sound server's sink for it (as PipeWire's of a Bluetooth device in A2DP), made its
-# default sink and recorded (RAW), and BlueZ's device connected with its transport; and their going
+# the desktop's side of a headset: a sink (as PipeWire makes it for A2DP) made default and recorded (RAW), and BlueZ's device with its transport; and their going
 sink_on() {
   HS=$(pactl load-module module-null-sink sink_name=headset rate=48000 channels=2 sink_properties="device.description=Kopfhörer device.api=bluez5 api.bluez5.address=00:00:00:00:00:02 api.bluez5.profile=a2dp-sink")
   pactl set-default-sink headset
@@ -62,7 +39,6 @@ rec_end() { kill $REC 2> /dev/null; wait $REC 2> /dev/null; }
 recs() { local n=$1 k; shift; RECS=; for k; do parec -d $k.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/$n-$k.raw & RECS="$RECS $!"; done; }   # NAME SINK...: NAME-SINK.raw each
 recs_end() { kill $RECS 2> /dev/null; wait $RECS 2> /dev/null; }
 levels() {   # RAW: the level (dB, RMS) of the tone's blocks of 100 ms in a row: 'loud' (the first blocks), the lowest run of
-  # at least 5 blocks after them, and whether it is loud again at the end
   python3 -I -c "
 import sys, numpy as np
 a = np.fromfile(sys.argv[1], dtype='<i2').astype(float); r = 48000
@@ -74,7 +50,6 @@ print('levels loud %.1f low %.1f end %.1f dB' % (loud, low, end))
 " "$1"
 }
 tones() {   # RAW...: per recording the seconds of the app's tone in it: its 100 ms blocks that are loud, their strongest
-  # frequency the tone's 440 Hz (420 to 460: a block with a gap in it, as at a stream's start, has its peak beside it)
   python3 -I -c "
 import sys, numpy as np
 for name in sys.argv[1:]:
@@ -100,13 +75,11 @@ quiet() { for i in $(seq 150); do pactl list short sinks | grep -q RUNNING || re
 desktop() { echo "default $(pactl get-default-sink) sinks $(pactl list short sinks | cut -f2 | sort | tr '\n' ' ')"; }   # what the sound server has
 calls() { grep -cE '^[0-9]+ ' $FL; }   # the calls of BlueZ's clients so far
 
-# ---- world a: Bluetooth there, the adapter on
 fake fake-a.log
 world_pipewire
 world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 INSTALL_ARGS=-g install_apks $B/bt.apk
 run a-before $P audiowatch,audio 40; since > $O/a-before.txt
-# the desktop connects the headset
 mark $P; sink_on a-headset.raw; c link $CL true
 step a2dp-connected 'audio recv CONNECTION_STATE_CHANGED a2dp 00:00:00:00:00:02 0 2'
 step headset-connected 'audio recv CONNECTION_STATE_CHANGED headset 00:00:00:00:00:02 0 2'
@@ -115,21 +88,17 @@ step a2dp-playing 'audio recv PLAYING_STATE_CHANGED a2dp 00:00:00:00:00:02 11 10
 step device-added "devcb added .*\[8 sink 'Kopfhörer' addr '..:..:..:..:00:02'\]" 15
 mark $P; c set $TR $MT State "'idle'"; step a2dp-idle 'audio recv PLAYING_STATE_CHANGED a2dp 00:00:00:00:00:02 10 11'
 run a-state $P audio 30; since > $O/a-state.txt
-# a tone, and while it plays what an app may ask for; nothing of it reaches the desktop
 k0=$(calls); desktop > $O/a-desktop-before.txt; rec a-ask-out.raw out
 run a-ask $P tone,1000,ask,2000 40; since > $O/a-ask.txt
 quiet; rec_end; k1=$(calls); desktop > $O/a-desktop-after.txt
-# the desktop plays at another sink while the headset is connected: a track with the headset preferred, then one without
 pactl set-default-sink out; recs a-pref headset out; run a-pref $P tone3000at8 30; played a-pref; since > $O/a-pref.txt; recs_end
 recs a-plain headset out; run a-plain $P tone3000 30; played a-plain; since > $O/a-plain.txt; recs_end; pactl set-default-sink headset
-# the headset goes in the middle of a tone
 rec a-long-out.raw out; mark $P; start a-long $P/$P.Main --es url tone8000; step long-started 'tone routed' 10; sleep 1.5
 sink_off; c link $CL false
 step noisy 'audio recv AUDIO_BECOMING_NOISY' 10; step device-removed "devcb removed .*\[8 sink" 10
 step a2dp-disconnected 'audio recv CONNECTION_STATE_CHANGED a2dp 00:00:00:00:00:02 2 0'; step headset-disconnected 'audio recv CONNECTION_STATE_CHANGED headset 00:00:00:00:00:02 2 0'
 step long-done 'tone done frames 384000 .* error 0$' 20; since > $O/a-gone.txt; quiet; rec_end
 rec a-after-out.raw out; run a-after $P tone,3500,audio 30; since > $O/a-after.txt; quiet; rec_end
-# Android's own Bluetooth off and on with the headset connected
 mark $P; sink_on a-headset2.raw; c link $CL true; step device-again "devcb added .*\[8 sink" 15
 mark $P; sh bluetooth_manager disable > $O/a-disable.txt 2>&1; step off-removed "devcb removed .*\[8 sink" 20
 mark $P; sh bluetooth_manager enable > $O/a-enable.txt 2>&1; step on-added "devcb added .*\[8 sink" 40
@@ -139,14 +108,12 @@ cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O
 fake_end
 tones $O/a-headset.raw $O/a-ask-out.raw $O/a-long-out.raw $O/a-after-out.raw $O/a-pref-*.raw $O/a-plain-*.raw > $O/a-tones.txt 2>&1
 
-# ---- world b: no BlueZ (no system bus at all), the sound server has the same sink
 world_pipewire; sink_on b-headset.raw; rec b-out.raw out
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 INSTALL_ARGS=-g install_apks $B/bt.apk
 run b-state $P audio,tone,3500 50; since > $O/b-state.txt; quiet
 grep -ac 'AudioTrack: restoreTrack_l' $O/logcat.txt > $O/b-first-restores.txt   # the world's first track: how often it was set up again
 sink_off; rec_end
-# a USB headset and an HDMI sink come (as sys.sh's); a track with each preferred
 run b-watch $P audiowatch 20; mark $P
 UM=$(pactl load-module module-null-sink sink_name=plug rate=48000 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
 HM=$(pactl load-module module-null-sink sink_name=hdmi-out rate=48000 channels=2 sink_properties="device.description=Monitor")
@@ -154,7 +121,6 @@ step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; ste
 recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; played b-usb; since > $O/b-usb.txt; recs_end
 recs b-hdmi plug hdmi-out out; run b-hdmi $P tone3000at9 30; played b-hdmi; since > $O/b-hdmi.txt; recs_end
 pactl unload-module $UM; pactl unload-module $HM
-# the media volume changed while a track plays on its app bus: down to 5 of 15, then up again
 recs b-vol out; run b-vol $P tone6000,1500,vol5,2000,vol15 30; played b-vol; since > $O/b-vol.txt; recs_end
 world_stop
 cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log

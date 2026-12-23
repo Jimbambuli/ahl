@@ -1,6 +1,6 @@
 # AHL
 
-AHL (AOSP Host Layer) runs Android apps as desktop programs on Linux: the unchanged Android framework, each app in its own
+Android apps on the Linux desktop. AHL is built on AOSP: the unchanged Android framework, each app in its own
 sandbox and its own window. Flatpak app id `io.github.Jimbambuli.AHL`, command line `ahl`.
 
 ## Building from source
@@ -71,7 +71,7 @@ its pinned source with the rest of the Android world (no prebuilt part).
 Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
 
 - `work/aosp64`: the AOSP tree (sources and Soong's `out/`)
-- `work/store`: the components (`aosp device venus webview native broker`), each under a key of its inputs (recipe,
+- `work/store`: the components (`aosp device venus native broker`), each under a key of its inputs (recipe,
   sources, patches, tool versions): a component whose key is there is reused instead of built
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
@@ -79,7 +79,8 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, for
   `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`
 
-Environment: `AHL_BASE`; `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
+Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
+Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
 default master); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
 script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
 
@@ -99,6 +100,8 @@ removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/b
 Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpak --user uninstall` for those).
 
 ### AHL Settings and its key
+
+The keys of the Android world itself (platform, APEX modules and so on) are described in [docs/signing.md](docs/signing.md).
 
 AHL Settings is the world's privileged app in `/product`; it is signed with a key of whoever builds it. `make-ahl setup`
 makes one, once: `keys/ahl-settings.p12` (PKCS12, alias `ahl-settings`, the password in `keys/ahl-settings.pass`, both only
@@ -142,6 +145,7 @@ What another key means:
 For development: `build` (this folder) is the build system `make-ahl build` runs; `build --parts NAME,...` runs smoke parts
 (`tests/smoke/parts`), which need a desktop session's programs (a Wayland compositor such as kwin_wayland) and, for some
 parts, more test data.
+[tests/cts/README.md](tests/cts/README.md) describes running AOSP's Compatibility Test Suite.
 
 ## The Flatpak's rights
 

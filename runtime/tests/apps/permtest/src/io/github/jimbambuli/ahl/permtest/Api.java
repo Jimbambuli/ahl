@@ -19,9 +19,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Package, device policy, shortcut and app op calls an app makes, each compared with what AOSP answers on a device
- * with or without the device_admin feature, with the starter as the launcher that pins shortcuts and without an owner: one "PT api NAME ok|FAIL
- * ..." line each, then "PT api done failures N". Runs off the main thread (callbacks come on the main executor).
+ * Package, device policy, shortcut and app op calls compared with what AOSP answers on a device (with or without the device_admin feature, starter as launcher, no owner):
+ * one "PT api NAME ok|FAIL ..." line each, then "PT api done failures N". Off the main thread (callbacks come on the main executor).
  */
 final class Api {
     private final Context c;
@@ -33,7 +32,6 @@ final class Api {
         if (!ok) failures++;
         Main.log("api " + name + (ok ? " ok " : " FAIL ") + got + (ok ? "" : " (want " + want + ")"));
     }
-    /** what the call throws, or "none" */
     private interface Call { void run() throws Exception; }
     private static String thrown(Call r) {
         try { r.run(); return "none"; } catch (Exception e) { return e.getClass().getSimpleName(); }
@@ -51,8 +49,7 @@ final class Api {
         check("dpm camera disabled", dpm.getCameraDisabled(null), false);
         check("dpm keyguard disabled features", dpm.getKeyguardDisabledFeatures(null), 0);
         List<ComponentName> admins = dpm.getActiveAdmins();
-        // DevicePolicyManagerService.getActiveAdmins: null without an admin, with the device admin feature or without it
-        // (isDeviceAdminFeatureDisabled: the feature check is removed by the build's flag removeDeviceAdminFeatureChecks)
+        // getActiveAdmins: null without an admin, with or without the device admin feature (the build flag removeDeviceAdminFeatureChecks removes the check)
         check("dpm active admins", admins == null ? "null" : admins.toString(), "null");
         check("dpm admin active", dpm.isAdminActive(me), false);
         check("dpm maximum time to lock", dpm.getMaximumTimeToLock(null), 0L);
@@ -78,15 +75,12 @@ final class Api {
         check("shortcut disabled dynamic one removed", ids.toString(), "[b]");
         check("shortcut enable", thrown(() -> sm.enableShortcuts(List.of("b"))), "none");
         check("shortcut report used", thrown(() -> sm.reportShortcutUsed("b")), "none");
-        // the world's default launcher (the starter, holder of the HOME role) confirms pin requests (the part shortcut)
         check("shortcut pin supported", sm.isRequestPinShortcutSupported(), true);
         check("shortcut result intent with that launcher", sm.createShortcutResultIntent(sm.getDynamicShortcuts().get(0)) != null, true);
         sm.removeAllDynamicShortcuts();
     }
 
-    /** An op noted on itself reaches the app's OnOpNotedCallback only for the op of a dangerous permission
-     *  (AppOpsService.shouldCollectNotes) and only when it is allowed (AppOpsManager.noteOpNoThrow collects MODE_ALLOWED).
-     *  READ_CONTACTS, a permission the app does not hold: PermissionPolicyService keeps its op at MODE_IGNORED, no note. */
+    /** An op noted on itself reaches OnOpNotedCallback only for a dangerous permission's op that is allowed; READ_CONTACTS, not held, stays MODE_IGNORED: no note. */
     private void appOps() throws InterruptedException {
         AppOpsManager ops = c.getSystemService(AppOpsManager.class);
         CountDownLatch noted = new CountDownLatch(1);
@@ -100,7 +94,6 @@ final class Api {
         ops.setOnOpNotedCallback(null, null);
     }
 
-    /** an installer session: what was written is read back, the launcher's view lists it */
     private void session() throws Exception {
         android.content.pm.PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         int id = pi.createSession(new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
@@ -114,14 +107,12 @@ final class Api {
             check("session listed for launchers", listed, true);
             s.abandon();
         }
-        // a multi-package session with a child that inherits an installed package's files
         android.content.pm.PackageInstaller.SessionParams mp = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         mp.setMultiPackage();
         int parent = pi.createSession(mp);
         android.content.pm.PackageInstaller.SessionParams ip = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_INHERIT_EXISTING);
         ip.setAppPackageName(c.getPackageName());
         int child = pi.createSession(ip);
-        // (PackageInstallerService removes an abandoned session on its handler and tells its callbacks after that: onFinished)
         java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
         android.content.pm.PackageInstaller.SessionCallback cb = new android.content.pm.PackageInstaller.SessionCallback() {
             @Override public void onCreated(int i) { }
@@ -145,7 +136,6 @@ final class Api {
 
     private void packages() throws Exception {
         PackageManager pm = c.getPackageManager();
-        // checksums of the installed APK (ApkChecksums): the whole file's SHA-256 as computed here
         CountDownLatch done = new CountDownLatch(1);
         List<ApkChecksum> got = new ArrayList<>();
         pm.requestChecksums(c.getPackageName(), false, Checksum.TYPE_WHOLE_SHA256, PackageManager.TRUST_NONE, l -> { got.addAll(l); done.countDown(); });
@@ -154,7 +144,7 @@ final class Api {
         byte[] sha = null;
         for (ApkChecksum a : got) if (a.getType() == Checksum.TYPE_WHOLE_SHA256) sha = a.getValue();
         check("checksums whole sha256", sha != null && Arrays.equals(sha, want), true);
-        // MIME groups: declared in the manifest (Handles), empty at first, their types then resolve to the activity
+        // MIME groups declared in the manifest (Handles): empty at first, then their types resolve to the activity
         check("mime group initial", new ArrayList<>(pm.getMimeGroup("pt")).toString(), "[]");
         pm.setMimeGroup("pt", Set.of("image/png"));
         check("mime group set", new ArrayList<>(pm.getMimeGroup("pt")).toString(), "[image/png]");

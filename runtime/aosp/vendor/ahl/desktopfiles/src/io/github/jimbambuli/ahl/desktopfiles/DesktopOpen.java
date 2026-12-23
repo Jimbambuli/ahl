@@ -16,7 +16,7 @@ import android.util.Log;
 import java.util.ArrayList;
 
 /**
- * "Desktop application": a link (VIEW of http, https) or a file (VIEW of a content Uri, SEND of one) in the desktop's
+ * "Desktop application": a link (VIEW of http, https) or a file (VIEW of a content Uri or a medium's path, SEND of one) in the desktop's
  * program for it. The intent's file is read here, with the rights this target got (the sender's Uri grant, as for any
  * other target of a chooser): without them nothing is opened. The broker hands it to the desktop's OpenURI portal
  * (ahl.app_config "desktop": OpenURI, OpenFile, where the desktop asks which program).
@@ -50,8 +50,11 @@ public final class DesktopOpen extends Activity {
             u = l;
         }
         if (u == null) { Log.w(TAG, "desktop open: no data"); return; }
-        if ("content".equals(u.getScheme())) {
+        boolean path = "file".equals(u.getScheme());
+        if (path && !shared(u)) { Log.w(TAG, "desktop open: not a file of the shared storage"); return; }
+        if (path || "content".equals(u.getScheme())) {
             if (!file(this, u, x)) return;
+            if (path) x.putString("type", i.getType());   // a resolver knows no type of a path
             Log.i(TAG, "desktop open: file " + x.getString("name"));
             call("desktop", "file", x);
         } else if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
@@ -59,6 +62,12 @@ public final class DesktopOpen extends Activity {
             Log.i(TAG, "desktop open: link " + u.getScheme());
             call("desktop", "link", x);
         } else Log.w(TAG, "desktop open: not a link or a file: " + u.getScheme());
+    }
+
+    /** a file: Uri of the shared storage, not of this package's own data */
+    private static boolean shared(Uri u) {
+        try { return u.getPath() != null && new java.io.File(u.getPath()).getCanonicalPath().startsWith("/storage/"); }
+        catch (java.io.IOException e) { return false; }
     }
 
     /** the file of u, read with this activity's rights, into x: fd (read only), name, type; false if it may not be read */

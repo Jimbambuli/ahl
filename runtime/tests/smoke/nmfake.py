@@ -34,14 +34,12 @@ STATES = {
                      dns='192.0.2.53', metered=4, n=1),
     'wifi-metered': dict(ac=P + '/ActiveConnection/2', type='802-11-wireless', iface='wlan0', addr='198.51.100.20',
                          gw='198.51.100.1', dns='198.51.100.53', metered=1, n=2),
-    # the CTS setup's Wi-Fi (tests/cts/cts.sh): the interface and addresses pasta gives the namespace, IPv6 2001:db8::3/64 via fe80::1 as for the others, DNS only over IPv4
+    # the CTS setup's Wi-Fi (tests/cts/session.sh): interface and addresses pasta gives the namespace, IPv6 2001:db8::3/64 via fe80::1, DNS only over IPv4
     'wifi': dict(ac=P + '/ActiveConnection/3', type='802-11-wireless', iface='wlan0', addr='10.0.2.15', gw='10.0.2.2', dns='10.0.2.3',
                  metered=4, n=3, dns6=False),
 }
 cur = ['ethernet']
-# host: in the machine's own network namespace (sys.sh, modules.sh, sysnet.sh) the networks are on interfaces that are not
-# there (ifindex 0: nothing bound), never on one of the machine's with the test's addresses; their DNS server is the
-# machine's resolver (the first IPv4 nameserver of /etc/resolv.conf), which AOSP's DnsResolver then asks (sysnet.sh)
+# host: in the machine's own network namespace the networks are on interfaces that are not there (ifindex 0: nothing bound), never on a real one; their DNS server is the machine's resolver (first IPv4 nameserver of /etc/resolv.conf)
 if sys.argv[2:] == ['host']:
     have = {n for _, n in socket.if_nameindex()}
     ns = [l.split()[1] for l in open('/etc/resolv.conf') if l.split()[:1] == ['nameserver'] and '.' in l.split()[1]]
@@ -158,7 +156,7 @@ paths = [P] + [x for s in STATES.values() for x in (s['ac'], P + '/Devices/%d' %
 for path in paths + [AP, AP2]:
     conn.register_object(path, PROPS_XML, call, None, None)
 
-# Device.Wireless RequestScan (polkit would ask; here it is allowed): the scan ends after 0.5 s with a new LastScan
+# Device.Wireless RequestScan (polkit would ask; here allowed): the scan ends after 0.5 s with a new LastScan
 WIRELESS_XML = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.NetworkManager.Device.Wireless">
 <method name="RequestScan"><arg type="a{sv}" direction="in"/></method></interface></node>''').interfaces[0]
 def scanned(d):
@@ -197,7 +195,7 @@ def nm_call(c, sender, path, iface, method, params, inv):
     inv.return_dbus_error('org.freedesktop.NetworkManager.UnknownDevice', 'no device')
 conn.register_object(P, NM_XML, nm_call, None, None)
 
-# the saved connections (Settings): one for each device of the setup, without secrets (GetSettings does not give them)
+# the saved connections: one per device of the setup, without secrets (GetSettings does not give them)
 SET_XML = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.NetworkManager.Settings">
 <method name="ListConnections"><arg type="ao" direction="out"/></method></interface>
 <interface name="org.freedesktop.NetworkManager.Settings.Connection">

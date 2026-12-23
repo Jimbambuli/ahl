@@ -1,14 +1,12 @@
-/* ahl_splash STATUS VERSION [ICON]: AHL's splash screen while the world starts (broker/ahl, at a start of AHL by the user).
-   Shows AHL's icon, name and version, the start's phase and below it its step, which STATUS tells (one line each, in order):
+/* ahl_splash STATUS VERSION [ICON]: AHL's splash screen while the world starts (broker/ahl). Shows icon, name, version, the phase and its step, which STATUS tells (one line each, in order):
      start                the world starts: its broker
-     services I N NAME    the world's step I of N, NAME (ahl.SystemServices: a native service, a system service)
+     services I N NAME    the world's step I of N (ahl.SystemServices)
      app                  the world serves (ahl)
      app LABEL            the app LABEL starts (ahl.Splash)
-     appstep I N NAME     its step I of N (its task, its sandbox, its process)
+     appstep I N NAME     its step I of N (task, sandbox, process)
      done                 the app's first window is there (ahl.DesktopTasks): the splash ends
-     error TEXT           the start failed: TEXT (ahl's message) with a button to close
-   The bar is the share of the phase's steps done.
-   ICON: a file of the icon where the icon theme has none. Ends with its parent (ahl) as well. GTK 3, on Wayland natively. */
+     error TEXT           the start failed: TEXT with a button to close
+   The bar is the share of the phase's steps done. ICON: a file where the icon theme has none. Ends with its parent (ahl). GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
 #include <inttypes.h>
 #include <signal.h>
@@ -18,7 +16,6 @@
 
 enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
 
-/* the languages of AHL Settings; the first is the default */
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
     {"en", {"Starting Android …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
     {"cs", {"Spouští se Android …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
@@ -35,7 +32,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
     {"zh", {"正在启动 Android…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
 };
 
-/* the desktop's language as the world and the camera helper take it (native/camera.c) */
+/* the desktop's language as the camera helper takes it (native/camera.c) */
 static size_t desktop_language(void) {
     const char* l = getenv("LC_ALL");
     if (l == NULL || *l == 0) l = getenv("LC_MESSAGES");
@@ -60,7 +57,6 @@ static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */
 static gboolean failed, app; /* the app's phase begun */
 
-/* a phase's step I of N (NAME): the share of its steps done, never back */
 static void show_step(uint32_t i, uint32_t n, const char* name) {
     if (n == 0 || i == 0) return;
     const gdouble f = (gdouble)(i - 1) / n;
@@ -70,7 +66,6 @@ static void show_step(uint32_t i, uint32_t n, const char* name) {
     }
 }
 
-/* one line of the status; FALSE: the splash ends */
 static gboolean status(const char* line) {
     uint32_t i = 0, n = 0;
     int at = 0;
@@ -132,7 +127,7 @@ int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: ahl_splash STATUS VERSION [ICON]\n"); return 2; }
     prctl(PR_SET_PDEATHSIG, SIGTERM);
     if (getppid() == 1) return 0;
-    /* the launcher's activation token is the app's window's (ahl passes it to the broker), not this one's */
+    /* the launcher's activation token is the app window's (ahl passes it to the broker), not this one's */
     unsetenv("XDG_ACTIVATION_TOKEN");
     unsetenv("DESKTOP_STARTUP_ID");
     g_set_prgname("io.github.Jimbambuli.AHL");   /* the Wayland app ID: AHL's desktop entry and icon */
@@ -143,8 +138,7 @@ int main(int argc, char** argv) {
     GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(w), "AHL");
     gtk_window_set_icon_name(GTK_WINDOW(w), "io.github.Jimbambuli.AHL");
-    /* a title bar of its own drawn by GTK (no decoration of the compositor) that is never shown: a shown one, empty, took
-       the theme's title bar style (Adwaita: 46 px, black) */
+    /* a title bar of GTK's own that is never shown: a shown empty one took the theme's title bar style (Adwaita: 46 px, black) */
     GtkWidget* titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_no_show_all(titlebar, TRUE);
     gtk_window_set_titlebar(GTK_WINDOW(w), titlebar);

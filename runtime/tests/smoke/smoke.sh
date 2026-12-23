@@ -1,15 +1,6 @@
 #!/bin/bash
-# Smoke test "broker": two apps between each other through the unchanged system services of the device world (world.sh,
-# without a desktop): hello (started headless: its steps run, the activity finishes before it has a window) and prov.
-#  - PackageManager: hello's permission checks as the user decided them (cmd package grant: CAMERA granted, RECORD_AUDIO
-#    not), signatures as apps see them (signed test APKs) and no signature spoofing for hello, which asks for it (not
-#    microG), not even when the shell grants it;
-#  - a provider of prov: its process publishes it (dumpsys activity providers), query/getType/call with the caller's uid, a
-#    private provider refused (SecurityException);
-#  - broadcasts: registered, through a PendingIntent, ordered to a manifest receiver of prov with its result;
-#  - a started and bound service of prov answers with the caller's uid, and is stopped after;
-#  - each app's pid namespace: only its app's processes visible; settings as an app reads them, writing system settings refused.
-# usage: smoke.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "broker": two apps (hello headless, prov) between each other through the unchanged system services of the device world (world.sh, no desktop).
+# Covers permission checks and signatures (no signature spoofing), prov's providers (uid, private refused), broadcasts, started and bound service, per-app pid namespace, settings as an app reads them.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 P=io.github.jimbambuli.ahl.hello; PV=io.github.jimbambuli.ahl.prov
 world_start
@@ -17,9 +8,9 @@ install_apks $B/hello.apk $B/prov.apk
 U=$(uidof $P); UV=$(uidof $PV)
 { sh package grant $P android.permission.CAMERA; sh package grant $P android.permission.FAKE_PACKAGE_SIGNATURE; } > $O/grant.txt 2>&1   # the user's decisions
 start main $P/.Main --ez io.github.jimbambuli.ahl.headless true
-# what the checks look at and arrives after the app's own steps (the bound service and its stop, the broadcasts): at most 30 s
+# what the checks look at arrives after the app's own steps (bound service, broadcasts): at most 30 s
 for i in $(seq 300); do applog $P | grep -q 'HELLO service connected' && applog $P | grep -q 'PING x=pending' && applog $P | grep -q 'ordered result from' && break; sleep 0.1; done
-dumpsys activity providers $PV > $O/providers.txt 2>&1
+for i in $(seq 20); do dumpsys activity providers $PV > $O/providers.txt 2>&1; grep -qE "proc=ProcessRecord\{.*:$PV/" $O/providers.txt && break; sleep 0.3; done
 for i in $(seq 100); do dumpsys activity services $PV > $O/services.txt 2>&1; grep -q 'ServiceRecord.*Svc' $O/services.txt || break; sleep 0.3; done
 world_stop
 { applog $P; grep -a 'HELLO ' $L; } > $O/app.log

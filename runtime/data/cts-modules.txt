@@ -1,0 +1,126 @@
+# CTS modules (shell patterns of their names) that need a test world of another kind or are left out, the short selection and the
+# options Tradefed gets, each under [SECTION: reason]. Read by tests/cts/cts; a module that is in no section runs in plain worlds.
+
+[net: test networks (TAP devices) and a Wi-Fi network, which AOSP's ConnectivityTestTargetPreparer and TestNetworkManager need]
+CtsJobSchedulerTestCases
+CtsNetApi23TestCases
+CtsNetTestCases*
+CtsVcnTestCases
+
+[bt: a fake BlueZ, with which the world has Bluetooth]
+CtsBluetoothTestCases
+CtsMediaAudioTestCases
+
+[alone: image, sound or frame timing; not measured with other worlds beside it]
+CtsCamera*
+CtsMedia*
+CtsSurfaceControlTests
+CtsVideo*
+
+[skip: multiple users and work profiles, which the product does not have]
+CtsAdminPackageInstallerTestCases
+CtsAdminTestCases
+CtsCameraHeadlessSystemUserTestCases
+CtsContentProviderMultiUserTest
+CtsDevicePolicy*
+CtsDomainVerificationDeviceMultiUserTestCases
+CtsDropBoxManagerTestCases*
+CtsMultiUser*
+CtsPackageInstallerCUJMultiUsersTestCases
+CtsPackageManagerMultiUserHostTestCases
+CtsPermissionMultiUserTestCases
+CtsRoleMultiUserTestCases
+CtsSecurityTestCases_multiuser
+CtsUserRestrictionTestCases
+CtsWebkitMultiuserTestCases
+
+[skip: updates of the system image and its APEXes: the device world is read-only and comes with the product]
+CtsAddApkToApexHostTestCases
+CtsApexTestCases
+CtsInstallHostTestCases
+CtsKernelConfigTestCases
+CtsRollbackManager*
+CtsStagedInstallHostTestCases
+
+[skip: Android input methods: the desktop's text input takes their place]
+CtsInputMethod*
+
+[skip: another form factor (automotive, television, watch)]
+CtsCar[BHT]*
+CtsLeanbackJankTestCases
+CtsTv*
+CtsWearableSensingServiceTestCases
+
+[skip: no virtual machines]
+CtsMicrodroidDisabledTestCases
+Microdroid*
+
+[skip: root, which the world's adbd refuses]
+CtsPackageInstallSessionTestCases
+CtsPackageInstallTestCases
+CtsUpdateOwnershipEnforcementTestCases
+
+[skip: 32-bit only]
+CtsRenderscriptLegacyTestCases
+
+[skip: two devices]
+CtsCompanionDeviceManagerMultiDeviceTests
+CtsConnectivityMultiDevicesTestCases
+CtsMultiDeviceGenericRangingTests
+CtsPermissionMultiDeviceTestCases
+
+[skip: excluded by AOSP itself (cts-known-failures.xml)]
+CtsJvmtiRunTest912HostTestCases
+CtsJvmtiRunTest913HostTestCases
+
+[option: no request to Google's server for newer dynamic configurations; the suite's own are used and the devices have no network of the machine]
+--has-server-side-config false
+--test-arg com.android.compatibility.common.tradefed.targetprep.DynamicConfigPusher:has-server-side-config:false
+
+[option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
+--skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
+--skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
+--skip-system-status-check com.android.tradefed.suite.checker.EnforcedSeLinuxChecker
+
+[option: technically open: `cmd network_stack apf wlan0 pause` in the setup of each of its tests never returns, and each would wait for the module's limit of 25 minutes]
+--exclude-filter 'CtsNetTestCases android.net.cts.ApfIntegrationTest'
+
+[default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
+CtsAccountManagerTestCases
+CtsAlarmManagerTestCases
+CtsAttributionSourceTestCases
+CtsBlobStoreTestCases
+CtsCredentialManagerTestCases
+CtsDisplayTestCases
+CtsDownloadManagerTestCases
+CtsGameManagerTestCases
+CtsGrammaticalInflectionTestCases
+CtsHardwareTestCases
+CtsInputTestCases
+CtsMidiTestCases
+CtsNNAPIJavaTestCases
+CtsNativeHardwareTestCases
+CtsNativeMidiTestCases
+CtsNativeResourcesTestCases
+CtsNetHttpTestCases
+CtsOpenGLTestCases
+CtsOsTestCases
+CtsPackageManagerTestCases
+CtsPdfTestCases
+CtsPdfModuleTestCases
+CtsPermissionPolicyTestCases
+CtsRenderscriptTestCases
+CtsResourcesTestCases
+CtsSelinuxTargetSdkCurrentTestCases
+CtsUiAutomationTestCases
+CtsUsbManagerTestCases
+CtsScopedStorageDeviceOnlyTest
+CtsScopedStorageGeneralTest
+CtsScopedStorageRedactUriTest
+CtsAdbHostTestCases
+CtsJvmtiRunTest902HostTestCases
+CtsJvmtiRunTest1900HostTestCases
+CtsNetApi23TestCases
+CtsNetTestCases:android.net.cts.NsdManagerTest
+CtsBluetoothTestCases
+CtsMediaMuxerTestCases

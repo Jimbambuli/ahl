@@ -1,5 +1,4 @@
-# openfiles.py DIR: the files a desktop opens with the test app open (opentest.sh, flatpak/devcase.sh open): test.pdf (one
-# page), picture.png (64x48, #2f8f6a), note.txt ("hello note")
+# openfiles.py DIR: the files a desktop opens with the test app open: test.pdf (one page), picture.png (64x48, #2f8f6a), note.txt ("hello note")
 import struct, sys, zlib
 d = sys.argv[1]
 s = b"BT /F1 28 Tf 30 120 Td (AHL open test) Tj ET 0.18 0.56 0.42 rg 30 40 240 40 re f"

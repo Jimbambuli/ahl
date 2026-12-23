@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gallery2 picks (GalleryActivity, and CropActivity for a pick with "crop"); viewing, editing, the camera, the wallpaper,
+     widgets and importing are not its part here (the filters of GalleryActivity itself: packages-apps-Gallery2-0001) -->
+<config>
+    <component-override package="com.android.gallery3d">
+        <component class="com.android.gallery3d.app.MovieActivity" enabled="false" />
+        <component class="com.android.gallery3d.app.Gallery" enabled="false" />
+        <component class="com.cooliris.media.Gallery" enabled="false" />
+        <component class="com.android.camera.CameraActivity" enabled="false" />
+        <component class="com.android.camera.CameraLauncher" enabled="false" />
+        <component class="com.android.camera.DisableCameraReceiver" enabled="false" />
+        <component class="com.android.gallery3d.ingest.IngestActivity" enabled="false" />
+        <component class="com.android.gallery3d.app.Wallpaper" enabled="false" />
+        <component class="com.android.gallery3d.app.TrimVideo" enabled="false" />
+        <component class="com.android.gallery3d.filtershow.FilterShowActivity" enabled="false" />
+        <component class="com.android.gallery3d.gadget.PhotoAppWidgetProvider" enabled="false" />
+        <component class="com.android.gallery3d.gadget.WidgetConfigure" enabled="false" />
+        <component class="com.android.gallery3d.app.PackagesMonitor" enabled="false" />
+    </component-override>
+</config>

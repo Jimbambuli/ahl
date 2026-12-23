@@ -14,7 +14,7 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 
-/** What windows of an app do (tests/smoke/win.sh): each thing to click is a block of one colour, which a screenshot finds. */
+/** What windows of an app do (win.sh): each thing to click is a one-colour block a screenshot finds. */
 public class Main extends Activity {
     static final int GROUND = 0xff3366cc;
     static void log(String s) { Log.i("WINT", s); System.err.println("WINT " + s); }
@@ -22,12 +22,11 @@ public class Main extends Activity {
         View v = new View(this);
         v.setBackgroundColor(color);
         v.setDefaultFocusHighlightEnabled(false);
-        v.setContentDescription(name);   // the accessibility nodes find it by its name (Nodes)
+        v.setContentDescription(name);
         v.setOnClickListener(x -> { log("click " + name); r.run(); });
         return v;
     }
     int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    /** Blocks side by side in the place of one (the column is full). */
     LinearLayout row(View... blocks) {
         LinearLayout l = new LinearLayout(this);
         for (View b : blocks) l.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1));
@@ -43,25 +42,21 @@ public class Main extends Activity {
     }
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if ("widget".equals(getIntent().getStringExtra("io.github.jimbambuli.ahl.steps"))) startActivity(new Intent(this, WidgetHost.class));   // W3
+        if ("widget".equals(getIntent().getStringExtra("io.github.jimbambuli.ahl.steps"))) startActivity(new Intent(this, WidgetHost.class));
         log("create " + getClass().getSimpleName() + " density " + getResources().getDisplayMetrics().densityDpi + " " + getString(R.string.bucket));
-        log("mode " + getClass().getSimpleName() + (isInMultiWindowMode() ? " multi-window" : " fullscreen"));   // freeform task or a phone's (W4)
+        log("mode " + getClass().getSimpleName() + (isInMultiWindowMode() ? " multi-window" : " fullscreen"));
         look();
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "out-R6d.txt"))) { o.write("file-out-R6d\n".getBytes()); }
         catch (java.io.IOException x) { log("file " + x); }
         content();
-        getWindow().getDecorView().setOnDragListener(this::drag);   // drops from the desktop (W10)
-        // the header the desktop does not draw (W2): its height as the captionBar inset of the window
+        getWindow().getDecorView().setOnDragListener(this::drag);
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
             log("insets " + getClass().getSimpleName() + " caption " + in.getInsets(android.view.WindowInsets.Type.captionBar()).top
-                    + " nav " + in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom);   // "+ navigation bar" (A3)
+                    + " nav " + in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom);
             return v.onApplyWindowInsets(in);
         });
     }
-    /** A drag from the app (W10): a press on "carry" moved by 10 px starts a drag within the window with the text "carried";
-     *  on "fling" a global drag (DRAG_FLAG_GLOBAL) with the text "flung-W10", which other clients may take; on "link" a
-     *  global drag of a link (https), on "file" one of the app's own file (its provider Files, the URI granted for reading:
-     *  DRAG_FLAG_GLOBAL_URI_READ). */
+    /** A drag from the app: a press on "carry" moved 10 px starts a drag with the text "carried"; "fling": global drag "flung-W10"; "link": global drag of a link; "file": the app's own file via its provider, DRAG_FLAG_GLOBAL_URI_READ. */
     View carry() { return carry(0xff447799, "carry", "carried", 0); }
     View carry(int color, String name, String text, int flags) { return carry(color, name, android.content.ClipData.newPlainText("", text), flags); }
     static final android.net.Uri LINK = android.net.Uri.parse("https://example.org/linked-R6d");
@@ -74,7 +69,7 @@ public class Main extends Activity {
             else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && Math.hypot(e.getX() - at[0], e.getY() - at[1]) > 10 && at[0] >= 0) {
                 at[0] = -1;
                 log("drag start " + x.startDragAndDrop(clip, new View.DragShadowBuilder(x), null, flags) + " tool " + e.getToolType(0));
-                if (name.equals("drop")) x.postDelayed(() -> { log("cancel drag"); x.cancelDragAndDrop(); }, 300);   // cancelDragAndDrop
+                if (name.equals("drop")) x.postDelayed(() -> { log("cancel drag"); x.cancelDragAndDrop(); }, 300);
             } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) log(name + " cancel");
             return true;
         });
@@ -85,7 +80,6 @@ public class Main extends Activity {
         catch (Exception x) { return x.getClass().getSimpleName(); }
     }
 
-    /** Drag and drop (W10): what reaches the window, the dropped text. */
     boolean drag(View v, android.view.DragEvent e) {
         String n = getClass().getSimpleName();
         switch (e.getAction()) {
@@ -96,7 +90,7 @@ public class Main extends Activity {
                 android.net.Uri u = e.getClipData().getItemAt(0).getUri();
                 if (u == null) { log("drop " + n + " text " + e.getClipData().getItemAt(0).getText()); return true; }
                 if (!"content".equals(u.getScheme())) { log("drop " + n + " link " + e.getClipDescription().getMimeType(0) + " " + u); return true; }
-                // a file (15b): not readable before the permissions are taken, then readable (as the CTS drag targets do)
+                // a file: unreadable before the permissions are taken, then readable (as CTS drag targets)
                 log("drop " + n + " file " + e.getClipDescription().getMimeType(0) + " before take " + read(u));
                 android.view.DragAndDropPermissions p = requestDragAndDropPermissions(e);
                 log("drop " + n + " file permissions " + (p != null) + " read " + read(u));
@@ -107,17 +101,15 @@ public class Main extends Activity {
         return true;
     }
     static boolean listening;
-    void look() {   // the desktop's look (W5a): night mode, text size, contrast; changes in the process and of the contrast
+    void look() {
         android.app.UiModeManager um = getSystemService(android.app.UiModeManager.class);
         log("look " + getClass().getSimpleName() + " " + look(getResources().getConfiguration()) + " contrast " + um.getContrast());
-        // Dynamic Color (W5b): the system palette and a color token of the framework, and the hue of accent1 500
         int a = getColor(android.R.color.system_accent1_500), p = getColor(android.R.color.system_primary_light);
         float[] hsv = new float[3]; android.graphics.Color.colorToHSV(a, hsv);
         log("colors " + getClass().getSimpleName() + " accent1_500 #" + Integer.toHexString(a) + " primary_light #" + Integer.toHexString(p) + " hue " + Math.round(hsv[0]));
         display("");
         if (listening) return;
         listening = true;
-        // the display follows the desktop's output the window is on (W9): DisplayManager's listeners hear the change
         getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
             @Override public void onDisplayAdded(int id) {}
             @Override public void onDisplayRemoved(int id) {}
@@ -129,9 +121,9 @@ public class Main extends Activity {
         });
         um.addContrastChangeListener(getMainExecutor(), c -> log("contrast changed " + c));
     }
-    void display(String what) {   // the default display: its mode, refresh rate and density
+    void display(String what) {
         android.view.Display d = getSystemService(android.hardware.display.DisplayManager.class).getDisplay(0);
-        android.view.Display.Mode md = d.getMode();   // getRealSize of an app: its window's bounds
+        android.view.Display.Mode md = d.getMode();
         android.util.DisplayMetrics m = new android.util.DisplayMetrics(); d.getRealMetrics(m);
         log("display " + what + md.getPhysicalWidth() + "x" + md.getPhysicalHeight() + " " + Math.round(d.getRefreshRate()) + " Hz dpi " + m.densityDpi);
     }
@@ -152,10 +144,9 @@ public class Main extends Activity {
                 row(carry(0xff7733aa, "link", android.content.ClipData.newRawUri("", LINK), View.DRAG_FLAG_GLOBAL),
                         carry(0xff33aa77, "file", new android.content.ClipData("file", new String[] {"text/plain"}, new android.content.ClipData.Item(FILE)),
                                 View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ)), text());
-        root.setOnTouchListener((v, e) -> pen(e)); root.setOnHoverListener((v, e) -> pen(e));   // a stylus beside the blocks (W15)
+        root.setOnTouchListener((v, e) -> pen(e)); root.setOnHoverListener((v, e) -> pen(e));
         setContentView(root);
     }
-    /** A stylus's events as the app sees them: action, tool, source, pressure, tilt, orientation, buttons, place. */
     boolean pen(android.view.MotionEvent e) {
         int tool = e.getToolType(0);
         if (tool != android.view.MotionEvent.TOOL_TYPE_STYLUS && tool != android.view.MotionEvent.TOOL_TYPE_ERASER) return false;
@@ -164,13 +155,13 @@ public class Main extends Activity {
                 e.getDevice() != null ? e.getDevice().getName() : "none", e.getPressure(), e.getAxisValue(android.view.MotionEvent.AXIS_TILT), e.getOrientation(), e.getButtonState(), e.getX(), e.getY()));
         return true;
     }
-    View text() {   // a text for an assistive technology's reading (W13 b, AT-SPI Text), last in the column
+    View text() {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText("Hello world. Second sentence.");
         t.setTextSize(9);
         return t;
     }
-    View capture() {   // pointer capture (W8): a click asks for it, the right button gives it back
+    View capture() {
         View v = block(0xff336699, "capture", () -> { });
         v.setOnClickListener(x -> { log("click capture"); x.setFocusableInTouchMode(true); x.requestFocus(); x.requestPointerCapture(); });
         v.setOnCapturedPointerListener((x, e) -> {
@@ -181,7 +172,7 @@ public class Main extends Activity {
         });
         return v;
     }
-    void icon() {   // the task's icon (W6): a green square as the TaskDescription's icon
+    void icon() {
         android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888);
         b.eraseColor(0xff00cc66);
         setTaskDescription(new android.app.ActivityManager.TaskDescription(null, b));
@@ -189,8 +180,8 @@ public class Main extends Activity {
     }
     @Override public void onPointerCaptureChanged(boolean has) { log("capture " + has); }
     void start(Class<?> c) { startActivity(new Intent(this, c)); }
-    @Override public void onBackPressed() { if (getClass() != Main.class) { super.onBackPressed(); return; } log("back Main"); }   // Main stays
-    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {   // fingers (W7): action, count, source, tool, device
+    @Override public void onBackPressed() { if (getClass() != Main.class) { super.onBackPressed(); return; } log("back Main"); }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) {
             android.view.InputDevice d = e.getDevice();
             log("touch " + android.view.MotionEvent.actionToString(e.getAction()) + " pointers " + e.getPointerCount() + " id " + e.getPointerId(e.getActionIndex())
@@ -205,7 +196,7 @@ public class Main extends Activity {
     @Override protected void onStop() { super.onStop(); log("stop " + getClass().getSimpleName()); }
     @Override protected void onRestart() { super.onRestart(); log("restart " + getClass().getSimpleName()); }
     @Override protected void onDestroy() { super.onDestroy(); log("destroy " + getClass().getSimpleName()); }
-    @Override protected void onNewIntent(Intent i) {   // W11: CLEAR_TOP|SINGLE_TOP brings the intent here; then CLEAR_TASK
+    @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i); log("new intent " + getClass().getSimpleName() + " " + i.getStringExtra("clear"));
         if ("task".equals(i.getStringExtra("clear"))) new Handler(getMainLooper()).postDelayed(() -> { log("start Main clearing the task");
             startActivity(new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)); }, 1000);
@@ -219,8 +210,7 @@ public class Main extends Activity {
         return d;
     }
     void dialog() { ask(0xffff8800, "in dialog", () -> { }); }
-    /** A popup that is not focusable and watches outside touches (as a non-modal ListPopupWindow, AutoCompleteTextView's list):
-     *  a click next to it gives it ACTION_OUTSIDE, PopupWindow dismisses it. */
+    /** A non-focusable popup watching outside touches (as a non-modal ListPopupWindow): a click next to it gives it ACTION_OUTSIDE and PopupWindow dismisses it. */
     void watch() {
         PopupWindow p = new PopupWindow(this);
         p.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.WHITE));

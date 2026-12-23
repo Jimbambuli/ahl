@@ -13,17 +13,10 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.widget.TextView;
 
-/** The sensors as an app sees them (public SDK only). Every step is a line "SENS ..." in the log. Started with the extra
- *  "mode": "list" names the sensors, the default sensors and the features; without it the app listens to the light, the
- *  proximity and the device orientation sensor and to every dynamic sensor that comes; "mag" listens to the magnetic field
- *  sensors (calibrated and uncalibrated, SENSOR_DELAY_NORMAL) and to every dynamic one of them that comes, their events as
- *  "mag TYPE VALUES... acc ACCURACY age MS ts NS" (MS: how long before now the field was measured, NS: its timestamp).
- *  The listener is the process's, not the activity's: it stays registered when the activity is finished.
- *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "finish" finishes the activity. */
+/** The sensors as an app sees them (public SDK), "SENS ..." log lines. Extra "mode": "list" names sensors, defaults and features; without it the app listens to light, proximity, device orientation and every dynamic sensor; "mag" listens to magnetic field sensors (calibrated and uncalibrated) as "mag TYPE VALUES... acc ACCURACY age MS ts NS". The listener is the process's and survives the finished activity. A new intent with "do": flush, stop, finish. */
 public class Main extends Activity {
     static final String TAG = "senstest";
-    static final int TYPE_DEVICE_ORIENTATION = 27;   // Sensor.TYPE_DEVICE_ORIENTATION, not in the SDK
-    /** per sensor type: the event's reading is of now if it was taken after this (its registration, then its last event) */
+    static final int TYPE_DEVICE_ORIENTATION = 27;  // not in the SDK
     static final java.util.Map<Integer, Long> SINCE = new java.util.concurrent.ConcurrentHashMap<>();
     static final SensorEventListener LISTENER = new SensorEventListener2() {
         @Override public void onSensorChanged(SensorEvent e) {
@@ -35,7 +28,6 @@ public class Main extends Activity {
         @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
         @Override public void onFlushCompleted(Sensor s) { out("flush complete " + s.getType()); }
     };
-    /** the magnetic field sensors' events: all their values, the accuracy, and the age of the measurement in ms */
     static final SensorEventListener MAG = new SensorEventListener() {
         @Override public void onSensorChanged(SensorEvent e) {
             StringBuilder b = new StringBuilder("mag " + e.sensor.getType());

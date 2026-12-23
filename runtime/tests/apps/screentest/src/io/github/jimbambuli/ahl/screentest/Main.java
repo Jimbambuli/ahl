@@ -16,11 +16,8 @@ import android.view.SurfaceView;
 import android.view.WindowManager;
 
 /**
- * Display test app (smoke "screen"): a video app without FLAG_KEEP_SCREEN_ON, as one that only plays (with the extra "keep"
- * true: with FLAG_KEEP_SCREEN_ON, as a video player keeps the display on while it plays). MediaPlayer plays
- * getFilesDir()/loop.mp4 in a loop on a SurfaceView; every 5 s "SCREEN playing S s position P" while it plays (S: seconds of
- * playing since the first frame, without input). The activity's and the Surface's life, ACTION_SCREEN_OFF/ON and USER_PRESENT with
- * PowerManager.isInteractive: "SCREEN ..." lines on stderr. Public SDK only.
+ * Display test app (smoke "screen"): MediaPlayer loops getFilesDir()/loop.mp4 on a SurfaceView, without FLAG_KEEP_SCREEN_ON (extra "keep" true: with it, as a video player);
+ * every 5 s "SCREEN playing S s position P"; also activity and Surface life, SCREEN_OFF/ON, USER_PRESENT and isInteractive as "SCREEN ..." lines. Public SDK.
  */
 public class Main extends Activity implements SurfaceHolder.Callback {
     static void log(String s) { System.err.println("SCREEN " + s); }

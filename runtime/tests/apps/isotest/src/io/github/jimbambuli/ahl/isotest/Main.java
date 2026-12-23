@@ -14,7 +14,7 @@ import android.os.Process;
 import java.io.File;
 import java.io.FileOutputStream;
 
-/** The app the isolated processes belong to: a secret file; log lines "ISO ..." (tests/smoke/iso.sh). */
+/** The app the isolated processes belong to: a secret file; log lines "ISO ..." (iso.sh). */
 public class Main extends Activity {
     static void log(String s) { System.err.println("ISO " + s); }
     File secret;
@@ -28,37 +28,34 @@ public class Main extends Activity {
                 + " host " + new File(System.getenv("AHL_REG") + "/io.github.jimbambuli.ahl.prov/base.apk").exists() + "," + new File(System.getenv("AHL_APPS") + "/io.github.jimbambuli.ahl.prov").exists()
                 + "," + new File(System.getenv("AHL_RUN") + "/sock").exists() + " packages " + java.util.Arrays.toString(new File("/data/app").list()));
         } catch (java.io.IOException e) { log("FAILED " + e); }
-        // what confines its isolated processes with this kernel (the self-test's report, AHL draft 8.3 §6.3)
         try { log("protection " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.isolated_protection")); }
         catch (ReflectiveOperationException e) { log("protection ? " + e); }
-        // the Landlock layer of the sandbox' view of /sys (jni/seal.h seal_sys_view): under it / is not listed, as on a device
+        // Landlock layer of the sandbox' /sys view (seal.h seal_sys_view): under it / is not listed, as on a device
         log("root " + (new File("/").list() == null ? "refused" : "listed"));
-        // two instances of one isolated service (bindIsolatedService), then one with useAppZygote; the second and the app
-        // zygote's try every way (their lines "try ..." and "tryz ..."), with the first as their sibling
+        // two instances of one isolated service, then one with useAppZygote; the second and the app zygote's try every way, the first is their sibling
         bind(new Intent(this, Iso.class), "a", x -> {
             int sib = x;
             bind(new Intent(this, Iso.class), "b", y -> log("instances " + (sib != y ? "two processes" : "FAILED one process")), 1, sib);
             bind(new Intent(this, IsoZ.class), null, z -> { }, 1, sib);
         }, 0, 0);
     }
-    int pending = 2;   // the answers with ways tried: "done" after both
-    /** the other way (AHL 8.3 §6.3): what the app reaches of its isolated process PID (another uid on a device; here the
-     *  same kernel uid, the process not dumpable): "ISO toward OP=OPEN|eERRNO" */
+    int pending = 2;
+    /** The other way: what the app reaches of its isolated process PID (another uid on a device; here the same kernel uid, process not dumpable). */
     static void toward(int pid) {
         System.loadLibrary("iso");
         String q = "/proc/" + pid + "/";
         StringBuilder o = new StringBuilder();
         String[][] f = {{"mem", "mem"}, {"environ", "environ"}, {"maps", "maps"}, {"root", "root/."}, {"cwd", "cwd/."}, {"fd", "fd"}};
         for (String[] e : f) { long fd = Try.call(257, -100, q + e[1], 0, 0); if (fd >= 0) Try.call(3, fd); o.append(e[0]).append('=').append(fd >= 0 ? "OPEN" : "e" + -fd).append(' '); }
-        byte[] iov = new byte[16];   // struct iovec {0, 1}: one byte at address 0 (EPERM if refused, else EFAULT)
+        byte[] iov = new byte[16];  // struct iovec {0, 1}: one byte at address 0 (EPERM if refused, else EFAULT)
         iov[8] = 1;
-        long r = Try.call(310, pid, iov, 1, iov, 1, 0);   // process_vm_readv
+        long r = Try.call(310, pid, iov, 1, iov, 1, 0);
         o.append("vmread=").append(r >= 0 ? "OPEN" : "e" + -r).append(' ');
-        long pfd = Try.call(434, pid, 0), g = pfd >= 0 ? Try.call(438, pfd, 0, 0) : pfd;   // pidfd_open, pidfd_getfd of its fd 0
+        long pfd = Try.call(434, pid, 0), g = pfd >= 0 ? Try.call(438, pfd, 0, 0) : pfd;
         if (g >= 0) Try.call(3, g);
         if (pfd >= 0) Try.call(3, pfd);
         o.append("pidfd_getfd=").append(g >= 0 ? "OPEN" : "e" + -g).append(' ');
-        long k = Try.call(62, pid, 0);   // kill(pid, 0): no signal sent
+        long k = Try.call(62, pid, 0);
         o.append("kill0=").append(k >= 0 ? "OPEN" : "e" + -k);
         log("toward " + o);
     }

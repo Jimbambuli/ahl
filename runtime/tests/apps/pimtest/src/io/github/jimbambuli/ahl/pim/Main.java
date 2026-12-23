@@ -20,11 +20,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Contacts, call log and calendar as apps use them (public SDK only). Extra "url", comma separated commands, run one after
- * the other: cadd, cread, cupd, cdel (a local contact: insert, read, change, delete), calllog, calcal (a local calendar,
- * inserted as its sync adapter, as apps without an account do), calev (an event in 70 s with a reminder 1 minute before),
- * calwait (the reminder: EVENT_REMINDER and its CalendarAlerts row), calread, caldel, deny (what an app without the
- * permissions gets), pick (ACTION_PICK of a contact), then "next:PKG" starts PKG with what follows. Every result is a line "PIM ..." in the app's log.
+ * Contacts, call log and calendar as apps use them (public SDK). Extra "url": comma separated commands run in turn: cadd, cread, cupd, cdel, calllog, calcal, calev (event in 70 s,
+ * reminder 1 minute before), calwait, calread, caldel, deny, pick, "next:PKG" (starts PKG with the rest). Results are "PIM ..." log lines.
  */
 public class Main extends Activity {
     static void log(String s) { System.err.println("PIM " + s); }
@@ -84,7 +81,6 @@ public class Main extends Activity {
 
     static int count(Cursor c) { try (c) { return c == null ? -1 : c.getCount(); } }
 
-    /** A contact without an account (local), as an app adds one: a raw contact with name and phone in one batch. */
     void cadd(ContentResolver r) throws Exception {
         ArrayList<ContentProviderOperation> ops = new ArrayList<>();
         ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
@@ -98,7 +94,6 @@ public class Main extends Activity {
         log("cadd raw " + rawId + " results " + res.length);
     }
 
-    /** The contact as apps read it: Phone (name, number), its contact through the lookup Uri, and a phone lookup. */
     void cread(ContentResolver r, String what) {
         try (Cursor c = r.query(Phone.CONTENT_URI, new String[] {Phone.DISPLAY_NAME, Phone.NUMBER, Phone.LOOKUP_KEY, Phone.CONTACT_ID},
                 Phone.RAW_CONTACT_ID + "=?", new String[] {String.valueOf(rawId)}, null)) {
@@ -135,7 +130,6 @@ public class Main extends Activity {
                 .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, "ahl").appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build();
     }
 
-    /** A local calendar (ACCOUNT_TYPE_LOCAL), inserted as its sync adapter. */
     void calcal(ContentResolver r) {
         Uri u = r.insert(asSyncAdapter(CalendarContract.Calendars.CONTENT_URI), values(CalendarContract.Calendars.ACCOUNT_NAME, "ahl",
                 CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL, CalendarContract.Calendars.NAME, "ahl",
@@ -146,7 +140,6 @@ public class Main extends Activity {
         log("calcal " + calId + " calendars " + count(r.query(CalendarContract.Calendars.CONTENT_URI, null, null, null, null)));
     }
 
-    /** An event in 70 s for 30 minutes with a reminder (alert) 1 minute before it. */
     void calev(ContentResolver r) {
         long start = System.currentTimeMillis() + 70_000;
         Uri e = r.insert(CalendarContract.Events.CONTENT_URI, values(CalendarContract.Events.CALENDAR_ID, calId, CalendarContract.Events.TITLE, TITLE,
@@ -158,7 +151,6 @@ public class Main extends Activity {
         log("calev event " + eventId + " reminder " + ContentUris.parseId(m));
     }
 
-    /** The reminder: EVENT_REMINDER (Reminder) within 60 s, and the event's row in CalendarAlerts. */
     void calwait(ContentResolver r) throws Exception {
         log("calwait broadcast " + REMINDED.await(60, TimeUnit.SECONDS));
         try (Cursor c = r.query(CalendarContract.CalendarAlerts.CONTENT_URI, new String[] {CalendarContract.CalendarAlerts.TITLE, CalendarContract.CalendarAlerts.MINUTES},
@@ -167,7 +159,6 @@ public class Main extends Activity {
         }
     }
 
-    /** The event as calendar apps read it: Instances of the next hour. */
     void calread(ContentResolver r) {
         long now = System.currentTimeMillis();
         Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
@@ -179,7 +170,6 @@ public class Main extends Activity {
         }
     }
 
-    /** Without READ/WRITE_CONTACTS and READ/WRITE_CALENDAR: what the providers answer. */
     void deny(ContentResolver r) {
         try_("deny contacts read", () -> count(r.query(ContactsContract.Contacts.CONTENT_URI, null, null, null, null)));
         try_("deny contacts write", () -> r.insert(ContactsContract.RawContacts.CONTENT_URI, new ContentValues()));
@@ -188,7 +178,6 @@ public class Main extends Activity {
         try_("deny calendar write", () -> r.insert(CalendarContract.Events.CONTENT_URI, values(CalendarContract.Events.TITLE, "x")));
     }
 
-    /** startActivityForResult on the UI thread; waits up to 60 s for onActivityResult. */
     boolean forResult(Intent i) throws Exception {
         result = new CountDownLatch(1);
         runOnUiThread(() -> {
@@ -203,7 +192,6 @@ public class Main extends Activity {
         if (result != null) result.countDown();
     }
 
-    /** ACTION_PICK of a contact (the Contacts app); the picked contact is read through the returned Uri (its grant). */
     void pick(ContentResolver r) throws Exception {
         log("pick returned " + forResult(new Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI)));
         if (resultData == null || resultData.getData() == null) return;

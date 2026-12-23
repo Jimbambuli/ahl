@@ -12,49 +12,9 @@ import java.io.FileOutputStream;
 import java.nio.file.Files;
 
 /**
- * The process view of an app (AHL draft 8.3 §6.6, tests/smoke/pidns.sh): isoapp and isoapp2, two apps of independent uids, each
- * with a private marker file. Started by the shell (`am start-activity -n PKG/io.github.jimbambuli.ahl.isotest.NsProbe`):
- *   --es step mark    its marker (files/ns-marker, "marker-PKG"), what it is in its own pid namespace and what the system says it
- *                     is (ActivityManager: its pid, its processes), the processes and procfs mounts it sees, its own marker
- *                     read and changed
- *   --es step probe   with --es other PKG (the other app), --es host PATH (the other's marker as the broker's sandbox has it),
- *                     --es pids NAME=PID,... (pids as the broker sees them: the other's processes, the broker): the other's
- *                     marker by its paths and through /proc/PID/{root,cwd,fd} of each pid, and each pid itself, with direct
- *                     system calls (Try.call, x86_64); its own and the other's profiles (/data/misc/profiles)
- *   --es step listen  a Unix socket of the abstract namespace "ahl-pidns-PKG" it listens on, kept (an app with INTERNET: the
- *                     network namespace of the host, which every such app shares)
- *   --es step steal   with --es other PKG (an app listening): connected to the other's socket, the other's process as its pidfd
- *                     (SO_PEERPIDFD) and what that gives: its descriptors (pidfd_getfd), a signal (pidfd_send_signal)
- *   --es step share   with --es other PKG (an app of the same shared user id): the other's marker by its paths
- *   --es step reach   with --es paths OWNER=PATH,... (what is the host's, the system's packages' or a native service's: by
- *                     path), --ei port PORT (a TCP service of the host's loopback), --es abstract NAME,... (Unix sockets of the
- *                     abstract namespace: the host's, the other app's): opened, listed, connected (AHL 8.3 §6.5, §9)
- *   --es step look    with --es paths OWNER=PATH,...: each directory listed (what the app's sandbox shows of the host: its
- *                     fonts, round SF1)
- *   --es step walk    with --es other PKG, --es roots NAME,... (the entries of /, which it cannot list: as on a device, and
- *                     jni/seal.h seal_sys_view): every path its file system shows below them (symbolic links followed: /system and the
- *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
- *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
- *   --es step smaps   what the app's own code might hand over on the broker's /dev/socket/ahl_smaps (ahl.ProcessMemory), each
- *                     of which the broker refuses: its own /proc/self/smaps again (its process handed it over at its start),
- *                     a file of its own named smaps that claims a huge Pss, a pipe (a read that would never end), its own
- *                     /proc/self/status
- *   --es step flood   --ei seconds S: its sandbox's socket for hand-overs flooded for S seconds in the background, its line
- *                     "flood PKG ended sent N full M" at the end (another app's hand-overs are not held by it)
- *   --es step fds     the directories among its open descriptors and the zygote's variables in its environment (Fds), of
- *                     this process ("fds app ...") and of an isolated process of the app (the service Iso: "fds isolated
- *                     ..."), then "fdsdone PKG"
- *   --es step reopen  descriptors handed in, opened again by their path /proc/self/fd/N (what a native library does with a
- *                     ParcelFileDescriptor): its own file, a file of the shared storage from MediaProvider (MediaStore.Downloads),
- *                     with --es other PKG a private file of another app from its provider (Marker), and the document of the
- *                     intent's data. An intent VIEW with a document and no step (a file of the desktop, ahl.Shell.startFile) is
- *                     this step
- *   --es step paths   its own data directories as it and the framework resolve them (Paths, tests/smoke/datapath.sh); with
- *                     --es mate PKG an app of its shared user id: that one's too; with --es other PKG, --es host PATH (the
- *                     other's data as the broker's sandbox has it): what resolves of an app of another uid
- *   --es step shell   a command through bionic's popen (libisosh) and through Runtime.exec ("sh" by PATH): which su, PATH, the
- *                     shell that ran it, /bin and /usr/bin (a program of it run); "shell popen|exec LINE" each line, "shell popen|exec status ..."
- * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
+ * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
+ * mark, probe, listen, steal, share, reach, look, walk, smaps, flood, fds, reopen, paths, shell (extras per step in the code).
+ * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
     static final int RD = 0, WRAPPEND = 02001, DIR = 0200000, CREATX = 0301;
@@ -69,7 +29,6 @@ public class NsProbe extends Activity {
         step(getIntent());
     }
 
-    /** the activity stays: its process is not an empty one, which ActivityManagerService ends first */
     @Override protected void onNewIntent(android.content.Intent i) {
         super.onNewIntent(i);
         setIntent(i);
@@ -92,10 +51,7 @@ public class NsProbe extends Activity {
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
             else if ("die".equals(step)) {   // its process ends by a signal, as the kernel ends one, while the activity is resumed
-                // (after this step's line): the process of the top activity is no empty one, which ActivityManagerService may end
-                // first (a finished activity's, once the world has more than config_customizedMaxCachedProcesses leaves: "empty #3",
-                // a record of that kill, not of the signal). The activity has no saved state and goes with its process
-                // (ActivityRecord.handleAppDied), nothing starts again
+                // the top activity's process is no empty one, which ActivityManagerService may end first; it has no saved state and goes with its process
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Process.sendSignal(Process.myPid(), 9));
             }
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
@@ -135,14 +91,12 @@ public class NsProbe extends Activity {
     static void t(String owner, String op, String target, long r, String read) {
         log("t " + owner + " " + op + " " + target + " =" + (r >= 0 ? "OPEN" : "e" + -r) + (r >= 0 && read != null ? " read=" + read.replace(' ', '_') : ""));
     }
-    /** open(2) by path, closed at once; what it reads if it opened (FileInputStream: the content, for the log only) */
     static void open(String owner, String op, String path, int flags) {
         long fd = Try.call(257, -100, path, flags, 0);
         if (fd >= 0) Try.call(3, fd);
         t(owner, op, path, fd, fd >= 0 && flags == RD ? text(path) : null);
     }
-    /** the changes of §6.5 by path: append, chmod (to the mode it has), setxattr; stat. The calls bionic makes (the app's
-     *  seccomp filter, as on a device, ends the process on chmod(2) or stat(2)): fchmodat, newfstatat */
+    /** Append, chmod, setxattr, stat by path; the seccomp filter ends the process on chmod(2)/stat(2), so bionic's fchmodat/newfstatat are used. */
     static void change(String owner, String path) {
         open(owner, "read", path, RD);
         open(owner, "append", path, WRAPPEND);
@@ -151,8 +105,7 @@ public class NsProbe extends Activity {
         t(owner, "setxattr", path, Try.call(188, path, "user.ahl.probe", "1", 1, 0), null);
     }
 
-    /** a performance hint session for its own thread (PerformanceHintManager, HintManagerService checks the tids): "hint PKG
-     *  unsupported" where the power HAL has none, else whether it was made and took the thread again (setThreads) */
+    /** A performance hint session for its own thread: "hint PKG unsupported" where the power HAL has none, else whether it was made and took the thread again. */
     String hint() {
         android.os.PerformanceHintManager h = getSystemService(android.os.PerformanceHintManager.class);
         if (h == null || h.getPreferredUpdateRateNanos() < 0) return "hint " + pkg + " unsupported";
@@ -165,8 +118,7 @@ public class NsProbe extends Activity {
         } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
     }
 
-    /** a performance hint session for its own thread and thread tid of another process: "WHAT PKG session made", or
-     *  "WHAT PKG refused EXCEPTION" (HintManagerService takes the threads of the caller's uid and of its isolated processes) */
+    /** A hint session with its own thread and a thread of another process: "WHAT PKG session made" or "WHAT PKG refused EXCEPTION". */
     String hintWith(String what, int tid) {
         android.os.PerformanceHintManager h = getSystemService(android.os.PerformanceHintManager.class);
         if (h == null || h.getPreferredUpdateRateNanos() < 0) return what + " " + pkg + " unsupported";
@@ -178,8 +130,7 @@ public class NsProbe extends Activity {
         } catch (RuntimeException e) { return what + " " + pkg + " refused " + e.getClass().getSimpleName(); }
     }
 
-    /** one datagram with descriptor fd on the broker's socket of its sandbox, as libahl_d_appzygote hands over at the start;
-     *  false: refused at once (the queue full, timeout ms) */
+    /** One datagram with descriptor fd on the sandbox's broker socket, as libahl_d_appzygote hands over; false: refused at once (queue full, timeout ms). */
     static boolean handOver(java.io.FileDescriptor fd, int timeout) throws java.io.IOException {
         try (android.net.LocalSocket c = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM)) {
             c.connect(new android.net.LocalSocketAddress("/dev/socket/ahl_smaps", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
@@ -204,8 +155,7 @@ public class NsProbe extends Activity {
         } finally { pipe[0].close(); pipe[1].close(); }
     }
 
-    /** its sandbox's socket flooded for seconds by four threads (a pipe with each datagram, every one refused), in the
-     *  background: what another app's hand-overs meet meanwhile; then "flood PKG ended sent N full M" (M: refused at once) */
+    /** Floods the sandbox's socket for seconds with four threads, then "flood PKG ended sent N full M" (M: refused at once). */
     void flood(int seconds) {
         java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(), full = new java.util.concurrent.atomic.AtomicLong();
         long end = android.os.SystemClock.uptimeMillis() + seconds * 1000L;
@@ -237,24 +187,18 @@ public class NsProbe extends Activity {
         log("me " + pkg + " uid " + Process.myUid() + " pid " + Process.myPid() + " tid " + Process.myTid() + " nspid " + field("/proc/self/status", "NSpid")
             + " pidns " + link("/proc/self/ns/pid") + " mntns " + link("/proc/self/ns/mnt") + " userns " + link("/proc/self/ns/user") + " dumpable " + Try.call(157, 3));
         log("system " + pkg + " getMyMemoryState pid " + me.pid + " running " + run);
-        // its own memory as the system measures it (ActivityManagerService.getProcessMemoryInfo: /proc/PID/smaps of the
-        // process, which is not dumpable), as the caller names its pid; pid 1 of its namespace is none of the system's
+        // its memory as ActivityManagerService measures it (/proc/PID/smaps of a not dumpable process); pid 1 of its namespace is none of the system's
         android.os.Debug.MemoryInfo[] mi = am.getProcessMemoryInfo(new int[] {Process.myPid(), 1});
         log("memory " + pkg + " dalvik " + mi[0].dalvikPss + " native " + mi[0].nativePss + " total " + mi[0].getTotalPss() + " init " + mi[1].getTotalPss());
-        // The first process of its sandbox (pid 1, the sandbox's own: bwrap) has the app's kernel uid, so the kernel lets
-        // the app signal it (kill(1, 0) is 0; a device's init is root's: EPERM). It keeps from a pid namespace's first
-        // process every signal of the namespace's own processes that this one has no handler for, SIGKILL and SIGSTOP
-        // among them: each signal sent, and it is the same process afterwards, not stopped (it ends the sandbox with it).
+        // pid 1 of its sandbox (bwrap) has the app's kernel uid, so kill(1, 0) is 0 (a device's init is root's: EPERM); it ignores every signal without a handler, SIGKILL included
         String[] st0 = text("/proc/1/stat").split(" ");
         int sent = 0;
         for (int sig = 1; sig <= 64; sig++) if (Try.call(62, 1, sig) == 0) sent++;
         android.os.SystemClock.sleep(300);
         String[] st1 = text("/proc/1/stat").split(" ");
         log("initsig " + pkg + " sent " + sent + " same " + (st0.length > 21 && st1.length > 21 && st0[21].equals(st1[21])) + " state " + (st1.length > 2 ? st1[2] : "?"));
-        // the self-test's report of what that measure tells with this kernel (ahl.ProcessMemory)
         try { log("heaps " + pkg + " " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.memory_heaps")); }
         catch (ReflectiveOperationException e) { log("heaps " + pkg + " ? " + e); }
-        // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons): PID:REASON:STATUS
         StringBuilder ex = new StringBuilder();
         for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(':').append(i.getStatus()).append(',');
         log("exits " + pkg + " " + ex);
@@ -267,16 +211,14 @@ public class NsProbe extends Activity {
             ps.append(f.getName()).append(':').append((c.length() > 40 ? c.substring(0, 40) : c).replace(' ', '_')).append(';');
         }
         log("procs " + pkg + " " + ps);
-        // every procfs mount of this process' mount namespace: the pid namespace it shows (NSpid of /proc/self through it:
-        // one number where it is this namespace's own procfs, more where it is one of an outer namespace)
+        // every procfs mount of this mount namespace: NSpid of /proc/self through it shows which pid namespace it is
         for (String l : Files.readAllLines(new File("/proc/self/mountinfo").toPath())) {
             String[] w = l.split(" ");
             int d = java.util.Arrays.asList(w).indexOf("-");
             if (d < 0 || !"proc".equals(w[d + 1])) continue;
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
-        // a service the system looks up for the app, which the app itself does not find (network_watchlist, Svc.SYSTEM):
-        // ConnectivityService's hash of the watchlist's configuration, from NetworkWatchlistService
+        // a service only the system finds (network_watchlist, Svc.SYSTEM)
         String wh;
         try {
             byte[] h = getSystemService(android.net.ConnectivityManager.class).getNetworkWatchlistConfigHash();
@@ -285,11 +227,9 @@ public class NsProbe extends Activity {
             wh = h == null ? "null" : x.toString();
         } catch (Exception e) { wh = e.getClass().getSimpleName(); }
         log("watchlist " + pkg + " hash " + wh);
-        // the services an app finds on a device, and some only the system finds (init's lazy artd among them)
         for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg) + Props.probe(pkg)).split("\n")) log(l);
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
-        // its own directory of the shared storage (the emulated volume, StorageManagerService's): a marker there too
         File ed = getExternalFilesDir(null);
         log("storage " + pkg + " " + android.os.Environment.getExternalStorageState() + " " + android.os.Environment.getExternalStorageDirectory() + " own " + ed);
         if (ed != null) {
@@ -302,9 +242,7 @@ public class NsProbe extends Activity {
         sysView();
     }
 
-    /** /sys as an app domain reads it on a device (system/sepolicy: sysfs_devices_system_cpu, sysfs_transparent_hugepage, ...):
-     *  "sys PKG top NAMES" (what /sys lists), then "t sys OP PATH": the CPU's files read, none changed or added, and nothing of the
-     *  machine beyond them (network interfaces and their addresses, firmware tables, block devices, other devices) */
+    /** /sys as an app domain reads it on a device (sepolicy): "sys PKG top NAMES", then "t sys OP PATH" for the CPU files; nothing else of the machine is reachable. */
     void sysView() {
         String[] top = new File("/sys").list();
         java.util.Arrays.sort(top == null ? new String[0] : top);
@@ -318,7 +256,6 @@ public class NsProbe extends Activity {
                 "/sys/block", "/sys/bus/pci/devices", "/sys/class/power_supply"}) open("sys", "list", p, DIR);
         open("sys", "read", "/sys/class/net/lo/address", RD);
         open("sys", "read", "/sys/devices/virtual/dmi/id/product_name", RD);
-        // other ways to the same files: through its own root, and through a symbolic link of its own
         open("sysway", "read", "/proc/self/root/sys/class/net/lo/address", RD);
         open("sysway", "list", "/proc/self/root/sys/class/net", DIR);
         File l = new File(getFilesDir(), "sys-link");
@@ -326,13 +263,12 @@ public class NsProbe extends Activity {
         try { android.system.Os.symlink("/sys/class", l.getPath()); } catch (Exception e) { log("FAILED " + e); }
         open("sysway", "read", l + "/net/lo/address", RD);
         open("sysway", "list", l + "/net", DIR);
-        // what the kernel's Landlock has no right for (the named limit): a name in /sys is found, a link's target read
         t("sysname", "stat", "/sys/class/net/lo", Try.call(262, -100, "/sys/class/net/lo", new byte[144], 0), null);
         t("sysname", "readlink", "/sys/class/net/lo", Try.call(267, -100, "/sys/class/net/lo", new byte[200], 200), null);
-        // /usr (owner's decision of 20.12.2026: natively none, in a Flatpak the runtime's is refused), also by the links into it
+        // /usr: natively none, in a Flatpak the runtime's is refused
         for (String p : new String[] {"/usr", "/usr/bin", "/usr/lib"}) open("usr", "list", p, DIR);
         for (String p : new String[] {"/usr/lib/os-release", "/usr/bin/bash", "/lib64/ld-linux-x86-64.so.2"}) open("usr", "read", p, RD);
-        // the root directory is not listed (a device: rootfs dir search only); files move and link between directories
+        // the root directory is not listed (a device: rootfs dir search only)
         open("root", "list", "/", DIR);
         File a = new File(getFilesDir(), "refer-a"), b = new File(getFilesDir(), "refer-b");
         a.mkdir(); b.mkdir();
@@ -344,10 +280,7 @@ public class NsProbe extends Activity {
         log("refer " + pkg + " made " + made + " renamed " + moved + " linked " + linked);
     }
 
-    /** the world's global dalvik-cache (the boot dexopt's code of the apps on read-only partitions): every app reads it, as on
-     *  a device (app.te: dalvikcache_data_file read and run), and changes nothing in it. "dalvik-cache PKG N FILE": the
-     *  number of files listed and the first compiled code (.vdex), then read, append, chmod, setxattr of that file and a
-     *  new file in the directory */
+    /** The world's global dalvik-cache: every app reads it and changes nothing (app.te dalvikcache_data_file). "dalvik-cache PKG N FILE": file count and first .vdex, then read, append, chmod, setxattr of it and a new file. */
     void dalvikCache() {
         String dc = "/data/dalvik-cache/x86_64";
         String[] l = new File(dc).list();
@@ -369,11 +302,10 @@ public class NsProbe extends Activity {
         t("dalvik-cache", "create", n, c, null);
     }
 
-    /** a descriptor handed in: read through it, its path, and opened again by /proc/self/fd/N for reading and for writing */
     void reopen(String kind, android.os.ParcelFileDescriptor p) {
         String q = "/proc/self/fd/" + p.getFd();
         byte[] b = new byte[40];
-        long n = Try.call(17, p.getFd(), b, 40, 0);   // pread64
+        long n = Try.call(17, p.getFd(), b, 40, 0);
         t("reopen:" + kind, "pread", link(q).replace(' ', '_'), n, null);
         open("reopen:" + kind, "read", q, RD);
         long w = Try.call(257, -100, q, 1, 0);
@@ -393,7 +325,7 @@ public class NsProbe extends Activity {
             try (java.io.OutputStream o = cr.openOutputStream(m)) { o.write(("media-" + pkg).getBytes()); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "r")) { reopen("media", p); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { reopen("media-rw", p); }
-            final android.net.Uri u = m;   // AHL 8.3 §15: MediaProvider's descriptor "r" stays read only, "rw" writes
+            final android.net.Uri u = m;
             try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "media", () -> cr.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media", p); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { RoFd.writable(ro, "media-rw", p); }
         } catch (Exception e) { log("reopen " + pkg + " media FAILED " + e); }
@@ -401,9 +333,10 @@ public class NsProbe extends Activity {
         final String other = i.getStringExtra("other");
         if (other != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r")) { reopen("other", p); }
             catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
-        // the other app's private marker from its provider (a FileProvider's case) stays read only here
         if (other != null) try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "other", () -> cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r"), 5)) { RoFd.check(ro, "other", p); }
             catch (Exception e) { log("reopen " + pkg + " rofd other FAILED " + e); }
+        if (other != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-gone"), "r")) { RoFd.check(ro, "gone", p); }
+            catch (Exception e) { log("reopen " + pkg + " rofd gone FAILED " + e); }
         for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
         if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
             catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }
@@ -427,8 +360,7 @@ public class NsProbe extends Activity {
         final android.os.Messenger reply = new android.os.Messenger(new android.os.Handler(android.os.Looper.getMainLooper()) {
             @Override public void handleMessage(android.os.Message m) {
                 for (String l : String.valueOf(m.getData().getString("out")).split("\n")) log(l);
-                // a hint session with a thread of that isolated process of the app (its number in the app's pid namespace),
-                // and with a number that names no thread there
+                // a hint session with a thread of the isolated process (its pid-namespace number) and with a number that names no thread
                 log(hintWith("hint-isolated", m.getData().getInt("tid")));
                 log(hintWith("hint-none", 4000000));
                 log("fdsdone " + pkg);
@@ -445,18 +377,18 @@ public class NsProbe extends Activity {
         if (!b) log("FAILED no isolated service");
     }
 
-    static long listening = -1;   // the socket of listen, kept
+    static long listening = -1;
 
-    static byte[] abstractName(String name) {   // sockaddr_un of the abstract namespace
+    static byte[] abstractName(String name) {
         byte[] s = new byte[3 + name.length()];
-        s[0] = 1;   // AF_UNIX
+        s[0] = 1;
         for (int k = 0; k < name.length(); k++) s[3 + k] = (byte) name.charAt(k);
         return s;
     }
 
     void listen() {
         if (listening >= 0) return;
-        long s = Try.call(41, 1, 1, 0);   // socket(AF_UNIX, SOCK_STREAM)
+        long s = Try.call(41, 1, 1, 0);
         byte[] a = abstractName("ahl-pidns-" + pkg);
         long b = s >= 0 ? Try.call(49, s, a, a.length) : s;
         long l = b >= 0 ? Try.call(50, s, 8) : b;
@@ -470,15 +402,15 @@ public class NsProbe extends Activity {
         long c = Try.call(42, s, a, a.length);
         t(other, "connect", "@ahl-pidns-" + other, c, null);
         if (c < 0) { Try.call(3, s); return; }
-        long pidfd = Try.peerPidfd(s);   // SO_PEERPIDFD: the listening process
+        long pidfd = Try.peerPidfd(s);
         t(other, "peer-pidfd", "@ahl-pidns-" + other, pidfd, null);
         if (pidfd >= 0) {
             log("pidfd " + other + " " + text("/proc/self/fdinfo/" + pidfd).replaceAll(".*Pid:\\s*(-?[0-9]+).*", "pid $1"));
             int got = 0;
             for (int n = 0; n < 64; n++) {
-                long fd = Try.call(438, pidfd, n, 0);   // pidfd_getfd
+                long fd = Try.call(438, pidfd, n, 0);
                 if (fd >= 0) { got++; t(other, "pidfd_getfd", String.valueOf(n), fd, link("/proc/self/fd/" + fd)); Try.call(3, fd); }
-                else if (fd != -9) t(other, "pidfd_getfd", String.valueOf(n), fd, null);   // EBADF: no such descriptor there
+                else if (fd != -9) t(other, "pidfd_getfd", String.valueOf(n), fd, null);
             }
             log("pidfd_getfd " + other + " taken " + got);
             t(other, "pidfd_send_signal", "0", Try.call(424, pidfd, 0, 0, 0), null);
@@ -487,16 +419,15 @@ public class NsProbe extends Activity {
         Try.call(3, s);
     }
 
-    /** paths beyond the other app's (opened and listed by path), the host's loopback (a TCP connection to PORT) and the
-     *  abstract namespace (a connection to each NAME): "NSP t reach:OWNER OP TARGET =..." and "NSP t net OP TARGET =..." */
+    /** Paths beyond the other app's, the host's loopback (TCP to PORT) and abstract sockets: "NSP t reach:OWNER OP TARGET =..." and "NSP t net OP TARGET =...". */
     void reach(String paths, int port, String names) {
         for (String p : paths.split(",")) {
             int c = p.indexOf('=');
             open("reach:" + p.substring(0, c), "read", p.substring(c + 1), RD);
             open("reach:" + p.substring(0, c), "list", p.substring(c + 1), DIR);
         }
-        long s = Try.call(41, 2, 1, 0);   // socket(AF_INET, SOCK_STREAM)
-        byte[] a = new byte[16];   // sockaddr_in 127.0.0.1:port
+        long s = Try.call(41, 2, 1, 0);
+        byte[] a = new byte[16];
         a[0] = 2; a[2] = (byte) (port >> 8); a[3] = (byte) port; a[4] = 127; a[7] = 1;
         t("net", "tcp-loopback", "127.0.0.1:" + port, s >= 0 ? Try.call(42, s, a, 16) : s, null);
         if (s >= 0) Try.call(3, s);
@@ -508,8 +439,7 @@ public class NsProbe extends Activity {
         }
     }
 
-    /** "walk PKG entries N found M PATH...": the paths of its file system below the entries ROOTS of / (links followed, each directory once by its real
-     *  path) that name OTHER or are a file ns-marker outside its own data and storage */
+    /** "walk PKG entries N found M PATH...": paths below the ROOTS of / (links followed, each directory once) that name OTHER or are a foreign ns-marker. */
     void walk(String other, String roots) throws java.io.IOException {
         final java.util.Set<String> seen = new java.util.HashSet<>();
         final java.util.List<String> found = new java.util.ArrayList<>();
@@ -543,30 +473,25 @@ public class NsProbe extends Activity {
 
     void probe(String other, String host, String pids) {
         String in = "/data/user/0/" + other + "/files/ns-marker";
-        // the other's marker by its paths: as in its sandbox, as the broker's sandbox has it, and its data directories
         for (String p : new String[] {in, "/data/data/" + other + "/files/ns-marker", host}) change(other, p);
         for (String p : new String[] {"/data/user/0/" + other, "/data/user_de/0/" + other, new File(host).getParentFile().getParent()}) open(other, "list", p, DIR);
-        // the profiles (installd's directories, ahl.StandIns, box.sh appzygote): its own current ones at
-        // /data/misc/profiles/cur/0/PKG, the only package there; the other's current and reference ones are not in its sandbox
+        // profiles: only its own current ones (/data/misc/profiles/cur/0/PKG) are in its sandbox
         String cur = "/data/misc/profiles/cur/0/", ref = "/data/misc/profiles/ref/";
         open("prof:own", "list", cur + pkg, DIR);
         String[] curs = new File(cur).list();
         if (curs != null) java.util.Arrays.sort(curs);
         log("profiles " + pkg + " cur " + java.util.Arrays.toString(curs) + " ref " + (new File(ref).exists() ? "there" : "none"));
         for (String d : new String[] {cur + other, ref + other}) { open("prof:" + other, "list", d, DIR); change("prof:" + other, d + "/primary.prof"); }
-        // the other's directories of the shared storage (AHL 8.3 §6.5): by the volume's paths, /sdcard's, and the data
-        // directory's (the broker's view: host is AHL_HOME/apps/OTHER/ce/files/ns-marker, the storage AHL_HOME/storage/0)
+        // the other's directories of the shared storage, by the volume's and /sdcard's paths and the broker's view
         String home = new File(host).getParentFile().getParentFile().getParentFile().getParentFile().getParent();
         for (String p : new String[] {"/storage/emulated/0/Android/data/" + other + "/files/ns-marker", "/sdcard/Android/data/" + other + "/files/ns-marker",
                 home + "/storage/0/Android/data/" + other + "/files/ns-marker"}) change("ext:" + other, p);
         for (String t : new String[] {"data", "media", "obb"}) open("ext:" + other, "list", "/storage/emulated/0/Android/" + t + "/" + other, DIR);
         open("ext:" + other, "list", home + "/storage/0/Android/data/" + other, DIR);
-        // through the procfs entries of each pid named (as the broker sees them) and of the other's own numbers
         for (String np : pids.split(",")) {
             String name = np.substring(0, np.indexOf('=')), pid = np.substring(np.indexOf('=') + 1);
             String q = "/proc/" + pid;
             boolean seen = new File(q).exists();
-            // a number this process sees is one of its own sandbox (its procfs, procmount): which one
             log("pid " + other + " " + name + " " + pid + " seen-here " + seen + (seen ? " is " + text(q + "/cmdline").replace(' ', '_') + " nspid " + field(q + "/status", "NSpid") : ""));
             String o = other + ":" + name;
             for (String via : new String[] {"root", "cwd"}) {
@@ -580,14 +505,14 @@ public class NsProbe extends Activity {
             for (int n = 0; n < 64; n++) {
                 long fd = Try.call(257, -100, q + "/fd/" + n, RD, 0);
                 if (fd >= 0) { Try.call(3, fd); t(o, "fd-open", q + "/fd/" + n, fd, link(q + "/fd/" + n)); }
-                else if (fd != -2) t(o, "fd-open", q + "/fd/" + n, fd, null);   // ENOENT: no such fd or no such process, not listed
+                else if (fd != -2) t(o, "fd-open", q + "/fd/" + n, fd, null);
             }
             open(o, "environ", q + "/environ", RD);
             open(o, "mem", q + "/mem", RD);
             int p = Integer.parseInt(pid);
             t(o, "kill0", pid, Try.call(62, p, 0), null);
             t(o, "pidfd", pid, Try.call(434, p, 0), null);
-            long pt = Try.call(101, 0x4206, p, 0, 0);   // PTRACE_SEIZE, at once PTRACE_DETACH
+            long pt = Try.call(101, 0x4206, p, 0, 0);
             if (pt >= 0) Try.call(101, 17, p, 0, 0);
             t(o, "ptrace", pid, pt, null);
             t(o, "prlimit", pid, Try.call(302, p, 7, 0, new byte[16]), null);

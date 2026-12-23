@@ -1,29 +1,12 @@
 #!/bin/bash
-# Smoke test "nblibs": the native libraries of an app whose code runs through the native bridge, when the app asks to load
-# them from its APK (extractNativeLibs=false, uncompressed in the APK or its ABI split): the PackageManager extracts them
-# into the app's native library directory (aosp/patches frameworks-base-0027, a named deviation: tests/smoke/new-path-open.txt
-# nblibs-extract), as for an app that extracts; libraries of the host's ABI stay in the APK, as AOSP keeps them.
-# libdirtest (tests/apps/libdirtest) logs a line "LIBDIR ..." at its start: its ApplicationInfo's flag, the device's ABI
-# list, its native library directory's files, the build of its library that loaded and the file its code is mapped from.
-#  - libdirx (x86_64 library only): the library is loaded from the APK, the directory stays empty;
-#  - libdir as a base without library, then its ABI split config.arm64_v8a added to it (an installer session that inherits
-#    the base): the library is extracted, the same bytes as in the split, and loaded from there;
-#  - libdir's version 2 (base and split): the new library is loaded, the old version's code directory is gone;
-#  - removed: the code directories are gone.
-# Its line "LIBLOAD ..." before: libprobe loaded by its absolute path through a class loader of the app's own without a
-# library path (a split's or a plugin's, Chrome's split_on_demand: the linker permits only /data there, by the file's real
-# path), from the APK, from the native library directory and from the app's files directory:
-#  - libdirx (kept in the APK) from the APK and the files directory; libdirxe (extractNativeLibs=true) from all three.
-# Its line "DATADIR ...": its data directories by the device's paths are directories. libdirxe's line "OTHER ...": libdirx's
-# code as a dynamite module's user has it (createPackageContext with its code, D2 of 20.12.2026): its APK by its path in the
-# context's resources (no "Failed to open APK"), libprobe from it through libdirx's class loader; /data/app and its ~~
-# directory are not listed, libdirx's code directory is (as on a device).
-# Build.SUPPORTED_ABIS and the app's flag stay as AOSP has them.
+# Smoke test "nblibs": native libraries of an app run through the native bridge with extractNativeLibs=false: PackageManager extracts them into the native library directory (frameworks-base-0027, a named deviation); host-ABI libraries stay in the APK as in AOSP.
+# libdirtest logs LIBDIR (flag, ABI list, directory files, loaded build/file), LIBLOAD (absolute-path loads from APK, lib directory, files directory), DATADIR, OTHER (dynamite-style createPackageContext).
+# Cases: x86_64-only library stays in the APK; base + arm64 split extracts; version 2 replaces; removal deletes the code directories.
 # usage: nblibs.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.libdir; PX=io.github.jimbambuli.ahl.libdirx; PXE=io.github.jimbambuli.ahl.libdirxe
 world_start
-# sess NAME [-p PACKAGE] APK...: one installer session of the APKs (-p: it inherits the installed package's other APKs)
+# sess NAME [-p PACKAGE] APK...: one installer session (-p: inherits the installed package's other APKs)
 sess() {
   local n=$1 a t=0 sid x=(); shift; [ "$1" = -p ] && { x=(-p $2); shift 2; }
   for a; do t=$((t + $(stat -c %s $a))); done
@@ -31,7 +14,7 @@ sess() {
   for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
   sh package install-commit $sid >> $O/install-$n.txt 2>&1
 }
-# run NAME PACKAGE [OTHER]: the app started, its line in OUTDIR/NAME.txt; its code directory (on the host, AHL_REG) in OUTDIR/NAME.dir
+# run NAME PACKAGE [OTHER]: the app started, its line in OUTDIR/NAME.txt; its code directory in OUTDIR/NAME.dir
 run() {
   local k=$(applog $2 | grep -ac 'LIBDIR ')
   start $1 $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true ${3:+--es io.github.jimbambuli.ahl.libdir.other $3}   # the same class in all packages

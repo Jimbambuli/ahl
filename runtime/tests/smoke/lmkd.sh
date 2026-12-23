@@ -1,29 +1,7 @@
 #!/bin/bash
-# Smoke test "lmkd": AOSP's low memory killer daemon as a native service of the world (AHL 8.3 §4, §6.4, named exception lmkd),
-# without memory pressure (the kills under pressure: tests/hardware/mempressure.sh, on a test machine only):
-#  - lmkd runs as init's service of lmkd.rc in its domain, in the world's pid namespace (rc "capabilities KILL", box.sh hal),
-#    with its trigger on the machine's pressure (/proc/pressure/memory: the partial stall of ro.lmk.psi_partial_stall_ms in
-#    the window of ro.lmk.psi_window_size_ms; none for the complete stall, ahl_x86_64.mk);
-#  - ActivityManagerService's LowMemDetector has its three triggers there, no error of either;
-#    an event of them that the machine's stall does not bear out is dropped (frameworks-base-0031): the system's memory
-#    level stays normal when a process ends right after the start;
-#  - ActivityManagerService talks to it over /dev/socket/lmkd (its kill counts: dumpsys activity lmk) and registers its
-#    processes (LMK_PROCPRIO): lmkd holds a pidfd of each, by which it would end it. The kernel's oom_score_adj of an app's
-#    process stays as it is: the process is not dumpable (appzygote_device.c), so its file belongs to root, and lmkd has no
-#    CAP_DAC_OVERRIDE here; lmkd registers it all the same (aosp/patches system-memory-lmkd-0001). Recorded, not checked;
-#  - lmkd tells that it reports its kills (sys.lmk.reportkills, set through the property service as its domain may; the
-#    system's copy persist.sys.lmk.reportkills is ActivityManager.isLowMemoryKillReportSupported);
-#  - it ends nothing unless the machine is short of memory (a kill names its reason; the machine is the test's as it is,
-#    so one for a breached watermark, low swap or thrashing is none of the test's); a process the system stops is removed
-#    from its records (LMK_PROCREMOVE);
-#  - an app reaches the socket by none of its paths (tests/apps/isotest NsProbe, step reach: ENOENT);
-#  - the property service (aosp/vendor/ahl/hal/PropertyArea.cpp) checks a native service's properties as init does: every
-#    native service has its socket and sets what its domain may (keystore2: keystore.crash_count, lmkd: sys.lmk.*); a
-#    native service's sandbox whose domain may not (lmkd's, for keystore.crash_count) or that has no domain is refused,
-#    the value stays; an app reaches the property service's socket by none of its paths (ENOENT);
-#  - lmkd killed: init's restart (ahl.Hals), ActivityManagerService connects again and, as on a device, registers a process
-#    again when its oom adj next changes (ProcessList.onLmkdConnect sends none anew): hello, brought to the top;
-#  - the world's end ends lmkd (no process of the world's pid namespace is left).
+# Smoke test "lmkd": AOSP's lmkd as a native service of the world, without memory pressure (kills under pressure: tests/hardware/mempressure.sh).
+# Covers its trigger on the machine's PSI, LowMemDetector's three triggers, AMS socket/registration, no kill without shortage, property service checks, restart and world end.
+# An app's oom_score_adj stays untouched (the process is not dumpable, so its file belongs to root and lmkd lacks CAP_DAC_OVERRIDE): recorded, not checked.
 # usage: lmkd.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        lmkd.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case lmkd);
 #                               env LMKD_APKS: the directory of the test apps (default: the tree's broker/)
@@ -40,13 +18,10 @@ if [ "$mode" = in ]; then
   exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   lmkd() { for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline)" = "/system/bin/lmkd " ] && echo ${p#/proc/}; done 2>/dev/null | head -1; }
-  # triggers PID: its descriptors of the pressure file opened for writing (a trigger each; lmkd also reads the file)
   triggers() { local f n=0; for f in /proc/$1/fd/*; do [ "$(readlink $f)" = /proc/pressure/memory ] && grep -q '^flags:.*1$' /proc/$1/fdinfo/${f##*/} && n=$((n + 1)); done 2>/dev/null; echo $n; }
   held() { sed -n 's/^Pid:\s*//p' /proc/$1/fdinfo/* 2>/dev/null | sort -n | tr '\n' ' '; }                       # PID: the pids it holds a pidfd of
-  # the processes ActivityManagerService has (but the system's own), each "PID:NAME"
   ampids() { dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/]+/' | sed -E 's/.* ([0-9]+:[^/]+)\/$/\1/' | grep -v ":system$" | sort -u; }
   ampid() { ampids | sed -n "s/^\([0-9]*\):$1\$/\1/p" | head -1; }
-  # registered WHAT LMKD: the system's processes and which of them lmkd holds no pidfd of (within 15 s: none)
   registered() { local i m a; for i in $(seq 75); do a=$(ampids); m=; for e in $a; do [[ " $(held $2)" = *" ${e%%:*} "* ]] || m="$m $e"; done; [ -z "$m" ] && [ -n "$a" ] && break; sleep 0.2; done
     echo "registered $1: processes $(echo "$a" | wc -w) missing$([ -z "$m" ] && echo " none" || echo "$m")" >> $O/lmkd.txt; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
@@ -57,18 +32,15 @@ if [ "$mode" = in ]; then
   echo "triggers: lmkd $(triggers $LP) broker $(triggers $BP)" >> $O/lmkd.txt
   for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop persist.sys.lmk.reportkills)" ] && break; sleep 0.1; done
   echo "properties: reportkills $(env -i /system/bin/getprop sys.lmk.reportkills) persist $(env -i /system/bin/getprop persist.sys.lmk.reportkills)" >> $O/lmkd.txt
-  # the property service's check of a native service: keystore2's own property; setprop in a native service's sandbox
-  # (box.sh hal, as ahl.Hals starts one) of lmkd's domain and of none, for keystore2's property
-  for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop keystore.crash_count)" ] && break; sleep 0.1; done
-  KC=$(env -i /system/bin/getprop keystore.crash_count)
+  # keystore2's own property set from a native service's sandbox (box.sh hal) of lmkd's domain and of none
+  # (read in such a sandbox too: the broker's view, which is this script's, leaves the property out as AOSP's policy does for system_server)
+  kc() { AHL_HAL_DOMAIN=u:r:keystore:s0 timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/getprop keystore.crash_count 2> /dev/null; }
+  for i in $(seq 25); do KC=$(kc); [ -n "$KC" ] && break; sleep 0.2; done
   for d in u:r:lmkd:s0 none; do ( [ $d = none ] && unset AHL_HAL_DOMAIN || export AHL_HAL_DOMAIN=$d
     timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/setprop keystore.crash_count 77 ) > $O/setprop-${d//:/_}.txt 2>&1; done
-  echo "propcheck: keystore ${KC:-none} after ${KC:+$(env -i /system/bin/getprop keystore.crash_count)}" >> $O/lmkd.txt
+  echo "propcheck: keystore ${KC:-none} after ${KC:+$(kc)}" >> $O/lmkd.txt
   grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
-  # LowMemDetector's level right after the start: the kernel reports events of its triggers (registered without rights)
-  # that no stall bears out; ActivityManagerService takes the detector's level when a process ended that it did not end
-  # itself. Four processes of the system's packages killed, 3 s apart: its level 0.6 s after each (0: normal), and how
-  # much the machine's memory stall grew meanwhile (frameworks-base-0031)
+  # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth (frameworks-base-0031)
   tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
   for k in 1 2 3 4; do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1)
     [ -n "$p" ] && kill -KILL $p; sleep 0.6
@@ -77,7 +49,6 @@ if [ "$mode" = in ]; then
   dumpsys activity lmk > $O/lmk-1.txt 2>&1
   for a in hello isoapp; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
-  # an app cannot reach the socket (while hello is on top; then isoapp is, and hello a cached process)
   sh activity start-activity -W -n $A/$N --es step reach --ei port 9 --es abstract ahl-lmkd-none \
     --es paths "lmkd=/dev/socket/lmkd,lmkd-world=$AHL_RUN/device/socket/lmkd,lmkd-own=${AHL_VIEW}init-lmkd/lmkd,props=/dev/socket/property_service,props-world=$AHL_RUN/device/socket/property_service,props-hal=${AHL_VIEW}propsv/property_service" > $O/start-isoapp.txt 2>&1
   for i in $(seq 300); do lines $A | grep -q "^NSP done reach $A\$" && break; sleep 0.1; done
@@ -85,18 +56,15 @@ if [ "$mode" = in ]; then
   registered first $LP
   PH=$(ampid $P); dumpsys activity processes > $O/am-1.txt 2>&1
   echo "hello: pid ${PH:-none} held $(held $LP | tr ' ' '\n' | grep -cx "$PH") adj-of-system $(grep -A60 "ProcessRecord{[0-9a-f]* $PH:$P/" $O/am-1.txt | grep -m1 'oom adj:' | grep -oE ' set=-?[0-9]+' | tr -d ' ') kernel-adj $(cat /proc/$PH/oom_score_adj) file-owner $(stat -c %u /proc/$PH/oom_score_adj) own-uid $(id -u)" >> $O/lmkd.txt
-  # without pressure nothing ends: both apps are there after a while, no kill counted
   sleep 10; dumpsys activity lmk > $O/lmk-2.txt 2>&1
   grep -a "$LP .* lowmemorykiller: Kill " $O/logcat.txt > $O/kills.txt
   echo "quiet: hello $([ -n "$PH" ] && [ -e /proc/$PH ] && echo alive || echo gone) isoapp $([ -n "$(ampid $A)" ] && echo alive || echo gone) counted $(sed -n 's/^ *Total number of kills: //p' $O/lmk-2.txt) logged $(grep -c . $O/kills.txt)" >> $O/lmkd.txt
-  # lmkd killed: started again, the system connects and registers again
   kill -KILL $LP; for i in $(seq 300); do LP2=$(lmkd); [ -n "$LP2" ] && [ "$LP2" != "$LP" ] && [ $(triggers $LP2) -ge 1 ] && break; sleep 0.1; done
   echo "restart: lmkd ${LP2:-none} before $LP triggers $(triggers $LP2)" >> $O/lmkd.txt
   dumpsys activity lmk > $O/lmk-3.txt 2>&1
   sh activity start-activity -W -n $P/.Main >> $O/start-hello.txt 2>&1; PH=$(ampid $P)
   for i in $(seq 50); do [[ " $(held $LP2)" = *" $PH "* ]] && break; sleep 0.1; done
   echo "again: hello ${PH:-none} held $(held $LP2 | tr ' ' '\n' | grep -cx "$PH")" >> $O/lmkd.txt
-  # a process the system stops is removed
   sh activity force-stop $P >> $O/start-hello.txt 2>&1
   for i in $(seq 50); do [[ " $(held $LP2)" = *" $PH "* ]] || break; sleep 0.1; done
   echo "stopped: hello ${PH:-none} held $(held $LP2 | tr ' ' '\n' | grep -cx "$PH")" >> $O/lmkd.txt
@@ -133,7 +101,6 @@ if [ "$mode" = check ]; then
   exit $ok
 fi
 
-# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 WORLD_MAX_S=300 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/lmkd.sh in $O"

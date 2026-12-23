@@ -9,4 +9,5 @@
     <string name="key_password_none">Žádná čtečka otisků prstů. Pro potvrzení heslem plochy to jednou nastavte: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Heslo plochy nebylo potvrzeno</string>
     <string name="key_try_again">Zkusit znovu</string>
+    <string name="pick_audio_not_in_library">Tento soubor není v knihovně médií. Vyberte jiný.</string>
 </resources>

@@ -1,20 +1,10 @@
 #!/bin/bash
-# Memory pressure test "lmkdpressure" of lmkd alone (AHL 8.3 §6.4, named exception lmkd), for a TEST MACHINE ONLY, as
-# mempressure.sh: it drives the whole machine short of memory (tests/hardware/mempress.py). For a test machine without a
-# Vulkan GPU, on which the world does not come up to its apps: the world's real lmkd, started as always, with
-# lmkclient.py in ActivityManagerService's place and its processes in the apps' (cached 950, 920, 910, 900; previous 700,
-# service 500, perceptible 200, foreground 0).
-#  - 40 s from the world's start without pressure: lmkd ends nothing;
-#  - under pressure (until 15 s after the last cached process ended, at most 120 s): lmkd ends the four cached processes,
-#    the highest oom adj first, each for a breached watermark, and none of the others, however long the shortage lasts
-#    while the machine has swap left (half of it at most used; the product's ro.lmk.*: aosp/vendor/ahl/product/ahl_x86_64.mk);
+# Memory pressure test "lmkdpressure" of lmkd alone (named exception lmkd), for a TEST MACHINE ONLY (as mempressure.sh: it drives the whole machine short of memory, tests/hardware/mempress.py). For a machine without a Vulkan GPU, where the world does not come up to its apps: the real lmkd with lmkclient.py in ActivityManagerService's place and processes at the apps' oom adj (cached 950, 920, 910, 900; previous 700, service 500, perceptible 200, foreground 0).
+#  - 40 s without pressure: lmkd ends nothing;
+#  - under pressure (until 15 s after the last cached process ended, at most 120 s): lmkd ends the four cached processes, highest oom adj first, each for a breached watermark, and none of the others while swap is left (ro.lmk.*: aosp/vendor/ahl/product/ahl_x86_64.mk);
 #  - 20 s after it: no further kill;
-#  - then the machine about to run out of memory (its swap filled until 3 % are free, at most 180 s, until the foreground
-#    process ended): lmkd ends the others too, the previous app, the service, the perceptible and the foreground app in
-#    this order (the highest oom adj first), each for low swap or a critical stall (the full stall above
-#    ro.lmk.stall_limit_critical); the world lives on (the broker, lmkd,
-#    its client), and neither systemd-oomd nor the kernel's OOM killer ended a process of the world.
-# Not checked here (no ActivityManagerService): its memory level and the exit records, see mempressure.sh.
+#  - then swap filled until 3 % are free (at most 180 s, until the foreground process ended): lmkd ends the others too, highest oom adj first, each for low swap or a critical stall (ro.lmk.stall_limit_critical); the world lives on, and neither systemd-oomd nor the kernel's OOM killer ended a process of the world.
+# Not checked (no ActivityManagerService): its memory level and the exit records, see mempressure.sh.
 # usage: THIS_IS_A_TEST_MACHINE=1 bash lmkdpressure.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 [ "$THIS_IS_A_TEST_MACHINE" = 1 ] || { echo "This test drives the whole machine short of memory: run it on a test machine only, with THIS_IS_A_TEST_MACHINE=1."; exit 3; }
 [ -d "$1" ] && [ -n "$2" ] || { sed -n '2,13p' "$0"; exit 2; }
@@ -22,7 +12,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 export WORLD_MAX_S=400
 . "$(readlink -f "$1")"/broker/world.sh; world_init "$1" "$2" -- "$@"
 rm -f $O/press-stop $O/client-stop $O/client.txt $O/press.txt
-world_start --ro-bind $HERE $HERE --setenv AHL_WORLD_IN "python3 -I $HERE/lmkclient.py $O"
+SM=$(cd $HERE/../smoke && pwd)
+world_start --ro-bind $SM $SM --setenv AHL_WORLD_IN "python3 -I $SM/lmkclient.py $O"
 for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
 kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 40; K0=$(kills)

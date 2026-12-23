@@ -1,9 +1,9 @@
-// libidtest (io.github.jimbambuli.ahl.idtest): the uid as libc and the kernel answer it, the process' broker session
-// descriptors, fork, descriptors of another process (pidfd_getfd), a connect through a descriptor's path.
+// libidtest: the uid as libc and the kernel answer it, broker session descriptors, fork, another process's descriptors (pidfd_getfd), connect through a descriptor's path.
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
 #include <poll.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,7 +16,6 @@
 
 #define FN(name) Java_io_github_jimbambuli_ahl_idtest_N_##name
 
-// "getuid geteuid SYS_getuid SYS_geteuid st_uid": libc, the system call, the owner of a file the process makes (memfd)
 JNIEXPORT jstring JNICALL FN(uids)(JNIEnv* env, jclass c) {
     (void)c;
     int32_t m = (int32_t)syscall(SYS_memfd_create, "id", 0);
@@ -29,7 +28,6 @@ JNIEXPORT jstring JNICALL FN(uids)(JNIEnv* env, jclass c) {
     return (*env)->NewStringUTF(env, b);
 }
 
-// the owner of a path as stat() answers
 JNIEXPORT jint JNICALL FN(statUid)(JNIEnv* env, jclass c, jstring path) {
     (void)c;
     const char* p = (*env)->GetStringUTFChars(env, path, NULL);
@@ -39,7 +37,6 @@ JNIEXPORT jint JNICALL FN(statUid)(JNIEnv* env, jclass c, jstring path) {
     return r;
 }
 
-// descriptors of connected Unix sockets whose peer is a socket file "*.sock" (the broker's): "fd=path ..."
 JNIEXPORT jstring JNICALL FN(sessions)(JNIEnv* env, jclass c) {
     (void)c;
     char out[2048] = "";
@@ -57,11 +54,40 @@ JNIEXPORT jstring JNICALL FN(sessions)(JNIEnv* env, jclass c) {
     return (*env)->NewStringUTF(env, out);
 }
 
+// the peer's uid as libc's SO_PEERCRED answers it (LocalSocket.getPeerCredentials, the zygote), or -errno as "eN"
+static void peer(char* out, size_t n, const char* what, int32_t fd) {
+    struct ucred u = {0, 0, 0};
+    socklen_t l = sizeof u;
+    const size_t at = strlen(out);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &u, &l) != 0) snprintf(out + at, n - at, " %s=e%d", what, errno);
+    else snprintf(out + at, n - at, " %s=%d", what, (int32_t)u.uid);
+}
+
+// host: an abstract socket of a process outside the world; broker: a connection to the broker
+JNIEXPORT jstring JNICALL FN(peers)(JNIEnv* env, jclass c, jstring host, jint broker) {
+    (void)c;
+    char out[256] = "";
+    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0), p[2] = {-1, -1}, f[2] = {-1, -1};
+    peer(out, sizeof out, "unconnected", s);
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    const char* h = (*env)->GetStringUTFChars(env, host, NULL);
+    const size_t hl = strnlen(h, sizeof a.sun_path - 1);
+    memcpy(a.sun_path + 1, h, hl);
+    (*env)->ReleaseStringUTFChars(env, host, h);
+    if (connect(s, (struct sockaddr*)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + hl)) == 0) peer(out, sizeof out, "outside", s);
+    else snprintf(out + strlen(out), sizeof out - strlen(out), " outside=unreached-e%d", errno);
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, p) == 0) peer(out, sizeof out, "own", p[0]);
+    if (pipe(f) == 0) peer(out, sizeof out, "pipe", f[0]);
+    peer(out, sizeof out, "broker", broker);
+    const int all[] = {s, p[0], p[1], f[0], f[1]};
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (all[i] >= 0) close(all[i]);
+    return (*env)->NewStringUTF(env, out + 1);
+}
+
 JNIEXPORT jint JNICALL FN(fork)(JNIEnv* env, jclass c) { (void)env; (void)c; pid_t p = fork(); return p < 0 ? -errno : p; }
 JNIEXPORT void JNICALL FN(exit)(JNIEnv* env, jclass c, jint code) { (void)env; (void)c; _exit(code); }
 JNIEXPORT jint JNICALL FN(dup2)(JNIEnv* env, jclass c, jint from, jint to) { (void)env; (void)c; return dup2(from, to) < 0 ? -errno : 0; }
 
-// waits up to MS for PID: its exit status, 128+signal, -1 if still running (then killed)
 JNIEXPORT jint JNICALL FN(wait)(JNIEnv* env, jclass c, jint pid, jint ms) {
     (void)env; (void)c;
     int32_t st = 0;
@@ -74,7 +100,6 @@ JNIEXPORT jint JNICALL FN(wait)(JNIEnv* env, jclass c, jint pid, jint ms) {
     return -1;
 }
 
-// a socket after MS: "open" (nothing to read), "eof" (the peer closed it), "data", or an error
 JNIEXPORT jstring JNICALL FN(state)(JNIEnv* env, jclass c, jint fd, jint ms) {
     (void)c;
     struct pollfd p = {.fd = fd, .events = POLLIN | POLLRDHUP};
@@ -92,7 +117,6 @@ JNIEXPORT jstring JNICALL FN(state)(JNIEnv* env, jclass c, jint fd, jint ms) {
     return (*env)->NewStringUTF(env, s);
 }
 
-// descriptor FD of process PID (pidfd_getfd): the new descriptor or -errno
 JNIEXPORT jint JNICALL FN(grab)(JNIEnv* env, jclass c, jint pid, jint fd) {
     (void)env; (void)c;
     int32_t p = (int32_t)syscall(434 /* pidfd_open */, pid, 0);
@@ -103,7 +127,6 @@ JNIEXPORT jint JNICALL FN(grab)(JNIEnv* env, jclass c, jint pid, jint fd) {
     return r < 0 ? -e : r;
 }
 
-// one message from a zygote's control connection (SOCK_SEQPACKET with descriptors), waiting up to MS: "text fds=a,b" or ""
 JNIEXPORT jstring JNICALL FN(recvCmd)(JNIEnv* env, jclass c, jint fd, jint ms, jintArray fds) {
     (void)c;
     struct pollfd p = {.fd = fd, .events = POLLIN};
@@ -122,7 +145,6 @@ JNIEXPORT jstring JNICALL FN(recvCmd)(JNIEnv* env, jclass c, jint fd, jint ms, j
     return (*env)->NewStringUTF(env, b);
 }
 
-// connect() to the socket file a descriptor (O_PATH) refers to: 0 or -errno
 JNIEXPORT jint JNICALL FN(connectFd)(JNIEnv* env, jclass c, jint fd) {
     (void)env; (void)c;
     struct sockaddr_un a = {.sun_family = AF_UNIX};
@@ -134,5 +156,4 @@ JNIEXPORT jint JNICALL FN(connectFd)(JNIEnv* env, jclass c, jint fd) {
     return r;
 }
 
-// one byte written to fd: 1, or -errno
 JNIEXPORT jint JNICALL FN(write)(JNIEnv* env, jclass c, jint fd) { (void)env; (void)c; ssize_t r = write(fd, "x", 1); return r < 0 ? -errno : (jint)r; }

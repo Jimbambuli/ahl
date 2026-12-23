@@ -6,20 +6,10 @@ import android.icu.util.LocaleData;
 import android.icu.util.ULocale;
 import java.util.Locale;
 
-/**
- * The desktop's language and region formats as the one locale Android has for them (AHL 8.3 §4): the language is the
- * messages' (DesktopEntries.desktopLocale), the region and the formats those of LC_TIME (else of the messages), and the
- * choices Android's regional preferences keep as Unicode extensions are written out from the desktop's categories, as
- * Settings' «Regional preferences» writes them: hc (hour cycle: h23 or h12) and fw (first day of the week) of LC_TIME's
- * locale, mu (temperature unit: celsius or fahrenhe) of LC_MEASUREMENT's. A category is looked up as the C library does:
- * LC_ALL, else the category's own variable, else LANG; C and POSIX name none. The number format is the region's (ICU's data
- * of the locale): a LC_NUMERIC of another region than LC_TIME's cannot be had apart from it, nor can LC_PAPER, which
- * Android has no setting for.
- */
+/** The desktop's language and region formats as the one locale Android has for them (AHL 8.3 §4): the language is the messages' (DesktopEntries.desktopLocale), the region and formats those of LC_TIME (else of the messages). */
 final class DesktopFormats {
     private DesktopFormats() {}
 
-    /** The desktop's locale for Android, null for C/POSIX (the device build's language stays). */
     static Locale locale() {
         Locale lang = DesktopEntries.desktopLocale();
         if (lang == null) return null;
@@ -47,7 +37,7 @@ final class DesktopFormats {
     }
 
     private static String firstDay(ULocale l) {
-        String[] days = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};   // Calendar.SUNDAY (1) ...
+        String[] days = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
         return days[Calendar.getInstance(l).getFirstDayOfWeek() - 1];
     }
 

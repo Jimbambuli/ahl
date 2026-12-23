@@ -10,8 +10,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
-/** The game: its whole view one colour (#d4652f), a band of 120 px at its top (#2f65d4, as a game's top row: what a caption
- *  over it would hide) and at its bottom (#2fd465: what a navigation bar would hide); a press logs where it is in the view */
+/** The game: one colour (#d4652f) with 120 px bands at the top (#2f65d4: what a caption would hide) and bottom (#2fd465: what a navigation bar would hide); a press logs its place. */
 public class Game extends Activity {
     static final String TAG = "FIX";
 
@@ -36,7 +35,7 @@ public class Game extends Activity {
             }
         };
         setContentView(v);
-        // as Unity: the system bars hidden, shown again for a moment by a swipe
+        // as Unity: system bars hidden, shown for a moment by a swipe
         WindowInsetsController ic = getWindow().getInsetsController();
         ic.hide(WindowInsets.Type.systemBars());
         ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -55,7 +54,6 @@ public class Game extends Activity {
 
     @Override protected void onResume() { super.onResume(); Log.i(TAG, "game resume"); }
 
-    // UnityPlayer.destroy: the player ends its process
     @Override protected void onDestroy() {
         super.onDestroy();
         Log.i(TAG, "game destroy");

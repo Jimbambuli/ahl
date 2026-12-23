@@ -11,16 +11,10 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 
 /**
- * What an app sees of the desktop's touch gestures (tests/smoke/gesture.sh), as "GEST ..." lines (tag GEST): each touch
- * event (its action, pointers, source, positions in the view, meta state), hover and wheel events, AOSP's
- * ScaleGestureDetector (begin with its span, each factor, end with the product of the factors), the turn of two fingers
- * (the angle between them from their first to their last place, degrees, clockwise positive) and their span then (the
- * events where the second finger comes and goes: their places as the reader gave them, not resampled to the frame),
- * GestureDetector's onScroll and onLongPress. The view fills the window in one colour (3366cc) for the test's screenshots.
- * For the desktop's touch screen and Pointer Capture (tests/smoke/touch.sh, capture.sh) a touch line also has its flags, the
- * input device's name and its event time in ns (dev NAME t NS, last); the view has the keyboard: C asks for Pointer Capture,
- * U lets it go (View.requestPointerCapture, releasePointerCapture), each key is a "key" line, the capture's changes "capture
- * on|off" lines and each captured event a "captured" line (action, source, its X and Y, buttons, wheel).
+ * What an app sees of the desktop's touch gestures (gesture.sh), "GEST ..." lines: each touch event (action, pointers, source, positions, meta state), hover and wheel events,
+ * ScaleGestureDetector (span, factors, product), the two-finger turn (degrees, clockwise positive) and span, GestureDetector's onScroll and onLongPress. The view is one colour (3366cc) for screenshots.
+ * For touch and Pointer Capture (touch.sh, capture.sh) a touch line also has its flags, device name and event time (dev NAME t NS); keys: C requests Pointer Capture, U releases it,
+ * each key a "key" line, capture changes "capture on|off", each captured event a "captured" line.
  */
 public final class Main extends Activity {
     static void log(String s) { Log.i("GEST", s); }
@@ -47,6 +41,8 @@ public final class Main extends Activity {
         Surface(Activity a) {
             super(a);
             setBackgroundColor(0xff3366cc);
+            log("window sw " + a.getResources().getConfiguration().smallestScreenWidthDp + " minimum scaling span "
+                    + android.view.ViewConfiguration.get(a).getScaledMinimumScalingSpan());
             scale = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScaleBegin(ScaleGestureDetector d) {
                     product = 1;
@@ -123,7 +119,7 @@ public final class Main extends Activity {
         }
 
         @Override public boolean onCapturedPointerEvent(MotionEvent e) {
-            // a relative mouse's motions batched into one event (InputConsumer, per frame) are its history: X and Y are their sums
+            // a relative mouse's motions batched into one event (per frame) are its history: X and Y are their sums
             float x = e.getX(), y = e.getY();
             for (int h = 0; h < e.getHistorySize(); h++) { x += e.getHistoricalX(h); y += e.getHistoricalY(h); }
             log(String.format(java.util.Locale.ROOT, "captured %s source 0x%x x %.1f y %.1f buttons %d vscroll %.3f history %d", MotionEvent.actionToString(e.getActionMasked()),

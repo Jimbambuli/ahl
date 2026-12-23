@@ -1,15 +1,7 @@
 #!/bin/bash
-# Smoke test "texture": TextureView and SurfaceTexture on the device world (AHL draft 7.3 §11), driven through world.sh in a
-# test session of its own (kwin_wayland --virtual) with a private PipeWire (world_pipewire): io.github.jimbambuli.ahl.textest
-# (its Main lists the checks, each "TEX ok NAME ..." or "TEX FAIL NAME ...") with every producer but the camera: Canvas,
-# hardware Canvas, GL (also with MSAA), MediaPlayer and MediaCodec (the decoder by type: AHL's c2.ahl.avc.decoder where the
-# machine decodes H.264), the app's own GL consumer, GL into an ImageReader and into an encoder's input surface (the
-# encoder by type: AHL's c2.ahl.avc.encoder where the machine encodes H.264), size changes, release, leaks. Test media of the host's ffmpeg (as media.sh: four quadrants
-# red/green/blue/white) are in the app's own storage (getFilesDir). Checked here as well: the pattern in the screenshot of
-# the test session, and the clip that GL drew into the encoder (ffprobe, colours). The camera producers on a test camera
-# (SMPTE bars, as the part camera's).
-# usage: texture.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-#   TEX_PERF=1: instead 1080p60 H.264 on a SurfaceView and on a TextureView (lines "TEX perf" in app.log)
+# Smoke test "texture": TextureView and SurfaceTexture on the device world, via world.sh in a test KWin session with a private PipeWire; app textest lists checks ("TEX ok|FAIL NAME") for every producer but the camera (Canvas, GL, MSAA, MediaPlayer, MediaCodec, own GL consumer, ImageReader, encoder surface), size changes, release, leaks; host ffmpeg media (four quadrants) in the app's storage.
+# Also checked: pattern in the session screenshot, and the clip GL drew into the encoder (ffprobe). Camera producers use a test camera (SMPTE bars).
+# usage: texture.sh TREE OUTDIR; TEX_PERF=1: instead 1080p60 H.264 on SurfaceView and TextureView ("TEX perf" in app.log)
 . $(dirname $0)/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.textest
 world_pipewire

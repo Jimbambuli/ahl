@@ -1,12 +1,8 @@
-// What confines an isolated process inside its app's sandbox, without namespaces and without privileges
-// (libahl_d_appzygote isolate(), AHL draft 8.3 §6.3; and an app's child zygote, from which isolated processes fork, with the
-// same and its own socket), at its fork, before any of its code: seccomp, always (no socket but a
-// Unix one, no bind or listen, nothing opened for writing or changed on disk, no other process reached, no namespaces, no
-// programs run ...), and Landlock in the highest version (ABI) the kernel has (files: everything not named is unreachable;
-// no ptrace of, and no /proc/PID/{fd,mem,environ,root} of, any process outside; TCP from ABI 4; abstract sockets and
-// signals from 6; the paths of Unix sockets from 9; UDP from 10). What an older ABI does not cover is left out; without
-// Landlock the process can read what its app can (its data files) and reach the Unix sockets of its sandbox, no more: the
-// broker serves no other uid's socket to it (aosp/vendor/ahl/rpc, Rpc.checked). seal_report names what is in effect.
+// Confines an isolated process inside its app's sandbox without namespaces or privileges, at its fork before any of its code (also an app's
+// child zygote): seccomp always (Unix sockets only, no bind/listen, nothing written or changed on disk, no other process, no namespaces, no programs)
+// and Landlock in the kernel's highest ABI (unnamed files unreachable, no ptrace or /proc/PID of outside processes, TCP from ABI 4,
+// abstract sockets and signals from 6, Unix socket paths from 9, UDP from 10); an older ABI leaves out what it does not cover.
+// Without Landlock the process reads what its app can and reaches the sandbox's Unix sockets only (the broker serves no other uid's: Rpc.checked). seal_report names what is in effect.
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -51,8 +47,7 @@ static int32_t seal_rule(int32_t rs, const char* path, uint64_t access) {
     return r;
 }
 
-// a rule of ACCESS for each entry of the directory DIR but SKIP (a name, or NULL) and those of SKIPS (NULL-terminated, or NULL);
-// with TILDE for each entry whose name begins with ~~ a rule for each of its entries instead (the registry's ~~X/PKG-Y)
+// a rule of ACCESS for each entry of DIR but SKIP and SKIPS (NULL-terminated, or NULL); with TILDE, entries named ~~X get rules for their entries instead (the registry's ~~X/PKG-Y)
 static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, const char* const* skips, uint64_t access, int32_t tilde) {
     const int32_t fd = openat(dir, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     DIR* d = fd >= 0 ? fdopendir(fd) : NULL;
@@ -75,35 +70,19 @@ static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, cons
     return e;
 }
 
-// The /sys of an app's sandbox (AHL 8.3 §6.3): a Landlock layer of its own, set once by the sandbox' zygote before it forks
-// (libahl_d_appzygote; single-threaded), so that every process of the sandbox has it: the kernel hands it on at fork and
-// exec, and none can loosen it. It is the same natively and in a Flatpak. Its purpose is what an app reads of /sys:
-// the parts an app domain reads on a device (parts: names below /sys, ':' between them; box.sh appzygote has the list) and
-// nothing else; and that it reaches nothing of /usr (owner's decision of 20.12.2026: a device has none). Natively the
-// sandbox' mount shows no more anyway; a portal sub-sandbox has Flatpak's own /sys (the machine's block, bus, class, dev
-// and devices: network interfaces with their addresses, DMI, serial numbers) and the Flatpak runtime's /usr (its programs
-// and libraries; /bin, /lib, /lib64 and /sbin are links into it), which no option of Flatpak leaves out and no mount inside
-// the sandbox may cover. No app process needs anything of /usr: its code, fonts, graphics and linker are the device
-// world's. It is no boundary between apps and replaces no mount (AHL 8.3 §6.1).
-// Landlock only allows: the ruleset handles reading a file and listing a directory, and the right to rename or link into
-// another directory (refer, ABI 2), which the kernel refuses under every ruleset of file rights that does not handle and
-// allow it. A program is read when it runs (execve opens it for reading), so one of /usr does not run either. Allowed are
-// all three below every entry of / but sys and usr (a symbolic link there gets no rule: what it names is below another
-// entry), below each of parts, and below store, a descriptor of the shared storage's directory or -1: a file of it
-// that MediaProvider or the file picker handed over as a descriptor opens again by /proc/self/fd/N, as on a device, though
-// the sandbox has no path to it (a rule names a directory, not a path; the caller closes store).
-// The same layer keeps the registry (reg, the real path of /data/app, or NULL) from being listed, as a device's /data/app and
-// its ~~ directories (0771 system's), so that an app finds only the packages the PackageManager shows it: on the way from / to
-// reg every entry but the next one gets the three rights, reg itself only reading its files (an APK installed later too),
-// each package's directory in it (~~X/PKG-Y, or a session's) all three, as on a device. The directories on that way are not
-// listed either (/data on a device: 0771 system's); what is made in them later is not reached (an app makes nothing there).
-// What follows from it, each as on a device unless said: / itself is not listed (rootfs: dir search only). A descriptor of a
-// file that is below none of these (another app's private file from its provider; here also a file of the desktop the
-// broker handed over, NAMED DEVIATION) is read and written through itself, opens again for writing, not for reading. Not
-// covered, the kernel has no right for it (NAMED DEVIATION): stat, access and readlink of a name in /sys and /usr; and what
-// is refused is EACCES where the native mount gives ENOENT.
-// 0: set. 1: the kernel has no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set and
-// the sandbox starts all the same, in a Flatpak with Flatpak's /sys (seal_sys_report). -1: the kernel refused it.
+// The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote (single-threaded) before it forks, so every process has it and none can loosen it.
+// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and hides /usr, which a
+// portal sub-sandbox shows (Flatpak's own /sys and runtime /usr) and no mount may cover; no app process needs it. No boundary between apps, replaces no mount.
+// Landlock only allows: the ruleset handles reading files, listing directories and refer (ABI 2: rename/link across directories, refused otherwise), so
+// programs of /usr cannot run either. Allowed below every entry of / but sys and usr (links get no rule), below each of parts, and below store (a descriptor
+// of the shared storage's directory or -1: files MediaProvider or the file picker hand over reopen via /proc/self/fd/N; the caller closes store).
+// It also keeps the registry reg (real path of /data/app, or NULL) from being listed, as on a device: every entry on the way from / to reg but the next gets
+// the three rights, reg itself only reading its files, each package's directory (~~X/PKG-Y) all three; directories on that way are not listed and
+// what is made in them later is not reached.
+// As on a device unless said: / itself is not listed. A descriptor of a file below none of these (another app's file from its provider, or a desktop
+// file the broker handed over: NAMED DEVIATION) is read and written through itself, opens again for writing only. NAMED DEVIATION: stat, access and
+// readlink of a name in /sys and /usr are not covered, and refusals are EACCES where the native mount gives ENOENT.
+// 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
 static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
     if (seal_landlock_abi() < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
@@ -155,9 +134,7 @@ static void seal_sys_report(char* out, size_t n) {
     else snprintf(out, n, "reduced: %s (in a Flatpak an app reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
-// single-threaded only. ro: paths readable (and executable) with everything below them; devs: a directory of devices to use, or NULL;
-// sockets: the only pathname UNIX sockets to connect to, each a socket or a directory of them (where the kernel can confine that:
-// ABI 9), NULL for no confinement of them; sockdir: the only directory to bind a UNIX socket in (an app's child zygote's own), or NULL
+// single-threaded only. ro: paths readable (and executable) with everything below; devs: a directory of devices, or NULL; sockets: the only Unix socket paths to connect to (each a socket or a directory; ABI 9), NULL: no confinement; sockdir: the only directory to bind a Unix socket in (a child zygote's own), or NULL
 static int32_t seal_landlock(const char* const* ro, size_t n, const char* devs, const char* const* sockets, size_t ns, const char* sockdir) {
     long abi = seal_landlock_abi();
     if (abi < 1) return -1;
@@ -185,8 +162,7 @@ static int32_t seal_landlock(const char* const* ro, size_t n, const char* devs, 
     return e;
 }
 
-// The confinements seal_landlock gives with this kernel's ABI, and those it cannot: "full" or "reduced: ..." (the starter
-// app's self-test shows it, ro.ahl.isolated_protection). seccomp is always in effect.
+// The confinements seal_landlock gives with this kernel's ABI, and those it cannot: "full" or "reduced: ..." (ro.ahl.isolated_protection). seccomp is always in effect.
 #define SEAL_LANDLOCK_FULL 10   // the highest ABI seal_landlock uses
 static void seal_report(char* out, size_t n) {
     const long abi = seal_landlock_abi();
@@ -196,8 +172,7 @@ static void seal_report(char* out, size_t n) {
              abi < 9 ? " unix socket paths," : "", " udp");
 }
 
-// all threads (TSYNC); sockets: Unix ones only, which it may connect (Landlock ABI 9 confines their paths); listen: it may bind
-// one and listen on it (an app's child zygote: its own socket, which seal_landlock's sockdir confines), else neither
+// all threads (TSYNC); sockets: Unix only; listen: may bind and listen on one (a child zygote's own socket, confined by seal_landlock's sockdir), else neither
 static int32_t seal_seccomp(int32_t listen) {
     const uint32_t me = (uint32_t)getpid();
     const uint32_t none = 0xffffffffu;   // no system call's number: a rule for it holds for none
@@ -235,7 +210,7 @@ static int32_t seal_seccomp(int32_t listen) {
 #if defined(SYS_renameat)
         NOT(SYS_renameat, EACCES),
 #endif
-        // no network: Unix sockets only (its broker socket, logd), none to listen on
+        // no network: Unix sockets only (broker socket, logd), none to listen on
         UNIXONLY(SYS_socket), NOT(bind_nr, EACCES), NOT(listen_nr, EACCES), NOT(SYS_io_uring_setup, EACCES),
         // other processes
         NOT(SYS_ptrace, EPERM), NOT(SYS_process_vm_readv, EPERM), NOT(SYS_process_vm_writev, EPERM), NOT(SYS_pidfd_open, EPERM),
