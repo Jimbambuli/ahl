@@ -111,14 +111,14 @@ world() {   # world [N]: the broker as ahl starts it, its log and the world's lo
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with ahl
   # a world whose data the next start reads ends as ahl stop ends it: AOSP's shutdown writes what its services keep in memory (e.g. runtime permissions, written up to 2 s after a change)
-  case $C in bt|gamepad|sensors|phone|fprint|deskkey|keep|entries|camdialog|update|update2)
+  case $C in bt|gamepad|sensors|phone|fprint|nfc|deskkey|keep|entries|camdialog|update|update2)
     timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
     for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
   kill $(cat /proc/$w/task/$w/children) 2> /dev/null
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
 # keep2: second start of case keep (the world's end ends this shell); update2, update3: the starts of case update after the Flatpak's update
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|deskkey2|bt2|camdialog2|idleend2|session2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|nfc2|deskkey2|bt2|camdialog2|idleend2|session2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 { [ "$C" = fds ] || [ "$C" = folders ]; } && export AHL_BOX_TRACE=1   # fds, folders: every portal call of box.sh in the roles' logs (devcase.sh counts them)
@@ -281,6 +281,19 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps,1000,bioweak >> $O/start.txt 2>&1   # BiometricPrompt after 1 s: the app on top
     for i in $(seq 300); do grep -qs 'DEV bio error ' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
+  nfc)   # without the right to pcscd's socket (devcase.sh: --nosocket=pcsc)
+    sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url nfcstate >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -aqs 'DEV done nfcstate' $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt;;
+  nfc2)   # the next start, with the manifest's rights: a tag in reader mode (the fake's control OUTDIR/nfc.ctl)
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
+    P=io.github.jimbambuli.ahl.dev
+    for i in $(seq 200); do sh nfc status 2>/dev/null | grep -qw enabled && break; sleep 0.1; done
+    sh activity start-activity -W -n $P/.Main --es url nfcstate,reach,nfcreaderall > $O/start2.txt 2>&1; lwait 'DEV done nfcreaderall' 30
+    echo "tag ntag" > $O/nfc.ctl; lwait 'DEV nfc techs done' 20; echo "text" > $O/nfc.ctl; sleep 0.5
+    sh activity force-stop $P >> $O/start2.txt 2>&1; sleep 3; echo alone > $O/nfc.ctl; sleep 1
+    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt;;
   deskkey)   # the lock as the desktop's key (devcase.sh: the fakes); BiometricPrompt's device credential: polkit's check, the fake agent's yes (OUTDIR/key.ctl)
     P=io.github.jimbambuli.ahl.dev; L=$O/logcat.txt
     for i in $(seq 300); do grep -aq 'desktop key: the screen lock of user 0' $O/broker.log && break; sleep 0.1; done

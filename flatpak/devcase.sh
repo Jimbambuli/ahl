@@ -194,6 +194,10 @@
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
 #          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
 #          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
+#   nfc    the desktop's contactless reader (AHL 8.3 §8: NFC/pcscd): a pcscd of the test's own with virtual readers (tests/smoke/pcscfake.py,
+#          AHL_TEST_PCSC: tools/test-pcscd.sh), which Flatpak shows as the host's. Started without the manifest's right
+#          --socket=pcsc (flatpak run --nosocket=pcsc) the world is a device without NFC; then with it: the feature, a tag in
+#          reader mode, NDEF written, no app's sandbox reaches pcscd, the reader left alone without a window (natively the part nfc)
 #   deskkey the screen lock as the desktop's key (rounds R63, R65): the session's Secret portal a fake (tests/smoke/secretfake.py,
 #          a test keyring's secret), the system bus a fake fprintd without a reader and a fake polkit (devfake.py fprint polkit)
 #          through the manifest's right to talk to org.freedesktop.PolicyKit1: the lock set as the desktop's key with its recovery
@@ -441,6 +445,13 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/fprintfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path='$O'/sysbus
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  export PCSCLITE_CSOCK_NAME=/nonexistent/pcscd.comm   # never the pcscd of the machine
+  if [ '$C' = nfc ]; then   # the pcscd of the test with a contactless reader; in.sh writes its commands to OUTDIR/nfc.ctl
+    rm -f '$O'/nfc.ctl; mkfifo '$O'/nfc.ctl; exec 7<> '$O'/nfc.ctl
+    mkdir -p $XDG_RUNTIME_DIR/pcsc   # not in OUTDIR, which the sandbox sees
+    python3 -I '$S'/pcscfake.py $XDG_RUNTIME_DIR/pcsc '$AHL_TEST_PCSC' < '$O'/nfc.ctl > '$O'/pcscfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^ready" '$O'/pcscfake.log && break; sleep 0.1; done; sleep 1; export PCSCLITE_CSOCK_NAME=$XDG_RUNTIME_DIR/pcsc/pcscd.comm
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = deskkey ]; then   # the fake fprintd (no reader) and polkit as the system bus (OUTDIR/key.ctl), the Secret portal on the session bus (OUTDIR/secret.ctl)
     rm -f '$O'/key.ctl '$O'/secret.ctl '$O'/sysbus; mkfifo '$O'/key.ctl '$O'/secret.ctl; exec 7<> '$O'/key.ctl 6<> '$O'/secret.ctl
     python3 -I '$S'/devfake.py '$O'/sysbus fprint polkit < '$O'/key.ctl > '$O'/keyfake.log 2>&1 &
@@ -510,7 +521,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/open-want ] && break; sleep 0.25; done
       for f in test.pdf note.txt; do timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u '$DD'/$f @@ io.github.jimbambuli.ahl.open > '$O'/open-$f.txt 2>&1
         echo "rc $?" >> '$O'/open-$f.txt; done; touch '$O'/open-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = nfc ] && echo --nosocket=pcsc) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
@@ -527,6 +538,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
   [ '$C' = phone ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' phone2   # the next start, with the rights of the manifest
   [ '$C' = fprint ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' fprint2   # the next start, with the rights of the manifest
+  [ '$C' = nfc ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' nfc2   # the next start, with the rights of the manifest
   [ '$C' = deskkey ] && { echo "secret another keyring secret" >&6; sleep 0.5; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' deskkey2; }   # the next start, another keyring
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
@@ -847,6 +859,15 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
     chk "... BiometricPrompt: its dialog (AhlDesktopFiles' DesktopBiometricPrompt), the sensor started when it shows, a match (BIOMETRIC_WEAK: the sensor is weak), released" \
       "grep -aq 'biometric prompt: dialog for io.github.jimbambuli.ahl.dev' $O/logcat2.txt && grep -q 'DEV bio succeeded 2' $O/app2.txt && [ \$(grep -c '^fprint Release' $FL) -ge 2 ] && [ \$(grep -c '^state claimed False verifying False' $FL) -ge 2 ]";;
+  nfc)
+    chk "the manifest has the right to pcscd's socket" "grep -q '^sockets=.*pcsc' $O/permissions.txt"
+    chk "started with --nosocket=pcsc: the world is a device without NFC, nothing fails" "grep -q 'DEV nfc feature false adapter false' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with the manifest's rights: the feature, NfcAdapter, on" "grep -q 'DEV nfc feature true adapter true' $O/app2.txt && grep -q 'nfc enabled = true' $O/app2.txt"
+    chk "... an NTAG in reader mode: its message, its page, its version" "grep -q 'reader tag 04a1b2c3d4e580 .NfcA, MifareUltralight, Ndef. ndef ahldev://one' $O/app2.txt && grep -q 'ultralight = . 01020304 version 0004040201000f03' $O/app2.txt"
+    chk "... NDEF written, on the card" "grep -q 'write new = ahldev://written' $O/app2.txt && grep -q '^state text .*7772697474656e' $O/pcscfake.log"
+    chk "... an app's sandbox has no socket of pcscd's" "grep -q 'DEV reach /run/pcscd/pcscd.comm false' $O/app2.txt && ! grep -q 'DEV reach .* true' $O/app2.txt"
+    chk "... without a window of an app the card is free for a program of the desktop alone" "grep '^state alone' $O/pcscfake.log | tail -1 | grep -q 00000000"
+    chk "... nothing crashed" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat2.txt";;
   deskkey)
     KL=$O/keyfake.log; CODE=$(sed -n 's/^code=//p' $O/key1.txt)
     chk "the manifest has the right to talk to org.freedesktop.PolicyKit1" "grep -q 'org.freedesktop.PolicyKit1=talk' $O/permissions.txt"
