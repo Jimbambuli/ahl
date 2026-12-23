@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""AOSP's Compatibility Test Suite on AHL test worlds, run by AOSP's own cts-tradefed. See README.md beside this file."""
+import argparse, fcntl, fnmatch, html, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time, urllib.request, zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+BASE = Path(os.environ.get('AHL_BASE', Path.home() / 'ahl-build'))
+WORK = Path(os.environ.get('AHL_WORK', BASE / 'work'))
+AOSP = Path(os.environ.get('AHL_AOSP', WORK / 'aosp64'))
+TREE = Path(os.environ.get('AHL_TREE', WORK / 'tree-x86_64'))
+CTS = WORK / 'cts'   # android-cts (the suite), media, runs
+KINDS = ('plain', 'net', 'bt', 'alone')
+
+
+def heads(path):
+    """[(head, line)] of a list of lines under [heads]"""
+    head, out = '', []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line.startswith('['): head = line[1:].rstrip(']')
+        elif line and not line.startswith('#'): out.append((head, line))
+    return out
+
+
+def module_list():
+    """data/cts-modules.txt: {section: [(line, reason)]}"""
+    out = {}
+    for head, line in heads(ROOT / 'data/cts-modules.txt'):
+        section, _, reason = head.partition(':')
+        out.setdefault(section, []).append((line, reason.strip()))
+    return out
+
+
+def match(module, entries): return any(fnmatch.fnmatchcase(module, p) for p, _ in entries)
+
+
+# build
+
+def lock(how):
+    """The suite is not replaced while a run uses it; held until the program ends"""
+    global LOCK
+    CTS.mkdir(parents=True, exist_ok=True); LOCK = open(CTS / 'lock', 'w')
+    try: fcntl.flock(LOCK, how | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f'cts: waiting for the {"runs that use" if how == fcntl.LOCK_EX else "build of"} the suite', flush=True); fcntl.flock(LOCK, how)
+
+
+def remove(p): subprocess.run(['rm', '-rf', '--one-file-system', p], check=True)
+
+
+def make(*targets): subprocess.run(['bash', ROOT / 'build', '--make', ' '.join(targets)], check=True)
+
+
+def values(config, name): return [o.get('value') for o in config.iter('option') if o.get('name') == name]
+
+
+def fetch_media(config, module, cases):
+    """The files a module's MediaPreparer would download (it has no network), laid out as its own host cache"""
+    for p in config.iter('target_preparer'):
+        if not p.get('class', '').endswith('.MediaPreparer'): continue
+        folder = (values(p, 'media-folder-name') or ['android-cts-media'])[0]
+        source = (values(p, 'dynamic-config-module') or ['cts'])[0]
+        dest = CTS / 'media' / folder
+        if dest.exists(): continue
+        dynamic = cases / 'cts.dynamic' if source == 'cts' else cases / module / f'{source}.dynamic'
+        url = next(e.findtext('value') for e in ET.parse(dynamic).iter('entry') if e.get('key') == 'media_files_url')
+        print(f'media: {url}', flush=True)
+        new = dest.with_name(folder + '.new'); remove(new); new.mkdir(parents=True)
+        archive = new.with_suffix('.zip')
+        with urllib.request.urlopen(url) as r, open(archive, 'wb') as f: shutil.copyfileobj(r, f)
+        with zipfile.ZipFile(archive) as z: z.extractall(new)
+        archive.unlink()
+        (new / 'contents.toc').write_text(''.join(f'{p.relative_to(new)}\n' for p in sorted(new.rglob('*'))))
+        new.rename(dest)
+
+
+def build(a):
+    host = AOSP / 'out/host/linux-x86'
+    modules = [m.split(':')[0] for m in a.modules] + [m.split(':')[0] for m, _ in module_list()['default'] if a.default]
+    if not modules:
+        make('module-info')
+        info = json.loads(next(AOSP.glob('out/target/product/ahl_x86_64/module-info.json')).read_text())
+        modules = [m for m, v in info.items() if 'cts' in v.get('compatibility_suites', [])]
+    make('tradefed', 'loganalysis', 'tradefed-test-framework', 'compatibility-host-util', 'cts-tradefed', 'adb', 'aapt2',
+         'CtsPreconditions', 'CtsDeviceInfo', *dict.fromkeys(modules))
+    built = host / 'cts/android-cts/testcases'
+    configs = {c.stem: ET.parse(c) for c in built.glob('*/*.config')}
+    missing = [m for m in modules if a.modules and m not in configs]
+    if missing: sys.exit(f'cts: not a test module: {" ".join(missing)}')
+    # helper APKs that are modules of their own
+    have = {f.name for f in built.rglob('*.apk')}
+    helpers = {f for m in modules if m in configs for f in values(configs[m], 'test-file-name') if f.endswith('.apk')} - have
+    if helpers: make(*(f[:-4] for f in sorted(helpers)))
+    new = CTS / 'android-cts.new'
+    remove(new); (new / 'tools').mkdir(parents=True)
+    for d in ('results', 'logs', 'lib64'): (new / d).mkdir()
+    subprocess.run(['cp', '-a', '--reflink=auto', built, new / 'testcases'], check=True)
+    shutil.copy(AOSP / 'cts/tools/cts-tradefed/DynamicConfig.xml', new / 'testcases/cts.dynamic')
+    jars = ('tradefed', 'loganalysis', 'tradefed-test-framework', 'compatibility-host-util', 'cts-tradefed')
+    for f in [*(host / f'framework/{j}.jar' for j in jars), host / 'bin/adb', host / 'bin/aapt2', host / 'bin/cts-tradefed',
+              AOSP / 'platform_testing/scripts/test-utils-script', AOSP / 'prebuilts/sdk/tools/linux/bin/aapt']: shutil.copy(f, new / 'tools')
+    for f in ('cts-tradefed', 'test-utils-script'): (new / 'tools' / f).chmod(0o755)
+    for f in (AOSP / 'prebuilts/sdk/tools/linux/lib64').glob('libc++.so*'): shutil.copy(f, new / 'lib64')
+    (new / 'tools/version.txt').write_text('ahl\n')
+    (new / 'jdk').symlink_to((AOSP / 'prebuilts/jdk/jdk21/linux-x86').resolve())
+    for m in modules:
+        if m in configs: fetch_media(configs[m], m, new / 'testcases')
+    suite = CTS / 'android-cts'; lock(fcntl.LOCK_EX)
+    remove(suite); new.rename(suite)
+    print(f'cts: suite of {len(configs)} modules in {suite}')
+
+
+# run
+
+def select(a, lists):
+    """[MODULE or MODULE:CLASS[#METHOD]] of the command line"""
+    configs = {c.stem: c for c in (CTS / 'android-cts/testcases').glob('*/*.config')}
+    names = list(a.modules)
+    if a.group == 'default': names += [m for m, _ in lists['default']]
+    elif a.group or a.all:
+        names += [m for m, c in sorted(configs.items()) if not match(m, lists['skip'])
+                  and (a.all or a.group in [o.get('value') for o in ET.parse(c).iter('option') if o.get('key') == 'component'])]
+    missing = [m for m in names if m.split(':')[0] not in configs]
+    if missing: sys.exit(f'cts: not in the suite (cts build): {" ".join(missing)}')
+    if not names: sys.exit('cts: nothing to run: MODULE..., --group NAME or --all')
+    return list(dict.fromkeys(names))
+
+
+def results(stage):
+    """a stage's results directories, oldest first (Tradefed's session numbers)"""
+    return sorted(d for d in (stage / 'results').glob('*') if d.is_dir() and not d.is_symlink())
+
+
+def finished(d): return (d / 'test_result.xml').exists()
+
+
+class Stage:
+    def __init__(self, out, kind, modules, lists, extra):
+        self.out, self.kind, self.modules, self.extra, self.process = out / kind, kind, modules, extra, None
+        self.args = ['cts']
+        for line, _ in lists['option']: self.args += shlex.split(line)
+        for m in modules: self.args += ['--include-filter', m.replace(':', ' ')]
+        self.args += extra
+
+    def retry(self, failed):
+        """Tradefed's own retry of the last session; False: nothing left to run"""
+        old = results(self.out)
+        while old and not list(old[-1].glob('proto/test-record.pb*')): remove(old.pop())   # ended before its first module
+        if not old: return True
+        if finished(old[-1]):
+            if not failed and not any(m.state() == 'UNFINISHED' for m in read(self.out).values()): return False
+        else: self.head(old[-1])
+        self.args = ['retry', '--retry', str(sum(map(finished, old)) - 1)] + ([] if failed else ['--retry-type', 'NOT_EXECUTED']) + self.extra
+        return True
+
+    def head(self, session):
+        """The head of test_result.xml, which Tradefed writes at its end and wants for a retry; the results of an ended session it reads from proto/, one record per finished module"""
+        now = str(int(time.time() * 1000)); build, vendor = (self.out / 'fingerprint').read_text().split()
+        r = ET.Element('Result', start=now, end=now, host_name='', command_line_args='', devices='', suite_name='CTS', suite_version='',
+                       suite_plan='cts', suite_build_number='')
+        ET.SubElement(r, 'Build', build_fingerprint=build, build_vendor_fingerprint=vendor)
+        ET.SubElement(r, 'Summary', {'pass': '0', 'failed': '0', 'modules_done': '0', 'modules_total': '0'})
+        ET.ElementTree(r).write(session / 'test_result.xml')
+
+    def run(self, worlds):
+        self.out.mkdir(parents=True, exist_ok=True)
+        kind = self.kind if self.kind in ('net', 'bt') else 'plain'
+        shards = ['--shard-count', str(worlds)] if worlds > 1 else []
+        print(f'cts: {self.kind}: {len(self.modules)} modules, {worlds} world(s), {self.out}/tradefed.log', flush=True)
+        # a session of its own, so that ^C reaches only this program, which ends Tradefed in order; the signal if this program is killed
+        cmd = ['setpriv', '--pdeathsig', 'TERM', 'bash', ROOT / 'tools/appscope.sh', 'bash', HERE / 'tradefed.sh', TREE, CTS, self.out,
+               ','.join([kind] * worlds), 'run', 'commandAndExit', *self.args, *shards]
+        with open(self.out / 'tradefed.log', 'a') as log:
+            self.process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            self.process.wait()
+
+
+def run(a):
+    global TREE
+    lists = module_list(); resume = a.resume is not None; lock(fcntl.LOCK_SH)
+    if a.tree: TREE = a.tree.resolve()
+    if resume:
+        out = a.resume.resolve(); plan = json.loads((out / 'run.json').read_text())
+    else:
+        out = (a.out or CTS / 'runs' / time.strftime('%Y%m%d-%H%M%S')).resolve(); names = select(a, lists); plan = {}
+        if (out / 'run.json').exists(): sys.exit(f'cts: {out} has a run (--resume)')
+        for n in names: plan.setdefault(next((k for k in KINDS[1:] if match(n.split(':')[0], lists.get(k, []))), 'plain'), []).append(n)
+        out.mkdir(parents=True, exist_ok=True); (out / 'run.json').write_text(json.dumps(plan, indent=1))
+    stages = {k: Stage(out, k, plan[k], lists, a.tradefed) for k in KINDS if k in plan}
+    if resume: stages = {k: s for k, s in stages.items() if s.retry(a.failed)}
+    ended = threading.Event()
+
+    def end(*_):
+        ended.set()
+        for s in stages.values():
+            if s.process and s.process.poll() is None: s.process.terminate()
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP): signal.signal(s, end)
+
+    def lane(kinds, worlds):
+        for k in kinds:
+            if k in stages and not ended.is_set(): stages[k].run(worlds)
+    special = [k for k in ('net', 'bt') if k in stages]
+    if a.worlds > 1 and special and 'plain' in stages:   # the special worlds one after another beside the plain ones
+        lanes = [(special, 1), (['plain'], a.worlds - 1)]
+    else: lanes = [(special, 1), (['plain'], a.worlds)]
+    threads = [threading.Thread(target=lane, args=l) for l in lanes]
+    for t in threads:
+        t.start()
+        if a.worlds == 1: t.join()
+    for t in threads: t.join()
+    lane(['alone'], 1)
+    print(f'cts: the run is in {out}')
+    return result(argparse.Namespace(run=out))
+
+
+# results
+
+class Module:
+    def __init__(self, name): self.name, self.done, self.why, self.tests, self.missing = name, True, '', {}, False
+
+    def state(self):
+        if self.missing or not self.done: return 'UNFINISHED'
+        return 'ran' if any(r != 'skip' for r, _ in self.tests.values()) else 'skipped'
+
+
+def read(run):
+    """{module: Module} of a run (or of one stage): the last result of each stage"""
+    out, stages = {}, [d for d in [run, *sorted(run.glob('*'))] if (d / 'results').is_dir()]
+    if not stages and not (run / 'run.json').exists(): sys.exit(f'cts: no results in {run}')
+    for stage in stages:
+        done = [d for d in results(stage) if finished(d)]
+        for m in ET.parse(done[-1] / 'test_result.xml').iter('Module') if done else []:
+            mod = out.setdefault(m.get('name'), Module(m.get('name')))
+            mod.done &= m.get('done') == 'true'
+            for r in m.iter('Reason'): mod.why = r.get('message', '')
+            for case in m.iter('TestCase'):
+                for t in case.iter('Test'):
+                    r = 'ok' if t.get('result') == 'pass' else 'skip' if t.get('result') in ('ASSUMPTION_FAILURE', 'IGNORED') or t.get('skipped') == 'true' else 'FAIL'
+                    mod.tests[f'{case.get("name")}#{t.get("name")}'] = r, html.unescape(t.findtext('.//StackTrace') or '').strip()
+    plan = run / 'run.json' if (run / 'run.json').exists() else run.parent / 'run.json'
+    if plan.exists():
+        for kind, names in json.loads(plan.read_text()).items():
+            for n in names if plan.parent == run or kind == run.name else []:
+                n = n.split(':')[0]
+                if n not in out: out[n] = Module(n); out[n].missing = True
+    return dict(sorted(out.items()))
+
+
+def base(test): return re.sub(r'\[.*', '', test, flags=re.S)
+
+
+def last_run(): return max((CTS / 'runs').glob('*/run.json'), default=None, key=lambda p: p.stat().st_mtime)
+
+
+def the_run(run):
+    run = run or (last_run() or sys.exit('cts: no run yet')).parent
+    return run.resolve()
+
+
+def known_failures(): return {line.split()[0]: head for head, line in heads(ROOT / 'data/cts-exceptions.txt')}
+
+
+def result(a):
+    known, count, problems, a.run = known_failures(), {}, 0, the_run(a.run)
+    for d in a.run.glob('*/results'):
+        if results(d.parent) and not finished(results(d.parent)[-1]): print(f'{d.parent.name}: ended before its end (run --resume), without results of its last session'); problems += 1
+    for m in read(a.run).values():
+        red, green = {}, set()   # parameterized tests count under their method
+        for t, (r, _) in m.tests.items():
+            if r == 'FAIL': red[base(t)] = red.get(base(t), 0) + 1
+            elif r == 'ok': green.add(base(t))
+        new = [t for t in red if t not in known]; fixed = [t for t in green if t in known and t not in red]
+        n = {r: sum(1 for x, _ in m.tests.values() if x == r) for r in ('ok', 'skip', 'FAIL')}
+        state = m.state()
+        if state == 'ran': state = 'red' if new else 'ok'
+        count[state] = count.get(state, 0) + 1; problems += len(new) + len(fixed) + (state == 'UNFINISHED')
+        print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({len(red) - len(new)} known, {len(new)} new), {n["skip"]} skipped')
+        if state == 'UNFINISHED': print(f'  {"no result: not run, or not a module for this device" if m.missing else m.why.splitlines()[0] if m.why else "ended before its last test"}')
+        for t in sorted(new): print(f'  new red    {t}')
+        for t in sorted(fixed): print(f'  passes, but is in data/cts-exceptions.txt: {t}')
+    print('cts: ' + ', '.join(f'{v} {k}' for k, v in sorted(count.items())) + f'; {problems} problems')
+    return 1 if problems else 0
+
+
+def why(a):
+    known, groups = known_failures(), {}
+    for m in read(the_run(a.run)).values():
+        if m.why and (not a.tests or any(x in m.name for x in a.tests)): print(f'{m.name} did not finish: {m.why[:1500]}\n')
+        for t, (r, stack) in m.tests.items():
+            if r != 'FAIL' or a.tests and not any(x in f'{m.name} {t}' for x in a.tests): continue
+            lines = stack.splitlines() or ['no message']
+            # the same cause: the same message but for numbers, from the same place
+            at = next((l.strip() for l in lines if l.lstrip().startswith('at ') and not re.search(r'org\.junit|truth\.|java\.lang\.reflect', l)), '')
+            key = re.sub(r'0x[0-9a-f]+|@[0-9a-f]{5,}|\d+', 'N', lines[0]) + '\n' + re.sub(r'\(.*', '', at)
+            groups.setdefault(key, []).append((m.name, t, stack))
+    for tests in sorted(groups.values(), key=len, reverse=True):
+        print(f'== {len(tests)} test(s)')
+        for m, t, _ in tests: print(f'   {m} {t}{" (known)" if base(t) in known else ""}')
+        lines = tests[0][2].splitlines()
+        print('\n'.join('      ' + l[:300] for l in (lines if a.tests else lines[:10])) + '\n')
+
+
+def compare(a):
+    one, two = ({(m.name, t): r for m in read(d.resolve()).values() for t, (r, _) in m.tests.items()} for d in (a.run1, a.run2))
+    diff = [(k, one.get(k, 'none'), two.get(k, 'none')) for k in sorted(one.keys() | two.keys()) if one.get(k) != two.get(k)]
+    for (m, t), x, y in diff: print(f'{x:>4} -> {y:<4} {m} {t}')
+    print(f'cts: {len(one)} and {len(two)} tests, {len(diff)} differences')
+    return 1 if diff else 0
+
+
+def main():
+    p = argparse.ArgumentParser(prog='cts', description=__doc__)
+    s = p.add_subparsers(required=True, metavar='build|run|result|why|compare')
+    b = s.add_parser('build', help='the suite from the AOSP tree: these modules (none: all), their helper APKs and media files')
+    b.add_argument('--default', action='store_true', help='the short selection of data/cts-modules.txt')
+    b.add_argument('modules', nargs='*', metavar='MODULE'); b.set_defaults(f=build)
+    r = s.add_parser('run', help='run modules in test worlds; what follows -- goes to Tradefed')
+    r.add_argument('--worlds', type=int, default=1, metavar='N', help='at most N worlds at the same time (Tradefed shards the plain modules)')
+    r.add_argument('--group', metavar='NAME', help="default (the short selection) or a component of AOSP's module configurations: media, art, framework...")
+    r.add_argument('--all', action='store_true', help='every module of the suite that data/cts-modules.txt does not leave out')
+    r.add_argument('--tree', type=Path, help=f'the assembled tree (default {TREE})')
+    r.add_argument('--out', type=Path, metavar='RUN', help='directory of the run (default: a new one in work/cts/runs)')
+    r.add_argument('--resume', type=Path, metavar='RUN', help='go on with a run that was ended')
+    r.add_argument('--failed', action='store_true', help='with --resume: the failed tests again too')
+    r.add_argument('modules', nargs='*', metavar='MODULE[:CLASS[#METHOD]]'); r.set_defaults(f=run)
+    x = s.add_parser('result', help='each module against data/cts-exceptions.txt'); x.add_argument('run', nargs='?', type=Path); x.set_defaults(f=result)
+    w = s.add_parser('why', help='messages and stacks of the failed tests, grouped by cause')
+    w.add_argument('--run', type=Path); w.add_argument('tests', nargs='*', metavar='TEST', help='part of a module or test name'); w.set_defaults(f=why)
+    c = s.add_parser('compare', help='the tests whose result differs'); c.add_argument('run1', type=Path); c.add_argument('run2', type=Path); c.set_defaults(f=compare)
+    argv = sys.argv[1:]; cut = argv.index('--') if '--' in argv else len(argv)
+    a = p.parse_args(argv[:cut]); a.tradefed = argv[cut + 1:]
+    os.environ['PATH'] = f'{BASE}/bin:' + os.environ['PATH']   # rmtree
+    sys.exit(a.f(a))
+
+
+if __name__ == '__main__': main()
