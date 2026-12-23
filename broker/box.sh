@@ -191,8 +191,11 @@ if [ "$role" = appzygote ]; then
   # the property area as the app's SELinux domain reads it on a device (device-world.sh views); the system's packages the whole area
   PV=$P; [ ${#SH[@]} = 0 ] && PV=${AHL_VIEW}props-${AHL_APP_DOMAIN:-untrusted_app}
   # the current profiles of each package (ART's ProfileSaver writes primary.prof there) as installd prepares them: AHL_APPS/PKG/prof, at
-  # /data/misc/profiles/cur/0/PKG; no other package's, no reference profile (artd's alone)
-  CP=misc/profiles/cur/0
+  # /data/misc/profiles/cur/0/PKG; its reference profile (artd's), read only, at /data/misc/profiles/ref/PKG; no other package's
+  CP=misc/profiles/cur/0 RP=misc/profiles/ref
+  # what an app passes through but neither lists nor changes (a device: root's 0751 tmpfs): natively 0111 mounts, in a portal sub-sandbox
+  # directories the zygote makes 0111 (jni/appzygote_device.c) and which are their owner's again when the sandbox ends (ahl.StandIns.deleteTree)
+  PASS="data user_de/0 $CP $RP"
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
   # AHL_ZYGOTE_PRELOAD=lazy: no preload of classes and resources, to measure what it costs and gives (tests/smoke/zygcost.sh), not a product setting
@@ -230,20 +233,18 @@ if [ "$role" = appzygote ]; then
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD ${AHL_WEBVIEW_ADDRESS:+AHL_WEBVIEW_ADDRESS=$AHL_WEBVIEW_ADDRESS} ${AHL_BOOT_IMAGE:+AHL_BOOT_IMAGE=$AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox alive (also when --watch-bus signals this shell alone)
-    trap 'chmod 0700 /data/data 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
+    trap 'cd /data; chmod 0700 $PASS 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
   fi
   # /data/data holds user 0's credential protected data and /data/user/0 links to it, as in an app's mount namespace on a device (Zygote
   # isolateAppData), so that /data/data/PKG/... is the same file by either name; an older root's user/0 directory becomes data
   mkdir -p $d; d=$(readlink -f $d); export AHL_APP_DIR=$d
   PD=$AHL_APPS/$pkg; mkdir -p $PD   # the app's own directory (natively its data, in a Flatpak links to it)
-  for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP; do [ ! -L $d/root/$e ] || rm $d/root/$e; done   # root/ is the app's to change: no link of its own leads this start elsewhere
-  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP; [ -n "$FP" ] || mkdir -p $PD/ce $PD/de $PD/prof
+  for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP; do [ ! -L $d/root/$e ] || rm $d/root/$e; done   # root/ is the app's to change: no link of its own leads this start elsewhere
+  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP $d/root/$RP; [ -n "$FP" ] || mkdir -p $PD/ce $PD/de $PD/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
   mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
-  # an app does not list /data/data (a device's is root's 0751 tmpfs): natively a 0111 mount, in a portal sub-sandbox this directory, which the
-  # zygote makes 0111 and which is its owner's again when the sandbox ends (ahl.StandIns.deleteTree)
-  chmod 0700 $d/root/data
+  for e in $PASS; do chmod 0700 $d/root/$e; done
   # the world's global dalvik-cache (the code artd compiles for the apps on read-only partitions), read only at /data/dalvik-cache as on a device;
   # natively a mount point, in a portal sub-sandbox in /data's directory by its name (AHL_SHARED), older links and copies in the app's root go
   DC=$(readlink -f $AHL_SYS/dalvik-cache)
@@ -296,6 +297,9 @@ if [ "$role" = appzygote ]; then
     fs+=($(ahl_expose -ro $AHL_REG))
     [ -L $d/root/resource-cache ] || [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache; rm -rf $d/root/resource-cache
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fi
+    # their reference profiles: a view with links of the files, as artd left them (it replaces a file, never writes into one)
+    V=${AHL_VIEW}ref-${base##*/}; rm -rf $V; mkdir -p $V; fs+=($(ahl_expose -ro $V))
+    for p in $pkg "${UP[@]}" "${PK[@]}"; do mkdir $V/$p; cp -al $AHL_SYS/$RP/$p/. $V/$p/ 2> /dev/null || true; ln -sfn $V/$p $d/root/$RP/$p; done
     if [ -n "$SG" ]; then fs+=($(ahl_expose $SG))
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=($(ahl_expose $(own $t $pkg))); done; fi
     # the broker sockets of its isolated processes: a view, SOCK.iso a link to it
@@ -315,6 +319,8 @@ if [ "$role" = appzygote ]; then
   [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof
     data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done
+  for p in $pkg "${UP[@]}" "${PK[@]}"; do data+=(--ro-bind-try $AHL_SYS/$RP/$p /data/$RP/$p); done
+  pass=() pm=(); for e in $PASS; do pass+=(--tmpfs /data/$e) pm+=(--chmod 0111 /data/$e); done
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   st=(--dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard)
   # the system's packages also the volume's lower file system at /data/media, where MediaProvider's FUSE daemon and its backup find it
@@ -334,7 +340,7 @@ if [ "$role" = appzygote ]; then
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data --tmpfs /data/data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" --chmod 0111 /data/data \
+    --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1

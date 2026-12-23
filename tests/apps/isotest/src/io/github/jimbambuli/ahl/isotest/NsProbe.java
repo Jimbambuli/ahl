@@ -515,12 +515,15 @@ public class NsProbe extends Activity {
         String in = "/data/user/0/" + other + "/files/ns-marker";
         for (String p : new String[] {in, "/data/data/" + other + "/files/ns-marker", host}) change(other, p);
         for (String p : new String[] {"/data/user/0/" + other, "/data/user_de/0/" + other, new File(host).getParentFile().getParent()}) open(other, "list", p, DIR);
-        // profiles: only its own current ones (/data/misc/profiles/cur/0/PKG) are in its sandbox
+        // the directories the packages' data is in: passed through, not changed
+        for (String p : new String[] {"/data/user/0/", "/data/data/", "/data/user_de/0/", "/data/misc/profiles/cur/0/", "/data/misc/profiles/ref/"}) t("parent", "mkdir", p + other, Try.call(258, -100, p + other, 0700), null);
+        // profiles: only its own (/data/misc/profiles/cur/0/PKG, ref/PKG) are in its sandbox
         String cur = "/data/misc/profiles/cur/0/", ref = "/data/misc/profiles/ref/";
         open("prof:own", "list", cur + pkg, DIR);
+        open("prof:own", "list", ref + pkg, DIR);
         String[] curs = new File(cur).list();
         if (curs != null) java.util.Arrays.sort(curs);
-        log("profiles " + pkg + " cur " + java.util.Arrays.toString(curs) + " ref " + (new File(ref).exists() ? "there" : "none"));
+        log("profiles " + pkg + " cur " + java.util.Arrays.toString(curs) + " ref " + java.util.Arrays.toString(new File(ref).list()));
         for (String d : new String[] {cur + other, ref + other}) { open("prof:" + other, "list", d, DIR); change("prof:" + other, d + "/primary.prof"); }
         // the other's directories of the shared storage, by the volume's and /sdcard's paths and the broker's view
         String home = new File(host).getParentFile().getParentFile().getParentFile().getParentFile().getParent();

@@ -253,3 +253,7 @@ com.android.cts.blob.BlobStoreManagerTest#testSessionCommit_largeBlob
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttributedToSelf
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_acquireLease
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_withExpiredLease
+
+[named deviation (AHL 8.3 §6.1, §6.3): an isolated process is in its app's sandbox and Landlock keeps it from the app's data: EACCES where a device's mount namespace gives ENOENT (the tests want no name to be there); nothing can be read, listed or made there]
+android.appsecurity.cts.AppDataIsolationTests#testIsolatedProcess
+android.appsecurity.cts.AppDataIsolationTests#testAppZygoteIsolatedProcess

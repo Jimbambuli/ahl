@@ -775,8 +775,10 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
-    // /data/data as on a device: a mode 0751 tmpfs the app passes through but does not list (box.sh sets mode 0111 in a portal sub-sandbox)
-    if (data_len != 0 && NEXT(chmod)("/data/data", 0111) != 0) fprintf(stderr, "ahl-appzygote: /data/data not made unlistable: %s\n", strerror(errno));
+    // in a portal sub-sandbox the directories the packages' data is in, which an app passes through but neither lists nor changes (box.sh PASS)
+    static const char* const pass[] = {"/data/data", "/data/user_de/0", "/data/misc/profiles/cur/0", "/data/misc/profiles/ref"};
+    for (size_t i = 0; data_len != 0 && i < sizeof(pass) / sizeof(pass[0]); i++)
+        if (NEXT(chmod)(pass[i], 0111) != 0) fprintf(stderr, "ahl-appzygote: %s not made unlistable: %s\n", pass[i], strerror(errno));
     // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
