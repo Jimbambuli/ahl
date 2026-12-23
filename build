@@ -3,6 +3,7 @@
 # usage: build [--arch x86_64|aarch64] [--no-smoke] [--keep-going] [--cts] [--keys] [--parts a,b,c]
 #   --parts a,b,c: only these smoke parts (tests/smoke/parts/*.part names); dexopt always runs (its image is shared), device only when named
 #   --keys: only the components' keys (no build, no tree)
+#   AHL_SIGN_KEYS=DIR: the device world signed with the keys in DIR (docs/signing.md); a release (AHL_RELEASE=1) needs it
 #   AHL_PEER_STORE: another build machine's store (rsync source host:dir, AHL_PEER_SSH): a missing component whose key is there is fetched, not built
 #   --keep-going: a smoke part that fails does not end the run; all parts run, at the end the list of the failed ones (exit 1 if any)
 #   --cts: selected CTS packages (data/cts.txt, built in the AOSP tree) against the known failures (data/cts-exceptions.txt)
@@ -26,7 +27,10 @@ TREE=${AHL_TREE:-$C/tree-$ARCH}
 export CCACHE_DIR=${CCACHE_DIR:-$C/ccache} CCACHE_BASEDIR=$C
 export PATH=$BASE/bin:$PATH                      # rmtree: removes directories (what is mounted below them unmounted first, then rm --one-file-system)
 case $ARCH in
-  x86_64) COMPONENTS="aosp device venus webview native broker";;
+  x86_64) COMPONENTS="aosp device venus webview ${AHL_SIGN_KEYS:+sign }native broker"
+    # the release's keys (docs/signing.md); without them everything has AOSP's public test keys, for development and CI
+    if [ -n "${AHL_SIGN_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_SIGN_KEYS || exit 1
+    elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release (AHL_RELEASE=1) needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"; exit 1; fi;;
   aarch64) COMPONENTS="native"                   # AOSP host-cross not covered (see report)
     SYSROOT=${AHL_SYSROOT_AARCH64:-$C/sysroot-aarch64}; SYSROOT_ID=$(cat $SYSROOT/.id);;
   *) echo "arch?"; exit 2;;
@@ -195,7 +199,7 @@ for c in $COMPONENTS; do
   if [ -n "${AHL_PEER_STORE:-}" ] && peer_fetch $c $K; then
     printf '%-8s %s  peer  %6d ms\n' $c ${K:0:12} $(( ($(date +%s%N)-T0)/1000000 )); continue
   fi
-  if { [ $c = aosp ] || [ $c = device ]; } && ! queue_enter $c $K $DEST; then   # the AOSP tree: one build at a time
+  if [[ $c = @(aosp|device|sign) ]] && ! queue_enter $c $K $DEST; then   # the AOSP tree: one build at a time
     printf '%-8s %s  shared (built by another build)\n' $c ${K:0:12}; continue
   fi
   OUT=$STORE/.tmp-$c-$K-$$; mkdir -p $OUT
@@ -208,7 +212,7 @@ for c in $COMPONENTS; do
   [ $RC = 0 ] || { echo "$c: build FAILED, log $LOG"; tail -20 $LOG; exit 1; }
   cp $LOGD/$c.keytext $OUT/.keytext
   mkdir -p $STORE/$c-$ARCH; mv $OUT $DEST
-  { [ $c = aosp ] || [ $c = device ]; } && queue_leave
+  [[ $c = @(aosp|device|sign) ]] && queue_leave
   printf '%-8s %s  built %6d ms\n' $c ${K:0:12} $(( ($(date +%s%N)-T0)/1000000 ))
 done
 
@@ -222,6 +226,7 @@ if [ $ARCH = x86_64 ]; then
   link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (box.sh hal)
   link $STORE/webview-$ARCH/${KEY[webview]} webview
   link $STORE/broker-$ARCH/${KEY[broker]} broker
+  [ -z "${KEY[sign]:-}" ] || { link $STORE/sign-$ARCH/${KEY[sign]} device; link $STORE/sign-$ARCH/${KEY[sign]}/webview webview; }   # both signed again
   cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 fi
 cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
@@ -237,6 +242,10 @@ if [ $ARCH = x86_64 ]; then
   printf 'ro.ahl.build.runtime=%s\nro.ahl.build.art=%s\nro.ahl.build.tree=%s\n' $RC $ART $(sha256sum < $TREE/components.txt | cut -c1-16) > $TREE/data/build.prop
 fi
 echo "tree     $TREE"
+if [ -n "${KEY[sign]:-}" ]; then
+  AHL_AOSP=$X AHL_JDK=$JDK python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $TREE > $LOGD/signatures.txt || { echo "sign     FAILED ($LOGD/signatures.txt)"; grep '^RED' $LOGD/signatures.txt | head -20; exit 1; }
+  echo "sign     $(tail -1 $LOGD/signatures.txt) ($LOGD/signatures.txt)"
+fi
 
 FAILED_PARTS=()
 failed() { FAILED_PARTS+=("$1"); echo "$1" >> $LOGD/failed-parts; [ -n "$KEEP_GOING" ] || exit 1; }   # a smoke part failed (in a group: ends the group)
