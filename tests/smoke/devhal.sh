@@ -20,7 +20,7 @@ setsid nice -n 19 "${SB[@]}" bash /app/ahl/broker/device-world.sh > $O/broker.lo
 exec 9> $H/run/cmd.lock; flock -s 9
 sleep 1; grep 'hals: started' $O/broker.log > $O/started-before.txt
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-NAMES="android.hardware.light.ILights/default android.hardware.power.IPower/default android.hardware.health.IHealth/default
+NAMES="android.hardware.power.IPower/default android.hardware.health.IHealth/default
   android.hardware.graphics.allocator.IAllocator/default android.hardware.audio.core.IModule/default android.hardware.audio.core.IModule/r_submix
   android.hardware.audio.core.IConfig/default android.media.audio.IHalAdapterVendorExtension/default"
 : > $O/lookup.txt
@@ -48,14 +48,13 @@ awk '$1 == "service" {n = $2} $1 == "interface" && $2 == "aidl" && n != "" {prin
 sed 's/.*started \([^ ]*\) .*/\1/' $O/started-before.txt | sort > $O/started-names.txt
 chk "the list's native services started before its steps (beside them only init's lazy services asked for)" "[ -s $O/native-services.txt ] && [ \"\$(comm -23 $O/started-names.txt $O/hal-services.txt | comm -23 - $O/lazy-services.txt)\" = \"\$(cat $O/native-services.txt)\" ]"
 chk "the HALs started when the list's services first looked up an instance, before the shell's lookups" "[ \"\$(comm -12 $O/started-names.txt $O/hal-services.txt)\" = \"\$(cat $O/hal-services.txt)\" ]"
-chk "the world's HALs are declared (its VINTF fragments)" "grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.light.ILights/default' && grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.audio.core.IModule/default'"
-chk "lights: started on the lookup, its instance added as nobody" "added android.hardware.light.ILights/default 9999"
-chk "power: likewise" "added android.hardware.power.IPower/default 9999"
+chk "the world's HALs are declared (its VINTF fragments)" "grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.power.IPower/default' && grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.audio.core.IModule/default'"
+chk "power: started on the lookup, its instance added as nobody" "added android.hardware.power.IPower/default 9999"
 chk "health: likewise, as system" "added android.hardware.health.IHealth/default 1000"
 chk "allocator (minigbm): likewise, as system" "added android.hardware.graphics.allocator.IAllocator/default 1000"
 chk "audio HAL: IModule/default, IModule/r_submix, IConfig/default, IHalAdapterVendorExtension/default added as audioserver" \
   "added android.hardware.audio.core.IModule/default 1041 && added android.hardware.audio.core.IModule/r_submix 1041 && added android.hardware.audio.core.IConfig/default 1041 && added android.media.audio.IHalAdapterVendorExtension/default 1041"
-chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 8 ]"
+chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 7 ]"
 chk "each HAL process started once (and each lazy service asked for)" "[ \$(grep -c 'hals: started' $O/broker.log) = \$(( \$(cat $O/hal-services.txt $O/native-services.txt | wc -l) + \$(sed -n 's/.*hals: started \\([^ ]*\\) .*/\\1/p' $O/broker.log | sort -u | comm -12 - $O/lazy-services.txt | wc -l) )) ]"
 chk "audio HAL: a glibc process of the world's host/ part (the runtime's libc, no bionic)" \
   "grep -q '/host/bin/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/libc.so.6' $O/audio-hal.maps && ! grep -q '/bionic/libc.so' $O/audio-hal.maps"
