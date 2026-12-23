@@ -27,10 +27,11 @@ world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this s
   log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
 for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$WP/product /product" "$DV/system/system_ext /system_ext" \
          "$WP/linkerconfig /linkerconfig" "${AHL_VIEW}props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
-PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (cp -rs below)
+PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (below)
 # /product as the device build's plus the starter app as a privileged app (a device's installer and launcher), named by its device path so app sandboxes show it too
-cp -rs /system/product/. $WP/product/
-rm -r $WP/product/media; ln -s /system/product/media $WP/product/media   # one link: MediaProvider takes the sounds only below the canonical path of /product/media
+# (its directories are links as a whole but those the world adds to: a file below is the file itself, which MediaProvider opens with O_NOFOLLOW)
+for d in etc/permissions etc priv-app .; do mkdir -p $WP/product/$d
+  for f in /system/product/$d/*; do [ -e $WP/product/$d/${f##*/} ] || ln -s ${f/\/.\//\/} $WP/product/$d/; done; done
 S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
 if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/permissions
   # -p: the same time at every start, else the PackageManager collects its certificates again and its cache entry is stale

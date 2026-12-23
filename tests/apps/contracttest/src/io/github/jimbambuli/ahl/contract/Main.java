@@ -19,6 +19,7 @@ public class Main extends Activity {
 
     @Override public void onCreate(Bundle s) {
         super.onCreate(s);
+        getSplashScreen().setOnExitAnimationListener(view -> { log("splash exit"); view.remove(); });
         android.widget.TextView v = new android.widget.TextView(this); v.setText("Contract"); setContentView(v);
         try {
             SearchManager search = (SearchManager) getSystemService(SEARCH_SERVICE);
@@ -60,6 +61,7 @@ public class Main extends Activity {
             log("appwidget failed " + e);
         }
         files();
+        sizes();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -121,6 +123,15 @@ public class Main extends Activity {
         log("tones " + tones.getCursor().getCount() + " default " + tone + " "
                 + (tone != null && android.media.RingtoneManager.getRingtone(this, tone) != null));
         log("tone picker " + new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).resolveActivity(getPackageManager()));
+    }
+
+    /** The canonical paths of the partitions' files. */
+    private void sizes() {
+        StringBuilder paths = new StringBuilder();
+        for (String f : new String[] {"/system/etc/hosts", "/product/media/audio/alarms", "/product/etc/build.prop", "/system_ext/etc/build.prop", "/vendor/build.prop",
+                "/apex/com.android.art/apex_manifest.pb", "/odm", getFilesDir().getPath(), getExternalFilesDir(null).getPath()})
+            try { paths.append(' ').append(f).append('=').append(new java.io.File(f).getCanonicalPath()); } catch (java.io.IOException e) { paths.append(' ').append(e); }
+        log("canonical" + paths);
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
