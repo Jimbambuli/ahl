@@ -118,7 +118,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
 # keep2: second start of case keep (the world's end ends this shell); update2, update3: the starts of case update after the Flatpak's update
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|deskkey2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|deskkey2|bt2|camdialog2|idleend2|session2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 { [ "$C" = fds ] || [ "$C" = folders ]; } && export AHL_BOX_TRACE=1   # fds, folders: every portal call of box.sh in the roles' logs (devcase.sh counts them)
@@ -433,7 +433,10 @@ case $C in
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
+    . $O/persistlib.sh; dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }; change 1 > $O/change.txt 2>&1   # a moment before
     : > $O/portal-end-now; for i in $(seq 300); do sleep 0.1; done;;   # the world's end ends this shell too (device-world.sh: kill -1)
+  session2)   # the next start on the same data
+    . $O/persistlib.sh; dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }; state > $O/state2.txt 2> $O/state2.err;;
   win)   # hello's window on the test session's desktop (devcase.sh: KWin); the screenshot while it is shown
     # gamepad first, then hello (newest, top window); then gamepad's task is resized over hello's place: each window shows only its task's layers
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }

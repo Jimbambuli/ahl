@@ -147,7 +147,8 @@
 #          action's PendingIntent, a click (ActionInvoked of the portal) opens the activity the notification names and NMS's
 #          auto-cancel removes it at the portal (RemoveNotification); an action of an id the world did not add is refused
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
-#          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
+#          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
+#          what was changed a moment before is there at the next start (natively the part persist)
 #   microg microG installed by the user (FP_MICROG: the directory with its two APKs of microg.org/fdroid/repo) on a test
 #          session's KWin, as arm64win: signature spoofing for microG's signer alone (a package named as GmsCore of another
 #          signer and the test app, which ask for it, get nothing, by pm grant and an app op neither; GmsCore and its companion
@@ -263,7 +264,7 @@ mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/persistlib.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
@@ -519,6 +520,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
   [ '$C' = idleend ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' idleend2   # the next start on the same data
+  if [ '$C' = session ]; then   # the next session: its portal, the next start on the same data
+    /usr/libexec/flatpak-portal >> '$O'/portal.log 2>&1 & for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
+    flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' session2; fi
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
@@ -755,7 +759,10 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "hello runs (its process forked by AOSP's zygote in a portal sub-sandbox)" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the session's Flatpak portal ends: the broker ends at once, the world's sandbox with it (no abort of system_server)" \
       "grep -q 'session end: the session.s Flatpak portal ended.*: the broker ends' $O/broker.log && grep -q 'device-world: the broker ended' $O/broker.log && ! grep -q 'FATAL EXCEPTION IN SYSTEM PROCESS' $O/logcat.txt"
-    chk "... and starts no sandbox after it (no new portal)" "! sed -n '/session end: /,\$p' $O/broker.log | grep -q 'hals: started\|zygote of .*: its socket'";;
+    chk "... and starts no sandbox after it (no new portal)" "! sed -n '/session end: /,\$p' $O/broker.log | grep -q 'hals: started\|zygote of .*: its socket'"
+    # natively the part persist; not the app's language: ActivityTaskManager writes it behind WindowManager's lock (ahl.DeviceLife.halt)
+    . $S/persistlib.sh
+    chk "what was changed a moment before is there at the next start ($(grep -ho 'pending state .*' $O/broker.log | head -1); lost: $(lost $O/state2.txt 1))" "[ -s $O/state2.txt ] && [ -z \"\$(lost $O/state2.txt 1 | sed 's/locale ;//')\" ]";;
   dex)
     chk "hello: installed through PackageManagerService" "grep -q '^Success' $O/install-hello.txt"
     chk "hello: its code next to the APK (oat/x86_64/base.odex, base.vdex)" "grep -q '/oat/x86_64/base.odex [1-9]' $O/oat-hello.txt && grep -q '/oat/x86_64/base.vdex [1-9]' $O/oat-hello.txt"
