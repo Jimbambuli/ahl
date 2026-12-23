@@ -7,7 +7,7 @@
   <developer id="io.github.jimbambuli"><name>Jimbambuli</name></developer>
   <summary>Android apps on the Linux desktop</summary>
   <description>
-    <p>Runs Android apps with the unchanged Android framework, each app in its own sandbox and its own window.</p>
+    <p>Runs Android apps on the framework of the Android Open Source Project itself, each app in its own sandbox and its own window.</p>
     <p>The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</p>
     <p>Android is a trademark of Google LLC.</p>
   </description>
