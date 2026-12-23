@@ -493,6 +493,7 @@ case $C in
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/kernel-iso.txt;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;
+  links) LINKS_APKS=$A bash $O/links.sh in $O;;
   datapath) DATAPATH_APKS=$A bash $O/datapath.sh in $O;;
   lazyend) LAZYEND_APKS=$A bash $O/lazyend.sh in $O;;
   lmkd) LMKD_APKS=$A bash $O/lmkd.sh in $O;;

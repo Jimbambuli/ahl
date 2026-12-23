@@ -8,6 +8,7 @@ final class Try {
     static native long call(long nr, Object... args);
     static native String arch();
     static native long peerPidfd(long fd);
+    static native long swap(String[] a, String[] b, int ms);
     static final StringBuilder out = new StringBuilder();
 
     /** A call AOSP's app seccomp filter does not allow: it would end the process (SIGSYS), so it is not made. */
