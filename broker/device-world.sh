@@ -283,7 +283,8 @@ PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:ods
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
-bp=$!; wait -n $bp $PS || true
+bp=$!; trap : TERM   # SIGTERM (to all at a session's end): the wait returns, the broker writes and ends as below
+wait -n $bp $PS || true
 # a reboot of the world (AHL Settings' «Restart»: sys.powerctl "reboot,REASON"): ahl starts it anew after this one
 case $("${E0[@]}" /system/bin/getprop sys.powerctl) in reboot,ahl-*) p=$("${E0[@]}" /system/bin/getprop sys.powerctl); echo "${p#reboot,ahl-}" > $AHL_RUN/restart; log "sys.powerctl: $p";; esac
 # init's shutdown: the broker gets SIGTERM, as init sends its services, and 5 s

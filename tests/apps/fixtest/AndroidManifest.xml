@@ -33,6 +33,8 @@
         <activity android:name=".Video" android:exported="true" android:supportsPictureInPicture="true"
             android:launchMode="singleTask" android:taskAffinity=".video"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
+        <activity android:name=".Clip" android:exported="true" android:supportsPictureInPicture="true" android:taskAffinity=".clip"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <receiver android:name=".Cmd" android:exported="true" />
     </application>
 </manifest>

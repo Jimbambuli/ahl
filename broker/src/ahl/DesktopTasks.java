@@ -107,6 +107,16 @@ final class DesktopTasks {
                 TASKS.execute(() -> pip(atm, id, true));
             }
             @Override public void onActivityUnpinned() { TASKS.execute(() -> unpinned(atm)); }
+            // an app starts its activity that is in picture-in-picture: it leaves it, as WMShell's PipController does
+            @Override public void onActivityRestartAttempt(ActivityManager.RunningTaskInfo i, boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
+                if (!wasVisible || i.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED) return;
+                TASKS.execute(() -> {
+                    ActivityManager.RunningTaskInfo me = info(atm, i.taskId);
+                    if (me == null || me.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED) return;
+                    D.log("desktop tasks: task " + i.taskId + ": started while in picture-in-picture: back to the full window");
+                    expanded.put(i.taskId, expandPip(atm, me));
+                });
+            }
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
                     remember(id);
@@ -329,6 +339,7 @@ final class DesktopTasks {
     private static final java.util.Map<Integer, String> lastSize = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Integer> pinned = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Map<Integer, Rect> windowed = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, Integer> expanded = new java.util.HashMap<>();   // (TASKS) a pinned task whose activity an app started: the task it went back to
 
     // a non-resizable app's own size (px): the task's before its first frame, as WindowManager keeps it (size compatibility)
     private static final java.util.Map<Integer, int[]> own = new java.util.concurrent.ConcurrentHashMap<>();
@@ -561,7 +572,9 @@ final class DesktopTasks {
     }
 
     /** an activity of pkg started into task id by uid caller: from the launcher "activate ID TOKEN"; by the active task's app "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int id, String pkg, int caller, int by) {
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, int by) {
+        Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
+        final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
         String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
         Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
@@ -888,8 +901,15 @@ final class DesktopTasks {
             return;
         }
         pinned.add(id);
+        entering(atm, true);
         placePip(atm, me);
         send("pip " + id + " on");
+        entering(atm, false);
+    }
+
+    /** Activity.onPictureInPictureUiStateChanged at the way into picture-in-picture, as WMShell's PipUiStateChangeController tells it */
+    private static void entering(com.android.server.wm.ActivityTaskManagerService atm, boolean on) {
+        atm.onPictureInPictureUiStateChanged(new android.app.PictureInPictureUiState.Builder().setTransitioningToPip(on).build());
     }
 
     /** the pinned task's bounds and controls by its activity's parameters */
@@ -942,19 +962,28 @@ final class DesktopTasks {
                 if (me == null || !pinned.contains(id)) return;
                 if (!expand) { D.log("desktop tasks: task " + id + ": picture-in-picture closed"); close(served, id); return; }
                 D.log("desktop tasks: task " + id + ": picture-in-picture back to the full window");
-                android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
-                wct.setActivityWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
-                wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
-                Rect max = me.configuration.windowConfiguration.getMaxBounds();
-                Rect b = windowed.get(id);
-                if (b == null) b = new Rect(max.width() / 5, max.height() / 5, max.width() * 4 / 5, max.height() * 4 / 5);
-                wct.setBounds(me.token, b);
-                served.getWindowOrganizerController().applyTransaction(wct);
-                served.setFocusedTask(id);
-            } catch (android.os.RemoteException | RuntimeException e) {
+                served.setFocusedTask(expandPip(served, me));
+            } catch (RuntimeException e) {
                 D.warn("desktop tasks: task " + id + " picture-in-picture: " + e);
             } finally { Binder.restoreCallingIdentity(token); }
         });
+    }
+
+    /** Out of picture-in-picture; the task its activity is in then: the one it was in before, where that still is (Task.setWindowingMode moves it there), else its own at the window's bounds */
+    private static int expandPip(com.android.server.wm.ActivityTaskManagerService atm, ActivityManager.RunningTaskInfo me) {
+        int before = me.lastParentTaskIdBeforePip;
+        boolean back = before > 0 && before != me.taskId && info(atm, before) != null;
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.setActivityWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
+        wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
+        if (!back) {
+            Rect max = me.configuration.windowConfiguration.getMaxBounds(), b = windowed.get(me.taskId);
+            wct.setBounds(me.token, b != null ? b : new Rect(max.width() / 5, max.height() / 5, max.width() * 4 / 5, max.height() * 4 / 5));
+        }
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        if (back) D.log("desktop tasks: task " + me.taskId + ": its activity is back in task " + before);
+        return back ? before : me.taskId;
     }
 
     /** the desktop's size of the window (W x H) is the task's, within the display */
