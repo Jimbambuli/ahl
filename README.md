@@ -175,6 +175,22 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,
 location, camera, screen cast, USB) need no right of their own.
 
+## Licences
+
+AHL is under the GNU General Public License, version 3 or later (`aosp/vendor/ahl/LICENSE`). The Flatpak has the licence texts of
+everything in it in `/app/share/licenses/io.github.Jimbambuli.AHL` (its `README` says what is where, and where the source code
+is); in AHL they are in Android's Settings and in AHL Settings, About AHL.
+
+The texts are collected by the build, `tools/licenses.py`, and it ends if a delivered file has no licence:
+
+- the Android world (`components/device.sh`): from AOSP's own licence metadata, the database `compliance-metadata.db` that Soong
+  makes of every module (its licence, what is linked into it, what it installs), and those of each APEX;
+- AHL Settings: Gradle takes each library's licence from its POM (`settings/app/build.gradle`) into the APK;
+- the rest of `/app`, when the Flatpak is finished: every file.
+
+`data/licenses.txt` has what the metadata lack: the files the recipe adds, the texts AOSP does not name, and the licences AOSP
+marks as by exception only, each with the reason why AHL may hand it on. A new one ends the build until it is read and named there.
+
 ## Icon
 
 The icon is in `flatpak/io.github.Jimbambuli.AHL.svg` (symbolic: `flatpak/io.github.Jimbambuli.AHL-symbolic.svg`).
