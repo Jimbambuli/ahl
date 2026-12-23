@@ -86,6 +86,16 @@ KeyChain
 # no GNSS HAL and no location of the network provider it reports no location, as on a device without them
 FusedLocation
 platform.xml privapp-permissions-platform.xml framework-sysconfig.xml init.environ.rc linker libahl_d_rt_device
+# files of /system apps read by their paths: the resolver's hosts (localhost is 127.0.0.1 first; base_system.mk), the root
+# certificates as native TLS stacks look for them (Go and Dart read this directory; Java's are Conscrypt's own in its
+# APEX; runtime_libart.mk), the interactive shell's start file (terminal apps)
+etc_hosts cacerts mkshrc
+# the hyphenation patterns of TextView and Paint (android.text.Hyphenator; handheld_system.mk: hyph-data, whose required modules
+# are no inputs of its target)
+hyph-af hyph-as hyph-be hyph-bg hyph-bn hyph-cs hyph-cu hyph-cy hyph-da hyph-de-1901 hyph-de-1996 hyph-de-ch-1901 hyph-el
+hyph-en-gb hyph-en-us hyph-es hyph-et hyph-eu hyph-fr hyph-ga hyph-gl hyph-gu hyph-hi hyph-hr hyph-hu hyph-hy hyph-it
+hyph-ka hyph-kn hyph-la hyph-lt hyph-lv hyph-ml hyph-mn-cyrl hyph-mr hyph-mul-ethi hyph-nb hyph-nl hyph-nn hyph-or hyph-pa
+hyph-pl hyph-pt hyph-ru hyph-sk hyph-sl hyph-sq hyph-sv hyph-ta hyph-te hyph-tk hyph-uk hyph-und-ethi
 # the shared libraries apps name in <uses-library> : jars and their permission entries
 org.apache.http.legacy.impl org.apache.http.legacy.xml com.android.location.provider.xml com.android.future.usb.accessory.impl
 com.android.future.usb.accessory.xml javax.obex.impl javax.obex.xml com.android.nfc_extras.impl com.android.nfc_extras.xml
@@ -96,7 +106,7 @@ android.test.base.impl android.test.mock.impl android.test.runner.impl
 # e.g. no android.test.base for an app for Android 8, AndroidTestBaseUpdater)
 # (framework-minus-apex-install-dependencies, frameworks/base/Android.bp, as far as their jars and apps are in the world)
 framework-platform-compat-config services-platform-compat-config framework-location-compat-config icu4j-platform-compat-config
-settings-platform-compat-config
+settings-platform-compat-config documents-ui-compat-config TeleService-platform-compat-config
 # the VINTF metadata (Build.isBuildConsistent: VintfObject.verifyBuildAtBoot at boot): the framework manifest and matrices of
 # /system (the matrices the phony framework_compatibility_matrix.xml requires for this release: required modules are not in
 # the install closure), the device manifest and matrix of /vendor (the product's DEVICE_MANIFEST_FILE, DEVICE_MATRIX_FILE)

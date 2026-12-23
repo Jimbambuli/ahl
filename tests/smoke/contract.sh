@@ -22,11 +22,18 @@ sh activity start-activity -W -a android.intent.action.OPEN_DOCUMENT -c android.
 waitfor 'Displayed com.android.documentsui/' 30
 sleep 3
 dumpsys dropbox > $O/dropbox.txt 2>&1
+dumpsys platform_compat > $O/compat.txt 2>&1
 dumpsys activity activities > $O/activities.txt 2>&1
 world_stop
 applog $P > $O/app.log; applog com.android.settings > $O/settings.log; applog com.android.permissioncontroller > $O/permissioncontroller.log
 applog com.android.documentsui > $O/documentsui.log
 chk "SearchManager: getSystemService(SEARCH_SERVICE) gives one" "grep -q 'CONTRACT search true' $O/app.log"
+chk "localhost is 127.0.0.1 first (AOSP's /system/etc/hosts)" "grep -q 'CONTRACT localhost \[localhost/127.0.0.1' $O/app.log"
+chk "the root certificates as files, as native TLS stacks read them (/system/etc/security/cacerts)" "[ \$(sed -n 's/.*CONTRACT certificates //p' $O/app.log | head -1) -gt 100 ]"
+chk "the font families of fonts.xml: cursive, casual, serif-monospace, sans-serif-smallcaps, source-sans-pro" "grep -q 'CONTRACT fonts cursive true casual true serif-monospace true sans-serif-smallcaps true source-sans-pro true no-such-family false' $O/app.log"
+chk "words are hyphenated (de, en-US)" "grep -qE 'CONTRACT hyphens de Donau[a-z]*-\$' $O/app.log && grep -qE 'CONTRACT hyphens en-US inter[a-z]*-\$' $O/app.log"
+chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"
+chk "DocumentsUI's compatibility changes are known (an unknown one is on for every app)" "grep -q 'ChangeId(141600225; name=RESTRICT_STORAGE_ACCESS_FRAMEWORK' $O/compat.txt"
 chk "DropBoxManager: there and answering" "grep -q 'CONTRACT dropbox true tag ' $O/app.log"
 chk "... the system's entries reach DropBoxManagerService (BootReceiver's)" "grep -qE '^[0-9-]+ [0-9:.]+ SYSTEM_BOOT ' $O/dropbox.txt"
 chk "ClipboardManager: a clip set is there (ClipboardService)" "grep -q 'CONTRACT clipboard true' $O/app.log"
