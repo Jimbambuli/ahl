@@ -89,7 +89,17 @@ final class SystemZygote {
                 for (int i = 0; i < 500 && !sockets.exists(); i++) Thread.sleep(10);
                 AppZygote.system().started();
             } catch (Throwable e) { D.warn("system zygote: " + android.util.Log.getStackTraceString(e)); }   // the first request starts it then
+            Thread t = new Thread(SystemZygote::startApp, "app-zygote-ahead"); t.setDaemon(true); t.start();
         });
+    }
+
+    /** The zygote of the app the world is started for (ahl: AHL_START), ready when ActivityManagerService asks for its process; not asked for, it ends as any idle one. */
+    private static void startApp() {
+        String pkg = System.getenv("AHL_START");
+        if (pkg == null) return;
+        try { sandboxOf(pkg, appInet(pkg)).started(); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { }   // not installed: ahl's command says so
+        catch (Throwable e) { D.warn("system zygote: the zygote of " + pkg + " ahead: " + android.util.Log.getStackTraceString(e)); }
     }
 
     /** a process of an app (child null), or a renderer of the child zygote child: an isolated process of the calling app */
@@ -109,6 +119,7 @@ final class SystemZygote {
                 if (child.app == null) throw new IllegalStateException("child zygote " + child.name + " not preloaded");
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
             }
+            if (child == null) Splash.appStep(pkg, 2, "app sandbox");
             // an app's child zygote forks in its own sandbox; a WebView renderer in its app's (with the app's network)
             AppZygote z = child != null && child.z != null ? child.z.starting(child) : sandboxOf(pkg, inet || child != null && appInet(pkg));
             try {
@@ -519,7 +530,6 @@ final class SystemZygote {
         private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
-            Splash.appStep(pkg, 2, "app sandbox");
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();
