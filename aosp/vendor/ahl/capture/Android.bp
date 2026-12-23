@@ -1,0 +1,7 @@
+// AOSP's Camera2 for the photo and video another app asks for alone: its other components off (SystemConfig's component-override)
+prebuilt_etc {
+    name: "sysconfig_ahl_capture",
+    src: "sysconfig-ahl-capture.xml",
+    filename_from_src: true,   // SystemConfig reads *.xml only
+    sub_dir: "sysconfig",
+}

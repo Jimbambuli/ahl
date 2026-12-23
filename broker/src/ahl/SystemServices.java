@@ -32,18 +32,23 @@ final class SystemServices {
     interface Step { void run() throws Throwable; }
 
     /** The steps of the list in its order on SystemServer's main thread; a failing step is logged and the next ones go on. The native services start before the steps, as init starts them before system_server. */
-    /** The packages of the uid radio (TeleService, TelephonyProvider) are hidden in a world without a modem (no FEATURE_TELEPHONY), shown again in one that has it; their data stays. Runs before ActivityManagerService starts the persistent apps. */
-    static void telephonyPackages() throws android.os.RemoteException {
+    /** Packages of hardware the world does not have are hidden (not installed for the user, their data stays) and shown again in a world that has it: those of the uid radio (TeleService, TelephonyProvider; a modem) and the camera app. Runs before ActivityManagerService starts the persistent apps. */
+    static void hardwarePackages() throws android.os.RemoteException {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
-        android.content.pm.IPackageManager ipm = android.app.AppGlobals.getPackageManager();
         boolean modem = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY);
         for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES
-                | android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)) {
-            if (ai.uid != android.os.Process.PHONE_UID || ipm.getApplicationHiddenSettingAsUser(ai.packageName, 0) != modem) continue;
-            if (ipm.setApplicationHiddenSettingAsUser(ai.packageName, !modem, 0))
-                D.log("system services: " + ai.packageName + (modem ? " shown: the world has a modem" : " hidden: the world has no modem"));
-            else D.log("system services: " + ai.packageName + " not " + (modem ? "shown" : "hidden"));
-        }
+                | android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS))
+            if (ai.uid == android.os.Process.PHONE_UID) show(ai.packageName, modem, "modem");
+        show("com.android.camera2", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA)
+                || pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FRONT), "camera");
+    }
+
+    private static void show(String pkg, boolean there, String hardware) throws android.os.RemoteException {
+        android.content.pm.IPackageManager ipm = android.app.AppGlobals.getPackageManager();
+        if (ipm.getApplicationHiddenSettingAsUser(pkg, 0) != there) return;
+        if (ipm.setApplicationHiddenSettingAsUser(pkg, !there, 0))
+            D.log("system services: " + pkg + (there ? " shown: the world has a " : " hidden: the world has no ") + hardware);
+        else D.log("system services: " + pkg + " not " + (there ? "shown" : "hidden"));
     }
 
     static void boot(String list) throws Throwable {
@@ -447,8 +452,8 @@ final class SystemServices {
             ssm.startService("com.android.server.compat.overrides.AppCompatOverridesService$Lifecycle");
             ssm.startService("com.android.server.healthconnect.HealthConnectManagerService");
             ams.systemReady(() -> {
-                try { telephonyPackages(); }
-                catch (Throwable e) { D.warn("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
+                try { hardwarePackages(); }
+                catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null

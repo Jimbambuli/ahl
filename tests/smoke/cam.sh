@@ -33,6 +33,7 @@ for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw || break; s
 run nocam-out list
 cp $WL/vendor.camera.provider-ext.log $O/hal-nocam.log 2>/dev/null
 WKEEP=1 world_stop
+cp $O/broker.log $O/broker-nocam.log
 # the world of the test: it starts with a camera
 world_pipewire
 pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
@@ -50,6 +51,16 @@ run sizes sizes
 run av av
 run cam1 cam1
 run slow slow
+# another app asks for a photo and a video: AOSP's Camera2 takes them (its window on the desktop); the shutter, then "done"
+act() { waitfor "CAM asks for $1" 20 && for i in $(seq 100); do dumpsys window 2>/dev/null | grep -q 'mCurrentFocus=.*com.android.camera2/' && break; sleep 0.2; done; sleep 3; }
+shoot() { tap id/shutter_button camera2; [ -z "$1" ] || { sleep $1; tap id/shutter_button camera2; }; sleep 2; tap id/done_button camera2; }
+( act android.media.action.IMAGE_CAPTURE; views camera2 > $O/views-photo.txt; shot photo; shoot; waitfor 'CAM asks for .* into a file' 20; sleep 4; shoot ) & SP=$!
+run photo photo
+wait $SP
+( act android.media.action.VIDEO_CAPTURE; shot video; shoot 3 ) & SP=$!
+run video video
+wait $SP
+sh package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER > $O/launchers.txt 2>&1
 shot_at() { ( for i in $(seq 300); do applog $P | tail -n +$(($2 + 1)) | grep -q "$3" && break; sleep 0.1; done; sleep 1.5; shot $1 ) & SP=$!; }
 shot_at front $(applog $P | wc -l) 'CAM session configured 3 outputs'
 CAM=1 run front
@@ -192,6 +203,9 @@ chk "the front camera (id 1): opens, its frames and its JPEG have the test pictu
 chk "... its preview in the SurfaceView is mirrored on the screen (AOSP's mirror mode of a front camera's output)" "grep -q 'screen bars mirrored at row' $O/shot-front.txt"
 chk "the old camera API on the front camera (index 1): preview frames with the test picture, mirrored on the screen, a picture, a clip" "grep -q 'CAM cam1 cameras 2 index 1 facing 1' $O/cam1-front.log && grep -qE 'CAM cam1 preview frames [3-9][0-9] pattern ok' $O/cam1-front.log && grep -q 'screen bars mirrored at row' $O/shot-cam1-front.txt && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded 640x480 .* pattern ok' $O/cam1-front.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/cam1-front.log && ! grep -q 'CAM FAIL' $O/cam1-front.log"
 chk "back and front are one camera, conflicting devices: an app that holds one is refused the other (onError ERROR_MAX_CAMERAS_IN_USE), the one it holds streams on" "grep -q 'CAM front error 2' $O/both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/both.log"
+chk "another app asks for a photo (ACTION_IMAGE_CAPTURE): AOSP's Camera2 answers with the test picture, small and into the app's file" "grep -qE 'CAM photo small result -1 .* pattern ok' $O/photo.log && grep -qE 'CAM photo file result -1 .* pattern ok' $O/photo.log"
+chk "... for a video (ACTION_VIDEO_CAPTURE): recorded into the app's file, with the test picture" "grep -qE 'CAM video file result -1 ms [1-9][0-9]{3} .* pattern ok' $O/video.log"
+chk "... Camera2 has no icon, a world without a camera hides it" "[ -s $O/launchers.txt ] && ! grep -q 'com.android.camera2' $O/launchers.txt && grep -q 'system services: com.android.camera2 hidden: the world has no camera' $O/broker-nocam.log && grep -q 'system services: com.android.camera2 shown: the world has a camera' $O/broker.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends (no frame after but those in flight), no camera is left" "held $O/gone.log 'disconnected|error 4' '\\[(0, 1)?\\]' && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"

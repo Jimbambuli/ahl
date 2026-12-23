@@ -90,13 +90,14 @@ text system_ca-certificates_license                   -
 # marked by AOSP as by exception only or as no contribution: read on 23.12.2026
 reviewed adobe_hdr_gain_map_license         the notice of Adobe it asks for is in the texts
 reviewed apex_ca-certificates_license       root certificates of public authorities
-reviewed system_ca-certificates_license     root certificates of the Wi-Fi Alliance
+reviewed system_ca-certificates_license     root certificates of public authorities and of the Wi-Fi Alliance
 reviewed external_aac_license               redistribution with its text and the source for free; no patent licence
 reviewed external_dagger2_license           Apache License 2.0
 reviewed external_dng_sdk_license           grants distribution for any purpose; its notice of Adobe is in the texts
 reviewed external_elfutils_license          GFDL: documentation, not delivered
 reviewed external_expat_license             GFDL: documentation, not delivered
 reviewed external_flac_license              GFDL: documentation, not delivered
+reviewed external_google-fonts_source-sans-pro_license   SIL Open Font License 1.1, unchanged fonts
 reviewed external_libxml2_license           GFDL: documentation, not delivered
 reviewed external_fft2d_license             use, copying and changes for any purpose
 reviewed external_iamf_tools_license        BSD with the patent licence of the Alliance for Open Media

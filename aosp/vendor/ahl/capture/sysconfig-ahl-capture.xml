@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Camera2 answers CaptureActivity's calls (IMAGE_CAPTURE, VIDEO_CAPTURE, VIDEO_CAMERA) and STILL_IMAGE_CAMERA (CameraActivity); no
+     icon (the receiver would turn it on again), no camera over Android's lock screen (the desktop locks) -->
+<config>
+    <component-override package="com.android.camera2">
+        <component class="com.android.camera.CameraLauncher" enabled="false" />
+        <component class="com.android.camera.SetActivitiesCameraReceiver" enabled="false" />
+        <component class="com.android.camera.SecureCameraActivity" enabled="false" />
+    </component-override>
+</config>

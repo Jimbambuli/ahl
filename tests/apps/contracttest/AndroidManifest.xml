@@ -5,8 +5,15 @@
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <!-- BiometricManager.canAuthenticate (a normal permission) -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- the resolver (localhost) -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <queries>
         <intent><action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" /><data android:scheme="package" /></intent>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <intent><action android:name="android.media.action.VIDEO_CAPTURE" /></intent>
+        <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA" /></intent>
+        <intent><action android:name="android.media.action.VIDEO_CAMERA" /></intent>
+        <intent><action android:name="android.intent.action.RINGTONE_PICKER" /></intent>
     </queries>
     <application android:label="Contract" android:hasCode="true">
         <activity android:name=".Main" android:exported="true">

@@ -59,6 +59,7 @@ public class Main extends Activity {
         } catch (RuntimeException e) {
             log("appwidget failed " + e);
         }
+        files();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -75,6 +76,51 @@ public class Main extends Activity {
                 log("aconfig " + flags + " failed " + (e.getCause() != null ? e.getCause() : e));
             }
         }
+    }
+
+    /** What /system's files give an app: the resolver's hosts, the root certificates, fonts.xml's families, the hyphenation patterns. */
+    private void files() {
+        new Thread(() -> {
+            try { log("localhost " + java.util.Arrays.toString(java.net.InetAddress.getAllByName("localhost"))); }
+            catch (java.io.IOException e) { log("localhost failed " + e); }
+        }).start();
+        int certs = 0;
+        try {
+            java.security.cert.CertificateFactory x509 = java.security.cert.CertificateFactory.getInstance("X.509");
+            java.io.File[] all = new java.io.File("/system/etc/security/cacerts").listFiles();
+            for (java.io.File f : all != null ? all : new java.io.File[0])
+                try (java.io.InputStream in = new java.io.FileInputStream(f)) { if (x509.generateCertificate(in) != null) certs++; }
+        } catch (java.io.IOException | java.security.GeneralSecurityException e) { log("certificates failed " + e); }
+        log("certificates " + certs);
+        StringBuilder own = new StringBuilder();
+        for (String f : new String[] {"cursive", "casual", "serif-monospace", "sans-serif-smallcaps", "source-sans-pro", "no-such-family"})
+            own.append(' ').append(f).append(' ').append(!android.graphics.Typeface.DEFAULT.equals(android.graphics.Typeface.create(f, android.graphics.Typeface.NORMAL)));
+        log("fonts" + own);
+        android.text.TextPaint paint = new android.text.TextPaint();
+        paint.setTextSize(20);
+        for (String[] w : new String[][] {{"de", "Donaudampfschifffahrtsgesellschaft"}, {"en-US", "internationalization"}}) {
+            paint.setTextLocale(java.util.Locale.forLanguageTag(w[0]));
+            android.graphics.text.LineBreaker.ParagraphConstraints c = new android.graphics.text.LineBreaker.ParagraphConstraints();
+            c.setWidth(paint.measureText(w[1]) * 0.7f);
+            android.graphics.text.LineBreaker.Result r = new android.graphics.text.LineBreaker.Builder()
+                    .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
+                    .setHyphenationFrequency(android.graphics.text.LineBreaker.HYPHENATION_FREQUENCY_FULL).build()
+                    .computeLineBreaks(new android.graphics.text.MeasuredText.Builder(w[1].toCharArray()).appendStyleRun(paint, w[1].length(), false)
+                            .setComputeHyphenation(true).build(), c, 0);
+            log("hyphens " + w[0] + " " + w[1].substring(0, r.getLineBreakOffset(0))
+                    + (r.getEndLineHyphenEdit(0) != android.graphics.Paint.END_HYPHEN_EDIT_NO_EDIT ? "-" : ""));
+        }
+        StringBuilder capture = new StringBuilder();
+        for (String a : new String[] {android.provider.MediaStore.ACTION_IMAGE_CAPTURE, android.provider.MediaStore.ACTION_VIDEO_CAPTURE,
+                android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA})
+            capture.append(' ').append(new Intent(a).resolveActivity(getPackageManager()) != null);
+        log("capture" + capture);
+        android.media.RingtoneManager tones = new android.media.RingtoneManager((android.content.Context) this);
+        tones.setType(android.media.RingtoneManager.TYPE_NOTIFICATION);
+        android.net.Uri tone = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_NOTIFICATION);
+        log("tones " + tones.getCursor().getCount() + " default " + tone + " "
+                + (tone != null && android.media.RingtoneManager.getRingtone(this, tone) != null));
+        log("tone picker " + new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).resolveActivity(getPackageManager()));
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {

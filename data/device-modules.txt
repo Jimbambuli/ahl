@@ -15,7 +15,7 @@ am
 # service manager without kernel binder), pm to locksettings are AOSP's scripts over cmd, content and sm app_process programs
 cmd dumpsys pm settings device_config appops input wm ime locksettings content sm
 # ... and what CTS's Tradefed and its host tests run over adb shell (base_system.mk): AOSP's scripts over cmd and app_process programs
-svc monkey uiautomator screencap reboot event-log-tags
+svc monkey uiautomator screencap reboot event-log-tags appwidget
 # an app's zygote (AOSP's, box.sh appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
 libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
@@ -52,6 +52,12 @@ IntentResolver privapp_whitelist_com.android.intentresolver
 # desktop's programs view media, AhlDesktopFiles' DesktopOpen). AOSP's Music is left out: its MusicPicker is an empty
 # placeholder, audio is picked with AhlDesktopFiles' AudioPicker (DocumentsUI, the answer as MediaStore's item)
 Gallery2 sysconfig_ahl_mediapicker
+# "take a photo", "record a video" (IMAGE_CAPTURE, VIDEO_CAPTURE, STILL_IMAGE_CAMERA, VIDEO_CAMERA; handheld_product.mk): AOSP's
+# Camera2, for these calls of other apps alone (no icon); hidden in a world without a camera (ahl.SystemServices.hardwarePackages)
+Camera2 sysconfig_ahl_capture
+# the dialog an app lets the user choose a ringtone, notification or alarm sound with (RINGTONE_PICKER; base_system.mk): without
+# it such a call finds no activity (ActivityNotFoundException)
+SoundPicker
 # the licence pages of Settings and of the WebView open in it (handheld_system.mk); any other page in the desktop's programs (DesktopOpen)
 HTMLViewer
 # HIDL's Java libraries (base_system.mk): PackageManager gives them to a system app of a target SDK below 29, Gallery2 here
@@ -86,6 +92,16 @@ KeyChain
 # no GNSS HAL and no location of the network provider it reports no location, as on a device without them
 FusedLocation
 platform.xml privapp-permissions-platform.xml framework-sysconfig.xml init.environ.rc linker libahl_d_rt_device
+# files of /system apps read by their paths: the resolver's hosts (localhost is 127.0.0.1 first; base_system.mk), the root
+# certificates as native TLS stacks look for them (Go and Dart read this directory; Java's are Conscrypt's own in its
+# APEX; runtime_libart.mk), the interactive shell's start file (terminal apps)
+etc_hosts cacerts mkshrc
+# the hyphenation patterns of TextView and Paint (android.text.Hyphenator; handheld_system.mk: hyph-data, whose required modules
+# are no inputs of its target)
+hyph-af hyph-as hyph-be hyph-bg hyph-bn hyph-cs hyph-cu hyph-cy hyph-da hyph-de-1901 hyph-de-1996 hyph-de-ch-1901 hyph-el
+hyph-en-gb hyph-en-us hyph-es hyph-et hyph-eu hyph-fr hyph-ga hyph-gl hyph-gu hyph-hi hyph-hr hyph-hu hyph-hy hyph-it
+hyph-ka hyph-kn hyph-la hyph-lt hyph-lv hyph-ml hyph-mn-cyrl hyph-mr hyph-mul-ethi hyph-nb hyph-nl hyph-nn hyph-or hyph-pa
+hyph-pl hyph-pt hyph-ru hyph-sk hyph-sl hyph-sq hyph-sv hyph-ta hyph-te hyph-tk hyph-uk hyph-und-ethi
 # the shared libraries apps name in <uses-library> : jars and their permission entries
 org.apache.http.legacy.impl org.apache.http.legacy.xml com.android.location.provider.xml com.android.future.usb.accessory.impl
 com.android.future.usb.accessory.xml javax.obex.impl javax.obex.xml com.android.nfc_extras.impl com.android.nfc_extras.xml
@@ -96,7 +112,7 @@ android.test.base.impl android.test.mock.impl android.test.runner.impl
 # e.g. no android.test.base for an app for Android 8, AndroidTestBaseUpdater)
 # (framework-minus-apex-install-dependencies, frameworks/base/Android.bp, as far as their jars and apps are in the world)
 framework-platform-compat-config services-platform-compat-config framework-location-compat-config icu4j-platform-compat-config
-settings-platform-compat-config
+settings-platform-compat-config documents-ui-compat-config TeleService-platform-compat-config
 # the VINTF metadata (Build.isBuildConsistent: VintfObject.verifyBuildAtBoot at boot): the framework manifest and matrices of
 # /system (the matrices the phony framework_compatibility_matrix.xml requires for this release: required modules are not in
 # the install closure), the device manifest and matrix of /vendor (the product's DEVICE_MANIFEST_FILE, DEVICE_MATRIX_FILE)
@@ -217,7 +233,7 @@ android.hardware.gnss-service.ahl
 # the phone process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
 # telephony provider it keeps the SIMs, the carriers' settings and the SMS in (TelephonyProvider, in the phone process) and the
 # carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
-# packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.telephonyPackages)
+# packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.hardwarePackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
 # the fingerprint HAL (AHL 8.3 §8: fprintd): AHL's own implementation of AOSP's fingerprint HAL interface (IFingerprint/default,
 # its rc and VINTF fragment), whose sensor is the desktop's reader (aosp/vendor/ahl/hal/fingerprint); the feature only with a

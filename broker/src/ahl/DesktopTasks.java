@@ -158,7 +158,7 @@ final class DesktopTasks {
                 LocalSocket c = srv.accept();
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
-                focusedOutside(false);
+                hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));
@@ -234,12 +234,16 @@ final class DesktopTasks {
                     } else if (w[0].equals("scale") && w.length > 1) {
                         density(id);
                         TASKS.execute(() -> tellMinSizes(atm));
+                    } else if (w[0].equals("focus") && id < 0) {   // a window of no task: minus the layer id of its surface
+                        WindowBar.focus(id, true);
+                        hostFocus(-id);
                     } else if (w[0].equals("focus")) {
                         active = id;
                         wanted = 0;
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
+                        hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                     } else if (w[0].equals("owner") && id >= 0) {
                         final int uid = id;
                         TASKS.execute(() -> owner(ctx, uid));
@@ -249,8 +253,8 @@ final class DesktopTasks {
                         DesktopDrag.line(w);
                     } else if (w[0].equals("ime") && w.length > 1) {
                         DesktopInput.line(w);
-                    } else if (w[0].equals("outside") || w[0].equals("inside")) {
-                        focusedOutside(w[0].equals("outside"));
+                    } else if (w[0].equals("outside")) {
+                        hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE);
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
                         WindowBar.focus(id, false);
@@ -624,15 +628,10 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps minimized");
     }
 
-    private static volatile boolean outside;
-
-    /** whether the desktop's focus is with a window outside the world: then no window has Android's focus (frameworks-base-0033) */
-    private static void focusedOutside(boolean out) {
-        if (out == outside) return;
-        outside = out;
-        D.log("desktop tasks: the desktop's focus " + (out ? "is outside the world's windows: no window of Android has it" : "is with a window of the world again"));
+    /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks-base-0033) */
+    private static void hostFocus(int focus) {
         com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class)
-                .setDisplayFocusedOutside(android.view.Display.DEFAULT_DISPLAY, out);
+                .setDisplayHostFocus(android.view.Display.DEFAULT_DISPLAY, focus);
     }
 
     private static int uid(android.content.Context ctx, String pkg) {

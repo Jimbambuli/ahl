@@ -366,6 +366,10 @@ case $C in
       tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog notifications; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
     }
     if [ $C = camdialog2 ]; then camrun next
+      # another app asks for a photo: AOSP's Camera2 (a system package's sandbox) takes it; its shutter, then "done", twice
+      tap() { local v; for i in $(seq 100); do sh window dump-visible-window-views > $O/views.zip 2>/dev/null; v=$(python3 -I $O/viewdump.py $O/views.zip camera2 | python3 -I $O/viewdump.py --pick $1) && break; sleep 0.2; done; [ -n "$v" ] && sh input tap $v; }
+      ( for n in 1 2; do for i in $(seq 200); do [ $(grep -c 'CAM asks for' $O/logcat$WS.txt) -ge $n ] && break; sleep 0.1; done; sleep 4; tap id/shutter_button; sleep 2; tap id/done_button; done ) > $O/taps.txt 2>&1 &
+      camrun photo --es mode photo
     else
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
@@ -451,7 +455,14 @@ case $C in
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
     sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done
     grep -oE "/run/host/[^ ]+[.](ttf|otf|ttc)$" /proc/$(cat /proc/$w/task/$w/children | tr ' ' '\n' | while read c; do tr '\0' ' ' < /proc/$c/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo $c; done | head -1)/maps \
-      | LC_ALL=C sort -u > $O/broker-fonts.txt;;   # the host's fonts the broker (it draws the bars) has mapped
+      | LC_ALL=C sort -u > $O/broker-fonts.txt   # the host's fonts the broker (it draws the bars) has mapped
+    # hello crashes: its dialog is active, then the next app's window beside it (contract: also what /system's files give an app)
+    foc() { timeout 60 bash $B/box.sh am cmd dumpsys window > $O/focus-$1.txt 2>&1; }
+    sh settings put global show_first_crash_dialog 1 > /dev/null 2>&1
+    sh activity broadcast -a io.github.jimbambuli.ahl.hello.CRASH -p io.github.jimbambuli.ahl.hello > $O/crash.txt 2>&1
+    for i in $(seq 200); do grep -qE 'hwc3-wayland: task -[0-9]+: first frame' $O/logcat.txt && break; sleep 0.1; done; sleep 2; foc dialog
+    app $A/contract.apk io.github.jimbambuli.ahl.contract
+    for i in $(seq 300); do grep -qs 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done; sleep 3; foc beside;;
   zygend)   # an app's zygote and portal sub-sandbox end with its last process, the next start starts them anew (AHL 8.3 §6.4)
     zc() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2> /dev/null | grep -q '^zygote64' && echo $p; done | wc -l; }   # zygotes
     app $A/hello.apk io.github.jimbambuli.ahl.hello; zc > $O/zc1.txt

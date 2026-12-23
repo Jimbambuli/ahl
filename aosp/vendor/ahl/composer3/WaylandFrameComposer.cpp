@@ -904,14 +904,14 @@ struct WaylandFrameComposer::State {
         pending.clear();
     }
     // the desktop's focus is with a window that is not Android's (none of Android's windows active): the broker takes Android's
-    // focus from the display ("outside": the app's window loses it, frameworks-base-0033), and gives it back once one is active
-    // again ("inside"). Told after the compositor's events of a round (loop): the activation of one of Android's windows after
-    // another (deactivated, then activated) is no "outside"
+    // focus from the display ("outside": the app's window loses it, frameworks-base-0033), until one is active again ("focus").
+    // Told after the compositor's events of a round (loop): the activation of one of Android's windows after another
+    // (deactivated, then activated) is no "outside"
     void tellOutside() {
         const bool out = activeTask == 0;
         if (out == outsideTold) return;
         outsideTold = out;
-        tell(out ? "outside" : "inside");
+        if (out) tell("outside");
     }
     void seatFocus(bool again = false) {   // to the EventHub source: when it changed, and again when the source connects
         const bool focus = keyboard != nullptr ? keyboardFocus : activeTask != 0;
@@ -1083,9 +1083,10 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         if (activated) t->st->activeTask = t->id;
         else if (t->st->activeTask == t->id) t->st->activeTask = 0;
         t->st->seatFocus();
-        if (!t->system()) t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
-        else ALOGI("hwc3-wayland: task %d: %s%s", t->id, activated ? "activated" : "not activated",
-                   activated && (t->input & kNotFocusable) ? " by the desktop (not focusable: the bridge never asks for it)" : "");
+        t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
+        if (t->system())
+            ALOGI("hwc3-wayland: task %d: %s%s", t->id, activated ? "activated" : "not activated",
+                  activated && (t->input & kNotFocusable) ? " by the desktop (not focusable: the bridge never asks for it)" : "");
     }
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
@@ -1107,8 +1108,8 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
 }
 // The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
 // (Dialog.cancel: the crash dialog closes the app as its button does; one that cannot be cancelled, the ANR dialog, stays
-// and is answered in it). Back goes to Android's focused window: told only while the dialog is the top one of Android's
-// windows and the desktop's active one, else answered in the dialog
+// and is answered in it). Back goes to Android's focused window: told only while the dialog is the desktop's active one, which
+// has Android's focus too, else answered in the dialog
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
     if (t->uid != 0) {   // an app's window of no task: Android has no close for it (its app removes it)
@@ -1117,15 +1118,8 @@ void toplevelClose(void* data, xdg_toplevel*) {
         return;
     }
     if (t->system()) {
-        bool top = true;
-        {
-            std::scoped_lock l(t->st->mu);
-            for (auto& [id, o] : t->st->tasks)
-                if (o.get() != t && o->toplevel != nullptr && !o->covered() && o->z > t->z) top = false;
-        }
-        if (!top || !t->activated) {
-            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog %s: answered in the dialog", t->id,
-                  top ? "not active" : "below another window of Android's");
+        if (!t->activated) {
+            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog not active: answered in the dialog", t->id);
             return;
         }
         ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: Back to it", t->id);
@@ -4271,6 +4265,7 @@ void State::loop() {
                       icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
+                if (activeTask != 0) tell("focus %d", activeTask);
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
                 ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
