@@ -1,0 +1,22 @@
+Task: changed picture-in-picture parameters are told to whoever places the task
+
+An activity in picture-in-picture changes its aspect ratio or its actions (play,
+pause) with setPictureInPictureParams. The core tells the shell's TaskOrganizer
+alone, so without a shell nobody hears of it. A pinned task without an organizer is
+now told as a changed task description, to the listener that places pinned tasks
+(ITaskStackListener, onActivityPinned).
+
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -4531,5 +4531,10 @@
+                 || DesktopExperienceFlags.ENABLE_DESKTOP_WINDOWING_PIP.isTrue()) {
+             dispatchTaskInfoChangedIfNeeded(true /* force */);
+         }
++        if (inPinnedWindowingMode() && !isOrganized()) {
++            // no shell: for the listener that places pinned tasks
++            mAtmService.getTaskChangeNotificationController().notifyTaskDescriptionChanged(
++                    getTaskInfo());
++        }
+     }
+ 

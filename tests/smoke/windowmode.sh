@@ -180,8 +180,11 @@ NA=$(grep -cE "FIX +: pip action" $L)
 if [ -n "$QH" ]; then
   click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3
   click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 1)); shot pipmenu 3a8fc0
+  # the action changed the parameters: the window's shape, and (once the controls went) the action a click runs
+  sleep 4; dump pip2; read -r _ _ PW2 PH2 < <(at ${TP:-0}); shot pip2 3a8fc0; read -r QX QY QW QH < <(area pip2)
+  click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3; click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 2)); sleep 4
   # the middle: the full-window button while the controls are shown (they go after 3.5 s)
-  my=$((QY + QH - PH / 2))
+  my=$((QY + QH - ${PH2:-$PH} / 2))
   ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((QX + QW / 2)) $my; sleep 0.5
   [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((QX + QW / 2)) $my
   waitfor "FIX +: video pip false" 10
@@ -356,6 +359,7 @@ chk "tablet mode: a landscape window (${W6}x$H6), the app sees a tablet's screen
 chk "picture-in-picture: the video's task is pinned, a small window of 16:9 (${PW}x$PH; picture ${QW}x$QH)" "grep -qE 'FIX +: video pip true' $L && [ -n '$PH' ] && [ '$PW' -lt 800 ] && near \$(( PW * 1000 / PH )) 1778 0.03"
 [ $C = kwin ] && chk "... above the other windows (KWin: a layer surface)" "grep -q 'hwc3-wayland: task $TP: .*layer surface' $L"
 chk "... a click shows Android's controls of it, the app's action runs from them" "grep -q 'picture-in-picture controls shown' $O/broker.log && grep -qE 'FIX +: pip action' $L"
+chk "... the app's new parameters: the window 4:3 (${PW2}x$PH2), the new action in the controls" "[ -n '$PH2' ] && near \$(( PW2 * 1000 / PH2 )) 1333 0.03 && grep -q 'picture-in-picture action Play' $O/broker.log"
 chk "... back to the full window from them: the activity leaves picture-in-picture, its window large again (${EW}x$EH)" "grep -qE 'FIX +: video pip false' $L && [ -n '$EH' ] && [ \$(( EW * EH )) -gt \$(( PW * PH )) ]"
 chk "an exception the app does not catch: the starter is told (a crash)" "grep -q 'ST ended $FX .*crash' $O/ends.txt"
 chk "SIGSEGV: the starter is told (a native crash)" "grep -qE 'ST ended $FX .*(native|signal 11)' $O/ends.txt"
