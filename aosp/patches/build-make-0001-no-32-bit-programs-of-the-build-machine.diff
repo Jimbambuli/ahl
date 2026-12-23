@@ -1,0 +1,35 @@
+envsetup: no 32-bit programs of the build machine
+
+A host module named as a target (avbtool, libselinux) is made for x86 and for
+Windows as well. Nothing uses those; AHL builds 64-bit code alone.
+
+diff --git a/core/envsetup.mk b/core/envsetup.mk
+--- a/core/envsetup.mk
++++ b/core/envsetup.mk
+@@ -146,14 +146,8 @@
+ ifeq ($(HOST_OS),linux)
+   # Windows has been the default host_cross OS
+   ifeq (,$(filter-out windows,$(HOST_CROSS_OS)))
+-    # We can only create static host binaries for Linux, so if static host
+-    # binaries are requested, turn off Windows cross-builds.
+-    ifeq ($(BUILD_HOST_static),)
+-      HOST_CROSS_OS := windows
+-      HOST_CROSS_ARCH := x86
+-      HOST_CROSS_2ND_ARCH := x86_64
+-      2ND_HOST_CROSS_IS_64_BIT := true
+-    endif
++    # no programs for Windows (its first architecture is x86)
++    HOST_CROSS_OS :=
+   else ifeq ($(HOST_CROSS_OS),linux_bionic)
+     ifeq (,$(HOST_CROSS_ARCH))
+       $(error HOST_CROSS_ARCH missing.)
+@@ -174,7 +168,8 @@
+ # HOST_ARCH
+ ifneq (,$(findstring x86_64,$(UNAME)))
+   HOST_ARCH := x86_64
+-  HOST_2ND_ARCH := x86
++  # 64-bit programs alone
++  HOST_2ND_ARCH :=
+   HOST_IS_64_BIT := true
+ else
+ ifneq (,$(findstring i686,$(UNAME))$(findstring x86,$(UNAME)))

@@ -21,6 +21,7 @@ ln -sfn $C $S/tree
 FPB=(flatpak-builder); command -v flatpak-builder > /dev/null || FPB=(flatpak run --env=FLATPAK_USER_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/flatpak org.flatpak.Builder)
 t=$(date +%s)
 "${FPB[@]}" --user --force-clean $FB_OPTS --default-branch=$BR --repo=$RP $INST --state-dir=$ST $WK/build $S/$ID.yml
+python3 -I $F/../tools/abis.py $WK/build/files || { echo "build.sh: code that is not 64-bit" >&2; exit 1; }   # with AHL Settings
 if [ -n "$FB_TRACES" ]; then
   python3 -I $F/../tools/buildpaths.py $WK/build/files $WK/build/export $WK/build/metadata $(printf ' --path %s' $FB_TRACE_PATHS) || [ $FB_TRACES = warn ] || { echo "build.sh: traces of the build machine: not a release" >&2; exit 1; }
 fi
