@@ -21,6 +21,8 @@ net-inside)   # a user namespace of our own (our uid, its capabilities until set
   ip link set lo up
   # as netd's InterfaceController on a device: a link-local address is usable at once, not after up to 2 s (the tests' limit)
   for i in optimistic_dad use_optimistic; do echo 1 > /proc/sys/net/ipv6/conf/default/$i; done
+  # TestNetworkService asks netd for these on its interfaces (disableIpv6ProvisioningDelay), which the world may not set
+  for i in dad_transmits router_solicitation_delay; do echo 0 > /proc/sys/net/ipv6/conf/default/$i; done
   export AHL_TEST_TAPS=512; ME="$(id -u) group $(id -g)"
   for k in tap tun; do for ((i = 0; i < AHL_TEST_TAPS; i++)); do
     echo "tuntap add mode $k user $ME name test$k$i"; echo "link set test$k$i multicast on up"; done; done > $O-devices
