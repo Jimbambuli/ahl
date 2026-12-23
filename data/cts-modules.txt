@@ -84,8 +84,10 @@ CtsGameServiceTestCases
 CtsJvmtiRunTest912HostTestCases
 CtsJvmtiRunTest913HostTestCases
 CtsPackageWatchdogTestCases
-CtsPrintTestCases
 CtsSliceTestCases
+
+[skip: excluded by AOSP itself (cts-known-failures.xml), so Tradefed does not run it even by name; its tests of a print job choose a printer in AOSP's print dialog, in whose place is the desktop's (vendor/ahl/printspooler)]
+CtsPrintTestCases
 
 [skip: advertising: AdServices and SdkSandboxManager answer as AOSP with their switches off (an advertising id of zeros, no sandbox for SDKs), and these tests need them on; OnDevicePersonalization is the API alone, without its apps (data/system-services.txt)]
 AdExtAdsPersonalizationStatusTest
