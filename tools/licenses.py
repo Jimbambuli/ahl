@@ -282,9 +282,9 @@ def world(a):
             error('no origin', f)
             continue
         table.append((f, ' '.join(o), ' '.join(sorted(set(names)))))
-        if f.endswith(('.apex', '.capex')) and '/decompressed/' not in f:
+        if f.endswith('.apex'):
             n, parts = r['name'], set()
-            built = next(x for x in r['built_files'].split() if x.endswith(('.apex', '.capex')))
+            built = next(x for x in r['built_files'].split() if x.endswith('.apex'))
             for p in meta_lic(os.path.dirname(built) + '/meta_lic'):
                 x, d = s.module_of(p), os.path.dirname(p[len(SOONG):])
                 while not x and not os.path.isdir(d):                                 # a module type without metadata: its directory
@@ -292,10 +292,7 @@ def world(a):
                 parts.add((x['package'], x['licenses']) if x else (d, ''))
             for p, own in sorted(parts):
                 take(p, own, f)
-            g = out + '/' + f
-            if f.endswith('.capex'):
-                g = next(out + '/system/apex/decompressed/' + x for x in os.listdir(out + '/system/apex/decompressed') if x.startswith(n + '@'))
-            with zipfile.ZipFile(g) as z:
+            with zipfile.ZipFile(out + '/' + f) as z:
                 if 'assets/NOTICE.html.gz' not in z.namelist():
                     error('no NOTICE in the APEX', f)
         if f.endswith('/webview.apk'):

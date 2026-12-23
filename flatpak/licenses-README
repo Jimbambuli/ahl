@@ -23,4 +23,4 @@ Android (AOSP 16):            every project at the commit in runtime/aosp/manife
                               with AHL's changes in runtime/aosp/patches
 The arm64 translation:        runtime/aosp/local_manifests/ahl.xml
 virglrenderer:                https://gitlab.freedesktop.org/virgl/virglrenderer, tag and changes in runtime/components/venus*
-Chromium WebView:             https://chromium.googlesource.com, version 141.0.7366.2
+Chromium WebView:             https://chromium.googlesource.com, version and commits in runtime/data/webview-sources.txt

@@ -1,12 +1,12 @@
 """make-ahl sources: the source archives beside a release, for every delivered part whose licence asks for its source code.
 
 sources.py --aosp X --world DEVICE/licenses/sources.tsv --series aosp/patches --virgl DIR --virgl-commit COMMIT --virgl-patches DIR
-           --repo NAME=DIR [--repo NAME=DIR ...] --version V --out DIR
+           --repo NAME=DIR [--repo NAME=DIR ...] --webview data/webview-sources.txt --webview-apk APK --cache DIR --version V --out DIR
 Writes DIR: ahl-V-source-NAME.tar.xz (android: the directories of sources.tsv, each at its pinned commit with AHL's patches applied;
-virglrenderer, patched; ahl: this repository), SOURCES.txt (what is in which) and SHA256SUMS.
+virglrenderer, patched; webview: the parts of Chromium named in data/webview-sources.txt, downloaded into the cache; ahl: this repository), SOURCES.txt (what is in which) and SHA256SUMS.
 The contents come from git's objects, not from the work trees, and nothing of the machine or the time goes in: the same state gives the same files.
 """
-import argparse, csv, hashlib, io, os, re, subprocess, sys, tarfile, tempfile
+import argparse, csv, hashlib, io, os, re, subprocess, sys, tarfile, tempfile, zipfile
 
 LIMIT = 1900 << 20   # a release's file on GitHub is smaller than 2 GiB
 
@@ -38,6 +38,41 @@ class Archive:
             sys.exit('sources: xz failed')
         self.out.close()
         os.rename(self.path + '.part', self.path)
+
+
+def tree_id(files):
+    """git's name of the tree that has FILES {path: (mode, data)}: the checksum of its whole content"""
+    entries, dirs = [], {}
+    for path, (mode, data) in files.items():
+        top, _, rest = path.partition('/')
+        if rest:
+            dirs.setdefault(top, {})[rest] = (mode, data)
+        else:
+            entries.append((top.encode(), mode.encode(), hashlib.sha1(b'blob %d\0' % len(data) + data).digest()))
+    entries += [(n.encode() + b'/', b'40000', bytes.fromhex(tree_id(d))) for n, d in dirs.items()]
+    body = b''.join(m + b' ' + n.rstrip(b'/') + b'\0' + h for n, m, h in sorted(entries))
+    return hashlib.sha1(b'tree %d\0' % len(body) + body).hexdigest()
+
+
+def fetched(cache, url, commit, path, tree):
+    """the files of the directory PATH ('.': all) of COMMIT, from the archive the server (Gitiles) makes, checked against the git tree TREE"""
+    f = '%s/%s.tar.gz' % (cache, tree)
+    if not os.path.exists(f):
+        u = '%s/+archive/%s%s.tar.gz' % (url, commit, '' if path == '.' else '/' + path)
+        print('sources: download ' + u, flush=True)
+        subprocess.run(['curl', '-sSfL', '--retry', '3', '--speed-limit', '1000', '--speed-time', '120', '-o', f + '.part', u], check=True)
+        os.rename(f + '.part', f)
+    files = {}
+    with tarfile.open(f) as t:
+        for m in t:
+            if m.issym():
+                files[m.name] = ('120000', m.linkname.encode())
+            elif m.isfile():
+                files[m.name] = ('100755' if m.mode & 0o100 else '100644', t.extractfile(m).read())
+    if tree_id(files) != tree:
+        os.remove(f)
+        sys.exit('sources: %s %s %s is not the git tree %s' % (url, commit, path, tree))
+    return files
 
 
 def project(ar, d, commit, patches, prefix, sub=''):
@@ -72,7 +107,7 @@ def project(ar, d, commit, patches, prefix, sub=''):
 
 def main():
     p = argparse.ArgumentParser(usage=__doc__)
-    for x in ('aosp', 'world', 'series', 'virgl', 'virgl-commit', 'virgl-patches', 'version', 'out'):
+    for x in ('aosp', 'world', 'series', 'virgl', 'virgl-commit', 'virgl-patches', 'webview', 'webview-apk', 'cache', 'version', 'out'):
         p.add_argument('--' + x, required=True)
     p.add_argument('--repo', action='append', required=True)
     a = p.parse_args()
@@ -110,6 +145,23 @@ def main():
     ar.close()
     url = git(a.virgl, 'remote', 'get-url', 'origin').decode().strip()
     text += ['', os.path.basename(name(n)), '  %s  %s  %d files, %d patches (runtime/components/venus) applied' % (url, a.virgl_commit, c, len(ps))]
+
+    n = 'webview'
+    with open(a.webview) as f:
+        lines = [l.split() for l in f if l.strip() and l[0] != '#']
+    version = lines.pop(0)[1]
+    with zipfile.ZipFile(a.webview_apk) as z:
+        manifest = z.read('AndroidManifest.xml')
+    if version.encode() not in manifest and version.encode('utf-16-le') not in manifest:
+        sys.exit('sources: the WebView is not %s: bring %s up to date' % (version, a.webview))
+    text += ['', os.path.basename(name(n)), '  parts of Chromium %s, whose prebuilt WebView of AOSP is in AHL:' % version]
+    ar = Archive(name(n))
+    for to, url, commit, lic, path, tree in lines:
+        files = fetched(a.cache, url, commit, path, tree)
+        for p in sorted(files):
+            ar.add('%s/%s/%s' % (n, to, p), *files[p])
+        text.append('  %s  %s  %s %s  %d files  %s' % (to, url, commit, path, len(files), lic))
+    ar.close()
 
     n = 'ahl'
     ar = Archive(name(n))

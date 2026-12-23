@@ -1,0 +1,15 @@
+# The WebView is AOSP's prebuilt Chromium. Its parts under a licence that asks for the source code (LGPL, MPL), for make-ahl sources
+# (tools/sources.py): those its credits name (licenses/webview-credits.html.gz) that are built for Android. Not in it, though the credits, which
+# are of all of Chromium's platforms, name them: hunspell, liblouis, libbrlapi, libusb, libsecret, GTK, Speech Dispatcher, plasma-wayland-protocols,
+# v4l-utils, NSS and Mozilla's certificate code, ISimpleDOM (Linux, ChromeOS or Windows alone), axe-core (Chromium's tests). Eigen has headers only: that TensorFlow Lite is in the WebView speaks for it.
+# The commits are those of the release's tag and of its DEPS. TREE is git's name of the directory's content (git rev-parse COMMIT:PATH), the
+# checksum of what is downloaded. A new WebView needs new lines: make-ahl sources ends if the version is another.
+version 134.0.6998.135
+# DIRECTORY REPOSITORY COMMIT LICENCE PATH TREE
+chromium/third_party/blink/common  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/common  01dee97654a2e6ac9a880667340596bc4c23c404
+chromium/third_party/blink/public  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/public  e263476cebd87702fe0912908e65be3ce3f3c963
+chromium/third_party/blink/renderer  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.0-or-later,LGPL-2.1-or-later  third_party/blink/renderer  78ccc7778335bff5dbb200bbca4bb74739ed0c76
+chromium/base/third_party/nspr  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  MPL-1.1  base/third_party/nspr  094a44df5d4fa9034eab2f1b1fa4b0fec18d1a57
+chromium/url/third_party/mozilla  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  MPL-1.1  url/third_party/mozilla  df8c4fa73daf73217b38afe0a7724c5f4f15ac86
+chromium/third_party/ffmpeg  https://chromium.googlesource.com/chromium/third_party/ffmpeg  d10a0f8bf5ddcce572df95105152bc74041cae0c  LGPL-2.1-or-later  .  9e8877f9c42810ebc7aedda46d98221c7b57eb41
+chromium/third_party/eigen3/src  https://chromium.googlesource.com/external/gitlab.com/libeigen/eigen  2a35a917be47766a895be610bedd66006980b7e6  MPL-2.0  .  2ed1e41d324b266779750e781d04a1a61865a6f4

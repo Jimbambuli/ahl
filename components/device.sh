@@ -24,6 +24,8 @@ build() {
     && get_build_var PRODUCT_COPY_FILES | tr ' ' '\n' | cut -d: -f2 | grep -E '^system/product/media/audio/' | sort -u ) && [ -n "$snd" ] \
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
+  # Make does not make this one again when the build's user is another one than in the tree's last build
+  ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
@@ -91,14 +93,14 @@ for p in j.get("Profiles", []): p["Actions"] = []
 j["Attributes"] = []
 json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/profiles/task_profiles.json $OUT/vendor/etc/task_profiles.json
   ln -s system/product $OUT/product; ln -s system/system_ext $OUT/system_ext   # system-as-root: /product, /system_ext
-  mkdir -p $OUT/apex; local a info n v m
+  mkdir -p $OUT/apex; local a info n v
   { echo '<?xml version="1.0" encoding="utf-8"?>'; echo '<apex-info-list>'; } > $OUT/apex/apex-info-list.xml
   : > $OUT/apex/apex_file_contexts
-  # package files stay where the system image has them (PackageManagerService scans every active APEX); a compressed one is also decompressed
-  mkdir -p $OUT/system/apex/decompressed
+  # package files stay where the system image has them (PackageManagerService scans every active APEX); none is compressed (PRODUCT_COMPRESSED_APEX)
   for f in $(grep -E '^(system|vendor|system/system_ext)/apex/[^/]+\.c?apex$' $OUT/.inputs); do   # vendor: com.android.hardware.audio
     mkdir -p $OUT/${f%/*}; cp --reflink=auto $PO/$f $OUT/${f%/*}/
-    a=$PO/$f; if [[ $f = *.capex ]]; then a=$OUT/.tmp.apex; $HX/bin/deapexer decompress --input $PO/$f --output $a; fi
+    [[ $f != *.capex ]] || { echo "device: $f is compressed"; return 1; }
+    a=$PO/$f
     info=$($HX/bin/deapexer info $a); n=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
     v=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("version",0))')
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs extract $a $OUT/apex/$n > /dev/null
@@ -108,8 +110,7 @@ for l in sys.stdin:
     p, _, c = l.rstrip("\n").rpartition(" ")
     if p.startswith("./bin/") and not p.endswith("/"): print(re.escape("/apex/" + sys.argv[1] + p[1:]), c)' $n >> $OUT/apex/apex_file_contexts
     rm -rf $OUT/apex/$n/lib   # no 32 bit
-    m=/$f; if [[ $f = *.capex ]]; then m=/system/apex/decompressed/$n@$v.decompressed.apex; mv $a $OUT$m; fi
-    echo "  <apex-info moduleName=\"$n\" modulePath=\"$m\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml
+    echo "  <apex-info moduleName=\"$n\" modulePath=\"/$f\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml
   done
   echo '</apex-info-list>' >> $OUT/apex/apex-info-list.xml
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
@@ -171,18 +172,23 @@ mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
   local CLV=$(sed -n 's/^[[:space:]]*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' $X/build/soong/cc/config/global.go)
   local CLD=$X/prebuilts/clang/host/linux-x86/$CLV/bin CXX=$X/prebuilts/clang/host/linux-x86/$CLV/android_libc++/ndk/x86_64
+  local map="['-ffile-prefix-map=$(realpath -m --relative-to=$B $src)=external/mesa3d', '-ffile-prefix-map=$src=external/mesa3d', '-ffile-prefix-map=$B=mesa-venus']"
   mkdir -p $B.crt $B.pc
   for f in crtbegin_so crtend_so crtbegin_dynamic crtend_android; do ln -sfn $I/bionic/libc/$f/android_x86_64/$f.o $B.crt/$f.o; done
   local v=$(sed -n "s/^ *version *: *'\(2\.4\.[0-9]*\)'.*/\1/p" $X/external/libdrm/meson.build | head -1)
-  printf 'Name: libdrm\nDescription: libdrm of the device world\nVersion: %s\nCflags: -I%s -I%s/include/drm\nLibs: -L%s -ldrm\n' \
-    $v $X/external/libdrm $X/external/libdrm $OUT/vendor/lib64 > $B.pc/libdrm.pc
+  printf 'Name: libdrm\nDescription: libdrm of the device world\nVersion: %s\nCflags: -I%s -I%s/include/drm\nLibs: -ldrm\n' \
+    $v $X/external/libdrm $X/external/libdrm > $B.pc/libdrm.pc
   { echo "[binaries]"
     echo "c = ['$CLD/clang', '--target=x86_64-linux-android35', '--sysroot=$S', '-B$B.crt']"
     echo "cpp = ['$CLD/clang++', '--target=x86_64-linux-android35', '--sysroot=$S', '-B$B.crt']"
     echo "ar = '$CLD/llvm-ar'"; echo "strip = '$CLD/llvm-strip'"; echo "pkg-config = 'pkg-config'"
     echo "[built-in options]"
-    echo "cpp_args = ['-nostdinc++', '-isystem', '$CXX/include/c++/v1', '-isystem', '$CLD/../include/c++/v1']"
-    echo "cpp_link_args = ['-nostdlib++', '-L$CXX/lib', '-lc++_static', '-lc++abi']"
+    # nothing of this machine's paths in the library
+    echo "c_args = $map"
+    echo "cpp_args = $map + ['-nostdinc++', '-isystem', '$CXX/include/c++/v1', '-isystem', '$CLD/../include/c++/v1']"
+    # libdrm's directory here, not in libdrm.pc: Meson would make it a run path of the library
+    echo "c_link_args = ['-L$OUT/vendor/lib64']"
+    echo "cpp_link_args = ['-L$OUT/vendor/lib64', '-nostdlib++', '-L$CXX/lib', '-lc++_static', '-lc++abi']"
     echo "[properties]"; echo "pkg_config_libdir = '$B.pc'"
     echo "[host_machine]"; echo "system = 'android'"; echo "cpu_family = 'x86_64'"; echo "cpu = 'x86_64'"; echo "endian = 'little'"; } > $B.cross
   rm -rf $B

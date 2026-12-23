@@ -33,7 +33,6 @@ file ahl/device/init.environ.rc                                      system/core
 file ahl/device/files.txt                                            vendor/ahl
 file ahl/device/product                                              build/make
 file ahl/device/system_ext                                           build/make
-file ahl/device/system/apex/decompressed/*                           system/apex
 file ahl/device/vendor/bin/hw/android.hardware.graphics.composer3-service.ranchu   module:device/generic/goldfish/hals/hwc3:android.hardware.graphics.composer3-service.ranchu
 file ahl/device/vendor/lib64/hw/vulkan.virtio.so                     external/mesa3d prebuilts/clang/host/linux-x86
 
