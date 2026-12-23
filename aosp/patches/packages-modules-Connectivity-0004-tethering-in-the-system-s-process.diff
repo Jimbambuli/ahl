@@ -1,0 +1,49 @@
+tethering: the service in the system's process
+
+ConnectivityModuleConnector looks for a tethering service in system_server
+first (ITetheringConnector.InProcess with the system's uid), as AOSP's
+InProcessTethering of small devices was. The product does no tethering
+(ro.tether.denied): its answers need no process of their own.
+
+diff --git a/Tethering/Android.bp b/Tethering/Android.bp
+--- a/Tethering/Android.bp
++++ b/Tethering/Android.bp
+@@ -221,7 +221,7 @@
+         "ConnectivityNextEnableDefaults",
+     ],
+     static_libs: ["TetheringApiCurrentLib"],
+-    certificate: "networkstack",
++    certificate: "platform",
+     manifest: "AndroidManifest.xml",
+     use_embedded_native_libs: true,
+     privapp_allowlist: ":privapp_allowlist_com.android.tethering",
+diff --git a/Tethering/AndroidManifest.xml b/Tethering/AndroidManifest.xml
+--- a/Tethering/AndroidManifest.xml
++++ b/Tethering/AndroidManifest.xml
+@@ -18,7 +18,7 @@
+ -->
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+           package="com.android.networkstack.tethering"
+-          android:sharedUserId="android.uid.networkstack">
++          android:sharedUserId="android.uid.system">
+ 
+     <!-- Permissions must be defined here, and not in the base manifest, as the tethering
+          running in the system server process does not need any permission, and having
+@@ -51,14 +51,13 @@
+     <protected-broadcast android:name="com.android.server.connectivity.tethering.DISABLE_TETHERING" />
+ 
+     <application
+-        android:process="com.android.networkstack.process"
+-        android:extractNativeLibs="false"
+-        android:persistent="true">
++        android:process="system"
++        android:extractNativeLibs="false">
+         <service android:name="com.android.networkstack.tethering.TetheringService"
+                  android:permission="android.permission.MAINLINE_NETWORK_STACK"
+                  android:exported="true">
+             <intent-filter>
+-                <action android:name="android.net.ITetheringConnector"/>
++                <action android:name="android.net.ITetheringConnector.InProcess"/>
+             </intent-filter>
+         </service>
+     </application>

@@ -471,6 +471,13 @@ final class SystemServices {
                     }
                 }
                 catch (Throwable e) { D.warn("system services: country detector running: " + android.util.Log.getStackTraceString(e)); }
+                // :3496-3509: TetheringManager's service, in this process (packages-modules-Connectivity-0004); init: :2141
+                try {
+                    android.net.ConnectivityModuleConnector.getInstance().init(ctx);
+                    android.net.ConnectivityModuleConnector.getInstance().startModuleService("android.net.ITetheringConnector",
+                            android.net.NetworkStack.PERMISSION_MAINLINE_NETWORK_STACK, service -> android.os.ServiceManager.addService(android.content.Context.TETHERING_SERVICE,
+                                    service, false, 1 << 1 | 1 << 2 /* DUMP_FLAG_PRIORITY_HIGH, _NORMAL */));
+                } catch (Throwable e) { D.warn("system services: tethering: " + android.util.Log.getStackTraceString(e)); }
                 // :3529-3533: TelephonyRegistry hears default subscription changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED), else a listener gets no change after its first state
                 try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
                 catch (Throwable e) { D.warn("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }

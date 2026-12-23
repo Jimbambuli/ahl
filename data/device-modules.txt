@@ -208,7 +208,7 @@ com.android.hardware.audio
 # declares the software Codec2 store), mediaextractor (media.extractor, the extractors of the APEX com.android.media); the
 # software codecs' service media.swcodec is in the APEX com.android.media.swcodec (above)
 mediaserver mediaextractor
-android.hardware.power-service.example android.hardware.lights-service.example
+android.hardware.power-service.example
 # AOSP's ClearKey plugin of MediaDrm as goldfish has it: a lazy HAL (IDrmFactory/clearkey), started when an app asks for it
 android.hardware.drm-service-lazy.clearkey
 # ... and of MediaCas: AOSP's lazy CAS HAL (IMediaCasService/default) with its ClearKey plugin (base_vendor.mk)

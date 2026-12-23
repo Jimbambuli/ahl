@@ -62,6 +62,7 @@ public class Main extends Activity {
         }
         files();
         sizes();
+        new Thread(this::tethering).start();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -147,6 +148,32 @@ public class Main extends Activity {
         log("words " + (words != null));
         if (words != null) words.close();
         log("install certificate " + android.security.KeyChain.createInstallIntent().resolveActivity(getPackageManager()));
+    }
+
+    /** TetheringManager (SDK 36, by reflection as above): the callback's first answer, startTethering's result, the old question of ConnectivityManager. */
+    private void tethering() {
+        try {
+            Object tm = getSystemService("tethering");
+            Class<?> manager = Class.forName("android.net.TetheringManager"), event = Class.forName("android.net.TetheringManager$TetheringEventCallback"),
+                    start = Class.forName("android.net.TetheringManager$StartTetheringCallback"), request = Class.forName("android.net.TetheringManager$TetheringRequest"),
+                    builder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+            java.util.concurrent.Executor direct = Runnable::run;
+            for (Class<?> c : new Class<?>[] {event, start}) {
+                Object callback = java.lang.reflect.Proxy.newProxyInstance(c.getClassLoader(), new Class<?>[] {c}, (self, m, args) -> {
+                    if (m.getDeclaringClass() == Object.class) return m.getName().equals("equals") ? self == args[0] : m.getName().equals("hashCode") ? System.identityHashCode(self) : c.getName();
+                    log("tethering " + m.getName() + " " + java.util.Arrays.toString(args));
+                    return null;
+                });
+                if (c == event) manager.getMethod("registerTetheringEventCallback", java.util.concurrent.Executor.class, c).invoke(tm, direct, callback);
+                else manager.getMethod("startTethering", request, java.util.concurrent.Executor.class, c).invoke(tm,
+                        builder.getMethod("build").invoke(builder.getConstructor(int.class).newInstance(0 /* TETHERING_WIFI */)), direct, callback);
+            }
+            log("tethering asked");
+        } catch (ReflectiveOperationException | RuntimeException e) { log("tethering failed " + (e.getCause() != null ? e.getCause() : e)); }
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            log("tethering supported " + cm.getClass().getMethod("isTetheringSupported").invoke(cm));
+        } catch (ReflectiveOperationException | RuntimeException e) { log("tethering supported failed " + (e.getCause() != null ? e.getCause() : e)); }
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
