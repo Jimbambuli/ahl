@@ -42,6 +42,9 @@ AhlInputMethod
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
+# the share sheet (ACTION_CHOOSER: Intent.createChooser; base_system.mk), config_chooserActivity's package: without it every chooser
+# ends with ActivityNotFoundException and resolveActivity finds none
+IntentResolver privapp_whitelist_com.android.intentresolver
 # the picker of pictures and videos (ACTION_PICK; handheld_product.mk): AOSP's Gallery2, for picking alone (no icon, no VIEW: the
 # desktop's programs view media, AhlDesktopFiles' DesktopOpen). AOSP's Music is left out: its MusicPicker is an empty
 # placeholder, audio is picked with AhlDesktopFiles' AudioPicker (DocumentsUI, the answer as MediaStore's item)
