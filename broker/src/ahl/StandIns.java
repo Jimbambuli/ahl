@@ -253,6 +253,15 @@ final class StandIns {
             switch (m) {
                 case "networkAddInterface": case "networkRemoveInterface": case "networkDestroy": case "networkSetDefault": case "networkClearDefault":
                     break;
+                // IPsec is the kernel's XFRM, which needs CAP_NET_ADMIN: no SPI (IpSecManager's checked exceptions), and nothing that builds on one
+                case "ipSecAllocateSpi":
+                    if (SEEN.add("netd/" + code)) D.log("stand-in: netd " + m + " from uid " + getCallingUid() + ": no SPI (no IPsec without CAP_NET_ADMIN)");
+                    reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.ENOENT, "no IPsec: the kernel's XFRM needs CAP_NET_ADMIN"));
+                    return true;
+                case "ipSecAddSecurityAssociation": case "ipSecApplyTransportModeTransform": case "ipSecAddSecurityPolicy": case "ipSecUpdateSecurityPolicy":
+                case "ipSecAddTunnelInterface": case "ipSecUpdateTunnelInterface": case "ipSecMigrate":
+                    reply.writeException(new UnsupportedOperationException("AHL stand-in netd: " + m + ": the kernel's XFRM needs CAP_NET_ADMIN"));
+                    return true;
                 default: return super.onTransact(code, data, reply, flags);
             }
             data.enforceInterface(descriptor);

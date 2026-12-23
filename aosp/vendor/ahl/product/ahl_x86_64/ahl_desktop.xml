@@ -25,4 +25,8 @@
          (android.hardware.location.gps) is not fixed: device-world.sh declares it with the GNSS HAL (hal/README.md) -->
     <feature name="android.hardware.location" />
     <feature name="android.hardware.location.network" />
+    <!-- no IPsec: the kernel's XFRM needs CAP_NET_ADMIN, which no sandbox has; SystemConfig gives both features to every
+         device of a first API level from Q and U on -->
+    <unavailable-feature name="android.software.ipsec_tunnels" />
+    <unavailable-feature name="android.software.ipsec_tunnel_migration" />
 </permissions>
