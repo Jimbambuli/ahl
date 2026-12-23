@@ -376,6 +376,9 @@ android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredNotFeatureDef
 [a packet filter (APF 4) in the Wi-Fi chip, which the desktop's Wi-Fi does not offer; there is no IpClient in the world]
 android.net.cts.ApfIntegrationTest#testApfCapabilities
 
+[no NetworkStack app (data/system-services.txt, step network), and tethering's service is system_server's own (ITetheringConnector.InProcess): the test wants both as apps' services]
+android.tethering.test.TetheringManagerTest#testCreatePackageContextAsUser
+
 [a test network's interface with an address: setting one needs CAP_NET_ADMIN, which no sandbox has; the netd stand-in refuses (TestNetworkManager)]
 android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_blockNetwork
 android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_closeSocket
