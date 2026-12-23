@@ -603,6 +603,19 @@ android.server.wm.activity.ActivityVisibilityTests#testFinishActivityWithMoveTas
 [an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
 android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
 
+[an app sees its processes' own pids (AHL 8.3 §6.2): the test looks for its player among AudioPlaybackConfigurations by getClientPid(), a system API that gives a caller with MODIFY_AUDIO_ROUTING the pid AudioService sees; for an app it is hidden]
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromAppOpsNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromClientVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromStreamVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromVolumeShaperNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromAppOpsNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromClientVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromStreamVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromVolumeShaperNotification
+
+[named deviation: the libraries preloaded in every app's process (libahl_d_appzygote, libahl_d_storage: LD_PRELOAD, as AOSP's own libsigchain, which the test exempts) can be loaded by path; and no SELinux, which keeps a device's apps from executing /system/lib64/bootstrap]
+android.jni.cts.JniStaticTest#test_linker_namespaces
+
 [no statsd, so no report of its atoms (data/system-services.txt): "Failed to fetch and parse the statsd output report", InvalidProtocolBufferException]
 android.app.notification.extenders.cts.WearableExtenderApiTestHost#testWearableExtenderBackgroundBlockedDisabled
 android.app.notification.extenders.cts.WearableExtenderApiTestHost#testWearableExtenderBackgroundBlockedEnabled
