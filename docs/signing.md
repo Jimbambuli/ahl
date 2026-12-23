@@ -70,7 +70,9 @@ AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=~/ahl-signing-keys/a
   AHL_REPO_URL=https://example.org/ahl/repo ./make-ahl package
 ```
 
-The key is imported into a GnuPG home that ends with the command. The results in `out/`:
+A release is the branch `stable` of the repository, any other build `master` (`AHL_BRANCH`): an installation gets the updates of its
+branch only. The key is imported into a GnuPG home in `$TMPDIR` that ends with the command, also when it is interrupted (not with
+`SIGKILL`: then remove `tmp.*` there by hand). The results in `out/`:
 
 | File | For |
 |---|---|
