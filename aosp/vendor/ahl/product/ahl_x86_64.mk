@@ -32,6 +32,8 @@ PRODUCT_DEVICE := ahl_x86_64
 PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on x86_64
 PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO := true
+# no compressed APEXes (.capex): the world is never updated APEX by APEX, and a package kept compressed and decompressed is there twice
+PRODUCT_COMPRESSED_APEX := false
 
 # arm64 code of apps (AHL draft 8.3 §13 step 8): Berberis with Digitalis' arm64 guest as the device's native bridge, as an
 # x86_64 device with a native bridge has it (aosp/local_manifests: frameworks/libs/binary_translation is DigitalisX64's).
