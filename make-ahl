@@ -8,6 +8,8 @@
 #   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
+#   make-ahl pages     the update repository for GitHub Pages: ahl-VERSION-pages.tar in out/, only the last state of out/repo, signed again
+#                      (AHL_REPO_KEY); it hangs at the release, tools/github-pages.yml publishes it (docs/signing.md, "A release")
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
 #                      with SOURCES.txt and SHA256SUMS in out/sources; after build, from a git clone without uncommitted changes
 #   make-ahl install   the bundle into the user's Flatpak installation (flatpak --user)
@@ -196,6 +198,31 @@ repo_files() {
     RuntimeRepo=$FLATHUB GPGKey=$k > $O/ahl.flatpakref
 }
 
+# --- pages
+# the site: the repository with its last commit alone (the same commit as in the bundle), what a user opens, a page of text
+pages() {
+  local F=ahl.flatpakref S=$O/pages V U n r
+  [ -f $O/$F ] && [ -f $O/repo/summary.sig ] || die "make-ahl package with AHL_REPO_KEY first"
+  U=$(sed -n 's/^Url=//p' $O/$F); BR=$(sed -n 's/^Branch=//p' $O/$F); V=$(cat $C/tree-x86_64/data/version)
+  [[ $U != https://example.org/* ]] || die "$O/$F names the placeholder $U: make-ahl package with AHL_REPO_URL"
+  [ -n "${AHL_REPO_KEY:-}" ] || die "the repository's summary is signed again: AHL_REPO_KEY=FILE"
+  AHL_REPO_URL=$U repo_key
+  grep -qxF "GPGKey=$(base64 -w0 $FB_GPG_PUBLIC)" $O/$F || die "AHL_REPO_KEY is not the key of $O/$F"
+  rm -rf $S; mkdir -p $S; cp -a --reflink=auto $O/repo $S/repo; rm -rf $S/repo/deltas $S/repo/delta-indexes $S/repo/tmp/* $S/repo/state/*
+  # the app alone: no debug symbols (${ID}.Debug), nobody's installation asks for them
+  for r in $(cd $S/repo/refs/heads && find app runtime -type f 2> /dev/null); do [[ $r == app/$ID/*/$BR ]] || rm $S/repo/refs/heads/$r; done
+  run_group flatpak build-update-repo --title=AHL --default-branch=$BR --prune --prune-depth=0 --gpg-sign=$FB_GPG_KEY --gpg-homedir=$FB_GPG_HOME $S/repo
+  find $S/repo -type d -empty -delete; rm -f $S/repo/.lock
+  cp $O/$F $O/ahl.flatpakrepo $S/; : > $S/.nojekyll
+  sed "s|@VERSION@|$V|; s|@SITE@|${U%/repo}|g" $R/tools/github-pages.html > $S/index.html
+  n=$(find $S -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
+  say "pages: $(find $S -type f | wc -l) files, $((n / 1000000)) MB"
+  [ $n -le 1000000000 ] || die "the site is larger than 1 GB, the limit of GitHub Pages"
+  rm -f $O/ahl-*-pages.tar $O/ahl-*-pages.tar.sha256
+  tar -C $S --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -cf $O/ahl-$V-pages.tar .
+  (cd $O && sha256sum ahl-$V-pages.tar > ahl-$V-pages.tar.sha256)
+}
+
 # --- clean
 # remove PATH...: only below AHL_BASE (or AHL Settings' Gradle outputs); paths and sizes first, with AHL_CLEAN_ASK=1 only after a "yes"; mounts below are unmounted first and rm stays on its file system (tools/rmtree)
 remove() {
@@ -269,6 +296,9 @@ case $1 in
     mv $C/flatpak/ahl-$(uname -m).flatpak $O/
     [ -z "${AHL_REPO_KEY:-}" ] || repo_files
     say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;
+  pages)
+    t=$(date +%s); pages
+    say "pages done in $(( $(date +%s) - t )) s: $O/ahl-$(cat $C/tree-x86_64/data/version)-pages.tar (the site: $O/pages)";;
   sources)
     t=$(date +%s)
     [ -f $C/tree-x86_64/device/licenses/sources.tsv ] || die "make-ahl build first"
