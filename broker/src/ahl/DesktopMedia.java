@@ -56,7 +56,8 @@ final class DesktopMedia {
 
     private static void sessions(List<MediaController> active) {
         Map<String, MediaController> first = new LinkedHashMap<>();
-        if (active != null) for (MediaController c : active) first.putIfAbsent(c.getPackageName(), c);
+        // not Telecom's for a headset's button
+        if (active != null) for (MediaController c : active) if ((c.getFlags() & android.media.session.MediaSession.FLAG_EXCLUSIVE_GLOBAL_PRIORITY) == 0) first.putIfAbsent(c.getPackageName(), c);
         for (String pkg : new ArrayList<>(PLAYERS.keySet())) {
             Player p = PLAYERS.get(pkg);
             MediaController c = first.get(pkg);
