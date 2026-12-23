@@ -264,7 +264,7 @@ case $1 in
     fi
     [ -z "${AHL_REPO_KEY:-}" ] || repo_key
     # without rofiles-fuse (no FUSE mount in a container or user namespace) flatpak-builder copies instead of hard-linking from its cache; the result is the same
-    mkdir -p $O; run_group env FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
+    mkdir -p $O; run_group env FB_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) FB_TRACE_PATHS="$AHL_BASE $C $X $R $SET" FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
       bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
     mv $C/flatpak/ahl-$(uname -m).flatpak $O/
     [ -z "${AHL_REPO_KEY:-}" ] || repo_files
