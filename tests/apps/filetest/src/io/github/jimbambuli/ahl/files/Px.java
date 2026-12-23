@@ -45,23 +45,37 @@ final class Px {
         return out.toString().trim().replace("\n", "\nFILES ");
     }
 
-    /** N calls, one after the other: what each threw, and the threads and descriptors of this app before and 2 s after them. */
-    static String many(Context c, int n) throws Exception {
+    /** N calls, one after the other or (at once) each on a thread and a StorageManager of its own: what each threw, and the threads and descriptors of this app before and 2 s after them. */
+    static String many(Context c, int n, boolean atOnce) throws Exception {
         HandlerThread t = new HandlerThread("proxy");
         t.start();
         java.util.Map<String, Integer> r = new java.util.TreeMap<>();
+        StorageManager[] sm = new StorageManager[n];   // one of a context of its own: a StorageManager lets one call in at a time
+        for (int i = 0; i < n; i++) sm[i] = (atOnce ? c.createAttributionContext("t" + i) : c).getSystemService(StorageManager.class);
         Thread.sleep(3000);   // the app's own start is over
         String before = held();
-        long s = System.nanoTime();
-        for (int i = 0; i < n; i++) {
-            String k = "ok";
-            try { c.getSystemService(StorageManager.class).openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, callback(new byte[SIZE], new int[4]), new Handler(t.getLooper())).close(); }
-            catch (Exception e) { k = e.getClass().getName(); }
-            r.merge(k, 1, Integer::sum);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        Thread[] ts = new Thread[atOnce ? n : 1];
+        for (int k = 0; k < ts.length; k++) {
+            final int first = k, last = atOnce ? k + 1 : n;
+            ts[k] = new Thread(() -> {
+                try { go.await(); } catch (InterruptedException e) { return; }
+                for (int i = first; i < last; i++) {
+                    String x = "ok";
+                    try { sm[i].openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, callback(new byte[SIZE], new int[4]), new Handler(t.getLooper())).close(); }
+                    catch (Exception e) { x = e.getClass().getName(); }
+                    synchronized (r) { r.merge(x, 1, Integer::sum); }
+                }
+            });
+            ts[k].start();
         }
+        long s = System.nanoTime();
+        go.countDown();
+        for (Thread x : ts) x.join(30000);
         long ms = (System.nanoTime() - s) / 1000000;
         Thread.sleep(2000);
-        String res = "px many " + n + " " + r + " ms " + ms + " before " + before + " after " + held();
+        String res;
+        synchronized (r) { res = "px " + (atOnce ? "atonce " : "many ") + n + " " + r + " ms " + ms + " before " + before + " after " + held(); }
         t.quitSafely();
         return res;
     }

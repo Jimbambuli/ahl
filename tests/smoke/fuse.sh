@@ -66,6 +66,10 @@ run unmanaged $F2 "st:open:$DL/a.txt,st:list:$DL,pa:read:$DL/a.txt"
 sh activity force-stop $MP > $O/kill.txt 2>&1
 await 60 bash -c "[ \$(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge 2 ]"
 run again $F2 "st:list:$D,st:open:$D/gps.jpg"
+# openProxyFileDescriptor (AppFuse, a FUSE mount of vold the sandbox cannot make): IOException; what the calls leave in system_server
+SSP=$(for p in $(pgrep -s $BW); do tr '\0' ' ' < /proc/$p/cmdline | grep -q '^/system/bin/app_process64.*ahl.D broker\|^system_server' && echo $p; done 2> /dev/null | head -1)
+held() { echo "$1 bridges $(cat /proc/$SSP/task/*/comm 2> /dev/null | grep -c '^AppFuseBridge') eventpoll $(ls -l /proc/$SSP/fd 2> /dev/null | grep -c eventpoll)" >> $O/proxy-held.txt; }
+rm -f $O/proxy-held.txt; held before; run proxy $F1 "proxy,proxy:50,proxyatonce:8"; sleep 2; held after
 grep -a 'FATAL EXCEPTION' -A3 $L > $O/fatal.txt
 world_stop
 
@@ -215,5 +219,10 @@ chk "MediaProvider stopped (force-stop): the volume mounted anew, a new session 
 c "... ahl.storage serves again" "st open $D/gps.jpg ok size [1-9]" $O/again.log
 # MediaProvider's memory (once, after the start)
 echo "note MediaProvider after the start (R79: started with the mount; before R79 not running at that time): $(grep -m1 -E 'TOTAL PSS|TOTAL:' $O/mp-meminfo.txt | tr -s ' ' | cut -c1-120)" >> $O/summary.txt
+for m in r w rw; do c "openProxyFileDescriptor, mode $m: the documented IOException (no FUSE mount here)" "px $m open java.io.IOException" $O/proxy.log; done
+c "... 50 calls one after the other: each IOException" "px many 50 \{java.io.IOException=50\}" $O/proxy.log
+c "... 8 calls at once, each on a thread and a StorageManager of its own: likewise" "px atonce 8 \{java.io.IOException=8\}" $O/proxy.log
+c "... the app goes on" "FILES done $F1" $O/proxy.log
+chk "... nothing left in system_server: no bridge thread, no event poll more ($(xargs < $O/proxy-held.txt))" "awk '\$1 == \"before\" {e = \$5} \$1 == \"after\" {ok = e > 0 && \$3 == 0 && \$5 <= e} END {exit !ok}' $O/proxy-held.txt"
 chk "no app crashed" "[ ! -s $O/fatal.txt ]"
 world_end
