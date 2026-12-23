@@ -280,19 +280,19 @@ if [ "$role" = appzygote ]; then
     # place DIR PKG: PKG's data as real directories in the root, so that their real paths are below /data's; DIR/ce, de and prof link there;
     # data elsewhere (an earlier layout) moves, none is overwritten; only from the package's own directory: what is in a root/ is an app's to
     # change, a link it puts in the place of its data must not name another app's
-    place() { local k t s r o
+    place() { local k t s r o=
       for k in ce:data de:user_de/0 prof:$CP; do t=$d/root/${k#*:}/$2 s=$1/${k%%:*}; [ ! -L $t ] || rm $t
         [ -L $s ] && [ -d $t ] && [ $s -ef $t ] && continue   # there since an earlier start (told without a process: 60 packages at every start)
-        o=$(readlink -f $1)
+        [ -n "$o" ] || o=$(readlink -f $1)
         # a link that leads nowhere: its directory moved into G below, the data is in the root
         if [ -L $s ] && [ ! -e $s ]; then mkdir -p $t; ln -sfn --relative $t $s; continue; fi
-        r=$(readlink -f $s)
+        if [ -d $s ] && [ ! -L $s ]; then r=$o/${k%%:*}; else r=$(readlink -f $s); fi   # (as above: a new world has 180 of them)
         case $r in $t|$o/${k%%:*}|$o/root/${k#*:}/$2) ;; *) echo "box.sh: $2: its data is not at $r" >&2; r=;; esac
         [ -L $s ] && [ "$r" = "$(readlink -f $t)" ] && [ ! -L $t ] && continue
         [ ! -d $t ] || [ "$r" = $t ] || rmdir $t 2> /dev/null || { echo "box.sh: $2: data at $t and $r" >&2; exit 1; }
-        if [ -d "$r" ] && [ "$r" != $t ]; then chmod u+wx "${r%/*}"; mv -T $r $t; else mkdir -p $t; fi
+        if [ -d "$r" ] && [ "$r" != $t ]; then { [ -w "${r%/*}" ] && [ -x "${r%/*}" ]; } || chmod u+wx "${r%/*}"; mv -T $r $t; else mkdir -p $t; fi
         ln -sfn --relative $t $s; done; }
-    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
+    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { [ -d $AHL_APPS/$p ] || mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
       place $AHL_APPS/$p $p; done; }
     [ ${#PK[@]} = 0 ] && [ -n "$EP" ] && place $PD $pkg
     render_server_ready ${AHL_VIEW}venus-app-$uid || exit 1
