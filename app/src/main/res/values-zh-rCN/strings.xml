@@ -99,6 +99,7 @@
     <string name="menu_remove">从菜单中移除</string>
     <string name="menu_updating">正在更新菜单项…</string>
     <string name="menu_failed">无法更改 %1$s 的菜单项</string>
+    <string name="drag_no_entry">%1$s 没有菜单项</string>
     <string name="preparing">正在准备…</string>
     <string name="install_q">安装 %1$s？</string>
     <string name="update_q">更新 %1$s？</string>

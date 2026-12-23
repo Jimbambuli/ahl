@@ -103,6 +103,7 @@
     <string name="menu_remove">Remover do menu</string>
     <string name="menu_updating">Atualizando o item do menu…</string>
     <string name="menu_failed">Não é possível alterar o item do menu de %1$s</string>
+    <string name="drag_no_entry">%1$s não tem item do menu</string>
     <string name="preparing">Preparando…</string>
     <string name="install_q">Instalar %1$s?</string>
     <string name="update_q">Atualizar %1$s?</string>

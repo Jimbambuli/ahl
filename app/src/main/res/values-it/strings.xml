@@ -103,6 +103,7 @@
     <string name="menu_remove">Rimuovi dal menu</string>
     <string name="menu_updating">Aggiornamento della voce di menu…</string>
     <string name="menu_failed">Impossibile modificare la voce di menu di %1$s</string>
+    <string name="drag_no_entry">%1$s non ha una voce di menu</string>
     <string name="preparing">Preparazione…</string>
     <string name="install_q">Installare %1$s?</string>
     <string name="update_q">Aggiornare %1$s?</string>

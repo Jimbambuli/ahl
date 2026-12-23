@@ -18,6 +18,11 @@ Language and region are the desktop's: the runtime takes them from the desktop's
 and temperature unit from LC_TIME and LC_MEASUREMENT) when AHL starts, and the page Display only shows them. A number format of a
 region other than LC_TIME's and the paper size (LC_PAPER) have no place in Android's locale.
 
+An app can be dragged to the desktop from the list and from the head of its page: with a mouse by moving it pressed, with a
+finger after a long press. The drag is that of AOSP's launchers (`ClipDescription.MIMETYPE_APPLICATION_ACTIVITY`); the broker
+gives the desktop a link to the app's menu entry for it, for AHL Settings alone. An app without a menu entry has nothing to
+drag: a message says so and offers the entry.
+
 ## Storage and backup, Updates
 
 Storage shows the space the installed apps take (`StorageStats`, as Android's app info shows it: app, data without cache, cache),

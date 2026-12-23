@@ -186,6 +186,7 @@ final class AppsPage extends Page {
             r.label.setText(x.label());
             r.sub.setText(x.info().versionName == null ? x.pkg() : x.info().versionName);
             r.itemView.setOnClickListener(v -> select(x));
+            AppDrag.from(r.itemView, a, x, r.icon);
         }
 
         @Override
