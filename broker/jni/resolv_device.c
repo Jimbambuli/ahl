@@ -10,7 +10,8 @@
 // itself, so the server grants nothing more. A stream socket is bound when it connects (ON_CONNECT) and not to an address of this
 // machine (on Android those use the local table first); until then it may move to another network (choice kept by socket cookie).
 // Datagram sockets are bound at once. NAMED DEVIATION: a bound socket cannot be rebound or unbound (the kernel wants CAP_NET_RAW)
-// and reaches only addresses over its network. The other commands (reports, protect, tags) answer 0.
+// and reaches only addresses over its network. VpnService.protect fails (EPERM), as for an app that is no VPN on Android: nothing here
+// takes a socket past the desktop's VPN. The other commands (reports, tags) answer 0.
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
 #include <android/log.h>
@@ -80,7 +81,7 @@ static int32_t network_ifindex(uint32_t netid) {
 }
 
 // system/netd/include/FwmarkCommand.h
-enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2 };
+enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2, FWMARK_PROTECT_FROM_VPN = 3 };
 struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t traffic_ctrl_info; };
 struct fwmark_connect_info { int32_t error; uint32_t latency_ms; union { struct sockaddr s; struct sockaddr_in sin; struct sockaddr_in6 sin6; } addr; };
 
@@ -182,7 +183,7 @@ static void* fwmark_client(void* arg) {
     if (n >= (ssize_t)sizeof(cmd)) {
         if (cmd.cmd == FWMARK_SELECT_NETWORK) error = fd < 0 ? -EBADF : select_network(fd, cmd.netid);
         else if (cmd.cmd == FWMARK_ON_CONNECT) error = fd < 0 ? 0 : on_connect(fd, &info, n >= (ssize_t)(sizeof(cmd) + offsetof(struct fwmark_connect_info, addr) + sizeof(struct sockaddr_in)));
-        else error = 0;
+        else error = cmd.cmd == FWMARK_PROTECT_FROM_VPN ? -EPERM : 0;
     }
     if (fd >= 0) close(fd);
     (void)!write(c, &error, sizeof(error));
