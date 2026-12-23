@@ -3,6 +3,7 @@
 #   package DIR TEXT...       a directory whose Android.bp names no licence
 #   text LICENCE TEXT...      the texts of a licence module that names none
 #   reviewed LICENCE REASON   a licence AOSP marks as by exception only: read, and AHL may hand it on
+#   nosource DIR REASON       prebuilt parts with a licence of this kind in AOSP's list for the directory, of which nothing under it is delivered (not in sources.tsv)
 #   with DIR ORIGIN...        parts of DIR also contain ORIGIN (generated or included code)
 
 # the world: what components/device.sh adds itself
@@ -78,8 +79,6 @@ text device_generic_goldfish_license                  build/soong/licenses/LICEN
 text frameworks_opt_telephony_license                 build/soong/licenses/LICENSE
 text hardware_google_aemu_license                     hardware/google/aemu/LICENSE
 text hardware_google_gfxstream_license                hardware/google/gfxstream/LICENSE
-text microdroid_kernel_prebuilts_license              build/make/core/LINUX_KERNEL_COPYING
-text microdroid_crashdump_kernel_license              build/make/core/LINUX_KERNEL_COPYING
 text packages_apps_Bluetooth_license                  packages/modules/Bluetooth/NOTICE
 text packages_apps_DocumentsUI_res_drawable_pd_license   -  # public domain
 text packages_modules_AdServices_license              packages/modules/AdServices/NOTICE
@@ -106,6 +105,14 @@ reviewed external_libaom_license            BSD with the patent licence of the A
 reviewed external_mesa3d_license            GPL and exception: headers of other drivers and documentation, not delivered
 reviewed frameworks_av_license              the exception's files are Apache License 2.0 today; codecs without a patent licence
 reviewed frameworks_opt_telephony_license   files under the Apache License 2.0 with the note "Not a Contribution"
+
+# prebuilt directories whose list names a licence that asks for the source: what the world has of them is under another one
+nosource external/kotlinc          delivered: Kotlin's library, Apache License 2.0; the MPL is Rhino's, in the compiler
+nosource prebuilts/cmdline-tools   the build's lint checks, no class of them in the world
+nosource prebuilts/module_sdk/art  the ART module's API for the build; ART and the core library are built from art and libcore
+nosource prebuilts/r8              the build's annotations and dexer, no class of them in the world
+nosource prebuilts/sdk             delivered: AndroidX, Apache License 2.0; the CPL is of tools/
+nosource prebuilts/tools           delivered: Guava's ListenableFuture, Apache License 2.0; the rest are annotation processors and tools of the build
 
 # generated from the protocols of another directory
 with vendor/ahl/composer3   external/wayland-protocols

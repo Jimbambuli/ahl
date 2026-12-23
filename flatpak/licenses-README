@@ -13,6 +13,10 @@ The desktop's libraries (GTK, FFmpeg, PipeWire, Mesa's drivers of the desktop) a
 runtime org.freedesktop.Platform, which has their licences in its own share/licenses.
 
 The source code
+The source code of every part whose licence asks for it (GPL, LGPL, MPL, EPL, CPL) is beside the release this Flatpak is from,
+as archives with AHL's changes applied (ahl-VERSION-source-*.tar.xz, SOURCES.txt says what is in which):
+                              https://github.com/Jimbambuli/ahl/releases
+Where it all comes from:
 AHL:                          https://github.com/Jimbambuli/ahl, with everything the build needs and does (runtime/README.md);
                               the commit is ro.ahl.build.runtime in /app/ahl/data/build.prop
 Android (AOSP 16):            every project at the commit in runtime/aosp/manifest.xml, from https://android.googlesource.com,
@@ -20,7 +24,3 @@ Android (AOSP 16):            every project at the commit in runtime/aosp/manife
 The arm64 translation:        runtime/aosp/local_manifests/ahl.xml
 virglrenderer:                https://gitlab.freedesktop.org/virgl/virglrenderer, tag and changes in runtime/components/venus*
 Chromium WebView:             https://chromium.googlesource.com, version 141.0.7366.2
-The Linux kernels and U-Boot in the APEX com.android.virt come from AOSP as binaries (branch android16-qpr2-release):
-  Linux 6.6.98-android15-8    https://android.googlesource.com/kernel/common, commit a95f39af1cac
-  Linux 6.6.100-android15-8   https://android.googlesource.com/kernel/common, commit 4f1b2731cdcc (the crash dump kernel)
-  U-Boot 2024.04              https://android.googlesource.com/platform/external/u-boot, commit 7b79f5b57394
