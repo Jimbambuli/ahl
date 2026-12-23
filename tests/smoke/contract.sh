@@ -32,6 +32,7 @@ chk "localhost is 127.0.0.1 first (AOSP's /system/etc/hosts)" "grep -q 'CONTRACT
 chk "the root certificates as files, as native TLS stacks read them (/system/etc/security/cacerts)" "[ \$(sed -n 's/.*CONTRACT certificates //p' $O/app.log | head -1) -gt 100 ]"
 chk "the font families of fonts.xml: cursive, casual, serif-monospace, sans-serif-smallcaps, source-sans-pro" "grep -q 'CONTRACT fonts cursive true casual true serif-monospace true sans-serif-smallcaps true source-sans-pro true no-such-family false' $O/app.log"
 chk "words are hyphenated (de, en-US)" "grep -qE 'CONTRACT hyphens de Donau[a-z]*-\$' $O/app.log && grep -qE 'CONTRACT hyphens en-US inter[a-z]*-\$' $O/app.log"
+chk "the system's sounds are in MediaStore: notification sounds to choose from, the default one plays (RingtoneManager)" "grep -qE 'CONTRACT tones [1-9][0-9]* default content://media/internal/audio/media/[0-9]+.* true\$' $O/app.log"
 chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"
 chk "DocumentsUI's compatibility changes are known (an unknown one is on for every app)" "grep -q 'ChangeId(141600225; name=RESTRICT_STORAGE_ACCESS_FRAMEWORK' $O/compat.txt"
 chk "DropBoxManager: there and answering" "grep -q 'CONTRACT dropbox true tag ' $O/app.log"
