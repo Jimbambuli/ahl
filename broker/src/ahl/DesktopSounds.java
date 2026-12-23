@@ -177,44 +177,56 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
             ringtone.stop();
         }
     }
+    // oneway in IRingtonePlayer: NotificationManagerService calls them in this process from threads of its own, and expects neither an exception nor another order
+    private static final java.util.concurrent.ExecutorService ONEWAY = java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "ringtones"));
+    private static void oneway(String what, Runnable r) {
+        ONEWAY.execute(() -> { try { r.run(); } catch (RuntimeException e) { D.warn("broker: ringtone: " + what + ": " + e); } });
+    }
     private Client client(IBinder token) { synchronized (clients) { return clients.get(token); } }
     private static void sameUser(Uri uri) {
         int of = android.content.ContentProvider.getUserIdFromUri(uri, UserHandle.getCallingUserId());
         if (UserHandle.isApp(Binder.getCallingUid()) && of != UserHandle.getCallingUserId()) throw new SecurityException("Illegal access to uri=" + uri);
     }
-    @Override public void play(IBinder token, Uri uri, AudioAttributes aa, float volume, boolean looping) throws RemoteException {
+    @Override public void play(IBinder token, Uri uri, AudioAttributes aa, float volume, boolean looping) {
         playWithVolumeShaping(token, uri, aa, volume, looping, null);
     }
     @Override public void playWithVolumeShaping(IBinder token, Uri uri, AudioAttributes aa, float volume, boolean looping,
-            VolumeShaper.Configuration shaper) throws RemoteException {
+            VolumeShaper.Configuration shaper) {
         sameUser(uri);
-        Client c;
-        synchronized (clients) {
-            c = clients.get(token);
-            if (c == null) {
-                c = new Client(token, uri, Binder.getCallingUserHandle(), aa, shaper);
-                token.linkToDeath(c, 0);
-                clients.put(token, c);
+        UserHandle user = Binder.getCallingUserHandle();
+        oneway("play " + uri, () -> {
+            Client c;
+            synchronized (clients) {
+                c = clients.get(token);
+                if (c == null) {
+                    c = new Client(token, uri, user, aa, shaper);
+                    try { token.linkToDeath(c, 0); } catch (RemoteException e) { return; }
+                    clients.put(token, c);
+                }
             }
-        }
-        c.ringtone.setLooping(looping);
-        c.ringtone.setVolume(volume);
-        c.ringtone.play();
+            c.ringtone.setLooping(looping);
+            c.ringtone.setVolume(volume);
+            c.ringtone.play();
+        });
     }
     @Override public void stop(IBinder token) {
-        Client c;
-        synchronized (clients) { c = clients.remove(token); }
-        if (c == null) return;
-        c.token.unlinkToDeath(c, 0);
-        c.ringtone.stop();
+        oneway("stop", () -> {
+            Client c;
+            synchronized (clients) { c = clients.remove(token); }
+            if (c == null) return;
+            c.token.unlinkToDeath(c, 0);
+            c.ringtone.stop();
+        });
     }
     @Override public boolean isPlaying(IBinder token) { Client c = client(token); return c != null && c.ringtone.isPlaying(); }
     @Override public void setPlaybackProperties(IBinder token, float volume, boolean looping, boolean hapticGeneratorEnabled) {
-        Client c = client(token);
-        if (c == null) return;
-        c.ringtone.setVolume(volume);
-        c.ringtone.setLooping(looping);
-        c.ringtone.setHapticGeneratorEnabled(hapticGeneratorEnabled);
+        oneway("properties", () -> {
+            Client c = client(token);
+            if (c == null) return;
+            c.ringtone.setVolume(volume);
+            c.ringtone.setLooping(looping);
+            c.ringtone.setHapticGeneratorEnabled(hapticGeneratorEnabled);
+        });
     }
     @Override public String getTitle(Uri uri) {
         sameUser(uri);
