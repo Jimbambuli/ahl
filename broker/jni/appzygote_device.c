@@ -273,8 +273,18 @@ static void own_uid_is(uid_t r) {   // the shared sandbox: the uid this process 
     own_uid = (int32_t)r;
 }
 
+// Only a zygote's specialization is reported as done (a child zygote's fork: its isolated uid); after it an app gets the kernel's refusal
+static int32_t specializing(void) { return zygote_process && (!specialized || (child_zygote && isolated < 0)); }
+static int32_t ids_refused(uint32_t own, uint32_t r, uint32_t e, uint32_t s) {
+    const uint32_t keep = 0xffffffffu;
+    if ((r == own || r == keep) && (e == own || e == keep) && (s == own || s == keep)) { errno = 0; return 0; }   // the ids it is told it has
+    errno = EPERM;
+    return -1;
+}
+
 int setresuid(uid_t r, uid_t e, uid_t s) {
     int32_t rc = (int32_t)syscall(SYS_setresuid, r, e, s);   // bionic: a plain system call as well
+    if (!specializing()) return refused(rc) ? ids_refused(getuid(), r, e, s) : rc;
     // the kernel's reset of a device at the uid change, before any code of the app
     if ((rc == 0 || refused(rc)) && NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
         fprintf(stderr, "ahl-appzygote: uid %u: PR_SET_DUMPABLE 0 failed: ends\n", (uint32_t)r);
@@ -436,6 +446,7 @@ int connect(int fd, const struct sockaddr* a, socklen_t len) {
 }
 int setresgid(gid_t r, gid_t e, gid_t s) {
     int32_t rc = (int32_t)syscall(SYS_setresgid, r, e, s);
+    if (!specializing()) return refused(rc) ? ids_refused(getgid(), r, e, s) : rc;
     if (rc == 0 && shared && own_gid < 0) own_gid = (int32_t)r;   // granted: the system's gid (setresuid)
     if (!refused(rc)) return rc;
     if (shared) own_gid = (int32_t)r;

@@ -144,7 +144,7 @@ for l in sys.stdin:
   $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -Wl,--export-dynamic-symbol=dlsym -o $OUT/test/bin/ahl_preload \
     $R/broker/jni/preload_test.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
-  for n in libahl_t_adbd:adbd_rights libahl_t_testtap:testtap; do
+  for n in libahl_t_adbd:adbd_rights libahl_t_testtap:testtap libahl_t_prio:shell_prio; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,${n%:*}.so -Wl,--no-undefined -o $OUT/test/lib64/${n%:*}.so \
       $R/tests/cts/adbd/${n#*:}.c $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o || return 1
   done
