@@ -77,7 +77,8 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
 - `keys/`: AHL Settings' signing key (see below)
 - `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, for
-  `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`
+  `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`; with `AHL_REPO_KEY` the repository is signed, and `ahl.flatpakrepo`,
+  `ahl.flatpakref` and `ahl-repo.gpg` (its public key) are there too
 
 Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
 Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
@@ -126,7 +127,8 @@ What another key means:
   AHL Settings that world has, as every update on Android (another key: INSTALL_FAILED_UPDATE_INCOMPATIBLE).
 - No other app or part of AHL checks AHL Settings' certificate.
 - Your Flatpak has the same app id as the project's: installed in the same installation, one replaces the other (or use
-  another branch, `AHL_BRANCH`). Your bundle and repository are not GPG signed.
+  another branch, `AHL_BRANCH`). Your bundle and repository are GPG signed only with a key of yours
+  (`AHL_REPO_KEY`, [docs/signing.md](docs/signing.md), "The Flatpak repository").
 
 ### Troubleshooting
 

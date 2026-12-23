@@ -236,7 +236,7 @@ fi
 cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
 # what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and AOSP's art revision
-RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
+RC=${AHL_RUNTIME_COMMIT:-$(git -C $R ls-files --error-unmatch build > /dev/null 2>&1 && git -C $R rev-parse --short=12 HEAD || echo unknown)}
 # AHL's version (VERSION): a release (AHL_RELEASE=1) as is, else VERSION-dev+COMMIT; others take it from data/version
 V=$(cat $R/VERSION); [ "${AHL_RELEASE:-}" = 1 ] || V=$V-dev+${RC:0:8}
 echo $V > $TREE/data/version

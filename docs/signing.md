@@ -42,7 +42,7 @@ to sign, and the check below looks for private keys in the tree.
 
 ```
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
-AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl package
+AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=FILE ./make-ahl package   # "The Flatpak repository"
 ```
 
 The component `sign` (`components/sign.sh`) takes the finished device world, packs its signed parts as a
@@ -51,6 +51,37 @@ modules again. The AOSP tree and the test-key components are not changed, so bot
 store. It takes about three minutes and 2.5 GB in the store.
 
 AHL Settings is signed by Gradle with its own key (README, "AHL Settings and its key").
+
+## The Flatpak repository
+
+The repository has an OpenPGP key of its own: Flatpak takes an installation or update only if its commit and the
+repository's summary are signed with the key the remote was added with. Make it once, without a password (keep the file as the other keys):
+
+```
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --passphrase '' --quick-generate-key "AHL Flatpak repository" rsa4096 sign never
+(umask 077; gpg --armor --export-secret-keys > ~/ahl-signing-keys/ahl-repo-private.asc)
+```
+
+`AHL_REPO_KEY=FILE` (needed with `AHL_RELEASE=1`) signs with it; `AHL_REPO_URL` is the address the repository will have:
+
+```
+AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=~/ahl-signing-keys/ahl-repo-private.asc \
+  AHL_REPO_URL=https://example.org/ahl/repo ./make-ahl package
+```
+
+The key is imported into a GnuPG home that ends with the command. The results in `out/`:
+
+| File | For |
+|---|---|
+| `repo/` | the signed OSTree repository, to be served as it is at `AHL_REPO_URL` |
+| `ahl.flatpakref` | installs AHL and adds its repository: `flatpak install --user ahl.flatpakref` |
+| `ahl.flatpakrepo` | adds the repository only: `flatpak remote-add --user ahl ahl.flatpakrepo` |
+| `ahl-repo.gpg` | the public key, which the two files and the bundle contain |
+| `ahl-x86_64.flatpak` | the bundle; updates come from `AHL_REPO_URL` |
+
+Without `AHL_REPO_URL` the files name the placeholder `https://example.org/ahl/repo`. A lost or changed key means that every
+user has to add the repository again.
 
 ## Checking a tree
 
