@@ -24,6 +24,8 @@ build() {
     && get_build_var PRODUCT_COPY_FILES | tr ' ' '\n' | cut -d: -f2 | grep -E '^system/product/media/audio/' | sort -u ) && [ -n "$snd" ] \
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
+  # Make does not make this one again when the build's user is another one than in the tree's last build
+  ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
