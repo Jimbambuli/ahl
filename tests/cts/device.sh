@@ -12,7 +12,8 @@ while [ ! -e $O/stop ] && [ $short -lt 3 ]; do t0=$SECONDS
   # until the world ends (its lock is free) or the run does
   while [ ! -e $O/stop ] && ! flock -n $AHL_HOME/broker.lock true; do sleep 0.5; done
   cp $AHL_HOME/log/broker.log $O/broker-$(date +%H%M%S).log 2> /dev/null
-  [ $((SECONDS - t0)) -ge 20 ] && short=0 || short=$((short + 1))   # no loop of crashes
+  # no loop of crashes; a reboot is none
+  { [ $((SECONDS - t0)) -ge 20 ] || grep -q 'sys.powerctl: the broker ends' $AHL_HOME/log/broker.log; } && short=0 || short=$((short + 1))
 done
 [ $short -lt 3 ] || echo "device: ended three times within 20 s, given up" >> $O/device.log
 $CLI stop > /dev/null 2>&1
