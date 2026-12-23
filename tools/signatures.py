@@ -81,10 +81,10 @@ def package(f, rel, own=False):
 
 T = os.path.realpath(a.tree)
 files = []
-for top in ('device', 'webview', 'starter', 'own', 'broker', 'data', 'venus'):   # parts of a tree may be links into the store
+for top in ('device', 'starter', 'own', 'broker', 'data', 'venus'):   # parts of a tree may be links into the store
     for d, ds, fs in os.walk(os.path.join(T, top) + '/'):
         rel = os.path.relpath(d, T)
-        if rel == 'device': ds[:] = [x for x in ds if x not in ('test', 'webview')]   # no Flatpak has test/; webview is TREE/webview
+        if rel == 'device': ds[:] = [x for x in ds if x != 'test']   # no Flatpak has test/
         files += [(os.path.join(d, f), os.path.join(rel, f)) for f in fs if not os.path.islink(os.path.join(d, f))]
 if not any(r.startswith('device/system/') for _, r in files): sys.exit('signatures: no device world in ' + T)
 work, tests = [], 0

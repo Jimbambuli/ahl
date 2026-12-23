@@ -195,7 +195,12 @@ final class NetworkAgents {
             b.addCapability(c);
         if (s.internet) b.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         if (!s.metered) b.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-        if (transport == NetworkCapabilities.TRANSPORT_WIFI && withInfo) b.setTransportInfo(wifiInfo(s));
+        if (transport == NetworkCapabilities.TRANSPORT_WIFI && withInfo) {
+            android.net.wifi.WifiInfo w = wifiInfo(s);
+            b.setTransportInfo(w);
+            // as ClientModeImpl.getCapabilities; ConnectivityService removes it for callers without NETWORK_SETTINGS
+            if (!android.net.wifi.WifiManager.UNKNOWN_SSID.equals(w.getSSID())) b.setSsid(w.getSSID());
+        }
         return b.build();
     }
 

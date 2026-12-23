@@ -4,7 +4,7 @@
 #   FB_STATE, FB_REPO: flatpak-builder's state dir and OSTree repo outside WORK, kept between builds (default WORK/state, WORK/repo); FB_NO_INSTALL=1: only the repo, not the user installation
 set -e
 T=$(readlink -f $1); WK=$(mkdir -p $2 && readlink -f $2); BR=${3:-master}; F=$(cd $(dirname $0) && pwd -P); ID=io.github.Jimbambuli.AHL
-for d in broker own webview data device venus; do [ -d $T/$d ] || { echo "tree: $d missing"; exit 2; }; done
+for d in broker own data device venus; do [ -d $T/$d ] || { echo "tree: $d missing"; exit 2; }; done
 [ -s $T/data/version ] || { echo "tree: data/version missing (build writes it)"; exit 2; }
 C=$WK/tree; [ "$T" != "$C" ] || { echo "tree: not WORK/tree itself"; exit 2; }; rm -rf $C; mkdir -p $C
 for e in $T/*; do n=${e##*/}; if [ -d $e ]; then mkdir -p $C/$n && cp -a --reflink=auto $(readlink -f $e)/. $C/$n/; else cp -L $e $C/$n; fi; done

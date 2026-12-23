@@ -96,6 +96,10 @@ for r in 1 2 3; do ps=; for k in $(seq 24); do ( sh battery get -f level > $O/ma
 { echo "clients $(cat $O/many-*-*.txt | grep '^rc ' | sort | uniq -c | tr '\n' ' ')"; echo "levels $(grep -hxE '[0-9]+' $O/many-*-*.txt | wc -l)"
   echo "health updates $(( $(grep -c 'broker: health: battery present=' $O/broker.log) - HN ))"; } > $O/many.txt
 grep -h -v '^rc \|^[0-9]*$\|^D connected' $O/many-*-*.txt | sort | uniq -c | sort -rn | head -5 >> $O/many.txt; rm -f $O/many-*-*.txt
+cp /proc/$(pgrep -s $BW -f 'ahl\.D broker' | tail -1)/maps $O/broker-maps.txt; ls ${AHL_VIEW}props-system_server > $O/broker-props.txt
+chk "the broker sees the properties of AOSP's system_server: no vendor patch level" \
+  "grep -qxF 'u:object_r:build_prop:s0' $O/broker-props.txt && ! grep -q 'vendor_security_patch_level_prop' $O/broker-props.txt && ! grep -q 'vendor_security_patch_level_prop' $O/broker-maps.txt"
+chk "... and runs on this start's relocated boot image" "grep -q 'boot image: relocated' $O/broker.log && grep -q '${AHL_VIEW}boot/.*boot\.art' $O/broker-maps.txt"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 chk "72 clients of the shell, 24 at once: every one gets its session and its answer" "grep -qE '^clients +72 rc 0 *\$' $O/many.txt && grep -qx 'levels 72' $O/many.txt"
 chk "... each with an update of the health HAL: every update is read and told, the broker serves on (no broadcast of its callbacks begun inside another)" \

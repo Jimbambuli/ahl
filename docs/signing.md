@@ -45,7 +45,7 @@ AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl package
 ```
 
-The component `sign` (`components/sign.sh`) takes the finished device world and the WebView, packs their signed parts as a
+The component `sign` (`components/sign.sh`) takes the finished device world, packs its signed parts as a
 target-files archive and lets AOSP's `sign_target_files_apks` sign it, as a device maker does. It then unpacks the APEX
 modules again. The AOSP tree and the test-key components are not changed, so both kinds of build can use the same tree and
 store. It takes about three minutes and 2.5 GB in the store.
