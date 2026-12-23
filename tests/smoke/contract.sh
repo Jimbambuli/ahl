@@ -44,6 +44,8 @@ chk "an app lets the user choose a sound (RINGTONE_PICKER): AOSP's SoundPicker s
 # (of its own /data and storage a Flatpak's sandbox gives other canonical paths: not checked)
 chk "canonical paths of the partitions' files are below their mount points, as on a device" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/app.log | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
 chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
+chk "TetheringManager answers: no kind of tethering is supported, startTethering is refused (14: an app may not), no process of its own" \
+  "grep -q 'CONTRACT tethering onTetheringSupported \[false\]' $O/app.log && grep -qE 'CONTRACT tethering onTetheringFailed \[14\]' $O/app.log && ! grep -q 'Start proc .*com.android.networkstack' $L"
 chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"
 chk "an app that takes over the end of Android's splash screen (setOnExitAnimationListener; the desktop has none) shows its window" "grep -q 'Displayed $P/' $L"
 chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"

@@ -254,7 +254,9 @@ step ready              :3107-3474 lock settings ready, boot phases 480-600, Per
 #                       (:3278-3280; AccessibilityManagerService asks it at phase 600), systemReady of the services; before phase 520
 #                       GameManagerService (:3246-3248, "game": an app's GameManager), after it AppSearch (:3282-3283, "app_search")
 #                       before phase 520 RangingService (:3260-3272; the feature bluetooth_le), after it AppCompatOverridesService
-#                       (:3297) and HealthConnectManagerService (:3301; its app HealthConnectController is in its APEX)
+#                       (:3297) and HealthConnectManagerService (:3301; its app HealthConnectController is in its APEX);
+#                       after phase 600 TetheringManager's service (:3496-3509), in this process (packages-modules-Connectivity-0004): it
+#                       answers "not supported" (ro.tether.denied), sharing the network is the desktop's
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
 #                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
@@ -288,7 +290,7 @@ step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Ap
 # What SystemServer starts and the world does not: absent CLASS,CLASS reason. tools/service-list.py compares SystemServer.java with
 # ahl.SystemServices and these lines when the broker is built: a service that is in neither fails the build.
 absent NetworkStatsServiceInitializer needs eBPF programs, which no unprivileged world loads (AHL 8.3 §9)
-absent NetworkStackClient,ConnectivityModuleConnector AHL's counterpart of the network stack (step network); tethering is the desktop's
+absent NetworkStackClient AHL's counterpart of the network stack (step network)
 absent ConnectivityServiceInitializerB VCN: a carrier's virtual network over mobile data, which is the desktop's (ModemManager)
 absent TelecomLoaderService no calls yet
 absent WallpaperManagerService the wallpaper is the desktop's (config_enableWallpaperService false)

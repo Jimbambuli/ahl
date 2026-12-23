@@ -244,6 +244,9 @@ PRODUCT_PRODUCT_PROPERTIES += \
     bluetooth.profile.asha.central.enabled=false \
     bluetooth.profile.a2dp.source.enabled=true \
     bluetooth.profile.hfp.ag.enabled=true
+# Sharing the desktop's network is the desktop's: tethering is not supported (TetheringManager answers so)
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.tether.denied=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
 # descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages-providers-MediaProvider-0001);
 # the broker's FUSE client offers it in its INIT as the kernel does (ahl.Fuse)
