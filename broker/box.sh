@@ -280,7 +280,10 @@ if [ "$role" = appzygote ]; then
     # data elsewhere (an earlier layout) moves, none is overwritten; only from the package's own directory: what is in a root/ is an app's to
     # change, a link it puts in the place of its data must not name another app's
     place() { local k t s r o=$(readlink -f $1)
-      for k in ce:data de:user_de/0 prof:$CP; do t=$d/root/${k#*:}/$2 s=$1/${k%%:*}; [ ! -L $t ] || rm $t; r=$(readlink -f $s)
+      for k in ce:data de:user_de/0 prof:$CP; do t=$d/root/${k#*:}/$2 s=$1/${k%%:*}; [ ! -L $t ] || rm $t
+        # a link that leads nowhere: its directory moved into G below, the data is in the root
+        if [ -L $s ] && [ ! -e $s ]; then mkdir -p $t; ln -sfn --relative $t $s; continue; fi
+        r=$(readlink -f $s)
         case $r in $t|$o/${k%%:*}|$o/root/${k#*:}/$2) ;; *) echo "box.sh: $2: its data is not at $r" >&2; r=;; esac
         [ -L $s ] && [ "$r" = "$(readlink -f $t)" ] && [ ! -L $t ] && continue
         [ ! -d $t ] || [ "$r" = $t ] || rmdir $t 2> /dev/null || { echo "box.sh: $2: data at $t and $r" >&2; exit 1; }
