@@ -12,6 +12,12 @@
     <!-- a microphone, as AOSP's PC device declares it: the desktop's default source at its sound server; a desktop without
          one records silence (vendor/ahl/hal/README.md, round R27) -->
     <feature name="android.hardware.microphone" />
+    <!-- sound output, as AOSP's PC device declares it: the desktop's default sink at its sound server -->
+    <feature name="android.hardware.audio.output" />
+    <!-- an activity that cannot save its state (android:cantSaveState): ActivityTaskManager's own, as AOSP's PC device declares it -->
+    <feature name="android.software.cant_save_state" />
+    <!-- attestation keys of an app (KeyMint 1 and later): the reference KeyMint has them -->
+    <feature name="android.hardware.keystore.app_attest_key" />
     <!-- Location on every desktop (a named deviation of AHL 8.3 §8, decision F-R26 of 19.12.2026): the network provider is
          AHL Settings' (the overlay's config_networkLocationProviderPackageName), with the desktop's location (GeoClue through
          the location portal) or a place set by hand, as the user chose in AHL Settings; without either it is there and gives
