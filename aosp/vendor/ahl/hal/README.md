@@ -566,6 +566,12 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
   AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.
 
+## Protected media: AOSP's ClearKey alone (round R113)
+
+`MediaDrm` finds AOSP's ClearKey plugin, in the lazy HAL goldfish has
+(`android.hardware.drm-service-lazy.clearkey`): `ahl.Hals` starts it when it is
+first asked for (init's `disabled`), it ends without clients. No Widevine (AHL 8.3 §6.1).
+
 ## The screen lock: AOSP's software gatekeeper (round R61, owner's decision of 20.12.2026)
 
 LockSettingsService's credentials (PIN, pattern, password) are AOSP's: gatekeeperd (`data/system-services.txt`) on AOSP's

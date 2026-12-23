@@ -60,6 +60,7 @@ public class Main extends Activity {
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
             if (st.contains("nomic")) try { noMic(app); } catch (Throwable e) { log("nomic FAILED " + e); e.printStackTrace(); }
             if (st.contains("codec")) try { codec(); } catch (Throwable e) { log("codec FAILED " + e); e.printStackTrace(); }
+            if (st.contains("clearkey")) try { clearKey(); } catch (Throwable e) { log("clearkey FAILED " + e); e.printStackTrace(); }
             if (st.contains("tenbit")) try { tenBit(); } catch (Throwable e) { log("tenbit FAILED " + e); e.printStackTrace(); }
             if (st.contains("mediasession")) try { mediaSession(app); } catch (Throwable e) { log("mediasession FAILED " + e); e.printStackTrace(); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
@@ -425,6 +426,17 @@ public class Main extends Activity {
         try { k.getMethod("stopAsync").invoke(p); async = "allowed"; }
         catch (java.lang.reflect.InvocationTargetException e) { async = e.getCause().getClass().getSimpleName(); }
         log("ringtone player remote " + (b.queryLocalInterface("android.media.IRingtonePlayer") == null) + " title " + title + " playing " + playing + " async " + async);
+    }
+
+    /** MediaDrm on AOSP's ClearKey plugin (a lazy HAL). */
+    static void clearKey() throws Exception {
+        java.util.UUID id = new java.util.UUID(0xe2719d58a985b3c9L, 0x781ab030af78d30eL);
+        boolean supported = android.media.MediaDrm.isCryptoSchemeSupported(id);
+        try (android.media.MediaDrm d = new android.media.MediaDrm(id)) {
+            byte[] s = d.openSession();
+            log("clearkey supported " + supported + " session " + s.length);
+            d.closeSession(s);
+        }
     }
 
     /** A picture of 10 bits (P010, BT.2020 HLG, as an HDR video's) on a SurfaceView for 1 s, its left half darker: read back by the app's renderer (PixelCopy); SurfaceFlinger converts it for the screen. */
