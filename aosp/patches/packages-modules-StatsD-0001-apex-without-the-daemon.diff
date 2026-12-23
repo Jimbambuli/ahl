@@ -1,0 +1,19 @@
+statsd APEX: without the daemon
+
+Statistics for the maker: nothing starts statsd. The API, its libraries and
+StatsCompanion stay, which take a missing statsd as one that is not up.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -36,10 +36,8 @@
+         "libstatspull",
+         "libstatssocket",
+     ],
+-    binaries: ["statsd"],
+     compile_multilib: "both",
+     prebuilts: [
+-        "com.android.os.statsd.init.rc",
+         "current_sdkinfo",
+     ],
+     name: "com.android.os.statsd-defaults",
