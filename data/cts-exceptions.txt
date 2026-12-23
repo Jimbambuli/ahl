@@ -709,3 +709,9 @@ android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
 [no data saver: `cmd netpolicy set restrict-background true` stays off, as netd's stand-in cannot do it (data/system-services.txt, bandwidthEnableDataSaver)]
 com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_whenInBackground
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataAndBatterySaverModes_nonMeteredNetwork
+
+[an app sees its own processes alone (AHL 8.3 §6.2: a PID namespace per app): the test kills its other processes with Process.killProcess and the pids the shell's pgrep tells it, which are the world's; none of them ends]
+android.companion.cts.multiprocess.BinderLifecycleTest#test_binderDied_primaryProcess
+android.companion.cts.multiprocess.RebindServiceTest#test_ObservingDeviceUuidPresence_rebind
+android.companion.cts.multiprocess.RebindServiceTest#test_rebind_by_application
+android.companion.cts.multiprocess.RebindServiceTest#test_rebind_primary
