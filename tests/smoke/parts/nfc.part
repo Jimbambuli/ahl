@@ -1,0 +1,14 @@
+# smoke part nfc: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+# AHL_TEST_PCSC: the test's own pcscd and virtual readers (tools/test-pcscd.sh DIR), default $C/pcsc; without them the part is named, not run
+group=3
+order=146
+limit=600
+files="nfc.sh pcscfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-nfc   # the desktop's contactless reader on the device world: AOSP's NFC app on AHL's NFC HAL on a pcscd with virtual readers; reader mode, dispatch, technologies, NDEF, the reader left alone, no reader
+  export AHL_TEST_PCSC=${AHL_TEST_PCSC:-$C/pcsc}
+  if [ ! -x $AHL_TEST_PCSC/sbin/pcscd ]; then echo "nfc      not run: no pcscd of the test's own in $AHL_TEST_PCSC (tools/test-pcscd.sh)"
+  elif guard $O env bash $TREE/broker/nfc.sh $TREE $O > $O.txt 2>&1; then echo "nfc      ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "nfc      FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed nfc; fi
+}
