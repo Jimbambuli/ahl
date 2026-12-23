@@ -115,7 +115,7 @@
     <string name="pin_shortcut_q">%2$s の「%1$s」をメニューに追加しますか?</string>
     <string name="pin_widget_q">%2$s のウィジェット「%1$s」を追加しますか?</string>
     <string name="pin_add">追加</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">サイズ</string>
     <string name="bar_default">すべてのアプリと同じ</string>
     <string name="bar_all">すべてのアプリに適用されます。アプリの詳細で選んだ設定が優先されます。</string>
@@ -137,7 +137,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"自動入力サービス"</string>
     <string name="app_info">アプリ情報</string>
     <string name="notifications">通知</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">位置情報</string>
     <string name="location_unavailable">位置情報の設定を利用できません: システムが応答しません。</string>
     <string name="location_search_hint">場所の名前</string>
@@ -176,7 +176,7 @@
     <string name="location_status_refused_place">デスクトップが位置情報の提供を拒否しました: 手動で設定した場所を使用しています。</string>
     <string name="location_status_unknown">デスクトップの位置情報はまだ不明です。</string>
     <string name="location_save_failed">保存できません: 値が受け付けられませんでした。</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">アプリ</string>
     <string name="page_input">入力とジェスチャー</string>
     <string name="page_devices">デバイス</string>
@@ -192,7 +192,7 @@
     <string name="no">いいえ</string>
     <string name="on">オン</string>
     <string name="off">オフ</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">デスクトップのアプリケーション メニュー内</string>
     <string name="app_window">ウィンドウ</string>
     <string name="window_mode">ウィンドウのサイズ</string>
@@ -210,7 +210,7 @@
     <string name="pip_close">閉じる</string>
     <string name="pip_expand">ウィンドウ全体</string>
     <string name="app_gestures">ジェスチャーと入力</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">マウスとタッチパッド</string>
     <string name="input_gestures_text">タッチパッドのピンチは、2 本指と同じようにアプリをズームします。マウスでは、Ctrl + ホイールでポインタを中心にズーム、Ctrl + Shift + ホイールで回転、Shift + ホイールで横スクロールします。左ボタンを押し続けると長押しになります。ショートカットはアプリごとにオフにできます。</string>
     <string name="input_keyboard">キーボード</string>
@@ -218,7 +218,7 @@
     <string name="input_physical_keyboard">物理キーボード</string>
     <string name="input_onscreen_keyboard">画面キーボード</string>
     <string name="back_key_title">「戻る」のキーボード ショートカット</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">ネットワーク</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">接続</string>
@@ -240,7 +240,7 @@
     <string name="devices_features">機能</string>
     <string name="devices_features_text">AHL がアプリとアプリストアに報告する内容です。一部の機能は常に報告され、デバイスがない場合はオフになります。これにより、それらを要求するアプリをインストールできます。</string>
     <string name="devices_all_features">すべての機能</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">ダークテーマ</string>
     <string name="display_dark_theme_hint">デスクトップの明暗スタイルとスケールに従います。Android のページで設定した内容は、AHL を再起動しても、デスクトップが変わるまで保持されます。</string>
     <string name="display_theme_dark">ダーク</string>
@@ -253,7 +253,7 @@
     <string name="display_text_size">テキストと表示のサイズ</string>
     <string name="display_display">ディスプレイ</string>
     <string name="bar_all_apps">すべてのアプリのウィンドウバー</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">デスクトップによる許可</string>
     <string name="privacy_location_allowed">許可: デスクトップが位置情報を提供します</string>
     <string name="privacy_location_refused">デスクトップが拒否しました</string>
@@ -268,7 +268,7 @@
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
     <string name="screen_lock">画面ロック</string>
     <string name="screen_lock_hint">Android の画面ロックはデスクトップの鍵です: デスクトップのロックを解除すると Android も解除されます。パスキーとアプリが画面ロックに関連付けた鍵を保護します</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG は、Google のサービスを必要とするアプリに、ログイン、プッシュ通知、位置情報など、アプリが使う機能を提供します。microg.org のフリーソフトウェアです。</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -279,7 +279,7 @@
     <string name="google_push_hint">アプリのプッシュ通知</string>
     <string name="google_sign_in">Google アカウントでログイン</string>
     <string name="google_sign_in_hint">アカウントを追加する Android のページ</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">メニュー項目</string>
     <string name="desktop_menu_text">ホーム画面を持つアプリは、デスクトップのアプリケーション メニューに項目を追加できます。</string>
     <string name="desktop_files">ファイルとリンク</string>
@@ -308,7 +308,7 @@
     <string name="desktop_autostart_text">アプリのアラームやジョブが待機している間、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に実行されるようにします。</string>
     <string name="desktop_widgets">ウィジェット</string>
     <string name="desktop_widgets_hint">各ウィジェットをデスクトップ上の独立したウィンドウで表示</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Linux デスクトップ上の Android アプリ</string>
     <string name="about_versions_title">バージョン</string>
     <string name="about_runtime">ランタイム</string>
@@ -327,7 +327,7 @@
     <string name="location_detailed_map_hint">表示している部分の地図タイルを OpenStreetMap のサーバーから読み込みます。オフ: アプリの世界地図のみで、ネットワークからは何も読み込みません。</string>
     <string name="devices_input_desktop">デスクトップの音声入力</string>
     <string name="desktop_menu_none">デスクトップのアプリケーションメニューにアクセスできません。AHL はここに項目を追加できません。</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">パフォーマンス</string>
     <string name="page_troubleshooting">トラブルシューティング</string>
     <string name="perf_app">アプリ</string>

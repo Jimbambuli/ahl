@@ -14,8 +14,6 @@ import androidx.core.widget.NestedScrollView;
 
 import com.google.android.material.button.MaterialButton;
 
-/** The page Privacy: the desktop's answers the broker knows (its permission store is not readable from a sandbox), the
- *  screen lock (always the desktop's key) with its recovery code, Android's pages. */
 final class PrivacyPage extends Page {
     private LinearLayout desktop, lock;
 
@@ -47,7 +45,6 @@ final class PrivacyPage extends Page {
         LinearLayout android = Ui.card(column);
         Ui.android(a, android, R.id.aosp_privacy, a.getString(R.string.privacy_android), a.getString(R.string.privacy_android_hint),
                 new Intent(Settings.ACTION_PRIVACY_SETTINGS));
-        // Settings' choice of the autofill service (DefaultCombinedPicker), its own window
         Ui.android(a, android, R.id.aosp_autofill, a.getString(R.string.autofill_app), null,
                 new Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + a.getPackageName())));
         load();
@@ -81,7 +78,6 @@ final class PrivacyPage extends Page {
         });
     }
 
-    /** The screen lock: its state, the recovery code with Copy while the desktop's keyring has it (the broker's DesktopKey). */
     private void showLock(Bundle key) {
         lock.removeAllViews();
         String state = key == null ? null : key.getString("state");
@@ -103,7 +99,7 @@ final class PrivacyPage extends Page {
         copy.setOnClickListener(v -> {
             ClipData clip = ClipData.newPlainText(a.getString(R.string.recovery_code), code);
             android.os.PersistableBundle extras = new android.os.PersistableBundle();
-            extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);   // not shown in the clipboard's preview
+            extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
             clip.getDescription().setExtras(extras);
             a.getSystemService(ClipboardManager.class).setPrimaryClip(clip);
             a.message(a.getString(R.string.trouble_log_copied));
@@ -114,7 +110,6 @@ final class PrivacyPage extends Page {
         Ui.note(lock, a.getString(R.string.recovery_keep));
     }
 
-    /** The words for the broker's state of its autostart entry (AppSettingsStore.autostart). */
     static int autostart(String state) {
         if (state == null) return R.string.unknown;
         switch (state) {

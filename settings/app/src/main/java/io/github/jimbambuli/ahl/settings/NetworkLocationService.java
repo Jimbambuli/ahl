@@ -17,13 +17,11 @@ import com.android.location.provider.LocationProviderBase;
 import com.android.location.provider.ProviderPropertiesUnbundled;
 import com.android.location.provider.ProviderRequestUnbundled;
 
-/** Android's network location provider (LocationManagerService binds it: config_networkLocationProviderPackageName). The
- *  location is the broker's (the desktop's, or the place the user chose: LocationActivity); while Android asks for
- *  locations, the broker sends them here and they are reported as they come. */
+/** Android's network location provider; the broker sends the locations (the desktop's, or the user's place) while Android asks for them. */
 public final class NetworkLocationService extends Service {
     private static final String TAG = "AhlNetworkLocation";
-    private static final int POWER_USAGE_LOW = 1, ACCURACY_COARSE = 2;     // ProviderProperties' values
-    private static final int MSG_LOCATION = 1, MSG_NONE = 2;              // the broker's messages
+    private static final int POWER_USAGE_LOW = 1, ACCURACY_COARSE = 2;
+    private static final int MSG_LOCATION = 1, MSG_NONE = 2;
 
     private Provider provider;
 
@@ -69,7 +67,7 @@ public final class NetworkLocationService extends Service {
         }
 
         private boolean onBrokerMessage(Message m) {
-            if (m.what == MSG_NONE) return true;        // nothing to report now
+            if (m.what == MSG_NONE) return true;
             if (m.what != MSG_LOCATION) return false;
             Bundle d = m.getData();
             Location l = new Location("network");

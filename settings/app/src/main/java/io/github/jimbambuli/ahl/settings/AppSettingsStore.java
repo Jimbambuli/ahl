@@ -4,8 +4,7 @@ import android.content.ContentResolver;
 import android.net.Uri;
 import android.os.Bundle;
 
-/** The per-app settings and menu entries that Android has no place for: the system's content provider keeps them and
- *  takes them over at the app's next start (only for this app and the shell). Blocks. */
+/** Per-app settings and menu entries Android has no place for: the system's content provider keeps them (this app and the shell only). Blocks. */
 final class AppSettingsStore {
     private static final Uri PROVIDER = Uri.parse("content://io.github.jimbambuli.ahl.appconfig");
     private final ContentResolver resolver;
@@ -50,8 +49,7 @@ final class AppSettingsStore {
         return b == null ? null : (Boolean) (b.getString("background") != null);
     }
 
-    /** AHL's entry in the desktop's autostart (the broker's, while alarms or jobs wait): entry (it stands), refused (the
-     *  desktop said no), none; null: not known (an older runtime, or not here). */
+    /** AHL's desktop autostart entry: entry, refused, none; null: not known. */
     String autostart(String starter) {
         Bundle b = call("get", starter, null);
         return b == null ? null : b.getString("autostart");
@@ -73,8 +71,7 @@ final class AppSettingsStore {
         return b == null ? null : b.getString("data_dir");
     }
 
-    /** Android's screen lock (the broker's DesktopKey): "state" desktop, recover, own, none, waiting; "code" the recovery code
-     *  while the desktop's keyring has it; null: not known (an older runtime, or not here). */
+    /** Android's screen lock (broker's DesktopKey): "state" desktop, recover, own, none, waiting; "code" the recovery code while the keyring has it; null: not known. */
     Bundle desktopKey(String starter) {
         return call("desktopkey", starter, null);
     }
@@ -140,7 +137,7 @@ final class AppSettingsStore {
         return r == null ? null : (Boolean) r.get("menu_entry");
     }
 
-    /** The self-test at the start (PZ I7): what the world runs without (sound, gpu, portal, isolated); null: not known. */
+    /** Self-test at start: what the world runs without (sound, gpu, portal, isolated); null: not known. */
     java.util.List<String> limits(String starter) {
         Bundle r = call("selftest", starter, null);
         return r == null ? null : r.getStringArrayList("limits");
@@ -152,21 +149,19 @@ final class AppSettingsStore {
         return r == null ? null : r.getStringArray("services");
     }
 
-    /** The error report of the app (of the world alone: the starter's package) as the broker makes it: a zip of the
-     *  recordings' format; null: none. */
+    /** The app's error report as the broker makes it (a zip); null: none. */
     byte[] report(String pkg) {
         Bundle r = call("report", pkg, null);
         android.os.ParcelFileDescriptor fd = r == null ? null : r.getParcelable("fd", android.os.ParcelFileDescriptor.class);
         if (fd == null) return null;
-        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) {   // a pipe: the reply has no room for it
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) {  // a pipe: the reply has no room for it
             return in.readAllBytes();
         } catch (java.io.IOException e) {
             return null;
         }
     }
 
-    /** The starter's file saved by the broker where the user picks it in the desktop's file dialog; the answer (what 0
-     *  saved, 1 cancelled, 2 failed) goes to answer. false: not here. */
+    /** Has the broker save the starter's file where the user picks it; the answer (0 saved, 1 cancelled, 2 failed) goes to answer. false: not here. */
     boolean save(String starter, byte[] data, String name, String title, android.os.Messenger answer) {
         android.os.ParcelFileDescriptor[] p;
         try {
@@ -231,15 +226,13 @@ final class AppSettingsStore {
         return r == null ? null : LocationState.from(r);
     }
 
-    /** Changes the place: only the keys in changes (latitude+longitude, accuracy, altitude, mode; clear removes the
-     *  place and sets the mode desktop). The place then; null: not here, or the broker refused a value. */
+    /** Changes the place: only the keys in changes (clear removes it and sets mode desktop). The place then; null: not here, or a value refused. */
     LocationState location(Bundle changes) {
         Bundle r = call("location", "put", changes);
         return r == null ? null : LocationState.from(r);
     }
 
-    /** Has the broker send its locations to «to» every interval ms (Message what 1: a location, 2: none now); to null: no more.
-     *  false: not here. */
+    /** Has the broker send its locations to «to» every interval ms (what 1: a location, 2: none now); to null stops. false: not here. */
     boolean watchLocation(android.os.Messenger to, long interval) {
         Bundle b = new Bundle();
         if (to != null) {

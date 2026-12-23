@@ -21,13 +21,12 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** The page Apps: the installed apps; an app opens its details over it. */
 final class AppsPage extends Page {
     private static final int SORT_NAME = 0, SORT_STARTED = 1, SORT_INSTALLED = 2, SORT_SIZE = 3;
     private final Adapter adapter = new Adapter();
     private TextView empty;
     private View getApps;
-    private boolean aurora;   // Aurora Store installed: no button to get it
+    private boolean aurora;  // Aurora Store installed: no button to get it
     private List<Apps.App> all = List.of();
     private String query = "";
     private int sort;
@@ -85,7 +84,7 @@ final class AppsPage extends Page {
 
     @Override
     void resumed() {
-        reload();       // usage access may have been changed in the system settings
+        reload();
     }
 
     @Override
@@ -111,7 +110,6 @@ final class AppsPage extends Page {
         });
     }
 
-    /** The details of the app pkg over the page Apps (shown), once its facts are read. */
     static void reopen(MainActivity a, String pkg) {
         MainActivity.work.execute(() -> {
             Apps.App found = null;

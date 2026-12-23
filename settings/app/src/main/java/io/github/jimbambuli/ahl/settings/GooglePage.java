@@ -9,7 +9,6 @@ import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page Google services: microG's state, setup and its own pages. */
 final class GooglePage extends Page {
     GooglePage(MainActivity activity) {
         super(activity);

@@ -119,7 +119,7 @@
     <string name="pin_shortcut_q">¿Añadir «%1$s» de %2$s al menú?</string>
     <string name="pin_widget_q">¿Añadir el widget «%1$s» de %2$s?</string>
     <string name="pin_add">Añadir</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Tamaño</string>
     <string name="bar_default">Como para todas las aplicaciones</string>
     <string name="bar_all">Para todas las aplicaciones. Lo elegido en los detalles de una aplicación tiene prioridad.</string>
@@ -141,7 +141,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"Servicio de autocompletado"</string>
     <string name="app_info">Información de la app</string>
     <string name="notifications">Notificaciones</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Ubicación</string>
     <string name="location_unavailable">Los ajustes de ubicación no están disponibles: el sistema no responde.</string>
     <string name="location_search_hint">Nombre del lugar</string>
@@ -180,7 +180,7 @@
     <string name="location_status_refused_place">El escritorio rechazó dar su ubicación: se usa el lugar fijado a mano.</string>
     <string name="location_status_unknown">La ubicación del escritorio aún no se conoce.</string>
     <string name="location_save_failed">No se puede guardar: el valor no fue aceptado.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Aplicaciones</string>
     <string name="page_input">Entrada y gestos</string>
     <string name="page_devices">Dispositivos</string>
@@ -196,7 +196,7 @@
     <string name="no">No</string>
     <string name="on">Activado</string>
     <string name="off">Desactivado</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">En el menú de aplicaciones del escritorio</string>
     <string name="app_window">Ventana</string>
     <string name="window_mode">Tamaño de la ventana</string>
@@ -214,7 +214,7 @@
     <string name="pip_close">Cerrar</string>
     <string name="pip_expand">Ventana completa</string>
     <string name="app_gestures">Gestos y entrada</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Ratón y panel táctil</string>
     <string name="input_gestures_text">El gesto de pellizco de un panel táctil amplía en las apps como dos dedos. Con el ratón, Ctrl + rueda amplía y Ctrl + Mayús + rueda gira, alrededor del puntero; Mayús + rueda desplaza hacia los lados; mantener pulsado el botón izquierdo es una pulsación larga. Los atajos se pueden desactivar para cada app.</string>
     <string name="input_keyboard">Teclado</string>
@@ -222,7 +222,7 @@
     <string name="input_physical_keyboard">Teclado físico</string>
     <string name="input_onscreen_keyboard">Teclado en pantalla</string>
     <string name="back_key_title">Atajo de teclado para Atrás</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Red</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">Conexión</string>
@@ -244,7 +244,7 @@
     <string name="devices_features">Funciones</string>
     <string name="devices_features_text">Lo que AHL comunica a las apps y a las tiendas de apps. Algunas funciones se comunican siempre y están desactivadas sin el dispositivo, para que las apps que las piden puedan instalarse.</string>
     <string name="devices_all_features">Todas las funciones</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Tema oscuro</string>
     <string name="display_dark_theme_hint">Sigue el estilo claro u oscuro y la escala del escritorio. Lo que ajustes en las páginas de Android se mantiene, también tras reiniciar AHL, hasta que el escritorio cambie.</string>
     <string name="display_theme_dark">Oscuro</string>
@@ -257,7 +257,7 @@
     <string name="display_text_size">Tamaño de texto y de pantalla</string>
     <string name="display_display">Pantalla</string>
     <string name="bar_all_apps">Barra de ventana de todas las apps</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Permitido por el escritorio</string>
     <string name="privacy_location_allowed">Permitido: el escritorio da su ubicación</string>
     <string name="privacy_location_refused">Denegado por el escritorio</string>
@@ -272,7 +272,7 @@
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
     <string name="screen_lock">Bloqueo de pantalla</string>
     <string name="screen_lock_hint">El bloqueo de pantalla de Android es la clave del escritorio: desbloquear el escritorio desbloquea Android. Protege las llaves de acceso y las claves que las apps vinculan a él</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG da a las apps que necesitan los servicios de Google lo que usan de ellos: inicio de sesión, mensajes push, ubicación. Software libre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -283,7 +283,7 @@
     <string name="google_push_hint">Mensajes push de las apps</string>
     <string name="google_sign_in">Iniciar sesión con una cuenta de Google</string>
     <string name="google_sign_in_hint">La página de Android para añadir una cuenta</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Entradas del menú</string>
     <string name="desktop_menu_text">Cada app con pantalla de inicio puede tener una entrada en el menú de aplicaciones del escritorio.</string>
     <string name="desktop_files">Archivos y enlaces</string>
@@ -312,7 +312,7 @@
     <string name="desktop_autostart_text">Mientras haya alarmas o tareas de apps pendientes, AHL se añade al inicio automático del escritorio para que se ejecuten tras el próximo inicio de sesión.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Cada widget en una ventana propia del escritorio</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Aplicaciones de Android en el escritorio de Linux</string>
     <string name="about_versions_title">Versiones</string>
     <string name="about_runtime">Entorno de ejecución</string>
@@ -331,7 +331,7 @@
     <string name="location_detailed_map_hint">Carga las teselas de la parte mostrada desde los servidores de OpenStreetMap. Desactivado: solo el mapa del mundo de la app, nada de la red.</string>
     <string name="devices_input_desktop">Entrada de audio del escritorio</string>
     <string name="desktop_menu_none">El menú de aplicaciones del escritorio no está disponible: AHL no puede añadir entradas aquí.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Rendimiento</string>
     <string name="page_troubleshooting">Solución de problemas</string>
     <string name="perf_app">App</string>

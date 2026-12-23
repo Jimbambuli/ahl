@@ -66,7 +66,6 @@ final class AppDetailPage extends Page {
         refill();
     }
 
-    /** Again with what the system now says (installed, enabled, last start). */
     private void refill() {
         MainActivity.work.execute(() -> {
             Apps.App found = null;
@@ -75,7 +74,7 @@ final class AppDetailPage extends Page {
             a.ui.post(() -> {
                 if (a.isDestroyed() || a.page() != this || column == null) return;
                 if (now == null) {
-                    a.close(this);   // nothing to show: the app is gone
+                    a.close(this);
                     return;
                 }
                 app = now;
@@ -136,7 +135,6 @@ final class AppDetailPage extends Page {
             Ui.android(a, facts, 0, a.getString(R.string.usage_access), null, settingsPage);
         }
 
-        // Android's own pages, not copies of them
         Ui.heading(column, R.string.android_pages);
         LinearLayout android = Ui.card(column);
         Ui.android(a, android, R.id.app_info, a.getString(R.string.app_info), null,
@@ -154,7 +152,7 @@ final class AppDetailPage extends Page {
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.pkg())));
         }
 
-        // the language: Android's own choice per app, for an app that offers languages (the system's language is the desktop's: the page Display)
+        // per-app language, only for apps that offer languages (the system's is the desktop's: Display)
         if (Apps.languagePicker(a, ai)) {
             Ui.android(a, android, R.id.app_locale, a.getString(R.string.app_language), a.getString(R.string.app_language_hint),
                     new Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + app.pkg())));
@@ -189,7 +187,6 @@ final class AppDetailPage extends Page {
             });
         });
 
-        // what the system keeps for this app besides Android; nothing of it is shown where it does not exist
         own = new LinearLayout(a);
         own.setOrientation(LinearLayout.VERTICAL);
         column.addView(own);
@@ -224,14 +221,14 @@ final class AppDetailPage extends Page {
             });
         }
         String[] barValues = new String[AppSettings.BARS.length + 1];
-        barValues[0] = "";      // none of its own: the one of all apps (the page Display)
+        barValues[0] = "";  // none of its own: the one of all apps (Display)
         System.arraycopy(AppSettings.BARS, 0, barValues, 1, AppSettings.BARS.length);
         String[] barLabels = new String[barValues.length];
         barLabels[0] = a.getString(R.string.bar_default);
         for (int i = 1; i < barValues.length; i++) barLabels[i] = a.getString(AppSettings.BAR_LABELS[i - 1]);
         radio(window, a.getString(R.string.window_bar), barLabels, barValues, s.bar() == null ? "" : s.bar(),
                 v -> save("bar", v.isEmpty() ? null : v));
-        // the window's mode: a window of the desktop (any size), or a phone's or a tablet's screen (a fixed size, as ChromeOS)
+        // a desktop window (any size), or a phone/tablet screen (fixed size, as ChromeOS)
         String[] modeValues = new String[AppSettings.WINDOWS.length + 1];
         modeValues[0] = "";
         System.arraycopy(AppSettings.WINDOWS, 0, modeValues, 1, AppSettings.WINDOWS.length);
@@ -240,7 +237,7 @@ final class AppDetailPage extends Page {
         for (int i = 1; i < modeValues.length; i++) modeLabels[i] = a.getString(AppSettings.WINDOW_LABELS[i - 1]);
         radio(window, a.getString(R.string.window_mode), modeLabels, modeValues, s.window() == null ? "" : s.window(),
                 v -> save("window", v.isEmpty() ? null : v));
-        // fullscreen at the start is part of what is remembered: without remembering it has no effect (and is forgotten)
+        // fullscreen at start only works together with remembering the window
         MaterialSwitch full = Ui.toggle(window, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint),
                 s.remember() && s.fullscreen(), on -> save("fullscreen", on ? "1" : null));
         if (!s.remember()) {
@@ -263,7 +260,6 @@ final class AppDetailPage extends Page {
         Ui.toggle(input, a.getString(R.string.mouse_gestures), a.getString(R.string.mouse_gestures_hint), s.gestures(),
                 on -> save("gestures", on ? null : "0"));
 
-        // the debug app of ActivityManager, as the developer options' «Select debug app»: one app at a time
         Ui.heading(own, R.string.debug);
         LinearLayout debugCard = Ui.card(own);
         String debugApp = Apps.debugApp(a);

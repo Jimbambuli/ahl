@@ -15,12 +15,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Places by name from OpenStreetMap's Nominatim (https://nominatim.openstreetmap.org), as its usage policy asks: only when
- *  the user searches, an identifying User-Agent, at most one request per second. Blocks; one search at a time. */
+/** Places by name from Nominatim, as its usage policy asks: only on search, identifying User-Agent, one request per second. Blocks; one search at a time. */
 final class PlaceSearch {
     private static final String URL = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=";
     private static final int TIMEOUT_MS = 15000;
-    private static long last = -1000;       // SystemClock.elapsedRealtime() of the last request
+    private static long last = -1000;
 
     record Place(String name, double latitude, double longitude) {}
 

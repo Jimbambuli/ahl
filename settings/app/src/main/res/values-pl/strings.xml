@@ -121,7 +121,7 @@
     <string name="pin_shortcut_q">Dodać «%1$s» z aplikacji %2$s do menu?</string>
     <string name="pin_widget_q">Dodać widżet «%1$s» z aplikacji %2$s?</string>
     <string name="pin_add">Dodaj</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Rozmiar</string>
     <string name="bar_default">Jak dla wszystkich aplikacji</string>
     <string name="bar_all">Dla wszystkich aplikacji. Wybór w szczegółach aplikacji ma pierwszeństwo.</string>
@@ -143,7 +143,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"Usługa autouzupełniania"</string>
     <string name="app_info">Informacje o aplikacji</string>
     <string name="notifications">Powiadomienia</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Lokalizacja</string>
     <string name="location_unavailable">Ustawienia lokalizacji są niedostępne: system nie odpowiada.</string>
     <string name="location_search_hint">Nazwa miejsca</string>
@@ -182,7 +182,7 @@
     <string name="location_status_refused_place">Pulpit odmówił podania swojej lokalizacji: używane jest miejsce ustawione ręcznie.</string>
     <string name="location_status_unknown">Lokalizacja pulpitu nie jest jeszcze znana.</string>
     <string name="location_save_failed">Nie można zapisać: wartość nie została przyjęta.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Aplikacje</string>
     <string name="page_input">Wprowadzanie i gesty</string>
     <string name="page_devices">Urządzenia</string>
@@ -198,7 +198,7 @@
     <string name="no">Nie</string>
     <string name="on">Włączone</string>
     <string name="off">Wyłączone</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">W menu aplikacji pulpitu</string>
     <string name="app_window">Okno</string>
     <string name="window_mode">Rozmiar okna</string>
@@ -216,7 +216,7 @@
     <string name="pip_close">Zamknij</string>
     <string name="pip_expand">Całe okno</string>
     <string name="app_gestures">Gesty i wprowadzanie</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Mysz i touchpad</string>
     <string name="input_gestures_text">Szczypnięcie na touchpadzie powiększa w aplikacjach jak dwa palce. Myszą Ctrl + kółko powiększa, a Ctrl + Shift + kółko obraca, wokół wskaźnika; Shift + kółko przewija w bok; przytrzymanie lewego przycisku to długie naciśnięcie. Skróty można wyłączyć dla każdej aplikacji.</string>
     <string name="input_keyboard">Klawiatura</string>
@@ -224,7 +224,7 @@
     <string name="input_physical_keyboard">Klawiatura fizyczna</string>
     <string name="input_onscreen_keyboard">Klawiatura ekranowa</string>
     <string name="back_key_title">Skrót klawiszowy dla Wstecz</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Sieć</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">Połączenie</string>
@@ -246,7 +246,7 @@
     <string name="devices_features">Funkcje</string>
     <string name="devices_features_text">Co AHL zgłasza aplikacjom i sklepom z aplikacjami. Niektóre funkcje są zgłaszane zawsze i są wyłączone bez urządzenia, aby można było zainstalować aplikacje, które ich wymagają.</string>
     <string name="devices_all_features">Wszystkie funkcje</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Ciemny motyw</string>
     <string name="display_dark_theme_hint">Podąża za jasnym lub ciemnym stylem i skalą pulpitu. To, co ustawisz na stronach Androida, zostaje także po ponownym uruchomieniu AHL, dopóki pulpit się nie zmieni.</string>
     <string name="display_theme_dark">Ciemny</string>
@@ -259,7 +259,7 @@
     <string name="display_text_size">Rozmiar tekstu i wyświetlania</string>
     <string name="display_display">Wyświetlacz</string>
     <string name="bar_all_apps">Pasek okna wszystkich aplikacji</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Dozwolone przez pulpit</string>
     <string name="privacy_location_allowed">Dozwolone: pulpit podaje swoją lokalizację</string>
     <string name="privacy_location_refused">Odmówiono przez pulpit</string>
@@ -274,7 +274,7 @@
     <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
     <string name="screen_lock">Blokada ekranu</string>
     <string name="screen_lock_hint">Blokada ekranu Androida to klucz pulpitu: odblokowanie pulpitu odblokowuje Androida. Chroni klucze dostępu i klucze, które aplikacje z nią wiążą</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG daje aplikacjom, które potrzebują usług Google, to, z czego korzystają: logowanie, powiadomienia push, lokalizację. Wolne oprogramowanie z microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -285,7 +285,7 @@
     <string name="google_push_hint">Powiadomienia push aplikacji</string>
     <string name="google_sign_in">Zaloguj się kontem Google</string>
     <string name="google_sign_in_hint">Strona Androida do dodawania konta</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Pozycje w menu</string>
     <string name="desktop_menu_text">Każda aplikacja z ekranem startowym może mieć pozycję w menu aplikacji pulpitu.</string>
     <string name="desktop_files">Pliki i linki</string>
@@ -314,7 +314,7 @@
     <string name="desktop_autostart_text">Dopóki czekają alarmy lub zadania aplikacji, AHL dodaje się do autostartu pulpitu, aby wykonały się po następnym zalogowaniu.</string>
     <string name="desktop_widgets">Widżety</string>
     <string name="desktop_widgets_hint">Każdy widżet w osobnym oknie na pulpicie</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Aplikacje na Androida na pulpicie Linuksa</string>
     <string name="about_versions_title">Wersje</string>
     <string name="about_runtime">Środowisko uruchomieniowe</string>
@@ -333,7 +333,7 @@
     <string name="location_detailed_map_hint">Pobiera kafelki pokazywanej części z serwerów OpenStreetMap. Wyłączone: tylko mapa świata z aplikacji, nic z sieci.</string>
     <string name="devices_input_desktop">Wejście audio pulpitu</string>
     <string name="desktop_menu_none">Menu aplikacji pulpitu jest niedostępne: AHL nie może tu dodawać pozycji.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Wydajność</string>
     <string name="page_troubleshooting">Rozwiązywanie problemów</string>
     <string name="perf_app">Aplikacja</string>

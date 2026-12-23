@@ -11,8 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** One widget in its own desktop window: the provider's views (AppWidgetHostView), the window's size reported to the
- *  provider as the widget's size. Closing the window removes the widget, as dragging it off a home screen does. */
+/** One widget in its own desktop window; closing the window removes the widget. */
 public final class WidgetActivity extends Activity {
     private static final Set<Integer> OPEN = new HashSet<>();
     private int id;

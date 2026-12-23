@@ -7,12 +7,7 @@ import android.os.Bundle;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-/**
- * «Add widget» of the starter's menu, as a launcher adds one to its host: a new id of the starter's host, Android's widget
- * picker (AppWidgetManager.ACTION_APPWIDGET_PICK: Settings' AppWidgetPickActivity lists the providers and binds the
- * chosen one to that id), then the provider's configuration activity if it has one, then the widget's window. Backed out
- * anywhere: the id is deleted.
- */
+/** «Add widget»: allocates a host id, runs Android's widget picker, then the provider's configuration activity if any, then opens the window. Backed out anywhere: the id is deleted. */
 public final class AddWidgetActivity extends AppCompatActivity {
     private static final int PICK = 1, CONFIGURE = 2;
     private int id = AppWidgetManager.INVALID_APPWIDGET_ID;
@@ -20,7 +15,7 @@ public final class AddWidgetActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state != null) {   // recreated while the picker or the configuration activity is open
+        if (state != null) {
             id = state.getInt("id", id);
             return;
         }
@@ -28,7 +23,7 @@ public final class AddWidgetActivity extends AppCompatActivity {
         try {
             startActivityForResult(new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PICK);
-        } catch (android.content.ActivityNotFoundException e) {   // no widget picker in the system
+        } catch (android.content.ActivityNotFoundException e) {
             Widgets.host(this).deleteAppWidgetId(id);
             finish();
         }
@@ -44,7 +39,7 @@ public final class AddWidgetActivity extends AppCompatActivity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         AppWidgetProviderInfo p = result == RESULT_OK ? AppWidgetManager.getInstance(this).getAppWidgetInfo(id) : null;
-        if (p == null) {        // backed out of the picker or the configuration, or nothing bound
+        if (p == null) {  // backed out of the picker or configuration, or nothing bound
             Widgets.host(this).deleteAppWidgetId(id);
         } else if (request == PICK && p.configure != null
                 && (p.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) == 0) {

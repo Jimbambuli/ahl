@@ -2,10 +2,6 @@ package io.github.jimbambuli.ahl.settings;
 
 import android.app.Activity;
 
-/**
- * The home screen (role android.app.role.HOME), kept apart from the starter's own window: the desktop shows no window for
- * the home task (its launcher and its windows are the desktop's), so the starter's MainActivity is an ordinary task with a
- * window of its own. As a device's FallbackHome beside Settings: it shows nothing and stays.
- */
+/** The home screen (role HOME) in a task of its own, like a device's FallbackHome: the desktop shows no window for it, so MainActivity stays an ordinary task. Shows nothing. */
 public class HomeActivity extends Activity {
 }

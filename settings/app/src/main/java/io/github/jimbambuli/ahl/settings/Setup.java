@@ -25,25 +25,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** «Get apps (Aurora Store)» and «Set up microG»: downloaded from their official sources and checked as the GTK
- *  starter does (aurora.py, microg.py), then installed through PackageInstaller like any APK. */
+/** «Get apps (Aurora Store)» and «Set up microG»: downloaded from official sources, checked as the GTK starter does, installed like any APK. */
 final class Setup {
     static final String AURORA = "com.aurora.store";
-    // Aurora OSS' own key, checked 20.12.2026 with 4.7.5 (71), 4.8.3 (75) and 4.8.6 (78) of its GitLab releases
+    // Aurora OSS' own signing key
     static final String AURORA_SIGNER = "4c626157ad02bda3401a7263555f68a79663fc3e13a4d4369a12570941aa280f";
-    // the GitLab project AuroraOSS/AuroraStore (id 6922885): its releases, newest first, and the files uploaded to it
     static final String AURORA_RELEASES = "https://gitlab.com/api/v4/projects/6922885/releases?per_page=10";
     static final String AURORA_UPLOADS = "https://gitlab.com/-/project/6922885";
-    // a release's APK as its notes link it; not the variants AuroraStore-hw-*, AuroraStore-preload-*
     private static final Pattern AURORA_APK = Pattern.compile("\\]\\((/uploads/[0-9a-f]{32}/AuroraStore-([0-9]+(?:\\.[0-9]+)+)\\.apk)\\)");
 
     static final String GMS = "com.google.android.gms", VENDING = "com.android.vending";
-    /** Order of installation: Companion before GmsCore, as in microg.py. No GsfProxy: optional for microG (only the
-     *  legacy C2DM push) and its last version (targetSdk 23) cannot be installed on Android 16. */
+    /** Install order: Companion before GmsCore. No GsfProxy: optional (legacy C2DM only) and its last version (targetSdk 23) cannot be installed on Android 16. */
     static final List<String> MICROG = List.of(VENDING, GMS);
     static final String MICROG_INDEX = "https://microg.org/fdroid/repo/index-v1.json";
     static final String MICROG_APK = "https://microg.org/fdroid/repo/";
-    // GmsCore and Companion: signed by the NOGAPPS Project (checked 3.11. and 22.11.2026)
+    // GmsCore and Companion: signed by the NOGAPPS Project
     static final String MICROG_SIGNER = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165";
     static final Map<String, Long> MAX_SIZE = Map.of(GMS, 200L << 20, VENDING, 32L << 20, AURORA, 100L << 20);
     private static final Pattern APK_NAME = Pattern.compile("[A-Za-z0-9._-]+\\.apk");
@@ -52,7 +48,6 @@ final class Setup {
     private Setup() {
     }
 
-    /** Aurora Store's APK of its newest release on GitLab into dir, checked: signer, package, version. */
     static File aurora(Context c, File dir) throws IOException {
         String path = null, version = null;
         try {
@@ -73,8 +68,6 @@ final class Setup {
         return apk;
     }
 
-    /** One microG package from the microG repository into dir, checked: SHA-256 (from the index), signer, package and
-     *  version. */
     static File microg(Context c, String pkg, byte[] index, File dir) throws IOException {
         String name, hash;
         long code;
@@ -108,7 +101,7 @@ final class Setup {
 
     static byte[] microgIndex() throws IOException {
         IOException last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {     // a cut-off index is fetched again, as in microg.py
+        for (int attempt = 0; attempt < 3; attempt++) {
             try {
                 byte[] index = get(MICROG_INDEX, 8 << 20);
                 new JSONObject(new String(index, StandardCharsets.UTF_8));
@@ -120,8 +113,6 @@ final class Setup {
         throw last;
     }
 
-    /** Package, version (its code, or its name where code < 0) and the only signing certificate, as Android reads them
-     *  from the APK. */
     private static void check(Context c, File apk, String pkg, long code, String name, String signer) throws IOException {
         PackageInfo p = c.getPackageManager().getPackageArchiveInfo(apk.getPath(),
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
@@ -152,7 +143,6 @@ final class Setup {
         return out.toByteArray();
     }
 
-    /** Downloads url into dest and returns its SHA-256 (hex). */
     private static String download(String url, File dest, long limit) throws IOException {
         MessageDigest md = sha256();
         try (OutputStream out = new FileOutputStream(dest)) {

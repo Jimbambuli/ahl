@@ -32,8 +32,7 @@ final class Apps {
     record App(String pkg, String label, Drawable icon, PackageInfo info, long lastStarted, long size) {
     }
 
-    /** The apps the user installed (not the system's), with their last start (0 = never or no usage access) and the
-     *  storage they take, code and data (-1 = unknown). */
+    /** The user's installed apps with last start (0 = never or no usage access) and code/data storage (-1 = unknown). */
     static List<App> load(Context c) {
         PackageManager pm = c.getPackageManager();
         boolean access = usageAccess(c);
@@ -52,9 +51,7 @@ final class Apps {
         return out;
     }
 
-    /** Usage access (PACKAGE_USAGE_STATS): data size and last start. Granted by the user in the system settings, or
-     *  by the system to a privileged app (the op then stays at its default and the permission decides, as
-     *  UsageStatsService does). */
+    /** Usage access: granted by the user, or by the system to a privileged app (the permission then decides, as in UsageStatsService). */
     static boolean installed(Context c, String pkg) {
         try {
             c.getPackageManager().getPackageInfo(pkg, 0);
@@ -71,8 +68,7 @@ final class Apps {
                 && c.checkSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED);
     }
 
-    /** The storage the app takes, as App info's «Storage» shows it (StorageStats: getAppBytes its code, getDataBytes its
-     *  data with the cache, getCacheBytes the cache); null without usage access. */
+    /** Storage as App info shows it (code, data with cache, cache); null without usage access. */
     static StorageStats storage(Context c, String pkg) {
         try {
             return c.getSystemService(StorageStatsManager.class)
@@ -87,9 +83,7 @@ final class Apps {
         return s == null ? -1 : s.getAppBytes() + s.getDataBytes();
     }
 
-    /** Whether Android's page «App languages» shows this app, as AOSP Settings decides it (AppLocaleUtil.canDisplayLocaleUi with its
-     *  default of opting in): the app has a launcher entry, is not signed with the platform key and declares the languages it
-     *  offers (a LocaleConfig). Settings closes the page at once for any other. */
+    /** Whether AOSP Settings would show «App languages» for this app (AppLocaleUtil.canDisplayLocaleUi): launcher entry, not platform-signed, declares a LocaleConfig. */
     static boolean languagePicker(Context c, ApplicationInfo ai) {
         if (c.getPackageManager().getLaunchIntentForPackage(ai.packageName) == null) return false;
         try {
@@ -101,13 +95,12 @@ final class Apps {
         }
     }
 
-    /** The debug app of ActivityManager (the developer options' «Select debug app»), kept in Settings.Global; null: none. */
+    /** The debug app of ActivityManager («Select debug app»), kept in Settings.Global; null: none. */
     static String debugApp(Context c) {
         return android.provider.Settings.Global.getString(c.getContentResolver(), android.provider.Settings.Global.DEBUG_APP);
     }
 
-    /** Sets the debug app (IActivityManager.setDebugApp, hidden; SET_DEBUG_APP), kept over restarts, without waiting for a
-     *  debugger: ActivityManager stops the app, its next process starts as the debug app. Returns false if it failed. */
+    /** Sets the debug app (hidden IActivityManager.setDebugApp), kept over restarts, no debugger wait: ActivityManager stops the app. false if it failed. */
     static boolean debugApp(String pkg) {
         return debugApp(pkg, false, true);
     }
@@ -135,8 +128,7 @@ final class Apps {
         return abis;
     }
 
-    /** The architecture row: which of the app's native code this device runs, as Android chooses it (the first of
-     *  Build.SUPPORTED_ABIS the app has); «translated» when that is not the processor's own ABI. */
+    /** Which of the app's native code this device runs (first of Build.SUPPORTED_ABIS the app has); «translated» when not the processor's own ABI. */
     static String architecture(Context c, ApplicationInfo ai) {
         Set<String> abis = new TreeSet<>();
         List<String> files = new ArrayList<>(List.of(ai.sourceDir));
