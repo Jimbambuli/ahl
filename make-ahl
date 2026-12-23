@@ -25,7 +25,8 @@
 #   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (accept the Android SDK's licenses without a question); AHL_SETTINGS_KEYSTORE,
 #   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
 #   makes); AHL_BRANCH (the Flatpak's branch, default master); AHL_RELEASE=1: the version of VERSION as it is (a release),
-#   else VERSION-dev+COMMIT (build). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
+#   else VERSION-dev+COMMIT (build); AHL_SIGN_KEYS=DIR: the world signed with the keys in DIR, needed for a release
+#   (docs/signing.md). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
 set -eo pipefail
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
@@ -219,6 +220,11 @@ case $1 in
   package)
     t=$(date +%s)
     [ -f $O/ahl-settings.apk ] && [ -d $C/tree-x86_64/broker ] || die "make-ahl build first"
+    if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release
+      [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
+      AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $C/tree-x86_64 $O/ahl-settings.apk > $O/signatures.txt \
+        || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
+    fi
     # without rofiles-fuse (no FUSE mount in a container or user namespace) flatpak-builder copies instead of hard-linking from its cache; the result is the same
     mkdir -p $O; FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
       bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
