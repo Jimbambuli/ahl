@@ -15,6 +15,7 @@ cd ahl
 runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply our AOSP patches, make AHL Settings' key
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
+runtime/make-ahl sources    # optional: the source archives that go beside a release
 runtime/make-ahl install    # optional: the bundle into your user installation (flatpak --user)
 runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
 flatpak run io.github.Jimbambuli.AHL
@@ -76,7 +77,7 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
 - `keys/`: AHL Settings' signing key (see below)
-- `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, or
+- `out/`: the results (`sources/`: see "Licences"): `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, or
   `stable` for a release; for `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`; with `AHL_REPO_KEY` the repository is signed, and `ahl.flatpakrepo`,
   `ahl.flatpakref` and `ahl-repo.gpg` (its public key) are there too
 
@@ -187,6 +188,11 @@ The texts are collected by the build, `tools/licenses.py`, and it ends if a deli
   makes of every module (its licence, what is linked into it, what it installs), and those of each APEX;
 - AHL Settings: Gradle takes each library's licence from its POM (`settings/app/build.gradle`) into the APK;
 - the rest of `/app`, when the Flatpak is finished: every file.
+
+`make-ahl sources` makes the archives that go beside a release, into `out/sources`: `ahl-VERSION-source-android.tar.xz` (the
+directories of AOSP in the world's `sources.tsv`, at their pinned commits with our patches applied), `...-virglrenderer.tar.xz`,
+`...-ahl.tar.xz` (this repository), `SOURCES.txt` (what is in which) and `SHA256SUMS`. The same state gives the same files (with the
+same version of xz). Upload all of them with every release, and keep them as long as the release is offered.
 
 `data/licenses.txt` has what the metadata lack: the files the recipe adds, the texts AOSP does not name, and the licences AOSP
 marks as by exception only, each with the reason why AHL may hand it on. A new one ends the build until it is read and named there.

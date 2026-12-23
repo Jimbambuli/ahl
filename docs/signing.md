@@ -43,6 +43,7 @@ to sign, and the check below looks for private keys in the tree.
 ```
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=FILE ./make-ahl package   # "The Flatpak repository"
+./make-ahl sources   # the source archives beside the release (README.md, "Licences")
 ```
 
 The component `sign` (`components/sign.sh`) takes the finished device world, packs its signed parts as a

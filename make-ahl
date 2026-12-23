@@ -8,6 +8,8 @@
 #   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
+#   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
+#                      with SOURCES.txt and SHA256SUMS in out/sources; after build, from a git clone without uncommitted changes
 #   make-ahl install   the bundle into the user's Flatpak installation (flatpak --user)
 #   make-ahl clean [--all | --sources]   removes what the build made, in three levels; each names its paths and sizes first
 #                      clean: AHL's results (the store, the tree, Meson's build dirs, the logs, the Flatpak's build and out/,
@@ -267,6 +269,15 @@ case $1 in
     mv $C/flatpak/ahl-$(uname -m).flatpak $O/
     [ -z "${AHL_REPO_KEY:-}" ] || repo_files
     say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;
+  sources)
+    t=$(date +%s)
+    [ -f $C/tree-x86_64/device/licenses/sources.tsv ] || die "make-ahl build first"
+    for d in $R $SET; do [ -z "$(git -C $d status --porcelain -- . 2>&1)" ] || die "$d is no git clone, or has uncommitted changes"; done
+    eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_COMMIT)"
+    python3 -I $R/tools/sources.py --aosp $X --world $C/tree-x86_64/device/licenses/sources.tsv --series $R/aosp/patches \
+      --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
+      --version "$(cat $C/tree-x86_64/data/version)" --out $O/sources
+    say "sources done in $(( $(date +%s) - t )) s: $O/sources";;
   install)
     [ -f $O/ahl-$(uname -m).flatpak ] || die "make-ahl package first"
     flatpak --user remote-add --if-not-exists flathub $FLATHUB
