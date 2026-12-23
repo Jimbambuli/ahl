@@ -177,6 +177,9 @@ static int32_t seal_seccomp(int32_t listen) {
     const uint32_t me = (uint32_t)getpid();
     const uint32_t none = 0xffffffffu;   // no system call's number: a rule for it holds for none
     const uint32_t bind_nr = listen ? none : SYS_bind, listen_nr = listen ? none : SYS_listen;
+    // from ABI 6 Landlock keeps signals inside; a filter's pid is wrong in a forked child, whose crash handler then cannot raise its signal
+    const int32_t scoped = seal_landlock_abi() >= 6;
+    const uint32_t kill_nr = scoped ? none : SYS_kill, tgkill_nr = scoped ? none : SYS_tgkill, queue_nr = scoped ? none : SYS_rt_tgsigqueueinfo;
 #define NOT(nr, err) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | err)
 // opening for writing (also creating: open flags in argument n)
 #define RDONLY(nr, n) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 4), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[n])), \
@@ -188,6 +191,10 @@ static int32_t seal_seccomp(int32_t listen) {
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, me, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
 #define OWN0(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, me, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+// one process, not a group or all
+#define ONE(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x80000000u, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
     struct sock_filter f[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
@@ -224,7 +231,7 @@ static int32_t seal_seccomp(int32_t listen) {
         NOT(SYS_msgget, EPERM), NOT(SYS_semget, EPERM), NOT(SYS_mq_open, EPERM),
         // kernel interfaces a renderer never needs
         NOT(SYS_execve, EPERM), NOT(SYS_execveat, EPERM), NOT(SYS_bpf, EPERM), NOT(SYS_perf_event_open, EPERM), NOT(SYS_keyctl, EPERM), NOT(SYS_add_key, EPERM), NOT(SYS_request_key, EPERM),
-        OWN(SYS_kill), OWN(SYS_tgkill), OWN(SYS_rt_tgsigqueueinfo),
+        OWN(kill_nr), OWN(tgkill_nr), OWN(queue_nr), ONE(SYS_kill),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 3), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
         BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_NEWUSER | CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWCGROUP, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
