@@ -79,6 +79,19 @@ final class SystemZygote {
         Thread t = new Thread(r, "system-zygote-launcher"); t.setDaemon(true); return t;
     });
 
+    /** The zygote of the system's packages, started while the services start, as init starts zygote beside system_server: the first process AMS asks for (WebView's, the persistent apps') finds it there. Once PackageManagerService knows the packages and made their data directories. */
+    static void startSystem() {
+        LAUNCHER.execute(() -> {
+            try {
+                SystemServices.packagesReady();
+                // its sandbox shows the sockets of the native service dnsresolver (box.sh appzygote; fwmarkd is the last of them)
+                java.io.File sockets = new java.io.File("/dev/socket/fwmarkd");
+                for (int i = 0; i < 500 && !sockets.exists(); i++) Thread.sleep(10);
+                AppZygote.system().started();
+            } catch (Throwable e) { D.warn("system zygote: " + android.util.Log.getStackTraceString(e)); }   // the first request starts it then
+        });
+    }
+
     /** a process of an app (child null), or a renderer of the child zygote child: an isolated process of the calling app */
     private static int start(List<String> args, Child child) {
         try {

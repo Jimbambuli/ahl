@@ -57,6 +57,8 @@ step lights             :1331 LightsService
 step display            :1340 DisplayManagerService
 step phase_display      :1345 PHASE_WAIT_FOR_DEFAULT_DISPLAY
 step pms                :1357-1382 DomainVerificationService, PackageManagerService, DexUseManagerLocal
+step systemzygote       AHL: the zygote of the system's packages is started here, on a thread of its own (init's "start zygote" beside system_server):
+#                       its sandbox needs the packages' names and data directories (ahl.SystemZygote.startSystem)
 step users              :1397 UserManagerService
 step setsys             :1403, :1408 AttributeCache, setSystemProcess
 step overlay            :1425-1426 OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
