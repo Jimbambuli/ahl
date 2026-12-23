@@ -88,6 +88,7 @@ packages/modules/Permission packages-modules-Permission-0002-sms-role-falls-back
 packages/modules/DeviceLock packages-modules-DeviceLock-0001-apex-without-the-controller-app.diff
 packages/modules/Nfc packages-modules-Nfc-0001-apex-without-the-nfc-app.diff
 packages/modules/RemoteKeyProvisioning packages-modules-RemoteKeyProvisioning-0001-apex-without-its-app.diff
+packages/modules/Uwb packages-modules-Uwb-0001-apex-without-the-uci-library.diff
 frameworks/native frameworks-native-0043-input-key-layout-without-the-kernel-s-configs.diff
 frameworks/native frameworks-native-0044-rpc-death-notices-on-a-thread-of-their-own.diff
 frameworks/base frameworks-base-0034-the-system-reads-the-clipboard-in-the-background.diff
