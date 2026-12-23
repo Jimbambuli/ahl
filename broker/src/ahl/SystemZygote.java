@@ -558,13 +558,18 @@ final class SystemZygote {
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes or portal sub-sandboxes; AHL 8.3 §5). A pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
             String sandboxDir = z.packages != null && z.packages.indexOf(' ') >= 0 ? "uid-" + z.sandbox : pkg;
-            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root/system");
+            java.io.File root = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root");
             android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM);
-            try (android.os.ParcelFileDescriptor d = (dir.mkdirs() || dir.isDirectory()) ? android.os.ParcelFileDescriptor.open(dir, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null) {
-                if (d == null) throw new java.io.IOException(dir + ": no directory");
-                String path = "/proc/self/fd/" + d.getFd() + "/unsolzygotesocket";   // a short path for the socket (108 bytes)
-                new java.io.File(path).delete();
-                s.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+            root.mkdirs();
+            try (HeldDir r = HeldDir.at(root.toPath())) {
+                if (r == null) throw new java.io.IOException(root + ": no directory");
+                if (r.isLink("system")) r.remove("system");   // the app's
+                try (HeldDir d = r.make("system")) {
+                    if (d == null) throw new java.io.IOException(root + "/system: no directory");
+                    String path = d.path("unsolzygotesocket");   // a short path for the socket (108 bytes)
+                    new java.io.File(path).delete();
+                    s.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                }
             } catch (java.io.IOException e) { D.warn("system zygote: ends of " + pkg + "'s processes not reported: " + e); return; }
             z.exits = s;
             Thread t = new Thread(() -> {
