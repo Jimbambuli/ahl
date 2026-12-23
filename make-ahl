@@ -304,8 +304,9 @@ case $1 in
     [ -f $C/tree-x86_64/device/licenses/sources.tsv ] || die "make-ahl build first"
     for d in $R $SET; do [ -z "$(git -C $d status --porcelain -- . 2>&1)" ] || die "$d is no git clone, or has uncommitted changes"; done
     eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_COMMIT)"
-    python3 -I $R/tools/sources.py --aosp $X --world $C/tree-x86_64/device/licenses/sources.tsv --series $R/aosp/patches \
+    mkdir -p $C/src/chromium; python3 -I $R/tools/sources.py --aosp $X --world $C/tree-x86_64/device/licenses/sources.tsv --series $R/aosp/patches \
       --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
+      --webview $R/data/webview-sources.txt --webview-apk $C/tree-x86_64/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
       --version "$(cat $C/tree-x86_64/data/version)" --out $O/sources
     say "sources done in $(( $(date +%s) - t )) s: $O/sources";;
   install)
