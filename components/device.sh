@@ -25,7 +25,7 @@ build() {
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb out/host/linux-x86/bin/adb \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -59,6 +59,10 @@ build() {
   mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
   # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no Flatpak has
   mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{world.sh,box.sh,app.sh,init.sh,build.prop} $OUT/test/adbd/
+  # AOSP's uinput command, which CTS starts in the shell, with /dev/uinput as the world has it (broker/jni/uinput_device.c). No hid: /dev/uhid would make devices of the machine
+  mkdir -p $OUT/test/framework; cp $PO/system/framework/uinput.jar $OUT/test/framework/ && cp $PO/system/lib64/libuinputcommand_jni.so $OUT/test/lib64/ || return 1
+  sed -e 's#^export LD_PRELOAD=#export LD_LIBRARY_PATH=/test/lib64\n&/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so:#' -e 's#/system/framework/#/test/framework/#' $PO/system/bin/uinput > $OUT/test/bin/uinput; chmod 755 $OUT/test/bin/uinput
+  grep -q 'libahl_d_uinput.*uinputcommand' $OUT/test/bin/uinput || { echo "device: uinput's script has changed"; return 1; }
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
   cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/

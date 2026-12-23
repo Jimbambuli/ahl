@@ -1,5 +1,5 @@
-/* /dev/uinput in the device world (libahl_d_uinput, components/device.sh): LD_PRELOADed in the broker, and in the shell of a CTS test
- * world (tests/cts/adbd). The kernel's would make a device of the whole machine, whose events the desktop takes too. An input device made
+/* /dev/uinput in the device world (libahl_d_uinput, components/device.sh): LD_PRELOADed in the broker, and in the uinput command of a
+ * CTS test world's shell (tests/cts/adbd). The kernel's would make a device of the whole machine, whose events the desktop takes too. An input device made
  * here is Android's alone: this is a connection to the event hub library (aosp/vendor/ahl/input/UinputNodes.cpp), which plays the kernel's
  * part. uinput's requests go there one by one and are answered with 0 or an error; once the device is made, what is written and read are
  * the kernel's own struct input_event, by write and read themselves. Nothing is kept here, so duplicates and forks work. */
