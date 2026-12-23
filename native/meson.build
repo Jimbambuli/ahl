@@ -54,9 +54,10 @@ if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
              dependencies: vaapi_deps, install: true)
 endif
 
-# the MIDI helper of the broker (ahl.DesktopMidi): the desktop's MIDI devices from PipeWire
+# the MIDI helper of the broker (ahl.DesktopMidi): the desktop's MIDI devices from PipeWire; testmidi: such a device of the tests
 if pipewire.found()
   executable('ahl_midi', 'midi.c', dependencies: pipewire, install: true)
+  executable('testmidi', 'testmidi.c', dependencies: pipewire, install: true)
 endif
 
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,

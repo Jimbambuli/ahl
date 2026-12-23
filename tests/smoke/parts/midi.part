@@ -1,0 +1,10 @@
+# smoke part midi: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=139
+files="midi.sh world.sh serving.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-midi   # the desktop's MIDI devices (a private PipeWire with a test device) in AOSP's MidiService: list, notes both ways, coming and going, NDK, the helper's life
+  if guard $O env bash $TREE/broker/midi.sh $TREE $O > $O.txt 2>&1; then echo "midi     ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "midi     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed midi; fi
+}
