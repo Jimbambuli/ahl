@@ -123,6 +123,8 @@ vendor/etc/permissions/android.software.secure_lock_screen.xml
 vendor/etc/permissions/android.software.companion_device_setup.xml CompanionDeviceManager
 # init's role (device-world.sh): property area, linker configuration at run time is the built one, the log daemon
 ahl_property_area logd logcat sh toybox
+# ping (base_system.mk, iputils), which an app runs as on a device
+ping ping6
 # AOSP's low memory killer daemon (system/memory/lmkd, base_system.mk), a native service of the world (data/system-services.txt:
 # native lmkd): ProcessList's /dev/socket/lmkd; under memory pressure of the machine it ends cached apps (AHL 8.3 §6.4, named
 # exception lmkd)
