@@ -149,6 +149,7 @@ final class SystemServices {
             call(com.android.server.LocalManagerRegistry.class.getName(), "addManager", new Class<?>[] {Class.class, Object.class},
                     du, call(du.getName(), "createInstance", new Class<?>[] {android.content.Context.class}, ctx));
         });
+        steps.put("systemzygote", SystemZygote::startSystem);
         steps.put("users", () -> ssm.startService(com.android.server.pm.UserManagerService.LifeCycle.class));
         steps.put("setsys", () -> {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
@@ -535,6 +536,9 @@ final class SystemServices {
                 ia.getConstructor(int.class, int.class).newInstance(ia.getField("PERFETTO_BACKEND_SYSTEM").getInt(null), 4 * 1024));
         android.os.SystemProperties.set("sys.system_server.start_count", "1");
     }
+
+    /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */
+    static void packagesReady() { pms.waitForAppDataPrepared(); }
 
     static Object call(String cls, String name, Class<?>[] types, Object... args) throws Throwable {
         java.lang.reflect.Method m = Class.forName(cls).getDeclaredMethod(name, types);

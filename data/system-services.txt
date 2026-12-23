@@ -57,6 +57,8 @@ step lights             :1331 LightsService
 step display            :1340 DisplayManagerService
 step phase_display      :1345 PHASE_WAIT_FOR_DEFAULT_DISPLAY
 step pms                :1357-1382 DomainVerificationService, PackageManagerService, DexUseManagerLocal
+step systemzygote       AHL: the zygote of the system's packages is started here, on a thread of its own (init's "start zygote" beside system_server):
+#                       its sandbox needs the packages' names and data directories (ahl.SystemZygote.startSystem)
 step users              :1397 UserManagerService
 step setsys             :1403, :1408 AttributeCache, setSystemProcess
 step overlay            :1425-1426 OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
@@ -335,6 +337,9 @@ absent CarServiceHelperService,IoTSystemService,ArcSystemHealthService,ArcPersis
 # The zero lists hold the calls the services make in the smoke runs (broker.log "stand-in: NAME METHOD").
 standin installd android.os.IInstalld zero:invalidateMounts,migrateAppData,fixupAppData,cleanupInvalidPackageDirs,createUserData,setFirstBoot,isQuotaSupported,setAppQuota,destroyCeSnapshotsNotSpecified   no installd: app data without chown, in the place the app sees (draft 7.2 §4); no quotas on its volume (isQuotaSupported false, as installd on a file system without them), so the sizes of apps, users and the shared storage are measured as installd measures them then; setAppQuota: installd only notes an app's cache quota for its freeCache, which is not answered here (StorageStatsService's CacheQuotaStrategy sets them at boot and when recalculated); destroyCeSnapshotsNotSpecified: RollbackManagerService clears at boot, no snapshots are kept; StandIns.Installd
 standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it (draft 7.1 §4); StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket (AHL 8.3 §15), unmount, setupAppDir; getStorageSize)
+standin storaged android.os.IStoraged zero:onUserStarted,onUserStopped,getRecentPerf   no storaged (statistics of the flash's wear, dumpsys only): without the name
+#                       StorageManagerService asks for it every second, and its reset at the boot's end throws before it takes the user's unlock
+#                       again that it dropped (restoreSystemUnlockedUsers): the shared storage then stays "unmounted" for every app
 standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISystemSuspend zero:*   Android never suspends the computer (draft 7.1 §4 energy)
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's

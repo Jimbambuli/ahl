@@ -79,6 +79,29 @@ final class SystemZygote {
         Thread t = new Thread(r, "system-zygote-launcher"); t.setDaemon(true); return t;
     });
 
+    /** The zygote of the system's packages, started while the services start, as init starts zygote beside system_server: the first process AMS asks for (WebView's, the persistent apps') finds it there. Once PackageManagerService knows the packages and made their data directories. */
+    static void startSystem() {
+        LAUNCHER.execute(() -> {
+            try {
+                SystemServices.packagesReady();
+                // its sandbox shows the sockets of the native service dnsresolver (box.sh appzygote; fwmarkd is the last of them)
+                java.io.File sockets = new java.io.File("/dev/socket/fwmarkd");
+                for (int i = 0; i < 500 && !sockets.exists(); i++) Thread.sleep(10);
+                AppZygote.system().started();   // (its socket: who asks for a process waits for it)
+            } catch (Throwable e) { D.warn("system zygote: " + android.util.Log.getStackTraceString(e)); }   // the first request starts it then
+            Thread t = new Thread(SystemZygote::startApp, "app-zygote-ahead"); t.setDaemon(true); t.start();
+        });
+    }
+
+    /** The zygote of the app the world is started for (ahl: AHL_START), ready when ActivityManagerService asks for its process; not asked for, it ends as any idle one. */
+    private static void startApp() {
+        String pkg = System.getenv("AHL_START");
+        if (pkg == null) return;
+        try { sandboxOf(pkg, appInet(pkg)).started(); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { }   // not installed: ahl's command says so
+        catch (Throwable e) { D.warn("system zygote: the zygote of " + pkg + " ahead: " + android.util.Log.getStackTraceString(e)); }
+    }
+
     /** a process of an app (child null), or a renderer of the child zygote child: an isolated process of the calling app */
     private static int start(List<String> args, Child child) {
         try {
@@ -96,6 +119,7 @@ final class SystemZygote {
                 if (child.app == null) throw new IllegalStateException("child zygote " + child.name + " not preloaded");
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
             }
+            if (child == null) Splash.appStep(pkg, 2, "app sandbox");
             // an app's child zygote forks in its own sandbox; a WebView renderer in its app's (with the app's network)
             AppZygote z = child != null && child.z != null ? child.z.starting(child) : sandboxOf(pkg, inet || child != null && appInet(pkg));
             try {
@@ -246,7 +270,10 @@ final class SystemZygote {
         final String names = installed ? String.join(" ", uidPkgs) : null;
         final String p = pkg; final int u = ai.uid; final boolean n = inet;
         // the app's zygote dies with the thread that started it (parent-death signal): so it runs on one that lives as long as the broker
-        return LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n) : AppZygote.system()).get();
+        AppZygote z = LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n) : AppZygote.system()).get();
+        // its socket is waited for on the caller's thread, so that sandboxes come up side by side
+        try { z.await(); } catch (Exception e) { z.started(); throw e; }
+        return z;
     }
 
     /** served until the child zygote or its sandbox ends; then its socket in the sandbox goes too */
@@ -348,7 +375,7 @@ final class SystemZygote {
             // it shows the code it was started with: an update's is at another place
             if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
-            if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); new java.io.File(z.socket).delete(); }
+            if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); if (z.socket != null) new java.io.File(z.socket).delete(); }
             if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
             z = new AppZygote();
             z.code = code;
@@ -358,7 +385,6 @@ final class SystemZygote {
             Broker.serveUid(uid);
             z.packages = packages;
             z.launch(pkg, uid, inet, null);
-            D.log("system zygote: AOSP's zygote of " + pkg + " uid " + uid + ": its socket " + z.ready + " ms after its start");
             BY_UID.put(uid, z);
             return z.starting();
         }
@@ -475,7 +501,6 @@ final class SystemZygote {
                 if (ai.sourceDir != null && !ai.sourceDir.startsWith("/data/app/")) names.append(ai.packageName).append('\n');
             java.nio.file.Files.write(list.toPath(), names.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             z.launch(SYSTEM_NAME, SYSTEM, true, list.getPath());
-            D.log("system zygote: AOSP's zygote of the system's packages: its socket " + z.ready + " ms after its start");
             BY_UID.put(SYSTEM, z);
             return z.starting();
         }
@@ -484,8 +509,6 @@ final class SystemZygote {
         synchronized void serve(int uid) throws java.io.IOException {
             if (served.add(uid)) Broker.serveAt(uids + "/" + uid, uid, sandbox);
         }
-
-        private long ready;
 
         private static boolean debuggable(String packages) {
             if (packages == null) return false;
@@ -502,11 +525,10 @@ final class SystemZygote {
             catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
         }
 
-        /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK) and waits for its socket; shared: the packages list file, null for an app's own */
+        /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK), whose socket await() waits for; shared: the packages list file, null for an app's own */
         private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
-            Splash.appStep(pkg, 2, "app sandbox");
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();
@@ -530,29 +552,39 @@ final class SystemZygote {
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
             pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(pkg)));
-            long t0 = System.nanoTime();
+            z.launched = System.nanoTime();
+            z.name = shared != null ? "the system's packages" : pkg + " uid " + uid;
+            z.base = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid));
             z.process = pb.start();
             z.pid = pid(z.process);
-            for (int i = 0; i < 300 && z.socket == null && z.process.isAlive(); i++) {
+        }
+        private long launched;
+        private String name, base;
+
+        /** Until the zygote listens; each caller waits here, none with the lock of all sandboxes */
+        synchronized void await() throws Exception {
+            for (int i = 0; i < 750 && socket == null && process.isAlive(); i++) {
                 if (D.FP) {   // its /dev/socket is held open (SOCK.dev, box.sh appzygote): a short socket path (108 bytes)
-                    java.io.File dev = new java.io.File(Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".dev");
-                    android.os.ParcelFileDescriptor dir = dev.isDirectory() ? android.os.ParcelFileDescriptor.open(dev, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null;
+                    java.io.File d = new java.io.File(base + ".dev");
+                    android.os.ParcelFileDescriptor dir = d.isDirectory() ? android.os.ParcelFileDescriptor.open(d, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null;
                     String s = dir == null ? null : "/proc/self/fd/" + dir.getFd() + "/zygote";
                     long zp = s != null && new java.io.File(s).exists() ? listener(s) : -1;
-                    if (zp > 0) { z.socket = s; z.pid = zp; z.zygote = zp; z.dev = dir; continue; }
+                    if (zp > 0) { pid = zp; zygote = zp; dev = dir; socket = s; break; }
                     if (dir != null) dir.close();
-                    Thread.sleep(50);
-                    continue;
+                } else {
+                    long zp = descendant(pid, "zygote64");
+                    String s = "/proc/" + zp + "/root/dev/socket/zygote";
+                    if (zp > 0 && new java.io.File(s).exists()) { zygote = zp; socket = s; break; }
                 }
-                long zp = descendant(z.pid, "zygote64");
-                String s = "/proc/" + zp + "/root/dev/socket/zygote";
-                if (zp > 0 && new java.io.File(s).exists()) { z.socket = s; z.zygote = zp; } else Thread.sleep(50);
+                Thread.sleep(20);
             }
-            if (z.socket == null) {
-                z.process.destroyForcibly();
-                throw new java.io.IOException("AOSP's zygote of " + pkg + " did not start (" + (z.process.isAlive() ? "no socket in 15 s" : "it ended") + ")");
+            if (socket == null) {
+                boolean alive = process.isAlive();
+                process.destroyForcibly();
+                throw new java.io.IOException("AOSP's zygote of " + name + " did not start (" + (alive ? "no socket in 15 s" : "it ended") + ")");
             }
-            z.ready = D.ms(t0);
+            if (launched != 0) D.log("system zygote: AOSP's zygote of " + name + ": its socket " + D.ms(launched) + " ms after its start");
+            launched = 0;
         }
 
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes or portal sub-sandboxes; AHL 8.3 §5). A pid not forked for AMS by this zygote is dropped. */

@@ -8,7 +8,9 @@ P=io.github.jimbambuli.ahl.contract
 world_start
 install_apks $B/contract.apk
 sh package list features > $O/features.txt 2>&1
-waitfor 'Scanned internal due to REASON_MOUNTED, found [1-9]' 60   # the system's sounds, at a world's first start
+# a new world has its default sounds once MediaProvider's first scan of the system's is done (RingtoneManager.ensureDefaultRingtones), as a device after its first boot
+sound() { case "$(sh settings get system notification_sound 2> /dev/null)" in content:*) ;; *) return 1;; esac; }
+await 30 sound
 start main $P/.Main
 waitfor 'CONTRACT details (started|failed)' 30
 waitfor 'Displayed com.android.settings/' 30

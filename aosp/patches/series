@@ -144,3 +144,5 @@ hardware/interfaces hardware-interfaces-0006-audio-apex-without-the-eraser-effec
 packages/modules/OnDevicePersonalization packages-modules-OnDevicePersonalization-0001-apex-without-its-apps.diff
 frameworks/native frameworks-native-0060-inputflinger-a-pointer-s-events-go-to-the-window-the-host-has-it-on.diff
 frameworks/base frameworks-base-0050-audiomanager-output-buses-are-no-devices-of-an-app.diff
+frameworks/native frameworks-native-0060-inputflinger-a-node-s-close-holds-nobody-up.diff
+frameworks/av frameworks-av-0005-a-just-opened-output-has-no-mute-to-wait-for.diff

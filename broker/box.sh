@@ -46,7 +46,7 @@ if [ "$role" = hal ]; then
   fi
   # a native service of init's group graphics gets a render server of its own instead of /dev/dri (natively it ends with this process)
   VS=; if [ -n "$AHL_HAL_GPU" ] && [ -z "$IN" ]; then
-    . $B/render-server.sh; VS=${AHL_VIEW}venus-$(basename $sock .sock); render_server $VS || exit 1; export AHL_VENUS_SOCK=$VS/vtest
+    . $B/render-server.sh; VS=${AHL_VIEW}venus-$(basename $sock .sock); render_server_start $VS; export AHL_VENUS_SOCK=$VS/vtest
   fi
   # a service's /data directory that init.rc or AHL_HAL_DATA names: its own, kept in the world's /data (/data/app: the registry, read only); hr: where it is
   hr() { local x; for x in $AHL_SHARED; do [ /data/$x = $1 ] && { echo $AHL_REAL/${x##*/}; return; }; done; echo $AHL_SYS${1#/data}; }
@@ -102,6 +102,7 @@ if [ "$role" = hal ]; then
     wl=$WAYLAND_DISPLAY; [ -n "$wl" ] && [ "${wl#/}" = "$wl" ] && wl=$XDG_RUNTIME_DIR/$wl
     if [ -S "$wl" ]; then [ -z "$FP" ] && ie+=(WAYLAND_DISPLAY=/run/ahl/wayland) || ie+=(WAYLAND_DISPLAY=$wl); else wl=; fi
   fi
+  [ -z "$VS" ] || render_server_ready $VS || exit 1   # (its socket is bound by its path)
   if [ -z "$FP" ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext --symlink /system/bin /bin "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
@@ -246,6 +247,7 @@ if [ "$role" = appzygote ]; then
     trap 'cd /data; chmod 0700 $PASS 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
   fi
+  . $B/render-server.sh; render_server_start ${AHL_VIEW}venus-app-$uid   # ready below, when the sandbox takes its socket
   # /data/data holds user 0's credential protected data and /data/user/0 links to it, as in an app's mount namespace on a device (Zygote
   # isolateAppData), so that /data/data/PKG/... is the same file by either name; an older root's user/0 directory becomes data
   mkdir -p $d; d=$(readlink -f $d); export AHL_APP_DIR=$d
@@ -272,7 +274,6 @@ if [ "$role" = appzygote ]; then
   BD=; [ -z "$AHL_BOOT_IMAGE" ] || BD=$(readlink -f $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache)
   for m in keychain:$KC shared_relro:$SR ${BD:+apexdata/com.android.art/dalvik-cache:$BD}; do l=$d/root/misc/${m%%:*}
     if [ -n "$FP" ]; then [ -L $l ] || rm -rf $l; mkdir -p ${l%/*}; ln -sfn ${m#*:} $l; else [ -L $l ] && rm $l; mkdir -p $l; fi; done
-  . $B/render-server.sh; render_server ${AHL_VIEW}venus-app-$uid || exit 1
   # the app's own directories of the shared storage, of each package of its uid, made before its sandbox shows them
   [ -z "$SG" ] || for t in data media obb; do [ ! -L $SG/$t ] || rm $SG/$t; done   # (as above)
   if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $EP "${UP[@]}"; do e=$AHL_STORE/0/Android/$t/$p
@@ -285,19 +286,24 @@ if [ "$role" = appzygote ]; then
     # place DIR PKG: PKG's data as real directories in the root, so that their real paths are below /data's; DIR/ce, de and prof link there;
     # data elsewhere (an earlier layout) moves, none is overwritten; only from the package's own directory: what is in a root/ is an app's to
     # change, a link it puts in the place of its data must not name another app's
-    place() { local k t s r o=$(readlink -f $1)
+    # plain DIR: neither DIR nor a directory above it in the root is a link (without a process)
+    plain() { local x=$d/root/$1; while [ "$x" != "$d/root" ]; do [ ! -L "$x" ] || return 1; x=${x%/*}; done; }
+    place() { local k t s r o=
       for k in ce:data de:user_de/0 prof:$CP; do t=$d/root/${k#*:}/$2 s=$1/${k%%:*}; [ ! -L $t ] || rm $t
+        [ -L $s ] && [ -d $t ] && plain ${k#*:} && [ $s -ef $t ] && continue   # there since an earlier start (told without a process: 60 packages at every start)
+        [ -n "$o" ] || o=$(readlink -f $1)
         # a link that leads nowhere: its directory moved into G below, the data is in the root
         if [ -L $s ] && [ ! -e $s ]; then mkdir -p $t; ln -sfn --relative $t $s; continue; fi
-        r=$(readlink -f $s)
+        if [ -d $s ] && [ ! -L $s ]; then r=$o/${k%%:*}; else r=$(readlink -f $s); fi   # (as above: a new world has 180 of them)
         case $r in $t|$o/${k%%:*}|$o/root/${k#*:}/$2) ;; *) echo "box.sh: $2: its data is not at $r" >&2; r=;; esac
         [ -L $s ] && [ "$r" = "$(readlink -f $t)" ] && [ ! -L $t ] && continue
         [ ! -d $t ] || [ "$r" = $t ] || rmdir $t 2> /dev/null || { echo "box.sh: $2: data at $t and $r" >&2; exit 1; }
-        if [ -d "$r" ] && [ "$r" != $t ]; then chmod u+wx "${r%/*}"; mv -T $r $t; else mkdir -p $t; fi
+        if [ -d "$r" ] && [ "$r" != $t ]; then { [ -w "${r%/*}" ] && [ -x "${r%/*}" ]; } || chmod u+wx "${r%/*}"; mv -T $r $t; else mkdir -p $t; fi
         ln -sfn --relative $t $s; done; }
-    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
+    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { [ -d $AHL_APPS/$p ] || mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
       place $AHL_APPS/$p $p; done; }
     [ ${#PK[@]} = 0 ] && [ -n "$EP" ] && place $PD $pkg
+    render_server_ready ${AHL_VIEW}venus-app-$uid || exit 1
     [ -L $base.dev ] || rm -rf $base.dev; rm -rf $S; view $base.dev $S; ln ${AHL_VIEW}venus-app-$uid/vtest $S/venus
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 $(ahl_expose $S) $(ahl_expose $d/root)
         "${wpf[@]}" $(ahl_expose -ro $PV) $(ahl_expose -ro $DC) $(ahl_expose -ro $KC) $(ahl_expose -ro $RC) $(ahl_expose $SRO $SR))
@@ -315,7 +321,8 @@ if [ "$role" = appzygote ]; then
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fi
     # their reference profiles: a view with links of the files, as artd left them (it replaces a file, never writes into one)
     V=${AHL_VIEW}ref-${base##*/}; rm -rf $V; mkdir -p $V; fs+=($(ahl_expose -ro $V))
-    for p in $EP "${UP[@]}" "${PK[@]}"; do mkdir $V/$p; cp -al $AHL_SYS/$RP/$p/. $V/$p/ 2> /dev/null || true; ln -sfn $V/$p $d/root/$RP/$p; done
+    RL=(); RF=(); for p in $EP "${UP[@]}" "${PK[@]}"; do RL+=($V/$p); [ ! -d $AHL_SYS/$RP/$p ] || RF+=($AHL_SYS/$RP/$p); done   # one process for all of them
+    if [ ${#RL[@]} -gt 0 ]; then mkdir "${RL[@]}"; [ ${#RF[@]} = 0 ] || cp -al -t $V "${RF[@]}" 2> /dev/null || true; ln -sfn -t $d/root/$RP "${RL[@]}"; fi
     if [ -n "$SG" ]; then fs+=($(ahl_expose $SG))
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=($(ahl_expose $(own $t $pkg))); done; fi
     # the broker sockets of its isolated processes: a view, SOCK.iso a link to it
@@ -348,6 +355,7 @@ if [ "$role" = appzygote ]; then
   # the system's packages see a shared user id's directories in the storage as the links they are: libahl_d_path names what is in them by device paths
   pl=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS $WL)
   [ ${#PK[@]} -gt 0 ] && ap=(--setenv AHL_MNT_USER 1 --setenv AHL_PATHS "$WL:/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  render_server_ready ${AHL_VIEW}venus-app-$uid || exit 1
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
   exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)
