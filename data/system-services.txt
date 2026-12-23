@@ -247,8 +247,6 @@ step clipboard          :3077-3079 ClipboardService (after autofill and content 
 step selectiontoolbar   :3085 SelectionToolbarManagerService: apps draw their own toolbar (the flag of the remote one is off)
 step appbinding         :3090 AppBindingService (keeps the default SMS app's service bound)
 step mediacommunication :3292-3293 MediaCommunicationService (service-media-s.jar)
-step devicelock         :3304-3309 DeviceLockService (service-devicelock.jar; FEATURE_DEVICE_LOCK, which the APEX com.android.devicelock
-#                       declares: its controller app, DeviceLockController, asks it at BOOT_COMPLETED)
 step sensitivecontent   :3311-3316 SensitiveContentProtectionManagerService (a window with sensitive content during a screen capture)
 step ready              :3107-3474 lock settings ready, boot phases 480-600, PermissionPolicyService, SafetyCenterService after phase 520
 #                       (:3278-3280; AccessibilityManagerService asks it at phase 600), systemReady of the services; before phase 520
@@ -321,7 +319,7 @@ absent IntrusionDetectionService sends security logs to a server
 absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising: sends data out; without on-device personalization's apps (its APEX's patch)
 absent OnDeviceIntelligenceManagerService,WearableSensingManagerService no provider configured
 absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,AttentionManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
-absent ConsumerIrService,BroadcastRadioService,MidiService,BackupManagerService,ContextHubSystemService,PrintManagerService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService feature not declared: SystemServer does not start them either
+absent ConsumerIrService,BroadcastRadioService,MidiService,BackupManagerService,ContextHubSystemService,PrintManagerService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService feature not declared: SystemServer does not start them either
 absent ThemeManagerService,TaskContinuityManagerService,UniversalClipboardService,AnomalyDetectorService,UprobeStatsService,UserRecoveryManagerService,WatchRangingService flag off: SystemServer does not start them either
 absent BitmapOffloadService its only client, NotificationManagerService, has the flag for it off
 absent DynamicCodeLoggingService,SelinuxAuditLogsService daily jobs that log for the maker
