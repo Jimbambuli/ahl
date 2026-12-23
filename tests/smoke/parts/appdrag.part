@@ -1,0 +1,9 @@
+# smoke part appdrag: an app dragged out of AHL Settings to the desktop (appdragtest.sh in pkg.sh's KWin session). Needs AHL_SETTINGS_APK.
+group=2
+order=428
+files="appdragtest.sh appdrive.py notifyd.py pkg.sh viewdump.py windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-appdrag
+  if guard $O env AHL_STARTER_APK=${AHL_SETTINGS_APK:-/nonexistent} AHL_W=1400 AHL_H=900 bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/appdragtest.sh > $O.txt 2>&1
+  then echo "appdrag  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "appdrag  FAILED ($O.txt)"; grep FAIL $O/summary.txt; failed appdrag; fi
+}
