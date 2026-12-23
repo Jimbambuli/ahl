@@ -1,7 +1,6 @@
 # device.sh (for pkg.sh): this session is an adb device for Tradefed: a world with AOSP's adbd (tests/cts/adbd) at O/adbd.sock, started
 # again whenever it ends (adb reboot, a crash) until O/stop is there. AHL_ADB_KEY: the public key of the test's own adb server.
-# What the desktop has (cameras, microphone, sound, a mouse): the first part of ctstest.sh.
-. <(sed '/^CTS=/,$d' $CTSD/ctstest.sh)
+. $CTSD/desktop.sh   # cameras, microphone, sound, a mouse
 export AHL_TEST_ADBD=1 AHL_TREE=$T AHL_B=$T/broker
 . $AHL_B/layout.sh; ahl_layout $AHL_HOME
 mkdir -p $AHL_SHELL/misc/adb; cp $AHL_ADB_KEY $AHL_SHELL/misc/adb/adb_keys
