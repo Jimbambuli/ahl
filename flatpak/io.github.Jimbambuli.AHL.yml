@@ -76,7 +76,7 @@ modules:
       - sh hostlibs.sh /app/ahl && rm -r /app/ahl/broker/flatpak-src /app/ahl/own/flatpak-src
       # the test apps of the tree (components/broker.sh from tests/apps, for the smoke parts and flatpak/devcase.sh) are not
       # part of the product
-      - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete
+      - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete && rm -r /app/ahl/broker/test
       - install -Dm644 -t /app/share/metainfo io.github.Jimbambuli.AHL.metainfo.xml
       - install -Dm644 -t /app/share/applications io.github.Jimbambuli.AHL.desktop
       - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.AHL.svg

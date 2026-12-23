@@ -3,12 +3,14 @@
  * pid as the broker knows it, for the app counts from 1 in its own sandbox); it is joined with one to adbd: the app's packets (its
  * ProcessInfo, a protobuf: the pid appended, a later field wins) to adbd, adbd's (debuggers' descriptors) to the app. */
 #define _GNU_SOURCE
+#include <poll.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -82,7 +84,11 @@ int main(int argc, char** argv) {
     strcpy(u.sun_path, argv[1]);
     unlink(argv[1]);
     if (bind(s, (struct sockaddr*)&u, sizeof(u)) != 0 || listen(s, 64) != 0) { perror("ahl_t_jdwp"); return 1; }
+    // it ends with its parent, adbd: seen by a pidfd, as adbd's Landlock domain lets no parent-death signal out
+    struct pollfd w[2] = {{s, POLLIN, 0}, {(int)syscall(SYS_pidfd_open, getppid(), 0), POLLIN, 0}};
     for (;;) {
+        if (poll(w, 2, -1) < 0) continue;
+        if (w[1].revents != 0) return 0;
         const int32_t c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
         pthread_t p;
         if (c >= 0 && pthread_create(&p, NULL, app, (void*)(intptr_t)c) == 0) pthread_detach(p);

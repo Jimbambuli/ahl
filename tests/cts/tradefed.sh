@@ -3,17 +3,19 @@
 # the devices and says nothing about modules or tests; those are chosen with Tradefed's own options.
 # adb server, Tradefed and its devices' sockets are in a network namespace of their own without USB: no port of the machine, never the
 # user's adb server or phones.
-# usage: tradefed.sh TREE ANDROID-CTS OUTDIR N [run commandAndExit PLAN OPTIONS...]    without a command: OUTDIR/run.sh is run there, else a shell
+# usage: tradefed.sh TREE ANDROID-CTS OUTDIR WORLDS [run commandAndExit PLAN OPTIONS...]    without a command: OUTDIR/run.sh is run there, else a shell
+#   WORLDS: how many plain worlds, or each one's kind (session.sh): plain,net,bt; the first is localfilesystem:/tmp/w1 (Tradefed's -s) and so on
 #   ANDROID-CTS: a suite directory (tools/, lib64/, jdk/, testcases/, empty results/ and logs/); its results are in OUTDIR/results, its logs in OUTDIR/logs
-T=$(readlink -f $1) A=$(readlink -f $2); mkdir -p $3; O=$(readlink -f $3) N=$4; shift 4; export CTSD=$(cd "$(dirname "$0")" && pwd -P)
+T=$(readlink -f $1) A=$(readlink -f $2); mkdir -p $3; O=$(readlink -f $3) W=$4; shift 4; export CTSD=$(cd "$(dirname "$0")" && pwd -P)
 export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES   # as CTS sets a device up
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
+if [[ $W =~ ^[0-9]+$ ]]; then K=(); for i in $(seq $W); do K+=(plain); done; else IFS=, read -r -a K <<< "$W"; fi; N=${#K[@]}
 ulimit -u 40000
 mkdir -p $O/home/.android $O/results $O/logs; rm -f $O/w*/stop
 ADB=$A/tools/adb; [ -f $O/home/.android/adbkey ] || HOME=$O/home $ADB keygen $O/home/.android/adbkey 2> /dev/null
 export AHL_ADB_KEY=$O/home/.android/adbkey.pub
 WP=()
-for i in $(seq $N); do AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O/w$i $CTSD/device.sh > $O/w$i.txt 2>&1 & WP+=($!); done
+for i in $(seq $N); do bash $CTSD/session.sh ${K[i-1]} $T $O/w$i $CTSD/device.sh > $O/w$i.txt 2>&1 & WP+=($!); done
 finish() { local i; for i in $(seq $N); do touch $O/w$i/stop; done; wait "${WP[@]}"; }
 # a run that is ended (watchdog, ^C) ends its worlds too: a world is a session of its own, and the group's end would end this script first (as cts.sh)
 stop_worlds() { local i w; for i in $(seq $N); do touch $O/w$i/stop; w=$O/w$i/run/ahl; [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/ahl stop < /dev/null > /dev/null 2>&1 & done; }

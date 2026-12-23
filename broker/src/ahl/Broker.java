@@ -204,6 +204,8 @@ final class Broker {
         android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
         Hals.serveControl();
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
+        // a CTS test world's run-as (tests/cts/broker), a dex of the tree's test part
+        if (Jdwp.ADBD != null) Class.forName("ahl.RunAs").getDeclaredMethod("serve").invoke(null);
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));
         Files.createLink(Paths.get(SHELL), Paths.get(sockDir + "/shell.sock"));
