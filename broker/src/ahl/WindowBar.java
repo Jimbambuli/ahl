@@ -105,7 +105,7 @@ final class WindowBar {
 
     /** A system dialog's window (id < 0, "dialog ID W H"): width in px and title (the system's; for an app's window of no task: the app's). */
     static void dialog(int id, int width, String title) {
-        on(id, b -> { b.bar = "dialog"; b.focused = true; b.title = title; b.width = width; });
+        on(id, b -> { if (b.bar == null) b.focused = true; b.bar = "dialog"; b.title = title; b.width = width; });
     }
 
     static void removed(int task) {

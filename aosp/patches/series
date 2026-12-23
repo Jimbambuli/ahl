@@ -81,7 +81,7 @@ frameworks/av frameworks-av-0002-bus-outputs-follow-the-volume-of-the-engine-s-d
 frameworks/av frameworks-av-0003-a-client-on-its-policy-mix-s-bus-is-not-moved-by-the-engine-s-devices.diff
 external/minigbm external-minigbm-0002-gralloc0-dataspace-of-a-buffer.diff
 external/mesa3d external-mesa3d-0002-u-gralloc-cros-colour-of-a-buffer-from-its-dataspace.diff
-frameworks/base frameworks-base-0033-display-focus-with-a-window-outside-it.diff
+frameworks/base frameworks-base-0033-display-focus-as-the-desktop-has-it.diff
 packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-schedules-only-downloads-without-a-job.diff
 packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff
 packages/modules/Permission packages-modules-Permission-0002-sms-role-falls-back-to-no-other-app.diff
