@@ -1,4 +1,4 @@
-# desktop.sh (sourced in pkg.sh's session by device.sh): the desktop a CTS world runs on: cameras, microphone, sound, a mouse. DEV: its processes, for the caller to end.
+# desktop.sh (sourced in pkg.sh's session by device.sh): the desktop a CTS world runs on: cameras, microphone, sound, a mouse, the consent to screen captures. DEV: its processes, for the caller to end.
 # Camera and microphone: a private PipeWire with a test picture and tone; CTS_CAMERA=libcamera: libcamera's virtual pipeline instead
 # (as tests/smoke/world.sh world_pipewire libcamera): the first at the CDD's 2 MP camera sizes, the second, external, at 640x480 and 320x240.
 PWC=$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d; mkdir -p $PWC; LC=disabled; BW=
@@ -40,3 +40,5 @@ export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0 PULSE_SERVER=unix:$XDG_RUNTIME_D
 # A mouse as a desktop has one (headless KWin has a pointer only while a fake-input client is connected), resting in the corner: a window appearing under it gets a hover, and a hovering mouse makes the dispatcher refuse an app's injected pointer events.
 FAKEIN=$(readlink -f $T/own)/bin/fakein
 $FAKEIN abs $(( ${AHL_W:-1280} - 1 )) $(( ${AHL_H:-800} - 1 )) hold > $O/fakein.log 2>&1 & DEV="$DEV $!"
+# The desktop's consent to a screen capture (ahl.DesktopScreenCast), without which every MediaProjection is refused
+python3 -I $CTSD/portal.py > $O/portal.log 2>&1 & DEV="$DEV $!"
