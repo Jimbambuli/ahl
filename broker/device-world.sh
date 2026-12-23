@@ -230,6 +230,8 @@ E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped
 await_socket /dev/socket/logdw 60 || log "no logd socket"
+# init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*)
+"${E0[@]}" /apex/com.android.sdkext/bin/derive_sdk 2>> $AHL_LOG/device.log || log "derive_sdk: rc $?"
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own
 mkdir -p $V/metadata/aconfig/flags $WP/aconfig/maps $WP/aconfig/boot; ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/

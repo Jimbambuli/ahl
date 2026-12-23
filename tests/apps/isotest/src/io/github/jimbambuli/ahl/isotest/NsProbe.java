@@ -219,6 +219,7 @@ public class NsProbe extends Activity {
     void mark() throws Exception {
         File m = new File(getFilesDir(), "ns-marker");
         try (FileOutputStream o = new FileOutputStream(m)) { o.write(("marker-" + pkg).getBytes()); }
+        log("extensions " + pkg + " " + android.os.ext.SdkExtensions.getAllExtensionVersions());
         ActivityManager am = getSystemService(ActivityManager.class);
         ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
         ActivityManager.getMyMemoryState(me);
