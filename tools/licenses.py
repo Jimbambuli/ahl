@@ -194,7 +194,9 @@ def meta_lic(path):
         if p not in seen:
             seen.add(p)
             with open(p) as f:
-                todo += re.findall(r'^ +file: "([^"]+)"', f.read(), re.M)
+                todo += re.findall(r'^\s*file:\s*"([^"]+)"', f.read(), re.M)           # Go's text format has one space or two, by the build of its program
+    if len(seen) < 2:
+        error('an APEX without parts in its licence metadata', path)
     return seen
 
 
