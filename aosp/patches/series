@@ -80,6 +80,7 @@ frameworks/base frameworks-base-0032-zygote-drops-a-peer-it-refuses.diff
 frameworks/native frameworks-native-0042-rpc-a-unix-socket-whose-listener-s-queue-is-full-is-connected-again.diff
 frameworks/av frameworks-av-0002-bus-outputs-follow-the-volume-of-the-engine-s-device.diff
 frameworks/av frameworks-av-0003-a-client-on-its-policy-mix-s-bus-is-not-moved-by-the-engine-s-devices.diff
+frameworks/av frameworks-av-0006-audio-hal-libraries-of-aidl-alone.diff
 external/minigbm external-minigbm-0002-gralloc0-dataspace-of-a-buffer.diff
 external/mesa3d external-mesa3d-0002-u-gralloc-cros-colour-of-a-buffer-from-its-dataspace.diff
 frameworks/base frameworks-base-0033-display-focus-as-the-desktop-has-it.diff

@@ -1,0 +1,18 @@
+libaudiohal: the AIDL implementation alone
+
+FactoryHal loads the implementation of the version the VINTF manifest declares:
+AIDL. HIDL services do not run (hwservicemanager.disabled).
+
+diff --git a/media/libaudiohal/Android.bp b/media/libaudiohal/Android.bp
+--- a/media/libaudiohal/Android.bp
++++ b/media/libaudiohal/Android.bp
+@@ -23,9 +23,6 @@
+     ],
+ 
+     required: [
+-        "libaudiohal@6.0",
+-        "libaudiohal@7.0",
+-        "libaudiohal@7.1",
+         "libaudiohal@aidl",
+     ],
+ 
