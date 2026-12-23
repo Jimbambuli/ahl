@@ -1,0 +1,46 @@
+libbinder: the extension of a binder forwarded over RPC
+
+BBinder answers EXTENSION_TRANSACTION itself, so a forwarder told its caller
+that the binder has no extension (AIBinder_getExtension: null). The call goes
+on to the target now, like every other one.
+
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -341,11 +341,27 @@
+     }
+ 
+ private:
++    friend status_t transactTo(const sp<IBinder>&, uint32_t, const Parcel&, Parcel*, uint32_t);
+     const sp<IBinder> mTarget;
+     const wp<RpcSession> mTargetSession;
+     std::set<wp<RpcSession>> mSessions; // with gForwardersMutex
+     bool mDead = false;                 // with gForwardersMutex
+ };
++
++// BBinder answers EXTENSION_TRANSACTION itself; a forwarder's extension is its target's.
++status_t transactTo(const sp<IBinder>& target, uint32_t code, const Parcel& data, Parcel* reply,
++                    uint32_t flags) {
++    if (code == IBinder::EXTENSION_TRANSACTION && reply != nullptr) {
++        BBinder* local = target->localBinder();
++        bool forwarder;
++        {
++            std::lock_guard<std::mutex> l(gForwardersMutex);
++            forwarder = gForwarderTargets.count(local) != 0;
++        }
++        if (forwarder) return static_cast<RpcForwarder*>(local)->onTransact(code, data, reply, flags);
++    }
++    return target->transact(code, data, reply, flags);
++}
+ } // namespace
+ 
+ void RpcSession::setForwardForeignBinders(bool enable) {
+@@ -1665,7 +1681,7 @@
+                 ipc->setLastTransactionBinderFlags(static_cast<int32_t>(transaction->flags));
+ #endif // BINDER_WITH_KERNEL_IPC
+                 tForwardedReply = {};
+-                replyStatus = target->transact(transaction->code, data, &reply, transaction->flags);
++                replyStatus = transactTo(target, transaction->code, data, &reply, transaction->flags);
+                 if (tForwardedReply.forwarder == target.get()) {
+                     replySenderPid = tForwardedReply.pid;
+                     replySenderUid = tForwardedReply.uid;

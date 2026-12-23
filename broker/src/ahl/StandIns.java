@@ -26,7 +26,7 @@ final class StandIns {
 
     static class StandIn extends android.os.Binder {
         private final String name;
-        private final java.util.Set<String> zero;
+        final java.util.Set<String> zero;   // null: all
         StandIn(String name, String descriptor, java.util.Set<String> zero) {
             this.name = name;
             this.zero = zero;
@@ -240,9 +240,9 @@ final class StandIns {
         }
     }
 
-    /** netstats as far as TrafficStats needs it: NetworkStatsService lives in service-connectivity, whose native library needs
-     *  BPF, so nothing is counted and every statistic is TrafficStats.UNSUPPORTED. Every other call as a stand-in */
-    /** the networks ConnectivityService gives netd, for ahl_resolv (resolv_device.c) in /data/misc/net/networks */
+    /** netd: keeps the networks ConnectivityService gives it, for ahl_resolv (resolv_device.c) in /data/misc/net/networks. Interfaces,
+     *  routes and firewall are the desktop's, and changing them needs CAP_NET_ADMIN: a call that asks for what already holds succeeds,
+     *  the line's zero:METHODS are answered as a stand-in, every other call fails with EPERM (INetd's ServiceSpecificException) */
     static final class Netd extends StandIn {
         private final String descriptor;
         private final java.util.Map<Integer, java.util.List<String>> interfaces = new java.util.TreeMap<>();
@@ -262,7 +262,15 @@ final class StandIns {
                 case "ipSecAddTunnelInterface": case "ipSecUpdateTunnelInterface": case "ipSecMigrate":
                     reply.writeException(new UnsupportedOperationException("AHL stand-in netd: " + m + ": the kernel's XFRM needs CAP_NET_ADMIN"));
                     return true;
-                default: return super.onTransact(code, data, reply, flags);
+                default:
+                    if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION || zero == null || zero.contains(m)) return super.onTransact(code, data, reply, flags);
+                    data.enforceInterface(descriptor);
+                    boolean holds = holds(m, data);
+                    if (SEEN.add("netd/" + code + holds)) D.log("stand-in: netd " + m + " from uid " + getCallingUid() + (holds ? ": holds already" : ": refused"));
+                    if (reply == null) return true;
+                    if (holds) reply.writeNoException();
+                    else reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.EPERM, "AHL stand-in netd: " + m + " needs CAP_NET_ADMIN"));
+                    return true;
             }
             data.enforceInterface(descriptor);
             synchronized (this) {
@@ -283,6 +291,37 @@ final class StandIns {
             if (reply != null) reply.writeNoException();
             return true;
         }
+        /** whether what the call asks for is so without it */
+        private boolean holds(String m, android.os.Parcel data) {
+            try {
+                switch (m) {
+                    case "interfaceSetMtu": {
+                        java.net.NetworkInterface i = java.net.NetworkInterface.getByName(data.readString());
+                        return i != null && i.getMTU() == data.readInt();
+                    }
+                    case "interfaceAddAddress": {
+                        java.net.NetworkInterface i = java.net.NetworkInterface.getByName(data.readString());
+                        java.net.InetAddress a = android.net.InetAddresses.parseNumericAddress(data.readString());
+                        int prefix = data.readInt();
+                        return i != null && i.getInterfaceAddresses().stream().anyMatch(x -> x.getNetworkPrefixLength() == prefix
+                                && java.util.Arrays.equals(x.getAddress().getAddress(), a.getAddress()));   // without the scope
+                    }
+                    case "setProcSysNet": {
+                        int ip = data.readInt(), which = data.readInt();
+                        String iface = data.readString(), name = data.readString(), value = data.readString();
+                        if (iface.contains("/") || name.contains("/")) return false;
+                        return value.equals(java.nio.file.Files.readString(java.nio.file.Path.of("/proc/sys/net/ipv" + ip,
+                                which == android.net.INetd.CONF ? "conf" : "neigh", iface, name)).trim());
+                    }
+                    case "bandwidthSetInterfaceQuota": data.readString(); return data.readLong() == Long.MAX_VALUE;   // no limit
+                    case "firewallSetFirewallType": return data.readInt() == android.net.INetd.FIREWALL_DENYLIST;   // open but for rules
+                    case "networkRejectNonSecureVpn": return !data.readBoolean();   // no such rule was made
+                    // the default network's routes reach its hosts already
+                    case "networkAddLegacyRoute": synchronized (this) { return defaultNet != 0 && data.readInt() == defaultNet; }
+                    default: return false;
+                }
+            } catch (java.io.IOException | IllegalArgumentException e) { return false; }
+        }
         private void publish() {
             StringBuilder b = new StringBuilder();
             if (defaultNet != 0) b.append("default ").append(defaultNet).append('\n');
@@ -301,6 +340,8 @@ final class StandIns {
         }
     }
 
+    /** netstats as far as TrafficStats needs it: NetworkStatsService lives in service-connectivity, whose native library needs
+     *  BPF, so nothing is counted and every statistic is TrafficStats.UNSUPPORTED. Every other call as a stand-in */
     static final class Netstats extends StandIn {
         private final String descriptor;
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }

@@ -369,6 +369,29 @@ android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredNotFeatureDef
 [a packet filter (APF 4) in the Wi-Fi chip, which the desktop's Wi-Fi does not offer; there is no IpClient in the world]
 android.net.cts.ApfIntegrationTest#testApfCapabilities
 
+[a test network's interface with an address: setting one needs CAP_NET_ADMIN, which no sandbox has; the netd stand-in refuses (TestNetworkManager)]
+android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_blockNetwork
+android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_closeSocket
+android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_closeSocketAfterUnregister
+android.net.cts.ConnectivityManagerTest#testRequestBackgroundNetwork
+android.net.cts.ConnectivityManagerTest#testSetOemNetworkPreferenceForTestOnlyPref
+android.net.cts.ConnectivityManagerTest#testSetOemNetworkPreferenceForTestPref
+android.net.cts.DscpPolicyTest#testAddDuplicateDscpPolicy
+android.net.cts.DscpPolicyTest#testDscpPolicyAddPolicies
+android.net.cts.DscpPolicyTest#testDscpPolicyAddV6Policies
+android.net.cts.DscpPolicyTest#testParcelingDscpPolicyIsLossless
+android.net.cts.DscpPolicyTest#testRemoveAllDscpPolicies
+android.net.cts.DscpPolicyTest#testRemoveDscpPolicy_InvalidPolicy
+android.net.cts.DscpPolicyTest#testRemoveDscpPolicy_RemoveImmediatelyAfterAdd
+android.net.cts.DscpPolicyTest#testRemoveDscpPolicy_RemoveReverseOrder
+android.net.cts.DscpPolicyTest#testRemoveDscpPolicy_RemoveSameOrderAsAdd
+android.net.cts.DscpPolicyTest#testSendDscpPolicyWithoutInterfaceName
+android.net.cts.NetworkAgentTest#testIngressToVpnAddressFiltering_VpnLegacy
+android.net.cts.NetworkAgentTest#testIngressToVpnAddressFiltering_VpnOem
+android.net.cts.NetworkAgentTest#testIngressToVpnAddressFiltering_VpnPlatform
+android.net.cts.NetworkAgentTest#testRegisterAfterUnregister
+android.net.cts.NetworkAgentTest#testUnregisterAfterReplacement
+
 [no IPsec: the kernel's XFRM needs CAP_NET_ADMIN, which no sandbox has; no SPI (IpSecManager.ResourceUnavailableException), no FEATURE_IPSEC_TUNNELS, so no IKEv2 VPN profile of the platform either]
 android.net.cts.Ikev2VpnTest#testDeleteVpnProfile
 android.net.cts.Ikev2VpnTest#testProvisionVpnProfileAllPreConsented

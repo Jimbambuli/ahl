@@ -41,6 +41,7 @@ sh location set-location-enabled true >> $O/grant.txt 2>&1
 sh activity start-activity -W --activity-clear-top -n $P/.Main --es io.github.jimbambuli.ahl.steps wifiloc > $O/start2.txt 2>&1   # a new instance (onCreate)
 for i in $(seq 100); do grep -qs 'SYS wifi location startScan' $AL $O/logcat.txt && break; sleep 0.1; done; sleep 2   # the scan: 0.5 s
 { cat $AL 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat.txt; } > $O/app.log
+{ sh netpolicy set restrict-background true; sh netpolicy get restrict-background; } > $O/datasaver.txt 2>&1
 timeout 30 bash $B/box.sh am cmd dumpsys connectivity > $O/connectivity.txt 2>&1
 timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
@@ -90,6 +91,8 @@ chk "the same network becomes metered at run time (NetworkManager's Metered): on
 chk "a captive portal (NetworkManager's connectivity PORTAL): CAPTIVE_PORTAL, not validated, as NetworkMonitor reports one" \
   "grep -q 'SYS net callback onCapabilitiesChanged wifi=false ethernet=true internet=true validated=false notMetered=true portal=true' $O/app.log && grep -q 'NetworkManager connectivity 2 -> validation result 0 portal' $O/broker.log"
 chk "... and validated again after the login (FULL)" "grep 'SYS net callback onCapabilitiesChanged' $O/app.log | tail -1 | grep -q 'ethernet=true internet=true validated=true notMetered=true portal=false'"
+chk "the netd stand-in refuses what it does not do: no idle timer on the Wi-Fi network, no data saver" \
+  "grep -q 'stand-in: netd idletimerAddInterface from uid 1000: refused' $O/broker.log && grep -q '^Restrict background status: disabled' $O/datasaver.txt"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 grep -o 'stand-in: [^ ]* [^ ]*' $O/broker.log | sort -u > $O/standins.txt
 kill -KILL -- -$BW 2>/dev/null; kill $NM 2>/dev/null; wait $NM 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)
