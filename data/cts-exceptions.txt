@@ -254,7 +254,7 @@ com.android.cts.blob.BlobStoreManagerTest#testStorageAttributedToSelf
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_acquireLease
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_withExpiredLease
 
-[HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make (coordinator's decision, round R112)]
+[HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make]
 android.hardware.input.cts.tests.AsusGamepadTest#testAllKeys
 android.hardware.input.cts.tests.AsusGamepadTest#testAllMotions
 android.hardware.input.cts.tests.GameviceGv186Test#testAllKeys
@@ -359,7 +359,7 @@ android.content.pm.cts.PackageManagerTest#testGetPackageInfo_ApexSupported_ApexP
 android.content.pm.cts.PackageManagerTest#testGetPackageInfo_apkInApex_hasApexPackageName
 android.content.pm.cts.PackageManagerTest#testGetPackageUid
 
-[android.software.cts is not declared ("fully CTS compatible", frameworks/native/data/etc/android.software.cts.xml); with it declared all pass (round R112)]
+[android.software.cts is not declared ("fully CTS compatible", frameworks/native/data/etc/android.software.cts.xml); with it declared all pass]
 android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredFeatureDefined
 android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredFeatureDefined_usingTags
 android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredMultiDeny_usingTags
