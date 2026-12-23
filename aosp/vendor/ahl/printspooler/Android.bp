@@ -1,0 +1,22 @@
+// The print spooler of the world (com.android.printspooler): AOSP's PrintSpooler library, unchanged (PrintSpoolerService keeps the jobs, RemotePrintDocument
+// lays out and writes the app's document, PdfManipulationService edits it), with the desktop's print dialog in place of PrintActivity.
+android_app {
+    name: "AhlPrintSpooler",
+    manifest: "AndroidManifest.xml",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    static_libs: ["PrintSpoolerLib"],
+    platform_apis: true,
+    certificate: "platform",
+    // PrintActivity and what only it uses go
+    optimize: {
+        enabled: true,
+        shrink: true,
+        shrink_resources: true,
+        obfuscate: false,
+        proguard_flags_files: ["proguard.flags"],
+    },
+    dex_preopt: {
+        enabled: false,
+    },
+}

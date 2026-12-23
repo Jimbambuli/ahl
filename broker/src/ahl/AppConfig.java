@@ -234,6 +234,12 @@ final class AppConfig {
                 else DesktopOpen.request(pkg, x, uid);
                 return null;
             }
+            if (method.equals("print")) {
+                android.content.pm.ApplicationInfo f = info(pm, android.print.PrintManager.PRINT_SPOOLER_PACKAGE_NAME);
+                if (f == null || f.uid != uid) throw new SecurityException("uid " + uid + ": only for the print spooler");
+                DesktopPrint.request(pkg, x);
+                return null;
+            }
             if (uid != android.os.Process.SHELL_UID && !starter(uid)) throw new SecurityException("uid " + uid + ": only for the starter");
             if (method.equals("location")) return HostLocation.call(pkg, x);
             if (method.equals("display")) return DesktopState.display();

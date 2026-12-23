@@ -44,6 +44,7 @@ ask() { local n=$1; shift; : > $V/$n; env -u LD_PRELOAD -u LD_LIBRARY_PATH timeo
 for n in sensors bluetooth fprint modem seat; do if [ -x $N/bin/ahl_$n ]; then ask $n 10 $N/bin/ahl_$n; else : > $V/$n; fi; done
 if [ -x $N/bin/ahl_camera ]; then ask camera 15 env -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $N/bin/ahl_camera --probe; else : > $V/camera; fi
 ask usb 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}"
+ask print 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Print version
 # the linker configuration, plus the real paths of /data and /data/app: where /data/app is a symlink (a portal sub-sandbox) the
 # linker checks an app's files by their real path (ART's dlopen of its oat/x86_64/base.odex)
 cp -r $DV/linkerconfig/. $WP/linkerconfig/; chmod -R u+w $WP/linkerconfig
@@ -214,6 +215,10 @@ if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
 # UsbService, else neither; each device is opened only with the user's yes
 if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
+# Printing: with the desktop's Print portal the world has android.software.print and PrintManagerService (its dialog and printers are
+# the desktop's), else neither: PrintManager.print() gives no job, as on a device without printing
+if grep -q uint32 $V/print; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.software.print" />\n</permissions>\n' > $WP/product/etc/permissions/android.software.print.xml; fi
 # Touch screen: with touch on the desktop's seat now the world has android.hardware.touchscreen (faketouch stays), without a
 # multitouch level; Mutter reports touch only after the first one, so the next start may have it
 if grep -qx touch $V/seat; then mkdir -p $WP/product/etc/permissions
