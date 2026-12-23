@@ -55,6 +55,7 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 #include "xdg-session-management-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -431,6 +432,8 @@ struct WaylandFrameComposer::State {
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
+        zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
+        std::string exportHandle;
         bool window() const { return toplevel != nullptr || layer != nullptr; }
         bool dismissed = false;   // the desktop dismissed its popup (popup_done): no window until Android shows it anew
         int32_t placedDx = INT32_MIN, placedDy = 0, placedW = 0, placedH = 0;   // its popup's place and size as positioned
@@ -515,6 +518,7 @@ struct WaylandFrameComposer::State {
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
     xdg_toplevel_icon_manager_v1* icons = nullptr;
+    zxdg_exporter_v2* exporter = nullptr;
     zwlr_layer_shell_v1* layerShell = nullptr;      // layers of the desktop (KWin; Mutter has none)
     xdg_session_manager_v1* sessionManager = nullptr;   // the desktop keeps a window's place per app (KWin, Mutter)
     wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
@@ -601,6 +605,8 @@ struct WaylandFrameComposer::State {
     void createLayer(Task* t, uint32_t level, const char* ns);
     void makeWindow(Task* t, const std::string& title, const std::string& appId);
     void setMaxSize(Task* t);
+    std::set<int32_t> exportAsked;   // the broker's "export ID" not yet answered
+    void exportWindow(Task* t);
     std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
     // the tasks' icons (the broker's "icon ID SIZE" with a memfd of SIZE x SIZE premultiplied ARGB8888 pixels, the icon of the
     // task's app as its window bar shows it), until the broker removes the task or names it home: the icon of each toplevel
@@ -1981,6 +1987,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->decorations = static_cast<zxdg_decoration_manager_v1*>(bind(&zxdg_decoration_manager_v1_interface, 1));
     } else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
+    } else if (!strcmp(iface, zxdg_exporter_v2_interface.name)) {
+        st->exporter = static_cast<zxdg_exporter_v2*>(bind(&zxdg_exporter_v2_interface, 1));
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
         st->layerShell = static_cast<zwlr_layer_shell_v1*>(bind(&zwlr_layer_shell_v1_interface, 4));
     } else if (!strcmp(iface, xdg_session_manager_v1_interface.name)) {
@@ -2041,6 +2049,15 @@ void activationDone(void* data, xdg_activation_token_v1* token, const char* valu
     f->st->activateDeadline = nowNs() + 1000000000;
 }
 const xdg_activation_token_v1_listener kActivationToken = {activationDone};
+
+void exportedHandle(void* data, zxdg_exported_v2*, const char* handle) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock l(t->st->mu);
+    t->exportHandle = handle;
+    t->st->exportAsked.erase(t->id);
+    t->st->tell("exported %d %s", t->id, handle);
+}
+const zxdg_exported_v2_listener kExported = {exportedHandle};
 
 }  // namespace
 
@@ -2894,6 +2911,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         setMinSize(t);
         setMaxSize(t);
         joinSession(t);   // before the first commit: the desktop puts it where the app's window was
+        exportWindow(t);
         if (fullscreens.count(t->id) != 0) {   // the app's window was fullscreen when it closed (the broker remembers it)
             xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
             ALOGI("hwc3-wayland: task %d: fullscreen from the start", t->id);
@@ -2933,6 +2951,18 @@ void State::makeWindow(Task* t, const std::string& title, const std::string& app
     }
     createToplevel(t, title, appId);
     if (pips.count(t->id) != 0) ALOGI("hwc3-wayland: task %d: picture-in-picture as a toplevel (the compositor has no layers)", t->id);
+}
+
+// the window's handle for a dialog of the desktop's (xdg-foreign), where the broker asked for it (mu held)
+void State::exportWindow(Task* t) {
+    if (exporter == nullptr || t->toplevel == nullptr || exportAsked.count(t->id) == 0) return;
+    if (t->exported == nullptr) {
+        t->exported = zxdg_exporter_v2_export_toplevel(exporter, t->surface);
+        zxdg_exported_v2_add_listener(t->exported, &kExported, t);
+    } else if (!t->exportHandle.empty()) {
+        exportAsked.erase(t->id);
+        tell("exported %d %s", t->id, t->exportHandle.c_str());
+    }
 }
 
 // the task's fixed size (the broker's phone or tablet mode) as its window's largest (mu held), as its smallest is
@@ -3085,6 +3115,8 @@ void State::destroyToplevel(Task* t) {
     wl_surface_destroy(t->target);
     dropShadow(t);
     wp_viewport_destroy(t->viewport);
+    if (t->exported != nullptr) zxdg_exported_v2_destroy(t->exported);
+    t->exported = nullptr, t->exportHandle.clear();
     if (t->toplevel != nullptr) xdg_toplevel_destroy(t->toplevel);
     // after the toplevel: KWin keeps a window's place in its session when its toplevel goes (XdgToplevelWindow::handleRoleDestroyed),
     // only while the window is still in the session
@@ -3597,6 +3629,7 @@ void State::taskLine(const std::string& line) {
         wishes.erase(id);
         taskIcons.erase(id);
         pips.erase(id);
+        exportAsked.erase(id);
         fullscreens.erase(id);
         maxSizes.erase(id);
         aspects.erase(id);
@@ -3615,6 +3648,14 @@ void State::taskLine(const std::string& line) {
         }
         if (topTask == id) topTask = 0;
         tasks.erase(it);
+        return;
+    }
+    if (sscanf(line.c_str(), "export %d", &id) == 1) {   // answered "exported ID HANDLE", "-" for none
+        std::unique_lock l(mu);
+        exportAsked.insert(id);
+        auto it = tasks.find(id);
+        if (exporter == nullptr) tell("exported %d -", id);
+        else if (it != tasks.end()) exportWindow(it->second.get());   // else once its window is made
         return;
     }
     int32_t size = 0;
