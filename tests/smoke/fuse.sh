@@ -63,6 +63,19 @@ sh appops set $F2 MANAGE_EXTERNAL_STORAGE allow >> $O/install.txt 2>&1
 run manage $F2 "$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,pa:exists:$V/Android/data/$F1,st:stat:$V/Android/.uid-$A_UID/data/$F1,pa:exists:$V/Android/.uid-$A_UID/data/$F1,st:unlink:$D/a.png,st:stat:$D/a.png"
 sh appops set $F2 MANAGE_EXTERNAL_STORAGE default >> $O/install.txt 2>&1
 run unmanaged $F2 "st:open:$DL/a.txt,st:list:$DL,pa:read:$DL/a.txt"
+# B installs packages (REQUEST_INSTALL_PACKAGES, an app op): the other apps' obb directories, never their data; an obb there before its app is
+OB=$V/Android/obb
+sh appops set $F2 REQUEST_INSTALL_PACKAGES allow >> $O/install.txt 2>&1
+run installer $F2 "pa:write:$OB/$F1/main.obb,pa:read:$OB/$F1/main.obb,pa:list:$OB/$F1,pa:write:$V/Android/data/$F1/obb.txt,pa:exists:$V/Android/data/$F1,st:stat:$V/Android/data/$F1,st:stat:$V/Android/.uid-$A_UID/obb/$F1,st:stat:$V/Android/.uid-$A_UID/data/$F1,pa:list:$V/Android/data,pa:list:$OB"
+run obbown $F1 "pa:read:$OB/$F1/main.obb,pa:delete:$OB/$F1/main.obb,pa:exists:$OB/$F2,pa:list:$OB"
+sh package uninstall $F1 >> $O/install.txt 2>&1
+run before $F2 "pa:mkdir:$OB/$F1,pa:write:$OB/$F1/main.obb"
+install_apks $B/files.apk
+run after $F1 "pa:read:$OB/$F1/main.obb"
+sh appops set $F2 REQUEST_INSTALL_PACKAGES deny >> $O/install.txt 2>&1
+waitfor "Killing .*$F2.*REQUEST_INSTALL_PACKAGES changed" 20
+run uninstaller $F2 "pa:read:$OB/$F1/main.obb,st:stat:$OB/$F1,pa:mkdir:$OB/$F2.other,pa:delete:$OB/$F1/main.obb"
+run kept $F1 "pa:read:$OB/$F1/main.obb"
 # MediaProvider's daemon ends (its process stopped): StorageManagerService mounts the volume anew, the broker's client takes the new session
 sh activity force-stop $MP > $O/kill.txt 2>&1
 await 60 bash -c "[ \$(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge 2 ]"
@@ -212,6 +225,20 @@ c "... A's picture removed" "st stat $D/a.png err 2$" $O/manage.log
 c "... by path: A's text file read" "pa read $DL/a.txt ok size 9" $O/manage.log
 c "... ... A's Android/data not there (B's sandbox shows its own alone)" "pa exists $V/Android/data/$F1 exists false" $O/manage.log
 c "... A's directories in the volume's Android/.uid-UID (box.sh) not found either" "st stat $V/Android/.uid-$A_UID/data/$F1 err 2$" $O/manage.log
+M_SHA=$(printf 'AHL pa main.obb\n' | sha256sum | cut -c1-16)
+c "B with REQUEST_INSTALL_PACKAGES (an app op): a file written into A's Android/obb" "pa write $OB/$F1/main.obb ok wrote 16 length 16" $O/installer.log
+c "... ... read, listed" "pa read $OB/$F1/main.obb ok size 16 sha $M_SHA" $O/installer.log
+chk "... ... (the list)" "grep -q 'pa list $OB/$F1 ok \[main.obb\]' $O/installer.log"
+c "... ... Android/obb listed, as in /mnt/installer" "pa list $OB ok \[([^]]* )?$F1( |\])" $O/installer.log
+c "... A reads it in its own directory" "pa read $OB/$F1/main.obb ok size 16 sha $M_SHA" $O/obbown.log
+c "... ... and sees no other app's (no installer)" "pa exists $OB/$F2 exists false" $O/obbown.log
+c "... ... nor Android/obb's list" "pa list $OB null" $O/obbown.log
+c "... never A's Android/data: not written" "pa write $V/Android/data/$F1/obb.txt refused" $O/installer.log
+chk "... ... not found, not listed; nor the volume's Android/.uid-UID" "grep -q 'st stat $V/Android/data/$F1 err 2\$' $O/installer.log && grep -q 'pa exists $V/Android/data/$F1 exists false' $O/installer.log && grep -q 'pa list $V/Android/data null' $O/installer.log && [ \$(grep -c 'st stat $V/Android/.uid-$A_UID/[a-z]*/$F1 err 2\$' $O/installer.log) = 2 ]"
+c "... an obb written before its app is installed: the app has it" "pa read $OB/$F1/main.obb ok size 16 sha $M_SHA" $O/after.log
+c "... taken away: StorageManagerService ends the app" "Killing .*$F2.*REQUEST_INSTALL_PACKAGES changed" $L
+c "... ... A's obb gone for it: not read" "pa read $OB/$F1/main.obb refused" $O/uninstaller.log
+chk "... ... not found, no directory made there, nothing deleted" "grep -q 'st stat $OB/$F1 err 2\$' $O/uninstaller.log && grep -q 'pa mkdir $OB/$F2.other ok false dir false' $O/uninstaller.log && grep -q 'pa read $OB/$F1/main.obb ok size 16' $O/kept.log"
 chk "... ... by path neither" "[ -n '$A_UID' ] && grep -q 'pa exists $V/Android/.uid-$A_UID/data/$F1 exists false' $O/manage.log"
 chk "... ... (unlink done)" "grep -q 'st unlink $D/a.png ok' $O/manage.log"
 c "MANAGE_EXTERNAL_STORAGE revoked: the text file no more" "st open $DL/a.txt $E" $O/unmanaged.log

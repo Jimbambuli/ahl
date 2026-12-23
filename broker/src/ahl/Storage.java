@@ -141,9 +141,9 @@ final class Storage extends ahl.storage.IStorage.Stub {
                 r.add(s);
             }
         }
-        // an app's own directories are not the daemon's: each sandbox has its own (box.sh appzygote), which a device has not
+        // an app's own directories are its sandbox's (box.sh appzygote); another app's obb is MediaProvider's to decide (installers, as /mnt/installer), its data nobody's
         if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).startsWith(".uid-")
-                || (r.size() >= 4 && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb"))))) {
+                || (r.size() >= 4 && r.get(2).equalsIgnoreCase("data")))) {
             throw new Fuse.Errno(OsConstants.ENOENT);
         }
         return r;
