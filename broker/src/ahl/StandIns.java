@@ -479,8 +479,8 @@ final class StandIns {
                         data.enforceInterface("android.os.IInstalld");
                         String pkg = data.readString();
                         java.nio.file.Path d = java.nio.file.Paths.get(data.readString());
-                        java.nio.file.Path app = java.nio.file.Paths.get("/data/app");
-                        if (!d.isAbsolute() || !d.normalize().equals(d) || !d.startsWith(app) || d.getNameCount() < 3) {
+                        // a package's directory or a staged session's
+                        if (!d.isAbsolute() || !d.normalize().equals(d) || !d.startsWith("/data/app") && !d.startsWith("/data/app-staging") || d.getNameCount() < 3) {
                             reply.writeException(new IllegalArgumentException("not a package directory: " + d));
                             return true;
                         }
