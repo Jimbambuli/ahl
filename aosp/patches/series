@@ -132,3 +132,4 @@ frameworks/av frameworks-av-0004-media-resources-of-a-client-under-its-calling-p
 frameworks/base frameworks-base-0049-pending-writes-of-the-services-done-at-shutdown.diff
 frameworks/native frameworks-native-0059-rpc-no-java-objects-released-once-the-vm-ends.diff
 frameworks/native frameworks-native-0060-inputflinger-a-pointer-s-events-go-to-the-window-the-host-has-it-on.diff
+frameworks/base frameworks-base-0050-audiomanager-output-buses-are-no-devices-of-an-app.diff

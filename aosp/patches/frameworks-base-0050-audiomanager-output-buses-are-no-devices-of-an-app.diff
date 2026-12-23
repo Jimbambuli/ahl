@@ -1,0 +1,38 @@
+AudioManager: the output buses of audio policies are no devices of an app
+
+Where every app plays on an output bus of its own, AudioManager listed the
+buses among the outputs, 32 of them beside the speaker, and as communication
+devices, which a call app offers to the user. getDevices(), its callback and
+getAvailableCommunicationDevices() leave them out. A player's routed device,
+asked for by its port, stays the bus it is on.
+
+diff --git a/media/java/android/media/AudioManager.java b/media/java/android/media/AudioManager.java
+index 24037d4..66db51e 100644
+--- a/media/java/android/media/AudioManager.java
++++ b/media/java/android/media/AudioManager.java
+@@ -8066,10 +8066,16 @@ public class AudioManager {
+      * @see {@link GET_DEVICES_OUTPUTS} and {@link GET_DEVICES_INPUTS}
+      **/
+     private static boolean checkFlags(AudioDevicePort port, int flags) {
++        if (port.type() == AudioSystem.DEVICE_OUT_BUS && (flags & GET_DEVICES_WITH_BUSES) == 0) {
++            return false;
++        }
+         return port.role() == AudioPort.ROLE_SINK && (flags & GET_DEVICES_OUTPUTS) != 0 ||
+                port.role() == AudioPort.ROLE_SOURCE && (flags & GET_DEVICES_INPUTS) != 0;
+     }
+ 
++    // checkFlags: also the buses audio policies route clients to, which no app or user chooses.
++    private static final int GET_DEVICES_WITH_BUSES = 1 << 30;
++
+     private static boolean checkTypes(AudioDevicePort port) {
+         return AudioDeviceInfo.convertInternalDeviceToDeviceType(port.type()) !=
+                     AudioDeviceInfo.TYPE_UNKNOWN;
+@@ -8230,7 +8236,7 @@ public class AudioManager {
+         if (portId == 0) {
+             return null;
+         }
+-        AudioDeviceInfo[] devices = getDevicesStatic(flags);
++        AudioDeviceInfo[] devices = getDevicesStatic(flags | GET_DEVICES_WITH_BUSES);
+         for (AudioDeviceInfo device : devices) {
+             if (device.getId() == portId) {
+                 return device;
