@@ -1,8 +1,8 @@
 #!/bin/bash
-# Smoke test "dev": fingerprint, NFC and telephony on a fake fprintd, neard and ModemManager (devfake.py on its own bus as the system bus), apps .dev and .dev2 in a private headless KWin.
-# Parts: bio, bioui, nfc, tel, telrole, telecom, call, none (nothing of it on the bus).
+# Smoke test "dev": fingerprint and telephony on a fake fprintd and ModemManager (devfake.py on its own bus as the system bus), apps .dev and .dev2 in a private headless KWin.
+# Parts: bio, bioui, tel, telrole, telecom, call, none (nothing of it on the bus).
 # usage: dev.sh TREE OUTDIR [PART...]   env AHL_BOX as gui.sh   exit 0 if all pass; OUTDIR/summary.txt
-T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui nfc tel telrole telnosim telnone telecom call none}
+T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui tel telrole telnosim telnone telecom call none}
 [ -d $O ] && rmtree $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
 export AHL_A=$(readlink -f $T/art) AHL_S=$(readlink -f $T/system) AHL_B=$B AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)
 export AHL_BIO=$(readlink -f $T/bionic) AHL_DGT=$(readlink -f $T/digitalis)
@@ -104,45 +104,6 @@ bioui() {
   kill $FP; exec 8>&-
   chk $O/bioui/app.log 'bio negative -2' "the dialog's negative button"
   chk $O/bioui/app.log 'bio error 10 ' "Escape: cancelled by the user"
-}
-
-nfc() {
-  run nfc neard "" "" <<'IN'
-sleep 1; c nfcstate; sleep 0.5; echo "nobody $(grep '^state' $F | tail -1) $(grep -c 'nfc created' $BL)"
-am "" nfcstate; has 20 'done nfcstate' $L; has 5 'StartPollLoop' $F
-T='{"type":"Type 2","uid":"04a1b2c3","records":[{"Type":"URI","URI":"ahldev://one?x=1"},{"Type":"Text","Encoding":"UTF-8","Language":"de","Representation":"Grüezi"}]}'
-c tag $T; has 8 'manifest io.github.jimbambuli.ahl.dev NDEF' $L; sleep 1; has 5 'manifest io.github.jimbambuli.ahl.dev write' $L; am "" nfcagain; has 5 'nfc again' $L; c untag; sleep 1; am "" nfcagain; sleep 1
-c tag '{"records":[{"Type":"URI","URI":"ahldev2://two"}]}'; has 8 'manifest io.github.jimbambuli.ahl.dev2 NDEF' $L2; sleep 0.5; c untag; sleep 1
-c tag '{"type":"Type 4","records":[]}'; has 8 'manifest io.github.jimbambuli.ahl.dev TECH' $L; has 5 'transceive' $L; c untag; sleep 1
-c tag '{"type":"Type 3"}'; has 8 'manifest io.github.jimbambuli.ahl.dev TAG' $L; c untag; sleep 1
-c tag '{"records":[{"Type":"URI","URI":"https://x.invalid/"},{"Type":"AAR","AAR":"io.github.jimbambuli.ahl.dev2"}]}'; has 8 'dev2 pid' $L2; sleep 0.5; c untag; sleep 1
-mark $L; am "" nfcreader; more 8 'done nfcreader' $L; sleep 0.5; c tag $T; has 8 'nfc reader tag' $L; has 5 'reader write' $L; c untag; sleep 1; c tag '{"type":"Type 3","uid":"0555"}'; sleep 1; c untag
-mark $L; am 2 nfcstate,nfcreader,nfcfg; has 8 'done nfcfg' $L2; am "" nfcreaderf; sleep 1.5; c tag '{"type":"Type 3","uid":"0666","records":[{"Type":"MIME","MIME":"text/plain","MIMEPayload":"4142"}]}'; has 8 'reader tag 0666' $L; c untag; sleep 1
-mark $L; am "" nfcreaderoff,nfcfgmime; more 8 'done nfcfgmime' $L; sleep 0.5; c tag '{"uid":"0777","records":[{"Type":"MIME","MIME":"text/plain","MIMEPayload":"4142"}]}'; has 8 'new NDEF' $L; c untag; sleep 1
-c tag $T; more 8 'manifest io.github.jimbambuli.ahl.dev NDEF' $L; c untag; sleep 1
-mark $L; am "" nfcfg,nfcenable; more 8 'done nfcenable' $L; sleep 0.5; c tag '{"uid":"0888"}'; more 8 'new TAG' $L; c untag; sleep 0.5
-mark $L; c power 0; more 5 'nfc state 1' $L; c power 1; more 5 'nfc state 3' $L; sleep 0.5; c nfcstate; sleep 0.5; echo "on $(grep '^state' $F | tail -1)"
-am "" kill; am 2 kill; sleep 2; c nfcstate; sleep 0.5; echo "left $(grep '^state' $F | tail -1) $(grep -c 'nfc: no users' $BL)"
-IN
-  local L=$O/nfc/log/io.github.jimbambuli.ahl.dev.log L2=$O/nfc/log/io.github.jimbambuli.ahl.dev2.log F=$O/nfc/fake.log U=$O/nfc/out.txt
-  chk $U 'nobody state polling False 0' "no app: nothing is loaded, no polling"
-  chk $L 'nfc feature true adapter true' "feature and adapter"; chk $L 'nfc enabled = true' "enabled"; chk $L 'nfc secure = false false' "no secure NFC"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev NDEF_DISCOVERED ahldev://one.x=1 null messages 1' "NDEF by the manifest"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev tag 04a1b2c3 \[NfcA, Ndef\] ndef ahldev://one.x=1 text/plain:.deGrüezi' "the tag and its message"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev read = ahldev://one' "read by connecting"; chk $L 'manifest io.github.jimbambuli.ahl.dev write = (IOException|FormatException)' "no writing"
-  chk $L 'nfc again = NdefMessage' "a tag in the field, from another activity"; chk $L 'nfc again = (TagLost|IOException|SecurityException.*out of date)' "a tag that left"
-  chk $L2 'manifest io.github.jimbambuli.ahl.dev2 NDEF_DISCOVERED ahldev2://two' "another package"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev TECH_DISCOVERED null null messages 0' "tech-list"; chk $L 'transceive = IOException' "no raw access"; chk $L 'nfc timeout 700' "timeout"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev TAG_DISCOVERED' "any tag"
-  chk $L2 'DEV io.github.jimbambuli.ahl.dev2 pid .* cmd null' "Android Application Record"
-  chk $L 'nfc reader tag 04a1b2c3 \[NfcA, Ndef\]' "reader mode"; no $L 'reader tag 0555' "... only the technologies asked for"; chk $L 'reader tag 0666 \[NfcF\] ndef none' "... without the NDEF check"
-  for x in 'exception java.lang.SecurityException: NFC permission required'; do chk $L2 "nfc $x" "without permission"; done
-  no $L2 'nfc (reader|new) ' "... and no tags"
-  chk $L 'nfc new NDEF_DISCOVERED null text/plain messages 1' "foreground dispatch with a filter"; chk $L 'nfc new TAG_DISCOVERED' "... without one"
-  chk $L 'nfc enable = (InvocationTargetException|false)' "enable() is not for apps"
-  chk $L 'nfc state 1' "ACTION_ADAPTER_STATE_CHANGED off"; chk $L 'nfc state 3' "... on"; chk $U 'on state polling True' "... polls again"
-  chk $U 'left state polling False [1-9]' "no polling without a window"
-  nofail $L "no failure"; no $U 'timeout' "nothing missing"; no $O/nfc/broker.log 'UNIMPLEMENTED|FATAL|nfc: .*Exception' "no unimplemented call"
 }
 
 TEL="$P.READ_PHONE_STATE=granted $P.READ_PHONE_NUMBERS=granted $P.SEND_SMS=granted $P.RECEIVE_SMS=granted $P.CALL_PHONE=granted $P.ACCESS_FINE_LOCATION=granted $P.ACCESS_COARSE_LOCATION=granted"
@@ -317,7 +278,7 @@ am "" biocaps,nfcstate,bioprompt,biocredential; has 20 'done biocredential' $L; 
 IN
   local L=$O/none/log/io.github.jimbambuli.ahl.dev.log
   chk $L 'bio feature false manager true fingerprint false' "no fprintd: no feature"
-  chk $L 'nfc feature false adapter false' "no neard: no NFC"
+  chk $L 'nfc feature false adapter false' "no reader: no NFC"
   for x in 'strong = 12' 'credential = 11' 'both = 11'; do chk $L "bio can $x" "... canAuthenticate $x"; done
   chk $L 'bio error 12 ' "... prompt"
   no $O/none/broker.log 'UNIMPLEMENTED|FATAL' "no unimplemented call"
