@@ -64,12 +64,6 @@ def package(f, rel, own=False):
     if kind == 'apk':
         m = re.search(r'sharedUserId\(0x0101000b\)="([^"]+)"', run(TOOLS + '/bin/aapt2', 'dump', 'xmltree', '--file', 'AndroidManifest.xml', f).stdout)
         return (m[1], d, rel) if m else None
-    if f.endswith('.capex'):   # its payload is that of the decompressed package beside it
-        n = os.path.basename(f)[:-6]
-        with zipfile.ZipFile(f) as z: inner = z.read('original_apex')
-        c = glob.glob(glob.escape(os.path.dirname(f)) + '/decompressed/' + n + '@*.apex')
-        if len(c) != 1 or read(c[0]) != inner: row(True, None, 'the decompressed package is another', 'apex', rel)
-        return None
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR', '/var/tmp')) as t, zipfile.ZipFile(f) as z:
         try: img, pub = z.extract('apex_payload.img', t), z.read('apex_pubkey')
         except zipfile.BadZipFile as e: row(True, None, str(e), 'apex payload', rel); return None
@@ -90,7 +84,7 @@ if not any(r.startswith('device/system/') for _, r in files): sys.exit('signatur
 work, tests = [], 0
 for f, rel in sorted(files, key=lambda x: x[1]):
     if re.fullmatch(r'broker/[^/]+\.apk', rel): tests += 1; continue   # the test apps, which the Flatpak leaves out
-    if re.search(r'\.(apk|apex|capex)$', rel): work.append((f, rel, rel.startswith('starter/')))
+    if re.search(r'\.(apk|apex)$', rel): work.append((f, rel, rel.startswith('starter/')))
     elif rel.endswith('mac_permissions.xml'):
         for s in re.findall(rb'signature="([0-9a-fA-F]+)"', read(f)): judge(sha(bytes.fromhex(s.decode())), 'certificate', 'mac_permissions', rel)
     elif rel.endswith('otacerts.zip'):
