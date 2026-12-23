@@ -1,0 +1,93 @@
+# CTS on AHL
+
+`tests/cts/cts` runs AOSP's Compatibility Test Suite on AHL. AOSP's own `cts-tradefed`, unchanged, does the work: it installs,
+runs, shards and retries. `cts` builds the suite, starts the test worlds, and reads the results.
+
+A test world is an AHL world with AOSP's `adbd`, which only the test part of a source build has. Each has its own home, D-Bus,
+headless compositor, cameras and sound. Tradefed and its adb server run in a network namespace of their own without USB: they
+never see your phones, your adb server or your own AHL.
+
+**This is a development tool. Its results are no official CTS report and say nothing about Android compatibility.**
+
+## What the machine needs
+
+- AHL built from this repository (`make-ahl setup`, `make-ahl build`, see [the main README](../../README.md)), with the same
+  `AHL_BASE`. The AOSP tree is needed too, the suite is built from it.
+- Linux with user namespaces and Landlock ABI 6 (kernel 6.12 or later): without its signal scope the world's `adbd` does not start.
+- `kwin_wayland`, `dbus-run-session`, `bwrap`, `setpriv`, `python3`, PipeWire (`pipewire`, `pipewire-pulse`, `wireplumber`,
+  `pw-cli`, `pactl`) and GStreamer (`gst-launch-1.0` with its PipeWire and PulseAudio plugins)
+- `pasta` (package passt) and `/dev/net/tun`, for the modules with test networks
+- Space: about 5 GB for 300 module directories; for the whole suite an estimated 40 GB, 100 to 200 GB more in AOSP's `out/`,
+  and up to 60 GB of logs
+- Memory: about 1.5 GB for the first world with Tradefed, 0.6 GB for each further one
+
+## A small selection
+
+```
+cd runtime/tests/cts
+./cts build CtsMidiTestCases CtsAdbHostTestCases
+./cts run CtsMidiTestCases CtsAdbHostTestCases
+```
+
+`build` makes the modules, the helper APKs they install, and Tradefed, and puts them into `$AHL_BASE/work/cts/android-cts`. It
+also downloads the media files a module names in its configuration (from `dl.google.com`, once, into `work/cts/media`), as the
+test worlds have no way to the internet. Modules built earlier stay in the suite.
+
+`run` takes whole modules, or `MODULE:CLASS` and `MODULE:CLASS#METHOD`. `--worlds N` runs at most N worlds at the same time.
+`--tree DIR` tests another assembled tree. What follows `--` goes to Tradefed.
+
+`./cts build --default` and `./cts run --group default` take the short selection of `data/cts-modules.txt`; the build script's
+`build --cts` does the same.
+Long modules (camera, codecs, security, keystore, views, window manager) are not in it: run them by name.
+
+## The whole suite
+
+```
+./cts build
+./cts run --worlds 4 --all
+```
+
+Expect hours for the build and days for the run. `--group NAME` takes only the modules of one component as AOSP's module
+configurations name it (`art`, `framework`, `media`, `security` and so on). Prefer groups: each is a run of its own.
+
+## Going on with a run
+
+^C or a TERM signal ends Tradefed and stops the worlds. Then, or after a crash of the machine:
+
+```
+./cts run --resume RUN            # what has not run yet
+./cts run --resume RUN --failed   # the failed tests too
+```
+
+This is Tradefed's own `retry`. It goes on behind the last finished module (a module that was running starts again), and its
+result contains the earlier ones. The tree must be the same: Tradefed compares the build fingerprint.
+
+## Reading the results
+
+```
+./cts result [RUN]                # the last run without RUN
+./cts why [--run RUN] [TEST...]   # messages and stacks, grouped by cause; TEST is a part of a name
+./cts compare RUN1 RUN2           # tests whose result differs
+```
+
+`result` prints a line for each module: `ok` (nothing red but known failures), `red`, `skipped`, or `UNFINISHED`. It lists
+new red tests, and known failures that pass now. It exits with 1 if there is any of these or an unfinished module. Do not rely on
+Tradefed's own exit code: 0 only means that it ran to its end.
+
+Tradefed's reports (`test_result.html`) are in `RUN/KIND/results/DATE` (one per session), its logs and the devices' logcat in `RUN/KIND/logs`,
+the worlds' own logs in `RUN/KIND/wN`.
+
+## Lists
+
+- `data/cts-exceptions.txt`: the known failures, each `class#method` under a `[reason]`. Add a test only when its cause is known;
+  the cases of a parameterized test count under the method's name. Remove a test when it passes.
+- `data/cts-modules.txt`: the modules that need a world with test networks or Bluetooth, the ones that run alone, the ones left out
+  of `--group` and `--all` (a module you name runs anyway), the short selection, and the options Tradefed gets, all with reasons.
+
+## What cannot work
+
+- root, several users and work profiles, updates of APEXes and the system image, 32-bit code, input methods, virtual machines
+- modules that need two devices
+- tests that forward a port between the host and an app: the adb shell has no network
+- the tests of the security bulletins (`@AsbSecurityTest`): AOSP's CTS plan leaves them to its Security Test Suite
+- tests that check a real radio, SIM or modem; without the hardware they skip themselves

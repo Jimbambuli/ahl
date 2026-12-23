@@ -145,6 +145,7 @@ What another key means:
 For development: `build` (this folder) is the build system `make-ahl build` runs; `build --parts NAME,...` runs smoke parts
 (`tests/smoke/parts`), which need a desktop session's programs (a Wayland compositor such as kwin_wayland) and, for some
 parts, more test data.
+[tests/cts/README.md](tests/cts/README.md) describes running AOSP's Compatibility Test Suite.
 
 ## The Flatpak's rights
 
