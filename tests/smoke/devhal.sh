@@ -102,6 +102,10 @@ chk "RPC binder: data appended into the bytes of an object of a Parcel (a file d
   "grep -q '^rpcbinder objects: .*: 5 of 5 refused; appended after a file descriptor: the descriptor and the data read back\$' $O/rpcbinder.txt"
 chk "RPC binder: a reply as large as the kernel's binder takes arrives (keystore2's list of long aliases), a larger one is refused, the session goes on" \
   "grep -q '^rpcbinder large: a reply of [0-9]* bytes: arrived; of [0-9]* bytes, .*: refused; the next call: answered\$' $O/rpcbinder.txt"
+chk "RPC binder: a Parcel is sent again as over the kernel's binder: twice to its session, to another one, oneway, received and handed on, filled anew (frameworks-native-0054)" \
+  "grep -q '^rpcbinder sent again: .*twice to its session: arrived; to another one: arrived; to the first again: arrived; oneway twice: arrived; handed on by the handler that received it: arrived; a received reply sent on twice: arrived; emptied, filled and sent twice: arrived\$' $O/rpcbinder.txt"
+chk "... a target that does not take it answers with an error; its binders and descriptors are released afterwards" \
+  "grep -q '^rpcbinder sent again: .*: refused, then to its own session: arrived; afterwards its binder and descriptors: released\$' $O/rpcbinder.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 # the preloaded libraries (libahl_d_prio, libahl_d_owner) in a bionic test program (ahl_preload: its dlsym is the one they call)
 timeout 30 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/apex /apex --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig \
