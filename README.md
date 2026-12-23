@@ -1,7 +1,9 @@
-# AHL: AOSP Host Layer (work in progress)
+# AHL (work in progress)
 
-AHL runs Android apps on the Linux desktop. Apps run on the unchanged AOSP 16
-framework with ART, hwui and Skia; each app gets its own Wayland window, and a
+Android apps on the Linux desktop.
+
+Apps run on the framework of AOSP 16 itself (with a list of small patches), with
+ART, hwui and Skia; each app gets its own Wayland window, and a
 small broker provides Android's system services over binder on Unix sockets.
 Each app runs in its own sandbox. Hardware comes from Linux and the desktop
 (PipeWire, portals, BlueZ, ModemManager, GeoClue, fprintd), shipped as a
@@ -22,6 +24,9 @@ runtime/make-ahl package   # the Flatpak bundle ~/ahl-build/out/ahl-x86_64.flatp
 
 A first build takes about 2 hours, 35 GB of downloads and 210 GB of disk space (measured; details there). Requirements, what is fetched and pinned where,
 the signing key of AHL Settings and troubleshooting: [runtime/README.md](runtime/README.md#building-from-source).
+
+[runtime/tests/cts](runtime/tests/cts/README.md) runs AOSP's Compatibility Test Suite on AHL, as a development tool
+(its results are no official CTS report).
 
 Not released yet (version 0.9.9 in progress). AHL grew out of
 [APK Starter](https://github.com/Jimbambuli/apk-starter), which is built on
