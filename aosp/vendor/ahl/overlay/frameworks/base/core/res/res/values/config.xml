@@ -2,7 +2,7 @@
 <!-- AHL's values of the framework's resources (the product's PRODUCT_PACKAGE_OVERLAYS, ahl_x86_64.mk). -->
 <resources>
     <!-- The desktop owns the wallpaper: no wallpaper service; apps get DisabledWallpaperManager, as on devices
-         without one (SystemServiceRegistry) -->
+         without one (SystemServiceRegistry). AOSP's default wallpaper, which nothing shows then, is one pixel (drawable-*, 7 MB) -->
     <bool name="config_enableWallpaperService">false</bool>
     <!-- The desktop owns the screen saver: DreamManagerService runs (UiModeManagerService asks it), Android starts no dream -->
     <bool name="config_dreamsSupported">false</bool>

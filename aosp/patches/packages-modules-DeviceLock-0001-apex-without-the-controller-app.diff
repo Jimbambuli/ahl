@@ -1,0 +1,20 @@
+device lock APEX: the API without the controller app
+
+The app locks a device its owner pays off, with a server and a kiosk app of the
+creditor. The feature android.software.device_lock is declared in a file of the
+app: without it SystemServer starts no DeviceLockService and DeviceLockManager
+is null, as on a device without the feature. The API's classes stay.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -89,9 +89,6 @@
+     file_contexts: ":com.android.devicelock-file_contexts",
+     key: "com.android.devicelock.key",
+     certificate: ":com.android.devicelock.certificate",
+-    apps: [
+-        "DeviceLockController",
+-    ],
+     updatable: false,
+     future_updatable: true,
+ }

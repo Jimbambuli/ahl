@@ -1,0 +1,17 @@
+remote key provisioning APEX: without its app
+
+The app fetches attestation keys from the maker's server. There is none, and
+RemoteProvisioningService, its only client, is not started; BOOT_COMPLETED and
+every removal of a package started it.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -38,7 +38,6 @@
+     ],
+     updatable: true,
+     min_sdk_version: "33",
+-    apps: ["rkpdapp"],
+     compile_multilib: "both",
+     licenses: [
+         "Android-Apache-2.0",

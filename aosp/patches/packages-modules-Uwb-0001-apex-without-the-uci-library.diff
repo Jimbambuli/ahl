@@ -1,0 +1,22 @@
+UWB APEX: without the native UCI stack
+
+Only UwbService loads it, which SystemServer starts with the feature
+android.hardware.uwb alone.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -23,13 +23,6 @@
+     name: "com.android.uwb-defaults",
+     bootclasspath_fragments: ["com.android.uwb-bootclasspath-fragment"],
+     systemserverclasspath_fragments: ["com.android.uwb-systemserverclasspath-fragment"],
+-    multilib: {
+-        both: {
+-            jni_libs: [
+-                "libuwb_uci_jni_rust",
+-            ],
+-        },
+-    },
+     apps: [
+         "ServiceUwbResources",
+     ],

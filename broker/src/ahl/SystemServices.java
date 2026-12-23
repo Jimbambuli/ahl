@@ -427,11 +427,6 @@ final class SystemServices {
         steps.put("selectiontoolbar", () -> ssm.startService("com.android.server.selectiontoolbar.SelectionToolbarManagerService"));
         steps.put("appbinding", () -> ssm.startService("com.android.server.appbinding.AppBindingService$Lifecycle"));
         steps.put("mediacommunication", () -> ssm.startService("com.android.server.media.MediaCommunicationService"));
-        steps.put("devicelock", () -> {
-            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_DEVICE_LOCK))
-                ssm.startServiceFromJar("com.android.server.devicelock.DeviceLockService",
-                        "/apex/com.android.devicelock/javalib/service-devicelock.jar");
-        });
         // SystemServer's condition (sensitiveNotificationAppProtection || sensitiveContentAppProtection) is fixed here: both flags are fixed read only, their classes not in the boot class path; the view flag is on (ViewRootImpl asks this service)
         steps.put("sensitivecontent", () -> ssm.startService("com.android.server.SensitiveContentProtectionManagerService"));
         steps.put("ready", () -> {
