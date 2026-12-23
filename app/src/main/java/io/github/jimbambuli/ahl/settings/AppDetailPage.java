@@ -101,6 +101,7 @@ final class AppDetailPage extends Page {
         names.addView(Ui.text(a, app.label(), com.google.android.material.R.attr.textAppearanceTitleLarge));
         names.addView(Ui.secondary(a, app.pkg()));
         head.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        AppDrag.from(head, a, app, icon);
         column.addView(head);
 
         LinearLayout buttons = new LinearLayout(a);

@@ -884,4 +884,8 @@ public class MainActivity extends AppCompatActivity {
     void message(String text) {
         if (shown != null) Snackbar.make(shown.panes, text, Snackbar.LENGTH_LONG).show();
     }
+
+    void message(String text, int action, Runnable run) {
+        if (shown != null) Snackbar.make(shown.panes, text, Snackbar.LENGTH_LONG).setAction(action, v -> run.run()).show();
+    }
 }

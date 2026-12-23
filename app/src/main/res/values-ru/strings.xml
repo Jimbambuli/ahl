@@ -105,6 +105,7 @@
     <string name="menu_remove">Убрать из меню</string>
     <string name="menu_updating">Обновление пункта меню…</string>
     <string name="menu_failed">Не удаётся изменить пункт меню %1$s</string>
+    <string name="drag_no_entry">У %1$s нет пункта меню</string>
     <string name="preparing">Подготовка…</string>
     <string name="install_q">Установить %1$s?</string>
     <string name="update_q">Обновить %1$s?</string>

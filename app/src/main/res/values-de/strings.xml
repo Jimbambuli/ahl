@@ -101,6 +101,7 @@
     <string name="menu_remove">Aus dem Menü entfernen</string>
     <string name="menu_updating">Menüeintrag wird erneuert…</string>
     <string name="menu_failed">Der Menüeintrag von %1$s kann nicht geändert werden</string>
+    <string name="drag_no_entry">%1$s hat keinen Menüeintrag</string>
     <string name="preparing">Wird vorbereitet…</string>
     <string name="install_q">%1$s installieren?</string>
     <string name="update_q">%1$s aktualisieren?</string>

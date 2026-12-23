@@ -99,6 +99,7 @@
     <string name="menu_remove">メニューから削除</string>
     <string name="menu_updating">メニュー項目を更新中…</string>
     <string name="menu_failed">%1$s のメニュー項目を変更できません</string>
+    <string name="drag_no_entry">%1$s にはメニュー項目がありません</string>
     <string name="preparing">準備中…</string>
     <string name="install_q">%1$s をインストールしますか?</string>
     <string name="update_q">%1$s を更新しますか?</string>
