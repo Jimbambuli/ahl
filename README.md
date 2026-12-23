@@ -104,7 +104,8 @@ Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpa
 
 The keys of the Android world itself (platform, APEX modules and so on) are described in [docs/signing.md](docs/signing.md).
 
-AHL Settings is the world's privileged app in `/product`; it is signed with a key of whoever builds it. `make-ahl setup`
+AHL Settings is the world's privileged app in `/product`, built as a release (`assembleRelease`: not debuggable, without R8); it
+is signed with a key of whoever builds it. `make-ahl setup`
 makes one, once: `keys/ahl-settings.p12` (PKCS12, alias `ahl-settings`, the password in `keys/ahl-settings.pass`, both only
 readable for you). Keep it for later builds. To use a key of your own instead:
 
