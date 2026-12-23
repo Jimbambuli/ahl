@@ -37,7 +37,7 @@ enum ahl_vaapi_type {
     AHL_VAAPI_DONE = 8,    /* helper: status 0, or a negative errno */
     AHL_VAAPI_ENCODE = 9,  /* encoder session: the picture in the dma-buf (fd: fourcc, width, height, offset/pitch of each
                               plane) with tag, flags (EOS: the last; SYNC: a sync frame) and the encoder's settings (taken
-                              at the session's first picture); without fd only the end of the
+                              at the session's first picture, bit rate and frame rate with every one); without fd only the end of the
                               stream (flags EOS). Replies PACKET ..., then DONE */
     AHL_VAAPI_PACKET = 10, /* helper: size bytes of bitstream in a memfd (fd), the tag of its picture, flags (KEY, CONFIG:
                               the codec's headers, before the first picture's packet) */

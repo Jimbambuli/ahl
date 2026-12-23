@@ -333,8 +333,8 @@ private:
         work->result = err;
     }
 
-    // the picture's size and the encoder's settings (the helper takes them at a stream's first picture), a sync frame
-    // on request (cleared once taken, as C2SoftAvcEnc does)
+    // the picture's size and the encoder's settings (the helper takes them at a stream's first picture, the bit rate and
+    // frame rate with every one), a sync frame on request (cleared once taken, as C2SoftAvcEnc does)
     void settings(VaapiSession::Input* in, uint32_t* flags) {
         Intf::Lock lock = mIntf->lock();
         in->width = mIntf->mSize->width;
