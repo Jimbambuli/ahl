@@ -1,0 +1,109 @@
+PrintManagerService: the print spooler starts with the first use of printing
+
+At a user's unlock PrintManagerService made the user's state and removed the
+print jobs of the last boot, and it made the state for any change of a
+package; all of it binds to the spooler. A world starts with the app the user
+opens, so each start made a process nobody needed. The state is now made when
+printing is first used.
+
+diff --git a/services/print/java/com/android/server/print/PrintManagerService.java b/services/print/java/com/android/server/print/PrintManagerService.java
+index 0182d90..9b8a5cb 100644
+--- a/services/print/java/com/android/server/print/PrintManagerService.java
++++ b/services/print/java/com/android/server/print/PrintManagerService.java
+@@ -60,6 +60,7 @@ import android.printservice.recommendation.IRecommendationsChangeListener;
+ import android.printservice.recommendation.RecommendationInfo;
+ import android.provider.Settings;
+ import android.service.print.PrintServiceDumpProto;
++import android.util.ArraySet;
+ import android.util.Log;
+ import android.util.SparseArray;
+ import android.util.proto.ProtoOutputStream;
+@@ -123,6 +124,9 @@ public final class PrintManagerService extends SystemService {
+ 
+         private final SparseArray<UserState> mUserStates = new SparseArray<>();
+ 
++        /** Users unlocked since boot who have not used printing yet. */
++        private final ArraySet<Integer> mUsersWithObsoletePrintJobs = new ArraySet<>();
++
+         PrintManagerImpl(Context context) {
+             mContext = context;
+             mUserManager = (UserManager) context.getSystemService(Context.USER_SERVICE);
+@@ -916,9 +920,16 @@ public final class PrintManagerService extends SystemService {
+                     return false;
+                 }
+ 
++                /** Without one there is nothing to update: it is made from the packages of its time. */
++                private boolean hasUserState(int userId) {
++                    synchronized (mLock) {
++                        return mUserStates.get(userId) != null;
++                    }
++                }
++
+                 @Override
+                 public void onPackageModified(String packageName) {
+-                    if (!mUserManager.isUserUnlockingOrUnlocked(getChangingUserId())) return;
++                    if (!hasUserState(getChangingUserId())) return;
+                     UserState userState = getOrCreateUserStateLocked(getChangingUserId(), false,
+                             false /* enforceUserUnlockingOrUnlocked */);
+ 
+@@ -938,7 +949,7 @@ public final class PrintManagerService extends SystemService {
+ 
+                 @Override
+                 public void onPackageRemoved(String packageName, int uid) {
+-                    if (!mUserManager.isUserUnlockingOrUnlocked(getChangingUserId())) return;
++                    if (!hasUserState(getChangingUserId())) return;
+                     UserState userState = getOrCreateUserStateLocked(getChangingUserId(), false,
+                             false /* enforceUserUnlockingOrUnlocked */);
+ 
+@@ -958,7 +969,7 @@ public final class PrintManagerService extends SystemService {
+                 @Override
+                 public boolean onHandleForceStop(Intent intent, String[] stoppedPackages,
+                         int uid, boolean doit) {
+-                    if (!mUserManager.isUserUnlockingOrUnlocked(getChangingUserId())) return false;
++                    if (!hasUserState(getChangingUserId())) return false;
+                     synchronized (mLock) {
+                         // A background user/profile's print jobs are running but there is
+                         // no UI shown. Hence, if the packages of such a user change we need
+@@ -996,7 +1007,7 @@ public final class PrintManagerService extends SystemService {
+ 
+                 @Override
+                 public void onPackageAdded(String packageName, int uid) {
+-                    if (!mUserManager.isUserUnlockingOrUnlocked(getChangingUserId())) return;
++                    if (!hasUserState(getChangingUserId())) return;
+                     synchronized (mLock) {
+                         if (hasPrintService(packageName)) {
+                             UserState userState = getOrCreateUserStateLocked(getChangingUserId(),
+@@ -1032,8 +1043,19 @@ public final class PrintManagerService extends SystemService {
+ 
+             UserState userState = mUserStates.get(userId);
+             if (userState == null) {
+-                userState = new UserState(mContext, userId, mLock, lowPriority);
++                // It binds to the spooler, which an app may not.
++                final long identity = Binder.clearCallingIdentity();
++                try {
++                    userState = new UserState(mContext, userId, mLock, lowPriority);
++                } finally {
++                    Binder.restoreCallingIdentity(identity);
++                }
+                 mUserStates.put(userId, userState);
++                if (mUsersWithObsoletePrintJobs.remove(userId)) {
++                    // Off the caller's thread, as it binds to the spooler.
++                    final UserState newState = userState;
++                    BackgroundThread.getHandler().post(() -> newState.removeObsoletePrintJobs());
++                }
+             } else if (shouldUpdateState) {
+                 userState.updateIfNeededLocked();
+             }
+@@ -1055,6 +1077,12 @@ public final class PrintManagerService extends SystemService {
+ 
+                     UserState userState;
+                     synchronized (mLock) {
++                        if (mUserStates.get(userId) == null) {
++                            // A user state binds to the spooler: made with the first use of
++                            // printing, or every boot would start the spooler.
++                            mUsersWithObsoletePrintJobs.add(userId);
++                            return;
++                        }
+                         userState = getOrCreateUserStateLocked(userId, /* lowPriority */ true,
+                                 /* enforceUserUnlockingOrUnlocked */ false,
+                                 /* shouldUpdateState */ true);
