@@ -1,7 +1,7 @@
 #!/bin/bash
 # Smoke test "cast": an app's screen capture (MediaProjection) in the device world, in a test session as clipboard.sh (KWin): Android's consent dialog AND the desktop's (ScreenCast portal, answered by portalimpl.sh).
 # The source is Android's display, not the portal's stream (a magenta test stream that must not show); casttest's window is green (00c000). Dialog buttons are clicked by the desktop's pointer.
-# Cases: 1 yes/yes, 2 no in Android's, 3 no in the desktop's, 4 the desktop ends sharing, 5 an app's own call of ahl.app_config "desktop screencast" is refused.
+# Cases: 1 yes/yes, 2 no in Android's, 3 no in the desktop's, 4 the desktop ends sharing, 6 the desktop locks, 5 an app's own call of ahl.app_config "desktop screencast" is refused.
 # usage: cast.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.casttest
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -70,6 +70,16 @@ touch $O/deny; NS3=$(grep -c '^Start' $I); NX3=$(grep -c '^Session.Close ' $I); 
 ask 3; press 3 button1 && waitfor "casttest *: done" 30 $((ND3 + 1)) && iwait '^Session.Close ' 10 $((NX3 + 1)); rm -f $O/deny
 NST=$(grep -cE "casttest *: stopped" $L)
 ask 4 --ez hold true; press 4 button1 && waitfor "casttest *: holding" 60 && { kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1)); }
+# 6. the desktop locks (its screen saver: org.freedesktop.ScreenSaver, as KDE has it) during a capture
+saver() { python3 -I -c '
+from gi.repository import Gio, GLib
+I = Gio.DBusNodeInfo.new_for_xml("<node><interface name=\"org.freedesktop.ScreenSaver\"><method name=\"GetActive\"><arg type=\"b\" direction=\"out\"/></method></interface></node>").interfaces[0]
+c = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+c.register_object("/org/freedesktop/ScreenSaver", I, lambda c, s, p, i, m, a, v: v.return_value(GLib.Variant("(b)", (True,))), None, None)
+Gio.bus_own_name_on_connection(c, "org.freedesktop.ScreenSaver", 0, None, None)
+GLib.MainLoop().run()' & SAV=$!; }
+NST6=$(grep -cE "casttest *: stopped" $L); NH6=$(grep -cE "casttest *: holding" $L)
+ask 6 --ez hold true; press 6 button1 && waitfor "casttest *: holding" 60 $((NH6 + 1)) && { saver; waitfor "casttest *: stopped" 10 $((NST6 + 1)); kill $SAV; }
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -95,6 +105,8 @@ chk "3. yes in Android's dialog, no in the desktop's: RESULT_CANCELED, the porta
   "[ \$(grep -cE '${R}result 7 0 false' $L) -ge 2 ] && [ \$(grep -c '^Start' $I) -gt '$NS3' ] && [ \$(grep -c '^Session.Close ' $I) -gt '$NX3' ]"
 chk "4. the desktop ends the sharing (its session closed): Android's projection stops" \
   "grep -q '^Session.Closed ' $I && [ \$(grep -cE '${R}stopped' $L) -gt '$NST' ] && grep -qE '${R}holding' $L"
+chk "6. the desktop locks: Android's display sleeps, the projection stops as on a device that locks" \
+  "[ \$(grep -cE '${R}holding' $L) -gt '$NH6' ] && grep -q 'desktop idle: screen saver: .*screensaver=true.*display to sleep' $O/broker.log && [ \$(grep -cE '${R}stopped' $L) -gt '$NST6' ]"
 chk "5. an app's own call of the broker's way to the desktop (ahl.app_config desktop screencast): SecurityException (only the dialog's package)" "grep -qE '${R}direct SecurityException' $L"
 chk "every process ended with the test: the world's, the portal's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null && ! kill -0 $PIP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

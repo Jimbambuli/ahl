@@ -101,6 +101,16 @@ final class DesktopScreenCast {
         catch (Exception e) { D.warn("broker: screen cast: stop: " + e); }
     }
 
+    /** the desktop locks: the projection of a consent stops, as MediaProjectionManagerService stops it when the keyguard shows (an app that may project without asking goes on there too) */
+    static void locked() {
+        synchronized (DesktopScreenCast.class) {
+            if (held == null || !held.started) return;
+            D.log("broker: screen cast for " + held.pkg + ": the desktop locks: the projection stops");
+        }
+        try { service.stopActiveProjection(StopReason.STOP_DEVICE_LOCKED); }
+        catch (Exception e) { D.warn("broker: screen cast: stop: " + e); }
+    }
+
     private static void close(Held h, String why) {
         if (held == h) held = null;
         if (h.closed) return;
