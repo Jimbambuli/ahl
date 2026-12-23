@@ -2,6 +2,7 @@
 # build.sh TREE WORK [BRANCH]: io.github.Jimbambuli.AHL from a build tree (parts may be links into build's store), installed into the user installation as BRANCH (default master), and a bundle WORK/ahl-ARCH.flatpak (not with FP_NO_BUNDLE=1). The tree is copied to WORK/tree with only its own links resolved: the device world inside keeps its absolute links into /system and /apex, which `tar -ch` would lose.
 #   env FB_STARTER: the starter app's APK (the manifest's starter/, else the tree's); FB_OPTS: extra flatpak-builder options (LXC: --disable-rofiles-fuse);
 #   FB_STATE, FB_REPO: flatpak-builder's state dir and OSTree repo outside WORK, kept between builds (default WORK/state, WORK/repo); FB_NO_INSTALL=1: only the repo, not the user installation
+#   FB_GPG_KEY, FB_GPG_HOME: the repository signed with this key of this GnuPG home (docs/signing.md); FB_REPO_URL, FB_GPG_PUBLIC: the address of the repository and its public key, which the bundle names for updates
 set -e
 T=$(readlink -f $1); WK=$(mkdir -p $2 && readlink -f $2); BR=${3:-master}; F=$(cd $(dirname $0) && pwd -P); ID=io.github.Jimbambuli.AHL
 for d in broker own data device venus; do [ -d $T/$d ] || { echo "tree: $d missing"; exit 2; }; done
@@ -18,7 +19,17 @@ ln -sfn $C $S/tree
 FPB=(flatpak-builder); command -v flatpak-builder > /dev/null || FPB=(flatpak run --env=FLATPAK_USER_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/flatpak org.flatpak.Builder)
 t=$(date +%s)
 "${FPB[@]}" --user --force-clean $FB_OPTS --default-branch=$BR --repo=$RP $INST --state-dir=$ST $WK/build $S/$ID.yml
+# signed by the host's flatpak: org.flatpak.Builder does not see a GnuPG home in /tmp
+if [ -n "$FB_GPG_KEY" ]; then
+  GPG=(--gpg-sign=$FB_GPG_KEY --gpg-homedir=$FB_GPG_HOME)
+  for r in $(cd $RP/refs/heads && find app runtime -type f -path "*/$BR" 2> /dev/null); do
+    IFS=/ read -r k n a _ <<< "$r"; K=; [ $k = app ] || K=--runtime
+    # a head that is the same as in the last run is signed already
+    o=$(flatpak build-sign $K --arch=$a "${GPG[@]}" $RP $n $BR 2>&1) || [[ $o == *already*signed* ]] || { echo "$o" >&2; exit 1; }
+  done
+  flatpak build-update-repo --title=AHL --default-branch=$BR "${GPG[@]}" $RP
+fi
 b=$(date +%s)
 [ -n "$FP_NO_BUNDLE" ] && { echo "build $((b-t)) s"; exit 0; }
-flatpak build-bundle $RP $WK/ahl-$(uname -m).flatpak $ID $BR
+flatpak build-bundle ${FB_REPO_URL:+--repo-url=$FB_REPO_URL --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo} ${FB_GPG_PUBLIC:+--gpg-keys=$FB_GPG_PUBLIC} $RP $WK/ahl-$(uname -m).flatpak $ID $BR
 e=$(date +%s); echo "build $((b-t)) s, bundle $((e-b)) s, $(stat -c %s $WK/ahl-$(uname -m).flatpak) bytes"

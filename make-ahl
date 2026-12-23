@@ -26,7 +26,8 @@
 #   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
 #   makes); AHL_BRANCH (the Flatpak's branch, default master); AHL_RELEASE=1: the version of VERSION as it is (a release),
 #   else VERSION-dev+COMMIT (build); AHL_SIGN_KEYS=DIR: the world signed with the keys in DIR, needed for a release
-#   (docs/signing.md). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
+#   (docs/signing.md); AHL_REPO_KEY=FILE: the private OpenPGP key the Flatpak repository is signed with, needed for a release;
+#   AHL_REPO_URL: the address the repository will have (docs/signing.md). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
 set -eo pipefail
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
@@ -165,6 +166,27 @@ pw_include() {
   export AHL_PW_INC=${AHL_PW_INC:-$s/files/include}
 }
 
+# --- package
+# the repository's key in a GnuPG home of its own, which ends with this script
+repo_key() {
+  [ -f "$AHL_REPO_KEY" ] || die "no key file AHL_REPO_KEY=$AHL_REPO_KEY"
+  GH=$(mktemp -d); trap 'gpgconf --homedir $GH --kill all; gpgconf --homedir $GH --remove-socketdir 2> /dev/null; rm -rf $GH' EXIT
+  gpg --homedir $GH --batch -q --import "$AHL_REPO_KEY" || die "AHL_REPO_KEY: gpg does not import it"
+  export FB_GPG_HOME=$GH FB_GPG_PUBLIC=$O/ahl-repo.gpg FB_REPO_URL=${AHL_REPO_URL:-https://example.org/ahl/repo}
+  FB_GPG_KEY=$(gpg --homedir $GH --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" && !n++ {print $10}'); export FB_GPG_KEY
+  [ -n "$FB_GPG_KEY" ] || die "AHL_REPO_KEY has no private key"
+  mkdir -p $O; gpg --homedir $GH --batch --yes -o $FB_GPG_PUBLIC --export $FB_GPG_KEY
+  [ -n "${AHL_REPO_URL:-}" ] || say "WARNING: no AHL_REPO_URL: the bundle, ahl.flatpakrepo and ahl.flatpakref name the placeholder $FB_REPO_URL"
+}
+# what a user adds or opens: the repository's address with its public key
+repo_files() {
+  local k; k=$(base64 -w0 $FB_GPG_PUBLIC)
+  printf '%s\n' "[Flatpak Repo]" Title=AHL "Comment=Android apps on the Linux desktop" Homepage=https://github.com/Jimbambuli/ahl \
+    Url=$FB_REPO_URL GPGKey=$k > $O/ahl.flatpakrepo
+  printf '%s\n' "[Flatpak Ref]" Title=AHL Name=$ID Branch=$BR Url=$FB_REPO_URL SuggestRemoteName=ahl IsRuntime=false \
+    RuntimeRepo=$FLATHUB GPGKey=$k > $O/ahl.flatpakref
+}
+
 # --- clean
 # remove PATH...: only below AHL_BASE (or AHL Settings' Gradle outputs); paths and sizes first, with AHL_CLEAN_ASK=1 only after a "yes"; mounts below are unmounted first and rm stays on its file system (tools/rmtree)
 remove() {
@@ -222,13 +244,16 @@ case $1 in
     [ -f $O/ahl-settings.apk ] && [ -d $C/tree-x86_64/broker ] || die "make-ahl build first"
     if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release
       [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
+      [ -n "${AHL_REPO_KEY:-}" ] || die "a release's repository is signed: AHL_REPO_KEY=FILE (docs/signing.md)"
       AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $C/tree-x86_64 $O/ahl-settings.apk > $O/signatures.txt \
         || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
     fi
+    [ -z "${AHL_REPO_KEY:-}" ] || repo_key
     # without rofiles-fuse (no FUSE mount in a container or user namespace) flatpak-builder copies instead of hard-linking from its cache; the result is the same
     mkdir -p $O; FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
       bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
     mv $C/flatpak/ahl-$(uname -m).flatpak $O/
+    [ -z "${AHL_REPO_KEY:-}" ] || repo_files
     say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;
   install)
     [ -f $O/ahl-$(uname -m).flatpak ] || die "make-ahl package first"
