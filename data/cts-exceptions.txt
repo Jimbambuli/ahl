@@ -64,9 +64,6 @@ android.graphics.fonts.SystemFontsTest#testFontsFallbackUnreadable
 [our media_codecs.xml is in /system/etc, where AOSP's list is read too; the test only looks into the codec module]
 android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 
-[System.loadLibrary of an NDK library by its name (libamidi), not of the app: the class loader's search does not reach the NDK's mapping (F2f rest)]
-android.nativemidi.cts.NativeMidiEchoTest#test_AA_LibAMidiExists
-
 [network: traffic per uid, which Linux does not count for a process (NetworkStatsService without its BPF programs)]
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
 
@@ -105,20 +102,10 @@ android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStre
 [thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) comes from rtkit or the Realtime portal, never below their MinNiceLevel (rtkit: -15); without them or on their refusal the nearest allowed niceness, reported as success (exception, broker/jni/prio.c): THREAD_PRIORITY_AUDIO (-16) and -20 are not reached; in the device world (device-ART path) a refused niceness or scheduling policy succeeds without effect, until RTKit for the audio thread (named deviation, broker/jni/prio_device.c, AHL draft 7.1 §5)]
 android.os.cts.ProcessTest#testMiscMethods
 
-[UiAutomationTest: no accessibility services of apps (an Android AccessibilityService is not bound; the desktop's assistive technology is AT-SPI), "Test accessibility service not found"]
-android.app.uiautomation.cts.UiAutomationTest#testDontSuppressAccessibility_canStartA11yService
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationSuppressingA11yServices_a11yServiceStartsWhenDestroyed
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationSuppressingA11yServices_a11yServiceStartsWhenFlagsChange
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationWithDontUseAccessibilityFlag_shutsDownA11yService
-android.app.uiautomation.cts.UiAutomationTest#testUiAutomationWithNoFlags_shutsDownA11yService
-
 [UiAutomationTest: no home screen on the desktop (ActivityLaunchUtils waits for it), and the display's picture is the desktop's (takeScreenshot: null)]
 android.app.uiautomation.cts.UiAutomationTest#testTakeScreenshot
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats_NoAnimation
-
-[technically open: UiAutomationShellTest#testExecuteShellCommand_script gives the device's sh a script on stdin and gets no output; the other cases (echo, stdin, stderr, an invalid command and program) pass since the shell's commands are in the device world; cause not examined]
-android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_script
 
 [IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
