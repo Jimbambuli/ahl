@@ -499,7 +499,7 @@ proxies read only as a copy; `readlink(/proc/self/fd/N)` names the host's path; 
 
 ### CTS of the shared storage (R84)
 
-`data/cts.txt`: CtsScopedStorageDeviceOnlyTest, CtsScopedStorageGeneralTest, CtsScopedStorageRedactUriTest and
+CtsScopedStorageDeviceOnlyTest, CtsScopedStorageGeneralTest, CtsScopedStorageRedactUriTest and
 CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are these named deviations:
 
 | A device | Here | Tests |

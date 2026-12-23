@@ -34,7 +34,7 @@ STATES = {
                      dns='192.0.2.53', metered=4, n=1),
     'wifi-metered': dict(ac=P + '/ActiveConnection/2', type='802-11-wireless', iface='wlan0', addr='198.51.100.20',
                          gw='198.51.100.1', dns='198.51.100.53', metered=1, n=2),
-    # the CTS setup's Wi-Fi (tests/cts/cts.sh): interface and addresses pasta gives the namespace, IPv6 2001:db8::3/64 via fe80::1, DNS only over IPv4
+    # the CTS setup's Wi-Fi (tests/cts/session.sh): interface and addresses pasta gives the namespace, IPv6 2001:db8::3/64 via fe80::1, DNS only over IPv4
     'wifi': dict(ac=P + '/ActiveConnection/3', type='802-11-wireless', iface='wlan0', addr='10.0.2.15', gw='10.0.2.2', dns='10.0.2.3',
                  metered=4, n=3, dns6=False),
 }

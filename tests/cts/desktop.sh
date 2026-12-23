@@ -1,4 +1,4 @@
-# desktop.sh (sourced in pkg.sh's session by ctstest.sh and device.sh): the desktop a CTS world runs on: cameras, microphone, sound, a mouse. DEV: its processes, for the caller to end.
+# desktop.sh (sourced in pkg.sh's session by device.sh): the desktop a CTS world runs on: cameras, microphone, sound, a mouse. DEV: its processes, for the caller to end.
 # Camera and microphone: a private PipeWire with a test picture and tone; CTS_CAMERA=libcamera: libcamera's virtual pipeline instead
 # (as tests/smoke/world.sh world_pipewire libcamera): the first at the CDD's 2 MP camera sizes, the second, external, at 640x480 and 320x240.
 PWC=$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d; mkdir -p $PWC; LC=disabled; BW=
