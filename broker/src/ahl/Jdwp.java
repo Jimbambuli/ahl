@@ -37,7 +37,25 @@ final class Jdwp {
         new java.io.File(path).delete();
     }
 
+    /** a CTS test world's adbd (the tree's test part, tests/cts/adbd; the Flatpak has none): the debuggable app's connection goes to it */
+    private static final String ADBD = System.getenv("AHL_TEST_ADBD") == null || !new java.io.File(System.getenv("AHL_TREE") + "/device/test/adbd/box.sh").exists()
+            ? null : System.getenv("AHL_SHELL") + "/jdwp.sock";
+
+    private static void toAdbd(android.net.LocalSocket c) {
+        try (android.net.LocalSocket s = c) {
+            try (android.net.LocalSocket a = new android.net.LocalSocket()) {
+                a.connect(new android.net.LocalSocketAddress(ADBD, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                a.setFileDescriptorsForSend(new java.io.FileDescriptor[] {s.getFileDescriptor()});
+                a.getOutputStream().write(String.valueOf(s.getPeerCredentials().getPid()).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            } catch (java.io.IOException e) {
+                D.warn("jdwp: no adbd at " + ADBD + ": " + e);
+                android.os.SystemClock.sleep(1000);   // ART asks again as soon as this closes
+            }
+        } catch (java.io.IOException e) { }
+    }
+
     private static void process(android.net.LocalSocket c) {
+        if (ADBD != null) { toAdbd(c); return; }
         android.net.LocalSocket l = null;
         android.net.LocalServerSocket debuggers = null;
         java.io.File path = null, link = null;

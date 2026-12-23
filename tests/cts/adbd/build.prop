@@ -1,0 +1,1 @@
+service.adb.listen_addrs=localfilesystem:/data/adbd.sock
