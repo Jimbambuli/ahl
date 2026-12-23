@@ -744,3 +744,9 @@ android.companion.cts.multiprocess.BinderLifecycleTest#test_binderDied_primaryPr
 android.companion.cts.multiprocess.RebindServiceTest#test_ObservingDeviceUuidPresence_rebind
 android.companion.cts.multiprocess.RebindServiceTest#test_rebind_by_application
 android.companion.cts.multiprocess.RebindServiceTest#test_rebind_primary
+
+[out of picture-in-picture a task is a window of the desktop again (freeform display: PipDesktopState.getOutPipWindowingMode, WINDOWING_MODE_UNDEFINED), not fullscreen as the test launched it: no onMultiWindowModeChanged]
+android.server.wm.pip.PinnedStackTests#testConfigurationChangeOrderDuringTransition
+
+[no lock screen without a credential (a device's «Swipe»): the display's sleep alone shows no keyguard, which would stop the projection; the desktop's lock does (part cast)]
+android.media.projection.cts.MediaProjectionStoppingTest#testMediaProjectionStopsOnKeyguard
