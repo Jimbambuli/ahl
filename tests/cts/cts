@@ -2,6 +2,7 @@
 """AOSP's Compatibility Test Suite on AHL test worlds, run by AOSP's own cts-tradefed. See README.md beside this file."""
 import argparse, fcntl, fnmatch, html, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time, urllib.request, zipfile
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -128,6 +129,64 @@ def select(a, lists):
     return list(dict.fromkeys(names))
 
 
+# run --sample
+
+T = 'com.android.tradefed.testtype'
+LIMITS = {f'{T}.AndroidJUnitTest': ('test-timeout:180000', 'shell-timeout:300000'), 'com.android.compatibility.testtype.LibcoreTest': ('test-timeout:180000', 'shell-timeout:300000'),
+          'com.android.compatibility.common.tradefed.testtype.JarHostTest': ('test-case-timeout:300000',), f'{T}.GTest': ('native-test-timeout:600000',)}   # a test that hangs must not hold a sample up
+
+
+def step(count, n):
+    """One test of how many: a power of two, so that a larger sample has all the tests of a smaller one"""
+    s = 1
+    while count > 1.5 * n * s: s *= 2
+    return s
+
+
+def spread(names, n):
+    """About n of the names at equal distances: the same ones each time, over all classes"""
+    names = sorted(set(names)); return names[::step(len(names), n)]
+
+
+def output(*cmd): return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+
+
+def sample(module, n):
+    """Tradefed's arguments for about n tests of a module: a shard by AndroidJUnitRunner or GTest themselves, else include filters; none: the whole module. The counts are estimates from the files, nothing runs for them."""
+    suite = CTS / 'android-cts'; d = suite / 'testcases' / module; tests = list(ET.parse(d / f'{module}.config').iter('test'))
+    kinds = {t.get('class').split('.')[-1] for t in tests}; filters = []
+    if kinds & {'AndroidJUnitTest', 'LibcoreTest'}:
+        count = 0
+        for apk in d.rglob('*.apk'):
+            dump = output(AOSP / 'prebuilts/sdk/tools/linux/bin/dexdump', '-a', apk)
+            count = max(count, dump.count(b' Lorg/junit/Test;'), len(re.findall(rb"\n +name +: 'test\w+'\n +type +: '\(\)V'\n +access +: 0x0001 ", dump)))   # JUnit 4, JUnit 3
+        shard = ['instrumentation-arg:numShards:=%d', 'instrumentation-arg:shardIndex:=0']
+    elif 'GTest' in kinds:
+        count = max((len(set(re.findall(rb'\d\w+_Test\0', f.read_bytes()))) for f in d.rglob('*') if f.is_file()), default=0) or 100   # built without type names: not known
+        shard = ['gtest-env:GTEST_TOTAL_SHARDS=%d', 'gtest-env:GTEST_SHARD_INDEX=0']
+    else:
+        for t in tests:
+            for f in values(t, 'deqp-caselist-file'): filters += spread((d / f).read_text().split(), max(1, n // 10))
+        found = []
+        for jar in {j for t in tests for j in values(t, 'jar')} if 'JarHostTest' in kinds else ():
+            path = next(d.rglob(jar), None)
+            if not path: continue
+            with zipfile.ZipFile(path) as z: classes = [c[:-6].replace('/', '.') for c in z.namelist() if c.startswith(('android', 'com/android')) and c.endswith('.class')]
+            if not classes: continue
+            for text in output(suite / 'jdk/bin/javap', '-v', '-cp', path, *classes).decode(errors='replace').split('\nClassfile '):
+                head = re.search(r'^(public .*?)class ([\w.$]+)', text, re.M)
+                if head and 'abstract' not in head[1]:
+                    found += [f'{head[2]}#{m[1]}' for m in re.finditer(r'^  public (?:final )?void (\w+)\(\)(.*?)(?=^  \w|\Z)', text, re.M | re.S) if 'org.junit.Test\n' in m[2] or m[1].startswith('test')]
+        if step(len(set(found)), n) > 1: filters = spread(found, n)
+        return [a for f in filters for a in ('--include-filter', f'{module} {f}')]
+    return [a for s in shard for a in ('--module-arg', f'{module}:' + (s % step(count, n) if '%' in s else s))] if step(count, n) > 1 else []
+
+
+def sample_args(modules, n):
+    """{module: arguments}; a module with a class or method named is left as it is"""
+    with ThreadPoolExecutor(8) as pool: return dict(zip(modules, pool.map(lambda m: [] if ':' in m else sample(m, n), modules)))
+
+
 def results(stage):
     """a stage's results directories, oldest first (Tradefed's session numbers)"""
     return sorted(d for d in (stage / 'results').glob('*') if d.is_dir() and not d.is_symlink())
@@ -141,7 +200,12 @@ class Stage:
         self.out, self.kind, self.modules, self.extra, self.process = out / kind, kind, modules, extra, None
         self.args = ['cts']
         for line, _ in lists['option']: self.args += shlex.split(line)
-        for m in modules: self.args += ['--include-filter', m.replace(':', ' ')]
+        picked = json.loads((out / 'sample.json').read_text()) if (out / 'sample.json').exists() else {}
+        for m in modules:
+            if '--include-filter' not in picked.get(m, []): self.args += ['--include-filter', m.replace(':', ' ')]
+            self.args += picked.get(m, [])
+        if picked:   # Tradefed's own shards would replace those of the sample
+            self.args += ['--intra-module-sharding', 'false', *(a for c, limits in LIMITS.items() for l in limits for a in ('--test-arg', f'{c}:{l}'))]
         self.args += extra
 
     def retry(self, failed):
@@ -188,6 +252,7 @@ def run(a):
         if (out / 'run.json').exists(): sys.exit(f'cts: {out} has a run (--resume)')
         for n in names: plan.setdefault(next((k for k in KINDS[1:] if match(n.split(':')[0], lists.get(k, []))), 'plain'), []).append(n)
         out.mkdir(parents=True, exist_ok=True); (out / 'run.json').write_text(json.dumps(plan, indent=1))
+        if a.sample: (out / 'sample.json').write_text(json.dumps(sample_args(names, a.sample), indent=1))
     stages = {k: Stage(out, k, plan[k], lists, a.tradefed) for k in KINDS if k in plan}
     if resume: stages = {k: s for k, s in stages.items() if s.retry(a.failed)}
     ended = threading.Event()
@@ -264,13 +329,14 @@ def known_failures(): return {line.split()[0]: head for head, line in heads(ROOT
 
 def result(a):
     known, count, problems, a.run = known_failures(), {}, 0, the_run(a.run)
+    part = any((d / 'sample.json').exists() for d in (a.run, a.run.parent))
     for d in a.run.glob('*/results'):
         if results(d.parent) and not finished(results(d.parent)[-1]): print(f'{d.parent.name}: ended before its end (run --resume), without results of its last session'); problems += 1
     for m in read(a.run).values():
         red, green = {}, set()   # parameterized tests count under their method
         for t, (r, _) in m.tests.items():
             if r == 'FAIL': red[base(t)] = red.get(base(t), 0) + 1
-            elif r == 'ok': green.add(base(t))
+            elif r == 'ok' and not (part and '[' in t): green.add(base(t))   # a sample may have left the red parameters out
         new = [t for t in red if t not in known]; fixed = [t for t in green if t in known and t not in red]
         n = {r: sum(1 for x, _ in m.tests.values() if x == r) for r in ('ok', 'skip', 'FAIL')}
         state = m.state()
@@ -320,6 +386,7 @@ def main():
     r.add_argument('--worlds', type=int, default=1, metavar='N', help='at most N worlds at the same time (Tradefed shards the plain modules)')
     r.add_argument('--group', metavar='NAME', help="default (the short selection) or a component of AOSP's module configurations: media, art, framework...")
     r.add_argument('--all', action='store_true', help='every module of the suite that data/cts-modules.txt does not leave out')
+    r.add_argument('--sample', type=int, metavar='N', help='only about N tests of each module, always the same ones, spread over its classes; a larger N has those of a smaller one')
     r.add_argument('--tree', type=Path, help=f'the assembled tree (default {TREE})')
     r.add_argument('--out', type=Path, metavar='RUN', help='directory of the run (default: a new one in work/cts/runs)')
     r.add_argument('--resume', type=Path, metavar='RUN', help='go on with a run that was ended')
