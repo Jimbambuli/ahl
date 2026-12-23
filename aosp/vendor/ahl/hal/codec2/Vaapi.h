@@ -17,7 +17,7 @@ public:
     static VaapiControl& get();
     uint32_t kinds() const { return mKinds; }   // bit mask (1 << ahl_vaapi_kind), 10 bit at AHL_VAAPI_10BIT, encoders at
                                                 // AHL_VAAPI_ENCODES
-    int32_t open(uint32_t kind, bool encoder);  // a session socket, or -errno (-ENOSPC: too many encoders)
+    int32_t open(uint32_t kind, bool encoder);  // a session socket, or -errno (-ENOSPC: too many of them)
     void closed(bool encoder);                  // a session's socket is closed
     // the picture sizes the GPU's encoder of the kind takes (asked once): false if the helper does not say
     struct Limits { uint32_t minWidth, minHeight, maxWidth, maxHeight; };
@@ -27,7 +27,7 @@ private:
     VaapiControl();
     std::mutex mLock;
     uint32_t mKinds = 0;
-    uint32_t mEncoders = 0;   // open encoder sessions
+    uint32_t mOpen[2] = {};   // open decoder and encoder sessions
     Limits mLimits[AHL_VAAPI_KINDS] = {};
     bool mLimitsAsked[AHL_VAAPI_KINDS] = {};
 };

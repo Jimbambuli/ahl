@@ -46,6 +46,7 @@ enum ahl_vaapi_type {
                               attributes of the driver's encoder configuration), or status < 0 */
 };
 
+#define AHL_VAAPI_MAX_DECODERS 32u        /* decoder sessions at once, of all kinds: the HAL opens no more */
 #define AHL_VAAPI_MAX_ENCODERS 8u         /* encoder sessions at once, of both kinds (media_codecs.xml: concurrent-instances) */
 #define AHL_VAAPI_10BIT 4                 /* PROBE: the shift of the 10-bit kinds in the mask */
 #define AHL_VAAPI_FLAG_EOS 1u             /* DECODE: no more input; every picture comes out */

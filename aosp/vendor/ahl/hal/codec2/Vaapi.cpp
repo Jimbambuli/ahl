@@ -71,7 +71,7 @@ VaapiControl::VaapiControl() {
 
 int32_t VaapiControl::open(uint32_t kind, bool encoder) {
     std::lock_guard<std::mutex> l(mLock);
-    if (encoder && mEncoders >= AHL_VAAPI_MAX_ENCODERS) return -ENOSPC;
+    if (mOpen[encoder] >= (encoder ? AHL_VAAPI_MAX_ENCODERS : AHL_VAAPI_MAX_DECODERS)) return -ENOSPC;
     ahl_vaapi_msg m = {};
     m.type = AHL_VAAPI_OPEN;
     m.status = static_cast<int32_t>(kind);
@@ -82,13 +82,13 @@ int32_t VaapiControl::open(uint32_t kind, bool encoder) {
     if (r == 0 && m.status < 0) r = m.status;
     if (r == 0 && fd < 0) r = -EPROTO;
     if (r != 0 && fd >= 0) close(fd);
-    if (r == 0 && encoder) mEncoders++;
+    if (r == 0) mOpen[encoder]++;
     return r != 0 ? r : fd;
 }
 
 void VaapiControl::closed(bool encoder) {
     std::lock_guard<std::mutex> l(mLock);
-    if (encoder) mEncoders--;
+    mOpen[encoder]--;
 }
 
 bool VaapiControl::encoderLimits(uint32_t kind, Limits* out) {
