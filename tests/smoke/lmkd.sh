@@ -33,11 +33,12 @@ if [ "$mode" = in ]; then
   for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop persist.sys.lmk.reportkills)" ] && break; sleep 0.1; done
   echo "properties: reportkills $(env -i /system/bin/getprop sys.lmk.reportkills) persist $(env -i /system/bin/getprop persist.sys.lmk.reportkills)" >> $O/lmkd.txt
   # keystore2's own property set from a native service's sandbox (box.sh hal) of lmkd's domain and of none
-  for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop keystore.crash_count)" ] && break; sleep 0.1; done
-  KC=$(env -i /system/bin/getprop keystore.crash_count)
+  # (read in such a sandbox too: the broker's view, which is this script's, leaves the property out as AOSP's policy does for system_server)
+  kc() { AHL_HAL_DOMAIN=u:r:keystore:s0 timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/getprop keystore.crash_count 2> /dev/null; }
+  for i in $(seq 25); do KC=$(kc); [ -n "$KC" ] && break; sleep 0.2; done
   for d in u:r:lmkd:s0 none; do ( [ $d = none ] && unset AHL_HAL_DOMAIN || export AHL_HAL_DOMAIN=$d
     timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/setprop keystore.crash_count 77 ) > $O/setprop-${d//:/_}.txt 2>&1; done
-  echo "propcheck: keystore ${KC:-none} after ${KC:+$(env -i /system/bin/getprop keystore.crash_count)}" >> $O/lmkd.txt
+  echo "propcheck: keystore ${KC:-none} after ${KC:+$(kc)}" >> $O/lmkd.txt
   grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
   # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth (frameworks-base-0031)
   tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
