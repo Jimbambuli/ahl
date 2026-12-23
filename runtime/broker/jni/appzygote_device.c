@@ -273,8 +273,18 @@ static void own_uid_is(uid_t r) {   // the shared sandbox: the uid this process 
     own_uid = (int32_t)r;
 }
 
+// Only a zygote's specialization is reported as done (a child zygote's fork: its isolated uid); after it an app gets the kernel's refusal
+static int32_t specializing(void) { return zygote_process && (!specialized || (child_zygote && isolated < 0)); }
+static int32_t ids_refused(uint32_t own, uint32_t r, uint32_t e, uint32_t s) {
+    const uint32_t keep = 0xffffffffu;
+    if ((r == own || r == keep) && (e == own || e == keep) && (s == own || s == keep)) { errno = 0; return 0; }   // the ids it is told it has
+    errno = EPERM;
+    return -1;
+}
+
 int setresuid(uid_t r, uid_t e, uid_t s) {
     int32_t rc = (int32_t)syscall(SYS_setresuid, r, e, s);   // bionic: a plain system call as well
+    if (!specializing()) return refused(rc) ? ids_refused(getuid(), r, e, s) : rc;
     // the kernel's reset of a device at the uid change, before any code of the app
     if ((rc == 0 || refused(rc)) && NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
         fprintf(stderr, "ahl-appzygote: uid %u: PR_SET_DUMPABLE 0 failed: ends\n", (uint32_t)r);
@@ -436,6 +446,7 @@ int connect(int fd, const struct sockaddr* a, socklen_t len) {
 }
 int setresgid(gid_t r, gid_t e, gid_t s) {
     int32_t rc = (int32_t)syscall(SYS_setresgid, r, e, s);
+    if (!specializing()) return refused(rc) ? ids_refused(getgid(), r, e, s) : rc;
     if (rc == 0 && shared && own_gid < 0) own_gid = (int32_t)r;   // granted: the system's gid (setresuid)
     if (!refused(rc)) return rc;
     if (shared) own_gid = (int32_t)r;
@@ -775,8 +786,10 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
-    // /data/data as on a device: a mode 0751 tmpfs the app passes through but does not list (box.sh sets mode 0111 in a portal sub-sandbox)
-    if (data_len != 0 && NEXT(chmod)("/data/data", 0111) != 0) fprintf(stderr, "ahl-appzygote: /data/data not made unlistable: %s\n", strerror(errno));
+    // in a portal sub-sandbox the directories the packages' data is in, which an app passes through but neither lists nor changes (box.sh PASS)
+    static const char* const pass[] = {"/data/data", "/data/user_de/0", "/data/misc/profiles/cur/0", "/data/misc/profiles/ref"};
+    for (size_t i = 0; data_len != 0 && i < sizeof(pass) / sizeof(pass[0]); i++)
+        if (NEXT(chmod)(pass[i], 0111) != 0) fprintf(stderr, "ahl-appzygote: %s not made unlistable: %s\n", pass[i], strerror(errno));
     // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
@@ -791,9 +804,9 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
         close(af);
     }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp);
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp, getenv("AHL_OWN"));
     if (store >= 0) close(store);
-    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD");
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_OWN");
     if (view < 0) {
         fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
         _exit(1);

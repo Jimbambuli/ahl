@@ -47,6 +47,12 @@ timeout 120 bash $B/box.sh am cmd config get io.github.jimbambuli.ahl.hello >> $
 sh package clear io.github.jimbambuli.ahl.mod > $O/clear.txt 2>&1
 sh package trim-caches 9999G > $O/trim.txt 2>&1   # more than is free: PackageManager asks installd (FreeStorageHelper)
 sh package uninstall io.github.jimbambuli.ahl.mod > $O/uninstall.txt 2>&1
+# accessibility's mouse keys: a mouse that system_server makes (uinput), Android's alone (UinputNodes), no device of the machine
+made() { for i in $(seq 50); do timeout 60 bash $B/box.sh am cmd dumpsys input > $O/input.txt 2>&1; [ "$(grep -c '^  Device .*: Mouse Keys Virtual Mouse' $O/input.txt)" = $1 ] && break; sleep 0.2; done; echo "$1 $(grep -c '^  Device .*: Mouse Keys Virtual Mouse' $O/input.txt)"; }
+sh settings put secure accessibility_mouse_keys_enabled 1 > $O/mousekeys-set.txt 2>&1; made 1 > $O/mousekeys.txt; cp $O/input.txt $O/input-made.txt
+grep -c 'Mouse Keys Virtual Mouse' /proc/bus/input/devices >> $O/mousekeys.txt
+sh settings put secure accessibility_mouse_keys_enabled 0 >> $O/mousekeys-set.txt 2>&1; made 0 >> $O/mousekeys.txt
+timeout 20 bash $B/box.sh am cmd cmd network_stack apf wlan0 pause > $O/apf.txt 2>&1; echo "rc $?" >> $O/apf.txt
 ls -d $H/broker/user/0/io.github.jimbambuli.ahl.mod $H/broker/user_de/0/io.github.jimbambuli.ahl.mod $H/apps/io.github.jimbambuli.ahl.mod/ce $H/apps/io.github.jimbambuli.ahl.mod/de >> $O/uninstall.txt 2>/dev/null
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "step" {print $2}' > $O/list.txt
@@ -57,6 +63,8 @@ chk "the broker serves in the device ART after the list's steps" "grep -q 'broke
 chk "every step of the list ran, in its order" "[ \"\$(cut -d' ' -f1 $O/steps.txt)\" = \"\$(cat $O/list.txt)\" ]"
 chk "no step failed" "! grep -q ' FAILED ' $O/steps.txt"
 chk "the services of apps' managers are registered" "[ \$(grep -c ' found' $O/services.txt) = 20 ]"
+chk "mouse keys: system_server's virtual mouse comes and goes, the machine has none of it" "[ \"\$(tr '\n' ' ' < $O/mousekeys.txt)\" = '1 1 0 0 0 ' ]"
+chk "cmd network_stack ends with an error (there is no IpClient)" "grep -q 'no IpClient here' $O/apf.txt && grep -qx 'rc 255' $O/apf.txt"
 chk "the shell installs the apps through PackageManagerService" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && grep -qx 'package:io.github.jimbambuli.ahl.hello' $O/packages.txt && grep -qx 'package:io.github.jimbambuli.ahl.mod' $O/packages.txt"
 chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/AhlSettings/AhlSettings.apk=io.github.jimbambuli.ahl.settings' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
 chk "the privileged permission allowlist is enforced; no privileged permission of a system package outside it" "grep -qx enforce $O/privapp.txt && ! grep -aq 'not in privileged permission allowlist' $O/logcat.txt"

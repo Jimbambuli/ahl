@@ -401,11 +401,11 @@ case $C in
     for i in $(seq 100); do names | grep -q "'$N'" || break; sleep 0.1; done
     names > $O/names-after.txt 2>&1
     grep -h 'SYS mediasession' $O/logcat.txt > $O/app.txt;;
-  media)   # systest's step codec: the first H.264 encoder and decoder through MediaCodec (devcase.sh)
+  media)   # systest's steps codec (the first H.264 encoder and decoder through MediaCodec) , tenbit (a P010 picture on the screen) and clearkey (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
-    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps codec > $O/start.txt 2>&1
-    for i in $(seq 300); do grep -qs 'SYS codec packets\|SYS codec FAILED' $O/logcat.txt && break; sleep 0.1; done
-    grep -h 'SYS codec' $O/logcat.txt > $O/app.txt;;
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps clearkey,codec,tenbit > $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SYS tenbit' $O/logcat.txt && break; sleep 0.1; done; sleep 1
+    grep -h 'SYS clearkey\|SYS codec\|SYS tenbit' $O/logcat.txt > $O/app.txt;;
   web)
     sh package list packages -f com.android.webview > $O/provider.txt 2>&1
     app $A/web.apk io.github.jimbambuli.ahl.web
@@ -484,7 +484,7 @@ case $C in
     cp $HOME/Docs/desk-before.png $HOME/Docs/desk-live.png   # while the world runs
     sh activity start-activity -W -n io.github.jimbambuli.ahl.files2/io.github.jimbambuli.ahl.files.Main --es url "seek:desk-before.png:60,st:list:/storage/emulated/0/Documents,st:open:/storage/emulated/0/Documents/desk-before.png,seek:desk-live.png:60,seek:desk-song.wav:60" >> $O/start.txt 2>&1
     for i in $(seq 1500); do grep -qs 'FILES seek desk-song.wav' $O/logcat.txt && break; sleep 0.1; done
-    sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "seek:desk-before.png:5,seek:ahl-download.txt:5,seek:desk-song.wav:5" >> $O/start.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "ex:sh:/storage/emulated/0/Download/ahl-script.txt,seek:desk-before.png:5,seek:ahl-download.txt:5,seek:desk-song.wav:5" >> $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'FILES seek desk-song.wav visible 0' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
     rm $HOME/Docs/desk-live.png;;   # the case's own file
@@ -493,6 +493,7 @@ case $C in
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/kernel-iso.txt;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;
+  links) LINKS_APKS=$A bash $O/links.sh in $O;;
   datapath) DATAPATH_APKS=$A bash $O/datapath.sh in $O;;
   lazyend) LAZYEND_APKS=$A bash $O/lazyend.sh in $O;;
   lmkd) LMKD_APKS=$A bash $O/lmkd.sh in $O;;

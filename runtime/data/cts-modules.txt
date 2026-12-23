@@ -2,7 +2,9 @@
 # options Tradefed gets, each under [SECTION: reason]. Read by tests/cts/cts; a module that is in no section runs in plain worlds.
 
 [net: test networks (TAP devices) and a Wi-Fi network, which AOSP's ConnectivityTestTargetPreparer and TestNetworkManager need]
+CtsHostsideNetworkTests
 CtsJobSchedulerTestCases
+CtsNativeNetDnsTestCases
 CtsNetApi23TestCases
 CtsNetTestCases*
 CtsVcnTestCases
@@ -70,20 +72,21 @@ CtsMultiDeviceGenericRangingTests
 CtsPermissionMultiDeviceTestCases
 
 [skip: excluded by AOSP itself (cts-known-failures.xml)]
+CtsADPFHostTestCases
+CtsGameServiceTestCases
 CtsJvmtiRunTest912HostTestCases
 CtsJvmtiRunTest913HostTestCases
-
-[option: no request to Google's server for newer dynamic configurations; the suite's own are used and the devices have no network of the machine]
---has-server-side-config false
---test-arg com.android.compatibility.common.tradefed.targetprep.DynamicConfigPusher:has-server-side-config:false
+CtsPackageWatchdogTestCases
+CtsPrintTestCases
+CtsSliceTestCases
 
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
 --skip-system-status-check com.android.tradefed.suite.checker.EnforcedSeLinuxChecker
 
-[option: technically open: `cmd network_stack apf wlan0 pause` in the setup of each of its tests never returns, and each would wait for the module's limit of 25 minutes]
---exclude-filter 'CtsNetTestCases android.net.cts.ApfIntegrationTest'
+[option: sdk_sandbox (advertising SDKs) is left out of the world on purpose, data/system-services.txt; the module only sets the service's test allowlist, for a run in such a sandbox, and AOSP gives up when that command fails]
+--module-arg CtsWidgetTestCases:throw-if-cmd-fail:false
 
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases

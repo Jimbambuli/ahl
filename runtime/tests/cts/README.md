@@ -17,7 +17,7 @@ never see your phones, your adb server or your own AHL.
 - `kwin_wayland`, `dbus-run-session`, `bwrap`, `setpriv`, `python3`, PipeWire (`pipewire`, `pipewire-pulse`, `wireplumber`,
   `pw-cli`, `pactl`) and GStreamer (`gst-launch-1.0` with its PipeWire and PulseAudio plugins)
 - `pasta` (package passt) and `/dev/net/tun`, for the modules with test networks
-- Space: about 5 GB for 300 module directories; for the whole suite an estimated 40 GB, 100 to 200 GB more in AOSP's `out/`,
+- Space: 6.5 GB for 250 modules, 11 GB for 430; for the whole suite an estimated 40 GB, 100 to 200 GB more in AOSP's `out/`,
   and up to 60 GB of logs
 - Memory: about 1.5 GB for the first world with Tradefed, 0.6 GB for each further one
 
@@ -33,12 +33,34 @@ cd runtime/tests/cts
 also downloads the media files a module names in its configuration (from `dl.google.com`, once, into `work/cts/media`), as the
 test worlds have no way to the internet. Modules built earlier stay in the suite.
 
+Nor does Tradefed ask Google's server for newer dynamic configurations, though the signature and codec modules want an answer: it gets one
+without entries from a file (AOSP's `UrlReplacement`, `tradefed.sh`), and the suite's own configurations are used.
+
 `run` takes whole modules, or `MODULE:CLASS` and `MODULE:CLASS#METHOD`. `--worlds N` runs at most N worlds at the same time.
 `--tree DIR` tests another assembled tree. What follows `--` goes to Tradefed.
 
 `./cts build --default` and `./cts run --group default` take the short selection of `data/cts-modules.txt`; the build script's
 `build --cts` does the same.
 Long modules (camera, codecs, security, keystore, views, window manager) are not in it: run them by name.
+
+## A sample
+
+```
+./cts run --worlds 4 --sample 10 CtsOsTestCases CtsViewTestCases CtsAppSecurityHostTestCases
+```
+
+`--sample N` runs only about N tests of each module, to find causes quickly over many modules. The selection is always the same one, spread over
+the module's classes, and a larger N has the tests of a smaller one; small modules run whole. AndroidJUnitRunner and GTest pick the tests
+themselves (one shard of a power of two), host tests and dEQP get include filters. N is approximate: the number of a module's tests is estimated
+from its files, the cases of a parameterized test and native tests in an APK are not seen. A sample has shorter time limits for a
+single test. `result` says nothing about tests that did not run.
+
+Counting takes up to four minutes for 400 modules.
+
+Begin with few modules and tests, then raise both: `./cts build MODULE...` adds modules to the suite. On 24 threads the first build of 215 modules,
+dEQP, SkQP and the neural networks tests among them, took 35 minutes; 57 modules with 5 tests
+each ran in 14 minutes in 4 worlds beside that build. 165 modules with 10 tests each took 20 minutes in 8 worlds, 6 media modules alone 20 more.
+`CtsJdwpTestCases`, `CtsGwpAsanTestCases` and `CtsCrashDetailHostTestCases` wait for their time limits, 20 minutes and more: leave them out.
 
 ## The whole suite
 

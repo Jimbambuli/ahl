@@ -22,9 +22,10 @@ JNIEXPORT jstring JNICALL FN(uids)(JNIEnv* env, jclass c) {
     struct stat st;
     long owner = m >= 0 && fstat(m, &st) == 0 ? (long)st.st_uid : -errno;
     if (m >= 0) close(m);
-    char b[160];
-    snprintf(b, sizeof b, "getuid=%u geteuid=%u sys-getuid=%ld sys-geteuid=%ld memfd-st_uid=%ld", (unsigned)getuid(), (unsigned)geteuid(),
-             (long)syscall(SYS_getuid), (long)syscall(SYS_geteuid), owner);
+    const int32_t root = setresuid(0, 0, 0) == 0 ? 0 : -errno, own = setresuid(getuid(), getuid(), getuid()) == 0 ? 0 : -errno;
+    char b[200];
+    snprintf(b, sizeof b, "getuid=%u geteuid=%u sys-getuid=%ld sys-geteuid=%ld memfd-st_uid=%ld set-root=%d set-own=%d", (unsigned)getuid(), (unsigned)geteuid(),
+             (long)syscall(SYS_getuid), (long)syscall(SYS_geteuid), owner, root, own);
     return (*env)->NewStringUTF(env, b);
 }
 

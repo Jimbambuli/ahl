@@ -10,7 +10,8 @@
 #   mail     a mailto: link with a text: ComposeEmail with address, subject, body
 #   sharetext, sharefile, mailfile  shared text as an e-mail; a shared file to a desktop program; a shared file as an
 #            attachment of an e-mail
-# The choosers' own windows (ResolverActivity, IntentResolver) are AOSP's and not driven here (world.sh's views carry no text).
+#   chooser  shared text with Intent.createChooser: it resolves and its window (AOSP's IntentResolver) is there
+# The choosers' own windows (ResolverActivity, IntentResolver) are AOSP's and not driven here (CtsSharesheetTestCases does) (world.sh's views carry no text).
 # usage: share.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 A=io.github.jimbambuli.ahl.share D=io.github.jimbambuli.ahl.desktopfiles
@@ -21,9 +22,10 @@ python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done
 world_start
 install_apks $B/sharetest.apk
-start share $A/.Main --es go link,file,nogrant,mail,sharetext,sharefile,mailfile
+start share $A/.Main --es go link,file,nogrant,mail,sharetext,sharefile,mailfile,chooser
 waitfor 'SH done' 60
 for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 6 ] && break; sleep 0.1; done; sleep 1
+waitfor 'Displayed com.android.intentresolver/.ChooserActivity' 30
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
 applog $A > $O/app.log
@@ -45,5 +47,7 @@ c "a mailto: link as an e-mail" "^ComposeEmail  \\{'addresses': \\['a@example.or
 c "shared text as an e-mail" "^ComposeEmail  \\{'body': 'Hello world', 'subject': 'Subject'\\}" $P
 c "a shared file to a desktop program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True .*\\{'ask': True\\}" $P
 c "a shared file as an attachment of an e-mail" "^ComposeEmail  \\{'attachment_fds': \\[.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.*x89PNG'.*\\], 'body': 'Picture'\\}" $P
+c "the share sheet: a chooser resolves before its start" "SH chooser resolves ComponentInfo\{com.android.intentresolver/" $X
+c "... its window is drawn" "Displayed com.android.intentresolver/.ChooserActivity" $L
 n=$(grep -c '^OpenFile ' $P); [ "$n" = 2 ] && echo "ok   two files opened (not the one without a grant)" >> $O/summary.txt || { echo "FAIL files opened: $n, not 2" >> $O/summary.txt; ok=1; }
 world_end

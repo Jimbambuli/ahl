@@ -104,6 +104,11 @@ final class Pa {
                 String o = new String(readAll(p.getInputStream())).trim();
                 return "rc " + p.waitFor() + " out " + o.replace('\n', ' ');
             }
+            case "ex:sh": {   // a script's redirections into the storage, with a descriptor number of its own (3)
+                Process p = new ProcessBuilder("/system/bin/sh", "-c", "echo one > $0 && exec 3> $0.3 && echo two >> $0 && echo three >&3 && cat $0 $0.3; r=$?; rm $0 $0.3; exit $r", path).redirectErrorStream(true).start();
+                String o = new String(readAll(p.getInputStream())).trim();
+                return "rc " + p.waitFor() + " out " + o.replace('\n', ' ');
+            }
             case "ex:stat": {
                 Process p = new ProcessBuilder("/system/bin/stat", "-c", "%s", path).redirectErrorStream(true).start();
                 String o = new String(readAll(p.getInputStream())).trim();

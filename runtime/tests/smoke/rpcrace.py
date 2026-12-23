@@ -1,5 +1,5 @@
 # rpcrace.py SOCKET ROUNDS [WAY]: test helper, a client of the broker's RPC server that breaks its session setup or the reference-count protocol (libbinder's RPC wire format spoken by hand). Each round must end with a fresh session getting its id ("... served"); exit 0 if every round did.
-# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, unsent, pending (release/oneway protocol breaks); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (forwarded caller pid check, not in a Flatpak); dial K (timing measurement only).
+# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, unsent, pending (release/oneway protocol breaks); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names, not in a Flatpak); dial K (timing measurement only).
 import array, os, select, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
@@ -163,7 +163,7 @@ def callerpid(name, own):
             if command != TRANSACT: continue
             address, code, flags, number, length, magic, cuid, cpid = struct.unpack_from("<QIIQI3I", b)
             if address == mine:
-                print(f"callerpid: own {own} caller {cpid} uid {cuid}{'' if magic == 0x63676577 else ' not forwarded'}", flush=True); os._exit(0)
+                print(f"callerpid: own {own} caller {cpid} uid {cuid} oneway {flags & ONEWAY}{'' if magic == 0x63676577 else ' not forwarded'}", flush=True); os._exit(0)
     print("callerpid: no call came", flush=True); os._exit(1)
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []

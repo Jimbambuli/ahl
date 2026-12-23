@@ -33,6 +33,7 @@ run own $F1 "fuseown,msaudio:Podcasts/AhlFuse,nd:fork:$D/a.png,st:stat:$D/gps.jp
 stat -c %y $AHL_STORE/0 > $O/root-mtime.txt 2>&1
 # A by path (the library): Java, the NDK, a program it runs; its own directory stays the sandbox' bind; a gallery of 1000 pictures
 run ownpath $F1 "nd:walk:$D:nftw,nd:walk:$D:fts,nd:walk:$D:ftschdir,nd:walk:$D:dirfd,nd:walk:$D:fdopendir,nd:walk:$D:chdir,pa:walk:$D,ex:ls:$D,pa:make:$V/Android/media/$F1/AhlMedia:1,pa:list:$V/Android/media/$F1/AhlMedia,pa:list:$D,pa:read:$D/gps.jpg,nd:fopen:/sdcard/DCIM/AhlFuse/a.png,pa:exists:/sdcard/DCIM/AhlFuse/a.png,pa:canon:/sdcard/DCIM/AhlFuse/a.png,pa:mkdir:$D/pdir,pa:rename:$D/pdir:$D/pdir2,pa:delete:$D/pdir2,pa:exists:$D/pdir2,pa:write:$DL/pa.txt,pa:read:$DL/pa.txt,pa:mtime:$DL/pa.txt,pa:chmod:$DL/pa.txt,pa:space:$V,pa:list:$V,nd:fork:$D/a.png,ex:cat:$D/a.png,ex:stat:$D/a.png,pa:write:$V/Android/data/$F1/pa.txt,pa:read:$V/Android/data/$F1/pa.txt,pa:make:$V/DCIM/AhlBench:1000,pa:gallery:$V/DCIM/AhlBench"
+run script $F1 "ex:sh:$DL/sh.txt"
 # the shell (a test's executeShellCommand, uid 2000): the volume's Android/data and obb themselves, as vold binds them for a device's shell
 install_apks $B/shell.apk
 shrun() { echo "$1 $(timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; }
@@ -124,6 +125,7 @@ c "... the volume's folders listed" "pa list $V ok \[[^]]*DCIM[^]]*Download" $P
 c "... a child forked without exec: ENOENT (stat and open), no session of its own" "nd fork $D/a.png child stat 2 open 2$" $P
 c "... ... also before the parent used the storage" "nd fork $D/a.png child stat 2 open 2$" $O/own.log
 c "P5: a program the app runs (toybox cat, LD_PRELOAD inherited): the picture's bytes" "ex cat $D/a.png rc 0 size [1-9][0-9]* sha $A_PNG" $P
+c "... sh: a script's redirections, descriptor 3 its own; the shell ends as on a device" "ex sh $DL/sh.txt rc 0 out one two three$" $O/script.log
 c "... toybox stat" "ex stat $D/a.png rc 0 out [1-9][0-9]*$" $P
 c "... its own directory (Android/data) stays the sandbox' bind" "pa read $V/Android/data/$F1/pa.txt ok size [1-9]" $P
 c "the shell (executeShellCommand, uid 2000): the volume's Android/data itself with the apps' directories, as vold binds it for a device's shell" "^data run=.*$F1" $O/shell.txt

@@ -3905,7 +3905,7 @@ void State::layout(Display* display, int64_t now) {
 // and, where the compositor has them, alpha-modifier-v1 for a plane alpha and color-representation-v1 for a YCbCr buffer's
 // matrix and range, its dataspace's: no coverage blending, no colour transform, a place off the desktop's logical pixels at
 // a fractional scale, a format the compositor does not take, a plane alpha without alpha-modifier-v1, a YCbCr buffer without
-// color-representation-v1 or of a matrix and range it does not take), or when it lies over such a layer of its task (the
+// color-representation-v1, of 10 bits or of a matrix and range it does not take), or when it lies over such a layer of its task (the
 // client target is the window's top surface).
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
     const Composition type = layer->getCompositionType();
@@ -3931,6 +3931,8 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
     const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
     const uint32_t format = layer->getBlendMode() == common::BlendMode::NONE ? opaqueFormat(ch->format) : ch->format;
     if (isYcbcr(ch->format)) {
+        // the desktop is not told a buffer's transfer, and KWin shows one of 10 bits with another than an SDR video's
+        if (ch->format == DRM_FORMAT_P010) return "a YCbCr buffer of 10 bits (its transfer is not told to the compositor)";
         if (colorReps == nullptr) return "a YCbCr buffer (the compositor has no color-representation-v1)";
         const auto cr = ycbcrOf(layer->getDataspace());
         if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";

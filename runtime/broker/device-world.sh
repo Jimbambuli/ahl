@@ -230,6 +230,8 @@ E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped
 await_socket /dev/socket/logdw 60 || log "no logd socket"
+# init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*)
+"${E0[@]}" /apex/com.android.sdkext/bin/derive_sdk 2>> $AHL_LOG/device.log || log "derive_sdk: rc $?"
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own
 mkdir -p $V/metadata/aconfig/flags $WP/aconfig/maps $WP/aconfig/boot; ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/
@@ -250,7 +252,7 @@ else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocate
 # every process finds the service manager socket at the same path, fd 5; the broker is the service manager itself, its fd 5 only marks the path
 : > $V/marker; ln -s /proc/self/fd/5 /dev/socket/rpc_servicemanager
 # the broker keeps the desktop session's environment and AHL_*, plus the device's init environment, but no glibc loader variables
-# (the bionic linker reads them too). Preloaded for it alone (AHL_PRELOAD_ONCE): thread priorities without rights (libahl_d_prio) and
+# (the bionic linker reads them too). Preloaded for it alone (AHL_PRELOAD_ONCE): thread priorities without rights (libahl_d_prio), /dev/uinput without the kernel (libahl_d_uinput) and
 # the world's symlinks as mount points (AHL_PATHS), so that canonical paths stay under them as on a device. Its SELinux decisions
 # (AHL_SELINUX_*) are not inherited by the processes it starts. PATH: its glibc helpers use the host's or runtime's /usr/bin.
 # the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
@@ -277,7 +279,7 @@ TT= TC=; [ -z "$AHL_TEST_ADBD$AHL_TEST_TAPS" ] || [ ! -f $DV/test/adbd/world.sh 
 PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:odsign_prop:s0 $PV/; ln -sfn $PV /dev/__properties__
 # only the broker holds AHL_RUN/alive.lock (fd 6, not inherited): its sockets stay behind when it crashes, so a command in that
 # time sees no broker, waits for this sandbox to end and starts the next one (ahl start_broker)
-( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &

@@ -35,6 +35,8 @@
 // tells (on a seat without a keyboard: while the desktop shows a window of Android's active): what comes while the focus is
 // elsewhere is dropped, and the reader told so (SYN_DROPPED: it lets go of the buttons held and centres the axes,
 // frameworks-native-0034).
+// Input devices that a process of the world makes (uinput) are Android's alone, of any kind, whatever the desktop's focus: they never
+// reach the kernel (UinputNodes), and the same EventHub reads them (frameworks-native-0055).
 #include <EventHub.h>
 #include <InputListener.h>
 #include <NotifyArgs.h>
@@ -60,13 +62,17 @@
 #include <utils/Timers.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "UinputNodes.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <functional>
 #include <sstream>
+#include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
 
@@ -188,6 +194,10 @@ public:
         LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight
                   << ", a keyboard with the desktop's keymap when the bridge has one";
         mEvdev = std::make_unique<EventHub>();
+        mUinput = std::make_unique<UinputNodes>("/dev/socket/uinput", [this](const std::string& node) {
+            std::scoped_lock l(mEvdevLock);
+            openUinputLocked(node);
+        }, [this](const std::string& node) { mEvdev->closeNode(node); });
         std::thread([this] { readControllers(); }).detach();   // for the life of the process, as the reader
     }
 
@@ -546,7 +556,12 @@ private:
         return kind;
     }
 
-    // EventHub's thread: its devices and events, the game controllers' for the reader (getEvents)
+    void openUinputLocked(const std::string& node) {
+        const std::optional<RawDeviceId> id = mEvdev->openNode(node);
+        if (id) mMade[*id] = node;
+    }
+
+    // EventHub's thread: its devices and events, the game controllers' and the made devices' for the reader (getEvents)
     void readControllers() {
         for (;;) {
             std::vector<RawEvent> in = mEvdev->getEvents(-1);
@@ -554,7 +569,7 @@ private:
             for (RawEvent& e : in) {
                 if (e.type == DEVICE_ADDED) {
                     const InputDeviceIdentifier identifier = mEvdev->getDeviceIdentifier(e.deviceId);
-                    const char* kind = androidsDevice(e.deviceId);
+                    const char* kind = mMade.count(e.deviceId) ? "a process's device" : androidsDevice(e.deviceId);
                     if (kind == nullptr) {
                         if (e.deviceId != kVirtual) {   // (EventHub's own virtual keyboard: this source has its own)
                             mEvdev->disableDevice(e.deviceId);
@@ -565,8 +580,10 @@ private:
                     mControllers.insert(e.deviceId);
                     LOG(INFO) << "event hub source: " << kind << " \"" << identifier.name << "\"";
                 } else if (e.type == DEVICE_REMOVED) {
+                    if (const auto made = mMade.extract(e.deviceId); !made.empty() && mUinput->has(made.mapped()))
+                        openUinputLocked(made.mapped());   // EventHub opens its devices again and knows only /dev/input's
                     if (mControllers.erase(e.deviceId) == 0) continue;
-                } else if (!mSeatFocus || mControllers.count(e.deviceId) == 0) {
+                } else if (mControllers.count(e.deviceId) == 0 || (!mSeatFocus && mMade.count(e.deviceId) == 0)) {
                     continue;
                 }
                 e.deviceId += kEvdev;
@@ -593,6 +610,7 @@ private:
         if (focus) return;
         const nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
         for (RawDeviceId id : mControllers) {
+            if (mMade.count(id)) continue;
             mPending.push_back({.when = now, .readTime = now, .deviceId = id + kEvdev, .type = EV_SYN, .code = SYN_DROPPED});
             mPending.push_back({.when = now, .readTime = now, .deviceId = id + kEvdev, .type = EV_SYN, .code = SYN_REPORT});
         }
@@ -841,6 +859,8 @@ private:
     std::unique_ptr<EventHub> mEvdev;   // AOSP's, on /dev/input
     mutable std::mutex mEvdevLock;
     std::set<RawDeviceId> mControllers;   // its devices the reader has (EventHub's ids)
+    std::map<RawDeviceId, std::string> mMade;   // ... of them those a process made, with their nodes
+    std::unique_ptr<UinputNodes> mUinput;
     std::vector<RawEvent> mPending;       // their events for the reader
     bool mSeatFocus = false;
 };
@@ -893,10 +913,11 @@ public:
                                   mViewport.displayId.val(), mShape.shape, mVisible ? "" : " (faded)");
     }
     vec2 move(float deltaX, float deltaY) override {
-        std::scoped_lock l(mLock);
-        mX += deltaX;
-        mY += deltaY;
-        return {0, 0};
+        std::scoped_lock l(mLock);   // as MouseCursorController: it stays on the display, the rest is not consumed
+        const float x = mX + deltaX, y = mY + deltaY;
+        mX = std::max<float>(mViewport.logicalLeft, std::min<float>(mViewport.logicalRight - 1, x));
+        mY = std::max<float>(mViewport.logicalTop, std::min<float>(mViewport.logicalBottom - 1, y));
+        return {x - mX, y - mY};
     }
     void setPosition(float x, float y) override {
         std::scoped_lock l(mLock);
@@ -983,7 +1004,8 @@ private:
         sendLocked();
     }
     void sendLocked() {
-        if (gSource == nullptr) return;
+        // a made mouse's pointer on a display of an app's own is not the desktop's
+        if (gSource == nullptr || (mViewport.displayId.isValid() && mViewport.displayId != ui::LogicalDisplayId::DEFAULT)) return;
         base::unique_fd pixels;
         if (mVisible && mShape.shape == kOwnBitmap) pixels.reset(dup(mPixels.get()));
         gSource->pointer(mVisible ? mShape : WirePointer{.shape = kHidden}, std::move(pixels));

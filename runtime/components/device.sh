@@ -8,7 +8,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {
@@ -25,7 +25,7 @@ build() {
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb out/host/linux-x86/bin/adb \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -59,6 +59,10 @@ build() {
   mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
   # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no Flatpak has
   mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{world.sh,box.sh,app.sh,init.sh,build.prop} $OUT/test/adbd/
+  # AOSP's uinput command, which CTS starts in the shell, with /dev/uinput as the world has it (broker/jni/uinput_device.c). No hid: /dev/uhid would make devices of the machine
+  mkdir -p $OUT/test/framework; cp $PO/system/framework/uinput.jar $OUT/test/framework/ && cp $PO/system/lib64/libuinputcommand_jni.so $OUT/test/lib64/ || return 1
+  sed -e 's#^export LD_PRELOAD=#export LD_LIBRARY_PATH=/test/lib64\n&/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so:#' -e 's#/system/framework/#/test/framework/#' $PO/system/bin/uinput > $OUT/test/bin/uinput; chmod 755 $OUT/test/bin/uinput
+  grep -q 'libahl_d_uinput.*uinputcommand' $OUT/test/bin/uinput || { echo "device: uinput's script has changed"; return 1; }
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
   cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/
@@ -124,7 +128,7 @@ for l in sys.stdin:
     done
   done
   local S=$X/out/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
-  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
+  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1
@@ -140,7 +144,7 @@ for l in sys.stdin:
   $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -Wl,--export-dynamic-symbol=dlsym -o $OUT/test/bin/ahl_preload \
     $R/broker/jni/preload_test.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
-  for n in libahl_t_adbd:adbd_rights libahl_t_testtap:testtap; do
+  for n in libahl_t_adbd:adbd_rights libahl_t_testtap:testtap libahl_t_prio:shell_prio; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,${n%:*}.so -Wl,--no-undefined -o $OUT/test/lib64/${n%:*}.so \
       $R/tests/cts/adbd/${n#*:}.c $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o || return 1
   done

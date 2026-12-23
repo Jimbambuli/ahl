@@ -24,6 +24,7 @@ chk "uid in the isolated process: its own isolated uid likewise" "grep -qE '^ID 
 # SO_PEERCRED (LocalSocket.getPeerCredentials, ZygoteConnection): only the world is the system; a peer nobody knows is not (CTS CVE_2024_34720)
 chk "peer credentials: the broker reads as the system, a peer of the app as the app" "grep -qE '^ID peers .* own=$U pipe=e88 broker=1000\$' $O/id.txt"
 chk "peer credentials: a socket without a peer, a process outside the world at an abstract socket: not the system" "grep -qE '^ID peers unconnected=-1 outside=9999 ' $O/id.txt"
+chk "setresuid: EPERM for another uid, as on a device, its own granted; in the app and in its isolated process" "grep -qE '^ID uid app pid .* set-root=-1 set-own=0' $O/id.txt && grep -qE '^ID iso: .* set-root=-1 set-own=0' $O/id.txt"
 chk "B2: the second process sees the app's uid and the caller's pid" "[ -n '$MAIN' ] && [ -n '$TWO' ] && [ $MAIN != $TWO ] && grep -qE '^ID b2 main pid $MAIN, two: caller uid $U pid $MAIN, own pid $TWO Process.myUid=$U ' $O/id.txt"
 chk "B2: callback from the second process with its pid" "grep -q '^ID b2 callback from uid $U pid $TWO\$' $O/id.txt && grep -q '^ID b2 two: callback answered by pid $MAIN\$' $O/id.txt"
 chk "B2: a descriptor to the second process" "grep -q '^ID b2 fd two: read id-fd-$MAIN\$' $O/id.txt"

@@ -13,7 +13,10 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Parcel;
+import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,6 +50,8 @@ final class NetworkStack extends Binder {
     protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
         if (code == INTERFACE_TRANSACTION) { reply.writeString(CONNECTOR); return true; }
         if (version(code, reply)) return true;
+        // dump and shell commands: an exception here never answers `cmd`, which waits for its result for ever
+        if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags);
         data.enforceInterface(CONNECTOR);
         if (code != MAKE_NETWORK_MONITOR) {
             D.warn("broker: net: network_stack code " + code + " not served");
@@ -65,6 +70,15 @@ final class NetworkStack extends Binder {
             r.readException();
         } finally { d.recycle(); r.recycle(); }
         return true;
+    }
+
+    /** `cmd network_stack`: AOSP's service has no command that works without its IpClients (apf: "No active IpClient found") */
+    @Override
+    public int handleShellCommand(ParcelFileDescriptor in, ParcelFileDescriptor out, ParcelFileDescriptor err, String[] args) {
+        PrintWriter pw = new PrintWriter(new FileOutputStream(err.getFileDescriptor()));
+        pw.println("network_stack: no IpClient here, the desktop configures the networks: " + String.join(" ", args));
+        pw.flush();
+        return 255;
     }
 
     private static boolean version(int code, Parcel reply) {

@@ -59,6 +59,7 @@
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
 #          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
+#   links  an app's symbolic links where the system works in its directories (tests/smoke/links.sh, natively the part links)
 #   datapath an app's own data by the device's paths (/data/data/PKG with /data/user/0 a link to it, /storage/emulated/0/Android/...), which are symbolic
 #          links in a portal sub-sandbox: as the app resolves them and as the framework does in its process (the volume of a
 #          path, the space to allocate), for an app of its own uid, a shared user id and the system's packages; no path of
@@ -262,7 +263,7 @@ mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
@@ -638,7 +639,9 @@ case $C in
   media)   # MediaCodec's first H.264 encoder and decoder are the GPU's (the Codec2 HAL's VA-API helper with the runtime's FFmpeg
            # and libva, its socket at fd 9 into the HAL's portal sub-sandbox): 10 flat pictures through both, luma as written
     chk "MediaCodec's first H.264 encoder and decoder are c2.ahl.avc.encoder and c2.ahl.avc.decoder" "grep -q 'SYS codec avc encoder c2.ahl.avc.encoder decoder c2.ahl.avc.decoder' $O/app.txt"
-    chk "... 10 pictures from buffers through both, their luma as written" "grep 'SYS codec packets' $O/app.txt | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'";;
+    chk "... 10 pictures from buffers through both, their luma as written" "grep 'SYS codec packets' $O/app.txt | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'"
+    chk "MediaDrm: AOSP's ClearKey plugin, started for the app, opens a session" "grep -qE 'SYS clearkey supported true session [1-9][0-9]*$' $O/app.txt"
+    chk "a P010 picture (BT.2020 HLG) on the screen, read back by the app: its darker and its lighter half, grey; SurfaceFlinger goes on" "grep -oE 'SYS tenbit copy 0 left ff[0-9a-f]{6} right ff[0-9a-f]{6}' $O/app.txt | python3 -I -c 'import sys; w = sys.stdin.read().split(); l, r = (list(bytes.fromhex(w[i][2:])) for i in (5, 7)); sys.exit(not (max(l) - min(l) < 12 and max(r) - min(r) < 12 and l[1] + 40 < r[1]))' && ! grep -q 'hals: surfaceflinger exited' $O/broker.log";;
   web)
     chk "the provider is AOSP's WebView of /product" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt"
     chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
@@ -706,6 +709,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "... an app without it sees neither the picture nor the other app's download" "grep -q 'FILES seek desk-before.png visible 0' $O/app.txt && grep -q 'FILES seek ahl-download.txt visible 0' $O/app.txt"
     chk "the desktop's song (Music): an app with READ_MEDIA_AUDIO reads it, one without sees none" "grep -q 'FILES seek desk-song.wav visible 1 in Music/ type 2 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-song.wav visible 0' $O/app.txt"
     chk "the system's packages' portal calls with all five folders: at most 16 descriptors ($(sort -n $O/fds.txt | tail -1)), none failed" "[ -s $O/fds.txt ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ] && ! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
+    chk "a script an app runs: its redirections into the storage, descriptor 3 its own; the shell ends as on a device" "grep -q 'FILES ex sh /storage/emulated/0/Download/ahl-script.txt rc 0 out one two three$' $O/app.txt"
     chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt && grep -qx desk-song.wav $O/desk-files.txt"
     chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen (AHL 8.3 §15)" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
     chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only (AHL 8.3 §15)" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
@@ -787,6 +791,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "an app's sandbox at most 7 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
     chk "every socket bound to a path in the data directory: at most 107 bytes, also with a data directory of 78" "[ -s $O/sockmax.txt ] && [ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ] && [ \$(( 78 + \$(cut -d' ' -f2 $O/sockmax.txt) )) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
+  links) bash $O/links.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
   lazyend) bash $O/lazyend.sh check $O || ok=1;;
   lmkd) bash $O/lmkd.sh check $O || ok=1;;

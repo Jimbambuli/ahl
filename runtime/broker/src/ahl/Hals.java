@@ -27,6 +27,7 @@ final class Hals {
         boolean net;
         String sockets = "";
         boolean oneshot;
+        boolean disabled;
         List<String> onrestart = List.of();
         boolean display;
         boolean vaapi;
@@ -105,7 +106,8 @@ final class Hals {
         if (!declared(name)) return;
         if (services == null) services = readRcFiles(new File("/vendor/etc/init"), null);
         // one about to restart starts at its time (init's restart_period), one that failed not at all
-        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed && !undeclared.contains(s.aidl)) {
+        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed && !undeclared.contains(s.aidl)
+                && (!s.disabled || name.equals(s.aidl))) {   // init's "disabled": not with its class, only for its interface
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                 D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -433,15 +435,15 @@ final class Hals {
         File[] fs = dir.listFiles((d, n) -> n.endsWith(".rc"));
         if (fs == null) return r;
         for (File f : fs) try {
-            String name = null, user = "root", aidl = null, sockets = "", seclabel = null; List<String> argv = null, onrestart = new ArrayList<>(); boolean take = false, all = false, own = false, kill = false, gpu = false, net = false, oneshot = false;
+            String name = null, user = "root", aidl = null, sockets = "", seclabel = null; List<String> argv = null, onrestart = new ArrayList<>(); boolean take = false, all = false, own = false, kill = false, gpu = false, net = false, oneshot = false, disabled = false;
             for (String line : Files.readAllLines(f.toPath())) {
                 String[] w = line.replaceAll("#.*", "").trim().split("\\s+");
                 if (w[0].equals("service") && w.length >= 3 || w[0].equals("on")) {
-                    if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, onrestart, seclabel));
+                    if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, disabled, onrestart, seclabel));
                     name = null;
                 }
                 if (w[0].equals("service") && w.length >= 3) {
-                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; kill = false; gpu = false; net = false; sockets = ""; oneshot = false; onrestart = new ArrayList<>(); seclabel = null;
+                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; kill = false; gpu = false; net = false; sockets = ""; oneshot = false; disabled = false; onrestart = new ArrayList<>(); seclabel = null;
                 } else if (name != null && w[0].equals("class"))
                     take = take || (only == null ? List.of(w).contains("hal") || List.of(w).contains("early_hal") : name.equals(only));
                 else if (name != null && w[0].equals("user") && w.length > 1) user = w[1];
@@ -450,20 +452,21 @@ final class Hals {
                 else if (name != null && w[0].equals("group")) { gpu = List.of(w).subList(1, w.length).contains("graphics"); net = List.of(w).subList(1, w.length).contains("inet"); }
                 else if (name != null && w[0].equals("socket") && w.length > 3) sockets += " " + w[1] + ":" + w[2] + ":" + w[3];
                 else if (name != null && w[0].equals("oneshot")) oneshot = true;
+                else if (name != null && w[0].equals("disabled")) disabled = true;
                 else if (name != null && w[0].equals("seclabel") && w.length > 1) seclabel = w[1];
                 else if (name != null && w[0].equals("onrestart") && w.length > 2 && w[1].equals("restart")) onrestart.add(w[w.length - 1]);
             }
-            if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, onrestart, seclabel));
+            if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, disabled, onrestart, seclabel));
         } catch (java.io.IOException e) { D.warn("hals: " + f + ": " + e); }
         r.removeIf(Objects::isNull);
         return r;
     }
     private static Rc rc(String name, List<String> argv, String user, String aidl, boolean allData, boolean chown, boolean kill, boolean gpu, boolean net, String sockets,
-            boolean oneshot, List<String> onrestart, String seclabel) {
+            boolean oneshot, boolean disabled, List<String> onrestart, String seclabel) {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.oneshot = oneshot; s.disabled = disabled; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.warn("hals: " + name + " not started: its user " + user + " has no uid here");

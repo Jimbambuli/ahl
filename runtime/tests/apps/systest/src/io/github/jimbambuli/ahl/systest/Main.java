@@ -60,6 +60,8 @@ public class Main extends Activity {
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
             if (st.contains("nomic")) try { noMic(app); } catch (Throwable e) { log("nomic FAILED " + e); e.printStackTrace(); }
             if (st.contains("codec")) try { codec(); } catch (Throwable e) { log("codec FAILED " + e); e.printStackTrace(); }
+            if (st.contains("clearkey")) try { clearKey(); } catch (Throwable e) { log("clearkey FAILED " + e); e.printStackTrace(); }
+            if (st.contains("tenbit")) try { tenBit(); } catch (Throwable e) { log("tenbit FAILED " + e); e.printStackTrace(); }
             if (st.contains("mediasession")) try { mediaSession(app); } catch (Throwable e) { log("mediasession FAILED " + e); e.printStackTrace(); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
             if (st.contains("keystore")) try { keystore(); } catch (Throwable e) { log("keystore FAILED " + e); e.printStackTrace(); }
@@ -424,6 +426,52 @@ public class Main extends Activity {
         try { k.getMethod("stopAsync").invoke(p); async = "allowed"; }
         catch (java.lang.reflect.InvocationTargetException e) { async = e.getCause().getClass().getSimpleName(); }
         log("ringtone player remote " + (b.queryLocalInterface("android.media.IRingtonePlayer") == null) + " title " + title + " playing " + playing + " async " + async);
+    }
+
+    /** MediaDrm on AOSP's ClearKey plugin (a lazy HAL). */
+    static void clearKey() throws Exception {
+        java.util.UUID id = new java.util.UUID(0xe2719d58a985b3c9L, 0x781ab030af78d30eL);
+        boolean supported = android.media.MediaDrm.isCryptoSchemeSupported(id);
+        try (android.media.MediaDrm d = new android.media.MediaDrm(id)) {
+            byte[] s = d.openSession();
+            log("clearkey supported " + supported + " session " + s.length);
+            d.closeSession(s);
+        }
+    }
+
+    /** A picture of 10 bits (P010, BT.2020 HLG, as an HDR video's) on a SurfaceView for 1 s, its left half darker: read back by the app's renderer (PixelCopy); SurfaceFlinger converts it for the screen. */
+    void tenBit() throws Exception {
+        final int w = 320, h = 240;
+        final android.view.SurfaceView v = new android.view.SurfaceView(this);
+        final java.util.concurrent.CountDownLatch made = new java.util.concurrent.CountDownLatch(1), read = new java.util.concurrent.CountDownLatch(1);
+        v.getHolder().setFixedSize(w, h);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder s) { made.countDown(); }
+            @Override public void surfaceChanged(android.view.SurfaceHolder s, int f, int x, int y) { }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder s) { }
+        });
+        runOnUiThread(() -> setContentView(v));
+        if (!made.await(20, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("no surface");
+        try (android.media.ImageWriter iw = new android.media.ImageWriter.Builder(v.getHolder().getSurface()).setMaxImages(2)
+                .setHardwareBufferFormat(android.hardware.HardwareBuffer.YCBCR_P010).setDataSpace(android.hardware.DataSpace.DATASPACE_BT2020_HLG).build()) {
+            for (int n = 0; n < 10; n++) {
+                android.media.Image im = iw.dequeueInputImage();
+                for (int k = 0; k < 3; k++) {
+                    android.media.Image.Plane p = im.getPlanes()[k];
+                    java.nio.ByteBuffer b = p.getBuffer().order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                    int pw = k == 0 ? w : w / 2, ph = k == 0 ? h : h / 2;
+                    for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++)
+                        b.putShort(y * p.getRowStride() + x * p.getPixelStride(), (short) ((k > 0 ? 512 : x < pw / 2 ? 300 : 700) << 6));
+                }
+                iw.queueInputImage(im);
+                SystemClock.sleep(100);
+            }
+            android.graphics.Bitmap m = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            int[] result = {-1};
+            android.view.PixelCopy.request(v, m, c -> { result[0] = c; read.countDown(); }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            read.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            log("tenbit copy " + result[0] + " left " + Integer.toHexString(m.getPixel(w / 4, h / 2)) + " right " + Integer.toHexString(m.getPixel(3 * w / 4, h / 2)));
+        }
     }
 
     /** The first H.264 encoder and decoder (GPU's c2.ahl.* where VA-API has them): 10 flat 320x240 pictures through the encoder into the decoder, mean luma of the output. */

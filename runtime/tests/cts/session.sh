@@ -4,7 +4,7 @@
 # net: in a network namespace of its own (nothing of the machine's network is touched), with
 # - a Wi-Fi network: pasta (user-mode networking) gives the namespace wlan0 (10.0.2.15/24 via 10.0.2.2, 2001:db8::3/64 via fe80::1, DNS 10.0.2.3 forwarded), connections made as the user's sockets;
 #   the fake NetworkManager (nmfake.py, state "wifi") describes it as the connected, saved Wi-Fi network; a Wi-Fi device (FEATURE_WIFI) is a phy in the broker's /sys. No port is forwarded; pasta ends when killed (--no-netns-quit).
-# - persistent TAP devices testtap0-511 made beforehand for the broker's uid, up: AOSP's TestNetworkService counts its names up from 0 in each world and attaches to them without CAP_NET_ADMIN (adbd/testtap.c). No testtun devices, no addresses.
+# - persistent devices testtap0-511 and testtun0-511 made beforehand for the broker's uid, up: AOSP's TestNetworkService counts the names of both up from 0 in each world and attaches to them without CAP_NET_ADMIN (adbd/testtap.c). No addresses.
 # bt: with a fake BlueZ (tests/smoke/btfake.py) on a test bus as the world's system bus; never the machine's bus or adapter.
 K=$1 T=$2 O=$3 S=$4; mkdir -p $O; export AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl}
 case $K in
@@ -21,9 +21,12 @@ net-inside)   # a user namespace of our own (our uid, its capabilities until set
   ip link set lo up
   # as netd's InterfaceController on a device: a link-local address is usable at once, not after up to 2 s (the tests' limit)
   for i in optimistic_dad use_optimistic; do echo 1 > /proc/sys/net/ipv6/conf/default/$i; done
-  export AHL_TEST_TAPS=512
-  for ((i = 0; i < AHL_TEST_TAPS; i++)); do ip tuntap add mode tap user $(id -u) group $(id -g) name testtap$i && ip link set testtap$i multicast on up \
-    || { echo "cts: no test network: TAP device testtap$i not made"; exit 1; }; done
+  # TestNetworkService asks netd for these on its interfaces (disableIpv6ProvisioningDelay), which the world may not set
+  for i in dad_transmits router_solicitation_delay; do echo 0 > /proc/sys/net/ipv6/conf/default/$i; done
+  export AHL_TEST_TAPS=512; ME="$(id -u) group $(id -g)"
+  for k in tap tun; do for ((i = 0; i < AHL_TEST_TAPS; i++)); do
+    echo "tuntap add mode $k user $ME name test$k$i"; echo "link set test$k$i multicast on up"; done; done > $O-devices
+  ip -batch $O-devices || { echo "cts: no test network: a TAP or TUN device not made"; exit 1; }
   for i in $(seq 100); do ip -4 addr show wlan0 2>/dev/null | grep -q 10.0.2.15 && break; sleep 0.1; done
   ip -4 addr show wlan0 | grep -q 10.0.2.15 || { echo "cts: no Wi-Fi (pasta)"; exit 1; }
   mkdir -p $O/sys/class/ieee80211/phy0

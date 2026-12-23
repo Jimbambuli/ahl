@@ -339,5 +339,15 @@ standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISy
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
-standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet; StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv
+standin netd android.net.INetd zero:isAlive,registerUnsolicitedEventListener,networkCreate,networkAddRouteParcel,networkUpdateRouteParcel,networkRemoveRouteParcel,networkSetPermissionForNetwork,networkSetPermissionForUser,networkClearPermissionForUser,networkAddUidRangesParcel,networkRemoveUidRangesParcel,networkAllowBypassVpnOnNetwork,networkSetProtectDeny,setNetworkAllowlist,setTcpRWmemorySize,bandwidthEnableDataSaver,bandwidthRemoveInterfaceQuota,strictUidCleartextPenalty,ipfwdEnableForwarding,ipfwdDisableForwarding,ipfwdAddInterfaceForward,ipfwdRemoveInterfaceForward,tetherAddForward,tetherRemoveForward,ipSecSetEncapSocketOwner,ipSecDeleteSecurityAssociation,ipSecRemoveTransportModeTransform,ipSecDeleteSecurityPolicy,ipSecRemoveTunnelInterface   no netd: interfaces, routes and firewall are the desktop's (AHL 8.3 §9); StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv; what holds already succeeds, every other call fails with EPERM; ipSec* fails (XFRM needs CAP_NET_ADMIN): no SPI, no transform, no tunnel. Answered without being done:
+#                       isAlive (false: only a dump asks), registerUnsolicitedEventListener (no events), setTcpRWmemorySize: nothing depends on them
+#                       networkCreate, network*RouteParcel: the desktop's networks have their routes; a failure is only logged
+#                       networkSetPermission*, networkClearPermissionForUser, networkRemoveUidRangesParcel, ipfwd*, tether*Forward: ConnectivityService does not catch
+#                         a failure (system_server would end); restricted networks and local networks exist only in tests
+#                       networkAddUidRangesParcel, setNetworkAllowlist: every app uses the desktop's default network; a failure is only logged
+#                       networkAllowBypassVpnOnNetwork: without it the captive portal's login page would not open
+#                       networkSetProtectDeny, bandwidthRemoveInterfaceQuota, ipSecDelete*, ipSecRemove*: there is nothing to undo
+#                       bandwidthEnableDataSaver: its zero is netd's false (not done); NetworkManagementService would not catch an exception
+#                       strictUidCleartextPenalty: a failure would end each app whose StrictMode.VmPolicy detects cleartext traffic (detectAll); nothing is detected
+#                       ipSecSetEncapSocketOwner: no traffic is counted for the owner
 standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)

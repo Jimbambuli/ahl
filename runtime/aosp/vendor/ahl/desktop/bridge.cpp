@@ -24,12 +24,13 @@ using namespace android;
 
 namespace {
 constexpr uint32_t kAttach = 1;   // the broker's binder: token, the bridge's binder
+constexpr uint32_t kEvents = 2;   // the broker's binder: returns the one for this bridge's events
 constexpr uid_t kBrokerUid = 1000;   // AID_SYSTEM: the broker serves the bridge's socket as the system's
 
 typedef void (*EmitFn)(uint32_t code, const uint8_t* b, uint32_t n, const int32_t* fds, uint32_t nfds);
 void (*bridgeInit)(EmitFn);
 void (*bridgeOp)(uint32_t, const uint8_t*, uint32_t, const int32_t*, uint32_t, uint8_t**, uint32_t*, int32_t**, uint32_t*);
-sp<IBinder> broker;
+sp<IBinder> broker, events;
 
 status_t writeStream(Parcel* p, const uint8_t* b, uint32_t n, const int32_t* fds, uint32_t nfds) {
     std::vector<uint8_t> v(b, b + n);
@@ -39,11 +40,11 @@ status_t writeStream(Parcel* p, const uint8_t* b, uint32_t n, const int32_t* fds
     return st;
 }
 
-// from the GLib thread of the library: to the broker, oneway
+// from the GLib thread of the library: to the broker, oneway (no pid to check there, so a binder only this bridge has)
 void emit(uint32_t code, const uint8_t* b, uint32_t n, const int32_t* fds, uint32_t nfds) {
     Parcel d;
-    d.markForBinder(broker);
-    if (writeStream(&d, b, n, fds, nfds) != OK || broker->transact(code, d, nullptr, IBinder::FLAG_ONEWAY) != OK)
+    d.markForBinder(events);
+    if (writeStream(&d, b, n, fds, nfds) != OK || events->transact(code, d, nullptr, IBinder::FLAG_ONEWAY) != OK)
         LOG(ERROR) << "callback " << code << " not sent";
 }
 
@@ -103,6 +104,12 @@ int main(int argc, char** argv) {
     sp<os::IServiceManager> sm = os::IServiceManager::asInterface(session->getRootObject());
     if (sm == nullptr || !sm->getService("ahl.desktop", &broker).isOk() || broker == nullptr) {
         LOG(ERROR) << "the broker has no ahl.desktop";
+        return 1;
+    }
+    Parcel q, a;
+    q.markForBinder(broker);
+    if (broker->transact(kEvents, q, &a) != OK || a.readStrongBinder(&events) != OK || events == nullptr) {
+        LOG(ERROR) << "no binder for events";
         return 1;
     }
     bridgeInit(emit);

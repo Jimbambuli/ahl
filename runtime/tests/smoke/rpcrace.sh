@@ -20,7 +20,7 @@ if [ "$mode" = in ]; then
   echo "python $?" >> $O/race.txt
   # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
   python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
-  # the pid a native service's call carries to a client outside every app sandbox: the service's pid, never a client's own number in its own pid namespace; natively only (a Flatpak forbids the pid namespace)
+  # what a native service's oneway call (its command's result) names as caller to a client outside every app sandbox: its uid and, as the kernel's binder, no pid; natively only (a Flatpak forbids the pid namespace)
   rm -f $O/callerpid.txt
   if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
     for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
@@ -49,8 +49,8 @@ if [ "$mode" = check ]; then
   chk "$N times ... ended on a connection for the client's calls closed before its init: the next one served" "[ \$(grep -c '^heldclosed [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times ... with 8 further connections for its calls, whose threads end it at the same time: the next one served" "[ \$(grep -c '^heldjoined [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   if [ -e $O/callerpid.txt ]; then G=$(sed -n 's/^gpu //p' $O/callerpid.txt)
-    chk "a native service's call (gpuservice, pid $G for the broker) to a client outside the app sandboxes carries the service's pid; to a client whose own pid in its pid namespace is that number, pid 0" \
-      "[ -n '$G' ] && grep -qE '^callerpid: own $(( G + 1 )) caller $G uid [0-9]+\$' $O/callerpid.txt && grep -qE '^callerpid: own $G caller 0 uid [0-9]+\$' $O/callerpid.txt"
+    chk "a native service's oneway call (gpuservice, pid $G for the broker) to a client outside the app sandboxes: its uid, no pid, whatever the client's own pid" \
+      "[ -n '$G' ] && grep -qE '^callerpid: own $(( G + 1 )) caller 0 uid [1-9][0-9]* oneway 1\$' $O/callerpid.txt && grep -qE '^callerpid: own $G caller 0 uid [1-9][0-9]* oneway 1\$' $O/callerpid.txt"
   fi
   chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
   chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
