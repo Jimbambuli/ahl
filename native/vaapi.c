@@ -372,6 +372,7 @@ static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     x->profile = s->kind == AHL_VAAPI_HEVC ? AV_PROFILE_HEVC_MAIN
                : m->profile == 100u ? AV_PROFILE_H264_HIGH : m->profile == 77u ? AV_PROFILE_H264_MAIN
                : AV_PROFILE_H264_CONSTRAINED_BASELINE;
+    if (m->level != 0) x->level = (int32_t)m->level;
     static const char* const modes[] = {[AHL_VAAPI_RATE_VBR] = "VBR", [AHL_VAAPI_RATE_CBR] = "CBR", [AHL_VAAPI_RATE_CQP] = "CQP"};
     av_opt_set(x->priv_data, "rc_mode", modes[m->rate <= AHL_VAAPI_RATE_CQP ? m->rate : AHL_VAAPI_RATE_VBR], 0);
     if (m->rate == AHL_VAAPI_RATE_CQP) av_opt_set_int(x->priv_data, "qp", m->qp ? m->qp : 26, 0);

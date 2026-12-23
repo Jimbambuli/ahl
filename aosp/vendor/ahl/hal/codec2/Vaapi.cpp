@@ -212,6 +212,7 @@ int32_t VaapiSession::encode(const Input* in, uint64_t tag, uint32_t flags, std:
         m.rate_num = in->rateNum;
         m.rate_den = in->rateDen;
         m.profile = in->profile;
+        m.level = in->level;
         m.qp = in->qp;
         m.primaries = in->colour.primaries;
         m.transfer = in->colour.transfer;

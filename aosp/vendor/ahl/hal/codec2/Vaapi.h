@@ -45,7 +45,7 @@ public:
         int32_t fd = -1;
         uint32_t fourcc = 0, width = 0, height = 0;
         uint32_t offset[3] = {}, pitch[3] = {};
-        uint32_t bitrate = 0, rate = AHL_VAAPI_RATE_VBR, gop = 0, rateNum = 30, rateDen = 1, profile = 0, qp = 0;
+        uint32_t bitrate = 0, rate = AHL_VAAPI_RATE_VBR, gop = 0, rateNum = 30, rateDen = 1, profile = 0, level = 0, qp = 0;
         Colour colour;   // what the stream's VUI says
     };
     struct Packet { std::vector<uint8_t> data; uint64_t tag; uint32_t flags; };
