@@ -18,20 +18,20 @@ Once, after `make-ahl setup` (AOSP's avbtool is needed), into a directory outsid
 AHL_AOSP=~/ahl-build/work/aosp64 tools/signing-keys.sh create ~/ahl-signing-keys
 ```
 
-The script takes a second at most. It makes only what is missing and never writes over a key, so it can be run again when
+The script takes a few seconds. It makes only what is missing and never writes over a key, so it can be run again when
 a later version needs one more. `tools/signing-keys.sh check DIR` tells whether the set is complete, whether each
 certificate belongs to its private key and whether one of them is a public test key.
 
 | Name | Signs | Algorithm |
 |---|---|---|
-| `releasekey` | apps without a key of their own (AOSP: `testkey`), the WebView | RSA 2048, SHA-256 |
+| `releasekey` | apps without a key of their own (AOSP: `testkey`), the WebView | RSA 4096, SHA-256 |
 | `platform` | the framework and the apps that share its rights (`android.uid.system`, `phone`, `shell`, `bluetooth`) | as above |
 | `shared`, `media`, `networkstack`, `nfc`, `sdk_sandbox`, `bluetooth` | the packages AOSP gives these keys (`bluetooth`: none at present) | as above |
 | `module` | the APKs of modules for which AOSP has one test key each | as above |
 | `apex` (`.pk8`, `.x509.pem`) | the containers of all APEX modules | RSA 4096, SHA-256 |
 | `apex.pem`, `apex.avbpubkey` | the payloads of all APEX modules | RSA 4096 (`SHA256_RSA4096`) |
 
-These are the algorithms and the validity (10000 days) of AOSP's `make_key` and of its modules. One key for all APEX modules
+The validity (10000 days) is that of AOSP's `make_key`. Its 2048 bits are 4096 here, for keys that are kept that long. One key for all APEX modules
 is enough here: they are never updated one by one, only with the whole world.
 
 The private keys have no password: the directory's protection is its permissions (`0700`) and the storage you put it on.

@@ -18,10 +18,9 @@ case $1 in
     mkdir -p "$D"
     for k in $KEYS; do
       [ ! -e "$D/$k.pk8" ] && [ ! -e "$D/$k.x509.pem" ] || { echo "there: $k"; continue; }
-      bits=2048; [ $k != apex ] || bits=4096   # as AOSP's make_key; a module's APEX container has 4096
-      openssl genrsa $bits 2> /dev/null | openssl pkcs8 -topk8 -outform DER -nocrypt -out "$D/$k.pk8"
+      openssl genrsa 4096 2> /dev/null | openssl pkcs8 -topk8 -outform DER -nocrypt -out "$D/$k.pk8"
       openssl req -new -x509 -sha256 -key "$D/$k.pk8" -keyform DER -out "$D/$k.x509.pem" -days 10000 -subj "/CN=${AHL_KEY_CN:-AHL} $k"
-      echo "made:  $k (RSA $bits)"
+      echo "made:  $k (RSA 4096)"
     done
     if [ -e "$D/apex.pem" ]; then echo "there: apex payload"
     else openssl genrsa -out "$D/apex.pem" 4096 2> /dev/null; echo "made:  apex payload (RSA 4096)"; fi   # the APEXes' algorithm is SHA256_RSA4096
