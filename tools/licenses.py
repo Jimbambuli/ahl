@@ -33,7 +33,7 @@ def finish():
 
 
 def read_map(path):
-    m = {k: [] for k in ('file', 'package', 'text', 'reviewed', 'with')}
+    m = {k: [] for k in ('file', 'package', 'text', 'reviewed', 'with', 'nosource')}
     with open(path) as f:
         for n, line in enumerate(f, 1):
             w = line.split('#')[0].split()
@@ -177,8 +177,13 @@ class Soong:
         if bad and name not in dict(self.map['reviewed']):
             error('to be reviewed: %s (%s)' % (name, ' '.join(bad)), where)
 
-    def share(self, names):
-        return sorted({k for n in names if n in self.lic for k in self.lic[n]['lic_license_kinds'].split() if set(self.kind.get(k, [])) & SHARE})
+    def share(self, names, package):
+        """(directory, kind) of the licences that ask for the source: the directory the licence module is for, else (one of another project) the package"""
+        for n in names:
+            r = self.lic.get(n)
+            for k in r['lic_license_kinds'].split() if r else []:
+                if set(self.kind.get(k, [])) & SHARE or 'GPL' in k:                   # AOSP calls the GPL with the Classpath Exception permissive (libcore's OpenJDK)
+                    yield r['package'] if (package + '/').startswith(r['package'] + '/') else package, k
 
 
 def meta_lic(path):
@@ -243,8 +248,8 @@ def world(a):
                     error('no file ' + g)
             for t in read[g]:
                 notices.add(project(package), f, t)
-        for k in s.share(names):
-            share[project(package)].add(k)
+        for d, k in s.share(names, package):
+            share[d].add(k)
         for o in mapped(m['with'], package) or []:
             take(o, '', f)
         return names or texts or ['-']
@@ -301,10 +306,10 @@ def world(a):
         csv.writer(h, 'excel-tab', lineterminator='\n').writerows([('file', 'origin', 'licences')] + table)
     with open(L + '/sources.tsv', 'w', newline='') as h:
         w = csv.writer(h, 'excel-tab', lineterminator='\n')
-        w.writerow(('path in the AOSP tree', 'repository', 'commit', 'licences that ask for the source code'))
-        for p in sorted(share):
-            w.writerow((p, *prj.get(p, (HOME, 'runtime/aosp/' + p)), ' '.join(sorted(share[p]))))
-    print('licenses: %d files of the world, %d texts, %d projects with copyleft parts' % (len(table), len(notices.texts), len(share)))
+        w.writerow(('directory in the AOSP tree', 'repository', 'commit', 'licences that ask for the source code'))
+        for p in sorted(p for p in share if not any((p + '/').startswith(d + '/') for d, _ in m['nosource'])):
+            w.writerow((p, *prj.get(project(p), (HOME, 'runtime/aosp/' + p)), ' '.join(sorted(share[p]))))
+    print('licenses: %d files of the world, %d texts, %d directories with copyleft parts' % (len(table), len(notices.texts), len(share)))
 
 
 def app(a):
