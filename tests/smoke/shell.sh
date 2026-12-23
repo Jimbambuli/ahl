@@ -17,10 +17,11 @@ dialog() { dumpsys window windows | grep -q 'Window #.*Application Error'; }
 await 30 dialog || echo "no crash dialog in 30 s" >> $O/drive.txt
 python3 -I $(dirname $0)/smallpipes.py $(pgrep -s $BW -f 'ahl\.D broker' | tail -1) $O/smallpipes.stop > $O/smallpipes.txt 2>&1 & SP=$!
 await 10 grep -q '^watching' $O/smallpipes.txt
-whole=0; for i in $(seq 10); do sh window dump-visible-window-views > $O/views-$i.zip 2> /dev/null
-  python3 -I $B/viewdump.py $O/views-$i.zip 'Application Error' 2> /dev/null | python3 -I $B/viewdump.py --pick id/aerr_close > /dev/null && whole=$((whole + 1)); done
-touch $O/smallpipes.stop; wait $SP; small=$(sed -n 's/^made small while empty: //p' $O/smallpipes.txt)
+# each command makes three new pipes: one of its own, the starter's window's, the dialog's; more than two a dump: the dialog's was among them
+whole=0 dumps=0 small=0; while [ $dumps -lt 10 ] || { [ $small -le $((2 * dumps)) ] && [ $dumps -lt 30 ]; }; do dumps=$((dumps + 1)); sh window dump-visible-window-views > $O/views-$dumps.zip 2> /dev/null
+  python3 -I $B/viewdump.py $O/views-$dumps.zip 'Application Error' 2> /dev/null | python3 -I $B/viewdump.py --pick id/aerr_close > /dev/null && whole=$((whole + 1)); small=$(grep -c '^small' $O/smallpipes.txt); done
+touch $O/smallpipes.stop; wait $SP
 world_stop
 . $(dirname $0)/shellcheck.sh || exit 1; shell_check
-chk "a view dump of the system's own window through pipes of one page is whole ($whole of 10, ${small:-no} pipes made small)" "[ $whole = 10 ] && [ ${small:-0} -ge 10 ]"
+chk "a view dump of the system's own window through pipes of one page is whole ($whole of $dumps, $small pipes made small)" "[ $whole = $dumps ] && [ $small -gt $((2 * dumps)) ]"
 world_end
