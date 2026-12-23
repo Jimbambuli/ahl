@@ -447,6 +447,15 @@ build() {
       -e 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.WRITE_DEVICE_CONFIG" />|' $W/bt$n.xml   # (the stack's DeviceConfig, bt.sh)
     $AAPT2 link --manifest $W/bt$n.xml -I $S/android.jar -o $W/bt$n.apk; (cd $W/bdex && $JDK/bin/jar -u -M -f $W/bt$n.apk classes.dex)
   done
+  # a messenger's calls (tests/smoke/calls.sh): call with a self-managed ConnectionService, call2 with CallControl, same dex
+  mkdir -p $W/cacls $W/cadex; $AAPT2 compile --dir $R/tests/apps/calltest/res -o $W/cares.zip
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/cacls $(find $R/tests/apps/calltest/src -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 34 --lib $S/android.jar --output $W/cadex $(find $W/cacls -name '*.class')
+  for n in "" 2; do
+    sed -e "s/package=\"io.github.jimbambuli.ahl.call\"/package=\"io.github.jimbambuli.ahl.call$n\"/" -e "s/label=\"Calltest\"/label=\"Calltest$n\"/" -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.call.\1/' $R/tests/apps/calltest/AndroidManifest.xml > $W/call$n.xml
+    $AAPT2 link --manifest $W/call$n.xml -I $S/android.jar -o $W/call$n.apk $W/cares.zip; (cd $W/cadex && $JDK/bin/jar -u -M -f $W/call$n.apk classes.dex)
+    $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/call$n.apk; mv $W/call$n.apk $OUT/
+  done
   # devices test app (tests/smoke/dev.sh): dev, dev2 (no permissions), dev03 (second SMS app, name hashes before dev's), same dex
   mkdir -p $W/vcls $W/vdex; $AAPT2 compile --dir $R/tests/apps/devtest/res -o $W/vres.zip
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/vcls $(find $R/tests/apps/devtest/src -name '*.java')

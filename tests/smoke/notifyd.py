@@ -4,7 +4,7 @@ CloseNotification as one line to LOG ("NOTIFY id app|summary|body|icon|actions|h
 WxH), plus the user's side in io.github.jimbambuli.ahl.TestNotify: Click(id) emits ActionInvoked(id, "default") as a click on
 the desktop would (appdrive.py notify-click), Action(id, name) ActionInvoked(id, name) as a button, Dismiss(id)
 NotificationClosed(id, 2) as the user's dismissal; Mode(sound, inhibited) the capability "sound" and the property Inhibited
-(Do Not Disturb), both off at the start.
+(Do Not Disturb), both off at the start; Unknown() a service without that property, as GNOME Shell's.
 usage: notifyd.py LOG"""
 import sys
 from gi.repository import Gio, GLib
@@ -24,7 +24,7 @@ XML = """<node>
  <interface name="io.github.jimbambuli.ahl.TestNotify"><method name="Click"><arg type="u" direction="in"/></method>
   <method name="Action"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
   <method name="Dismiss"><arg type="u" direction="in"/></method>
-  <method name="Mode"><arg type="b" direction="in"/><arg type="b" direction="in"/></method></interface>
+  <method name="Mode"><arg type="b" direction="in"/><arg type="b" direction="in"/></method><method name="Unknown"/></interface>
 </node>"""
 LOG = open(sys.argv[1], "a", buffering=1)
 state = {"next": 1, "sound": False, "inhibited": False}
@@ -58,8 +58,9 @@ def call(conn, sender, path, iface, method, args, inv):
     elif method == "Mode":
         state["sound"], state["inhibited"] = args.unpack(); LOG.write("MODE sound %s inhibited %s\n" % (state["sound"], state["inhibited"]))
         inv.return_value(None)
+    elif method == "Unknown": state["inhibited"] = None; inv.return_value(None)
 
-def prop(conn, sender, path, iface, name): return GLib.Variant("b", state["inhibited"])
+def prop(conn, sender, path, iface, name): return None if state["inhibited"] is None else GLib.Variant("b", state["inhibited"])
 def acquired(conn, name):
     for i in Gio.DBusNodeInfo.new_for_xml(XML).interfaces:
         conn.register_object("/org/freedesktop/Notifications", i, call, prop, None)
