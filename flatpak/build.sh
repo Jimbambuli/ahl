@@ -13,6 +13,7 @@ for e in $T/*; do n=${e##*/}; if [ -d $e ]; then mkdir -p $C/$n && cp -a --refli
 INST=--install; [ -n "$FB_NO_INSTALL" ] && INST=
 S=$WK/stage; mkdir -p $S/src; ST=${FB_STATE:-$WK/state}; RP=${FB_REPO:-$WK/repo}; mkdir -p $ST
 cp $F/$ID.yml $F/$ID.metainfo.xml $F/$ID.desktop $F/$ID.svg $F/$ID-symbolic.svg $S/; cp $F/src/hostlibs.sh $F/src/ahl.sh $F/src/ahl-box.sh $S/src/
+mkdir -p $S/licenses; cp $F/../tools/licenses.py $F/../data/licenses.txt $F/../aosp/vendor/ahl/LICENSE $S/licenses/; cp $F/licenses-README $S/licenses/README
 sed -i "s|@VERSION@|$(cat $C/data/version)|" $S/$ID.metainfo.xml   # the tree's version (build: VERSION)
 ln -sfn $C $S/tree
 # flatpak-builder from the distribution, else Flathub's org.flatpak.Builder (flatpak install --user flathub org.flatpak.Builder); the Builder app has its own XDG_DATA_HOME, so it is pointed to the user's installation, where the Sdk and the Platform are
