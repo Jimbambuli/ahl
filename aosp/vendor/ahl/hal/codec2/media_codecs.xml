@@ -2,36 +2,37 @@
 <!-- The codecs of the vendor partition: the hardware decoders and encoders of AHL's Codec2 HAL (ahl_codec2_hal), ranked
      before the software ones of media.swcodec (their entries are in the APEX's media_codecs.xml). MediaCodec lists a codec
      only if the HAL lists it too, i.e. if the GPU's VA-API driver decodes or encodes the type; the decoders' limits are
-     those of c2.android.avc.decoder up to the size the components accept, for every type alike; the encoders' the sizes
-     of the reference system's GPU (AMD VCN: H.264 from 128x128, HEVC from 130x128, up to 4096x2160; the list is static,
-     the components themselves take the sizes of the machine's GPU: VaapiControl::encoderLimits), and at most 8 of them at
-     once (each one is a process of the helper, AHL_VAAPI_MAX_ENCODERS in native/vaapi.c, shared by both types); the
+     those of c2.android.avc.decoder up to the size the components accept; the smallest sizes and the encoders' largest are
+     those of the reference system's GPU (AMD VCN: decoders H.264 and HEVC from 64x64, VP9 and AV1 from 16x16, encoders
+     H.264 from 128x128, HEVC from 130x128, up to 4096x2160; the list is static, the encoders themselves take the sizes of
+     the machine's GPU: VaapiControl::encoderLimits), the encoders at most 8 of them at
+     once (each one is a process of the helper, AHL_VAAPI_MAX_ENCODERS in ahl_vaapi.h, shared by both types); the
      profiles and levels come from the components. -->
 <MediaCodecs>
     <Decoders>
         <MediaCodec name="c2.ahl.avc.decoder" type="video/avc" rank="128">
-            <Limit name="size" min="2x2" max="4096x4096" />
+            <Limit name="size" min="64x64" max="4096x4096" />
             <Limit name="alignment" value="2x2" />
             <Limit name="block-size" value="16x16" />
             <Limit name="blocks-per-second" range="1-1966080" />
             <Limit name="bitrate" range="1-120000000" />
         </MediaCodec>
         <MediaCodec name="c2.ahl.hevc.decoder" type="video/hevc" rank="128">
-            <Limit name="size" min="2x2" max="4096x4096" />
+            <Limit name="size" min="64x64" max="4096x4096" />
             <Limit name="alignment" value="2x2" />
             <Limit name="block-size" value="16x16" />
             <Limit name="blocks-per-second" range="1-1966080" />
             <Limit name="bitrate" range="1-120000000" />
         </MediaCodec>
         <MediaCodec name="c2.ahl.vp9.decoder" type="video/x-vnd.on2.vp9" rank="128">
-            <Limit name="size" min="2x2" max="4096x4096" />
+            <Limit name="size" min="16x16" max="4096x4096" />
             <Limit name="alignment" value="2x2" />
             <Limit name="block-size" value="16x16" />
             <Limit name="blocks-per-second" range="1-1966080" />
             <Limit name="bitrate" range="1-120000000" />
         </MediaCodec>
         <MediaCodec name="c2.ahl.av1.decoder" type="video/av01" rank="128">
-            <Limit name="size" min="2x2" max="4096x4096" />
+            <Limit name="size" min="16x16" max="4096x4096" />
             <Limit name="alignment" value="2x2" />
             <Limit name="block-size" value="16x16" />
             <Limit name="blocks-per-second" range="1-1966080" />
