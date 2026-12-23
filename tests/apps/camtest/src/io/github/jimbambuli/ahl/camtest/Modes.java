@@ -61,9 +61,66 @@ final class Modes {
             case "share": m.hold(6); break;
             case "spoof": m.spoof(); break;
             case "slow": m.slow(); break;
+            case "photo": m.askPhoto(); break;
+            case "video": m.askVideo(); break;
             default: log("unknown mode " + w);
         }
         return true;
+    }
+
+    static final java.util.concurrent.BlockingQueue<Object[]> RESULTS = new java.util.concurrent.LinkedBlockingQueue<>();
+
+    /** what the camera app answers to the intent (result code, Intent) */
+    Object[] ask(Intent i) throws Exception {
+        log("asks for " + i.getAction() + (i.hasExtra(android.provider.MediaStore.EXTRA_OUTPUT) ? " into a file" : ""));
+        a.runOnUiThread(() -> {
+            try { a.startActivityForResult(i, 1); } catch (RuntimeException e) { RESULTS.add(new Object[] {e, null}); }
+        });
+        Object[] r = RESULTS.poll(60, TimeUnit.SECONDS);
+        return r != null ? r : new Object[] {"nothing", null};
+    }
+
+    static String picture(Bitmap b) {
+        if (b == null) return "none";
+        int[][] rgb = new int[7][];
+        for (int k = 0; k < 7; k++) {
+            int c = b.getPixel(b.getWidth() * (2 * k + 1) / 14, b.getHeight() / 4);
+            rgb[k] = new int[] {android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)};
+        }
+        String bars = Main.classify(rgb);
+        return b.getWidth() + "x" + b.getHeight() + (bars.equals(Main.BARS) ? " pattern ok" : " other " + bars);
+    }
+
+    /** "take a photo" of another app (ACTION_IMAGE_CAPTURE): the small picture of the answer, then a full one into this app's item */
+    void askPhoto() throws Exception {
+        Object[] r = ask(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE));
+        log("photo small result " + r[0] + " " + picture(r[1] == null ? null : (Bitmap) ((Intent) r[1]).getParcelableExtra("data")));
+        android.net.Uri to = item(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "camtest.jpg", "image/jpeg");
+        r = ask(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, to));
+        try (java.io.InputStream in = a.getContentResolver().openInputStream(to)) {
+            log("photo file result " + r[0] + " " + picture(BitmapFactory.decodeStream(in)));
+        }
+        a.getContentResolver().delete(to, null, null);
+    }
+
+    /** ... "record a video" (ACTION_VIDEO_CAPTURE) into this app's item */
+    void askVideo() throws Exception {
+        android.net.Uri to = item(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "camtest.mp4", "video/mp4");
+        Object[] r = ask(new Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, to)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+        try {
+            m.setDataSource(a, to);
+            log("video file result " + r[0] + " ms " + m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION) + " " + picture(m.getFrameAtTime(500000)));
+        } catch (RuntimeException e) { log("video file result " + r[0] + " " + e); }
+        a.getContentResolver().delete(to, null, null);
+    }
+
+    android.net.Uri item(android.net.Uri in, String name, String type) {
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, type);
+        return a.getContentResolver().insert(in, v);
     }
 
     void ask() throws Exception {

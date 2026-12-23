@@ -52,6 +52,9 @@ IntentResolver privapp_whitelist_com.android.intentresolver
 # desktop's programs view media, AhlDesktopFiles' DesktopOpen). AOSP's Music is left out: its MusicPicker is an empty
 # placeholder, audio is picked with AhlDesktopFiles' AudioPicker (DocumentsUI, the answer as MediaStore's item)
 Gallery2 sysconfig_ahl_mediapicker
+# "take a photo", "record a video" (IMAGE_CAPTURE, VIDEO_CAPTURE, STILL_IMAGE_CAMERA, VIDEO_CAMERA; handheld_product.mk): AOSP's
+# Camera2, for these calls of other apps alone (no icon); hidden in a world without a camera (ahl.SystemServices.hardwarePackages)
+Camera2 sysconfig_ahl_capture
 # the licence pages of Settings and of the WebView open in it (handheld_system.mk); any other page in the desktop's programs (DesktopOpen)
 HTMLViewer
 # HIDL's Java libraries (base_system.mk): PackageManager gives them to a system app of a target SDK below 29, Gallery2 here
@@ -230,7 +233,7 @@ android.hardware.gnss-service.ahl
 # the phone process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
 # telephony provider it keeps the SIMs, the carriers' settings and the SMS in (TelephonyProvider, in the phone process) and the
 # carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
-# packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.telephonyPackages)
+# packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.hardwarePackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
 # the fingerprint HAL (AHL 8.3 §8: fprintd): AHL's own implementation of AOSP's fingerprint HAL interface (IFingerprint/default,
 # its rc and VINTF fragment), whose sensor is the desktop's reader (aosp/vendor/ahl/hal/fingerprint); the feature only with a
