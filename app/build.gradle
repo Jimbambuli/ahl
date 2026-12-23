@@ -63,3 +63,66 @@ dependencies {
     implementation "androidx.slidingpanelayout:slidingpanelayout:1.2.0"
     implementation "com.google.android.material:material:1.12.0"
 }
+
+// assets/licenses: the licence texts (licences/) of the app and of every library in it, index.tsv: part, text.
+// A library's licence is its POM's (or its parent's); one that is not in this list ends the build
+abstract class LicenceAssets extends DefaultTask {
+    static final Map<String, String> TEXTS = [
+        "The Apache Software License, Version 2.0": "Apache-2.0.txt",
+        "The Apache License, Version 2.0"         : "Apache-2.0.txt",
+        "Apache License, Version 2.0"             : "Apache-2.0.txt",
+        "Apache 2.0"                              : "Apache-2.0.txt",
+        "Apache-2.0"                              : "Apache-2.0.txt",
+    ]
+    @Input abstract ListProperty<String> getLibraries()
+    @InputDirectory abstract DirectoryProperty getTexts()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    File pom(String id) {
+        def (g, n, v) = id.tokenize(":")
+        def r = project.dependencies.createArtifactResolutionQuery().forModule(g, n, v)
+            .withArtifacts(org.gradle.maven.MavenModule, org.gradle.maven.MavenPomArtifact).execute()
+        def f = r.resolvedComponents.collectMany { it.getArtifacts(org.gradle.maven.MavenPomArtifact) }.findAll { it instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult }
+        if (!f) throw new GradleException("licences: no POM of " + id)
+        return f[0].file
+    }
+
+    List<String> licences(String id) {
+        def x = new groovy.xml.XmlSlurper().parse(pom(id))
+        List<String> l = x.licenses.license.collect { it.name.text().trim() }
+        if (l || !x.parent.artifactId.text()) return l
+        return licences([x.parent.groupId, x.parent.artifactId, x.parent.version]*.text().join(":"))
+    }
+
+    @TaskAction void write() {
+        File out = new File(outputDir.get().asFile, "licenses")
+        out.deleteDir(); out.mkdirs()
+        List<String> index = ["AHL Settings\tGPL-3.0.txt", "Material Icons (Google)\tApache-2.0.txt", "The Android robot\tandroid-robot.txt"]
+        libraries.get().each { id ->
+            List<String> l = licences(id)
+            if (!l || !l.every { TEXTS[it] }) throw new GradleException("licences: " + id + ": no text for " + l)
+            l.each { index << id + "\t" + TEXTS[it] }
+        }
+        new File(out, "index.tsv").text = index.unique().join("\n") + "\n"
+        texts.get().asFile.eachFile { new File(out, it.name).bytes = it.bytes }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { v ->
+    def t = tasks.register("licences" + v.name.capitalize(), LicenceAssets) {
+        libraries.set(v.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
+            Set<String> ids = new TreeSet<>()
+            def walk
+            walk = { c ->
+                c.dependencies.findAll { it instanceof org.gradle.api.artifacts.result.ResolvedDependencyResult && !it.constraint }.each {
+                    def i = it.selected.id
+                    if (i instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier && ids.add(i.group + ":" + i.module + ":" + i.version)) walk(it.selected)
+                }
+            }
+            walk(root)
+            ids as List
+        })
+        texts.set(rootProject.layout.projectDirectory.dir("licences"))
+    }
+    v.sources.assets.addGeneratedSourceDirectory(t, { it.outputDir })
+}

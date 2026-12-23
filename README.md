@@ -84,6 +84,12 @@ The world map is made from [Natural Earth](https://www.naturalearthdata.com/) 1:
 contributors](https://www.openstreetmap.org/copyright) (ODbL); map tiles: OpenStreetMap's standard tile layer, © OpenStreetMap
 contributors.
 
+## Licences
+
+AHL Settings is under the GNU General Public License, version 3 or later (`licences/GPL-3.0.txt`). The build writes the licence
+of every library it packs into the APK (`assets/licenses`, `app/build.gradle`: from the libraries' POMs) and ends if one is not
+known. About AHL opens Android's page with the texts of everything in the world, these among them (`runtime/tools/licenses.py`).
+
 ## Icon
 
 The launcher icon is AHL's (`app/src/main/res/drawable/ic_launcher_*.xml`).
