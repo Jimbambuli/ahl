@@ -10,7 +10,7 @@ U=$(uidof $P); UV=$(uidof $PV)
 start main $P/.Main --ez io.github.jimbambuli.ahl.headless true
 # what the checks look at arrives after the app's own steps (bound service, broadcasts): at most 30 s
 for i in $(seq 300); do applog $P | grep -q 'HELLO service connected' && applog $P | grep -q 'PING x=pending' && applog $P | grep -q 'ordered result from' && break; sleep 0.1; done
-dumpsys activity providers $PV > $O/providers.txt 2>&1
+for i in $(seq 20); do dumpsys activity providers $PV > $O/providers.txt 2>&1; grep -qE "proc=ProcessRecord\{.*:$PV/" $O/providers.txt && break; sleep 0.3; done
 for i in $(seq 100); do dumpsys activity services $PV > $O/services.txt 2>&1; grep -q 'ServiceRecord.*Svc' $O/services.txt || break; sleep 0.3; done
 world_stop
 { applog $P; grep -a 'HELLO ' $L; } > $O/app.log
