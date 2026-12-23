@@ -17,8 +17,8 @@ never see your phones, your adb server or your own AHL.
 - `kwin_wayland`, `dbus-run-session`, `bwrap`, `setpriv`, `python3`, PipeWire (`pipewire`, `pipewire-pulse`, `wireplumber`,
   `pw-cli`, `pactl`) and GStreamer (`gst-launch-1.0` with its PipeWire and PulseAudio plugins)
 - `pasta` (package passt) and `/dev/net/tun`, for the modules with test networks
-- Space: 6.5 GB for 250 modules, 11 GB for 430; for the whole suite an estimated 40 GB, 100 to 200 GB more in AOSP's `out/`,
-  and up to 60 GB of logs
+- Space: 6.5 GB for 250 modules, 11 GB for 430, 19 GB for 740 with 7 GB of media files; about 250 GB in AOSP's `out/`, up to 60 GB of logs,
+  and up to 50 GB more for some minutes while a module with large files runs
 - Memory: about 1.5 GB for the first world with Tradefed, 0.6 GB for each further one
 
 ## A small selection
@@ -60,7 +60,8 @@ Counting takes up to four minutes for 400 modules.
 Begin with few modules and tests, then raise both: `./cts build MODULE...` adds modules to the suite. On 24 threads the first build of 215 modules,
 dEQP, SkQP and the neural networks tests among them, took 35 minutes; 57 modules with 5 tests
 each ran in 14 minutes in 4 worlds beside that build. 165 modules with 10 tests each took 20 minutes in 8 worlds, 6 media modules alone 20 more.
-`CtsJdwpTestCases`, `CtsGwpAsanTestCases` and `CtsCrashDetailHostTestCases` wait for their time limits, 20 minutes and more: leave them out.
+About 700 modules, all that are not left out, with 10 tests each: about two hours in 5 to 8 worlds, the builds beside them. Build with fewer cores
+(`taskset`) while worlds run: under a high load single tests may fail that pass alone.
 
 ## The whole suite
 

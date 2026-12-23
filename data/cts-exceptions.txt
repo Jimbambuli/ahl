@@ -66,6 +66,7 @@ android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 
 [network: traffic per uid, which Linux does not count for a process (NetworkStatsService without its BPF programs)]
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
+android.net.cts.networkpermission.updatestatspermission.UpdateStatsPermissionTest#testUpdateDeviceStatsPermission
 
 [network: the test switches Wi-Fi off and on (that works in the CTS setup) and wants the socket on Wi-Fi aborted (ECONNABORTED): netd destroys it (SOCK_DESTROY), which needs CAP_NET_ADMIN; the two other cases fail after the first (Looper)]
 android.net.cts.api23test.ConnectivityManagerApi23Test#testConnectivityChanged_manifestRequestOnlyPreN_shouldReceiveIntent
@@ -204,6 +205,7 @@ android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
 android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
 
 [no FUSE in the sandbox (the Flatpak has no /dev/fuse): StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
+android.appsearch.cts.AppSearchDataMigrationTest#testAppSearchDataMigration
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_async
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_error
@@ -251,6 +253,11 @@ com.android.cts.blob.BlobStoreManagerTest#testSessionCommit_largeBlob
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttributedToSelf
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_acquireLease
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_withExpiredLease
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstallAndReboot_openBlob
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstallAndReboot_openSession
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstall_openBlob
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstall_openSession
+com.android.cts.host.blob.DataPersistenceTest#testDataIsPersistedAcrossReboot
 
 [HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make]
 android.hardware.input.cts.tests.AsusGamepadTest#testAllKeys
@@ -595,3 +602,110 @@ android.server.wm.activity.ActivityVisibilityTests#testFinishActivityWithMoveTas
 
 [an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
 android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
+
+[no statsd, so no report of its atoms (data/system-services.txt): "Failed to fetch and parse the statsd output report", InvalidProtocolBufferException]
+android.app.notification.extenders.cts.WearableExtenderApiTestHost#testWearableExtenderBackgroundBlockedDisabled
+android.app.notification.extenders.cts.WearableExtenderApiTestHost#testWearableExtenderBackgroundBlockedEnabled
+android.appwidget.cts.StatsTest#testWidgetInteractionEvent
+android.appwidget.cts.StatsTest#testWidgetMemoryStats
+android.bootstats.cts.BootStatsHostTest#testBootStats
+android.compat.hiddenapi.cts.HostsideStatsdAtomTests#hiddenApiUsed
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateDeleteRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateFavoriteRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateTrashRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateWriteRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testIsChangeDisabled
+android.cts.compatchanges.host.OwnedPhotosHostTest#testIsChangeDisabled
+android.cts.compatchanges.host.OwnedPhotosHostTest#testRenameOperationInMediaDirectoryForOwnedPhotos
+android.cts.compatchanges.host.OwnedPhotosHostTest#testRevokeOwnershipWhenOwnedPhotosDisabled
+android.grammaticalinflection.cts.GrammaticalGenderAtomTests#testAtomLogging_genderNotSpecified_logsAtomSuccessfully
+android.grammaticalinflection.cts.GrammaticalGenderAtomTests#testAtomLogging_genderSpecified_logsAtomSuccessfully
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_deleteRecord_userNotMonthlyActive
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_readRecord_userMonthlyActiveBetween7To30days
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testPhrStorageStats
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testChangeLogTokenRequest
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testDeleteRecords
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testCreateMedicalDataSourceError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalResourcesByIdsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testGetMedicalDataSourcesByIdsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testReadMedicalResourcesByIdsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testUpsertMedicalResourcesError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testUpdateRecords
+android.input.cts.hostside.InputAtomsTest#testInputDeviceUsageAtom
+android.input.cts.hostside.InputAtomsTest#testKeyboardConfiguredAtom
+android.input.cts.hostside.InputAtomsTest#testKeyboardSystemEventsAtom
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_FingerAndPalmCounts
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_FourFingerSwipeCount
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_PinchCount
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_ThreeFingerSwipeCount
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_TwoFingerSwipeCount
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_invalidPackage_logsAtomWithFailureInvalidPackageName
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_removeOverride_logsAtomSuccessfully
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_sameAsResLocaleConfig_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_invalidPackage_logsAtomWithFailureInvalidPackageName
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_localesChangeFromApp_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_localesChangeFromLocaleConfigOverride_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_nullPackageName_logsAtomWithFailure
+android.media.cts.MediaExtractorHostSideTest#testMediaMetricsValidLogSessionId
+android.media.mediaparser.cts.MediaParserHostSideTest#testAlteredParameters
+android.media.mediaparser.cts.MediaParserHostSideTest#testCreationByNameMetrics
+android.media.mediaparser.cts.MediaParserHostSideTest#testDefaultLogSessionId
+android.media.mediaparser.cts.MediaParserHostSideTest#testDurationMillis
+android.media.mediaparser.cts.MediaParserHostSideTest#testLastException
+android.media.mediaparser.cts.MediaParserHostSideTest#testParserPool
+android.media.mediaparser.cts.MediaParserHostSideTest#testResourceByteCount
+android.media.mediaparser.cts.MediaParserHostSideTest#testSetLogSessionId
+android.media.mediaparser.cts.MediaParserHostSideTest#testTrackCodecs
+android.media.mediaparser.cts.MediaParserHostSideTest#testTrackMimeTypes
+android.media.mediaparser.cts.MediaParserHostSideTest#testVideoSize
+android.media.metrics.cts.MediaMetricsAtomTests#testAttributionBlocklist
+android.media.metrics.cts.MediaMetricsAtomTests#testNetworkEvent
+android.media.metrics.cts.MediaMetricsAtomTests#testRecordingSession
+android.security.cts.ZipPathValidatorHostTest#testZipInputStreamGetNextEntry_whenZipFileHasNormalAndDangerousEntriesAndChangeDisabled_doesNotThrow
+android.server.biometrics.cts.BiometricsAtomsTests#testAuthenticateAtom
+android.server.biometrics.cts.BiometricsAtomsTests#testEnrollAtom
+android.server.biometrics.cts.BiometricsAtomsTests#testEnumerationAtom
+android.server.biometrics.cts.BiometricsAtomsTests#testUnenrollmentAtom
+android.telecom.cts.TelecomHostStatsTest#testCallStateChangedAtom_basicTest
+android.telecom.cts.TelecomHostStatsTest#testEmergencyNumberDialedAtom
+android.telephony.cts.TelephonyHostTest#testWithChangeEnabled
+android.time.cts.host.TimeZoneDetectorStatsTest#testAtom_TimeZoneDetectorState
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesForOlderVersion
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemoveAllPackageOverridesWhenOverridePresent
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemovePackageOverridesWhenOverrideNotPresent
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeDisabled
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeEnabledPackageName
+com.android.cts.host.blob.StatsdBlobStoreAtomTest#testPulledBlobStoreStats
+com.android.cts.host.blob.StatsdBlobStoreAtomTest#testPushedBlobStoreStats
+com.android.cts.host.broadcasts.BroadcastStatsHostTest#testBroadcastSent
+com.android.cts.tagging.TaggingManifestEnabledSdk29Test#testHeapTaggingCompatFeatureDefault
+com.android.cts.tagging.TaggingManifestEnabledSdk30Test#testHeapTaggingCompatFeatureEnabled
+com.android.cts.tagging.TaggingSdk30Test#testHeapTaggingCompatFeatureDisabled
+com.android.cts.tagging.TaggingSdk30Test#testMemoryTagChecksCompatFeatureEnabledNonMTE
+com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testDefaultPhraseIdEnforcementBehavior
+com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testEnforceHotwordPhraseIdChangeDisabled
+com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testEnforceHotwordPhraseIdChangeEnabled
+
+[named deviation (AHL 8.3 §6.1: no SELinux): the domains and file contexts of apps and what only its policy refuses them]
+android.os.cts.uffdgc.UserfaultfdTest#selinuxEnabled
+android.security.SELinuxTargetSdkTest#testAppDataContext
+android.security.SELinuxTargetSdkTest#testAppDomainContext
+android.security.SELinuxTargetSdkTest#testCanNotExecuteFromHomeDir
+android.security.SELinuxTargetSdkTest#testNoNetlinkRouteBind
+android.security.SELinuxTargetSdkTest#testNoNetlinkRouteGetlink
+android.security.SELinuxTargetSdkTest#testNoNetlinkRouteGetneigh
+com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkQAppIsInQDomainByDefault
+
+[no SELinux, so android.hardware.security.model.compatible is not declared: the class skips itself, but then its own cleanUp fails (NullPointerException: mSepolicyAnalyze)]
+android.security.cts.SELinuxHostTest#testDataTypeViolators
+android.security.cts.SELinuxHostTest#testInitShellDomain
+android.security.cts.SELinuxHostTest#testNoBooleans
+android.security.cts.SELinuxHostTest#testSuDomain
+android.security.cts.SELinuxHostTest#testValidSeappContexts
+
+[the clock is the desktop's: no NetworkTimeUpdateService (data/system-services.txt)]
+android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
+
+[no data saver: `cmd netpolicy set restrict-background true` stays off, as netd's stand-in cannot do it (data/system-services.txt, bandwidthEnableDataSaver)]
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_whenInBackground
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataAndBatterySaverModes_nonMeteredNetwork

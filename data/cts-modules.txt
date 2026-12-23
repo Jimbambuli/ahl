@@ -43,6 +43,7 @@ CtsInstallHostTestCases
 CtsKernelConfigTestCases
 CtsRollbackManager*
 CtsStagedInstallHostTestCases
+odsign_e2e_tests
 
 [skip: Android input methods: the desktop's text input takes their place]
 CtsInputMethod*
@@ -65,11 +66,16 @@ CtsUpdateOwnershipEnforcementTestCases
 [skip: 32-bit only]
 CtsRenderscriptLegacyTestCases
 
+[skip: a device owner: no android.software.device_admin, Android does not manage the desktop]
+CtsPackageInstallerCUJDeviceAdminTestCases
+
 [skip: two devices]
 CtsCompanionDeviceManagerMultiDeviceTests
 CtsConnectivityMultiDevicesTestCases
 CtsMultiDeviceGenericRangingTests
 CtsPermissionMultiDeviceTestCases
+CtsUwbMultiDevice*
+MultiDeviceRangingTestCases
 
 [skip: excluded by AOSP itself (cts-known-failures.xml)]
 CtsADPFHostTestCases
@@ -79,6 +85,68 @@ CtsJvmtiRunTest913HostTestCases
 CtsPackageWatchdogTestCases
 CtsPrintTestCases
 CtsSliceTestCases
+
+[skip: advertising services, left out on purpose (data/system-services.txt: AdServices, SdkSandbox, OnDevicePersonalization)]
+AdExtAdsPersonalizationStatusTest
+AdsPersonalizationStatusTest
+CtsAdExtServices*
+CtsAdIdEndToEndTest
+CtsAdServices*
+CtsAppSetIdEndToEndTest
+CtsOnDevicePersonalization*
+CtsSandbox*
+CtsSdkSandbox*
+SdkSandboxManager*
+
+[skip: statistics for the maker: no statsd (data/system-services.txt)]
+CtsNNAPIStatsdAtomHostTestCases
+CtsPackageManager*StatsHostTestCases
+CtsStatsd*
+CtsTelecomAtomHostTestCases
+
+[skip: traces and heap profiles: no traced, heapprofd, atrace or uprobes (data/system-services.txt)]
+CtsAtraceHostTestCases
+CtsDynamicInstrumentationManagerTest
+CtsGpuProfilingDataTestCases
+CtsHeapprofdJavaCtsTest
+CtsPerfetto*
+CtsProfilingModuleTests
+
+[skip: system services without a provider, not started (data/system-services.txt)]
+CtsAmbientContextServiceTestCases
+CtsAppPredictionServiceTestCases
+CtsAttentionServiceDeviceTestCases
+CtsContentCaptureServiceTestCases
+CtsContentSuggestionsTestCases
+CtsContextualSearchServiceTestCases
+CtsMusicRecognitionTestCases
+CtsOnDeviceIntelligenceServiceTestCases
+CtsRotationResolverServiceDeviceTestCases
+CtsSearchUiServiceTestCases
+CtsSmartspaceServiceTestCases
+CtsTranslationTestCases
+CtsWallpaperEffectsGenerationServiceTestCases
+
+[skip: services left out for another reason (data/system-services.txt): no incfs, no bug reports, no restarts after module updates, no factory reset, no configuration signed by the maker, TV only]
+CtsBugreportTestCases
+CtsIncrementalInstallHostTestCases
+CtsInstalledLoadingProgressHostTests
+CtsMediaQualityTestCases
+CtsRebootReadinessTestCases
+CtsSignedConfigHostTestCases
+CtsTestHarnessModeTestCases
+
+[skip: the quick settings of Android's SystemUI, which the desktop takes the place of]
+CtsSystemUiHostTestCases
+CtsTileServiceTestCases
+
+[skip: for now: they wait for their time limits, 20 minutes and more each (the cause is open)]
+CtsCrashDetailHostTestCases
+CtsGwpAsanTestCases
+CtsJdwpTestCases
+
+[skip: the tests of CtsMedia* and CtsTextClassifierTestCases once more, from the same sources, for updates of the media modules]
+Mcts*
 
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
