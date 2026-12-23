@@ -3,7 +3,7 @@
 group=1
 order=200
 limit=420
-files="events.sh evfake.py nmfake.py portalfake.py world.sh serving.sh"
+files="events.sh evfake.py nmfake.py portalfake.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-events   # the desktop's state as hardware and user: system broadcasts, jobs, alarms (fakes on buses of its own)
   if guard $O env bash $TREE/broker/events.sh $TREE $O > $O.txt 2>&1; then echo "events   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "events   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed events; fi

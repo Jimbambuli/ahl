@@ -3,7 +3,7 @@
 group=3
 order=126
 limit=300
-files="notesound.sh world.sh serving.sh notifyd.py"
+files="notesound.sh world.sh serving.sh notifyd.py pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-notesound    # the sounds of notifications: the desktop's, Android's, Do Not Disturb
   if guard $O env bash $TREE/broker/notesound.sh $TREE $O > $O.txt 2>&1; then echo "notesound ok $(( $(date +%s)-T0 )) s ($O)"

@@ -59,12 +59,7 @@ F=$T/own/bin/fakein   # the desktop's seat: KWin's fake input
 wide() { awk -v w=$1 '$1 == "area" && $4 > w - 16 && $4 <= w + 8 {f = 1} END {exit !f}' $2; }   # an area about W wide (8x8 cells, a cell counts when most of it has the colour)
 if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a screen cast of its monitor (as KWin's fake input
   # and screenshot), over a PipeWire of the session; WirePlumber links the cast's stream and leaves the computer's devices alone
-  mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
-  printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-    > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
-  pipewire > $O/pipewire.log 2>&1 & PWP=$!
-  for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+  . $B/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
   mkfifo $O/seat.in; AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & MS=$!; exec 7> $O/seat.in
   for i in $(seq 100); do grep -q '^ready' $O/seat.txt && break; sleep 0.1; done
 fi

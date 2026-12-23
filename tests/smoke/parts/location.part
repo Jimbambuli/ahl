@@ -3,7 +3,7 @@
 group=3
 order=138
 limit=600
-files="loc.sh geocluefake.py world.sh serving.sh"
+files="loc.sh geocluefake.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-location   # the location of the device world (decision F-R26): AHL Settings' network provider and AHL's GNSS HAL, the three modes of AHL Settings, with and without the machine's location portal on a fake GeoClue, with and without a satellite receiver there: features, providers, which provider reports which place. Needs AHL Settings' APK: AHL_SETTINGS_APK (the starter app's repository)
   if guard $O env bash $TREE/broker/loc.sh $TREE $O > $O.txt 2>&1; then echo "location ok $(( $(date +%s)-T0 )) s ($O)"

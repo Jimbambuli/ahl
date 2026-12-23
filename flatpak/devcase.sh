@@ -309,13 +309,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
   if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     # no device of the machine: the test plays to a null sink
-    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 & pipewire-pulse > '$O'/pipewire-pulse.log 2>&1 &
-    for i in $(seq 100); do pactl info > /dev/null 2>&1 && break; sleep 0.1; done
-    pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
+    . '$S'/pwprivate.sh; pw_private '$O' pulse; pw_null_sink out rate=48000 channels=2
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0   # where the manifest right xdg-run/pipewire-0 shares it (a runtime dir other than /run/user/UID: at its own path)
     if [ '$C' = notify ]; then export XDG_CURRENT_DESKTOP=KDE   # what mutes the notifications'"'"' streams; the null sink is recorded
       parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt
@@ -328,10 +324,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
     ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi; fi   # while the app runs (in.sh)
   if [ '$C' = camera ] || [ '$C' = camdialog ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one (camdialog: the desktop'"'"'s, below)
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
-    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 & sleep 1
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
+    . '$S'/pwprivate.sh; pw_private '$O'
     testcam() { gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-raw,node.description=AHL-raw client-name=ahl-raw > '$O'/gst.log 2>&1 &
       for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done; }
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
@@ -398,11 +392,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     else   # a PipeWire of the session for the screen cast; WirePlumber leaves the computer'"'"'s devices alone (as window.sh)
-      mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
-      printf "wireplumber.profiles = {\n  main = {\n%s  }\n}\n" "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-        > '$O'/cfg/wireplumber/wireplumber.conf.d/no-devices.conf
-      pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-      XDG_CONFIG_HOME='$O'/cfg wireplumber > '$O'/wireplumber.log 2>&1 &
+      . '$S'/pwprivate.sh; pw_private '$O'
       GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     [ '$C' = dnd ] && { bash '$F'/devdnd.sh '$O' '$COMP' '${FP_APKS%/broker}'/own/bin '$DD'/hello.apk > '$O'/devdnd.txt 2>&1 & }
@@ -473,10 +463,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       flatpak permissions location > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' > '$O'/permissions-reset.txt 2>&1; echo "answer yes" >&7; : > '$O'/reset-done ) &
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = cast ]; then   # the machine'"'"'s ScreenCast portal with portalimpl.py (it answers as the user would; no while OUTDIR/deny exists), a private PipeWire with a compositor'"'"'s stream
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
-    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 &
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg; mkdir -p '$O'/cfg
+    . '$S'/pwprivate.sh; pw_private '$O'
     gst-launch-1.0 -q videotestsrc is-live=true pattern=solid-color foreground-color=0xffff00ff ! video/x-raw,format=BGRx,width=1280,height=720,framerate=30/1 ! pipewiresink mode=provide client-name=ahl-testscreen stream-properties=props,media.class=Video/Source,node.name=ahl-testscreen > '$O'/gst.log 2>&1 &
     for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-testscreen && break; sleep 0.1; done
     AHL_IMPL_SCREEN=ahl-testscreen AHL_IMPL_SCREEN_DENY='$O'/deny python3 -I '$S'/portalimpl.py > '$O'/impl.log 2>&1 &

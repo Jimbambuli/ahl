@@ -9,8 +9,7 @@ mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
 export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg PIPEWIRE_RUNTIME_DIR=$O/xdg
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
 unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
-pipewire > $O/pipewire.log 2>&1 & PW=$!
-for i in $(seq 100); do [ -S $O/xdg/pipewire-0 ] && break; sleep 0.1; done
+. $B/pwprivate.sh; pw_private $O nosession; PW=$PW_D
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H --setenv AHL_PIPEWIRE $O/xdg/pipewire-0)   # udmabuf, /dev/dri (the render servers), /sys: as ahl (world_sandbox)

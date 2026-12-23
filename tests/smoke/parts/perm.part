@@ -3,7 +3,7 @@
 group=1
 order=400
 limit=480   # s, guard's bound (default 300): the groups of an app 100 times right after its installation
-files="perm.sh viewdump.py world.sh serving.sh"
+files="perm.sh viewdump.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-perm   # runtime permissions: PermissionController's dialog, the decisions, a relaunch, kept over a restart
   open_part perm || if guard $O env bash $TREE/broker/perm.sh $TREE $O > $O.txt 2>&1; then echo "perm     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "perm     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed perm; fi

@@ -3,7 +3,7 @@
 group=3
 order=139
 limit=900
-files="locale.sh world.sh viewdump.py serving.sh"
+files="locale.sh world.sh viewdump.py serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-locale   # the system's language and region formats are the desktop's (LANG, LC_TIME, LC_MEASUREMENT), de_CH and en_US, a change taken at the next start. Needs AHL Settings' APK: AHL_SETTINGS_APK (the starter app's repository)
   if guard $O env bash $TREE/broker/locale.sh $TREE $O > $O.txt 2>&1; then echo "locale   ok $(( $(date +%s)-T0 )) s ($O)"

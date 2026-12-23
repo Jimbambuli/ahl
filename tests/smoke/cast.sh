@@ -18,12 +18,7 @@ mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
-mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
-printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-  > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
-pipewire > $O/pipewire.log 2>&1 & PWP=$!
-for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+. $B/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
 gst-launch-1.0 -q videotestsrc is-live=true pattern=solid-color foreground-color=0xffff00ff ! video/x-raw,format=BGRx,width=1280,height=720,framerate=30/1 \
   ! pipewiresink mode=provide client-name=ahl-testscreen stream-properties=props,media.class=Video/Source,node.name=ahl-testscreen > $O/gst.log 2>&1 & GP=$!
 for i in $(seq 50); do pw-cli ls Node 2>/dev/null | grep -q ahl-testscreen && break; sleep 0.1; done

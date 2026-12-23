@@ -5,7 +5,7 @@
 group=1
 order=266
 limit=420   # s, guard's bound (default 300): layers, a YCbCr layer and two crash dialogs besides the windows
-files="appdrive.py layershot.py mutterseat.py window.sh windowshot.py serving.sh"
+files="appdrive.py layershot.py mutterseat.py window.sh windowshot.py serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowmutter
   if ! command -v mutter > /dev/null; then echo "windowmutter FAILED (no mutter on this machine)"; failed windowmutter; return; fi

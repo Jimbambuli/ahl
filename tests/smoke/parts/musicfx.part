@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=141
-files="musicfx.sh viewdump.py world.sh serving.sh"
+files="musicfx.sh viewdump.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-musicfx   # AOSP's equalizer page for the audio session of a music app: it opens, it works at the sound server, it is remembered
   if guard $O env bash $TREE/broker/musicfx.sh $TREE $O > $O.txt 2>&1; then echo "musicfx  ok $(( $(date +%s)-T0 )) s ($O)"

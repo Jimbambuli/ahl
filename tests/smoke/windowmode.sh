@@ -48,12 +48,7 @@ at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | t
 drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $FX "$@"; }
 F=$T/own/bin/fakein
 if [ $C = mutter ]; then
-  mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
-  printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-    > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
-  pipewire > $O/pipewire.log 2>&1 & PWP=$!
-  for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+  . $B/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
   mkfifo $O/seat.in; AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & MSP=$!; exec 7> $O/seat.in
   for i in $(seq 100); do grep -q '^ready' $O/seat.txt && break; sleep 0.1; done
 fi
