@@ -55,6 +55,9 @@ Gallery2 sysconfig_ahl_mediapicker
 # "take a photo", "record a video" (IMAGE_CAPTURE, VIDEO_CAPTURE, STILL_IMAGE_CAMERA, VIDEO_CAMERA; handheld_product.mk): AOSP's
 # Camera2, for these calls of other apps alone (no icon); hidden in a world without a camera (ahl.SystemServices.hardwarePackages)
 Camera2 sysconfig_ahl_capture
+# the dialog an app lets the user choose a ringtone, notification or alarm sound with (RINGTONE_PICKER; base_system.mk): without
+# it such a call finds no activity (ActivityNotFoundException)
+SoundPicker
 # the licence pages of Settings and of the WebView open in it (handheld_system.mk); any other page in the desktop's programs (DesktopOpen)
 HTMLViewer
 # HIDL's Java libraries (base_system.mk): PackageManager gives them to a system app of a target SDK below 29, Gallery2 here

@@ -120,6 +120,7 @@ public class Main extends Activity {
         android.net.Uri tone = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_NOTIFICATION);
         log("tones " + tones.getCursor().getCount() + " default " + tone + " "
                 + (tone != null && android.media.RingtoneManager.getRingtone(this, tone) != null));
+        log("tone picker " + new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).resolveActivity(getPackageManager()));
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {

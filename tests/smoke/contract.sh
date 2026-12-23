@@ -21,6 +21,9 @@ sh overlay list > $O/overlays.txt 2>&1; echo "rc $?" >> $O/overlays.txt
 sh activity start-activity -W -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE -t '*/*' --ez android.intent.extra.ALLOW_MULTIPLE true > $O/start-documents.txt 2>&1
 waitfor 'Displayed com.android.documentsui/' 30
 sleep 3
+sh activity start-activity -W -a android.intent.action.RINGTONE_PICKER --ei android.intent.extra.ringtone.TYPE 2 > $O/start-tones.txt 2>&1
+for i in $(seq 50); do views soundpicker > $O/views-tones.txt; [ $(grep -c CheckedTextView $O/views-tones.txt) -ge 5 ] && break; sleep 0.2; done
+spectacle -b -n -f -o $O/shot-tones.png > /dev/null 2>&1; key 4
 dumpsys dropbox > $O/dropbox.txt 2>&1
 dumpsys platform_compat > $O/compat.txt 2>&1
 dumpsys activity activities > $O/activities.txt 2>&1
@@ -33,6 +36,7 @@ chk "the root certificates as files, as native TLS stacks read them (/system/etc
 chk "the font families of fonts.xml: cursive, casual, serif-monospace, sans-serif-smallcaps, source-sans-pro" "grep -q 'CONTRACT fonts cursive true casual true serif-monospace true sans-serif-smallcaps true source-sans-pro true no-such-family false' $O/app.log"
 chk "words are hyphenated (de, en-US)" "grep -qE 'CONTRACT hyphens de Donau[a-z]*-\$' $O/app.log && grep -qE 'CONTRACT hyphens en-US inter[a-z]*-\$' $O/app.log"
 chk "the system's sounds are in MediaStore: notification sounds to choose from, the default one plays (RingtoneManager)" "grep -qE 'CONTRACT tones [1-9][0-9]* default content://media/internal/audio/media/[0-9]+.* true\$' $O/app.log"
+chk "an app lets the user choose a sound (RINGTONE_PICKER): AOSP's SoundPicker shows the notification sounds" "grep -q 'CONTRACT tone picker .*com.android.soundpicker' $O/app.log && [ \$(grep -c CheckedTextView $O/views-tones.txt) -ge 5 ]"
 chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"
 chk "DocumentsUI's compatibility changes are known (an unknown one is on for every app)" "grep -q 'ChangeId(141600225; name=RESTRICT_STORAGE_ACCESS_FRAMEWORK' $O/compat.txt"
 chk "DropBoxManager: there and answering" "grep -q 'CONTRACT dropbox true tag ' $O/app.log"
