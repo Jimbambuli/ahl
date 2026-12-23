@@ -281,7 +281,7 @@ public:
         : SimpleC2Component(std::make_shared<SimpleInterface<Intf>>(kind.name, id, intf)), mKind(kind), mIntf(intf) {}
 
 protected:
-    c2_status_t onInit() override { return openSession() ? C2_OK : C2_CORRUPTED; }
+    c2_status_t onInit() override { return openSession(); }
     c2_status_t onStop() override { return onFlush_sm(); }
     void onReset() override { (void)onFlush_sm(); }
     void onRelease() override { mSession.reset(); }
@@ -314,13 +314,14 @@ protected:
         }
         std::vector<VaapiSession::Packet> packets;
         int32_t r = 0;
-        if (picture && mSession == nullptr && !openSession()) r = -ENODEV;
+        const c2_status_t opened = picture && mSession == nullptr ? openSession() : C2_OK;
+        if (opened != C2_OK) r = -ENODEV;
         if (r == 0 && mSession != nullptr) r = mSession->encode(picture ? &in : nullptr, index, flags, &packets);
         if (in.fd >= 0) close(in.fd);
         if (eos) mSession.reset();
         if (r != 0) {
             ALOGE("encode: %s", strerror(-r));
-            fail(work, C2_CORRUPTED);
+            fail(work, opened != C2_OK ? opened : C2_CORRUPTED);
             return;
         }
         for (VaapiSession::Packet& p : packets) {
@@ -349,10 +350,13 @@ protected:
     }
 
 private:
-    bool openSession() {
+    // C2_NO_MEMORY with too many encoders: MediaCodec has one of a less important app reclaimed, or tells the app
+    c2_status_t openSession() {
         mSession = std::make_unique<VaapiSession>(mKind.kind, true);
-        if (!mSession->ok()) mSession.reset();
-        return mSession != nullptr;
+        if (mSession->ok()) return C2_OK;
+        const int32_t error = mSession->error();
+        mSession.reset();
+        return error == -ENOSPC ? C2_NO_MEMORY : C2_CORRUPTED;
     }
 
     void fail(const std::unique_ptr<C2Work>& work, c2_status_t err) {

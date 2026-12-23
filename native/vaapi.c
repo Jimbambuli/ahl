@@ -30,6 +30,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
@@ -43,8 +44,6 @@
 
 #define LOG(...) fprintf(stderr, "ahl_vaapi: " __VA_ARGS__)
 #define MAX_PICTURES 64u
-/* encoder sessions (processes) at once; one more is refused with ENOSPC (MediaCodec takes the next codec of the type) */
-#define AHL_VAAPI_MAX_ENCODERS 8u
 #define AHL_VAAPI_SESSION_FD 3   /* an encoder instance's end of its session socket */
 /* the codec process ends when idle for this long (checked at this interval, so at the latest after twice the time) */
 #define AHL_VAAPI_IDLE_MS 10000
@@ -519,19 +518,42 @@ static void* serve_decoder(void* arg) {
     return NULL;
 }
 
-static _Atomic uint32_t encoder_instances;
+static pthread_mutex_t encoders_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t encoder_ended = PTHREAD_COND_INITIALIZER;
+static uint32_t encoder_instances;
+
+static void encoder_gone(void) {
+    pthread_mutex_lock(&encoders_lock);
+    encoder_instances--;
+    pthread_cond_signal(&encoder_ended);
+    pthread_mutex_unlock(&encoders_lock);
+}
+
+static uint32_t encoders_running(void) {
+    pthread_mutex_lock(&encoders_lock);
+    const uint32_t n = encoder_instances;
+    pthread_mutex_unlock(&encoders_lock);
+    return n;
+}
 
 static void* reap(void* pid) {
     waitpid((pid_t)(intptr_t)pid, NULL, 0);
-    atomic_fetch_sub(&encoder_instances, 1u);
+    encoder_gone();
     return NULL;
 }
 
 static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
-    if (atomic_fetch_add(&encoder_instances, 1u) >= AHL_VAAPI_MAX_ENCODERS) {
-        atomic_fetch_sub(&encoder_instances, 1u);
-        return -ENOSPC;
-    }
+    /* the HAL opens no more than AHL_VAAPI_MAX_ENCODERS: if all are taken, one it closed is still ending */
+    struct timespec end;
+    clock_gettime(CLOCK_REALTIME, &end);
+    end.tv_sec += 2;
+    int32_t w = 0;
+    pthread_mutex_lock(&encoders_lock);
+    while (encoder_instances >= AHL_VAAPI_MAX_ENCODERS && w == 0) w = pthread_cond_timedwait(&encoder_ended, &encoders_lock, &end);
+    const int32_t full = encoder_instances >= AHL_VAAPI_MAX_ENCODERS;
+    if (!full) encoder_instances++;
+    pthread_mutex_unlock(&encoders_lock);
+    if (full) return -ENOSPC;
     char k[12], parent[12];
     snprintf(k, sizeof k, "%u", kind);
     snprintf(parent, sizeof parent, "%d", (int)getpid());
@@ -546,7 +568,7 @@ static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
     pthread_t t;
     if (e == 0 && pthread_create(&t, NULL, reap, (void*)(intptr_t)pid) == 0) { pthread_detach(t); return 0; }
     if (e == 0) { kill(pid, SIGKILL); waitpid(pid, NULL, 0); }
-    atomic_fetch_sub(&encoder_instances, 1u);
+    encoder_gone();
     LOG("no encoder instance: %s\n", strerror(e != 0 ? e : EAGAIN));
     return e != 0 ? -e : -EAGAIN;
 }
@@ -583,7 +605,7 @@ static void serve(int32_t control) {
         const int32_t n = poll(&p, 1, AHL_VAAPI_IDLE_MS);
         if (n < 0 && errno == EINTR) continue;
         if (n == 0) {
-            if (atomic_load(&decoder_sessions) != 0u || atomic_load(&encoder_instances) != 0u) { idle = 0; continue; }
+            if (atomic_load(&decoder_sessions) != 0u || encoders_running() != 0u) { idle = 0; continue; }
             if (!idle) { idle = 1; continue; }   /* a session may have ended just now */
             LOG("idle: ends\n");
             return;

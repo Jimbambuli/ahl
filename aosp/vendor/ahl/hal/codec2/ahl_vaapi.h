@@ -25,7 +25,7 @@ enum ahl_vaapi_type {
                               (1 << (AHL_VAAPI_ENCODES + kind)) of those it encodes (8 bit) */
     AHL_VAAPI_OPEN = 2,    /* control: status = kind, flags OPEN_ENCODER for an encoder; reply DONE with the session socket
                               as fd (status 0), or status < 0 (an encoder: -ENOSPC with AHL_VAAPI_MAX_ENCODERS of them
-                              open). An encoder session encodes one stream: a picture after its end (or a flush) fails
+                              open; the HAL counts them too). An encoder session encodes one stream: a picture after its end (or a flush) fails
                               with -ESTALE; the next stream opens a new session */
     AHL_VAAPI_INPUT = 3,   /* session: a memfd (fd) of size bytes for the bitstream; no reply */
     AHL_VAAPI_DECODE = 4,  /* session: size bytes at the start of the input memfd, tag, flags; replies FRAME ..., then DONE */
@@ -46,6 +46,7 @@ enum ahl_vaapi_type {
                               attributes of the driver's encoder configuration), or status < 0 */
 };
 
+#define AHL_VAAPI_MAX_ENCODERS 8u         /* encoder sessions at once, of both kinds (media_codecs.xml: concurrent-instances) */
 #define AHL_VAAPI_10BIT 4                 /* PROBE: the shift of the 10-bit kinds in the mask */
 #define AHL_VAAPI_FLAG_EOS 1u             /* DECODE: no more input; every picture comes out */
 #define AHL_VAAPI_FLAG_FRAME_10BIT 1u     /* FRAME: the picture has 10 bit per sample */
