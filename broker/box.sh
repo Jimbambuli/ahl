@@ -326,8 +326,8 @@ if [ "$role" = appzygote ]; then
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
   exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)
-  # a debuggable app of a CTS test world: what run-as needs in its sandbox is the tree's test part, which the Flatpak does not have
-  dbg=(); [ -z "$AHL_TEST_ADBD" ] || [ -z "$AHL_APP_JDWP" ] || [ ! -f $DV/test/adbd/app.sh ] || . $DV/test/adbd/app.sh
+  # an app of a CTS test world: what adb's shell shares with it (run-as, /data/local/tmp) is the tree's test part, which the Flatpak does not have
+  dbg=(); [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/app.sh ] || . $DV/test/adbd/app.sh
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \

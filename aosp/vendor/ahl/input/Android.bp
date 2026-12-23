@@ -4,7 +4,7 @@
 // AOSP's EventHub, which it owns for the game controllers of /dev/input, is libinputflinger's (the library that loads this one).
 cc_library_shared {
     name: "libahl_eventhub",
-    srcs: ["EventHubSource.cpp"],
+    srcs: ["EventHubSource.cpp", "UinputNodes.cpp"],
     header_libs: ["libbatteryservice_headers", "libinputreader_headers", "libinputflinger_headers"],
     include_dirs: ["frameworks/base/libs/input"],
     compile_multilib: "64",
