@@ -22,6 +22,7 @@ export DISABLE_CLEARCUT=1 JAVA_TOOL_OPTIONS=-Duser.home=$HOME PATH=$A/tools:$PAT
 adb start-server
 for i in $(seq $N); do for s in $(seq 120); do [ -e $O/stop ] && exit 143; adb connect localfilesystem:/tmp/w$i 2>&1 | grep -q '^connected\|already' && break; sleep 1; done; done
 for i in $(seq $N); do for s in $(seq 120); do [ -e $O/stop ] && exit 143; [ "$(adb -s localfilesystem:/tmp/w$i shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && break; sleep 1; done; done
+adb devices | grep -q "device$" || { echo "no world came up: $O/w1.txt"; adb kill-server; exit 1; }   # else Tradefed waits for one
 adb devices -l; adb -s localfilesystem:/tmp/w1 shell 'getprop ro.build.fingerprint; getprop ro.vendor.build.fingerprint' > $O/fingerprint
 if [ $# -gt 0 ]; then cts-tradefed "$@"; else bash; fi; r=$?
 adb kill-server

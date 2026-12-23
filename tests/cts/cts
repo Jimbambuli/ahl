@@ -250,6 +250,7 @@ def run(a):
     else:
         out = (a.out or CTS / 'runs' / time.strftime('%Y%m%d-%H%M%S')).resolve(); names = select(a, lists); plan = {}
         if (out / 'run.json').exists(): sys.exit(f'cts: {out} has a run (--resume)')
+        if len(os.fsencode(out / f'{max(KINDS, key=len)}/w{a.worlds}/run/ahl')) > 78: sys.exit(f'cts: {out}: too long a path for the sockets of its worlds, name a shorter one (--out)')
         for n in names: plan.setdefault(next((k for k in KINDS[1:] if match(n.split(':')[0], lists.get(k, []))), 'plain'), []).append(n)
         out.mkdir(parents=True, exist_ok=True); (out / 'run.json').write_text(json.dumps(plan, indent=1))
         if a.sample: (out / 'sample.json').write_text(json.dumps(sample_args(names, a.sample), indent=1))
