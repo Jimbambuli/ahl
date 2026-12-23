@@ -47,7 +47,7 @@ final class Broker {
         return new UnsupportedOperationException("ahl broker: " + what + " not implemented");
     }
 
-    static final class Sm extends android.os.IServiceManager.Stub {
+    static class Sm extends android.os.IServiceManager.Stub {
         /** The caller of the service manager. On a device it is a process of its own; here another process' call arrives as a transaction (onTransact) while this process' own code calls the method directly, so the caller is told apart by this flag. */
         private static final ThreadLocal<int[]> REMOTE = ThreadLocal.withInitial(() -> new int[1]);
         static int callerUid() { return REMOTE.get()[0] > 0 ? Binder.getCallingUid() : Process.SYSTEM_UID; }
@@ -175,14 +175,24 @@ final class Broker {
 
     static Sm sm; static String sockDir;
     static final String SHELL = System.getenv("AHL_SHELL") + "/broker.sock";
+    private static final java.util.concurrent.CountDownLatch SERVES = new java.util.concurrent.CountDownLatch(1);
+    /** The service manager of the shell's socket: a call waits until the world serves. */
+    private static final class ShellSm extends Sm {
+        @Override public boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int f) throws android.os.RemoteException {
+            try { SERVES.await(); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+            return super.onTransact(code, d, r, f);
+        }
+    }
+
     static void serveUid(int uid) throws java.io.IOException { serveAt(sockDir + "/" + uid + ".sock", uid, uid); }
     static void stopUid(int uid) { Rpc.stop(sockDir + "/" + uid + ".sock"); }
 
     /** A socket for the uid (an isolated one: in its app's zygote directory), listening when this returns; sandbox: the app uid of its zygote, 0 for none (Rpc.serve). */
-    static void serveAt(String path, int uid, int sandbox) throws java.io.IOException {
+    static void serveAt(String path, int uid, int sandbox) throws java.io.IOException { serveAt(path, sm, uid, sandbox); }
+    private static void serveAt(String path, Sm root, int uid, int sandbox) throws java.io.IOException {
         Rpc.stop(path);
         Files.deleteIfExists(Paths.get(path));
-        if (!Rpc.serve(path, sm, uid, sandbox)) throw new java.io.IOException("cannot listen on " + path);
+        if (!Rpc.serve(path, root, uid, sandbox)) throw new java.io.IOException("cannot listen on " + path);
     }
 
     /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket (AHL draft 7.2 §4). */
@@ -203,12 +213,14 @@ final class Broker {
         // the kernel reports the uid of a process' sandbox, not the one it was started for: Process.getUidForPid takes the broker's record of the start (Rpc.uidOf)
         android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
         Hals.serveControl();
+        // the shell's socket is there from here on: the command that started the world makes its sandbox and its VM ready while the services start
+        serveAt(sockDir + "/shell.sock", new ShellSm(), Process.SHELL_UID, 0);
+        Files.deleteIfExists(Paths.get(SHELL));
+        Files.createLink(Paths.get(SHELL), Paths.get(sockDir + "/shell.sock"));
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
         // a CTS test world's run-as (tests/cts/broker), a dex of the tree's test part
         if (Jdwp.ADBD != null) Class.forName("ahl.RunAs").getDeclaredMethod("serve").invoke(null);
-        serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
-        Files.deleteIfExists(Paths.get(SHELL));
-        Files.createLink(Paths.get(SHELL), Paths.get(sockDir + "/shell.sock"));
+        SERVES.countDown();
         D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
                 + " ready " + D.ms(t0) + " ms");
         AppLogs.start();
