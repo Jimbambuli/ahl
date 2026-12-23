@@ -20,36 +20,48 @@ final class HeldDir implements AutoCloseable {
 
     private HeldDir(android.os.ParcelFileDescriptor fd) { this.fd = fd; self = "/proc/self/fd/" + fd.getFd(); }
 
+    /** a name in a directory held */
+    private static final class Place implements AutoCloseable {
+        final HeldDir in;
+        final String name;
+        Place(HeldDir in, String name) { this.in = in; this.name = name; }
+        @Override public void close() { in.close(); }
+    }
+
+    /** where d is. Its own directory is the system's, found by its path with the system's links on the way (the world's /data is one), and so is
+     *  a link in its place (box.sh's). A relative one leads through what the app can change: no link on that way is followed. null: nowhere */
+    private static Place place(Path d, int links) throws IOException {
+        d = d.toAbsolutePath();
+        HeldDir in = open(d.getParent().toString(), 0);
+        if (in == null) return null;
+        String name = d.getFileName().toString();
+        if (!in.isLink(name)) return new Place(in, name);
+        Path to;
+        try { to = Path.of(Os.readlink(in.path(name))); }
+        catch (ErrnoException e) { in.close(); throw new IOException(d + ": " + e.getMessage(), e); }
+        if (to.isAbsolute()) {
+            in.close();
+            if (links == 8) throw new IOException(d + ": too many links");
+            return place(to, links + 1);
+        }
+        for (int i = 0; i < to.getNameCount() - 1; i++) {
+            HeldDir c;
+            try { c = in.dir(to.getName(i).toString()); } finally { in.close(); }
+            if (c == null) return null;
+            in = c;
+        }
+        return new Place(in, to.getFileName().toString());
+    }
+
     /** the directory of an app that d names, itself or as box.sh's link; null: there is none, or a link of the app's is in its place or on the way */
     static HeldDir at(Path d) throws IOException {
-        Path t = target(d);
-        return t == null ? null : walk(t);
+        try (Place p = place(d, 0)) { return p == null ? null : p.in.dir(p.name); }
     }
 
-    /** where d is, its directory being the system's: d, or what box.sh's link d names */
-    private static Path target(Path d) throws IOException {
-        try {
-            Path in = d.toAbsolutePath().getParent().toRealPath(), t = in.resolve(d.getFileName());
-            return Files.isSymbolicLink(t) ? in.resolve(Files.readSymbolicLink(t)).normalize() : t;
-        } catch (java.nio.file.NoSuchFileException e) { return null; }
-    }
-
-    /** the directory p, no name of which may be a link */
-    static HeldDir walk(Path p) throws IOException {
-        HeldDir d = open("/");
-        for (Path n : p) {
-            HeldDir c;
-            try { c = d.dir(n.toString()); } finally { d.close(); }
-            if (c == null) return null;
-            d = c;
-        }
-        return d;
-    }
-
-    private static HeldDir open(String path) throws IOException {
+    private static HeldDir open(String path, int nofollow) throws IOException {
         java.io.FileDescriptor f = null;
         try {
-            f = Os.open(path, O_PATH | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC, 0);
+            f = Os.open(path, O_PATH | nofollow | OsConstants.O_CLOEXEC, 0);
             int mode = Os.fstat(f).st_mode;
             if (OsConstants.S_ISDIR(mode)) return new HeldDir(android.os.ParcelFileDescriptor.dup(f));
             if (OsConstants.S_ISLNK(mode)) D.warn("a link is in the place of a directory: left alone: " + Os.readlink(path));
@@ -61,7 +73,7 @@ final class HeldDir implements AutoCloseable {
     }
 
     /** the directory name in this one; null: there is none, or it is a link */
-    HeldDir dir(String name) throws IOException { return open(path(name)); }
+    HeldDir dir(String name) throws IOException { return open(path(name), OsConstants.O_NOFOLLOW); }
 
     /** as dir, made if there is none */
     HeldDir make(String name) throws IOException {
@@ -149,22 +161,17 @@ final class HeldDir implements AutoCloseable {
 
     /** d with all that is in it, its directory being the system's; d itself is no link followed */
     static void deleteTree(Path d) throws IOException {
-        Path in;
-        try { in = d.toAbsolutePath().getParent().toRealPath(); } catch (java.nio.file.NoSuchFileException e) { return; }
-        try (HeldDir p = walk(in)) { if (p != null) p.remove(d.getFileName().toString()); }
+        try (HeldDir p = open(d.toAbsolutePath().getParent().toString(), 0)) { if (p != null) p.remove(d.getFileName().toString()); }
     }
 
     /** a directory with what is in it; a link (box.sh appzygote) goes with the directory it names */
     static void deleteLinked(Path d) throws IOException {
-        Path t = target(d);
-        if (t == null) return;
-        try (HeldDir p = walk(t.getParent())) { if (p != null) p.remove(t.getFileName().toString()); }
+        try (Place p = place(d, 0)) { if (p != null) p.in.remove(p.name); }
         if (Files.isSymbolicLink(d)) Files.delete(d);
     }
 
     /** the bytes on disk of d and all that is in it */
     static long size(Path d) throws IOException {
-        try (HeldDir p = walk(d.toAbsolutePath().getParent().toRealPath())) { return p == null ? 0 : p.size(d.getFileName().toString()); }
-        catch (java.nio.file.NoSuchFileException e) { return 0; }
+        try (HeldDir p = open(d.toAbsolutePath().getParent().toString(), 0)) { return p == null ? 0 : p.size(d.getFileName().toString()); }
     }
 }

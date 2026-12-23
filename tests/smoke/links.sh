@@ -44,6 +44,12 @@ if [ "$mode" = in ]; then
   link race $KE "--es in cache --ei ms 15000"; sh package clear $A >> $O/start.txt 2>&1; left clear
   run $A mark --es step mark; link race $D "--es in cache --ei ms 15000"; sh package uninstall $A >> $O/start.txt 2>&1; left uninstall
   lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt
+  # and what the system is asked to remove is removed: the other app's data, then all of it with its code
+  n() { local c=0 d; for d; do [ -e "$d" ] && c=$((c + $(find "$d/" -type f 2> /dev/null | wc -l))); done; echo $c; }
+  code() { find $AHL_REG/ -mindepth 2 -maxdepth 2 -name "$1-*" | wc -l; }
+  echo "own-before data $(n $AHL_APPS/$AB/ce $AHL_APPS/$AB/de) storage $(n $S) code $(code $AB)" >> $O/links.txt
+  sh package clear $AB >> $O/start.txt 2>&1; echo "own-cleared data $(n $AHL_APPS/$AB/ce $AHL_APPS/$AB/de) storage $(n $S) code $(code $AB)" >> $O/links.txt
+  sh package uninstall $AB >> $O/start.txt 2>&1; echo "own-removed data $(n $AHL_APPS/$AB/ce $AHL_APPS/$AB/de) storage $(n $S) code $(code $AB) $(code $A)" >> $O/links.txt
   : > $O/in-done; exit 0
 fi
 if [ "$mode" = check ]; then
@@ -54,6 +60,8 @@ if [ "$mode" = check ]; then
   for w in update-app:"an update clears the app's code_cache" update-desk:"... with links to the desktop's files" start:"a start after links above the app's own directories" \
       clear:"the app's data cleared" uninstall:"the app removed"; do
     chk "${w#*:}, links exchanged meanwhile: every file of the other app and the desktop is there ($(sed -n "s/^left ${w%%:*} //p" $O/links.txt))" "grep -qx 'left ${w%%:*} $W' $O/links.txt"; done
+  chk "what the system is asked to remove is removed: an app's data and storage cleared, then its code too ($(sed -n 's/^own-//p' $O/links.txt | tr '\n' ';'))" \
+    "grep -qE '^own-before data [1-9][0-9]* storage [1-9][0-9]* code 1$' $O/links.txt && grep -qx 'own-cleared data 0 storage 0 code 1' $O/links.txt && grep -qx 'own-removed data 0 storage 0 code 0 0' $O/links.txt"
   chk "the exchanging processes ran" "[ \$(grep -c '^NSP race .* pid [1-9]' $O/app-a.txt) = 4 ]"
   chk "the app's next start had a new sandbox" "awk '\$1 == \"sandbox-ended\" && \$3 > \$2 {f = 1} END {exit !f}' $O/links.txt"
   chk "the desktop's directory has nothing new ($(sed -n 's/^desk-extra //p' $O/links.txt))" "grep -q '^desk-extra 0 ' $O/links.txt"
