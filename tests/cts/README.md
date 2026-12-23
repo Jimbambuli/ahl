@@ -33,6 +33,9 @@ cd runtime/tests/cts
 also downloads the media files a module names in its configuration (from `dl.google.com`, once, into `work/cts/media`), as the
 test worlds have no way to the internet. Modules built earlier stay in the suite.
 
+Nor does Tradefed ask Google's server for newer dynamic configurations, though the signature and codec modules want an answer: it gets one
+without entries from a file (AOSP's `UrlReplacement`, `tradefed.sh`), and the suite's own configurations are used.
+
 `run` takes whole modules, or `MODULE:CLASS` and `MODULE:CLASS#METHOD`. `--worlds N` runs at most N worlds at the same time.
 `--tree DIR` tests another assembled tree. What follows `--` goes to Tradefed.
 

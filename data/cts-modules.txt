@@ -80,10 +80,6 @@ CtsPackageWatchdogTestCases
 CtsPrintTestCases
 CtsSliceTestCases
 
-[option: no request to Google's server for newer dynamic configurations; the suite's own are used and the devices have no network of the machine]
---has-server-side-config false
---test-arg com.android.compatibility.common.tradefed.targetprep.DynamicConfigPusher:has-server-side-config:false
-
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
