@@ -125,13 +125,23 @@ public class Main extends Activity {
         log("tone picker " + new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).resolveActivity(getPackageManager()));
     }
 
-    /** The canonical paths of the partitions' files. */
+    /** The canonical paths of the partitions' files; what StorageStatsManager counts of files this app writes. */
     private void sizes() {
         StringBuilder paths = new StringBuilder();
         for (String f : new String[] {"/system/etc/hosts", "/product/media/audio/alarms", "/product/etc/build.prop", "/system_ext/etc/build.prop", "/vendor/build.prop",
                 "/apex/com.android.art/apex_manifest.pb", "/odm", getFilesDir().getPath(), getExternalFilesDir(null).getPath()})
             try { paths.append(' ').append(f).append('=').append(new java.io.File(f).getCanonicalPath()); } catch (java.io.IOException e) { paths.append(' ').append(e); }
         log("canonical" + paths);
+        android.app.usage.StorageStatsManager st = getSystemService(android.app.usage.StorageStatsManager.class);
+        try {
+            android.app.usage.StorageStats a = st.queryStatsForUid(android.os.storage.StorageManager.UUID_DEFAULT, android.os.Process.myUid());
+            java.io.File[] dirs = {getFilesDir(), getCacheDir(), getExternalFilesDir(null), getExternalCacheDir(), getObbDir()};
+            for (int i = 0; i < dirs.length; i++)
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(dirs[i], "size"))) { o.write(new byte[(1 << i) << 20]); o.getFD().sync(); }
+            android.app.usage.StorageStats b = st.queryStatsForUid(android.os.storage.StorageManager.UUID_DEFAULT, android.os.Process.myUid());
+            log("sizes app " + (b.getAppBytes() - a.getAppBytes() + (1 << 19) >> 20) + " data " + (b.getDataBytes() - a.getDataBytes() + (1 << 19) >> 20)
+                    + " cache " + (b.getCacheBytes() - a.getCacheBytes() + (1 << 19) >> 20) + " external cache " + (b.getExternalCacheBytes() - a.getExternalCacheBytes() + (1 << 19) >> 20));
+        } catch (java.io.IOException | RuntimeException e) { log("sizes failed " + e); }
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {

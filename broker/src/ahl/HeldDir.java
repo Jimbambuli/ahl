@@ -135,20 +135,29 @@ final class HeldDir implements AutoCloseable {
         }
     }
 
-    /** the bytes on disk of name and all that is in it */
-    long size(String name) { return size(name, 0); }
-    private long size(String name, int depth) {
+    interface Visitor { void entry(String name, StructStat stat); }
+    /** name and all that is in it */
+    void walk(String name, Visitor v) { walk(name, v, 0); }
+    private void walk(String name, Visitor v, int depth) {
         try {
             StructStat s = Os.lstat(path(name));
-            if (!OsConstants.S_ISDIR(s.st_mode)) return s.st_blocks * 512;
-            if (depth > MAX_DEPTH) return 0;
-            try (HeldDir c = dir(name)) {
-                if (c == null) return 0;
-                long n = c.size();
-                for (String x : c.list()) n += c.size(x, depth + 1);
-                return n;
-            }
-        } catch (ErrnoException | IOException e) { return 0; }   // gone meanwhile
+            v.entry(name, s);
+            if (!OsConstants.S_ISDIR(s.st_mode) || depth > MAX_DEPTH) return;
+            try (HeldDir c = dir(name)) { if (c != null) for (String x : c.list()) c.walk(x, v, depth + 1); }
+        } catch (ErrnoException | IOException e) { }   // gone meanwhile
+    }
+
+    /** the bytes on disk of name and all that is in it */
+    long size(String name) {
+        long[] n = {0};
+        walk(name, (x, s) -> n[0] += s.st_blocks * 512);
+        return n[0];
+    }
+    /** ... of this directory and all that is in it */
+    long total() throws IOException {
+        long n = size();
+        for (String x : list()) n += size(x);
+        return n;
     }
     /** its own bytes on disk */
     long size() throws IOException { return stat().st_blocks * 512; }
