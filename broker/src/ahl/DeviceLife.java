@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.os.IBinder;
 import android.os.ServiceManager;
 import android.os.SystemClock;
+import com.android.server.LocalServices;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.util.HashMap;
@@ -31,6 +32,9 @@ final class DeviceLife {
     private static String user, scheduled;
     private static boolean boot;
     private static volatile boolean ending;
+    // init waits 5 s for the broker (device-world.sh)
+    private static final long WRITE_MS = 3500, REST_MS = 1000;
+    private static final java.util.concurrent.atomic.AtomicBoolean HALTS = new java.util.concurrent.atomic.AtomicBoolean();
 
     static void start() {
         TIMER.scheduleWithFixedDelay(DeviceLife::check, POLL_MS, POLL_MS, TimeUnit.MILLISECONDS);
@@ -173,13 +177,40 @@ final class DeviceLife {
         SystemServices.ctx.getSystemService(android.os.PowerManager.class).shutdown(false, update ? "update" : "idle", false);
         return "";
     }
+    /** The world ends without AOSP's ShutdownThread: its services write what is pending first, as that has them do. */
     static void halt() {
+        if (!HALTS.compareAndSet(false, true)) return;
+        java.util.concurrent.CountDownLatch written = new java.util.concurrent.CountDownLatch(1);
+        Thread w = new Thread(() -> {
+            writePending();
+            written.countDown();
+            // tasks, statistics and the apps' languages: behind WindowManager's lock, which its thread keeps while it waits for a SurfaceFlinger that ended
+            if (SystemServices.ams != null) SystemServices.ams.shutdown(0);
+        }, "broker writes");
+        w.setDaemon(true);
+        w.start();
+        try {
+            if (!written.await(WRITE_MS, TimeUnit.MILLISECONDS)) D.warn("broker: not everything written within " + WRITE_MS + " ms");
+            w.join(REST_MS);
+        } catch (InterruptedException e) { }
         endCommands();
         String bridge = Broker.sockDir + "/desktop.sock";
         Rpc.stop(bridge);
         new java.io.File(bridge).delete();
         Runtime.getRuntime().halt(0);
     }
+    /** what ShutdownThread has written, without ActivityManager and windows */
+    private static void writePending() {
+        long t = SystemClock.elapsedRealtime();
+        try {
+            LocalServices.getService(android.content.pm.PackageManagerInternal.class).shutdown();
+            ((com.android.server.appop.AppOpsService) ServiceManager.getService("appops")).shutdown();
+            com.android.server.PendingWrites.run(WRITE_MS / 2);
+            LocalServices.getService(android.app.usage.UsageStatsManagerInternal.class).prepareShutdown();
+            D.log("broker: pending state written in " + (SystemClock.elapsedRealtime() - t) + " ms");
+        } catch (Throwable e) { D.warn("broker: pending state not written: " + e); }
+    }
+
     private static void endCommands() {
         DesktopNotifications.endAll();
         new java.io.File(Broker.SHELL).delete();

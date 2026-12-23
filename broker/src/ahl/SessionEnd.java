@@ -15,6 +15,14 @@ final class SessionEnd {
 
     static void start(android.content.Context ctx) {
         PowerManager power = ctx.getSystemService(PowerManager.class);
+        Thread t = new Thread(() -> {
+            nTerminated();
+            D.log("broker: SIGTERM, ends");
+            ENDED.set(true);
+            DeviceLife.halt();
+        }, "broker sigterm");
+        t.setDaemon(true);
+        t.start();
         try {
             Dbus bus = Dbus.system();
             bus.subscribe(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "PrepareForShutdown", (p, i, m, a) -> {
@@ -48,6 +56,9 @@ final class SessionEnd {
         D.log("broker: session end: " + why + (asDevice ? ": Android shuts down" : ": the broker ends"));
         if (asDevice) power.shutdown(false, "session end", false); else DeviceLife.halt();
     }
+
+    /** returns once init (device-world.sh) ends the broker with SIGTERM */
+    private static native void nTerminated();
 
     /** Whether the world may start a sandbox: not once the session ends. In a Flatpak the portal is asked, not only its last signal: a sandbox that ended with the portal is reaped before the broker hears of the portal's end. */
     static boolean mayStart() {
