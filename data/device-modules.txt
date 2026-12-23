@@ -178,6 +178,8 @@ mediaserver mediaextractor
 android.hardware.power-service.example android.hardware.lights-service.example
 # AOSP's ClearKey plugin of MediaDrm as goldfish has it: a lazy HAL (IDrmFactory/clearkey), started when an app asks for it
 android.hardware.drm-service-lazy.clearkey
+# ... and of MediaCas: AOSP's lazy CAS HAL (IMediaCasService/default) with its ClearKey plugin (base_vendor.mk)
+android.hardware.cas-service.example-lazy libclearkeycasplugin
 # the APEX packages of the boot and system server class paths (P6b, FW1: 29 of them with files in use)
 com.android.adservices com.android.appsearch com.android.art com.android.bt com.android.configinfrastructure
 com.android.conscrypt com.android.crashrecovery com.android.devicelock com.android.extservices com.android.healthfitness

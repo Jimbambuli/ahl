@@ -568,8 +568,8 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
 
 ## Protected media: AOSP's ClearKey alone (round R113)
 
-`MediaDrm` finds AOSP's ClearKey plugin, in the lazy HAL goldfish has
-(`android.hardware.drm-service-lazy.clearkey`): `ahl.Hals` starts it when it is
+`MediaDrm` and `MediaCas` find AOSP's ClearKey plugins, in the lazy HALs goldfish and AOSP's example have
+(`android.hardware.drm-service-lazy.clearkey`, `android.hardware.cas-service.example-lazy`): `ahl.Hals` starts one when it is
 first asked for (init's `disabled`), it ends without clients. No Widevine (AHL 8.3 §6.1).
 
 ## The screen lock: AOSP's software gatekeeper (round R61, owner's decision of 20.12.2026)
