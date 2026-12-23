@@ -8,14 +8,14 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles tools/licenses.py data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
+  hashfiles tools/licenses.py tools/device-files.py data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {
   # the tree as the aosp component leaves it (another branch may have built in between)
   ( source $R/components/aosp.sh; sync_manifest && apply_series )
   ( source $R/components/aosp.sh; sync_vendor )
-  local mods=$(sed 's/#.*//' $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1out/target/product/ahl_x86_64/\2#g')
+  local mods=$(sed '/^absent /d; s/#.*//' $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1out/target/product/ahl_x86_64/\2#g')
   mods="$mods $(cat $R/data/aosp-font-targets.txt | xargs)"   # the system fonts (Typeface: system_server's and the apps' font map)
   local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && get_build_var BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64 ) && [ -n "$nb" ] || { echo "device: no native bridge packages in the product"; return 1; }
@@ -165,7 +165,10 @@ for l in sys.stdin:
   # the licence texts of all of it: /system/etc/NOTICE.xml.gz (Settings' page) and licenses/ for the Flatpak
   python3 -I $R/tools/licenses.py world --aosp $X --out $OUT --map $R/data/licenses.txt --brotli $HX/bin/brotli \
     --manifest $R/aosp/manifest.xml --manifest $R/aosp/local_manifests/ahl.xml || return 1
-  du -sh $OUT/system $OUT/vendor $OUT/apex
+  # what of the product's files is not there has a reason in data/device-modules.txt
+  (cd $X && prebuilts/build-tools/linux-x86/bin/ninja -f out/combined-${LUNCH%%-*}.ninja -t query $rel/installed-files.txt files) > $OUT/.product \
+    && python3 -I $R/tools/device-files.py $OUT/.product $OUT $R/data/device-modules.txt || return 1
+  rm $OUT/.product; du -sh $OUT/system $OUT/vendor $OUT/apex
 }
 # Vulkan of the world's bionic processes: Mesa's Venus driver as vendor/lib64/hw/vulkan.virtio.so; Soong builds no Venus, so Meson with the tree's clang against the NDK sysroot.
 mesa_venus() {   # SRC: Mesa's source

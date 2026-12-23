@@ -142,6 +142,11 @@ public class Main extends Activity {
             log("sizes app " + (b.getAppBytes() - a.getAppBytes() + (1 << 19) >> 20) + " data " + (b.getDataBytes() - a.getDataBytes() + (1 << 19) >> 20)
                     + " cache " + (b.getCacheBytes() - a.getCacheBytes() + (1 << 19) >> 20) + " external cache " + (b.getExternalCacheBytes() - a.getExternalCacheBytes() + (1 << 19) >> 20));
         } catch (java.io.IOException | RuntimeException e) { log("sizes failed " + e); }
+        // the user's words: an insert is an input method's alone, a query of any other app is empty, never an unknown provider
+        android.content.ContentProviderClient words = getContentResolver().acquireContentProviderClient(android.provider.UserDictionary.AUTHORITY);
+        log("words " + (words != null));
+        if (words != null) words.close();
+        log("install certificate " + android.security.KeyChain.createInstallIntent().resolveActivity(getPackageManager()));
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
