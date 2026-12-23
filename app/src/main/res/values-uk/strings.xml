@@ -320,6 +320,7 @@
     <string name="about_runtime">Середовище виконання</string>
     <string name="about_licence">Ліцензія</string>
     <string name="about_licence_text">AHL – вільне програмне забезпечення за ліцензією GNU General Public License версії 3 або новішої (GPL-3.0-or-later). Жодних гарантій не надається.</string>
+    <string name="about_licences">Ліцензії сторонніх розробників</string>
     <string name="about_source">Вихідний код</string>
     <string name="about_credits">Джерела</string>
     <string name="about_natural_earth">Мапа світу</string>

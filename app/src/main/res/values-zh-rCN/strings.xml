@@ -314,6 +314,7 @@
     <string name="about_runtime">运行时</string>
     <string name="about_licence">许可</string>
     <string name="about_licence_text">AHL 是自由软件，采用 GNU 通用公共许可证第 3 版或更高版本 (GPL-3.0-or-later)。不提供任何担保。</string>
+    <string name="about_licences">第三方许可</string>
     <string name="about_source">源代码</string>
     <string name="about_credits">来源</string>
     <string name="about_natural_earth">世界地图</string>

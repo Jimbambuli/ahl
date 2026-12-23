@@ -59,10 +59,10 @@ keytool -genkeypair -keystore ~/ahl-settings.p12 -storetype PKCS12 -alias ahl-se
 export AHL_SETTINGS_KEYSTORE=~/ahl-settings.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=~/ahl-settings.pass
 # AHL's version: the runtime tree's (its build writes data/version from runtime/VERSION)
 export AHL_VERSION=$(cat /path/to/tree/data/version)
-gradle --no-daemon :app:assembleDebug
+gradle --no-daemon :app:assembleRelease
 ```
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk`. Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
+The APK is `app/build/outputs/apk/release/app-release.apk`: not debuggable, without R8 (for work on the app: `assembleDebug`). Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
 (`~/.android/debug.keystore`). What another key means for a world: `runtime/README.md`, "AHL Settings and its key".
 
 ## Location
@@ -83,6 +83,12 @@ The world map is made from [Natural Earth](https://www.naturalearthdata.com/) 1:
 `tools/natural-earth-map.py`. Place search: [Nominatim](https://nominatim.org/), data © [OpenStreetMap
 contributors](https://www.openstreetmap.org/copyright) (ODbL); map tiles: OpenStreetMap's standard tile layer, © OpenStreetMap
 contributors.
+
+## Licences
+
+AHL Settings is under the GNU General Public License, version 3 or later (`licences/GPL-3.0.txt`). The build writes the licence
+of every library it packs into the APK (`assets/licenses`, `app/build.gradle`: from the libraries' POMs) and ends if one is not
+known. About AHL opens Android's page with the texts of everything in the world, these among them (`runtime/tools/licenses.py`).
 
 ## Icon
 
