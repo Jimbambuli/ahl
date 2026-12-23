@@ -76,13 +76,13 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
 - `keys/`: AHL Settings' signing key (see below)
-- `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, for
-  `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`; with `AHL_REPO_KEY` the repository is signed, and `ahl.flatpakrepo`,
+- `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, or
+  `stable` for a release; for `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`; with `AHL_REPO_KEY` the repository is signed, and `ahl.flatpakrepo`,
   `ahl.flatpakref` and `ahl-repo.gpg` (its public key) are there too
 
 Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
 Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
-default master); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
+default `stable` with `AHL_RELEASE=1`, else `master`: an update stays on its branch); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
 script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
 
 ### Cleaning up
