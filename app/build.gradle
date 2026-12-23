@@ -44,6 +44,11 @@ android {
         }
         buildTypes.debug.signingConfig signingConfigs.ahl
     }
+    // released as it is: no R8 (reflection on the framework, small gain), not debuggable
+    buildTypes.release {
+        minifyEnabled false
+        signingConfig keyStore ? signingConfigs.ahl : signingConfigs.debug
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
