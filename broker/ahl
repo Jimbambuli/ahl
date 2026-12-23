@@ -162,7 +162,8 @@ world_sandbox() {
   [ "${AHL_AUTOSTART#/}" = "$AHL_AUTOSTART" ] || { mkdir -p "$AHL_AUTOSTART" && sb+=(--bind "$AHL_AUTOSTART" "$AHL_AUTOSTART"); }
   for d in /dev/dri /dev/input /dev/snd /dev/udmabuf /dev/net/tun; do sb+=(--dev-bind-try $d $d); done
   for e in $T/*; do r=$(readlink -f $e); sb+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && sb+=(--ro-bind $r $r); done
-  "${sb[@]}" --setenv AHL_TREE /app/ahl --setenv AHL_HOME $W bash /app/ahl/broker/device-world.sh
+  # its bwrap ignores SIGTERM, which would end the world with it at once; device-world.sh has the default again
+  ( trap '' TERM; exec "${sb[@]}" --setenv AHL_TREE /app/ahl --setenv AHL_HOME $W env --default-signal=TERM bash /app/ahl/broker/device-world.sh )
 }
 
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox; in a Flatpak they are in another pid namespace (flatpak kill)
@@ -326,6 +327,7 @@ options() {
 case $1 in
   broker)   # internal
     exec 7> $W/broker.lock; flock -n 7 || exit 1
+    trap : TERM   # systemd ends a session's or an app's scope with SIGTERM to all: the broker writes first, this one ends with it
     rm -f $AHL_RUN/restart
     run_broker
     # the world restarted (AHL Settings): anew, with the starter app shown
@@ -339,6 +341,7 @@ case $1 in
   broker-next)   # internal: the broker of an update, once the previous one has ended (current); one waits
     exec 6> $W/run/next.lock; flock -n 6 || exit 0
     exec 7> $W/broker.lock; flock 7; exec 6>&-
+    trap : TERM   # as broker
     [ "$(cat $W/run/update 2>/dev/null)" = "$(version)" ] || exit 0   # stopped meanwhile, or another version is newer
     newlog; run_broker
     # whatever the broker left (lost sub-sandboxes) ends with it: everything in this pid namespace
