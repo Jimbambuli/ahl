@@ -258,6 +258,8 @@ android.hardware.biometrics.fingerprint-service.ahl
 # (berberis.rc, left out: no process of the world may write /proc/sys/fs/binfmt_misc); libahl_d_appzygote applies them at
 # an app's execve
 ld.config.arm64.txt arm64_dyn arm64_exe
+# the equalizer page of music apps (handheld_system.mk; ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL): effects of the app's own session
+MusicFX
 # a PAC script's proxy (handheld_system.mk): AOSP's PacProcessor and ProxyHandler, which PacProxyService binds
 # (com.android.pacprocessor evaluates the script with the WebView's PacProcessor, com.android.proxyhandler is the local proxy
 # whose port the PAC proxy has; data/system-services.txt step pacproxy)
@@ -324,7 +326,6 @@ absent system/priv-app/ManagedProvisioning/*,system/priv-app/PrivateSpace/*,syst
 absent system/priv-app/MediaProviderLegacy/*,system/app/PartnerBookmarksProvider/*,system/app/BookmarkProvider/*,system/app/CameraExtensionsProxy/* upgrades of old media data, a maker's bookmarks and camera extensions: none
 absent system/priv-app/DownloadProviderUi/* DocumentsUI shows the downloads
 absent system/priv-app/InputDevices/* Android's keyboard layouts: the keymap is the desktop's (ahl.DesktopInput)
-absent system/priv-app/MusicFX/* equalizer page of music apps, which ask whether there is one
 absent system/product/priv-app/SettingsIntelligence/*,system/system_ext/priv-app/StorageManager/* the search of Settings and its page that removes old files
 absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobestats.* for vendor code of older releases; statistics
 # --- open: AOSP's part would serve apps, a round of its own decides (R131)
