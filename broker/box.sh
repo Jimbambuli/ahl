@@ -177,6 +177,8 @@ if [ "$role" = appzygote ]; then
   if [ -n "$AHL_APP_SHARED" ]; then base=${sock%.uid}; muid=1000; SH=(AHL_UIDS=1); [ -n "$IN" ] || mapfile -t PK < "$AHL_APP_SHARED"; fi   # the list: outside (the sub-sandbox does not show it)
   # the other installed packages of the app's uid (a shared user id): their data beside the app's
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
+  # an app of android.internal.PROPERTY_NO_APP_DATA_STORAGE (AHL_APP_NO_DATA) has no directories of its own, nor in the shared storage
+  EP=$pkg; [ -z "$AHL_APP_NO_DATA" ] || EP=
   # their sandbox' directory is the uid's, no package's, so that one package's removal removes no other's data
   [ -n "$IN" ] || [ ${#UP[@]} = 0 ] || d=$AHL_APPS/uid-$uid
   # an app's directories of the shared storage, of all packages of its uid, live in one hidden directory SG (.nomedia) with Android/TYPE/PKG a
@@ -223,7 +225,7 @@ if [ "$role" = appzygote ]; then
     mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so AP=()
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated; ln -sfn $AHL_STORE $AHL_REAL/media   # /data/media: below (natively)
       PL+=:/system/lib64/libahl_d_path.so AP=(AHL_MNT_USER=1 "AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
-    else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
+    else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $EP "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
@@ -241,7 +243,7 @@ if [ "$role" = appzygote ]; then
   mkdir -p $d; d=$(readlink -f $d); export AHL_APP_DIR=$d
   PD=$AHL_APPS/$pkg; mkdir -p $PD   # the app's own directory (natively its data, in a Flatpak links to it)
   for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP; do [ ! -L $d/root/$e ] || rm $d/root/$e; done   # root/ is the app's to change: no link of its own leads this start elsewhere
-  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP $d/root/$RP; [ -n "$FP" ] || mkdir -p $PD/ce $PD/de $PD/prof
+  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP $d/root/$RP; [ -n "$FP$AHL_APP_NO_DATA" ] || mkdir -p $PD/ce $PD/de $PD/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
   mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
   for e in $PASS; do chmod 0700 $d/root/$e; done
@@ -263,9 +265,9 @@ if [ "$role" = appzygote ]; then
     if [ -n "$FP" ]; then [ -L $l ] || rm -rf $l; mkdir -p ${l%/*}; ln -sfn ${m#*:} $l; else [ -L $l ] && rm $l; mkdir -p $l; fi; done
   . $B/render-server.sh; render_server ${AHL_VIEW}venus-app-$uid || exit 1
   # the app's own directories of the shared storage, of each package of its uid, made before its sandbox shows them
-  if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $pkg "${UP[@]}"; do e=$AHL_STORE/0/Android/$t/$p
+  if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $EP "${UP[@]}"; do e=$AHL_STORE/0/Android/$t/$p
     if [ -n "$SG" ] && [ ! -L $e ]; then mkdir -p $e $SG/$t; mv -T $e $SG/$t/$p; ln -s ../.uid-$uid/$t/$p $e; fi
-    e=$(own $t $p); [ ! -L $e ] || rm $e; mkdir -p $e; done; done; if [ -n "$SG" ]; then touch $SG/.nomedia; fi; fi
+    e=$(own $t $p); [ ! -L $e ] || rm $e; mkdir -p $e; done; done; if [ -n "$SG" ]; then mkdir -p $SG; touch $SG/.nomedia; fi; fi
   if [ -n "$FP" ]; then
     # a portal call passes a descriptor per path and dbus-daemon takes 16 per message; a view of the data directory costs none, so the paths stay
     # few: every package's data is real directories in the root (place), the directories of several packages in one directory G
@@ -281,7 +283,7 @@ if [ "$role" = appzygote ]; then
         ln -sfn --relative $t $s; done; }
     group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
       place $AHL_APPS/$p $p; done; }
-    [ ${#PK[@]} = 0 ] && place $PD $pkg
+    [ ${#PK[@]} = 0 ] && [ -n "$EP" ] && place $PD $pkg
     [ -L $base.dev ] || rm -rf $base.dev; rm -rf $S; view $base.dev $S; ln ${AHL_VIEW}venus-app-$uid/vtest $S/venus
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 $(ahl_expose $S) $(ahl_expose $d/root)
         "${wpf[@]}" $(ahl_expose -ro $PV) $(ahl_expose -ro $DC) $(ahl_expose -ro $KC) $(ahl_expose -ro $RC) $(ahl_expose $SRO $SR))
@@ -299,7 +301,7 @@ if [ "$role" = appzygote ]; then
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fi
     # their reference profiles: a view with links of the files, as artd left them (it replaces a file, never writes into one)
     V=${AHL_VIEW}ref-${base##*/}; rm -rf $V; mkdir -p $V; fs+=($(ahl_expose -ro $V))
-    for p in $pkg "${UP[@]}" "${PK[@]}"; do mkdir $V/$p; cp -al $AHL_SYS/$RP/$p/. $V/$p/ 2> /dev/null || true; ln -sfn $V/$p $d/root/$RP/$p; done
+    for p in $EP "${UP[@]}" "${PK[@]}"; do mkdir $V/$p; cp -al $AHL_SYS/$RP/$p/. $V/$p/ 2> /dev/null || true; ln -sfn $V/$p $d/root/$RP/$p; done
     if [ -n "$SG" ]; then fs+=($(ahl_expose $SG))
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=($(ahl_expose $(own $t $pkg))); done; fi
     # the broker sockets of its isolated processes: a view, SOCK.iso a link to it
@@ -310,7 +312,8 @@ if [ "$role" = appzygote ]; then
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh appzygote-in "${ARGS[@]}"
   fi
   data=(--bind $PD/ce /data/data/$pkg --bind $PD/de /data/user_de/0/$pkg --bind $PD/prof /data/$CP/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
-  if [ ${#PK[@]} -gt 0 ]; then data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
+  if [ ${#PK[@]} = 0 ]; then [ -n "$EP" ] || data=()
+  else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
     sm+=(--bind-try $DW/socket/property_service_apps /dev/socket/property_service)   # (below)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof
       data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done; fi
@@ -319,13 +322,13 @@ if [ "$role" = appzygote ]; then
   [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof
     data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done
-  for p in $pkg "${UP[@]}" "${PK[@]}"; do data+=(--ro-bind-try $AHL_SYS/$RP/$p /data/$RP/$p); done
+  for p in $EP "${UP[@]}" "${PK[@]}"; do data+=(--ro-bind-try $AHL_SYS/$RP/$p /data/$RP/$p); done
   pass=() pm=(); for e in $PASS; do pass+=(--tmpfs /data/$e) pm+=(--chmod 0111 /data/$e); done
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   st=(--dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard)
   # the system's packages also the volume's lower file system at /data/media, where MediaProvider's FUSE daemon and its backup find it
   if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated --bind $AHL_STORE /data/media); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
-  else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
+  else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $EP "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
   # the system's packages see a shared user id's directories in the storage as the links they are: libahl_d_path names what is in them by device paths
