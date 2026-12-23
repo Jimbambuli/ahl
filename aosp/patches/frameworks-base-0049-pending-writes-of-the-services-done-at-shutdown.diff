@@ -1,0 +1,299 @@
+Settings, notification policy, jobs, shortcuts, URI grants, power allowlist: write what is pending at shutdown
+
+These services write a change 0.2 to 10 s later. ShutdownThread does not ask
+them: a system that ends right after a change loses it. They name their write
+in PendingWrites, which ShutdownThread runs. Not a receiver of ACTION_SHUTDOWN
+(ShortcutService has one): where SurfaceFlinger ended first, WindowManager
+waits for it with its lock held, and no broadcast is delivered.
+
+diff --git a/core/java/com/android/server/PendingWrites.java b/core/java/com/android/server/PendingWrites.java
+new file mode 100644
+--- /dev/null
++++ b/core/java/com/android/server/PendingWrites.java
+@@ -0,0 +1,64 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server;
++
++import android.os.SystemClock;
++import android.util.ArrayMap;
++import android.util.Slog;
++
++/**
++ * The system services' writes that are still scheduled, done at the system's end.
++ *
++ * @hide
++ */
++public final class PendingWrites {
++    private static final String TAG = "PendingWrites";
++
++    private static final ArrayMap<String, Runnable> sWrites = new ArrayMap<>();
++
++    private PendingWrites() {}
++
++    /** @param write writes the service's state if a write of it is scheduled */
++    public static void add(String service, Runnable write) {
++        synchronized (sWrites) {
++            sWrites.put(service, write);
++        }
++    }
++
++    /** Each on a thread of its own: one that waits for a lock does not keep the others. */
++    public static void run(long timeoutMs) {
++        final ArrayMap<String, Runnable> writes;
++        synchronized (sWrites) {
++            writes = new ArrayMap<>(sWrites);
++        }
++        final Thread[] threads = new Thread[writes.size()];
++        for (int i = 0; i < threads.length; i++) {
++            threads[i] = new Thread(writes.valueAt(i), "write " + writes.keyAt(i));
++            threads[i].setDaemon(true);
++            threads[i].start();
++        }
++        final long end = SystemClock.uptimeMillis() + timeoutMs;
++        for (Thread t : threads) {
++            try {
++                t.join(Math.max(1, end - SystemClock.uptimeMillis()));
++            } catch (InterruptedException e) {
++                return;
++            }
++            if (t.isAlive()) Slog.w(TAG, t.getName() + ": not done within " + timeoutMs + " ms");
++        }
++    }
++}
+diff --git a/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java b/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java
+--- a/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java
++++ b/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java
+@@ -2796,6 +2796,8 @@
+                 filter.addAction(Intent.ACTION_SCREEN_ON);
+                 getContext().registerReceiver(mInteractivityReceiver, filter);
+ 
++                PendingWrites.add("deviceidle", this::writePendingConfig);
++
+                 mLocalActivityManager.setDeviceIdleAllowlist(
+                         mPowerSaveWhitelistAllAppIdArray, mPowerSaveWhitelistExceptIdleAppIdArray);
+                 mLocalPowerManager.setDeviceIdleWhitelist(mPowerSaveWhitelistAllAppIdArray);
+@@ -4605,6 +4607,12 @@
+     void writeConfigFileLocked() {
+         mHandler.removeMessages(MSG_WRITE_CONFIG);
+         mHandler.sendEmptyMessageDelayed(MSG_WRITE_CONFIG, 5000);
++    }
++
++    private void writePendingConfig() {
++        if (!mHandler.hasMessages(MSG_WRITE_CONFIG)) return;
++        mHandler.removeMessages(MSG_WRITE_CONFIG);
++        handleWriteConfigFile();
+     }
+ 
+     void handleWriteConfigFile() {
+diff --git a/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerService.java b/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerService.java
+--- a/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerService.java
++++ b/apex/jobscheduler/service/java/com/android/server/job/JobSchedulerService.java
+@@ -116,6 +116,7 @@
+ import com.android.server.AppStateTrackerImpl;
+ import com.android.server.DeviceIdleInternal;
+ import com.android.server.LocalServices;
++import com.android.server.PendingWrites;
+ import com.android.server.StorageManagerInternal;
+ import com.android.server.job.JobSchedulerServiceDumpProto.PendingJob;
+ import com.android.server.job.controllers.BackgroundJobsController;
+@@ -2809,6 +2810,8 @@
+             LocalServices.getService(StorageManagerInternal.class)
+                     .registerCloudProviderChangeListener(new CloudProviderChangeListener());
+ 
++            PendingWrites.add("jobscheduler", mJobs::writePending);
++
+             // Register br for package removals and user removals.
+             final IntentFilter filter = new IntentFilter();
+             filter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
+diff --git a/apex/jobscheduler/service/java/com/android/server/job/JobStore.java b/apex/jobscheduler/service/java/com/android/server/job/JobStore.java
+--- a/apex/jobscheduler/service/java/com/android/server/job/JobStore.java
++++ b/apex/jobscheduler/service/java/com/android/server/job/JobStore.java
+@@ -540,6 +540,15 @@
+                 mWriteScheduled = true;
+             }
+         }
++    }
++
++    /** Writes the jobs whose write is still scheduled now. */
++    void writePending() {
++        synchronized (mWriteScheduleLock) {
++            if (!mWriteScheduled) return;
++            mIoHandler.removeCallbacks(mWriteRunnable);
++        }
++        mWriteRunnable.run();
+     }
+ 
+     @VisibleForTesting
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsProvider.java
+@@ -129,6 +129,7 @@
+ import com.android.internal.os.BackgroundThread;
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.providers.settings.SettingsState.Setting;
++import com.android.server.PendingWrites;
+ 
+ import com.google.android.collect.Sets;
+ 
+@@ -437,6 +438,7 @@
+             registerBroadcastReceivers();
+             startWatchingUserRestrictionChanges();
+         });
++        PendingWrites.add("settings", mSettingsRegistry::writePending);
+         ServiceManager.addService("settings", new SettingsService(this));
+         ServiceManager.addService("device_config", new DeviceConfigService(this));
+         return true;
+@@ -3299,6 +3301,16 @@
+         private static final String SSAID_USER_KEY = "userkey";
+ 
+         private final LongSparseArray<SettingsState> mSettingsStates = new LongSparseArray<>();
++
++        void writePending() {
++            final LongSparseArray<SettingsState> states;
++            synchronized (mLock) {
++                states = mSettingsStates.clone();
++            }
++            for (int i = 0; i < states.size(); i++) {
++                states.valueAt(i).writePending();
++            }
++        }
+ 
+         private final GenerationRegistry mGenerationRegistry;
+ 
+diff --git a/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java b/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java
+--- a/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java
++++ b/packages/SettingsProvider/src/com/android/providers/settings/SettingsState.java
+@@ -1172,6 +1172,15 @@
+         }
+     }
+ 
++    /** Writes a state whose write is still scheduled now. */
++    void writePending() {
++        synchronized (mLock) {
++            if (!mWriteScheduled) return;
++            mHandler.removeMessages(MyHandler.MSG_PERSIST_SETTINGS);
++        }
++        doWriteState();
++    }
++
+     private void doWriteState() {
+         synchronized (mLock) {
+             if (mStatePersistFile == null) {
+diff --git a/services/core/java/com/android/server/notification/NotificationManagerService.java b/services/core/java/com/android/server/notification/NotificationManagerService.java
+--- a/services/core/java/com/android/server/notification/NotificationManagerService.java
++++ b/services/core/java/com/android/server/notification/NotificationManagerService.java
+@@ -396,6 +396,7 @@
+ import com.android.server.EventLogTags;
+ import com.android.server.IoThread;
+ import com.android.server.LocalServices;
++import com.android.server.PendingWrites;
+ import com.android.server.SystemService;
+ import com.android.server.bitmapoffload.BitmapOffloadInternal;
+ import com.android.server.job.JobSchedulerInternal;
+@@ -1311,6 +1312,12 @@
+         if (!IoThread.getHandler().hasCallbacks(mSavePolicyFile)) {
+             IoThread.getHandler().postDelayed(mSavePolicyFile, 250);
+         }
++    }
++
++    private void writePendingPolicyFile() {
++        if (!IoThread.getHandler().hasCallbacks(mSavePolicyFile)) return;
++        IoThread.getHandler().removeCallbacks(mSavePolicyFile);
++        mSavePolicyFile.run();
+     }
+ 
+     protected static boolean privateSpaceFlagsEnabled() {
+@@ -3034,6 +3041,8 @@
+         IntentFilter settingsRestoredFilter = new IntentFilter(Intent.ACTION_SETTING_RESTORED);
+         getContext().registerReceiver(mRestoreReceiver, settingsRestoredFilter);
+ 
++        PendingWrites.add("notification", this::writePendingPolicyFile);
++
+         IntentFilter localeChangedFilter = new IntentFilter(Intent.ACTION_LOCALE_CHANGED);
+         getContext().registerReceiver(mLocaleChangeReceiver, localeChangedFilter);
+ 
+diff --git a/services/core/java/com/android/server/pm/ShortcutService.java b/services/core/java/com/android/server/pm/ShortcutService.java
+--- a/services/core/java/com/android/server/pm/ShortcutService.java
++++ b/services/core/java/com/android/server/pm/ShortcutService.java
+@@ -122,6 +122,7 @@
+ import com.android.modules.utils.TypedXmlPullParser;
+ import com.android.modules.utils.TypedXmlSerializer;
+ import com.android.server.LocalServices;
++import com.android.server.PendingWrites;
+ import com.android.server.SystemService;
+ import com.android.server.uri.UriGrantsManagerInternal;
+ 
+@@ -547,6 +548,7 @@
+         shutdownFilter.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
+         mContext.registerReceiverAsUser(mShutdownReceiver, UserHandle.SYSTEM,
+                 shutdownFilter, null, mHandler);
++        PendingWrites.add("shortcut", () -> mShutdownReceiver.onReceive(mContext, null));
+ 
+         injectRegisterUidObserver(mUidObserver, ActivityManager.UID_OBSERVER_PROCSTATE
+                 | ActivityManager.UID_OBSERVER_GONE);
+diff --git a/services/core/java/com/android/server/power/ShutdownThread.java b/services/core/java/com/android/server/power/ShutdownThread.java
+--- a/services/core/java/com/android/server/power/ShutdownThread.java
++++ b/services/core/java/com/android/server/power/ShutdownThread.java
+@@ -60,6 +60,7 @@
+ 
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.server.LocalServices;
++import com.android.server.PendingWrites;
+ import com.android.server.PackageWatchdog;
+ import com.android.server.statusbar.StatusBarManagerInternal;
+ 
+@@ -577,6 +578,7 @@
+         if (pm != null) {
+             pm.shutdown();
+         }
++        PendingWrites.run(MAX_BROADCAST_TIME);
+         if (mRebootHasProgressBar) {
+             sInstance.setRebootProgress(PACKAGE_MANAGER_STOP_PERCENT, null);
+         }
+diff --git a/services/core/java/com/android/server/uri/UriGrantsManagerService.java b/services/core/java/com/android/server/uri/UriGrantsManagerService.java
+--- a/services/core/java/com/android/server/uri/UriGrantsManagerService.java
++++ b/services/core/java/com/android/server/uri/UriGrantsManagerService.java
+@@ -96,6 +96,7 @@
+ import com.android.modules.utils.TypedXmlSerializer;
+ import com.android.server.IoThread;
+ import com.android.server.LocalServices;
++import com.android.server.PendingWrites;
+ import com.android.server.SystemService;
+ import com.android.server.SystemServiceManager;
+ 
+@@ -237,6 +238,7 @@
+                 mService.mAmInternal = LocalServices.getService(ActivityManagerInternal.class);
+                 mService.mPmInternal = LocalServices.getService(PackageManagerInternal.class);
+                 mService.mMetricsHelper.registerPuller();
++                PendingWrites.add("uri_grants", mService::writePending);
+             }
+         }
+     }
+@@ -1252,6 +1254,12 @@
+         return null;
+     }
+ 
++    private void writePending() {
++        if (!mH.hasMessages(PERSIST_URI_GRANTS_MSG)) return;
++        mH.removeMessages(PERSIST_URI_GRANTS_MSG);
++        writeGrantedUriPermissions();
++    }
++
+     private void schedulePersistUriGrants() {
+         if (!mH.hasMessages(PERSIST_URI_GRANTS_MSG)) {
+             mH.sendMessageDelayed(mH.obtainMessage(PERSIST_URI_GRANTS_MSG),
