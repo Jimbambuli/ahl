@@ -890,6 +890,14 @@ final class DesktopTasks {
         if (params != null && params.hasSetAspectRatio()) ar = Math.max(1f / 2.39f, Math.min(2.39f, params.getAspectRatioFloat()));
         float edge = Math.max(108 * density, Math.min(max.width(), max.height()) * 0.23f);
         int w = Math.round(ar >= 1 ? edge * ar : edge), h = Math.round(ar >= 1 ? edge : edge / ar);
+        // the app's own size for it (<layout> minWidth, minHeight), as PhoneSizeSpecSource's override: at least 48 dp, at the aspect ratio
+        android.content.pm.ActivityInfo.WindowLayout l = me.topActivityInfo != null ? me.topActivityInfo.windowLayout : null;
+        if (l != null && l.minWidth > 0 && l.minHeight > 0) {
+            int least = Math.round(48 * density);
+            w = Math.max(l.minWidth, least);
+            h = Math.max(l.minHeight, least);
+            if (w / (float) h > ar) h = (int) (w / ar); else w = (int) (h * ar);
+        }
         int inset = Math.round(16 * density);
         Rect b = new Rect(max.right - inset - w, max.bottom - inset - h, max.right - inset, max.bottom - inset);
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
