@@ -92,12 +92,12 @@ public:
                 .withSetter(BitrateSetter)
                 .build());
         addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
-                .withDefault(new C2StreamProfileLevelInfo::output(0u, kind.profiles.front(), kind.levels.front()))
+                .withDefault(new C2StreamProfileLevelInfo::output(0u, kind.profiles.front(), kind.defaultLevel))
                 .withFields({C2F(mProfileLevel, profile).oneOf(std::vector<uint32_t>(kind.profiles.begin(),
                                                                                        kind.profiles.end())),
-                             C2F(mProfileLevel, level).oneOf(std::vector<uint32_t>(kind.levels.begin(),
-                                                                                     kind.levels.end()))})
-                .withSetter(ProfileLevelSetter)
+                             C2F(mProfileLevel, level).oneOf(levels(kind))})
+                .withSetter(kind.kind == AHL_VAAPI_HEVC ? ProfileLevelSetter<AHL_VAAPI_HEVC>
+                                                        : ProfileLevelSetter<AHL_VAAPI_AVC>, mSize, mFrameRate, mBitrate)
                 .build());
         addParameter(DefineParam(mRequestSync, C2_PARAMKEY_REQUEST_SYNC_FRAME)
                 .withDefault(new C2StreamRequestSyncFrameTuning::output(0u, C2_FALSE))
@@ -163,8 +163,36 @@ public:
         me.set().matrix = client.v.matrix;
         return C2R::Ok();
     }
-    // the encoder chooses the level for the size, frame rate and bit rate itself; the value set stays as asked
-    static C2R ProfileLevelSetter(bool, C2P<C2StreamProfileLevelInfo::output>&) { return C2R::Ok(); }
+    static std::vector<uint32_t> levels(const EncoderKind& kind) {
+        std::vector<uint32_t> out;
+        // offered as C2SoftAvcEnc does, which never writes it either; Codec2InfoBuilder takes the list's last for the highest
+        if (kind.kind == AHL_VAAPI_AVC) out.push_back(C2Config::LEVEL_AVC_1B);
+        for (const LevelLimit& l : kind.levels) out.push_back(l.level);
+        return out;
+    }
+    // as C2SoftAvcEnc and C2SoftHevcEnc: a level too low for the size, frame rate and bit rate becomes the lowest that takes
+    // them, else the highest
+    template <uint32_t KIND>
+    static C2R ProfileLevelSetter(bool, C2P<C2StreamProfileLevelInfo::output>& me,
+                                  const C2P<C2StreamPictureSizeInfo::input>& size,
+                                  const C2P<C2StreamFrameRateInfo::output>& frameRate,
+                                  const C2P<C2StreamBitrateInfo::output>& bitrate) {
+        const EncoderKind& kind = *std::find_if(encoderKinds().begin(), encoderKinds().end(),
+                                                [](const EncoderKind& k) { return k.kind == KIND; });
+        if (!me.F(me.v.profile).supportsAtAll(me.v.profile)) me.set().profile = kind.profiles.front();
+        const uint32_t block = KIND == AHL_VAAPI_HEVC ? 8u : 16u;
+        const uint64_t units = uint64_t((size.v.width + block - 1) / block) * ((size.v.height + block - 1) / block) *
+                               (KIND == AHL_VAAPI_HEVC ? block * block : 1u);
+        auto takes = [&](const LevelLimit& l) {
+            return units <= l.size && units * double(frameRate.v.value) <= l.rate && bitrate.v.value <= l.bitrate;
+        };
+        const auto lowest = std::find_if(kind.levels.begin(), kind.levels.end(), takes);
+        const auto asked = std::find_if(kind.levels.begin(), kind.levels.end(),
+                                        [&](const LevelLimit& l) { return l.level == me.v.level; });
+        if (lowest == kind.levels.end()) me.set().level = kind.levels.back().level;
+        else if (asked == kind.levels.end() || asked < lowest) me.set().level = lowest->level;
+        return C2R::Ok();
+    }
 
     // the pictures from one sync frame to the next (0: only the first), as C2SoftAvcEnc counts them
     uint32_t syncFramePeriod_l() const {
@@ -253,7 +281,7 @@ public:
         : SimpleC2Component(std::make_shared<SimpleInterface<Intf>>(kind.name, id, intf)), mKind(kind), mIntf(intf) {}
 
 protected:
-    c2_status_t onInit() override { return openSession() ? C2_OK : C2_CORRUPTED; }
+    c2_status_t onInit() override { return openSession(); }
     c2_status_t onStop() override { return onFlush_sm(); }
     void onReset() override { (void)onFlush_sm(); }
     void onRelease() override { mSession.reset(); }
@@ -286,13 +314,14 @@ protected:
         }
         std::vector<VaapiSession::Packet> packets;
         int32_t r = 0;
-        if (picture && mSession == nullptr && !openSession()) r = -ENODEV;
+        const c2_status_t opened = picture && mSession == nullptr ? openSession() : C2_OK;
+        if (opened != C2_OK) r = -ENODEV;
         if (r == 0 && mSession != nullptr) r = mSession->encode(picture ? &in : nullptr, index, flags, &packets);
         if (in.fd >= 0) close(in.fd);
         if (eos) mSession.reset();
         if (r != 0) {
             ALOGE("encode: %s", strerror(-r));
-            fail(work, C2_CORRUPTED);
+            fail(work, opened != C2_OK ? opened : C2_CORRUPTED);
             return;
         }
         for (VaapiSession::Packet& p : packets) {
@@ -321,10 +350,13 @@ protected:
     }
 
 private:
-    bool openSession() {
+    // C2_NO_MEMORY with too many encoders: MediaCodec has one of a less important app reclaimed, or tells the app
+    c2_status_t openSession() {
         mSession = std::make_unique<VaapiSession>(mKind.kind, true);
-        if (!mSession->ok()) mSession.reset();
-        return mSession != nullptr;
+        if (mSession->ok()) return C2_OK;
+        const int32_t error = mSession->error();
+        mSession.reset();
+        return error == -ENOSPC ? C2_NO_MEMORY : C2_CORRUPTED;
     }
 
     void fail(const std::unique_ptr<C2Work>& work, c2_status_t err) {
@@ -333,8 +365,8 @@ private:
         work->result = err;
     }
 
-    // the picture's size and the encoder's settings (the helper takes them at a stream's first picture), a sync frame
-    // on request (cleared once taken, as C2SoftAvcEnc does)
+    // the picture's size and the encoder's settings (the helper takes them at a stream's first picture, the bit rate and
+    // frame rate with every one), a sync frame on request (cleared once taken, as C2SoftAvcEnc does)
     void settings(VaapiSession::Input* in, uint32_t* flags) {
         Intf::Lock lock = mIntf->lock();
         in->width = mIntf->mSize->width;
@@ -347,6 +379,8 @@ private:
         in->rateNum = static_cast<uint32_t>(std::lround(mIntf->mFrameRate->value * 1000.));
         in->rateDen = 1000u;
         in->profile = profileIdc(mIntf->mProfileLevel->profile);
+        for (const LevelLimit& l : mKind.levels)
+            if (l.level == mIntf->mProfileLevel->level) in->level = l.idc;
         // the VUI's colour description: the client's aspects; for an RGB input the GPU's video processor converts with
         // the BT.709 matrix to limited range (Mesa's postproc.c, whatever is asked), so the stream says that
         C2StreamColorAspectsInfo::input coded(0u, mIntf->mColorAspects->range, mIntf->mColorAspects->primaries,
@@ -437,14 +471,25 @@ const std::vector<EncoderKind>& encoderKinds() {
     static const std::vector<EncoderKind> kinds = {
             {"c2.ahl.avc.encoder", MEDIA_MIMETYPE_VIDEO_AVC, AHL_VAAPI_AVC,   // C2SoftAvcEnc.cpp, and High
              {C::PROFILE_AVC_CONSTRAINED_BASELINE, C::PROFILE_AVC_BASELINE, C::PROFILE_AVC_MAIN, C::PROFILE_AVC_HIGH},
-             {C::LEVEL_AVC_4_1, C::LEVEL_AVC_1, C::LEVEL_AVC_1B, C::LEVEL_AVC_1_1, C::LEVEL_AVC_1_2, C::LEVEL_AVC_1_3,
-              C::LEVEL_AVC_2, C::LEVEL_AVC_2_1, C::LEVEL_AVC_2_2, C::LEVEL_AVC_3, C::LEVEL_AVC_3_1, C::LEVEL_AVC_3_2,
-              C::LEVEL_AVC_4, C::LEVEL_AVC_4_2, C::LEVEL_AVC_5, C::LEVEL_AVC_5_1}},
+             {{C::LEVEL_AVC_1, 10, 1485, 99, 64000}, {C::LEVEL_AVC_1_1, 11, 3000, 396, 192000},
+              {C::LEVEL_AVC_1_2, 12, 6000, 396, 384000}, {C::LEVEL_AVC_1_3, 13, 11880, 396, 768000},
+              {C::LEVEL_AVC_2, 20, 11880, 396, 2000000}, {C::LEVEL_AVC_2_1, 21, 19800, 792, 4000000},
+              {C::LEVEL_AVC_2_2, 22, 20250, 1620, 4000000}, {C::LEVEL_AVC_3, 30, 40500, 1620, 10000000},
+              {C::LEVEL_AVC_3_1, 31, 108000, 3600, 14000000}, {C::LEVEL_AVC_3_2, 32, 216000, 5120, 20000000},
+              {C::LEVEL_AVC_4, 40, 245760, 8192, 20000000}, {C::LEVEL_AVC_4_1, 41, 245760, 8192, 50000000},
+              {C::LEVEL_AVC_4_2, 42, 522240, 8704, 50000000}, {C::LEVEL_AVC_5, 50, 589824, 22080, 135000000},
+              {C::LEVEL_AVC_5_1, 51, 983040, 36864, 240000000}},
+             C::LEVEL_AVC_4_1},
             {"c2.ahl.hevc.encoder", MEDIA_MIMETYPE_VIDEO_HEVC, AHL_VAAPI_HEVC,   // C2SoftHevcEnc.cpp
              {C::PROFILE_HEVC_MAIN},
-             {C::LEVEL_HEVC_MAIN_5_1, C::LEVEL_HEVC_MAIN_1, C::LEVEL_HEVC_MAIN_2, C::LEVEL_HEVC_MAIN_2_1,
-              C::LEVEL_HEVC_MAIN_3, C::LEVEL_HEVC_MAIN_3_1, C::LEVEL_HEVC_MAIN_4, C::LEVEL_HEVC_MAIN_4_1,
-              C::LEVEL_HEVC_MAIN_5}},
+             {{C::LEVEL_HEVC_MAIN_1, 30, 552960, 36864, 128000}, {C::LEVEL_HEVC_MAIN_2, 60, 3686400, 122880, 1500000},
+              {C::LEVEL_HEVC_MAIN_2_1, 63, 7372800, 245760, 3000000}, {C::LEVEL_HEVC_MAIN_3, 90, 16588800, 552960, 6000000},
+              {C::LEVEL_HEVC_MAIN_3_1, 93, 33177600, 983040, 10000000},
+              {C::LEVEL_HEVC_MAIN_4, 120, 66846720, 2228224, 12000000},
+              {C::LEVEL_HEVC_MAIN_4_1, 123, 133693440, 2228224, 20000000},
+              {C::LEVEL_HEVC_MAIN_5, 150, 267386880, 8912896, 25000000},
+              {C::LEVEL_HEVC_MAIN_5_1, 153, 534773760, 8912896, 40000000}},
+             C::LEVEL_HEVC_MAIN_5_1},
     };
     return kinds;
 }

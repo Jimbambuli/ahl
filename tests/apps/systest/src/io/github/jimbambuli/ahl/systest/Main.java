@@ -571,6 +571,7 @@ public class Main extends Activity {
         if (dStarted) d.stop();
         d.release();
         log("codec packets " + packets + " frames " + frames + " luma" + luma);
+        codecRates(enc);
     }
 
     /** A media session as a player app has one (the desktop's media widget shows it): metadata, state and transport controls. */
@@ -593,6 +594,44 @@ public class Main extends Activity {
         s.setSessionActivity(PendingIntent.getActivity(c, 1, new Intent(c, Main.class), PendingIntent.FLAG_IMMUTABLE));
         s.setActive(true);
         log("mediasession active");
+    }
+
+    /** The bit rate raised while encoding noise (200, then 1000 kbit/s, 2 s each): kbit/s of the last second of each. */
+    static void codecRates(String enc) throws Exception {
+        final int w = 320, h = 240, n = 120;
+        android.media.MediaFormat f = android.media.MediaFormat.createVideoFormat("video/avc", w, h);
+        f.setInteger(android.media.MediaFormat.KEY_COLOR_FORMAT, android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+        f.setInteger(android.media.MediaFormat.KEY_BIT_RATE, 200000);
+        f.setInteger(android.media.MediaFormat.KEY_FRAME_RATE, 30);
+        f.setInteger(android.media.MediaFormat.KEY_I_FRAME_INTERVAL, -1);
+        android.media.MediaCodec e = android.media.MediaCodec.createByCodecName(enc);
+        e.configure(f, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE);
+        e.start();
+        java.util.Random random = new java.util.Random(1);
+        byte[] row = new byte[w];
+        android.media.MediaCodec.BufferInfo bi = new android.media.MediaCodec.BufferInfo();
+        long[] bytes = new long[2];
+        int in = 0, out = 0;
+        long end = SystemClock.elapsedRealtime() + 20000;
+        while (out < n && SystemClock.elapsedRealtime() < end) {
+            int i = in == out && in < n ? e.dequeueInputBuffer(100000) : -1;   // one at a time: the change applies to the next picture
+            if (i >= 0) {
+                if (in == n / 2) { Bundle b = new Bundle(); b.putInt(android.media.MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, 1000000); e.setParameters(b); }
+                android.media.Image.Plane y = e.getInputImage(i).getPlanes()[0];
+                for (int l = 0; l < h; l++) {
+                    random.nextBytes(row);
+                    for (int x = 0; x < w; x++) row[x] = (byte) (128 + row[x] / 8);
+                    y.getBuffer().position(l * y.getRowStride()); y.getBuffer().put(row);
+                }
+                e.queueInputBuffer(i, 0, w * h * 3 / 2, in++ * 33333L, 0);
+            }
+            int o = e.dequeueOutputBuffer(bi, 100000);
+            if (o < 0) continue;
+            if ((bi.flags & android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) { if (out % (n / 2) >= 30) bytes[out / (n / 2)] += bi.size; out++; }
+            e.releaseOutputBuffer(o, false);
+        }
+        e.stop(); e.release();
+        log("codec rates " + bytes[0] / 125 + " " + bytes[1] / 125);
     }
     static void sessionState(int state, long position) {
         session.setPlaybackState(new android.media.session.PlaybackState.Builder().setState(state, position, 1f)

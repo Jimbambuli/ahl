@@ -1,0 +1,68 @@
+ResourceManagerService: a client's record has the calling pid too
+
+An app names itself by the pid of its own pid namespace. ResourceTracker files
+such a client under the calling pid, but recorded the named one in its entry
+and its death notice (ResourceManagerService.cpp has the calling pid there),
+and looked an update up by it. So no codec was ever reclaimed from an app in
+the background, and the entries of an app that died stayed.
+
+diff --git a/services/mediaresourcemanager/ResourceTracker.cpp b/services/mediaresourcemanager/ResourceTracker.cpp
+--- a/services/mediaresourcemanager/ResourceTracker.cpp
++++ b/services/mediaresourcemanager/ResourceTracker.cpp
+@@ -106,8 +106,12 @@
+         pid = callingPid;
+         uid = callingUid;
+     }
++    // The pid an app names may be one of its own pid namespace.
++    ClientInfoParcel updatedClientInfo = clientInfo;
++    updatedClientInfo.pid = pid;
++    updatedClientInfo.uid = uid;
+     ResourceInfos& infos = getResourceInfosForEdit(pid);
+-    ResourceInfo& info = getResourceInfoForEdit(clientInfo, client, infos);
++    ResourceInfo& info = getResourceInfoForEdit(updatedClientInfo, client, infos);
+     ResourceList resourceAdded;
+ 
+     for (const MediaResourceParcel& res : resources) {
+@@ -127,7 +131,7 @@
+         resourceAdded.add(res);
+     }
+     if (info.deathNotifier == nullptr && client != nullptr) {
+-        info.deathNotifier = DeathNotifier::Create(client, mService, clientInfo);
++        info.deathNotifier = DeathNotifier::Create(client, mService, updatedClientInfo);
+     }
+     if (mObserverService != nullptr && !resourceAdded.empty()) {
+         mObserverService->onResourceAdded(uid, pid, resourceAdded);
+@@ -139,7 +143,9 @@
+ bool ResourceTracker::updateResource(
+         const aidl::android::media::ClientInfoParcel& clientInfo,
+         const std::vector<::aidl::android::media::MediaResourceParcel>& resources) {
+-    ResourceInfos& infos = getResourceInfosForEdit(clientInfo.pid);
++    const int32_t pid = mProcessInfo->isPidTrusted(clientInfo.pid)
++            ? clientInfo.pid : IPCThreadState::self()->getCallingPid();
++    ResourceInfos& infos = getResourceInfosForEdit(pid);
+ 
+     ResourceInfos::iterator found = infos.find(clientInfo.id);
+     if (found == infos.end()) {
+@@ -178,10 +184,10 @@
+     }
+     if (mObserverService != nullptr) {
+         if (!resourceAdded.empty()) {
+-            mObserverService->onResourceAdded(info.uid, clientInfo.pid, resourceAdded);
++            mObserverService->onResourceAdded(info.uid, pid, resourceAdded);
+         }
+         if (!resourceRemoved.empty()) {
+-            mObserverService->onResourceRemoved(info.uid, clientInfo.pid, resourceRemoved);
++            mObserverService->onResourceRemoved(info.uid, pid, resourceRemoved);
+         }
+     }
+ 
+@@ -190,7 +196,8 @@
+ 
+ bool ResourceTracker::updateClientImportance(
+         const aidl::android::media::ClientInfoParcel& clientInfo) {
+-    ResourceInfos& infos = getResourceInfosForEdit(clientInfo.pid);
++    ResourceInfos& infos = getResourceInfosForEdit(mProcessInfo->isPidTrusted(clientInfo.pid)
++            ? clientInfo.pid : IPCThreadState::self()->getCallingPid());
+ 
+     ResourceInfos::iterator found = infos.find(clientInfo.id);
+     if (found == infos.end()) {

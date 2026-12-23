@@ -9,8 +9,12 @@
  * AHL_VAAPI_SESSION_FD, dies with the codec process). Reason: on AMD VCN an encoder created after another one was destroyed
  * in the same process hangs the ring (Mesa issue #16824, MR !46500: the session buffer is not cleared); goes away with a
  * Mesa or VCN firmware fix. At most AHL_VAAPI_MAX_ENCODERS encoder sessions run at once; decoders are threads.
+ *
+ * NAMED DEVIATION: FFmpeg's VA-API encoders take the bit rate and frame rate only when they open, VA-API with every picture.
+ * This program's vaEndPicture, which libavcodec calls, adds the changed rates to the picture; goes away when FFmpeg does it.
  */
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -26,6 +30,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
@@ -39,8 +44,6 @@
 
 #define LOG(...) fprintf(stderr, "ahl_vaapi: " __VA_ARGS__)
 #define MAX_PICTURES 64u
-/* encoder sessions (processes) at once; one more is refused with ENOSPC (MediaCodec takes the next codec of the type) */
-#define AHL_VAAPI_MAX_ENCODERS 8u
 #define AHL_VAAPI_SESSION_FD 3   /* an encoder instance's end of its session socket */
 /* the codec process ends when idle for this long (checked at this interval, so at the latest after twice the time) */
 #define AHL_VAAPI_IDLE_MS 10000
@@ -162,6 +165,9 @@ static uint32_t probe(void) {
     return mask;
 }
 
+/* an encoder's rate settings; a stream begins with those of its first picture */
+typedef struct rates { uint32_t bitrate, rate_num, rate_den; } rates;
+
 typedef struct session {
     int32_t sock;
     uint32_t kind;
@@ -170,6 +176,8 @@ typedef struct session {
     AVBufferRef* frames;    /* an encoder's pictures (NV12 surfaces) */
     uint8_t* in;            /* the input memfd, mapped */
     uint32_t in_size;
+    rates opened;           /* an encoder's: what FFmpeg opened with */
+    int32_t adjusted;       /* the driver has had others since */
     int32_t ended;          /* an encoder's stream has ended: the instance encodes no other (see the head) */
     AVFrame* pictures[MAX_PICTURES];
     uint32_t next_id;
@@ -300,10 +308,47 @@ static int32_t output(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     return r;
 }
 
+/* the rates of the picture FFmpeg encodes now, NULL if the driver has had no others than those it opened with (an encoder process has one session) */
+static const rates* changed;
+
+static VAStatus render_misc(VADisplay d, VAContextID c, VAEncMiscParameterType type, const void* data, uint32_t size) {
+    union { VAEncMiscParameterBuffer head; uint8_t bytes[sizeof(VAEncMiscParameterBuffer) + 128]; } b = {.head = {.type = type}};
+    if (size > 128u) return VA_STATUS_ERROR_INVALID_PARAMETER;
+    memcpy(b.head.data, data, size);
+    VABufferID id;
+    VAStatus r = vaCreateBuffer(d, c, VAEncMiscParameterBufferType, (unsigned int)(sizeof(VAEncMiscParameterBuffer) + size), 1, &b, &id);
+    if (r != VA_STATUS_SUCCESS) return r;
+    r = vaRenderPicture(d, c, &id, 1);
+    vaDestroyBuffer(d, id);
+    return r;
+}
+
+/* after FFmpeg's own parameters, which on an IDR picture have the rates it opened with; the values as in its vaapi_encode.c */
+VAStatus vaEndPicture(VADisplay d, VAContextID c) {
+    static VAStatus (*next)(VADisplay, VAContextID);
+    if (next == NULL) next = (VAStatus (*)(VADisplay, VAContextID))dlsym(RTLD_NEXT, "vaEndPicture");
+    if (changed != NULL) {
+        const VAEncMiscParameterRateControl rc = {.bits_per_second = changed->bitrate, .target_percentage = 100, .window_size = 1000,
+                                                  .ICQ_quality_factor = 1, .rc_flags.bits.mb_rate_control = 2};
+        const VAEncMiscParameterHRD hrd = {.initial_buffer_fullness = (uint32_t)((uint64_t)changed->bitrate * 3 / 4), .buffer_size = changed->bitrate};
+        int32_t num, den;
+        av_reduce(&num, &den, changed->rate_num, changed->rate_den, 65535);
+        const VAEncMiscParameterFrameRate fr = {.framerate = (uint32_t)den << 16 | (uint32_t)num};
+        if (render_misc(d, c, VAEncMiscParameterTypeRateControl, &rc, sizeof rc) != VA_STATUS_SUCCESS
+                || render_misc(d, c, VAEncMiscParameterTypeHRD, &hrd, sizeof hrd) != VA_STATUS_SUCCESS
+                || render_misc(d, c, VAEncMiscParameterTypeFrameRate, &fr, sizeof fr) != VA_STATUS_SUCCESS)
+            LOG("the driver takes no new rates\n");
+    }
+    return next(d, c);
+}
 
 static void close_encoder(session* s) {
     avcodec_free_context(&s->ctx);
     av_buffer_unref(&s->frames);
+}
+
+static rates picture_rates(const ahl_vaapi_msg* m) {
+    return (rates){m->bitrate, m->rate_num && m->rate_den ? m->rate_num : 30u, m->rate_num && m->rate_den ? m->rate_den : 1u};
 }
 
 static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
@@ -316,7 +361,8 @@ static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     AVCodecContext* x = s->ctx;
     x->width = (int32_t)m->width; x->height = (int32_t)m->height;
     x->pix_fmt = AV_PIX_FMT_VAAPI; x->hw_frames_ctx = av_buffer_ref(s->frames);
-    x->framerate = (AVRational){(int32_t)(m->rate_num ? m->rate_num : 30u), (int32_t)(m->rate_den ? m->rate_den : 1u)};
+    s->opened = picture_rates(m);
+    x->framerate = (AVRational){(int32_t)s->opened.rate_num, (int32_t)s->opened.rate_den};
     x->time_base = av_inv_q(x->framerate);   /* the tags count pictures */
     x->max_b_frames = 0;                     /* as AOSP's software encoders by default: every packet in input order */
     x->gop_size = m->gop ? (int32_t)m->gop : 1 << 20;   /* 0: only the first a sync frame */
@@ -325,6 +371,7 @@ static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     x->profile = s->kind == AHL_VAAPI_HEVC ? AV_PROFILE_HEVC_MAIN
                : m->profile == 100u ? AV_PROFILE_H264_HIGH : m->profile == 77u ? AV_PROFILE_H264_MAIN
                : AV_PROFILE_H264_CONSTRAINED_BASELINE;
+    if (m->level != 0) x->level = (int32_t)m->level;
     static const char* const modes[] = {[AHL_VAAPI_RATE_VBR] = "VBR", [AHL_VAAPI_RATE_CBR] = "CBR", [AHL_VAAPI_RATE_CQP] = "CQP"};
     av_opt_set(x->priv_data, "rc_mode", modes[m->rate <= AHL_VAAPI_RATE_CQP ? m->rate : AHL_VAAPI_RATE_VBR], 0);
     if (m->rate == AHL_VAAPI_RATE_CQP) av_opt_set_int(x->priv_data, "qp", m->qp ? m->qp : 26, 0);
@@ -397,9 +444,13 @@ static int32_t encode(session* s, const ahl_vaapi_msg* m, int32_t fd) {
         }
         f->pts = (int64_t)m->tag;
         f->pict_type = (m->flags & AHL_VAAPI_FLAG_SYNC) ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;   /* forced: an IDR */
+        const rates now = picture_rates(m);
+        if (m->rate != AHL_VAAPI_RATE_CQP && memcmp(&now, &s->opened, sizeof now) != 0) s->adjusted = 1;
+        if (s->adjusted) changed = &now;
         if (r == 0 && avcodec_send_frame(s->ctx, f) < 0) r = -EIO;
         av_frame_free(&f);
         if (r == 0) r = send_packets(s);
+        changed = NULL;
         if (r != 0) return r;
     }
     if ((m->flags & AHL_VAAPI_FLAG_EOS) && s->ctx != NULL) {
@@ -467,19 +518,42 @@ static void* serve_decoder(void* arg) {
     return NULL;
 }
 
-static _Atomic uint32_t encoder_instances;
+static pthread_mutex_t encoders_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t encoder_ended = PTHREAD_COND_INITIALIZER;
+static uint32_t encoder_instances;
+
+static void encoder_gone(void) {
+    pthread_mutex_lock(&encoders_lock);
+    encoder_instances--;
+    pthread_cond_signal(&encoder_ended);
+    pthread_mutex_unlock(&encoders_lock);
+}
+
+static uint32_t encoders_running(void) {
+    pthread_mutex_lock(&encoders_lock);
+    const uint32_t n = encoder_instances;
+    pthread_mutex_unlock(&encoders_lock);
+    return n;
+}
 
 static void* reap(void* pid) {
     waitpid((pid_t)(intptr_t)pid, NULL, 0);
-    atomic_fetch_sub(&encoder_instances, 1u);
+    encoder_gone();
     return NULL;
 }
 
 static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
-    if (atomic_fetch_add(&encoder_instances, 1u) >= AHL_VAAPI_MAX_ENCODERS) {
-        atomic_fetch_sub(&encoder_instances, 1u);
-        return -ENOSPC;
-    }
+    /* the HAL opens no more than AHL_VAAPI_MAX_ENCODERS: if all are taken, one it closed is still ending */
+    struct timespec end;
+    clock_gettime(CLOCK_REALTIME, &end);
+    end.tv_sec += 2;
+    int32_t w = 0;
+    pthread_mutex_lock(&encoders_lock);
+    while (encoder_instances >= AHL_VAAPI_MAX_ENCODERS && w == 0) w = pthread_cond_timedwait(&encoder_ended, &encoders_lock, &end);
+    const int32_t full = encoder_instances >= AHL_VAAPI_MAX_ENCODERS;
+    if (!full) encoder_instances++;
+    pthread_mutex_unlock(&encoders_lock);
+    if (full) return -ENOSPC;
     char k[12], parent[12];
     snprintf(k, sizeof k, "%u", kind);
     snprintf(parent, sizeof parent, "%d", (int)getpid());
@@ -494,7 +568,7 @@ static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
     pthread_t t;
     if (e == 0 && pthread_create(&t, NULL, reap, (void*)(intptr_t)pid) == 0) { pthread_detach(t); return 0; }
     if (e == 0) { kill(pid, SIGKILL); waitpid(pid, NULL, 0); }
-    atomic_fetch_sub(&encoder_instances, 1u);
+    encoder_gone();
     LOG("no encoder instance: %s\n", strerror(e != 0 ? e : EAGAIN));
     return e != 0 ? -e : -EAGAIN;
 }
@@ -531,7 +605,7 @@ static void serve(int32_t control) {
         const int32_t n = poll(&p, 1, AHL_VAAPI_IDLE_MS);
         if (n < 0 && errno == EINTR) continue;
         if (n == 0) {
-            if (atomic_load(&decoder_sessions) != 0u || atomic_load(&encoder_instances) != 0u) { idle = 0; continue; }
+            if (atomic_load(&decoder_sessions) != 0u || encoders_running() != 0u) { idle = 0; continue; }
             if (!idle) { idle = 1; continue; }   /* a session may have ended just now */
             LOG("idle: ends\n");
             return;

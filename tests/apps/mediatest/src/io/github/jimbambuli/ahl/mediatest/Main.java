@@ -53,7 +53,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     @Override public void surfaceDestroyed(SurfaceHolder h) { log("surface destroyed"); }
 
     void run() {
-        String[] steps = {"list", "extract", "bytes", "async", "remux", "encode", "insurface", "noeos", "broken", "surface", "bars", "player", "http", "avplayer", "recorder", "perf"};
+        String[] steps = {"list", "extract", "bytes", "async", "remux", "encode", "rates", "insurface", "noeos", "broken", "surface", "bars", "player", "http", "avplayer", "recorder", "perf"};
         for (String s : steps) {
             try {
                 switch (s) {
@@ -65,6 +65,12 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                     case "encode":
                         encode(DIR + "enc.mp4", "c2.android.avc.encoder");
                         if (!"c2.android.avc.encoder".equals(firstEncoder("video/avc"))) encode(DIR + "enc-hw.mp4", firstEncoder("video/avc"));
+                        break;
+                    case "rates":
+                        for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos())
+                            for (String t : new String[] {"video/avc", "video/hevc"}) if (i.isEncoder() && i.isHardwareAccelerated() && !i.isAlias() && i.getSupportedTypes()[0].equals(t))
+                                for (boolean cbr : new boolean[] {false, true}) rates(i.getName(), t, cbr);
+                        tooMany();
                         break;
                     case "insurface":
                         for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos())
@@ -403,6 +409,72 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         }
         c.stop(); c.release(); m.stop(); m.release(); s.release();
         log("insurface " + codec + " packets " + n + " bytes " + new File(dst).length());
+    }
+
+    // ---- the bit rate changes twice while encoding (400, 1600, 400 kbit/s, 3 s each), one sync frame is asked for in between ----
+    void rates(String codec, String mime, boolean cbr) throws Exception {
+        int w = 640, h = 480, fps = 30, phase = 3 * fps, n = 3 * phase, sync = phase + 45;
+        MediaFormat f = MediaFormat.createVideoFormat(mime, w, h);
+        f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, 400000); f.setInteger(MediaFormat.KEY_FRAME_RATE, fps); f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, -1);
+        f.setInteger(MediaFormat.KEY_BITRATE_MODE, cbr ? MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR : MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);
+        MediaCodec c = MediaCodec.createByCodecName(codec);
+        c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); c.start();
+        java.util.Random random = new java.util.Random(1);
+        byte[] noise = new byte[w * h * 2];
+        random.nextBytes(noise);
+        for (int i = 0; i < noise.length; i++) noise[i] = (byte) (128 + noise[i] / 8);
+        MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+        long[] bytes = new long[3]; StringBuilder keys = new StringBuilder();
+        int in = 0, out = 0;
+        long end = SystemClock.elapsedRealtime() + 60000;
+        // one picture at a time, so that a change applies to the next one
+        while (out < n && SystemClock.elapsedRealtime() < end) {
+            int i = in == out && in < n ? c.dequeueInputBuffer(100000) : -1;
+            if (i >= 0) {
+                Bundle b = new Bundle();
+                if (in > 0 && in % phase == 0) b.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, in == phase ? 1600000 : 400000);
+                if (in == sync) b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+                if (!b.isEmpty()) c.setParameters(b);
+                android.media.Image.Plane luma = c.getInputImage(i).getPlanes()[0];
+                ByteBuffer y = luma.getBuffer();
+                int stride = luma.getRowStride(), shift = random.nextInt(w * h / 2);
+                for (int l = 0; l < h; l++) { y.position(l * stride); y.put(noise, shift + l * w, w); }
+                c.queueInputBuffer(i, 0, w * h * 3 / 2, in++ * 1000000L / fps, 0);
+            }
+            int k = c.dequeueOutputBuffer(bi, 100000);
+            if (k < 0) continue;
+            if ((bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                if (out % phase >= fps) bytes[out / phase] += bi.size;   // the last two of the three seconds
+                if ((bi.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0) keys.append(' ').append(out);
+                out++;
+            }
+            c.releaseOutputBuffer(k, false);
+        }
+        c.stop(); c.release();
+        log("rates " + codec + (cbr ? " cbr" : " vbr") + " pictures " + out + " kbit/s " + bytes[0] / 250 + " " + bytes[1] / 250 + " " + bytes[2] / 250 + " sync" + keys + " asked " + sync);
+    }
+
+    // ---- more hardware encoders than there are: a clear error, and a released one's place is free ----
+    void tooMany() throws Exception {
+        String name = firstEncoder("video/avc");
+        ArrayList<MediaCodec> open = new ArrayList<>();
+        String error = "none";
+        int again = 0;
+        for (int k = 0; k < 2; k++) {
+            for (int i = 0; i < 12; i++) {
+                MediaFormat f = MediaFormat.createVideoFormat("video/avc", 320, 240);
+                f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+                f.setInteger(MediaFormat.KEY_BIT_RATE, 500000); f.setInteger(MediaFormat.KEY_FRAME_RATE, 30); f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                MediaCodec c = MediaCodec.createByCodecName(name);
+                try { c.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); c.start(); open.add(c); }
+                catch (MediaCodec.CodecException e) { c.release(); error = e.getErrorCode() == MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE ? "insufficient" : "" + e; break; }
+            }
+            if (k == 0) again = open.size();
+            for (MediaCodec c : open) c.release();
+            if (k == 1) log("toomany " + name + " first " + again + " again " + open.size() + " error " + error);
+            open.clear();
+        }
     }
 
     // ---- encoder released (k even: stopped and released) without end of stream ----

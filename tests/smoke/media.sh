@@ -92,7 +92,7 @@ for k in ('type', 'sw', 'type10', 'sw10'):
     except Exception as e:
         print('BARS %s failed %s' % (k, e))
 PY
-grep -E 'MEDIA (bytes|async|audio|surface|perf|player|avplayer|avsync|encode|broken|list|createDecoder)' $AL | cut -c1-240 > $O/media.txt
+grep -E 'MEDIA (bytes|async|audio|surface|perf|player|avplayer|avsync|encode|rates|toomany|broken|list|createDecoder)' $AL | cut -c1-240 > $O/media.txt
 grep -E 'ahl-c2-decoder.*output pool' $L | cut -c1-200 >> $O/media.txt
 AVC=$(sed -n 's/.*MEDIA createDecoderByType video\/avc -> \([^ ]*\) .*/\1/p' $AL)
 VP9=$(grep -oE 'MEDIA bytes c2[^ ]*vp9.decoder' $AL | head -1 | cut -d' ' -f3)
@@ -108,6 +108,9 @@ chk "... H.264 and HEVC from an input surface, the colours of the pictures" "gre
 ENCHW=$(sed -n 's/.*MEDIA encode with \(c2\.ahl\.[^ ]*\) and .*/\1/p' $AL)
 if [ -n "$ENCHW" ]; then   # the machine encodes H.264 on the GPU (VA-API): AHL's encoders, by type before AOSP's
   chk "$ENCHW (by type) and MediaMuxer: H.264 (30 frames) from buffers, the moving gradient's luma" "grep -qE 'ENCHW .*h264,30,* .*luma as written' $O/files.txt"
+  # (the driver's VBR is far over the rate for noise at first, with ffmpeg alone too: only the changes' direction)
+  chk "... the bit rate follows changes while encoding (400, 1600, 400 kbit/s: CBR within 30 %, VBR at least 1.5 times up and down); the only later sync frame is the one asked for" "awk '/MEDIA rates/ { n++; for (i = 1; i <= NF; i++) if (\$i == \"kbit/s\") { a = \$(i + 1); b = \$(i + 2); c = \$(i + 3) } if (b < 1.5 * a || b < 1.5 * c || (/ cbr / && (a < 280 || a > 520 || b < 1120 || b > 2080 || c < 280 || c > 520)) || !/pictures 270 .* sync 0 135 asked 135/) bad = 1 } END { exit bad || n < 2 }' $AL"
+  chk "... a ninth encoder is refused with ERROR_INSUFFICIENT_RESOURCE; released ones are free at once" "grep -q 'MEDIA toomany c2.ahl.avc.encoder first 8 again 8 error insufficient' $AL"
   chk "... c2.ahl.avc.encoder and c2.ahl.hevc.encoder from an input surface, the colours of the pictures" "grep -q 'IN hw h264,\(29\|30\),* *colors 100 010 001' $O/files.txt && grep -q 'IN hevc-hw hevc,\(29\|30\),* *colors 100 010 001' $O/files.txt"
 fi
 chk "... without an end-of-stream flag every picture comes out" "grep -q '^NOEOS' $O/files.txt && ! grep '^NOEOS' $O/files.txt | grep -qvE ' 5 [0-9]$' && ! grep -E 'MEDIA noeos' $AL | grep -qvE 'packets 5'"
