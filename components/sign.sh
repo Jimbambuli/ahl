@@ -3,7 +3,7 @@
 DEPS="device"
 LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)
 SEC=build/make/target/product/security
-keytext() { echo "lunch $LUNCH"; (cd $AHL_SIGN_KEYS && sha256sum *.x509.pem apex.avbpubkey); }   # public parts only
+keytext() { echo "lunch $LUNCH"; (cd $AHL_SIGN_KEYS && sha256sum *.x509.pem apex.avbpubkey); hashfiles tools/apex.sh; }   # public parts only
 build() {
   local K HX=$X/out/host/linux-x86 PK=$X/out/target/product/ahl_x86_64/obj/PACKAGING T=$OUT/.tf f n c maps=
   K=$(readlink -f $AHL_SIGN_KEYS)
@@ -11,11 +11,13 @@ build() {
   ( source $R/components/aosp.sh; sync_manifest && apply_series ) || return 1
   ( source $R/components/aosp.sh; sync_vendor ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) apkcerts-list apexkeys.txt sign_target_files_apks sign_virt_apex signapk avbtool apexer deapexer debugfs_static fsck.erofs aapt2 ) > $LOG.m 2>&1 \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) apkcerts-list apexkeys.txt sign_target_files_apks sign_virt_apex signapk zip2zip avbtool apexer deapexer debugfs_static fsck.erofs aapt2 ) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
-  cp -a --reflink=auto $D_device/. $OUT/; mkdir -p $T/META
-  (cd $D_device && find system vendor -type f \( -name '*.apk' -o -name '*.apex' -o -name build.prop -o -name '*mac_permissions.xml' -o -name otacerts.zip \) \
+  cp -a --reflink=auto $D_device/. $OUT/; mkdir -p $T/META; . $R/tools/apex.sh
+  rmtree $OUT/test/packages   # the full packages, test keys
+  (cd $D_device && find system vendor -type f \( -name '*.apk' -o -name build.prop -o -name '*mac_permissions.xml' -o -name otacerts.zip \) \
     -exec cp --parents --reflink=auto -t $T {} +) || return 1
+  cp -r --reflink=auto $D_device/test/packages/. $T/ || return 1
   mv $T/system $T/SYSTEM; mv $T/vendor $T/VENDOR
   # no images to make: only what the tool asks of a target-files archive
   printf '%s\n' recovery_api_version=3 fstab_version=2 no_boot=true no_recovery=true avb_avbtool=avbtool default_system_dev_certificate=$SEC/testkey > $T/META/misc_info.txt
@@ -34,14 +36,16 @@ build() {
     || { tail -20 $LOG.sign; return 1; }
   rmtree $T; mkdir -p $T
   unzip -q $OUT/.out.zip 'SYSTEM/*' 'VENDOR/*' -d $T || return 1
-  cp -r --reflink=auto $T/SYSTEM/. $OUT/system/; cp -r --reflink=auto $T/VENDOR/. $OUT/vendor/
-  # the unpacked APEXes, as components/device.sh makes them (their names, versions and labels are the same)
+  # the unpacked APEXes and the packages without image, as components/device.sh makes them (their names, versions and labels are the same)
   for f in $(cd $T && find SYSTEM VENDOR -name '*.apex'); do f=$T/$f
     n=$($HX/bin/deapexer info $f | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
     [ -d $OUT/apex/$n ] || { echo "sign: $n is not unpacked in the device world"; return 1; }
     rmtree $OUT/apex/$n
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs extract $f $OUT/apex/$n > /dev/null || return 1
     if [ -d $OUT/apex/$n/lib ]; then rmtree $OUT/apex/$n/lib; fi
+    apex_delivered $f $OUT/.stub $K/apex.x509.pem $K/apex.pk8 $OUT/.tmp && mv $OUT/.stub $f || return 1
   done
+  rmtree $OUT/.tmp
+  cp -r --reflink=auto $T/SYSTEM/. $OUT/system/; cp -r --reflink=auto $T/VENDOR/. $OUT/vendor/
   rmtree $T; rm $OUT/.in.zip $OUT/.out.zip
 }

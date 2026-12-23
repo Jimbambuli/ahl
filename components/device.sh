@@ -8,7 +8,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles tools/licenses.py data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
+  hashfiles tools/licenses.py tools/apex.sh data/aosp-test-keys.txt data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {
@@ -27,7 +27,7 @@ build() {
   # Make does not make this one again when the build's user is another one than in the tree's last build
   ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -93,12 +93,13 @@ for p in j.get("Profiles", []): p["Actions"] = []
 j["Attributes"] = []
 json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/profiles/task_profiles.json $OUT/vendor/etc/task_profiles.json
   ln -s system/product $OUT/product; ln -s system/system_ext $OUT/system_ext   # system-as-root: /product, /system_ext
-  mkdir -p $OUT/apex; local a info n v
+  mkdir -p $OUT/apex; local a info n v k; . $R/tools/apex.sh
   { echo '<?xml version="1.0" encoding="utf-8"?>'; echo '<apex-info-list>'; } > $OUT/apex/apex-info-list.xml
   : > $OUT/apex/apex_file_contexts
   # package files stay where the system image has them (PackageManagerService scans every active APEX); none is compressed (PRODUCT_COMPRESSED_APEX)
+  # They are delivered without their image (tools/apex.sh), whose content is /apex; the full ones stay in test/packages, for components/sign.sh
   for f in $(grep -E '^(system|vendor|system/system_ext)/apex/[^/]+\.c?apex$' $OUT/.inputs); do   # vendor: com.android.hardware.audio
-    mkdir -p $OUT/${f%/*}; cp --reflink=auto $PO/$f $OUT/${f%/*}/
+    mkdir -p $OUT/${f%/*} $OUT/test/packages/${f%/*}; cp --reflink=auto $PO/$f $OUT/test/packages/$f
     [[ $f != *.capex ]] || { echo "device: $f is compressed"; return 1; }
     a=$PO/$f
     info=$($HX/bin/deapexer info $a); n=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
@@ -110,9 +111,13 @@ for l in sys.stdin:
     p, _, c = l.rstrip("\n").rpartition(" ")
     if p.startswith("./bin/") and not p.endswith("/"): print(re.escape("/apex/" + sys.argv[1] + p[1:]), c)' $n >> $OUT/apex/apex_file_contexts
     rm -rf $OUT/apex/$n/lib   # no 32 bit
+    # the container's key by its certificate (the product's apexkeys.txt lacks the vendor's APEXes, which are no PRODUCT_PACKAGES)
+    k=$($JDK/bin/java -jar $X/prebuilts/sdk/tools/linux/lib/apksigner.jar verify --print-certs --min-sdk-version 35 $a | sed -n 's/^Signer.* certificate SHA-256 digest: //p')
+    k=$(sed -n "s/^$k \(.*\)\.x509\.pem$/\1/p" $R/data/aosp-test-keys.txt | head -1); [ -n "$k" ] && [ -f $X/$k.pk8 ] || { echo "device: no key of the container of $f in data/aosp-test-keys.txt"; return 1; }
+    apex_delivered $a $OUT/$f $k.x509.pem $k.pk8 $OUT/.tmp || return 1
     echo "  <apex-info moduleName=\"$n\" modulePath=\"/$f\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml
   done
-  echo '</apex-info-list>' >> $OUT/apex/apex-info-list.xml
+  echo '</apex-info-list>' >> $OUT/apex/apex-info-list.xml; rm -rf $OUT/.tmp
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $OUT/apex/com.android.hardware.gatekeeper/etc/*.rc $OUT/vendor/etc/init/ && cp $OUT/apex/com.android.hardware.gatekeeper/etc/vintf/*.xml $OUT/vendor/etc/vintf/manifest/ \
     || { echo "device: no gatekeeper HAL in the APEX com.android.hardware.gatekeeper"; return 1; }
