@@ -399,6 +399,7 @@ final class SystemServices {
         });
         steps.put("stats", () -> ssm.startServiceFromJar("com.android.server.stats.StatsCompanion$Lifecycle",
                 "/apex/com.android.os.statsd/javalib/service-statsd.jar"));
+        steps.put("sdksandbox", () -> ssm.startService("com.android.server.sdksandbox.SdkSandboxManagerService$Lifecycle"));
         steps.put("companion", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_COMPANION_DEVICE_SETUP))
                 ssm.startService("com.android.server.companion.CompanionDeviceManagerService");

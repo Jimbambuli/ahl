@@ -235,6 +235,8 @@ step colordisplay       startOtherServices ColorDisplayService
 step grammatical        startOtherServices GrammaticalInflectionService
 step slice              :2935-2939 SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
 step stats              :2950 StatsCompanion (service-statsd.jar)
+step sdksandbox         :2974-2977 SdkSandboxManagerService: an app's SdkSandboxManager (null without it: androidx's sdkruntime client crashed).
+#                       Its sandbox is off by AOSP's default (disable_sdk_sandbox): it answers LOAD_SDK_SDK_SANDBOX_DISABLED
 step mms                :3042-3047 MmsServiceBroker ("imms") with the feature of telephony (a modem: device-world.sh), running at
 #                       "ready" (:3547-3554); without AOSP's MMS app (com.android.mms.service: MMS over the carrier's mobile
 #                       data, which the world does not have): an app's MMS fail (aosp/vendor/ahl/hal/README.md)
@@ -316,7 +318,7 @@ absent BugreportManagerService,IncidentCompanionService bug reports for the make
 absent TracingServiceProxy,ProfilingService,DynamicInstrumentationManagerService need traced, which does not run here; ProfilingManager itself answers with an error
 absent CpuMonitorService,ProfcollectForwardingService,CoverageService only on a debuggable or instrumented build
 absent IntrusionDetectionService sends security logs to a server
-absent AdServicesManagerService,SdkSandboxManagerService,OnDevicePersonalizationSystemService advertising: sends data out
+absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising: sends data out; without on-device personalization's apps (its APEX's patch)
 absent OnDeviceIntelligenceManagerService,WearableSensingManagerService no provider configured
 absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,AttentionManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
 absent ConsumerIrService,BroadcastRadioService,MidiService,BackupManagerService,ContextHubSystemService,PrintManagerService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService feature not declared: SystemServer does not start them either
