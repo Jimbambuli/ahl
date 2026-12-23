@@ -52,6 +52,8 @@ IntentResolver privapp_whitelist_com.android.intentresolver
 # desktop's programs view media, AhlDesktopFiles' DesktopOpen). AOSP's Music is left out: its MusicPicker is an empty
 # placeholder, audio is picked with AhlDesktopFiles' AudioPicker (DocumentsUI, the answer as MediaStore's item)
 Gallery2 sysconfig_ahl_mediapicker
+# the licence pages of Settings and of the WebView open in it (handheld_system.mk); any other page in the desktop's programs (DesktopOpen)
+HTMLViewer
 # HIDL's Java libraries (base_system.mk): PackageManager gives them to a system app of a target SDK below 29, Gallery2 here
 android.hidl.base-V1.0-java android.hidl.manager-V1.0-java
 # the downloads of the system (base_system.mk): AOSP's DownloadProvider, which an app's DownloadManager hands its downloads to

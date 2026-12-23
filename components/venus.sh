@@ -18,5 +18,6 @@ build() {
   DESTDIR=$OUT meson install -C $B --no-rebuild --quiet
   release_slots
   rm -rf $OUT/include $OUT/lib/pkgconfig
+  mkdir -p $OUT/licenses; cp $S/COPYING $OUT/licenses/
   test -x $OUT/bin/virgl_test_server && test -x $OUT/libexec/virgl_render_server
 }

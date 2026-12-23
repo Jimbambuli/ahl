@@ -77,17 +77,26 @@ modules:
       # the test apps of the tree (components/broker.sh from tests/apps, for the smoke parts and flatpak/devcase.sh) are not
       # part of the product
       - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete && rm -r /app/ahl/broker/test
+      # ... nor are the build's own records
+      - find /app/ahl -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
+      - rm /app/ahl/own/bin/fakein /app/ahl/own/bin/testim /app/ahl/own/bin/testdnd /app/ahl/own/bin/testlaunch
       - install -Dm644 -t /app/share/metainfo io.github.Jimbambuli.AHL.metainfo.xml
       - install -Dm644 -t /app/share/applications io.github.Jimbambuli.AHL.desktop
       - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.AHL.svg
       - install -Dm644 -t /app/share/icons/hicolor/symbolic/apps io.github.Jimbambuli.AHL-symbolic.svg
       - install -Dm755 ahl-box.sh /app/bin/ahl-box
       - install -Dm755 ahl.sh /app/bin/ahl
+      # last: the licence texts of all that is in /app; a file without a licence ends the build
+      - python3 -I texts/licenses.py app /app --map texts/licenses.txt --license texts/LICENSE --readme texts/README
     sources:
       - {type: dir, path: tree}
       - {type: file, path: src/hostlibs.sh}
       - {type: file, path: src/ahl.sh}
       - {type: file, path: src/ahl-box.sh}
+      - {type: file, path: licenses/licenses.py, dest: texts}
+      - {type: file, path: licenses/licenses.txt, dest: texts}
+      - {type: file, path: licenses/LICENSE, dest: texts}
+      - {type: file, path: licenses/README, dest: texts}
       - {type: file, path: io.github.Jimbambuli.AHL.metainfo.xml}
       - {type: file, path: io.github.Jimbambuli.AHL.desktop}
       - {type: file, path: io.github.Jimbambuli.AHL.svg}

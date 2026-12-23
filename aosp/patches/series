@@ -116,6 +116,7 @@ packages/providers/MediaProvider packages-providers-MediaProvider-0002-over-a-so
 frameworks/native frameworks-native-0052-rpc-stopprocess-ends-the-uds-service-manager-session.diff
 packages/apps/Gallery2 packages-apps-Gallery2-0001-picks-pictures-and-videos-only.diff
 packages/apps/Gallery2 packages-apps-Gallery2-0002-picker-s-action-bar-without-a-touchscreen.diff
+packages/apps/HTMLViewer packages-apps-HTMLViewer-0001-the-desktop-s-programs-come-first.diff
 frameworks/native frameworks-native-0053-rpc-transactions-as-large-as-the-kernel-s-binder-takes.diff
 external/mesa3d external-mesa3d-0003-venus-descriptor-pools-with-room-for-an-ahb-s-planes.diff
 frameworks/native frameworks-native-0054-rpc-a-parcel-is-sent-again-as-over-the-kernel-s-binder.diff

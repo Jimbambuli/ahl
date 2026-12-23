@@ -234,6 +234,7 @@ if [ $ARCH = x86_64 ]; then
   cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 fi
 cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
+cp $R/data/android-robot.txt $TREE/data/                 # the icon's attribution (data/licenses.txt)
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
 # what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and AOSP's art revision
 RC=${AHL_RUNTIME_COMMIT:-$(git -C $R ls-files --error-unmatch build > /dev/null 2>&1 && git -C $R rev-parse --short=12 HEAD || echo unknown)}
