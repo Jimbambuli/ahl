@@ -235,7 +235,8 @@ case $1 in
     V=$(cat $C/tree-x86_64/data/version)   # AHL's version (build: VERSION), AHL Settings' too
     (cd $SET && AHL_VERSION=$V JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
       nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleDebug) || die "AHL Settings: Gradle failed"
-    $TL/android-sdk/build-tools/35.0.0/aapt2 dump badging $SET/app/build/outputs/apk/debug/app-debug.apk | grep -qF "versionName='$V'" \
+    # not with grep -q: it ends the pipe early, and pipefail takes aapt2's SIGPIPE for a failure
+    [[ $($TL/android-sdk/build-tools/35.0.0/aapt2 dump badging $SET/app/build/outputs/apk/debug/app-debug.apk) == *"versionName='$V'"* ]] \
       || die "AHL Settings: its versionName is not AHL's $V"
     mkdir -p $O; cp $SET/app/build/outputs/apk/debug/app-debug.apk $O/ahl-settings.apk
     say "build done in $(( $(date +%s) - t )) s: tree $C/tree-x86_64, AHL Settings $O/ahl-settings.apk";;
