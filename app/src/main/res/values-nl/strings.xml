@@ -316,6 +316,7 @@
     <string name="about_runtime">Runtime</string>
     <string name="about_licence">Licentie</string>
     <string name="about_licence_text">AHL is vrije software onder de GNU General Public License, versie 3 of later (GPL-3.0-or-later). Er wordt absoluut geen garantie gegeven.</string>
+    <string name="about_licences">Licenties van derden</string>
     <string name="about_source">Broncode</string>
     <string name="about_credits">Bronnen</string>
     <string name="about_natural_earth">Wereldkaart</string>

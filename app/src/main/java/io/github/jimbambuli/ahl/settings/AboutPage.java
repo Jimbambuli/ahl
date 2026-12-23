@@ -75,6 +75,9 @@ final class AboutPage extends Page {
         Ui.row(licence, a.getString(R.string.about_source), SOURCE, null, v ->
                 a.openSystemPage(new Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE))));
 
+        // Android's page of all licence texts in the world (/system/etc and /product/etc NOTICE.xml.gz)
+        Ui.android(a, licence, R.id.aosp_licences, a.getString(R.string.about_licences), null, new Intent("android.settings.LICENSE"));
+
         Ui.heading(column, R.string.about_credits);
         LinearLayout credits = Ui.card(column);
         Ui.fact(credits, a.getString(R.string.about_natural_earth), a.getString(R.string.about_natural_earth_text));

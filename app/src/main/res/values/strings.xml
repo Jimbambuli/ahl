@@ -320,6 +320,7 @@
     <string name="about_runtime">Runtime</string>
     <string name="about_licence">License</string>
     <string name="about_licence_text">AHL is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). It comes with absolutely no warranty.</string>
+    <string name="about_licences">Third-party licenses</string>
     <string name="about_source">Source code</string>
     <string name="about_credits">Sources</string>
     <string name="about_natural_earth">World map</string>

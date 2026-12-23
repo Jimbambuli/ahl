@@ -314,6 +314,7 @@
     <string name="about_runtime">ランタイム</string>
     <string name="about_licence">ライセンス</string>
     <string name="about_licence_text">AHL は GNU General Public License バージョン 3 以降 (GPL-3.0-or-later) の下で公開されているフリーソフトウェアです。いかなる保証もありません。</string>
+    <string name="about_licences">サードパーティ ライセンス</string>
     <string name="about_source">ソースコード</string>
     <string name="about_credits">出典</string>
     <string name="about_natural_earth">世界地図</string>

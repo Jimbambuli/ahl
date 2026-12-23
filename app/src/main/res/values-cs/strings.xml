@@ -320,6 +320,7 @@
     <string name="about_runtime">Běhové prostředí</string>
     <string name="about_licence">Licence</string>
     <string name="about_licence_text">AHL je svobodný software pod licencí GNU General Public License, verze 3 nebo novější (GPL-3.0-or-later). Je poskytován zcela bez záruky.</string>
+    <string name="about_licences">Licence třetích stran</string>
     <string name="about_source">Zdrojový kód</string>
     <string name="about_credits">Zdroje</string>
     <string name="about_natural_earth">Mapa světa</string>

@@ -318,6 +318,7 @@
     <string name="about_runtime">Entorno de ejecución</string>
     <string name="about_licence">Licencia</string>
     <string name="about_licence_text">AHL es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior (GPL-3.0-or-later). No incluye ninguna garantía.</string>
+    <string name="about_licences">Licencias de terceros</string>
     <string name="about_source">Código fuente</string>
     <string name="about_credits">Fuentes</string>
     <string name="about_natural_earth">Mapa del mundo</string>
