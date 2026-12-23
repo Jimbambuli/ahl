@@ -127,3 +127,4 @@ external/mesa3d external-mesa3d-0004-android-ahbs-of-p010-and-of-a-private-rgb-f
 external/minigbm external-minigbm-0003-udmabuf-a-format-the-gpu-lacks-is-refused-for-it.diff
 frameworks/av frameworks-av-0004-media-resources-of-a-client-under-its-calling-pid.diff
 frameworks/base frameworks-base-0049-pending-writes-of-the-services-done-at-shutdown.diff
+frameworks/native frameworks-native-0059-rpc-no-java-objects-released-once-the-vm-ends.diff
