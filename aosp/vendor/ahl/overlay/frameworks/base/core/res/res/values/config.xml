@@ -64,4 +64,7 @@
          Settings' screen lock, which the desktop's key replaces (owner's decision of 21.12.2026, Settings' overlay
          config_show_unlock_set_or_change); Settings' own Security page is the page then -->
     <bool name="config_enableSafetyCenter">false</bool>
+    <!-- No safe volume for headsets (SoundDoseHelper): it held a USB headset's media volume at -37 dB, and the volume dialog
+         that lets the user go on is SystemUI's; the loudness is the desktop's mixer's -->
+    <bool name="config_safe_media_volume_enabled">false</bool>
 </resources>
