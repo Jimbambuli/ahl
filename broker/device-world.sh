@@ -41,7 +41,7 @@ mkdir -p $AHL_LOG
 # What the desktop has now, asked all at once; read below ("ask"): one helper that waits (a service of the desktop that starts for it) keeps none of the others
 N=$(readlink -f $T/own); ASK=()
 ask() { local n=$1; shift; : > $V/$n; env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout "$@" > $V/$n 2>> $V/$n.log & ASK+=($!); }
-for n in sensors bluetooth fprint modem seat; do if [ -x $N/bin/ahl_$n ]; then ask $n 10 $N/bin/ahl_$n; else : > $V/$n; fi; done
+for n in sensors bluetooth fprint nfc modem seat; do if [ -x $N/bin/ahl_$n ]; then ask $n 10 $N/bin/ahl_$n; else : > $V/$n; fi; done
 if [ -x $N/bin/ahl_camera ]; then ask camera 15 env -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $N/bin/ahl_camera --probe; else : > $V/camera; fi
 ask usb 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}"
 # the linker configuration, plus the real paths of /data and /data/app: where /data/app is a symlink (a portal sub-sandbox) the
@@ -194,6 +194,12 @@ if [ -f $LF ] && { { grep -qx 'mode gps' $LF && grep -q '^lat ' $LF && grep -q '
 # device without a reader; a reader that comes later is there with the next start
 if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.fingerprint" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.fingerprint.xml; fi
+# NFC: with a contactless smart card reader of pcscd's now the world has NFC, its app and AHL's NFC HAL, else none of it, as a device
+# without NFC; a reader that comes later is there with the next start. No card emulation: none of its features
+if grep -q '^nfc ' $V/nfc; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.nfc" />\n    <feature name="android.hardware.nfc.any" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.nfc.xml; fi
+# whether its app is persistent follows from the feature as the PackageManager parses it (persistentWhenFeatureAvailable): not from its cache of a world of the other kind
+n=$(grep -c '^nfc ' $V/nfc) || true; [ "$(cat $AHL_SYS/system/ahl_nfc 2> /dev/null)" = "${n/[1-9]*/1}" ] || { rm -f $AHL_SYS/system/package_cache/*/NfcNciApex*; echo "${n/[1-9]*/1}" > $AHL_SYS/system/ahl_nfc; }
 # Cameras: with a PipeWire camera now the world has camera and camera.front, else neither; camera.external and camera.any stay
 # (a later camera is listed at once, the two features need a restart)
 if grep -qx camera $V/camera; then mkdir -p $WP/product/etc/permissions

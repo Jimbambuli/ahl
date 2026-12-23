@@ -18,3 +18,5 @@
 # AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint): the domain AOSP's policy gives the default fingerprint HAL
 # (hal_fingerprint_default)
 /vendor/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.ahl  u:object_r:hal_fingerprint_default_exec:s0
+# AHL's NFC HAL (aosp/vendor/ahl/hal/nfc): the domain AOSP's policy gives the default NFC HAL (hal_nfc_default)
+/vendor/bin/hw/android\.hardware\.nfc-service\.ahl                      u:object_r:hal_nfc_default_exec:s0

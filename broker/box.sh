@@ -6,7 +6,7 @@
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
 #   box.sh reader SOCK                   the reader (device-world.sh), read-only views of the storage and the apps' data, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint),
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint, ahl_nfc),
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
@@ -90,6 +90,10 @@ if [ "$role" = hal ]; then
   # helper the world has no reader and the HAL reports its sensor unavailable
   [ -n "$AHL_HAL_FPRINT" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_fprint ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_fprint 9)
+  # the NFC HAL (AHL_HAL_NFC): its NFC helper (glibc, outside: pcscd, the only process of the world that talks to it) starts it with its
+  # socket at fd 9; without the helper no tag is ever there
+  [ -n "$AHL_HAL_NFC" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_nfc ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_nfc 9)
   # init's environment of its services: artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ
   # its SELinux domain as init gives it (AHL_HAL_DOMAIN): its own checks (keystore2's) are AOSP's policy's decisions in it

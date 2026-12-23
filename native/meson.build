@@ -97,6 +97,11 @@ if camera_deps[1].found()
              dependencies: camera_deps[1], install: true)
 endif
 
+# the NFC helper of the NFC HAL (aosp/vendor/ahl/hal/nfc, protocol ahl_nfc.h): the desktop's contactless reader from pcscd; it loads
+# pcsc-lite's client library itself where there is one
+executable('ahl_nfc', 'nfc.c', include_directories: include_directories('../aosp/vendor/ahl/hal/nfc'),
+           dependencies: [dependency('threads'), cc.find_library('dl', required: false)], install: true)
+
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
 if camera_deps[1].found()

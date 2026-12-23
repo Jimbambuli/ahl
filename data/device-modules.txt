@@ -252,6 +252,10 @@ android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
 # its rc and VINTF fragment), whose sensor is the desktop's reader (aosp/vendor/ahl/hal/fingerprint); the feature only with a
 # device of fprintd (device-world.sh)
 android.hardware.biometrics.fingerprint-service.ahl
+# the NFC HAL (AHL 8.3 §8: NFC/pcscd): AHL's own implementation of AOSP's NFC HAL interface (INfc/default, its rc and VINTF fragment),
+# whose controller is the desktop's contactless smart card reader (aosp/vendor/ahl/hal/nfc), and the NFC stack's configuration for
+# it; AOSP's NFC app is in the APEX com.android.nfcservices, hidden in a world without a reader (ahl.SystemServices.hardwarePackages)
+android.hardware.nfc-service.ahl ahl_libnfc-nci.conf
 # the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
 # configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
 # Its binfmt_misc entries (arm64_dyn, arm64_exe) too: on a device init registers arm64 programs with the kernel by them

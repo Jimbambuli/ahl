@@ -88,7 +88,6 @@ packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boo
 packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff
 packages/modules/Permission packages-modules-Permission-0002-sms-role-falls-back-to-no-other-app.diff
 packages/modules/DeviceLock packages-modules-DeviceLock-0001-apex-without-the-controller-app.diff
-packages/modules/Nfc packages-modules-Nfc-0001-apex-without-the-nfc-app.diff
 packages/modules/RemoteKeyProvisioning packages-modules-RemoteKeyProvisioning-0001-apex-without-its-app.diff
 packages/modules/Uwb packages-modules-Uwb-0001-apex-without-the-uci-library.diff
 packages/modules/StatsD packages-modules-StatsD-0001-apex-without-the-daemon.diff
