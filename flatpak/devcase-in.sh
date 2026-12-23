@@ -401,11 +401,11 @@ case $C in
     for i in $(seq 100); do names | grep -q "'$N'" || break; sleep 0.1; done
     names > $O/names-after.txt 2>&1
     grep -h 'SYS mediasession' $O/logcat.txt > $O/app.txt;;
-  media)   # systest's step codec: the first H.264 encoder and decoder through MediaCodec (devcase.sh)
+  media)   # systest's steps codec (the first H.264 encoder and decoder through MediaCodec)  and tenbit (a P010 picture on the screen; devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
-    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps codec > $O/start.txt 2>&1
-    for i in $(seq 300); do grep -qs 'SYS codec packets\|SYS codec FAILED' $O/logcat.txt && break; sleep 0.1; done
-    grep -h 'SYS codec' $O/logcat.txt > $O/app.txt;;
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps codec,tenbit > $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SYS tenbit' $O/logcat.txt && break; sleep 0.1; done; sleep 1
+    grep -h 'SYS codec\|SYS tenbit' $O/logcat.txt > $O/app.txt;;
   web)
     sh package list packages -f com.android.webview > $O/provider.txt 2>&1
     app $A/web.apk io.github.jimbambuli.ahl.web

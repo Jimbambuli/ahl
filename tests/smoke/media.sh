@@ -23,6 +23,7 @@ ref() { ffmpeg -hide_banner -loglevel error -noautorotate -i $1 -map 0:v:0 -fps_
 REF_AVC=$(ref $M/quad.mp4) REF_VP9=$(ref $M/quad.webm)
 G="color=0x101010:s=640x480:r=30:d=1"; x=80; for c in 202020 404040 606060 808080 c0c0c0 ff0000 0000ff; do G="$G,drawbox=x=$x:y=0:w=80:h=480:color=0x$c:t=fill"; x=$((x + 80)); done
 $F -f lavfi -i "$G" -vf format=yuv420p -c:v libx264 -bf 0 -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv $M/bars.mp4
+$F -f lavfi -i "$G" -vf format=yuv420p10le -c:v libvpx-vp9 -profile:v 2 -deadline realtime -cpu-used 8 -b:v 2M -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv $M/bars10.webm
 HP=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); echo $HP > $M/http-port
 python3 -I -m http.server --bind 127.0.0.1 --directory $M $HP > $O/http.log 2>&1 & HS=$!
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!
@@ -30,7 +31,7 @@ start main $P/.Main
 AL=$WL/$P.log
 waitfor 'MEDIA surface c2[^ ]* holding the last frame' 240 && sleep 0.5
 spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; touch $M/shot-done
-for k in type sw; do waitfor "MEDIA surface c2[^ ]* holding the last frame for bars-$k" 120 && sleep 0.5
+for k in type sw type10 sw10; do waitfor "MEDIA surface c2[^ ]* holding the last frame for bars-$k" 120 && sleep 0.5
   spectacle -b -n -f -o $O/bars-$k.png > /dev/null 2>&1; touch $M/bars-$k-done; done
 # clocks of the machine and every process in a time namespace other than the machine's (none; the app writes its own)
 { echo "host $(python3 -I -c 'import time; print("wall", time.time_ns() // 1000000, "ms monotonic", time.monotonic_ns(), "ns boottime", time.clock_gettime_ns(time.CLOCK_BOOTTIME), "ns")') zone $(readlink /etc/localtime | sed "s,.*zoneinfo/,,") TZ=${TZ:-}"
@@ -80,7 +81,7 @@ try:
 except Exception as e:
     print('SHOT failed %s' % e)
 # the bars' pixels: the middle of each bar (median of 9x9), found from the red and the blue bar
-for k in ('type', 'sw'):
+for k in ('type', 'sw', 'type10', 'sw10'):
     try:
         px = np.asarray(Image.open(O + '/bars-%s.png' % k).convert('RGB')).astype(int)
         y, x = np.nonzero(np.abs(px - (255, 0, 0)).max(axis=2) < 40); xr, yr = x.mean(), y.mean()
@@ -115,6 +116,7 @@ chk "on the SurfaceView: $AVC, c2.android.avc.decoder and the VP9 decoders rende
 [[ $AVC = c2.ahl.* ]] && chk "... the hardware decoder's output pool is the Surface's (no CPU copy: the helper writes into the consumer's buffer)" "grep -qE 'ahl-c2-decoder.*output pool [0-9]+: allocator [0-9]+ \((bufferqueue|igba)\)' $L"
 chk "the screenshot shows the quadrants red, green, blue in their places" "grep -qE 'SHOT red=[0-9]{4,}@.* green=[0-9]{4,}@.* blue=[0-9]{4,}@.* places ok' $O/check.txt"
 chk "BT.601 video's greys on the screen as encoded (within 8), composed by the desktop ($AVC) and by SurfaceFlinger (c2.android.avc.decoder, YV12): SMPTE 170M as sRGB (debug.sf.treat_170m_as_sRGB)" "grep -q '^BARS type .* as encoded' $O/check.txt && grep -q '^BARS sw .* as encoded' $O/check.txt"
+chk "... of 10-bit video (VP9 profile 2, P010) too, from both decoders; SurfaceFlinger goes on" "grep -q '^BARS type10 .* as encoded' $O/check.txt && grep -q '^BARS sw10 .* as encoded' $O/check.txt && ! grep -aq 'Failed to create a valid texture' $L"
 chk "MediaPlayer plays the file on the SurfaceView to its end" "grep -q 'MEDIA player completed true' $AL"
 chk "MediaPlayer plays an http source to its end: mediaserver reads through the app's IMediaHTTPService and IMediaHTTPConnection over the RPC binder (frameworks-native-0027)" "grep -q 'MEDIA http prepared duration 3[0-9][0-9][0-9] video 640x480' $AL && grep -q 'MEDIA http completed true' $AL && grep -q 'GET /quad.mp4' $O/http.log"
 chk "MediaRecorder records the app's Surface (H.264 in MP4); its maximal duration comes back to the app (IMediaRecorderClient over the RPC binder, frameworks-native-0027)" "grep -q 'MEDIA recorder max duration reached true' $AL && grep -qE 'REC h264,[1-9][0-9]' $O/files.txt"

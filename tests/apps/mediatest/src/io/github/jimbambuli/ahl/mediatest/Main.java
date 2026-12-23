@@ -89,6 +89,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                         if (!waitSurface()) break;
                         surfaceDecode(firstDecoder("video/avc"), DIR + "bars.mp4", "bars-type");
                         surfaceDecode("c2.android.avc.decoder", DIR + "bars.mp4", "bars-sw");
+                        surfaceDecode(firstDecoder("video/x-vnd.on2.vp9"), DIR + "bars10.webm", "bars-type10");
+                        surfaceDecode("c2.android.vp9.decoder", DIR + "bars10.webm", "bars-sw10");
                         break;
                     case "player": waitSurface(); player(DIR + "quad.mp4"); break;
                     case "http": http(); break;

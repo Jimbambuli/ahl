@@ -638,7 +638,8 @@ case $C in
   media)   # MediaCodec's first H.264 encoder and decoder are the GPU's (the Codec2 HAL's VA-API helper with the runtime's FFmpeg
            # and libva, its socket at fd 9 into the HAL's portal sub-sandbox): 10 flat pictures through both, luma as written
     chk "MediaCodec's first H.264 encoder and decoder are c2.ahl.avc.encoder and c2.ahl.avc.decoder" "grep -q 'SYS codec avc encoder c2.ahl.avc.encoder decoder c2.ahl.avc.decoder' $O/app.txt"
-    chk "... 10 pictures from buffers through both, their luma as written" "grep 'SYS codec packets' $O/app.txt | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'";;
+    chk "... 10 pictures from buffers through both, their luma as written" "grep 'SYS codec packets' $O/app.txt | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'"
+    chk "a P010 picture (BT.2020 HLG) on the screen, read back by the app: its darker and its lighter half, grey; SurfaceFlinger goes on" "grep -oE 'SYS tenbit copy 0 left ff[0-9a-f]{6} right ff[0-9a-f]{6}' $O/app.txt | python3 -I -c 'import sys; w = sys.stdin.read().split(); l, r = (list(bytes.fromhex(w[i][2:])) for i in (5, 7)); sys.exit(not (max(l) - min(l) < 12 and max(r) - min(r) < 12 and l[1] + 40 < r[1]))' && ! grep -q 'hals: surfaceflinger exited' $O/broker.log";;
   web)
     chk "the provider is AOSP's WebView of /product" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt"
     chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
