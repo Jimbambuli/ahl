@@ -170,18 +170,23 @@ mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
   local CLV=$(sed -n 's/^[[:space:]]*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' $X/build/soong/cc/config/global.go)
   local CLD=$X/prebuilts/clang/host/linux-x86/$CLV/bin CXX=$X/prebuilts/clang/host/linux-x86/$CLV/android_libc++/ndk/x86_64
+  local map="['-ffile-prefix-map=$(realpath -m --relative-to=$B $src)=external/mesa3d', '-ffile-prefix-map=$src=external/mesa3d', '-ffile-prefix-map=$B=mesa-venus']"
   mkdir -p $B.crt $B.pc
   for f in crtbegin_so crtend_so crtbegin_dynamic crtend_android; do ln -sfn $I/bionic/libc/$f/android_x86_64/$f.o $B.crt/$f.o; done
   local v=$(sed -n "s/^ *version *: *'\(2\.4\.[0-9]*\)'.*/\1/p" $X/external/libdrm/meson.build | head -1)
-  printf 'Name: libdrm\nDescription: libdrm of the device world\nVersion: %s\nCflags: -I%s -I%s/include/drm\nLibs: -L%s -ldrm\n' \
-    $v $X/external/libdrm $X/external/libdrm $OUT/vendor/lib64 > $B.pc/libdrm.pc
+  printf 'Name: libdrm\nDescription: libdrm of the device world\nVersion: %s\nCflags: -I%s -I%s/include/drm\nLibs: -ldrm\n' \
+    $v $X/external/libdrm $X/external/libdrm > $B.pc/libdrm.pc
   { echo "[binaries]"
     echo "c = ['$CLD/clang', '--target=x86_64-linux-android35', '--sysroot=$S', '-B$B.crt']"
     echo "cpp = ['$CLD/clang++', '--target=x86_64-linux-android35', '--sysroot=$S', '-B$B.crt']"
     echo "ar = '$CLD/llvm-ar'"; echo "strip = '$CLD/llvm-strip'"; echo "pkg-config = 'pkg-config'"
     echo "[built-in options]"
-    echo "cpp_args = ['-nostdinc++', '-isystem', '$CXX/include/c++/v1', '-isystem', '$CLD/../include/c++/v1']"
-    echo "cpp_link_args = ['-nostdlib++', '-L$CXX/lib', '-lc++_static', '-lc++abi']"
+    # nothing of this machine's paths in the library
+    echo "c_args = $map"
+    echo "cpp_args = $map + ['-nostdinc++', '-isystem', '$CXX/include/c++/v1', '-isystem', '$CLD/../include/c++/v1']"
+    # libdrm's directory here, not in libdrm.pc: Meson would make it a run path of the library
+    echo "c_link_args = ['-L$OUT/vendor/lib64']"
+    echo "cpp_link_args = ['-L$OUT/vendor/lib64', '-nostdlib++', '-L$CXX/lib', '-lc++_static', '-lc++abi']"
     echo "[properties]"; echo "pkg_config_libdir = '$B.pc'"
     echo "[host_machine]"; echo "system = 'android'"; echo "cpu_family = 'x86_64'"; echo "cpu = 'x86_64'"; echo "endian = 'little'"; } > $B.cross
   rm -rf $B
