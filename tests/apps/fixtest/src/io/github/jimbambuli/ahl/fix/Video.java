@@ -12,7 +12,7 @@ import android.util.Log;
 import android.util.Rational;
 import android.view.View;
 
-/** A video player's activity: one colour (#3a8fc0); "pip" (Cmd) puts it into picture-in-picture at 16:9 with an action */
+/** A video player's activity: one colour (#3a8fc0); "pip" (Cmd) puts it into picture-in-picture at 16:9 with an action, which changes both */
 public class Video extends Activity {
     static Video now;
 
@@ -38,11 +38,14 @@ public class Video extends Activity {
         if (i.getBooleanExtra("pip", false)) pip();
     }
 
-    void pip() {
+    PictureInPictureParams params(int w, int h, String action) {
         PendingIntent pi = PendingIntent.getBroadcast(this, 1, new Intent(this, Cmd.class).putExtra("cmd", "action"), PendingIntent.FLAG_IMMUTABLE);
-        RemoteAction a = new RemoteAction(Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Pause", "Pause", pi);
-        boolean r = enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9))
-                .setActions(java.util.List.of(a)).build());
+        RemoteAction a = new RemoteAction(Icon.createWithResource(this, android.R.drawable.ic_media_pause), action, action, pi);
+        return new PictureInPictureParams.Builder().setAspectRatio(new Rational(w, h)).setActions(java.util.List.of(a)).build();
+    }
+
+    void pip() {
+        boolean r = enterPictureInPictureMode(params(16, 9, "Pause"));
         Log.i(Game.TAG, "video pip asked " + r);
     }
 

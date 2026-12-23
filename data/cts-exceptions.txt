@@ -709,3 +709,32 @@ android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
 [no data saver: `cmd netpolicy set restrict-background true` stays off, as netd's stand-in cannot do it (data/system-services.txt, bandwidthEnableDataSaver)]
 com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_whenInBackground
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataAndBatterySaverModes_nonMeteredNetwork
+
+[no FUSE mount: a file is transcoded at open, not at the first read, whose time the test measures; the log has the transcoding or its cache (hal/README)]
+android.mediaprovidertranscode.cts.TranscodeTest#testLazyTranscodedFile_FilePath
+android.mediaprovidertranscode.cts.TranscodeTest#testOriginalCallingUid_legacyAppPassModernAppUid
+android.mediaprovidertranscode.cts.TranscodeTest#testOriginalCallingUid_modernAppPassLegacyAppUid
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuseAfterRename_FilePath
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_FilePath
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_FilePathContentResolver
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodingCacheClear
+android.mediaprovidertranscode.cts.TranscodeTest#test_IsAppIoBlocked
+
+[no FUSE mount: a transcoded file is a read-only copy: opened "rw" EROFS, its descriptor does not lead back to the original (hal/README)]
+android.mediaprovidertranscode.cts.TranscodeTest#testAppCompatTranscodeHevc
+android.mediaprovidertranscode.cts.TranscodeTest#testGetOriginalMediaFormatFileDescriptor_onSuccess_returnsOriginalFileDescriptor
+android.mediaprovidertranscode.cts.TranscodeTest#testMediaCapabilitiesManifestSlowMotion
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_ContentResolver
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_ContentResolverFilePath
+
+[a text toast is the desktop's notification (ahl.DesktopStatusBar), the test looks for a toast window; the content is protected]
+android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyAfterAppLaunch_withToast
+android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyAppInBackground_withToast
+android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyBeforeAppLaunch_withToast
+android.sensitivecontentprotection.cts.ViewSensitiveContentTest#testToastIsShown
+
+[the consent to a screen capture is AhlDesktopFiles' DesktopScreenCast, the test reads the texts of SystemUI's (which app or screen to choose)]
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_defaultDisplayConfig
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_overrideDefaultDisplayConfig
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_overrideUserChoiceConfig
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_userChoiceConfig

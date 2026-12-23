@@ -15,7 +15,7 @@ public class Cmd extends BroadcastReceiver {
         Log.i(Game.TAG, "cmd " + cmd);
         if (cmd == null) return;
         switch (cmd) {
-            case "action": Log.i(Game.TAG, "pip action"); break;
+            case "action": Log.i(Game.TAG, "pip action"); if (Video.now != null) Video.now.setPictureInPictureParams(Video.now.params(4, 3, "Play")); break;
             case "tone": tone(i.getIntExtra("hz", 660), i.getIntExtra("seconds", 6)); break;
             case "crash": new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { throw new IllegalStateException("on purpose"); }); break;
             case "native": android.os.Process.sendSignal(android.os.Process.myPid(), 11); break;

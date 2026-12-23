@@ -486,6 +486,13 @@ case $C in
     for i in $(seq 1500); do grep -qs 'FILES seek desk-song.wav' $O/logcat.txt && break; sleep 0.1; done
     sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "ex:sh:/storage/emulated/0/Download/ahl-script.txt,seek:desk-before.png:5,seek:ahl-download.txt:5,seek:desk-song.wav:5" >> $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'FILES seek desk-song.wav visible 0' $O/logcat.txt && break; sleep 0.1; done
+    # another app's obb directory: not an app's, but one's that installs packages (its app op); never the other's data
+    F=io.github.jimbambuli.ahl.files; D=/storage/emulated/0/Android
+    for m in deny allow; do sh appops set ${F}2 REQUEST_INSTALL_PACKAGES $m >> $O/start.txt 2>&1
+      sh activity start-activity -W -S -n ${F}2/$F.Main --es url "pa:write:$D/obb/$F/$m.obb,pa:write:$D/data/$F/$m.obb" >> $O/start.txt 2>&1
+      for i in $(seq 300); do grep -qs "FILES pa write $D/data/$F/$m.obb" $O/logcat.txt && break; sleep 0.1; done; done
+    sh activity start-activity -W -S -n $F/.Main --es url "pa:list:$D/obb/$F" >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs "FILES pa list $D/obb/$F" $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
     rm $HOME/Docs/desk-live.png;;   # the case's own file
   iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)

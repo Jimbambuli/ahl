@@ -714,7 +714,9 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt && grep -qx desk-song.wav $O/desk-files.txt"
     chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen (AHL 8.3 §15)" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
     chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only (AHL 8.3 §15)" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
-    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
+    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt"
+    chk "an app that installs packages (its app op) writes another app's Android/obb, which has the file; without it neither, and never the other's Android/data" \
+      "grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/allow.obb ok' $O/app.txt && grep -qE 'FILES pa list [^ ]*/obb/io.github.jimbambuli.ahl.files ok .allow.obb.$' $O/app.txt && grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/deny.obb refused' $O/app.txt && [ \$(grep -cE 'FILES pa write [^ ]*/data/[^ ]* refused' $O/app.txt) = 2 ]";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"

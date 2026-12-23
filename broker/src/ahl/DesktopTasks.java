@@ -87,7 +87,11 @@ final class DesktopTasks {
             @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); }); }
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
-                TASKS.execute(() -> { if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx); });
+                TASKS.execute(() -> {
+                    if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx);
+                    ActivityManager.RunningTaskInfo now = pinned.contains(i.taskId) ? info(atm, i.taskId) : null;   // its picture-in-picture parameters too
+                    if (now != null && now.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) placePip(atm, now);
+                });
             }
             // hidden by Android means minimized on the desktop; a task another one covers keeps its window
             @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
@@ -883,6 +887,13 @@ final class DesktopTasks {
             D.log("desktop tasks: task " + id + " pinned, but not in the pinned mode: " + (me == null ? "gone" : me.configuration.windowConfiguration));
             return;
         }
+        pinned.add(id);
+        placePip(atm, me);
+        send("pip " + id + " on");
+    }
+
+    /** the pinned task's bounds and controls by its activity's parameters */
+    private static void placePip(com.android.server.wm.ActivityTaskManagerService atm, ActivityManager.RunningTaskInfo me) {
         Rect max = me.configuration.windowConfiguration.getMaxBounds();
         float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
         float ar = 16f / 9f;
@@ -890,16 +901,24 @@ final class DesktopTasks {
         if (params != null && params.hasSetAspectRatio()) ar = Math.max(1f / 2.39f, Math.min(2.39f, params.getAspectRatioFloat()));
         float edge = Math.max(108 * density, Math.min(max.width(), max.height()) * 0.23f);
         int w = Math.round(ar >= 1 ? edge * ar : edge), h = Math.round(ar >= 1 ? edge : edge / ar);
+        // the app's own size for it (<layout> minWidth, minHeight), as PhoneSizeSpecSource's override: at least 48 dp, at the aspect ratio
+        android.content.pm.ActivityInfo.WindowLayout l = me.topActivityInfo != null ? me.topActivityInfo.windowLayout : null;
+        if (l != null && l.minWidth > 0 && l.minHeight > 0) {
+            int least = Math.round(48 * density);
+            w = Math.max(l.minWidth, least);
+            h = Math.max(l.minHeight, least);
+            if (w / (float) h > ar) h = (int) (w / ar); else w = (int) (h * ar);
+        }
         int inset = Math.round(16 * density);
         Rect b = new Rect(max.right - inset - w, max.bottom - inset - h, max.right - inset, max.bottom - inset);
-        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
-        wct.setBounds(me.token, b);
-        try { atm.getWindowOrganizerController().applyTransaction(wct); }
-        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        pinned.add(id);
-        D.log("desktop tasks: task " + id + " in picture-in-picture: " + b.toShortString() + " (aspect ratio " + ar + ")");
-        send("pip " + id + " on");
-        WindowBar.pip(id, true, params);
+        if (!b.equals(me.configuration.windowConfiguration.getBounds())) {
+            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+            wct.setBounds(me.token, b);
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        }
+        D.log("desktop tasks: task " + me.taskId + " in picture-in-picture: " + b.toShortString() + " (aspect ratio " + ar + ")");
+        WindowBar.pip(me.taskId, true, params);
     }
 
     private static void unpinned(com.android.server.wm.ActivityTaskManagerService atm) {

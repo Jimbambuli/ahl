@@ -112,6 +112,7 @@ build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff
 system/memory/lmkd system-memory-lmkd-0004-full-swap-counts-only-when-the-file-pages-cannot-make-up-for-it.diff
 frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-session-over-a-socket.diff
+packages/providers/MediaProvider packages-providers-MediaProvider-0002-over-a-socket-the-daemon-asks-who-may-reach-android-obb.diff
 frameworks/native frameworks-native-0052-rpc-stopprocess-ends-the-uds-service-manager-session.diff
 packages/apps/Gallery2 packages-apps-Gallery2-0001-picks-pictures-and-videos-only.diff
 packages/apps/Gallery2 packages-apps-Gallery2-0002-picker-s-action-bar-without-a-touchscreen.diff
@@ -119,6 +120,7 @@ frameworks/native frameworks-native-0053-rpc-transactions-as-large-as-the-kernel
 external/mesa3d external-mesa3d-0003-venus-descriptor-pools-with-room-for-an-ahb-s-planes.diff
 frameworks/native frameworks-native-0054-rpc-a-parcel-is-sent-again-as-over-the-kernel-s-binder.diff
 frameworks/base frameworks-base-0047-window-dumps-of-the-system-s-own-windows-are-complete.diff
+frameworks/base frameworks-base-0048-picture-in-picture-parameters-told-to-whoever-places-the-task.diff
 frameworks/native frameworks-native-0055-inputflinger-evdev-nodes-of-the-platform-s-own.diff
 frameworks/native frameworks-native-0056-rpc-a-oneway-call-has-no-calling-pid.diff
 frameworks/native frameworks-native-0057-rpc-a-session-s-descriptors-apart-from-the-program-s.diff

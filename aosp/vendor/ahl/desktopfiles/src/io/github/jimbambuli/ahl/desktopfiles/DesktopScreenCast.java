@@ -7,6 +7,7 @@ import static android.media.projection.ReviewGrantedConsentResult.RECORD_CONTENT
 import static android.view.WindowManager.LayoutParams.SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -46,6 +47,7 @@ public final class DesktopScreenCast extends Activity {
     private String pkg;
     private int uid;
     private boolean review, ended;
+    private ActivityOptions.LaunchCookie cookie;   // the one task to capture, only for an app that may project without asking (AOSP's)
     private AlertDialog dialog;
 
     @Override protected void onCreate(Bundle b) {
@@ -62,7 +64,12 @@ public final class DesktopScreenCast extends Activity {
         catch (PackageManager.NameNotFoundException | NullPointerException e) { cancelled("no package " + pkg); return; }
         service = IMediaProjectionManager.Stub.asInterface(ServiceManager.getService(Context.MEDIA_PROJECTION_SERVICE));
         try {
-            if (service.hasProjectionPermission(uid, pkg)) { Log.i(DesktopOpen.TAG, "screen capture: " + pkg + " may project without Android's dialog"); desktop(); return; }
+            if (service.hasProjectionPermission(uid, pkg)) {
+                cookie = in.getParcelableExtra(MediaProjectionManager.EXTRA_LAUNCH_COOKIE, ActivityOptions.LaunchCookie.class);
+                Log.i(DesktopOpen.TAG, "screen capture: " + pkg + " may project without Android's dialog");
+                desktop();
+                return;
+            }
         } catch (RemoteException e) { cancelled(e.toString()); return; }
         String name = appName(a);
         dialog = new AlertDialog.Builder(this, com.android.internal.R.style.Theme_DeviceDefault_Dialog_Alert_DayNight)   // SystemUI's: the system's light or dark
@@ -103,6 +110,7 @@ public final class DesktopScreenCast extends Activity {
         try {
             IMediaProjection p = review ? service.getProjection(uid, pkg) : null;
             if (p == null) p = service.createProjection(uid, pkg, MediaProjectionManager.TYPE_SCREEN_CAPTURE, false, Display.DEFAULT_DISPLAY);
+            if (cookie != null) p.setLaunchCookie(cookie);
             Intent r = new Intent();
             r.putExtra(MediaProjectionManager.EXTRA_MEDIA_PROJECTION, p.asBinder());
             setResult(RESULT_OK, r);
