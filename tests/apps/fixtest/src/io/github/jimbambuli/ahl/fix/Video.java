@@ -51,7 +51,7 @@ public class Video extends Activity {
 
     @Override public void onPictureInPictureModeChanged(boolean in, Configuration c) {
         super.onPictureInPictureModeChanged(in, c);
-        Log.i(Game.TAG, "video pip " + in + " " + Game.config(c));
+        Log.i(Game.TAG, "video pip " + in + " " + Game.config(c) + " task " + getTaskId());
     }
 
     @Override protected void onDestroy() { super.onDestroy(); now = null; Log.i(Game.TAG, "video destroy"); }

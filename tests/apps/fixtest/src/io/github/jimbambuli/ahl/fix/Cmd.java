@@ -8,7 +8,7 @@ import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.util.Log;
 
-/** Commands (extra cmd): action (picture-in-picture's), tone HZ SECONDS, crash (uncaught exception), native (SIGSEGV), quit (the process ends itself, as Unity's Application.Quit). */
+/** Commands (extra cmd): action (picture-in-picture's), clip (another video on top, in picture-in-picture), pip, back (the app leaves it by itself), tone HZ SECONDS, crash (uncaught exception), native (SIGSEGV), quit (the process ends itself, as Unity's Application.Quit). */
 public class Cmd extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String cmd = i.getStringExtra("cmd");
@@ -16,6 +16,9 @@ public class Cmd extends BroadcastReceiver {
         if (cmd == null) return;
         switch (cmd) {
             case "action": Log.i(Game.TAG, "pip action"); if (Video.now != null) Video.now.setPictureInPictureParams(Video.now.params(4, 3, "Play")); break;
+            case "clip": Video.now.startActivity(new Intent(Video.now, Clip.class).putExtra("pip", true)); break;
+            case "pip": Video.now.pip(); break;
+            case "back": Video.now.startActivity(new Intent(Video.now, Clip.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); break;
             case "tone": tone(i.getIntExtra("hz", 660), i.getIntExtra("seconds", 6)); break;
             case "crash": new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { throw new IllegalStateException("on purpose"); }); break;
             case "native": android.os.Process.sendSignal(android.os.Process.myPid(), 11); break;
