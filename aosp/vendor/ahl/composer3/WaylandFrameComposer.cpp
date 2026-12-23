@@ -117,6 +117,7 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0; the source's touch screen comes and goes with it) and the
 // desktop's end of Pointer Capture (type kSeatCaptureEnd: the user's Escape, or the compositor ended the lock)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
+constexpr int32_t kSeatWindow = 6;   // ... the window a device's events are on (State::on)
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -619,6 +620,7 @@ struct WaylandFrameComposer::State {
     std::atomic<bool> running{true};
     std::thread thread;
     std::vector<WireEvent> pending;
+    std::map<int32_t, int32_t> windowTold;   // on(): per device
 
     // the pointer: a mouse tool on the touch screen (EventHubSource): it hovers over the task under it, its buttons press
     Task* pointerTask = nullptr;
@@ -965,8 +967,13 @@ struct WaylandFrameComposer::State {
     int32_t displayX(const Task* t, double lx) const { return t->x + static_cast<int32_t>(std::lround((lx - t->margin) * scale)); }
     int32_t displayY(const Task* t, double ly) const { return t->y + static_cast<int32_t>(std::lround((ly - t->margin) * scale)); }
     int32_t logical(int32_t pixels) const { return std::max(1, static_cast<int32_t>(std::lround(pixels / scale))); }
+    // the window the device's next events are on, to the EventHub source ahead of them (frameworks-native-0060)
+    void on(int32_t device, int32_t window) {
+        if (int32_t& told = windowTold[device]; told != window) input(kSeatDevice, kSeatWindow, device, told = window);
+    }
     void touchAt() {   // the pointer's logical position on its window -> display pixels -> the touch screen's axes
         if (pointerTask == nullptr) return;
+        on(kTouch, pointerTask->id);
         const double x = pointerTask->x + (px - pointerTask->margin) * scale, y = pointerTask->y + (py - pointerTask->margin) * scale;
         input(kTouch, EV_ABS, ABS_X, static_cast<int32_t>(x * touchWidth / displayWidth));
         input(kTouch, EV_ABS, ABS_Y, static_cast<int32_t>(y * touchHeight / displayHeight));
@@ -2185,6 +2192,7 @@ double State::fingersLow() {
 // both fingers r from the centre of two.at: down (new tracking ids) or moved there
 void State::fingersPut(double r) {
     const bool fresh = !two.down;
+    on(kGestures, two.task);
     if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
     for (int32_t i = 0; i < 2; i++) {
         const double sign = i == 0 ? -1 : 1;
@@ -2531,6 +2539,7 @@ void State::seatTouch() {
 // a point at (lx, ly) of its window's surface (logical) -> display pixels -> the touch screen's axes (in the slot chosen)
 void State::touchPut(const Task* t, double lx, double ly, int64_t when) {
     const double x = t->x + (lx - t->margin) * scale, y = t->y + (ly - t->margin) * scale;
+    on(kTouchScreen, t->id);
     inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
     inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
     touchReport = true, touchWhen = when;
@@ -4269,6 +4278,7 @@ void State::loop() {
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
                 ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
+                windowTold.clear();
                 seatFocus(true);
                 seatKeymap();
                 seatTouch();

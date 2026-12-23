@@ -82,6 +82,10 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
     }
 
     @Override public void onInputDeviceAdded(int id) {  describe("added", InputDevice.getDevice(id)); }
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) log("touch down");
+        return super.dispatchTouchEvent(e);
+    }
     @Override public void onInputDeviceRemoved(int id) { log("removed id " + id); }
     @Override public void onInputDeviceChanged(int id) { log("changed id " + id); }
 
