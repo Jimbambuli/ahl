@@ -14,6 +14,7 @@ if [ "$CTS_CAMERA" = libcamera ]; then
     vcam AHLVirtual1 CameraLocationExternal 640x480 320x240; } > $O/lcvirt/virtual.yaml
   PW_WP_PREFIX="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $O/lcvirt /usr/share/libcamera/pipeline/virtual --die-with-parent --"
 fi
+export PCSCLITE_CSOCK_NAME=${PCSCLITE_CSOCK_NAME:-/nonexistent/pcscd.comm}   # never the machine's pcscd
 export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SYSTEM_BUS_ADDRESS=$AHL_SYSTEM_BUS; unset PIPEWIRE_REMOTE PULSE_SERVER   # never the machine's system bus (Avahi)
 pw_private $O pulse $([ "$CTS_CAMERA" != libcamera ] || echo libcamera); DEV=$PW_PIDS
 # the test tone into a sink; its monitor is the microphone (a sink's monitor is no AudioManager device)

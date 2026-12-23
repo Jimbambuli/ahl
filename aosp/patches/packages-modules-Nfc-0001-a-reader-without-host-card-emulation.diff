@@ -1,0 +1,18 @@
+NFC app: a device that reads tags and has no host card emulation
+
+Without the features android.hardware.nfc.hce and hcef there is no
+CardEmulationManager, but enabling NFC called it: a NullPointerException
+at every start.
+
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -1888,7 +1888,7 @@
+             WatchDogThread watchDog = new WatchDogThread("enableInternal", INIT_WATCHDOG_MS);
+             watchDog.start();
+ 
+-            mCardEmulationManager.updateForDefaultSwpToEuicc();
++            if (mIsHceCapable) mCardEmulationManager.updateForDefaultSwpToEuicc();
+             try {
+                 mRoutingWakeLock.acquire();
+                 try {
