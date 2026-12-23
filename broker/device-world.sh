@@ -289,6 +289,7 @@ case $("${E0[@]}" /system/bin/getprop sys.powerctl) in reboot,ahl-*) p=$("${E0[@
 # init's shutdown: the broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
 log "the broker ended, ending the sandbox"
+kill $(jobs -p) 2> /dev/null || true   # the reader and the render server have a pid namespace of their own and no reason to end by themselves
 # a portal sub-sandbox with its own pid namespace inside this one ends by itself now, and its bwrap reports that to the bwrap outside;
 # killed from here it cannot, and the one outside would wait for ever, an orphan of the user's session. At most 5 s
 ns=$(readlink /proc/self/ns/pid)
