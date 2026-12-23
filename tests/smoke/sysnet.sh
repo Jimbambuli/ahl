@@ -41,6 +41,7 @@ sh location set-location-enabled true >> $O/grant.txt 2>&1
 sh activity start-activity -W --activity-clear-top -n $P/.Main --es io.github.jimbambuli.ahl.steps wifiloc > $O/start2.txt 2>&1   # a new instance (onCreate)
 for i in $(seq 100); do grep -qs 'SYS wifi location startScan' $AL $O/logcat.txt && break; sleep 0.1; done; sleep 2   # the scan: 0.5 s
 { cat $AL 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat.txt; } > $O/app.log
+timeout 30 bash $B/box.sh am cmd dumpsys connectivity > $O/connectivity.txt 2>&1
 timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -74,6 +75,8 @@ chk "NetworkManager's Wi-Fi network connects and goes: NETWORK_STATE_CHANGED CON
   "grep -q 'SYS wifi broadcast network CONNECTED' $O/app.log && grep -q 'SYS wifi broadcast rssi -52' $O/app.log && grep -q 'SYS wifi broadcast network DISCONNECTED' $O/app.log"
 chk "the desktop's radio switch off: WIFI_STATE_CHANGED 1 (disabled), the listener; on again: 3" \
   "grep -q 'SYS wifi broadcast state 1 previous 3 enabled false' $O/app.log && grep -q 'SYS wifi listener state 1' $O/app.log && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.log"
+chk "the Wi-Fi network's NetworkCapabilities have the SSID (dumpsys connectivity), an app does not see it, with location neither (ConnectivityService: NETWORK_SETTINGS)" \
+  "grep -q 'SSID: \"ahl-test\"' $O/connectivity.txt && grep -q 'SYS net listen onAvailable .* wifi=true .* capsSsid=false' $O/app.log && grep -q 'SYS wifi location caps wifi=true .* capsSsid=false' $O/app.log && ! grep -q 'capsSsid=true' $O/app.log"
 chk "with location permission and location: connection info of NetworkManager's access point (SSID, BSSID, RSSI, frequency, speed, IPv4, saved network, no MAC)" \
   "grep -q 'SYS wifiloc location true permission true' $O/app.log && grep -q 'SYS wifi location info ssid \"ahl-test\" bssid 02:00:00:00:01:01 rssi -52 freq 5180 speed 433 ip 198.51.100.20 id 2 supplicant COMPLETED mac 02:00:00:00:00:00' $O/app.log"
 chk "... the DHCP info (address, gateway, DNS, DHCP server, lease)" "grep -q 'SYS wifi location dhcp ip 198.51.100.20 gw 198.51.100.1 dns [1-9][0-9.]* server 198.51.100.1 lease 86400' $O/app.log"

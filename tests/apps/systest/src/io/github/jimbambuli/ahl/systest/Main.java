@@ -124,6 +124,7 @@ public class Main extends Activity {
                 + " validated=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 + " notMetered=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 + " portal=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+                + " capsSsid=" + nc.toString().contains(" SSID: ")   // getSsid is a system API
                 + (nc.getTransportInfo() instanceof android.net.wifi.WifiInfo ? " " + wifi((android.net.wifi.WifiInfo) nc.getTransportInfo()) : "");
     }
 
@@ -279,6 +280,8 @@ public class Main extends Activity {
         log("wifi " + tag + " info ssid " + i.getSSID() + " bssid " + i.getBSSID() + " rssi " + i.getRssi() + " freq " + i.getFrequency()
                 + " speed " + i.getLinkSpeed() + " ip " + v4(i.getIpAddress()) + " id " + i.getNetworkId() + " supplicant " + i.getSupplicantState()
                 + " mac " + i.getMacAddress());
+        ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+        for (Network n : cm.getAllNetworks()) log("wifi " + tag + " caps " + caps(cm.getNetworkCapabilities(n)));
         android.net.DhcpInfo d = wm.getDhcpInfo();
         log("wifi " + tag + " dhcp ip " + v4(d.ipAddress) + " gw " + v4(d.gateway) + " dns " + v4(d.dns1) + " server " + v4(d.serverAddress)
                 + " lease " + d.leaseDuration);
