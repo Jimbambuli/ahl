@@ -256,11 +256,21 @@ final class DesktopDrag {
             return;
         }
         if (data == null) return;
+        boolean launcher = data.getDescription().hasMimeType(ClipDescription.MIMETYPE_APPLICATION_ACTIVITY);
+        if (launcher && !AppConfig.starter(uid)) {
+            D.log("desktop drag: an app's drag (uid " + uid + ") of an app to start: only AHL Settings' goes to the desktop");
+            return;
+        }
         StringBuilder text = new StringBuilder(), uris = new StringBuilder();
         List<android.os.ParcelFileDescriptor> fds = new ArrayList<>();
         int files = 0;
         for (int i = 0; i < data.getItemCount(); i++) {
             ClipData.Item it = data.getItemAt(i);
+            if (launcher) {   // as a launcher's drag of an app (AOSP's Session resolves its activity): the desktop gets a link to its menu entry
+                String link = it.getActivityInfo() == null ? null : DesktopEntries.link(it.getActivityInfo().packageName);
+                if (link != null) uris.append(link).append("\r\n");
+                continue;
+            }
             android.net.Uri u = it.getUri();
             if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) {
                 files++;
