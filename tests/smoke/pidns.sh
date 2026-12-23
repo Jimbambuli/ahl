@@ -171,6 +171,18 @@ if [ "$mode" = in ]; then
   run $A --es step share --es other $S1; wait_done $A share
   read -r I1 P1 < <(forked $S1); read -r I2 P2 < <(forked $S2)
   { row $S1 $P1; row $S2 $P2; } >> $O/ns.txt
+  # isoapp puts links to isoapp2's data in the place of its own directories, where its code can (step swap): its update (installd clears its
+  # code_cache), its next start, its data cleared and its removal follow none of them
+  run $A --es step medialink --es other $AB; wait_done $A medialink
+  run $A --es step swap --es host $AHL_APPS/$AB/ce/files/ns-marker; wait_done $A swap
+  left() { echo "swap $1 $(cat $AHL_APPS/$AB/ce/files/ns-marker 2>&1 | tr ' ' _) $(cat $AHL_STORE/0/Android/data/$AB/files/ns-marker 2>&1 | tr ' ' _)" >> $O/ns.txt; }
+  sh package install -r -S $(stat -c %s $K/isoapp.apk) < $K/isoapp.apk >> $O/install.txt 2>&1; left update
+  # (a new sandbox: the zygote of the uid ended after its grace period)
+  U=$(lines $A | sed -n "s/^NSP me $A uid \([0-9]*\) .*/\1/p" | tail -1); ended() { grep -c "system zygote: AOSP's zygote of uid $1 ended" $O/broker.log; }
+  e=$(ended $U); sh activity force-stop $A >> $O/start.txt 2>&1; for i in $(seq 300); do [ $(ended $U) -gt $e ] && break; sleep 0.1; done
+  echo "swap-zygote $U ended $e $(ended $U)" >> $O/ns.txt; run $A --es step swapped; wait_done $A swapped; left start
+  sh package clear $A >> $O/start.txt 2>&1; left clear
+  sh package uninstall $A >> $O/start.txt 2>&1; left uninstall
   # a process of the system's packages dies (killed, as above): its record of the end (dumpsys activity exit-info)
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-4.txt 2>&1
   read -r SK SKN SKU < <(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-4.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | grep -v '/1000$' | sed 's/^\([0-9]*\):\([^/]*\)\/u0a\([0-9]*\)$/\1 \2 \3/' | awk 'NF == 3' | head -1)
@@ -409,6 +421,10 @@ if [ "$mode" = check ]; then
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
   chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
+  chk "isoapp with links to isoapp2's file in its own media directory: MediaProvider hands out none of it" "grep -q '^NSP medialink 1 ' $O/app-a.txt && ! grep '^NSP medialink ' $O/app-a.txt | grep -q 'marker-$AB'"
+  echo "note isoapp's links in the place of its own directories: $(grep '^NSP t swap ' $O/app-a.txt | awk '{print $4 $6}' | tr '\n' ' ')" >> $O/summary.txt
+  chk "isoapp with links to isoapp2's data in the place of its own directories: its next start has none of it" "grep -q '^NSP t swapped read ' $O/app-a.txt && ! grep '^NSP t swapped read ' $O/app-a.txt | grep -q 'marker-$AB'"
+  for x in update start clear uninstall; do chk "... isoapp2's data stays ($x)" "grep -q '^swap $x marker-$AB marker-$AB\$' $O/ns.txt"; done
   chk "keystore2 with AOSP's policy: the system user is unlocked (LockSettingsService's synthetic password, keystore2's locksettings namespace)" "grep -q '^user-state 0 RUNNING_UNLOCKED' $O/props.txt"
   chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
   # the pid may be the stopped process' number again (the pid holder made this namespace's pids go round; the kernel reuses an

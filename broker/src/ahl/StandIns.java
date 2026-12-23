@@ -408,15 +408,11 @@ final class StandIns {
                         // as InstalldNativeService::clearAppData; in the shared storage Android/data/PKG's and Android/media/PKG's, not obb
                         String sub = (fl & 0x10) != 0 ? "cache" : (fl & 0x20) != 0 ? "code_cache" : null;
                         if ((fl & 4) != 0 && (fl & 0x20) == 0) for (String t : sub == null ? new String[] {"data", "media"} : new String[] {"data"}) {
-                            java.io.File[] l = (sub == null ? external(user, t, pkg) : external(user, t, pkg).resolve(sub)).toFile().listFiles();
-                            if (l != null) for (java.io.File f : l) deleteTree(f.toPath());
+                            deleteContents(settled(external(user, t, pkg)), sub);
                         }
                         for (boolean ce : new boolean[] {true, false}) {
                             if ((fl & (ce ? 2 : 1)) == 0) continue;
-                            java.nio.file.Path d = user == 0 ? shared(pkg, ce) : dir(user, pkg, ce);
-                            if (sub != null) d = d.resolve(sub);
-                            java.io.File[] l = d.toFile().listFiles();
-                            if (l != null) for (java.io.File f : l) deleteTree(f.toPath());
+                            deleteContents(settled(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce)), sub);
                         }
                         D.log("stand-in: installd clearAppData " + pkg + " user " + user + " flags " + fl);
                         reply.writeNoException();
@@ -526,8 +522,8 @@ final class StandIns {
             long[] st = new long[6];          // code, data, cache; external code, data, cache
             for (String c : code) st[0] += treeSize(java.nio.file.Paths.get(c));
             for (String pkg : pkgs) for (boolean ce : new boolean[] {true, false}) {
-                java.nio.file.Path d = user == 0 ? shared(pkg, ce) : dir(user, pkg, ce);
-                java.io.File[] l = d.toFile().listFiles();
+                java.nio.file.Path d = settled(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce));
+                java.io.File[] l = d == null ? null : d.toFile().listFiles();
                 if (l == null) continue;
                 st[1] += blocks(d);
                 for (java.io.File f : l) {
@@ -641,8 +637,30 @@ final class StandIns {
     /** a directory with what is in it; a link (box.sh appzygote) goes with the directory it names */
     static void deleteLinked(java.nio.file.Path d) throws java.io.IOException {
         if (!java.nio.file.Files.isSymbolicLink(d)) { deleteTree(d); return; }
-        if (java.nio.file.Files.exists(d)) deleteTree(d.toRealPath());
+        java.nio.file.Path t = settled(d);
+        if (t != null) deleteTree(t);
         java.nio.file.Files.delete(d);
+    }
+
+    /** the directory of an app that d names, itself or as box.sh's link; null: there is none, or the app put a link of its own in its
+     *  place or on the way there (in a portal sub-sandbox that directory is its to change), which may name another app's data */
+    static java.nio.file.Path settled(java.nio.file.Path d) {
+        try {
+            java.nio.file.Path in = d.getParent().toRealPath(), t = in.resolve(d.getFileName());
+            if (java.nio.file.Files.isSymbolicLink(t)) t = in.resolve(java.nio.file.Files.readSymbolicLink(t)).normalize();
+            java.nio.file.Path real = t.toRealPath();
+            if (real.equals(t)) return t;
+            D.warn("stand-in: installd: " + d + " leads to " + real + ", not to the app's directory: left alone");
+        } catch (java.io.IOException e) { /* none */ }
+        return null;
+    }
+
+    /** what is in an app's directory d (settled), or in its directory sub, unless that is a link */
+    private static void deleteContents(java.nio.file.Path d, String sub) throws java.io.IOException {
+        if (d != null && sub != null) d = d.resolve(sub);
+        if (d == null || java.nio.file.Files.isSymbolicLink(d)) return;
+        java.io.File[] l = d.toFile().listFiles();
+        if (l != null) for (java.io.File f : l) deleteTree(f.toPath());
     }
 
     /** a directory with what is in it, without following links; installd removes as root, so a directory its owner may not change

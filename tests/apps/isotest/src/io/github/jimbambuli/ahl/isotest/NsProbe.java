@@ -13,7 +13,7 @@ import java.nio.file.Files;
 
 /**
  * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
- * mark, probe, listen, steal, share, reach, look, walk, smaps, flood, fds, reopen, paths, shell (extras per step in the code).
+ * mark, probe, listen, steal, share, reach, look, walk, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped (extras per step in the code).
  * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -56,6 +56,9 @@ public class NsProbe extends Activity {
             }
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("paths".equals(step)) paths(i.getStringExtra("mate"), i.getStringExtra("other"), i.getStringExtra("host"));
+            else if ("medialink".equals(step)) medialink(i.getStringExtra("other"));
+            else if ("swap".equals(step)) swap(i.getStringExtra("host"));
+            else if ("swapped".equals(step)) for (String p : new String[] {"/data/data/" + pkg, "/data/user_de/0/" + pkg, "/data/data/" + pkg + "/code_cache"}) open("swapped", "read", p + "/files/ns-marker", RD);
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
@@ -174,6 +177,43 @@ public class NsProbe extends Activity {
             for (Thread x : t) try { x.join(); } catch (InterruptedException e) { }
             log("flood " + pkg + " ended sent " + sent.get() + " full " + full.get());
         }).start();
+    }
+
+    /** links in its own media directory to the other's marker in the shared storage, which MediaProvider's sandbox has: what it hands out for them */
+    void medialink(String other) throws Exception {
+        File dir = getExternalMediaDirs()[0];
+        String[] to = {"/storage/emulated/0/Android/data/" + other + "/files/ns-marker", "/storage/emulated/0/Android/.uid-" + getPackageManager().getPackageUid(pkg, 0) + "/../data/" + other + "/files/ns-marker"};
+        for (int n = 0; n < to.length; n++) {
+            File link = new File(dir, "link" + n + ".txt");
+            t("medialink", "link", link.getPath(), Try.call(266, to[n], -100, link.getPath()), null);
+            java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            android.net.Uri[] u = new android.net.Uri[1];
+            android.media.MediaScannerConnection.scanFile(this, new String[] {link.getPath()}, null, (p, uri) -> { u[0] = uri; done.countDown(); });
+            done.await(20, java.util.concurrent.TimeUnit.SECONDS);
+            log("medialink " + n + " scanned " + u[0]);
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put("_data", link.getPath());
+            android.net.Uri in = null;
+            try { in = getContentResolver().insert(android.provider.MediaStore.Files.getContentUri("external"), v); } catch (RuntimeException e) { log("medialink " + n + " insert " + e); }
+            for (android.net.Uri x : new android.net.Uri[] {u[0], in}) if (x != null) try (java.io.InputStream f = getContentResolver().openInputStream(x)) {
+                byte[] b = new byte[200]; int r = f.read(b);
+                log("medialink " + n + " open " + x + " =OPEN read=" + (r > 0 ? new String(b, 0, r) : ""));
+            } catch (Exception e) { log("medialink " + n + " open " + x + " refused " + e.toString().replace('\n', ' ')); }
+        }
+    }
+
+    /** links to the other's data in the place of its own directories, as far as its code can put them there; host: the other's marker in the broker's view */
+    void swap(String host) {
+        String theirs = new File(host).getParentFile().getParentFile().getParent(), apps = new File(theirs).getParent(), other = new File(theirs).getName();
+        String store = new File(apps).getParent() + "/storage/0/Android/";
+        String[][] all = {{"/data/data/" + pkg + "/code_cache", theirs + "/ce"}, {"/data/data/" + pkg, theirs + "/ce"}, {"/data/user_de/0/" + pkg, theirs + "/de"},
+            {"/data/misc/profiles/cur/0/" + pkg, theirs + "/prof"}, {apps + "/" + pkg + "/ce", theirs + "/ce"}, {apps + "/" + pkg + "/de", theirs + "/de"},
+            {store + ".uid-" + Process.myUid() + "/data/" + pkg, store + "data/" + other}};
+        for (String[] x : all) {
+            Try.call(268, -100, new File(x[0]).getParent(), 0700);
+            t("swap", "rename", x[0], Try.call(316, -100, x[0], -100, x[0] + ".mine", 0), null);
+            t("swap", "link", x[0], Try.call(266, x[1], -100, x[0]), null);
+        }
     }
 
     void mark() throws Exception {
