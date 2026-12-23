@@ -1,0 +1,20 @@
+// The licence of AHL's modules, for the licence texts of the world (tools/licenses.py)
+package {
+    default_applicable_licenses: ["vendor_ahl_license"],
+}
+
+license {
+    name: "vendor_ahl_license",
+    package_name: "AHL",
+    visibility: [":__subpackages__"],
+    license_kinds: [
+        "SPDX-license-identifier-GPL-3.0-or-later",
+        "SPDX-license-identifier-Apache-2.0", // desktopfiles: resources of AOSP
+        "SPDX-license-identifier-HPND",
+        "SPDX-license-identifier-MIT", // composer3/protocols
+    ],
+    license_text: [
+        "LICENSE",
+        "NOTICE",
+    ],
+}
