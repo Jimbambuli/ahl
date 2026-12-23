@@ -82,9 +82,6 @@ CtsJvmtiRunTest913HostTestCases
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
 --skip-system-status-check com.android.tradefed.suite.checker.EnforcedSeLinuxChecker
 
-[option: technically open: `cmd network_stack apf wlan0 pause` in the setup of each of its tests never returns, and each would wait for the module's limit of 25 minutes]
---exclude-filter 'CtsNetTestCases android.net.cts.ApfIntegrationTest'
-
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases
 CtsAlarmManagerTestCases
