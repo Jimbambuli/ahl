@@ -78,8 +78,6 @@ text device_generic_goldfish_license                  build/soong/licenses/LICEN
 text frameworks_opt_telephony_license                 build/soong/licenses/LICENSE
 text hardware_google_aemu_license                     hardware/google/aemu/LICENSE
 text hardware_google_gfxstream_license                hardware/google/gfxstream/LICENSE
-text microdroid_kernel_prebuilts_license              build/make/core/LINUX_KERNEL_COPYING
-text microdroid_crashdump_kernel_license              build/make/core/LINUX_KERNEL_COPYING
 text packages_apps_Bluetooth_license                  packages/modules/Bluetooth/NOTICE
 text packages_apps_DocumentsUI_res_drawable_pd_license   -  # public domain
 text packages_modules_AdServices_license              packages/modules/AdServices/NOTICE

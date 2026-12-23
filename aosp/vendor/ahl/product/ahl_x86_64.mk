@@ -7,7 +7,8 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_system.mk)
 PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := relaxed
 $(call inherit-product, $(SRC_TARGET_DIR)/product/handheld_system_ext.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/telephony_system_ext.mk)
-$(call inherit-product, packages/modules/Virtualization/apex/product_packages.mk)
+# no packages/modules/Virtualization/apex/product_packages.mk: a device without virtual machines. com.android.virt is then AOSP's variant
+# with the class path's jars alone (PRODUCT_AVF_ENABLED unset: no kernels, U-Boot, Microdroid or crosvm), and com.android.compos is not there
 $(call inherit-product, $(SRC_TARGET_DIR)/product/aosp_product.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/board/generic_x86_64/device.mk)
 AB_OTA_UPDATER := true
