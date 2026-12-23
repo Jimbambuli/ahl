@@ -19,7 +19,7 @@ finish-args:
   - --device=input
   # the broker (ConnectivityService) and apps holding INTERNET; apps without it get --no-network
   - --share=network
-  # the desktop's PipeWire: the audio HAL's streams (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
+  # the desktop's PipeWire: the audio HAL's streams and the MIDI devices (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
   # through the Realtime portal
   - --filesystem=xdg-run/pipewire-0
   # the desktop's folders Download, Documents, Pictures, Music and Videos as Android's (broker/device-world.sh, each switched

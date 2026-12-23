@@ -79,6 +79,11 @@ final class Broker {
         }
         public IBinder getService(String n) { who("servicemanager.getService"); return canFind(n) ? serviceOrStart(n) : null; }
         static IBinder serviceOrStart(String n) {
+            if (n.equals(android.content.Context.MIDI_SERVICE) && UserHandle.getAppId(callerUid()) >= Process.FIRST_APPLICATION_UID) {
+                int pid = callerPid();
+                long id = Binder.clearCallingIdentity();
+                try { DesktopMidi.wanted(pid); } finally { Binder.restoreCallingIdentity(id); }
+            }
             IBinder b = service(n);
             if (b == null && Hals.declared(n)) Hals.start(n);
             else if (b == null) Hals.startLazy(n);

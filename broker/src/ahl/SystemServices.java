@@ -329,6 +329,11 @@ final class SystemServices {
             AudioDevices.start(ctx);
         });
         steps.put("soundtriggermiddleware", () -> ssm.startService("com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService$Lifecycle"));
+        // :2488-2493: the desktop's MIDI devices are ahl.DesktopMidi's
+        steps.put("midi", () -> {
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_MIDI))
+                ssm.startService("com.android.server.midi.MidiService$Lifecycle");
+        });
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
             // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks-base-0038)
