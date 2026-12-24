@@ -37,6 +37,7 @@
         <activity android:name=".Clip" android:exported="true" android:supportsPictureInPicture="true" android:taskAffinity=".clip"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <activity android:name=".Opener" android:exported="true" android:taskAffinity=".opener" />
+        <activity android:name=".Next" android:taskAffinity=".opener" />
         <receiver android:name=".Cmd" android:exported="true" />
     </application>
 </manifest>

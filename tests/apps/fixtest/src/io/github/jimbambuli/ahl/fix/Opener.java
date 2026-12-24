@@ -14,6 +14,7 @@ import android.view.View;
 /** A window whose click opens another one, in the ways apps do it (windowstart.sh); "how" from the last Cmd "open". */
 public class Opener extends Activity {
     static String how = "";
+    static Opener now;
 
     static Intent gamepad() {
         return new Intent(Intent.ACTION_MAIN).setClassName("io.github.jimbambuli.ahl.gamepad", "io.github.jimbambuli.ahl.gamepad.Main")
@@ -29,10 +30,11 @@ public class Opener extends Activity {
             return true;
         });
         setContentView(v);
+        now = this;
         Log.i(Game.TAG, "opener create task " + getTaskId());
     }
 
-    private void open() {
+    void open() {
         Log.i(Game.TAG, "opener click " + how + " task " + getTaskId());
         switch (how) {
             case "other": startActivity(gamepad()); break;
@@ -42,10 +44,19 @@ public class Opener extends Activity {
             case "background": later(8000); break;
             case "finish": startActivity(gamepad()); finish(); break;
             case "finished": finish(); startActivity(gamepad()); break;
+            case "next-finish": next(); finish(); break;
+            case "finish-next": finish(); next(); break;
+            case "affinity-next": finishAffinity(); next(); break;
+            case "finish-100-next": finish(); nextIn(100); break;
+            case "finish-500-next": finish(); nextIn(500); break;
+            case "recreate": recreate(); break;
             case "link": startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.org/opened"))); break;
             case "share": startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("image/png"), null)); break;
         }
     }
+
+    private void next() { startActivity(new Intent(this, Next.class)); }
+    private void nextIn(long ms) { new android.os.Handler(getMainLooper()).postDelayed(this::next, ms); }
 
     private void later(long ms) {
         getWindow().getDecorView().postDelayed(() -> { Log.i(Game.TAG, "opener starts after " + ms + " ms"); startActivity(gamepad()); }, ms);

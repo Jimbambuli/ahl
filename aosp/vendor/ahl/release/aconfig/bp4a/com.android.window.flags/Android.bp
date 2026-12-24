@@ -2,6 +2,10 @@
 // which AOSP uses "while sysui is starting or crashed": the device world has no SystemUI, so no shell registers a player.
 // Without one an activity's visibility is committed before its process is attached and Activity.onEnterAnimationComplete
 // is lost (PermissionController's dialog takes no touch before it).
+//
+// polish_close_wallpaper_includes_open_change: an app that finishes its last activity and starts the next one goes on in its
+// window. Without it finishing brings the home screen to the front at once, and a start within a freeform task does not
+// bring the task back (ActivityStarter): the next activity stays behind the home screen, never started.
 aconfig_values {
     name: "aconfig-values-vendor_ahl_release-bp4a-com.android.window.flags-all",
     package: "com.android.window.flags",
