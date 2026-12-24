@@ -409,6 +409,15 @@ case $C in
     for i in $(seq 200); do grep -q 'AUD done' $O/logcat.txt && break; sleep 0.1; done
     sh activity start-activity -W -n io.github.jimbambuli.ahl.contract/.Main >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -q 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done;;
+  clock)   # a timer an app asks for (devcase.sh); "NAME start end" of each step for the recording
+    P=io.github.jimbambuli.ahl.clock; sh package install -S $(stat -c %s $A/clocktest.apk) < $A/clocktest.apk > $O/install.txt 2>&1; : > $O/mute-now; sleep 1
+    step() { local e=$(date +%s%3N); echo "$1 $T $e" >> $O/times-note.txt; T=$e; }
+    timer() { sed -n "s/^AddNotification \([^ ]*\) .*'body': 'Tea'.*/\1/p" $O/notify-portal.log | sed -n $1p; }   # 1: it runs, 2: it rings
+    T=$(date +%s%3N); E=android.intent.extra.alarm
+    for c in "SET_TIMER,$E.LENGTH=45,$E.MESSAGE=Tea,$E.SKIP_UI=true" finish; do sh activity start-activity -W -n $P/.Main --es do "$c" >> $O/start.txt 2>&1; sleep 1; done
+    for i in $(seq 380); do sleep 0.1; done; step runs
+    for i in $(seq 200); do [ -n "$(timer 2)" ] && break; sleep 0.1; done; sleep 4; step rings
+    echo "$(timer 2) action0" > $O/pf.click.new; mv $O/pf.click.new $O/pf.click; sleep 2; T=$(date +%s%3N); sleep 2; step stopped;;
   midi)   # the MIDI devices of the desktop (devcase.sh)
     P=io.github.jimbambuli.ahl.music; sh package install -S $(stat -c %s $A/musictest.apk) < $A/musictest.apk > $O/install.txt 2>&1
     for c in list 'open,Test Keys;sleep,300;echo,200;exclusive,700' 'close;sleep,300;native,Test Keys'; do
