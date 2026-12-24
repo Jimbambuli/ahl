@@ -80,12 +80,14 @@ CtsPermissionMultiDeviceTestCases
 CtsUwbMultiDevice*
 MultiDeviceRangingTestCases
 
-[skip: excluded by AOSP itself (cts-known-failures.xml)]
+[skip: excluded by AOSP itself (cts-known-failures.xml; CtsServiceKillTestCases: three hours, in a plan of its own, cts-developer.xml)]
 CtsADPFHostTestCases
 CtsGameServiceTestCases
 CtsJvmtiRunTest912HostTestCases
 CtsJvmtiRunTest913HostTestCases
+CtsMediaBitstreamsTestCases
 CtsPackageWatchdogTestCases
+CtsServiceKillTestCases
 CtsSliceTestCases
 
 [skip: excluded by AOSP itself (cts-known-failures.xml), so Tradefed does not run it even by name; its tests of a print job choose a printer in AOSP's print dialog, in whose place is the desktop's (vendor/ahl/printspooler)]
