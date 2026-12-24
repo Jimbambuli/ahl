@@ -154,7 +154,7 @@ def main():
         manifest = z.read('AndroidManifest.xml')
     if version.encode() not in manifest and version.encode('utf-16-le') not in manifest:
         sys.exit('sources: the WebView is not %s: bring %s up to date' % (version, a.webview))
-    text += ['', os.path.basename(name(n)), '  parts of Chromium %s, whose prebuilt WebView of AOSP is in AHL:' % version]
+    text += ['', os.path.basename(name(n)), '  parts of Chromium %s, whose WebView is in AHL:' % version]
     ar = Archive(name(n))
     for to, url, commit, lic, path, tree in lines:
         files = fetched(a.cache, url, commit, path, tree)

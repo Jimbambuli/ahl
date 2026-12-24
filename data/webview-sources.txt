@@ -1,10 +1,11 @@
-# The WebView is AOSP's prebuilt Chromium. Its parts under a licence that asks for the source code (LGPL, MPL), for make-ahl sources
+# The WebView is Chromium's (components/webview.sh). Its parts under a licence that asks for the source code (LGPL, MPL), for make-ahl sources
 # (tools/sources.py): those its credits name (licenses/webview-credits.html.gz) that are built for Android. Not in it, though the credits, which
 # are of all of Chromium's platforms, name them: hunspell, liblouis, libbrlapi, libusb, libsecret, GTK, Speech Dispatcher, plasma-wayland-protocols,
 # v4l-utils, NSS and Mozilla's certificate code, ISimpleDOM (Linux, ChromeOS or Windows alone), axe-core (Chromium's tests). Eigen has headers only: that TensorFlow Lite is in the WebView speaks for it.
 # The commits are those of the release's tag and of its DEPS. TREE is git's name of the directory's content (git rev-parse COMMIT:PATH), the
 # checksum of what is downloaded. A new WebView needs new lines: make-ahl sources ends if the version is another.
-version 134.0.6998.135
+# VERSION and the day Chrome for Android got it (chromereleases.googleblog.com): the one place of both, for the build and tools/security.py
+version 160.0.8195.60 2026-12-16
 # DIRECTORY REPOSITORY COMMIT LICENCE PATH TREE
 chromium/third_party/blink/common  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/common  01dee97654a2e6ac9a880667340596bc4c23c404
 chromium/third_party/blink/public  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/public  e263476cebd87702fe0912908e65be3ce3f3c963
