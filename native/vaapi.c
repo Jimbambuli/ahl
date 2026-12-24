@@ -21,6 +21,9 @@
  * get_pixel_format: the format is VA-API already): larger pictures failed, 10-bit ones went into 8-bit surfaces and ended this
  * process; and it keeps the HDR metadata of the sequence before. A new sequence header flushes it and takes the format from it
  * first, so that it asks again; goes away when FFmpeg compares.
+ *
+ * NAMED DEVIATION: FFmpeg's HEVC decoder keeps an alternative transfer SEI message (HLG's) for all later sequences. Before
+ * each SPS one that names none is put in; the stream's own follows it. Goes away when FFmpeg ends it with its sequence.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -281,6 +284,10 @@ static int32_t receive(session* s) {
                            .flags = frames->sw_format == AV_PIX_FMT_P010 ? AHL_VAAPI_FLAG_FRAME_10BIT : 0u,
                            .primaries = (uint8_t)f->color_primaries, .transfer = (uint8_t)f->color_trc,
                            .matrix = (uint8_t)f->colorspace, .range = (uint8_t)f->color_range};
+        /* VP9 names a whole colour space, FFmpeg gives only its matrix: BT.709, BT.601 (625, 525) or BT.2020 */
+        if (s->kind == AHL_VAAPI_VP9 && m.primaries == AVCOL_PRI_UNSPECIFIED
+                && (m.matrix == AVCOL_SPC_BT709 || m.matrix == AVCOL_SPC_BT470BG || m.matrix == AVCOL_SPC_SMPTE170M || m.matrix == AVCOL_SPC_BT2020_NCL))
+            m.primaries = m.matrix;   /* H.273 has the same number for both */
         hdr_metadata(f, &m.hdr);
         if (send_msg(s->sock, &m, -1) != 0) return -EPIPE;
     }
@@ -310,13 +317,29 @@ static int32_t new_sequence(session* s, const uint8_t* p, uint32_t size) {
     return 0;
 }
 
+/* whether an SPS is among the NAL units before the first slice (Annex B) */
+static int32_t has_sps(const uint8_t* p, uint32_t size) {
+    for (uint32_t i = 0; i + 3 < size; i++) {
+        if (p[i] != 0 || p[i + 1] != 0 || p[i + 2] != 1) continue;
+        const uint32_t type = p[i + 3] >> 1 & 63u;
+        if (type == 33u) return 1;
+        if (type < 32u) return 0;
+        i += 3;
+    }
+    return 0;
+}
+
 static int32_t decode_input(session* s, const ahl_vaapi_msg* m) {
     if (m->size > s->in_size) return -EINVAL;
     int32_t r = 0;
     if (m->size > 0) {
+        /* prefix SEI message 147, alternative_transfer_characteristics, 2: unspecified */
+        static const uint8_t no_transfer[] = {0, 0, 0, 1, 39 << 1, 1, 147, 1, 2, 0x80};
+        const uint32_t head = s->kind == AHL_VAAPI_HEVC && has_sps(s->in, m->size) ? sizeof no_transfer : 0u;
         AVPacket* p = av_packet_alloc();
-        if (p == NULL || av_new_packet(p, (int32_t)m->size) < 0) { av_packet_free(&p); return -ENOMEM; }
-        memcpy(p->data, s->in, m->size);
+        if (p == NULL || av_new_packet(p, (int32_t)(head + m->size)) < 0) { av_packet_free(&p); return -ENOMEM; }
+        memcpy(p->data, no_transfer, head);
+        memcpy(p->data + head, s->in, m->size);
         if (s->kind == AHL_VAAPI_AV1 && new_sequence(s, p->data, m->size)) {
             avcodec_flush_buffers(s->ctx);   /* every picture before is out */
             s->ctx->pix_fmt = AV_PIX_FMT_NONE;
