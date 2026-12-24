@@ -1,0 +1,44 @@
+Fix metadata spoofing in setAccessibilityWindowAttributes
+
+CVE-2026-58866 (high)
+AOSP 8e0e0f7728ff147c2aecc24fca1a6b53e3b62b54 (android-security-16.0.0)
+
+diff --git a/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java b/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
+--- a/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
++++ b/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
+@@ -159,12 +159,24 @@ public class AccessibilityWindowManager {
+     public void setAccessibilityWindowAttributes(int displayId, int windowId, int userId,
+             AccessibilityWindowAttributes attributes) {
+         boolean shouldComputeWindows = false;
++        final int callingUid = getCallingUid();
+         synchronized (mLock) {
+             final int resolvedUserId =
+                     mSecurityPolicy.resolveCallingUserIdEnforcingPermissionsLocked(userId);
+-            if (getWindowTokenForUserAndWindowIdLocked(resolvedUserId, windowId) == null) {
++            final RemoteAccessibilityConnection connection =
++                    getConnectionLocked(resolvedUserId, windowId);
++            if (connection == null) {
+                 return;
+             }
++            // It is expected that the system UID might set window attributes for windows from a
++            // different UID.
++            final int resolvedUid = UserHandle.getUid(resolvedUserId,
++                    UserHandle.getAppId(callingUid));
++            if (resolvedUid != connection.getUid()
++                    && callingUid != android.os.Process.SYSTEM_UID) {
++                throw new SecurityException("Calling UID " + callingUid
++                        + " does not own windowId " + windowId);
++            }
+             mWindowAttributes.put(windowId, attributes);
+             shouldComputeWindows = findWindowInfoByIdLocked(windowId) != null;
+         }
+@@ -2346,4 +2358,9 @@ public class AccessibilityWindowManager {
+         pw.append("]");
+         pw.println();
+     }
++
++    @VisibleForTesting
++    protected int getCallingUid() {
++        return Binder.getCallingUid();
++    }
+ }

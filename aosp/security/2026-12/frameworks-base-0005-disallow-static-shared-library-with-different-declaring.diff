@@ -1,0 +1,29 @@
+Disallow static shared library with different declaring package name
+
+CVE-2026-59063 (high)
+AOSP e9a9cf4330618612f1d3898dab9072ae3cc31656 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/pm/InstallPackageHelper.java b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+--- a/services/core/java/com/android/server/pm/InstallPackageHelper.java
++++ b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+@@ -1756,6 +1756,20 @@ final class InstallPackageHelper {
+                     signatureCheckPs = mSharedLibraries.getStaticSharedLibLatestVersionSetting(
+                             request);
+                 }
++
++                WatchedLongSparseArray<SharedLibraryInfo> libraryInfos =
++                        mSharedLibraries.getSharedLibraryInfos(
++                                parsedPackage.getStaticSharedLibraryName());
++                if (libraryInfos != null && libraryInfos.size() > 0) {
++                    SharedLibraryInfo anyStaticLib = libraryInfos.valueAt(0);
++                    if (anyStaticLib.isStatic() && !anyStaticLib.getDeclaringPackage()
++                            .getPackageName().equals(parsedPackage.getManifestPackageName())) {
++                        throw new PrepareFailure(INSTALL_FAILED_DUPLICATE_PACKAGE,
++                                "The static library being installed has a different declaring"
++                                        + " package than existing static library with the same"
++                                        + " name");
++                    }
++                }
+             }
+ 
+             if (signatureCheckPs != null) {

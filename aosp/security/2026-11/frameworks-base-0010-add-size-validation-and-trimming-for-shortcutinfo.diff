@@ -1,0 +1,315 @@
+Add size validation and trimming for ShortcutInfo objects.
+
+CVE-2026-49924 (high)
+AOSP cf0b6cd90ce0caf21fae7a58157fb8420013a174 (android-security-16.0.0)
+
+diff --git a/core/java/android/content/pm/ShortcutInfo.java b/core/java/android/content/pm/ShortcutInfo.java
+--- a/core/java/android/content/pm/ShortcutInfo.java
++++ b/core/java/android/content/pm/ShortcutInfo.java
+@@ -508,8 +508,11 @@ public final class ShortcutInfo implements Parcelable {
+         mLocusId = b.mLocusId;
+         mCapabilityBindings =
+                 cloneCapabilityBindings(b.mCapabilityBindings);
++        // Use the resolved theme string from the builder (passed from the source ShortcutInfo)
++        // if no new theme resource ID has been explicitly set.
+         mStartingThemeResName = b.mStartingThemeResId != 0
+-                ? b.mContext.getResources().getResourceName(b.mStartingThemeResId) : null;
++                ? b.mContext.getResources().getResourceName(b.mStartingThemeResId)
++                : b.mStartingThemeResName;
+         updateTimestamp();
+     }
+ 
+@@ -613,6 +616,14 @@ public final class ShortcutInfo implements Parcelable {
+         Preconditions.checkArgument(mIntents.length > 0, "Shortcut Intent must be provided");
+     }
+ 
++    /**
++     * Copy constructor.
++     * @hide
++     */
++    public ShortcutInfo(ShortcutInfo source) {
++        this(source, 0);
++    }
++
+     /**
+      * Copy constructor.
+      */
+@@ -1092,6 +1103,8 @@ public final class ShortcutInfo implements Parcelable {
+ 
+         private int mStartingThemeResId;
+ 
++        private String mStartingThemeResName;
++
+         @Nullable
+         private Map<String, Map<String, List<String>>> mCapabilityBindings;
+ 
+@@ -1128,6 +1141,38 @@ public final class ShortcutInfo implements Parcelable {
+             mId = Preconditions.checkStringNotEmpty(id, "id cannot be empty");
+         }
+ 
++        /**
++         * Constructor.
++         *
++         * @param context Client context.
++         * @param source ShortcutInfo to copy from.
++         *
++         * @hide
++         */
++        public Builder(@NonNull Context context, @NonNull ShortcutInfo source) {
++            mContext = Objects.requireNonNull(context, "context cannot be null");
++            Objects.requireNonNull(source, "source cannot be null");
++            mId = source.mId;
++            mActivity = source.mActivity;
++            mIcon = source.mIcon;
++            mTitleResId = source.mTitleResId;
++            mTitle = source.mTitle;
++            mTextResId = source.mTextResId;
++            mText = source.mText;
++            mDisabledMessageResId = source.mDisabledMessageResId;
++            mDisabledMessage = source.mDisabledMessage;
++            mCategories = cloneCategories(source.mCategories);
++            mIntents = cloneIntents(source.mIntents);
++            mPersons = clonePersons(source.mPersons);
++            mIsLongLived = source.isLongLived();
++            mRank = source.mRank;
++            mExtras = source.mExtras;
++            mLocusId = source.mLocusId;
++            mStartingThemeResName = source.mStartingThemeResName;
++            mCapabilityBindings = cloneCapabilityBindings(source.mCapabilityBindings);
++            mExcludedSurfaces = source.mExcludedSurfaces;
++        }
++
+         /**
+          * Sets the {@link LocusId} associated with this shortcut.
+          *
+@@ -1793,6 +1838,16 @@ public final class ShortcutInfo implements Parcelable {
+         mRank = rank;
+     }
+ 
++    /** @hide */
++    public void setPersons(Person[] persons) {
++        mPersons = clonePersons(persons);
++    }
++
++    /** @hide */
++    public void setExtras(PersistableBundle extras) {
++        mExtras = extras;
++    }
++
+     /** @hide */
+     public void clearImplicitRankAndRankChangedFlag() {
+         mImplicitRank = 0;
+diff --git a/services/core/java/com/android/server/pm/ShortcutService.java b/services/core/java/com/android/server/pm/ShortcutService.java
+--- a/services/core/java/com/android/server/pm/ShortcutService.java
++++ b/services/core/java/com/android/server/pm/ShortcutService.java
+@@ -31,6 +31,7 @@ import android.app.ActivityOptions;
+ import android.app.AppGlobals;
+ import android.app.IUidObserver;
+ import android.app.IUriGrantsManager;
++import android.app.Person;
+ import android.app.UidObserver;
+ import android.app.UriGrantsManager;
+ import android.app.role.OnRoleHoldersChangedListener;
+@@ -84,6 +85,7 @@ import android.os.HandlerThread;
+ import android.os.IBinder;
+ import android.os.LocaleList;
+ import android.os.Looper;
++import android.os.Parcel;
+ import android.os.ParcelFileDescriptor;
+ import android.os.PersistableBundle;
+ import android.os.Process;
+@@ -290,6 +292,9 @@ public class ShortcutService extends IShortcutService.Stub {
+     private static final int SYSTEM_APP_MASK =
+             ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP;
+ 
++    private static final int MAX_SHORTCUT_TOTAL_SIZE_BYTES = 32 * 1024;
++    private static final int MAX_TRIMMED_PERSONS = 20;
++
+     final Context mContext;
+ 
+     @VisibleForTesting
+@@ -1791,6 +1796,35 @@ public class ShortcutService extends IShortcutService.Stub {
+         }
+     }
+ 
++    private void sanitizeShortcutSizes(List<ShortcutInfo> list) {
++        final int size = list.size();
++        final Parcel p = Parcel.obtain();
++        try {
++            // Iterate backwards to safely remove items from the list.
++            for (int i = size - 1; i >= 0; i--) {
++                ShortcutInfo si = list.get(i);
++                if (si == null) {
++                    list.remove(i);
++                    continue;
++                }
++                ShortcutInfo result = sanitizeShortcutSize(si, p);
++
++                if (result == null) {
++                    // Drop the shortcut if it cannot be trimmed under the limit.
++                    list.remove(i);
++                    Slog.w(TAG, "ShortcutInfo for ID '" + si.getId()
++                            + "'" + (si.getActivity() != null ? " for activity " + si.getActivity() : "")
++                            + " is too large. Dropping it.");
++                } else if (result != si) {
++                    // Replace with the trimmed version.
++                    list.set(i, result);
++                }
++            }
++        } finally {
++            p.recycle();
++        }
++    }
++
+     // Overridden in unit tests to execute r synchronously.
+     void injectPostToHandler(Runnable r) {
+         mHandler.post(r);
+@@ -2025,6 +2059,60 @@ public class ShortcutService extends IShortcutService.Stub {
+         }
+     }
+ 
++    /**
++     * Sanitizes a ShortcutInfo object before persistence.
++     * Sanitizes that the parcelled size of a {@link ShortcutInfo} does not exceed the maximum
++     * allowed size.
++     *
++     * @param si the shortcut to sanitize.
++     * @return the sanitized shortcut (may be trimmed).
++     */
++    private ShortcutInfo sanitizeShortcutSize(ShortcutInfo si) {
++        if (si == null) {
++            return null;
++        }
++        final Parcel p = Parcel.obtain();
++        try {
++            ShortcutInfo result = sanitizeShortcutSize(si, p);
++            if (result == null) {
++                Slog.w(TAG, "Shortcut ID=" + si.getId()
++                        + " size is " + p.dataSize() + " B, which exceeds the limit of "
++                        + MAX_SHORTCUT_TOTAL_SIZE_BYTES + " B and could not be trimmed. Dropping it.");
++            }
++            return result;
++        } finally {
++            p.recycle();
++        }
++    }
++
++    /**
++     * Sanitizes the parcelled size of a {@link ShortcutInfo} does not exceed the maximum allowed
++     * size.
++     *
++     * @param si the shortcut to sanitize.
++     * @param parcel the parcel to use for sanitization.
++     */
++    private boolean isWithinMaxSize(ShortcutInfo si, Parcel parcel) {
++        parcel.setDataSize(0);
++        si.writeToParcel(parcel, 0);
++        return parcel.dataSize() <= MAX_SHORTCUT_TOTAL_SIZE_BYTES;
++    }
++
++    private ShortcutInfo sanitizeShortcutSize(ShortcutInfo si, Parcel parcel) {
++        if (si == null) {
++            return null;
++        }
++        if (isWithinMaxSize(si, parcel)) {
++            return si; // Already valid.
++        }
++        ShortcutInfo trimmed = tryTrimShortcut(si, parcel);
++
++        if (isWithinMaxSize(trimmed, parcel)) {
++            return trimmed;
++        }
++        return null;
++    }
++
+     private List<ShortcutInfo> setReturnedByServer(List<ShortcutInfo> shortcuts) {
+         for (int i = shortcuts.size() - 1; i >= 0; i--) {
+             shortcuts.get(i).setReturnedByServer();
+@@ -2032,6 +2120,52 @@ public class ShortcutService extends IShortcutService.Stub {
+         return shortcuts;
+     }
+ 
++    /**
++     * Attempts to trim the shortcut to fit within the maximum allowed size.
++     *
++     * @param si the shortcut to trim.
++     * @return the trimmed shortcut, or null if the shortcut could not be trimmed.
++     */
++    private ShortcutInfo tryTrimShortcut(ShortcutInfo si, Parcel parcel) {
++        ShortcutInfo current = si;
++
++        // 1. Trim Persons array to MAX_TRIMMED_PERSONS, to get the size down.
++        Person[] persons = current.getPersons();
++        if (persons != null && persons.length > MAX_TRIMMED_PERSONS) {
++            current = new ShortcutInfo(current);
++            current.setPersons(Arrays.copyOf(persons, MAX_TRIMMED_PERSONS));
++
++            // Check if this trim was enough.
++            if (isWithinMaxSize(current, parcel)) return current;
++        }
++
++        // 2. Trim Extras (Clear PersistableBundle).
++        // If still too large, or if Persons wasn't the issue, clear Extras.
++        PersistableBundle extras = current.getExtras();
++        if (extras != null && !extras.isEmpty()) {
++            current = new ShortcutInfo(current);
++            current.setExtras(new PersistableBundle());
++
++            // Check if this trim was enough.
++            if (isWithinMaxSize(current, parcel)) return current;
++        }
++
++        // 3. Remove all persons.
++        // If still too large, try removing persons entirely.
++        // Use current.getPersons() because it might have been trimmed in step 1.
++        Person[] currentPersons = current.getPersons();
++        if (currentPersons != null && currentPersons.length > 0) {
++            current = new ShortcutInfo(current);
++            current.setPersons(null);
++
++            // Check if this trim was enough.
++            if (isWithinMaxSize(current, parcel)) return current;
++        }
++
++        // Return the trimmed version (caller will check if it's still too large).
++        return current;
++    }
++
+     // === APIs ===
+ 
+     @Override
+@@ -2044,6 +2178,7 @@ public class ShortcutService extends IShortcutService.Stub {
+         final List<ShortcutInfo> newShortcuts =
+                 (List<ShortcutInfo>) shortcutInfoList.getList();
+         verifyShortcutInfoPackages(packageName, newShortcuts);
++        sanitizeShortcutSizes(newShortcuts);
+         final int size = newShortcuts.size();
+ 
+         List<ShortcutInfo> changedShortcuts = null;
+@@ -2114,6 +2249,7 @@ public class ShortcutService extends IShortcutService.Stub {
+         final List<ShortcutInfo> newShortcuts =
+                 (List<ShortcutInfo>) shortcutInfoList.getList();
+         verifyShortcutInfoPackages(packageName, newShortcuts);
++        sanitizeShortcutSizes(newShortcuts);
+         final int size = newShortcuts.size();
+ 
+         final List<ShortcutInfo> changedShortcuts = new ArrayList<>(1);
+@@ -2214,6 +2350,7 @@ public class ShortcutService extends IShortcutService.Stub {
+         final List<ShortcutInfo> newShortcuts =
+                 (List<ShortcutInfo>) shortcutInfoList.getList();
+         verifyShortcutInfoPackages(packageName, newShortcuts);
++        sanitizeShortcutSizes(newShortcuts);
+         final int size = newShortcuts.size();
+ 
+         List<ShortcutInfo> changedShortcuts = null;
+@@ -2271,6 +2408,10 @@ public class ShortcutService extends IShortcutService.Stub {
+             @UserIdInt int userId) {
+         verifyCaller(packageName, userId);
+         verifyShortcutInfoPackage(packageName, shortcut);
++        shortcut = sanitizeShortcutSize(shortcut);
++        if (shortcut == null) {
++            return;
++        }
+ 
+         List<ShortcutInfo> changedShortcuts = new ArrayList<>();
+         List<ShortcutInfo> removedShortcuts = null;

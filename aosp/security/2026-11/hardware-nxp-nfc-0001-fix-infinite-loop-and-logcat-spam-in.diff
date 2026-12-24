@@ -1,0 +1,146 @@
+Fix infinite loop and logcat spam in NXP NFC HAL teardown
+
+CVE-2026-55283 (critical)
+AOSP 8e5737ab990887d55d57a804d58b213a7f77ff9b (android-security-16.0.0)
+AOSP b95a258e505b43c8c11d14b88bcc8a8a3805971c (android-security-16.0.0)
+AOSP 2c6606f830e50dff0f0ee427ad222bf8422023ef (android-security-16.0.0)
+
+diff --git a/pn8x/halimpl/hal/phNxpNciHal.cc b/pn8x/halimpl/hal/phNxpNciHal.cc
+--- a/pn8x/halimpl/hal/phNxpNciHal.cc
++++ b/pn8x/halimpl/hal/phNxpNciHal.cc
+@@ -178,6 +178,11 @@ static void* phNxpNciHal_client_thread(void* arg) {
+     /* Fetch next message from the NFC stack message queue */
+     if (phDal4Nfc_msgrcv(p_nxpncihal_ctrl->gDrvCfg.nClientId, &msg, 0, 0) ==
+         -1) {
++      if (p_nxpncihal_ctrl->thread_running == 0 ||
++          p_nxpncihal_ctrl->gDrvCfg.nClientId == 0) {
++        NXPLOG_NCIHAL_E("NFC client thread terminating");
++        break;
++      }
+       NXPLOG_NCIHAL_E("NFC client received bad message");
+       continue;
+     }
+@@ -385,8 +390,11 @@ static NFCSTATUS phNxpNciHal_fw_download(void) {
+   if (status != NFCSTATUS_SUCCESS) {
+     if (NFCSTATUS_SUCCESS != phNxpNciHal_fw_mw_ver_check()) {
+       NXPLOG_NCIHAL_D("Chip Version Middleware Version mismatch!!!!");
++      intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++      nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+       phOsalNfc_Timer_Cleanup();
+       phTmlNfc_Shutdown_CleanUp();
++      phDal4Nfc_msgrelease(client_id);
+       status = NFCSTATUS_FAILED;
+     } else {
+       NXPLOG_NCIHAL_E("FW download failed, Continue NFCC init");
+@@ -2066,8 +2074,11 @@ NFCSTATUS phNxpNciHalRFConfigCmdRecSequence() {
+           (pphTmlNfc_TransactCompletionCb_t)&phNxpNciHal_read_complete, NULL);
+       if (status != NFCSTATUS_PENDING) {
+         NXPLOG_NCIHAL_E("TML Read status error status = %x", status);
++        intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++        nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+         phOsalNfc_Timer_Cleanup();
+         phTmlNfc_Shutdown();
++        phDal4Nfc_msgrelease(client_id);
+         status = NFCSTATUS_FAILED;
+       }
+       break;
+@@ -2185,6 +2196,8 @@ int phNxpNciHal_close(bool bShutdown) {
+     status = phTmlNfc_ReadAbort();
+     status = phTmlNfc_WriteAbort();
+ 
++    intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++    nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+     phOsalNfc_Timer_Cleanup();
+ 
+     status = phTmlNfc_Shutdown();
+@@ -2195,7 +2208,7 @@ int phNxpNciHal_close(bool bShutdown) {
+ 
+     phTmlNfc_CleanUp();
+ 
+-    phDal4Nfc_msgrelease(nxpncihal_ctrl.gDrvCfg.nClientId);
++    phDal4Nfc_msgrelease(client_id);
+ 
+     memset(&nxpncihal_ctrl, 0x00, sizeof(nxpncihal_ctrl));
+ 
+@@ -2235,6 +2248,8 @@ int phNxpNciHal_Minclose(void) {
+     status = phTmlNfc_ReadAbort();
+     status = phTmlNfc_WriteAbort();
+ 
++    intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++    nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+     phOsalNfc_Timer_Cleanup();
+ 
+     status = phTmlNfc_Shutdown();
+@@ -2245,7 +2260,7 @@ int phNxpNciHal_Minclose(void) {
+ 
+     phTmlNfc_CleanUp();
+ 
+-    phDal4Nfc_msgrelease(nxpncihal_ctrl.gDrvCfg.nClientId);
++    phDal4Nfc_msgrelease(client_id);
+ 
+     memset(&nxpncihal_ctrl, 0x00, sizeof(nxpncihal_ctrl));
+ 
+diff --git a/snxxx/halimpl/hal/phNxpNciHal.cc b/snxxx/halimpl/hal/phNxpNciHal.cc
+--- a/snxxx/halimpl/hal/phNxpNciHal.cc
++++ b/snxxx/halimpl/hal/phNxpNciHal.cc
+@@ -272,6 +272,11 @@ void* phNxpNciHal_client_thread(void* arg) {
+     /* Fetch next message from the NFC stack message queue */
+     if (phDal4Nfc_msgrcv(p_nxpncihal_ctrl->gDrvCfg.nClientId, &msg, 0, 0) ==
+         -1) {
++      if (p_nxpncihal_ctrl->thread_running == 0 ||
++          p_nxpncihal_ctrl->gDrvCfg.nClientId == 0) {
++        NXPLOG_NCIHAL_E("NFC client thread terminating");
++        break;
++      }
+       NXPLOG_NCIHAL_E("NFC client received bad message");
+       continue;
+     }
+@@ -489,9 +494,12 @@ static NFCSTATUS phNxpNciHal_force_fw_download(uint8_t seq_handler_offset,
+       fw_download_success = TRUE;
+     } else if (status == NFCSTATUS_FW_CHECK_INTEGRITY_FAILED ||
+                (phNxpNciHal_fw_mw_ver_check() != NFCSTATUS_SUCCESS)) {
++      intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++      nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+       phOsalNfc_Timer_Cleanup();
+       phNxpTempMgr::GetInstance().Reset();
+       phTmlNfc_Shutdown_CleanUp();
++      phDal4Nfc_msgrelease(client_id);
+       return NFCSTATUS_CMD_ABORTED;
+     }
+ 
+@@ -2566,6 +2574,8 @@ close_and_return:
+     status = phTmlNfc_ReadAbort();
+     status = phTmlNfc_WriteAbort();
+ 
++    intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++    nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+     phOsalNfc_Timer_Cleanup();
+ 
+     status = phTmlNfc_Shutdown();
+@@ -2577,7 +2587,7 @@ close_and_return:
+     phNxpTempMgr::GetInstance().Reset();
+     phTmlNfc_CleanUp();
+ 
+-    phDal4Nfc_msgrelease(nxpncihal_ctrl.gDrvCfg.nClientId);
++    phDal4Nfc_msgrelease(client_id);
+ 
+     memset(&nxpncihal_ctrl, 0x00, sizeof(nxpncihal_ctrl));
+ 
+@@ -2647,6 +2657,8 @@ void phNxpNciHal_clean_resources() {
+     if (status != NFCSTATUS_SUCCESS) {
+       NXPLOG_TML_E("phTmlNfc_ReadAbort Failed");
+     }
++    intptr_t client_id = nxpncihal_ctrl.gDrvCfg.nClientId;
++    nxpncihal_ctrl.gDrvCfg.nClientId = 0;
+     phOsalNfc_Timer_Cleanup();
+ 
+     status = phTmlNfc_Shutdown();
+@@ -2662,7 +2674,7 @@ void phNxpNciHal_clean_resources() {
+     phNxpTempMgr::GetInstance().Reset();
+     phTmlNfc_CleanUp();
+ 
+-    phDal4Nfc_msgrelease(nxpncihal_ctrl.gDrvCfg.nClientId);
++    phDal4Nfc_msgrelease(client_id);
+ 
+     memset(&nxpncihal_ctrl, 0x00, sizeof(nxpncihal_ctrl));
+   }

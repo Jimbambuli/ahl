@@ -1,0 +1,283 @@
+Fix race conditions in CryptoHal plugin usage
+
+CVE-2026-58857 (high)
+AOSP 0031ce0a88910516602696243a8f3735b5beddc2 (android-security-16.0.0)
+
+diff --git a/drm/libmediadrm/CryptoHalAidl.cpp b/drm/libmediadrm/CryptoHalAidl.cpp
+--- a/drm/libmediadrm/CryptoHalAidl.cpp
++++ b/drm/libmediadrm/CryptoHalAidl.cpp
+@@ -276,63 +276,72 @@ ssize_t CryptoHalAidl::decrypt(const uint8_t keyId[16], const uint8_t iv[16],
+                                const SharedBufferHidl& hSource, size_t offset,
+                                const CryptoPlugin::SubSample* subSamples, size_t numSubSamples,
+                                const DestinationBufferHidl& hDestination, AString* errorDetailMsg) {
+-    Mutex::Autolock autoLock(mLock);
++    Mode aMode;
++    Pattern aPattern;
++    std::vector<SubSample> stdSubSamples;
++    bool secure;
++    std::shared_ptr<ICryptoPluginAidl> plugin;
+ 
+-    if (mInitCheck != OK) {
+-        return mInitCheck;
+-    }
++    {
++        Mutex::Autolock autoLock(mLock);
+ 
+-    Mode aMode;
+-    switch (mode) {
+-        case CryptoPlugin::kMode_Unencrypted:
+-            aMode = Mode::UNENCRYPTED;
+-            break;
+-        case CryptoPlugin::kMode_AES_CTR:
+-            aMode = Mode::AES_CTR;
+-            break;
+-        case CryptoPlugin::kMode_AES_WV:
+-            aMode = Mode::AES_CBC_CTS;
+-            break;
+-        case CryptoPlugin::kMode_AES_CBC:
+-            aMode = Mode::AES_CBC;
+-            break;
+-        default:
+-            return UNKNOWN_ERROR;
+-    }
++        if (mInitCheck != OK) {
++            return mInitCheck;
++        }
+ 
+-    Pattern aPattern;
+-    aPattern.encryptBlocks = pattern.mEncryptBlocks;
+-    aPattern.skipBlocks = pattern.mSkipBlocks;
++        switch (mode) {
++            case CryptoPlugin::kMode_Unencrypted:
++                aMode = Mode::UNENCRYPTED;
++                break;
++            case CryptoPlugin::kMode_AES_CTR:
++                aMode = Mode::AES_CTR;
++                break;
++            case CryptoPlugin::kMode_AES_WV:
++                aMode = Mode::AES_CBC_CTS;
++                break;
++            case CryptoPlugin::kMode_AES_CBC:
++                aMode = Mode::AES_CBC;
++                break;
++            default:
++                return UNKNOWN_ERROR;
++        }
+ 
+-    std::vector<SubSample> stdSubSamples;
+-    for (size_t i = 0; i < numSubSamples; i++) {
+-        SubSample subSample;
+-        subSample.numBytesOfClearData = subSamples[i].mNumBytesOfClearData;
+-        subSample.numBytesOfEncryptedData = subSamples[i].mNumBytesOfEncryptedData;
+-        stdSubSamples.push_back(subSample);
+-    }
++        aPattern.encryptBlocks = pattern.mEncryptBlocks;
++        aPattern.skipBlocks = pattern.mSkipBlocks;
+ 
+-    bool secure;
+-    if (hDestination.type == BufferTypeHidl::SHARED_MEMORY) {
+-        status_t status = checkSharedBuffer(hDestination.nonsecureMemory);
++        for (size_t i = 0; i < numSubSamples; i++) {
++            SubSample subSample;
++            subSample.numBytesOfClearData = subSamples[i].mNumBytesOfClearData;
++            subSample.numBytesOfEncryptedData = subSamples[i].mNumBytesOfEncryptedData;
++            stdSubSamples.push_back(subSample);
++        }
++
++        if (hDestination.type == BufferTypeHidl::SHARED_MEMORY) {
++            status_t status = checkSharedBuffer(hDestination.nonsecureMemory);
++            if (status != OK) {
++                return status;
++            }
++            secure = false;
++        } else if (hDestination.type == BufferTypeHidl::NATIVE_HANDLE) {
++            secure = true;
++        } else {
++            android_errorWriteLog(0x534e4554, "70526702");
++            return UNKNOWN_ERROR;
++        }
++
++        status_t status = checkSharedBuffer(hSource);
+         if (status != OK) {
+             return status;
+         }
+-        secure = false;
+-    } else if (hDestination.type == BufferTypeHidl::NATIVE_HANDLE) {
+-        secure = true;
+-    } else {
+-        android_errorWriteLog(0x534e4554, "70526702");
+-        return UNKNOWN_ERROR;
++
++        plugin = mPlugin;
+     }
+ 
+-    status_t status = checkSharedBuffer(hSource);
+-    if (status != OK) {
+-        return status;
++    if (plugin == nullptr) {
++        return NO_INIT;
+     }
+ 
+     status_t err = UNKNOWN_ERROR;
+-    mLock.unlock();
+ 
+     std::vector<uint8_t> keyIdAidl(toStdVec(keyId, 16));
+     std::vector<uint8_t> ivAidl(toStdVec(iv, 16));
+@@ -350,7 +359,7 @@ ssize_t CryptoHalAidl::decrypt(const uint8_t keyId[16], const uint8_t iv[16],
+ 
+ 
+     int32_t result = 0;
+-    ::ndk::ScopedAStatus statusAidl = mPlugin->decrypt(args, &result);
++    ::ndk::ScopedAStatus statusAidl = plugin->decrypt(args, &result);
+ 
+     err = statusAidlToDrmStatus(statusAidl);
+     std::string msgStr(statusAidl.getMessage());
+@@ -365,6 +374,7 @@ ssize_t CryptoHalAidl::decrypt(const uint8_t keyId[16], const uint8_t iv[16],
+     return result;
+ }
+ 
++
+ int32_t CryptoHalAidl::setHeap(const sp<HidlMemory>& heap) {
+     if (heap == NULL || mHeapSeqNum < 0) {
+         ALOGE("setHeap(): heap %p mHeapSeqNum %d", heap.get(), mHeapSeqNum);
+diff --git a/drm/libmediadrm/CryptoHalHidl.cpp b/drm/libmediadrm/CryptoHalHidl.cpp
+--- a/drm/libmediadrm/CryptoHalHidl.cpp
++++ b/drm/libmediadrm/CryptoHalHidl.cpp
+@@ -278,70 +278,81 @@ ssize_t CryptoHalHidl::decrypt(const uint8_t keyId[16], const uint8_t iv[16],
+                                const CryptoPlugin::SubSample* subSamples, size_t numSubSamples,
+                                const drm::V1_0::DestinationBuffer& hDestination,
+                                AString* errorDetailMsg) {
+-    Mutex::Autolock autoLock(mLock);
++    Mode hMode;
++    Pattern hPattern;
++    std::vector<SubSample> stdSubSamples;
++    bool secure;
++    sp<ICryptoPlugin> plugin;
++    sp<drm::V1_2::ICryptoPlugin> pluginV1_2;
+ 
+-    if (mInitCheck != OK) {
+-        return mInitCheck;
+-    }
++    {
++        Mutex::Autolock autoLock(mLock);
+ 
+-    Mode hMode;
+-    switch (mode) {
+-        case CryptoPlugin::kMode_Unencrypted:
+-            hMode = Mode::UNENCRYPTED;
+-            break;
+-        case CryptoPlugin::kMode_AES_CTR:
+-            hMode = Mode::AES_CTR;
+-            break;
+-        case CryptoPlugin::kMode_AES_WV:
+-            hMode = Mode::AES_CBC_CTS;
+-            break;
+-        case CryptoPlugin::kMode_AES_CBC:
+-            hMode = Mode::AES_CBC;
+-            break;
+-        default:
+-            return UNKNOWN_ERROR;
+-    }
++        if (mInitCheck != OK) {
++            return mInitCheck;
++        }
+ 
+-    Pattern hPattern;
+-    hPattern.encryptBlocks = pattern.mEncryptBlocks;
+-    hPattern.skipBlocks = pattern.mSkipBlocks;
++        switch (mode) {
++            case CryptoPlugin::kMode_Unencrypted:
++                hMode = Mode::UNENCRYPTED;
++                break;
++            case CryptoPlugin::kMode_AES_CTR:
++                hMode = Mode::AES_CTR;
++                break;
++            case CryptoPlugin::kMode_AES_WV:
++                hMode = Mode::AES_CBC_CTS;
++                break;
++            case CryptoPlugin::kMode_AES_CBC:
++                hMode = Mode::AES_CBC;
++                break;
++            default:
++                return UNKNOWN_ERROR;
++        }
+ 
+-    std::vector<SubSample> stdSubSamples;
+-    for (size_t i = 0; i < numSubSamples; i++) {
+-        SubSample subSample;
+-        subSample.numBytesOfClearData = subSamples[i].mNumBytesOfClearData;
+-        subSample.numBytesOfEncryptedData = subSamples[i].mNumBytesOfEncryptedData;
+-        stdSubSamples.push_back(subSample);
+-    }
+-    auto hSubSamples = hidl_vec<SubSample>(stdSubSamples);
++        hPattern.encryptBlocks = pattern.mEncryptBlocks;
++        hPattern.skipBlocks = pattern.mSkipBlocks;
+ 
+-    bool secure;
+-    if (hDestination.type == BufferType::SHARED_MEMORY) {
+-        status_t status = checkSharedBuffer(hDestination.nonsecureMemory);
++        for (size_t i = 0; i < numSubSamples; i++) {
++            SubSample subSample;
++            subSample.numBytesOfClearData = subSamples[i].mNumBytesOfClearData;
++            subSample.numBytesOfEncryptedData = subSamples[i].mNumBytesOfEncryptedData;
++            stdSubSamples.push_back(subSample);
++        }
++
++        if (hDestination.type == BufferType::SHARED_MEMORY) {
++            status_t status = checkSharedBuffer(hDestination.nonsecureMemory);
++            if (status != OK) {
++                return status;
++            }
++            secure = false;
++        } else if (hDestination.type == BufferType::NATIVE_HANDLE) {
++            secure = true;
++        } else {
++            android_errorWriteLog(0x534e4554, "70526702");
++            return UNKNOWN_ERROR;
++        }
++
++        status_t status = checkSharedBuffer(hSource);
+         if (status != OK) {
+             return status;
+         }
+-        secure = false;
+-    } else if (hDestination.type == BufferType::NATIVE_HANDLE) {
+-        secure = true;
+-    } else {
+-        android_errorWriteLog(0x534e4554, "70526702");
+-        return UNKNOWN_ERROR;
++
++        plugin = mPlugin;
++        pluginV1_2 = mPluginV1_2;
+     }
+ 
+-    status_t status = checkSharedBuffer(hSource);
+-    if (status != OK) {
+-        return status;
++    if (plugin == nullptr) {
++        return NO_INIT;
+     }
+ 
++    auto hSubSamples = hidl_vec<SubSample>(stdSubSamples);
+     status_t err = UNKNOWN_ERROR;
+     uint32_t bytesWritten = 0;
+ 
+     Return<void> hResult;
+ 
+-    mLock.unlock();
+-    if (mPluginV1_2 != NULL) {
+-        hResult = mPluginV1_2->decrypt_1_2(
++    if (pluginV1_2 != NULL) {
++        hResult = pluginV1_2->decrypt_1_2(
+                 secure, toHidlArray16(keyId), toHidlArray16(iv), hMode, hPattern, hSubSamples,
+                 hSource, offset, hDestination,
+                 [&](Status_V1_2 status, uint32_t hBytesWritten, hidl_string hDetailedError) {
+@@ -354,7 +365,7 @@ ssize_t CryptoHalHidl::decrypt(const uint8_t keyId[16], const uint8_t iv[16],
+                     err = toStatusT(status);
+                 });
+     } else {
+-        hResult = mPlugin->decrypt(
++        hResult = plugin->decrypt(
+                 secure, toHidlArray16(keyId), toHidlArray16(iv), hMode, hPattern, hSubSamples,
+                 hSource, offset, hDestination,
+                 [&](Status status, uint32_t hBytesWritten, hidl_string hDetailedError) {

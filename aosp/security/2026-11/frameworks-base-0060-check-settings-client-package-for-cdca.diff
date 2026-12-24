@@ -1,0 +1,48 @@
+Check settings client package for CDCA
+
+CVE-2026-59000 (high)
+AOSP 0783388b667b6272c5b36bbfb3b53a01d7afc07e (android-security-17.0.0)
+
+diff --git a/core/java/android/hardware/biometrics/PromptInfo.java b/core/java/android/hardware/biometrics/PromptInfo.java
+--- a/core/java/android/hardware/biometrics/PromptInfo.java
++++ b/core/java/android/hardware/biometrics/PromptInfo.java
+@@ -172,7 +172,8 @@ public class PromptInfo implements Parcelable {
+             return true;
+         } else if (mShowEmergencyCallButton) {
+             return true;
+-        } else if (mRealCallerForConfirmDeviceCredentialActivity != null) {
++        } else if (mRealCallerForConfirmDeviceCredentialActivity != null
++                || mClassNameIfItIsConfirmDeviceCredentialActivity != null) {
+             return true;
+         }
+         return false;
+diff --git a/packages/SystemUI/shared/biometrics/src/com/android/systemui/biometrics/Utils.kt b/packages/SystemUI/shared/biometrics/src/com/android/systemui/biometrics/Utils.kt
+--- a/packages/SystemUI/shared/biometrics/src/com/android/systemui/biometrics/Utils.kt
++++ b/packages/SystemUI/shared/biometrics/src/com/android/systemui/biometrics/Utils.kt
+@@ -121,6 +121,14 @@ object Utils {
+         return hasPermission && "android" == clientPackage
+     }
+ 
++    @JvmStatic
++    fun isSettings(context: Context, clientPackage: String?): Boolean {
++        val hasPermission =
++            (context.checkCallingOrSelfPermission(Manifest.permission.USE_BIOMETRIC_INTERNAL) ==
++                PackageManager.PERMISSION_GRANTED)
++        return hasPermission && "com.android.settings" == clientPackage
++    }
++
+     @JvmStatic
+     fun getNavbarInsets(context: Context) = getInsetsOf(context, WindowInsets.Type.navigationBars())
+ 
+@@ -184,8 +192,10 @@ object Utils {
+         val topActivity = tasks[0].topActivity
+         val isSystemApp = isSystem(context, clientPackage)
+         val topPackageEqualsToClient = topActivity!!.packageName == clientPackage
++
+         val isClientConfirmDeviceCredentialActivity =
+-            clientClassNameIfItIsConfirmDeviceCredentialActivity != null
++            clientClassNameIfItIsConfirmDeviceCredentialActivity != null &&
++                isSettings(context, clientPackage)
+ 
+         if (
+             !isClientInBackgroundOrNotVisible(

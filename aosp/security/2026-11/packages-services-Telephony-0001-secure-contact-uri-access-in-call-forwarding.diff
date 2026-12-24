@@ -1,0 +1,132 @@
+Secure contact URI access in Call Forwarding
+
+CVE-2026-49931 (high)
+AOSP 73bc9bf6eb4cf4abd10c11b97ac151aa04374b64 (android-security-16.0.0)
+
+diff --git a/src/com/android/phone/CdmaCallForwardOptions.java b/src/com/android/phone/CdmaCallForwardOptions.java
+--- a/src/com/android/phone/CdmaCallForwardOptions.java
++++ b/src/com/android/phone/CdmaCallForwardOptions.java
+@@ -20,6 +20,7 @@ import android.app.ActionBar;
+ import android.content.ContentProvider;
+ import android.content.Intent;
+ import android.database.Cursor;
++import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.PersistableBundle;
+ import android.os.Process;
+@@ -219,6 +220,19 @@ public class CdmaCallForwardOptions extends TimeConsumingPreferenceActivity {
+             Log.d(LOG_TAG, "onActivityResult: contact picker result not OK.");
+             return;
+         }
++
++        if (data == null) {
++            Log.w(LOG_TAG, "onActivityResult: data is null");
++            return;
++        }
++
++        Uri contactUri = data.getData();
++        if (contactUri == null) {
++            Log.w(LOG_TAG, "onActivityResult: contactUri is null");
++            return;
++        }
++        ContactPermissionUtils.checkContactUriPermission(getCurrentCaller(), contactUri);
++
+         Cursor cursor = null;
+         try {
+             // check if the URI returned by the user belongs to the user
+diff --git a/src/com/android/phone/ContactPermissionUtils.java b/src/com/android/phone/ContactPermissionUtils.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/phone/ContactPermissionUtils.java
+@@ -0,0 +1,60 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.phone;
++
++import android.app.ComponentCaller;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.net.Uri;
++import android.util.Log;
++
++/**
++ * Utility class for contact permission checks.
++ */
++public class ContactPermissionUtils {
++    private static final String LOG_TAG = "ContactPermissionUtils";
++
++    private ContactPermissionUtils() {
++        // Prevents instantiation
++    }
++
++    /**
++     * Validates that the caller has permission to access the returned contact URI.
++     * Throws SecurityException if permission is denied.
++     */
++    public static void checkContactUriPermission(ComponentCaller caller, Uri uri) {
++        if (caller == null) {
++            throw new SecurityException("Permission denial: Current caller is null.");
++        }
++        if (uri == null) {
++            Log.w(LOG_TAG, "checkContactUriPermission: Contact URI is null.");
++            return;
++        }
++
++        if (caller.checkContentUriPermission(uri,
++                Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_DENIED) {
++            throw new SecurityException(String.format(
++                    "Permission denial: Caller (uid=%d, pkg=%s) lacks specific permission"
++                            + " grant %s to access contact URI %s.",
++                    caller.getUid(),
++                    caller.getPackage(),
++                    "FLAG_GRANT_READ_URI_PERMISSION",
++                    uri
++            ));
++        }
++    }
++}
+diff --git a/src/com/android/phone/GsmUmtsCallForwardOptions.java b/src/com/android/phone/GsmUmtsCallForwardOptions.java
+--- a/src/com/android/phone/GsmUmtsCallForwardOptions.java
++++ b/src/com/android/phone/GsmUmtsCallForwardOptions.java
+@@ -4,6 +4,7 @@ import android.app.ActionBar;
+ import android.content.ContentProvider;
+ import android.content.Intent;
+ import android.database.Cursor;
++import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.PersistableBundle;
+ import android.os.Process;
+@@ -208,6 +209,19 @@ public class GsmUmtsCallForwardOptions extends TimeConsumingPreferenceActivity {
+             Log.d(LOG_TAG, "onActivityResult: contact picker result not OK.");
+             return;
+         }
++
++        if (data == null) {
++            Log.w(LOG_TAG, "onActivityResult: data is null");
++            return;
++        }
++
++        Uri contactUri = data.getData();
++        if (contactUri == null) {
++            Log.w(LOG_TAG, "onActivityResult: contactUri is null");
++            return;
++        }
++        ContactPermissionUtils.checkContactUriPermission(getCurrentCaller(), contactUri);
++
+         Cursor cursor = null;
+         try {
+             // check if the URI returned by the user belongs to the user

@@ -1,0 +1,21 @@
+Ensure non-admin users can't change the Content Protection toggle state
+
+No CVE: a security fix of the same Android security release.
+AOSP 12ef0222fdf7c0306fc842907c8bdc17a368f03b (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/security/ContentProtectionTogglePreferenceController.java b/src/com/android/settings/security/ContentProtectionTogglePreferenceController.java
+--- a/src/com/android/settings/security/ContentProtectionTogglePreferenceController.java
++++ b/src/com/android/settings/security/ContentProtectionTogglePreferenceController.java
+@@ -96,6 +96,12 @@ public class ContentProtectionTogglePreferenceController extends TogglePreferenc
+                 return false;
+             }
+         }
++
++        final UserManager userManager = mContext.getSystemService(UserManager.class);
++        if (userManager == null || !userManager.isAdminUser()) {
++            return false;
++        }
++
+         Settings.Global.putInt(
+                 mContentResolver, KEY_CONTENT_PROTECTION_PREFERENCE, isChecked ? 1 : -1);
+         return true;

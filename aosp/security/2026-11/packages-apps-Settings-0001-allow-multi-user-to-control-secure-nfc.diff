@@ -1,0 +1,58 @@
+Allow multi-user to control secure nfc
+
+CVE-2026-0053 (high)
+AOSP ead2c0a04ff3869f7013f5111002bfd236eaa4b8 (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/nfc/SecureNfcEnabler.java b/src/com/android/settings/nfc/SecureNfcEnabler.java
+--- a/src/com/android/settings/nfc/SecureNfcEnabler.java
++++ b/src/com/android/settings/nfc/SecureNfcEnabler.java
+@@ -49,7 +49,7 @@ public class SecureNfcEnabler extends BaseNfcEnabler {
+             case NfcAdapter.STATE_ON:
+                 mPreference.setSummary(R.string.nfc_secure_toggle_summary);
+                 mPreference.setChecked(mPreference.isChecked());
+-                mPreference.setEnabled(isToggleable());
++                mPreference.setEnabled(true);
+                 break;
+             case NfcAdapter.STATE_TURNING_ON:
+                 mPreference.setEnabled(false);
+@@ -59,11 +59,4 @@ public class SecureNfcEnabler extends BaseNfcEnabler {
+                 break;
+         }
+     }
+-
+-    private boolean isToggleable() {
+-        if (!mUserManager.isPrimaryUser()) {
+-            return false;
+-        }
+-        return true;
+-    }
+ }
+diff --git a/src/com/android/settings/nfc/SecureNfcPreferenceController.java b/src/com/android/settings/nfc/SecureNfcPreferenceController.java
+--- a/src/com/android/settings/nfc/SecureNfcPreferenceController.java
++++ b/src/com/android/settings/nfc/SecureNfcPreferenceController.java
+@@ -61,11 +61,7 @@ public class SecureNfcPreferenceController extends TogglePreferenceController
+ 
+     @Override
+     public boolean setChecked(boolean isChecked) {
+-        if (isToggleable()) {
+-            return mNfcAdapter.enableSecureNfc(isChecked);
+-        } else {
+-            return false;
+-        }
++        return mNfcAdapter.enableSecureNfc(isChecked);
+     }
+ 
+     @Override
+@@ -107,12 +103,4 @@ public class SecureNfcPreferenceController extends TogglePreferenceController
+             mSecureNfcEnabler.pause();
+         }
+     }
+-
+-    private boolean isToggleable() {
+-        if (!mUserManager.isPrimaryUser()) {
+-            return false;
+-        }
+-        return true;
+-    }
+-
+ }

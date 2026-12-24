@@ -1,0 +1,27 @@
+Catch uncaught IllegalStateException
+
+No CVE: a security fix of the same Android security release.
+AOSP 614c201252f9b2866a7c0457dff0d57889bc39e8 (android-security-16.0.0)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java b/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
+--- a/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
++++ b/packages/SystemUI/src/com/android/systemui/screenshot/ImageExporter.java
+@@ -387,8 +387,16 @@ public class ImageExporter {
+             if (resultUri == null) {
+                 // If file overwriting is disabled or there is no existing file to overwrite, create
+                 // and insert a new entry.
+-                resultUri = resolver.insert(uriWithUserId, values);
+-                Log.d(TAG, "Inserted new URI: " + resultUri);
++                try {
++                    resultUri = resolver.insert(uriWithUserId, values);
++                    Log.d(TAG, "Inserted new URI: " + resultUri);
++                } catch (IllegalStateException e) {
++                    // A race on the screenshots directory may cause
++                    // this transaction to fail. Catch and eat the
++                    // exception and defer to the error handling
++                    // below.
++                    Log.w(TAG, "Failed to create new entry", e);
++                }
+             }
+ 
+             if (resultUri == null) {

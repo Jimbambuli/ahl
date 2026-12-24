@@ -1,0 +1,32 @@
+Fix StackOverflowError in SatelliteEntitlementController
+
+CVE-2026-55260 (high)
+AOSP 3cf52f33f13e22fa4eff334fc498e48f5fa7c8bf (android-security-16.0.0)
+
+diff --git a/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java b/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java
+--- a/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java
++++ b/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java
+@@ -65,11 +65,18 @@ public class SatelliteEntitlementApi {
+ 
+         String response = queryEntitlementStatus(
+                 ServiceEntitlement.APP_SATELLITE_ENTITLEMENT, request);
+-        SatelliteEntitlementResponse satelliteEntitlementResponse =
+-                new SatelliteEntitlementResponse(response);
+-        return new SatelliteEntitlementResult(satelliteEntitlementResponse.getEntitlementStatus(),
+-                satelliteEntitlementResponse.getPlmnAllowed(),
+-                satelliteEntitlementResponse.getPlmnBarredList());
++        try {
++            SatelliteEntitlementResponse satelliteEntitlementResponse =
++                    new SatelliteEntitlementResponse(response);
++            return new SatelliteEntitlementResult(
++                    satelliteEntitlementResponse.getEntitlementStatus(),
++                    satelliteEntitlementResponse.getPlmnAllowed(),
++                    satelliteEntitlementResponse.getPlmnBarredList());
++        } catch (Throwable t) {
++            throw new ServiceEntitlementException(
++                    ServiceEntitlementException.ERROR_MALFORMED_HTTP_RESPONSE,
++                    "Failed to parse entitlement response", t);
++        }
+     }
+ 
+     /**

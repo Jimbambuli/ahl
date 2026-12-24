@@ -1,0 +1,17 @@
+Add rowBytes=0 handling
+
+CVE-2026-58997 (high)
+AOSP 215d0c49c0825b9e4a33c8ad840c9bae2a2e3089 (android-security-16.0.0)
+
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -857,7 +857,7 @@ static constexpr auto BadParcelableException = "android/os/BadParcelableExceptio
+ 
+ static bool validateImageInfo(const SkImageInfo& info, int32_t rowBytes) {
+     // TODO: Can we avoid making a SkBitmap for this?
+-    return SkBitmap().setInfo(info, rowBytes);
++    return rowBytes > 0 && SkBitmap().setInfo(info, rowBytes);
+ }
+ 
+ static jobject Bitmap_createFromParcel(JNIEnv* env, jobject, jobject parcel) {

@@ -1,0 +1,38 @@
+Restrict max size for Note.NOTE field
+
+No CVE: a security fix of the same Android security release.
+AOSP 7a3c86a5cc2dbdc76484548813d2783988c3250f (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/contacts/DataRowHandlerForNote.java b/src/com/android/providers/contacts/DataRowHandlerForNote.java
+--- a/src/com/android/providers/contacts/DataRowHandlerForNote.java
++++ b/src/com/android/providers/contacts/DataRowHandlerForNote.java
+@@ -17,6 +17,8 @@ package com.android.providers.contacts;
+ 
+ import android.content.ContentValues;
+ import android.content.Context;
++import android.database.Cursor;
++import android.database.sqlite.SQLiteDatabase;
+ import android.provider.ContactsContract.CommonDataKinds.Note;
+ import com.android.providers.contacts.SearchIndexManager.IndexBuilder;
+ import com.android.providers.contacts.aggregation.AbstractContactAggregator;
+@@ -31,6 +33,20 @@ public class DataRowHandlerForNote extends DataRowHandler {
+         super(context, dbHelper, aggregator, Note.CONTENT_ITEM_TYPE);
+     }
+ 
++    @Override
++    public long insert(SQLiteDatabase db, TransactionContext txContext, long rawContactId,
++            ContentValues values) {
++        applySimpleFieldMaxSize(values, Note.NOTE);
++        return super.insert(db, txContext, rawContactId, values);
++    }
++
++    @Override
++    public boolean update(SQLiteDatabase db, TransactionContext txContext, ContentValues values,
++            Cursor c, boolean callerIsSyncAdapter) {
++        applySimpleFieldMaxSize(values, Note.NOTE);
++        return super.update(db, txContext, values, c, callerIsSyncAdapter);
++    }
++
+     @Override
+     public boolean hasSearchableData() {
+         return true;

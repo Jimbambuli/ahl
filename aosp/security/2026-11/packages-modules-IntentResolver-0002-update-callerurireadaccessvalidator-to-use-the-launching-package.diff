@@ -1,0 +1,20 @@
+Update CallerUriReadAccessValidator to use the launching package name.
+
+CVE-2025-22424 (high)
+CVE-2025-22426 (high)
+CVE-2025-48600 (high)
+AOSP c132c70ec8552564e3c9a5db52c4c6e888e9006c (android-security-16.0.0)
+
+diff --git a/java/src/com/android/intentresolver/domain/UriCallerReadAccessValidator.kt b/java/src/com/android/intentresolver/domain/UriCallerReadAccessValidator.kt
+--- a/java/src/com/android/intentresolver/domain/UriCallerReadAccessValidator.kt
++++ b/java/src/com/android/intentresolver/domain/UriCallerReadAccessValidator.kt
+@@ -71,7 +71,8 @@ constructor(
+ object CallerUriReadAccessValidatorModule {
+     @Provides
+     @PackageName
+-    fun packageName(@ApplicationContext context: Context): String = context.packageName
++    fun packageName(activityModelRepository: ActivityModelRepository): String =
++        activityModelRepository.value.launchedFromPackage
+ 
+     @Provides
+     @LaunchedFromUid

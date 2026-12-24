@@ -1,0 +1,98 @@
+Limit DPC app restrictions to a global maximum of 1000 packages
+
+CVE-2026-59008 (high)
+AOSP 71bdf162ba20528f7e74123ce826903550a35938 (android-security-17.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 d18a25ad752401edf6d50671ae1a65c09da1b7b7
+
+diff --git a/core/java/android/app/admin/DevicePolicyManager.java b/core/java/android/app/admin/DevicePolicyManager.java
+--- a/core/java/android/app/admin/DevicePolicyManager.java
++++ b/core/java/android/app/admin/DevicePolicyManager.java
+@@ -10853,6 +10853,8 @@ public class DevicePolicyManager {
+      * @param settings A {@link Bundle} to be parsed by the receiving application, conveying a new
+      *            set of active restrictions.
+      * @throws SecurityException if {@code admin} is not a device or profile owner.
++     * @throws IllegalStateException if the maximum number of packages with active application
++     *     restrictions across all admins for the user has been reached.
+      * @see #setDelegatedScopes
+      * @see #DELEGATION_APP_RESTRICTIONS
+      * @see UserManager#KEY_RESTRICTIONS_PENDING
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+@@ -330,6 +330,7 @@ import android.app.admin.MultiUserDeviceProvisioningParams;
+ import android.app.admin.MultiUserDeviceProvisioningParamsTransport;
+ import android.app.admin.NetworkEvent;
+ import android.app.admin.PackagePolicy;
++import android.app.admin.PackagePolicyKey;
+ import android.app.admin.PackageSetPolicyValue;
+ import android.app.admin.ParcelableGranteeMap;
+ import android.app.admin.ParcelableResource;
+@@ -768,6 +769,15 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+      */
+     private static final int UNATTENDED_MANAGED_KIOSK_MS = 30000;
+ 
++    /**
++     * The maximum number of packages that can have active application restrictions simultaneously.
++     * This limit is enforced globally per-user, meaning it applies cumulatively across
++     * all admins for a given user.
++     * In addition, different admins setting restrictions on the same target app will be considered
++     * independent entries for this limit.
++     */
++    private static final int MAX_PACKAGES_WITH_APP_RESTRICTIONS = 1000;
++
+     /**
+      * Strings logged with {@link
+      * MetricsProto.MetricsEvent#PROVISIONING_ENTRY_POINT_ADB},
+@@ -12015,6 +12025,22 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         return delegatePackages.size() > 0 ? delegatePackages.get(0) : null;
+     }
+ 
++    private void enforceMaxRestrictedPackagesForEngine(
++            EnforcingAdmin admin, int userId, String packageName, Bundle restrictions) {
++        if (restrictions == null || restrictions.isEmpty()) {
++            return;
++        }
++        Set<PolicyKey> restrictedPackages = mDevicePolicyEngine.getLocalPolicyKeysSetByAllAdmins(
++                PolicyDefinition.GENERIC_APPLICATION_RESTRICTIONS, userId);
++        if (restrictedPackages.size() >= MAX_PACKAGES_WITH_APP_RESTRICTIONS
++                && !restrictedPackages.contains(new PackagePolicyKey(
++                        DevicePolicyIdentifiers.APPLICATION_RESTRICTIONS_POLICY, packageName))) {
++            throw new IllegalStateException("Cannot set application restrictions on more than "
++                    + MAX_PACKAGES_WITH_APP_RESTRICTIONS + " packages");
++        }
++    }
++
++
+     @Override
+     public boolean isCallerApplicationRestrictionsManagingPackage(String callerPackage) {
+         return isCallerDelegate(callerPackage, getCallerIdentity().getUid(),
+@@ -12055,14 +12081,21 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         }
+         EnforcingAdmin enforcingAdmin =  getEnforcingAdmin(caller);
+ 
+-        if (restrictions == null || restrictions.isEmpty()) {
+-            mDevicePolicyEngine.removeLocalPolicy(
+-                    PolicyDefinition.APPLICATION_RESTRICTIONS(packageName), enforcingAdmin,
+-                    affectedUserId);
+-        } else {
+-            mDevicePolicyEngine.setLocalPolicy(
+-                    PolicyDefinition.APPLICATION_RESTRICTIONS(packageName), enforcingAdmin,
+-                    new BundlePolicyValue(restrictions), affectedUserId);
++        synchronized (getLockObject()) {
++            enforceMaxRestrictedPackagesForEngine(
++                    enforcingAdmin, affectedUserId, packageName, restrictions);
++            if (restrictions == null || restrictions.isEmpty()) {
++                mDevicePolicyEngine.removeLocalPolicy(
++                        PolicyDefinition.APPLICATION_RESTRICTIONS(packageName),
++                        enforcingAdmin,
++                        affectedUserId);
++            } else {
++                mDevicePolicyEngine.setLocalPolicy(
++                        PolicyDefinition.APPLICATION_RESTRICTIONS(packageName),
++                        enforcingAdmin,
++                        new BundlePolicyValue(restrictions),
++                        affectedUserId);
++            }
+         }
+ 
+         DevicePolicyEventLogger

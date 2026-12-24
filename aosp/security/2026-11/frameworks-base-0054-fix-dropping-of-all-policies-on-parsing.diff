@@ -1,0 +1,31 @@
+Fix dropping of all policies on parsing IllegalArgumentException
+
+CVE-2026-59021 (high)
+AOSP 3d92ee0f876e013c3f9efec245d5ad846228ca32 (android-security-16.0.0)
+
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java
+@@ -2785,8 +2785,7 @@ final class DevicePolicyEngine {
+ 
+                 readInnerLocked(parser);
+ 
+-            } catch (XmlPullParserException | IOException | ClassNotFoundException
+-                    | IllegalArgumentException e) {
++            } catch (XmlPullParserException | IOException | ClassNotFoundException e) {
+                 Slogf.wtf(TAG, "Error parsing resources file", e);
+             } finally {
+                 IoUtils.closeQuietly(input);
+@@ -2845,7 +2844,11 @@ final class DevicePolicyEngine {
+                         if (policyDefinition == null) {
+                             Slogf.w(TAG, "Skipping policy state - unknown policy definition");
+                         } else {
+-                            policyState = PolicyState.readFromXml(policyDefinition, parser);
++                            try {
++                                policyState = PolicyState.readFromXml(policyDefinition, parser);
++                            } catch (IllegalArgumentException e) {
++                                Slogf.wtf(TAG, "Error parsing policy state", e);
++                            }
+                         }
+                         break;
+                     default:

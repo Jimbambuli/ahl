@@ -1,0 +1,49 @@
+Check for overrun in legacy keyblob tags
+
+CVE-2026-59010 (high)
+AOSP c9f980ac9c12acb7657921c18859c8889ff73d53 (android-security-16.0.0)
+
+diff --git a/common/src/keyblob/legacy/tests.rs b/common/src/keyblob/legacy/tests.rs
+--- a/common/src/keyblob/legacy/tests.rs
++++ b/common/src/keyblob/legacy/tests.rs
+@@ -280,3 +280,27 @@ fn test_deserialize_encrypted_keyblob_truncated() {
+         );
+     }
+ }
++
++#[test]
++fn test_deserialize_encrypted_keyblob_overrun() {
++    let data = hex::decode(concat!(
++        "00", // format
++        "01000000",
++        "aa", // nonce
++        "02000000",
++        "bbbb", // ciphertext
++        "01000000",
++        "cc", // tag
++        concat!(
++            "00000000", // no blob data
++            "00000000", // no params
++            "00000000", // zero size of params
++        ),
++        concat!(
++            "00000001", // blob data
++            "000000",   // truncated params
++        ),
++    ))
++    .unwrap();
++    assert!(EncryptedKeyBlob::deserialize(&data).is_err());
++}
+diff --git a/common/src/tag/legacy.rs b/common/src/tag/legacy.rs
+--- a/common/src/tag/legacy.rs
++++ b/common/src/tag/legacy.rs
+@@ -299,6 +299,9 @@ fn consume_blob(
+ /// modified to contain the unconsumed part of the data.
+ pub fn deserialize(data: &mut &[u8]) -> Result<Vec<KeyParam>, Error> {
+     let blob_data_size = consume_u32(data)? as usize;
++    if blob_data_size > data.len() {
++        return Err(km_err!(InvalidKeyBlob, "failed to find {blob_data_size} bytes"));
++    }
+ 
+     let blob_data = &data[..blob_data_size];
+     let mut next_blob_offset = 0;

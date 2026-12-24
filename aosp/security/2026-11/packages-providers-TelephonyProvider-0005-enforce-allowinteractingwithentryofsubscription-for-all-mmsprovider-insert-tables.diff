@@ -1,0 +1,30 @@
+Enforce allowInteractingWithEntryOfSubscription for all MmsProvider insert tables
+
+CVE-2026-59005 (high)
+AOSP 70b9404db328f3f3d4b1ba3c0ec76637d3bdf88e (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/telephony/MmsProvider.java b/src/com/android/providers/telephony/MmsProvider.java
+--- a/src/com/android/providers/telephony/MmsProvider.java
++++ b/src/com/android/providers/telephony/MmsProvider.java
+@@ -481,14 +481,14 @@ public class MmsProvider extends ContentProvider {
+             }
+         }
+ 
+-        if (table.equals(TABLE_PDU)) {
+-            if (!ProviderUtil.allowInteractingWithEntryOfSubscription(getContext(), subId,
+-                    callerUserHandle)) {
+-                TelephonyUtils.showSwitchToManagedProfileDialogIfAppropriate(getContext(), subId,
+-                        callerUid, callerPkg);
+-                return null;
+-            }
++        if (!ProviderUtil.allowInteractingWithEntryOfSubscription(
++                getContext(), subId, callerUserHandle)) {
++            TelephonyUtils.showSwitchToManagedProfileDialogIfAppropriate(
++                    getContext(), subId, callerUid, callerPkg);
++            return null;
++        }
+ 
++        if (table.equals(TABLE_PDU)) {
+             boolean addDate = !values.containsKey(Mms.DATE);
+             boolean addMsgBox = !values.containsKey(Mms.MESSAGE_BOX);
+ 
