@@ -1,0 +1,18 @@
+Fix bad free when limit exceeded.
+
+CVE-2026-28668 (high)
+AOSP 50cbdffd6f7e6e24327120c0ef5133abff8bbc14 (android-security-16.0.0)
+
+diff --git a/libc/bionic/malloc_limit.cpp b/libc/bionic/malloc_limit.cpp
+--- a/libc/bionic/malloc_limit.cpp
++++ b/libc/bionic/malloc_limit.cpp
+@@ -200,8 +200,7 @@ static void* LimitRealloc(void* old_mem, size_t bytes) {
+   if (bytes > old_usable_size && !CheckLimit(bytes - old_usable_size)) {
+     warning_log("malloc_limit: realloc(%p, %zu) exceeds limit %" PRId64, old_mem, bytes,
+                 gAllocLimit);
+-    // Free the old pointer.
+-    LimitFree(old_mem);
++    // Do not free the old pointer, it's still valid.
+     return nullptr;
+   }
+ 

@@ -1,0 +1,18 @@
+Catch OutOfMemoryError while parsing xml in GameManagerService
+
+CVE-2026-28596 (high)
+AOSP 581fd9950f41089e86c6b655c1b5fd8a44509b28 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/app/GameManagerService.java b/services/core/java/com/android/server/app/GameManagerService.java
+--- a/services/core/java/com/android/server/app/GameManagerService.java
++++ b/services/core/java/com/android/server/app/GameManagerService.java
+@@ -632,7 +632,8 @@ public final class GameManagerService extends IGameManagerService.Stub {
+                         array.recycle();
+                     }
+                 }
+-            } catch (NameNotFoundException | XmlPullParserException | IOException ex) {
++            } catch (NameNotFoundException | XmlPullParserException | IOException
++                     | OutOfMemoryError ex) {
+                 // set flag back to default values when parsing fails
+                 mPerfModeOverridden = false;
+                 mBatteryModeOverridden = false;

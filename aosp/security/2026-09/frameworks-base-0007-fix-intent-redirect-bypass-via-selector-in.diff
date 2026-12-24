@@ -1,0 +1,17 @@
+Fix intent redirect bypass via selector in addCreatorToken
+
+CVE-2026-28599 (high)
+AOSP 5108d2606324c1401abfa0110373052d62269f24 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -19861,7 +19861,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+ 
+         String targetPackage = intent.getComponent() != null
+                 ? intent.getComponent().getPackageName()
+-                : intent.getPackage();
++                : null;
+         final boolean isCreatorSameAsTarget = creatorPackage != null && creatorPackage.equals(
+                 targetPackage);
+         final boolean noExtraIntentKeys =

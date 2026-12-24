@@ -1,0 +1,94 @@
+Fix NAN frequency list handling in AIDL interfaces.
+
+No CVE: a security fix of the same Android security release.
+AOSP b812bef955e987556c8afaa316bfe482c51c64d9 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 aae3e1b4017ff0329a2cd6d04f3f993c964074bd
+
+diff --git a/wpa_supplicant/aidl/vendor/p2p_iface.cpp b/wpa_supplicant/aidl/vendor/p2p_iface.cpp
+--- a/wpa_supplicant/aidl/vendor/p2p_iface.cpp
++++ b/wpa_supplicant/aidl/vendor/p2p_iface.cpp
+@@ -2171,18 +2171,28 @@ P2pIface::startUsdBasedServiceDiscoveryInternal(
+ 	params.ttl = serviceDiscoveryConfig.timeoutInSeconds;
+ 	params.query_period = DEFAULT_QUERY_PERIOD_MS;
+ 	params.freq = NAN_USD_DEFAULT_FREQ;
++	std::vector<int32_t> freqListCopy;
++	int *all_freqs = nullptr;
+ 	if (serviceDiscoveryConfig.bandMask != 0) {
+ 		// TODO convert band to channel instead of scanning all channel frequencies.
+-		params.freq_list = wpas_nan_usd_all_freqs(wpa_s);
++		// This allocates memory that needs to be freed.
++		all_freqs = wpas_nan_usd_all_freqs(wpa_s);
++		params.freq_list = all_freqs;
+ 	} else if (serviceDiscoveryConfig.frequencyListMhz.size() != 0) {
+ 		params.freq = serviceDiscoveryConfig.frequencyListMhz.front();
+-		if (serviceDiscoveryConfig.frequencyListMhz.size() > 1)
+-			params.freq_list = serviceDiscoveryConfig.frequencyListMhz.data() + 1;
++		if (serviceDiscoveryConfig.frequencyListMhz.size() > 1) {
++			freqListCopy.assign(
++				serviceDiscoveryConfig.frequencyListMhz.begin() + 1,
++				serviceDiscoveryConfig.frequencyListMhz.end());
++			freqListCopy.push_back(0);
++			params.freq_list = freqListCopy.data();
++		}
+ 	}
+ 	sessionId = wpas_nan_usd_subscribe(wpa_s, serviceDiscoveryConfig.serviceName.c_str(),
+ 					      (enum nan_service_protocol_type)
+ 						  serviceDiscoveryConfig.serviceProtocolType,
+ 						  service_specific_info, &params, true);
++	os_free(all_freqs);
+ 
+ 	if (sessionId > 0) {
+ 		return {sessionId, ndk::ScopedAStatus::ok()};
+diff --git a/wpa_supplicant/aidl/vendor/sta_iface.cpp b/wpa_supplicant/aidl/vendor/sta_iface.cpp
+--- a/wpa_supplicant/aidl/vendor/sta_iface.cpp
++++ b/wpa_supplicant/aidl/vendor/sta_iface.cpp
+@@ -405,7 +405,7 @@ bool validateUsdSubscribeConfig(UsdSubscribeConfig subscribeConfig) {
+ 	return true;
+ }
+ 
+-struct nan_publish_params convertAidlNanPublishParamsToInternal(UsdPublishConfig publishConfig) {
++struct nan_publish_params convertAidlNanPublishParamsToInternal(const UsdPublishConfig& publishConfig) {
+ 	struct nan_publish_params nanPublishParams;
+ 	nanPublishParams.unsolicited =
+ 		publishConfig.publishType == UsdPublishConfig::PublishType::UNSOLICITED_ONLY
+@@ -426,7 +426,7 @@ struct nan_publish_params convertAidlNanPublishParamsToInternal(UsdPublishConfig
+ }
+ 
+ struct nan_subscribe_params convertAidlNanSubscribeParamsToInternal(
+-		UsdSubscribeConfig subscribeConfig) {
++		const UsdSubscribeConfig& subscribeConfig) {
+ 	struct nan_subscribe_params nanSubscribeParams;
+ 	nanSubscribeParams.active =
+ 		subscribeConfig.subscribeType == UsdSubscribeConfig::SubscribeType::ACTIVE_MODE;
+@@ -2775,6 +2775,15 @@ ndk::ScopedAStatus StaIface::startUsdPublishInternal(
+ 	struct nan_publish_params nanPublishParams =
+ 		convertAidlNanPublishParamsToInternal(usdPublishConfig);
+ 
++	std::vector<int32_t> freqListCopy;
++	if (!usdPublishConfig.usdBaseConfig.freqsMhz.empty()) {
++		freqListCopy = usdPublishConfig.usdBaseConfig.freqsMhz;
++		freqListCopy.push_back(0);
++		nanPublishParams.freq_list = freqListCopy.data();
++	} else {
++		nanPublishParams.freq_list = nullptr;
++	}
++
+ 	int publishId = wpas_nan_usd_publish(
+ 		wpa_s, usdPublishConfig.usdBaseConfig.serviceName.c_str(),
+ 		convertAidlServiceProtoTypeToInternal(
+@@ -2812,6 +2821,15 @@ ndk::ScopedAStatus StaIface::startUsdSubscribeInternal(
+ 	struct nan_subscribe_params nanSubscribeParams =
+ 		convertAidlNanSubscribeParamsToInternal(usdSubscribeConfig);
+ 
++	std::vector<int32_t> freqListCopy;
++	if (!usdSubscribeConfig.usdBaseConfig.freqsMhz.empty()) {
++		freqListCopy = usdSubscribeConfig.usdBaseConfig.freqsMhz;
++		freqListCopy.push_back(0);
++		nanSubscribeParams.freq_list = freqListCopy.data();
++	} else {
++		nanSubscribeParams.freq_list = nullptr;
++	}
++
+ 	int subscribeId = wpas_nan_usd_subscribe(
+ 		wpa_s, usdSubscribeConfig.usdBaseConfig.serviceName.c_str(),
+ 		convertAidlServiceProtoTypeToInternal(

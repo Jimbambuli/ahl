@@ -1,0 +1,18 @@
+Fix silence-injection policy skip in VirtualAudioController
+
+CVE-2026-58841 (high)
+AOSP 3184e06e737abef4dc41d6c3d7ac5af81631ceb1 (android-security-16.0.0)
+
+diff --git a/services/companion/java/com/android/server/companion/virtual/audio/VirtualAudioController.java b/services/companion/java/com/android/server/companion/virtual/audio/VirtualAudioController.java
+--- a/services/companion/java/com/android/server/companion/virtual/audio/VirtualAudioController.java
++++ b/services/companion/java/com/android/server/companion/virtual/audio/VirtualAudioController.java
+@@ -100,8 +100,8 @@ public final class VirtualAudioController implements AudioPlaybackCallback, Audi
+             mRunningAppUids.clear();
+             mPlayingAppUids.clear();
+         }
++        mAudioPlaybackDetector.register(/* callback= */ this);
+         if (configChangedCallback != null) {
+-            mAudioPlaybackDetector.register(/* callback= */ this);
+             mAudioRecordingDetector.register(/* callback= */ this);
+         }
+     }

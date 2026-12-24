@@ -1,0 +1,20 @@
+Fix out-of-bounds write in checkUiccListenConfigNeeded
+
+CVE-2026-55277 (critical)
+AOSP 8181cc81e3000afaadf2ab707ac4cf672af66d41 (android-security-17.0.0)
+
+diff --git a/NfcNci/nci/jni/RoutingManager.cpp b/NfcNci/nci/jni/RoutingManager.cpp
+--- a/NfcNci/nci/jni/RoutingManager.cpp
++++ b/NfcNci/nci/jni/RoutingManager.cpp
+@@ -1071,6 +1071,11 @@ bool RoutingManager::checkUiccListenConfigNeeded(
+     }
+   }
+   if (!found) {
++    if (mNfceeListenConfig.nb_config >= NFA_EE_MAX_EE_SUPPORTED) {
++      LOG(ERROR) << StringPrintf("%s: Exceeded max EE supported count (%d)", fn,
++                                 NFA_EE_MAX_EE_SUPPORTED);
++      return false;
++    }
+     mNfceeListenConfig.config[mNfceeListenConfig.nb_config].nfcee_id = eeHandle;
+     mNfceeListenConfig.config[mNfceeListenConfig.nb_config].tech_mask =
+         seTechMask;

@@ -1,0 +1,157 @@
+Use consistent mmap/unmap sizes in MemoryIntArray
+
+CVE-2026-28594 (high)
+LineageOS lineage-23.2 74dd6d0cc645, their backport of a change of AOSP (Change-Id Id6ff65e9fdbb2d98974f9b78c73f005c6dbf9867)
+
+diff --git a/core/java/android/util/MemoryIntArray.java b/core/java/android/util/MemoryIntArray.java
+--- a/core/java/android/util/MemoryIntArray.java
++++ b/core/java/android/util/MemoryIntArray.java
+@@ -49,6 +49,8 @@ import java.util.UUID;
+  *
+  * @hide
+  */
++// TODO(b/498720726): Refactor this class to be implemented entirely in terms of SharedMemory,
++// instead of manually managing the FD and ashmem regions using JNI.
+ public final class MemoryIntArray implements Parcelable, Closeable {
+     private static final String TAG = "MemoryIntArray";
+ 
+@@ -75,10 +77,10 @@ public final class MemoryIntArray implements Parcelable, Closeable {
+         mIsOwner = true;
+         final String name = UUID.randomUUID().toString();
+         mFd = nativeCreate(name, size);
+-        mMemoryAddr = nativeOpen(mFd, mIsOwner);
+         // Note that we use the effective size after allocation, rather than the provided size,
+         // preserving compat with the original behavior. In practice these should be equivalent.
+         mSize = nativeSize(mFd);
++        mMemoryAddr = nativeOpen(mFd, mIsOwner, mSize);
+         mCloseGuard.open("MemoryIntArray.close");
+     }
+ 
+@@ -89,8 +91,8 @@ public final class MemoryIntArray implements Parcelable, Closeable {
+             throw new IOException("No backing file descriptor");
+         }
+         mFd = pfd.detachFd();
+-        mMemoryAddr = nativeOpen(mFd, mIsOwner);
+         mSize = nativeSize(mFd);
++        mMemoryAddr = nativeOpen(mFd, mIsOwner, mSize);
+         mCloseGuard.open("MemoryIntArray.close");
+     }
+ 
+@@ -147,7 +149,7 @@ public final class MemoryIntArray implements Parcelable, Closeable {
+     @Override
+     public void close() throws IOException {
+         if (!isClosed()) {
+-            nativeClose(mFd, mMemoryAddr, mIsOwner);
++            nativeClose(mFd, mMemoryAddr, mIsOwner, mSize);
+             mFd = -1;
+             mCloseGuard.close();
+         }
+@@ -227,8 +229,10 @@ public final class MemoryIntArray implements Parcelable, Closeable {
+     }
+ 
+     private native int nativeCreate(String name, int size);
+-    private native long nativeOpen(int fd, boolean owner);
+-    private native void nativeClose(int fd, long memoryAddr, boolean owner);
++    // The same explicit size should always be passed to nativeOpen() and nativeClose() to ensure
++    // consistency between mmap() and munmap().
++    private native long nativeOpen(int fd, boolean owner, int size);
++    private native void nativeClose(int fd, long memoryAddr, boolean owner, int size);
+     private native int nativeGet(int fd, long memoryAddr, int index);
+     private native void nativeSet(int fd, long memoryAddr, int index, int value);
+     private native int nativeSize(int fd);
+diff --git a/core/jni/android_util_MemoryIntArray.cpp b/core/jni/android_util_MemoryIntArray.cpp
+--- a/core/jni/android_util_MemoryIntArray.cpp
++++ b/core/jni/android_util_MemoryIntArray.cpp
+@@ -21,6 +21,19 @@
+ 
+ namespace android {
+ 
++// Atomics should be safe to use across processes if they are lock free.
++static_assert(std::atomic_int::is_always_lock_free, "atomic_int is not always lock free");
++
++static int arraySize(int nrElms)
++{
++    return sizeof(std::atomic_int) * nrElms;
++}
++
++static int arrayNrElms(int arraySize)
++{
++    return arraySize / sizeof(std::atomic_int);
++}
++
+ static jint android_util_MemoryIntArray_create(JNIEnv* env, jobject clazz, jstring name,
+         jint size)
+ {
+@@ -35,7 +48,7 @@ static jint android_util_MemoryIntArray_create(JNIEnv* env, jobject clazz, jstri
+     }
+ 
+     const char* nameStr = env->GetStringUTFChars(name, NULL);
+-    const int ashmemSize = sizeof(std::atomic_int) * size;
++    const int ashmemSize = arraySize(size);
+     int fd = ashmem_create_region(nameStr, ashmemSize);
+     env->ReleaseStringUTFChars(name, nameStr);
+ 
+@@ -53,9 +66,8 @@ static jint android_util_MemoryIntArray_create(JNIEnv* env, jobject clazz, jstri
+     return fd;
+ }
+ 
+-static jlong android_util_MemoryIntArray_open(JNIEnv* env, jobject clazz, jint fd,
+-    jboolean owner)
+-{
++static jlong android_util_MemoryIntArray_open(JNIEnv* env, jobject clazz, jint fd, jboolean owner,
++                                              jint size) {
+     if (fd < 0) {
+         jniThrowException(env, "java/io/IOException", "bad file descriptor");
+         return -1;
+@@ -66,7 +78,7 @@ static jlong android_util_MemoryIntArray_open(JNIEnv* env, jobject clazz, jint f
+         return -1;
+     }
+ 
+-    int ashmemSize = ashmem_get_size_region(fd);
++    int ashmemSize = arraySize(size);
+     if (ashmemSize <= 0) {
+         jniThrowException(env, "java/io/IOException", "bad ashmem size");
+         return -1;
+@@ -96,7 +108,6 @@ static jlong android_util_MemoryIntArray_open(JNIEnv* env, jobject clazz, jint f
+     }
+ 
+     if (owner) {
+-        int size = ashmemSize / sizeof(std::atomic_int);
+         new (ashmemAddr) std::atomic_int[size];
+     }
+ 
+@@ -112,7 +123,7 @@ static jlong android_util_MemoryIntArray_open(JNIEnv* env, jobject clazz, jint f
+ }
+ 
+ static void android_util_MemoryIntArray_close(JNIEnv* env, jobject clazz, jint fd,
+-    jlong ashmemAddr, jboolean owner)
++    jlong ashmemAddr, jboolean owner, jint size)
+ {
+     if (fd < 0) {
+         jniThrowException(env, "java/io/IOException", "bad file descriptor");
+@@ -124,7 +135,7 @@ static void android_util_MemoryIntArray_close(JNIEnv* env, jobject clazz, jint f
+         return;
+     }
+ 
+-    int ashmemSize = ashmem_get_size_region(fd);
++    int ashmemSize = arraySize(size);
+     if (ashmemSize <= 0) {
+         jniThrowException(env, "java/io/IOException", "bad ashmem size");
+         return;
+@@ -206,13 +217,13 @@ static jint android_util_MemoryIntArray_size(JNIEnv* env, jobject clazz, jint fd
+         jniThrowIOException(env, errno);
+         return -1;
+     }
+-    return ashmemSize / sizeof(std::atomic_int);
++    return arrayNrElms(ashmemSize);
+ }
+ 
+ static const JNINativeMethod methods[] = {
+     {"nativeCreate",  "(Ljava/lang/String;I)I", (void*)android_util_MemoryIntArray_create},
+-    {"nativeOpen",  "(IZ)J", (void*)android_util_MemoryIntArray_open},
+-    {"nativeClose", "(IJZ)V", (void*)android_util_MemoryIntArray_close},
++    {"nativeOpen",  "(IZI)J", (void*)android_util_MemoryIntArray_open},
++    {"nativeClose", "(IJZI)V", (void*)android_util_MemoryIntArray_close},
+     {"nativeGet",  "(IJI)I", (void*)android_util_MemoryIntArray_get},
+     {"nativeSet", "(IJII)V", (void*) android_util_MemoryIntArray_set},
+     {"nativeSize", "(I)I", (void*) android_util_MemoryIntArray_size},

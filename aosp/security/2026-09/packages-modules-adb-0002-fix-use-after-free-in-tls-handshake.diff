@@ -1,0 +1,156 @@
+Fix Use-After-Free in TLS handshake.
+
+CVE-2026-28604 (critical)
+AOSP f487f473c82d5bfd90f26e7d7ee9cea0cafde353 (android-security-16.0.0)
+
+diff --git a/daemon/auth.cpp b/daemon/auth.cpp
+--- a/daemon/auth.cpp
++++ b/daemon/auth.cpp
+@@ -418,20 +418,42 @@ void adbd_auth_tls_handshake(atransport* t) {
+         CHECK(rsa_pkey);
+     }
+ 
+-    std::thread([t]() {
++    void* arg = transport_to_callback_arg(t);
++    auto connection = t->connection();
++    std::thread([arg, connection]() {
+         std::string auth_key;
+-        if (t->connection()->DoTlsHandshake(rsa_pkey, &auth_key)) {
++        // To avoid blocking the fdevent thread, we run the handshake in a thread.
++        bool connected = connection->DoTlsHandshake(rsa_pkey, &auth_key);
++
++        // Move back to the fdevent thread to safely verify the transport's liveness
++        // and update its state. All transport state mutations and the
++        // transport_from_callback_arg() lookup must be performed on the looper
++        // thread to ensure thread-safety and avoid race conditions with
++        // transport destruction.
++        fdevent_run_on_looper([arg, auth_key = std::move(auth_key), connected]() {
++            atransport* t = transport_from_callback_arg(arg);
++            if (!t) {
++                if (connected) {
++                    LOG(ERROR) << "TLS handshake succeeded for deleted transport, ignoring";
++                }
++                return;
++            }
++
++            if (!connected) {
++                // Only allow one attempt at the handshake.
++                t->Kick();
++                return;
++            }
++
+             VLOG(AUTH) << "auth_key=" << auth_key;
+             if (t->IsTcpDevice()) {
+                 t->auth_key = auth_key;
+                 adbd_wifi_secure_connect(t);
+             } else {
++                // TODO(505788736): This code is most likely dead.
+                 adbd_auth_verified(t);
+                 adbd_notify_framework_connected_key(t);
+             }
+-        } else {
+-            // Only allow one attempt at the handshake.
+-            t->Kick();
+-        }
++        });
+     }).detach();
+ }
+diff --git a/transport.cpp b/transport.cpp
+--- a/transport.cpp
++++ b/transport.cpp
+@@ -511,7 +511,10 @@ bool FdConnection::Write(apacket* packet) {
+     return true;
+ }
+ 
+-bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
++#if ADB_HOST
++bool FdConnection::DoTlsHandshake(RSA* key, std::string*) {
++    // DoTlsHandshake can be a long operation, and should not block the fdevent thread.
++
+     bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
+     if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
+         LOG(ERROR) << "EVP_PKEY_set1_RSA failed";
+@@ -522,13 +525,9 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+     auto evp_str = Key::ToPEMString(evp_pkey.get());
+ 
+     int osh = cast_handle_to_int(adb_get_os_handle(fd_));
+-#if ADB_HOST
+     tls_ = TlsConnection::Create(TlsConnection::Role::Client, x509_str, evp_str, osh);
+-#else
+-    tls_ = TlsConnection::Create(TlsConnection::Role::Server, x509_str, evp_str, osh);
+-#endif
+     CHECK(tls_);
+-#if ADB_HOST
++
+     // TLS 1.3 gives the client no message if the server rejected the
+     // certificate. This will enable a check in the tls connection to check
+     // whether the client certificate got rejected. Note that this assumes
+@@ -539,16 +538,59 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+     tls_->SetCertificateCallback(adb_tls_set_certificate);
+     // Allow any server certificate
+     tls_->SetCertVerifyCallback([](X509_STORE_CTX*) { return 1; });
++
++    auto err = tls_->DoHandshake();
++    if (err == TlsError::Success) {
++        return true;
++    }
++
++    tls_.reset();
++    return false;
++}
+ #else
++bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
++    // DoTlsHandshake can be a long operation, and should not block the fdevent thread.
++
++    bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
++    if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
++        LOG(ERROR) << "EVP_PKEY_set1_RSA failed";
++        return false;
++    }
++    auto x509 = GenerateX509Certificate(evp_pkey.get());
++    auto x509_str = X509ToPEMString(x509.get());
++    auto evp_str = Key::ToPEMString(evp_pkey.get());
++
++    int osh = cast_handle_to_int(adb_get_os_handle(fd_));
++    tls_ = TlsConnection::Create(TlsConnection::Role::Server, x509_str, evp_str, osh);
++    CHECK(tls_);
++
+     // Add callback to check certificate against a list of known public keys
+     tls_->SetCertVerifyCallback(
+             [auth_key](X509_STORE_CTX* ctx) { return adbd_tls_verify_cert(ctx, auth_key); });
+     // Add the list of allowed client CA issuers
+     auto ca_list = adbd_tls_client_ca_list();
+     tls_->SetClientCAList(ca_list.get());
+-#endif
++
++    // Set a timeout for the TLS handshake to prevent a malicious or slow client
++    // from blocking this thread indefinitely.
++    struct timeval timeout;
++    timeout.tv_sec = 3;
++    timeout.tv_usec = 0;
++    if (adb_setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0) {
++        PLOG(ERROR) << "failed to set TLS handshake read timeout";
++    }
++    if (adb_setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0) {
++        PLOG(ERROR) << "failed to set TLS handshake write timeout";
++    }
+ 
+     auto err = tls_->DoHandshake();
++
++    // Reset the timeout after the handshake is done.
++    timeout.tv_sec = 0;
++    timeout.tv_usec = 0;
++    adb_setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
++    adb_setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
++
+     if (err == TlsError::Success) {
+         return true;
+     }
+@@ -556,6 +598,7 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+     tls_.reset();
+     return false;
+ }
++#endif
+ 
+ void FdConnection::Close() {
+     adb_shutdown(fd_.get());

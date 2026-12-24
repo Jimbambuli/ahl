@@ -1,0 +1,94 @@
+Fix OOB in DynamicsProcessing MBC band processing
+
+No CVE: a security fix of the same Android security release.
+AOSP 2cd4f2d9a1b0c3199bb6aa1dc3d0e98543af8d7f (android-security-16.0.0)
+
+diff --git a/media/libeffects/dynamicsproc/EffectDynamicsProcessing.cpp b/media/libeffects/dynamicsproc/EffectDynamicsProcessing.cpp
+--- a/media/libeffects/dynamicsproc/EffectDynamicsProcessing.cpp
++++ b/media/libeffects/dynamicsproc/EffectDynamicsProcessing.cpp
+@@ -1090,6 +1090,11 @@ int DP_setParameter(DynamicsProcessingContext *pContext,
+         const float cutoffFrequency = values[1].f;
+         const float gain = values[2].f;
+ 
++        if (!std::isfinite(cutoffFrequency) || cutoffFrequency < 0 ||
++                cutoffFrequency > (float)pContext->mConfig.inputCfg.samplingRate / 2) {
++            status = -EINVAL;
++            break;
++        }
+ 
+         ALOGVV(" %s channel: %d, band::%d, enabled:%d, cutoffFrequency:%f, gain%f\n",
+                 (command == DP_PARAM_PRE_EQ_BAND ? "preEqBand" : "postEqBand"), channel, band,
+@@ -1181,6 +1186,12 @@ int DP_setParameter(DynamicsProcessingContext *pContext,
+         const float preGain = values[9].f;
+         const float postGain = values[10].f;
+ 
++        if (!std::isfinite(cutoffFrequency) || cutoffFrequency < 0 ||
++                cutoffFrequency > (float)pContext->mConfig.inputCfg.samplingRate / 2) {
++            status = -EINVAL;
++            break;
++        }
++
+         ALOGVV(" mbcBand channel: %d, band::%d, enabled:%d, cutoffFrequency:%f, attackTime:%f,"
+                 "releaseTime:%f, ratio:%f, threshold:%f, kneeWidth:%f, noiseGateThreshold:%f,"
+                 "expanderRatio:%f, preGain:%f, postGain:%f\n",
+diff --git a/media/libeffects/dynamicsproc/aidl/DynamicsProcessingContext.cpp b/media/libeffects/dynamicsproc/aidl/DynamicsProcessingContext.cpp
+--- a/media/libeffects/dynamicsproc/aidl/DynamicsProcessingContext.cpp
++++ b/media/libeffects/dynamicsproc/aidl/DynamicsProcessingContext.cpp
+@@ -409,6 +409,11 @@ bool DynamicsProcessingContext::validateBandConfig(const std::vector<T>& bands,
+             LOG(ERROR) << __func__ << " " << band.toString() << " found duplicate";
+             return false;
+         }
++        if (!std::isfinite(band.cutoffFrequencyHz) || band.cutoffFrequencyHz < 0 ||
++            band.cutoffFrequencyHz > (float)mCommon.input.base.sampleRate / 2) {
++            LOG(ERROR) << __func__ << " " << band.toString() << " invalid cutoffFrequencyHz";
++            return false;
++        }
+         freqs[band.band] = band.cutoffFrequencyHz;
+     }
+     return true;
+diff --git a/media/libeffects/dynamicsproc/dsp/DPFrequency.cpp b/media/libeffects/dynamicsproc/dsp/DPFrequency.cpp
+--- a/media/libeffects/dynamicsproc/dsp/DPFrequency.cpp
++++ b/media/libeffects/dynamicsproc/dsp/DPFrequency.cpp
+@@ -20,6 +20,7 @@
+ #include <log/log.h>
+ #include "DPFrequency.h"
+ #include <algorithm>
++#include <cmath>
+ #include <sys/param.h>
+ 
+ namespace dp_fx {
+@@ -89,9 +90,12 @@ void ChannelBuffer::initBuffers(unsigned int blockSize, unsigned int overlapSize
+ }
+ 
+ void ChannelBuffer::computeBinStartStop(BandParams &bp, size_t binStart) {
+-
+     bp.binStart = binStart;
+-    bp.binStop = (int)(0.5 + bp.freqCutoffHz * mBlockSize / mSamplingRate);
++    const size_t maxBin = mBlockSize / 2; // Nyquist bin
++    const float raw = 0.5f + bp.freqCutoffHz * (float)mBlockSize / (float)mSamplingRate;
++    bp.binStop = (!std::isfinite(raw) || raw < 0.0f) ? 0
++               : (raw > (float)maxBin)               ? maxBin
++               : (size_t)raw;
+ }
+ 
+ //== LinkedLimiters Helper
+@@ -506,7 +510,8 @@ size_t DPFrequency::processFirstStages(ChannelBuffer &cb) {
+             float preGainFactor = dBtoLinear(pMbcBandParams->gainPreDb);
+             float preGainSquared = preGainFactor * preGainFactor;
+ 
+-            for (size_t k = pMbcBandParams->binStart; k <= pMbcBandParams->binStop; k++) {
++            for (size_t k = pMbcBandParams->binStart;
++                 k <= pMbcBandParams->binStop && k < maxBin; k++) {
+                 fEnergySum += std::norm(cb.complexTemp[k]) * preGainSquared; //mag squared
+             }
+ 
+@@ -567,7 +572,8 @@ size_t DPFrequency::processFirstStages(ChannelBuffer &cb) {
+             newFactor *= dBtoLinear(pMbcBandParams->gainPostDb);
+ 
+             //apply to this band
+-            for (size_t k = pMbcBandParams->binStart; k <= pMbcBandParams->binStop; k++) {
++            for (size_t k = pMbcBandParams->binStart;
++                 k <= pMbcBandParams->binStop && k < maxBin; k++) {
+                 cb.complexTemp[k] *= newFactor;
+             }
+ 

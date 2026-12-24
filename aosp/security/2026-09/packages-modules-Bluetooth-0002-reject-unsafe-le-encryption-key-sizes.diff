@@ -1,0 +1,122 @@
+Reject unsafe LE encryption key sizes
+
+CVE-2026-28590 (critical)
+AOSP 8b61335e49847e62aaa30bdacd2fcf80a1c411d8 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 86853a1a111e65076115e142cc2b216d01eee2f7
+
+diff --git a/system/stack/btm/btm_sec.cc b/system/stack/btm/btm_sec.cc
+--- a/system/stack/btm/btm_sec.cc
++++ b/system/stack/btm/btm_sec.cc
+@@ -3432,17 +3432,6 @@ void btm_sec_encrypt_change(uint16_t handle, tHCI_STATUS status, uint8_t encr_en
+   }
+ }
+ 
+-constexpr int MIN_KEY_SIZE = 7;
+-constexpr int MIN_KEY_SIZE_DEFAULT = MIN_KEY_SIZE;
+-constexpr int MAX_KEY_SIZE = 16;
+-static uint8_t get_min_enc_key_size() {
+-  static uint8_t min_key_size = (uint8_t)std::min(
+-          std::max(android::sysprop::bluetooth::Gap::min_key_size().value_or(MIN_KEY_SIZE_DEFAULT),
+-                   MIN_KEY_SIZE),
+-          MAX_KEY_SIZE);
+-  return min_key_size;
+-}
+-
+ static void read_encryption_key_size_complete_after_encryption_change(uint8_t status,
+                                                                       uint16_t handle,
+                                                                       uint8_t key_size) {
+@@ -3462,7 +3451,7 @@ static void read_encryption_key_size_complete_after_encryption_change(uint8_t st
+     return;
+   }
+ 
+-  if (key_size < get_min_enc_key_size()) {
++  if (key_size < btm_sec_get_min_enc_key_size()) {
+     log::error("encryption key too short, disconnecting. handle:0x{:x},key_size:{}", handle,
+                key_size);
+ 
+@@ -4051,7 +4040,7 @@ static void read_encryption_key_size_complete_after_key_refresh(uint8_t status,
+     return;
+   }
+ 
+-  if (key_size < get_min_enc_key_size()) {
++  if (key_size < btm_sec_get_min_enc_key_size()) {
+     log::error("encryption key too short, disconnecting. handle: 0x{:x} key_size {}", handle,
+                key_size);
+ 
+@@ -5282,3 +5271,11 @@ void btm_sec_set_peer_sec_caps(uint16_t hci_handle, bool ssp_supported, bool hos
+   p_dev_rec->remote_supports_bredr = br_edr_supported;
+   p_dev_rec->remote_supports_ble = le_supported;
+ }
++
++uint8_t btm_sec_get_min_enc_key_size() {
++  static uint8_t min_key_size = (uint8_t)std::min(
++          std::max(android::sysprop::bluetooth::Gap::min_key_size().value_or(MIN_KEY_SIZE_DEFAULT),
++                   MIN_KEY_SIZE),
++          MAX_KEY_SIZE);
++  return min_key_size;
++}
+diff --git a/system/stack/btm/btm_sec.h b/system/stack/btm/btm_sec.h
+--- a/system/stack/btm/btm_sec.h
++++ b/system/stack/btm/btm_sec.h
+@@ -43,6 +43,10 @@
+ 
+ #define BTM_SEC_MAX_COLLISION_DELAY (5000)
+ 
++constexpr int MIN_KEY_SIZE = 7;
++constexpr int MIN_KEY_SIZE_DEFAULT = MIN_KEY_SIZE;
++constexpr int MAX_KEY_SIZE = 16;
++
+ /*******************************************************************************
+  *
+  * Function         BTM_SecRegister
+@@ -716,3 +720,14 @@ void btm_sec_set_peer_sec_caps(uint16_t hci_handle, bool ssp_supported, bool hos
+  *
+  ******************************************************************************/
+ void btm_sec_cr_loc_oob_data_cback_event(const RawAddress& address, tSMP_LOC_OOB_DATA loc_oob_data);
++
++/*******************************************************************************
++ *
++ * Function         btm_sec_get_min_enc_key_size
++ *
++ * Description      Get the minimum encryption key size allowed by the system.
++ *
++ * Returns          The minimum encryption key size.
++ *
++ ******************************************************************************/
++uint8_t btm_sec_get_min_enc_key_size();
+diff --git a/system/stack/smp/smp_act.cc b/system/stack/smp/smp_act.cc
+--- a/system/stack/smp/smp_act.cc
++++ b/system/stack/smp/smp_act.cc
+@@ -572,10 +572,12 @@ void smp_proc_pair_cmd(tSMP_CB* p_cb, tSMP_INT_DATA* p_data) {
+   STREAM_TO_UINT8(p_cb->peer_i_key, p);
+   STREAM_TO_UINT8(p_cb->peer_r_key, p);
+ 
+-  tSMP_STATUS reason = p_cb->cert_failure;
+-  if (reason == SMP_ENC_KEY_SIZE) {
++  int min_key_size = btm_sec_get_min_enc_key_size();
++  if (p_cb->cert_failure == SMP_ENC_KEY_SIZE || p_cb->peer_enc_size < min_key_size) {
++    log::warn("Encryption key size {} smaller than the minimum {}", p_cb->peer_enc_size,
++              min_key_size);
+     tSMP_INT_DATA smp_int_data;
+-    smp_int_data.status = reason;
++    smp_int_data.status = SMP_ENC_KEY_SIZE;
+     smp_sm_event(p_cb, SMP_AUTH_CMPL_EVT, &smp_int_data);
+     return;
+   }
+@@ -859,6 +861,16 @@ void smp_br_process_pairing_command(tSMP_CB* p_cb, tSMP_INT_DATA* p_data) {
+   STREAM_TO_UINT8(p_cb->peer_i_key, p);
+   STREAM_TO_UINT8(p_cb->peer_r_key, p);
+ 
++  int min_key_size = btm_sec_get_min_enc_key_size();
++  if (p_cb->peer_enc_size < min_key_size) {
++    log::warn("Encryption key size {} smaller than the minimum {}", p_cb->peer_enc_size,
++              min_key_size);
++    tSMP_INT_DATA smp_int_data;
++    smp_int_data.status = SMP_ENC_KEY_SIZE;
++    smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
++    return;
++  }
++
+   if (smp_command_has_invalid_parameters(p_cb)) {
+     tSMP_INT_DATA smp_int_data;
+     smp_int_data.status = SMP_INVALID_PARAMETERS;

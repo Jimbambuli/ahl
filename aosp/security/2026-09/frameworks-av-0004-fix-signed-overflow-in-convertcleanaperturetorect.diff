@@ -1,0 +1,27 @@
+Fix signed overflow in convertCleanApertureToRect
+
+CVE-2026-45527 (high)
+AOSP 9456667afa012cfa93619337839e48abcc5b9842 (android-security-16.0.0)
+
+diff --git a/media/module/extractors/mp4/HeifCleanAperture.cpp b/media/module/extractors/mp4/HeifCleanAperture.cpp
+--- a/media/module/extractors/mp4/HeifCleanAperture.cpp
++++ b/media/module/extractors/mp4/HeifCleanAperture.cpp
+@@ -142,14 +142,14 @@ bool convertCleanApertureToRect(uint32_t imageW, uint32_t imageH, const CleanApe
+ 
+     *left = centerX.getInt32();
+     *top = centerY.getInt32();
+-    *right = *left + clapW;
+-    *bottom = *top + clapH;
+ 
+     // Make sure that the crop rect is within the image bounds.
+-    if (*left > (UINT32_MAX - clapW) || *right > imageW || *top > (UINT32_MAX - clapH) ||
+-        *bottom > imageH) {
++    if ((int64_t)*left + clapW > (int64_t)imageW || (int64_t)*top + clapH > (int64_t)imageH) {
+         return false;
+     }
++
++    *right = *left + clapW;
++    *bottom = *top + clapH;
+     return true;
+ }
+ 

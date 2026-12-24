@@ -1,0 +1,29 @@
+Fix persistent DoS in WifiNetworkSuggestionsManager via PersistableBundle depth bomb
+
+CVE-2026-28617 (high)
+AOSP 4d8225a6d03d700b3297032aeae7154e6915ccce (android-security-16.0.0)
+
+diff --git a/service/java/com/android/server/wifi/WifiNetworkSuggestionsManager.java b/service/java/com/android/server/wifi/WifiNetworkSuggestionsManager.java
+--- a/service/java/com/android/server/wifi/WifiNetworkSuggestionsManager.java
++++ b/service/java/com/android/server/wifi/WifiNetworkSuggestionsManager.java
+@@ -78,6 +78,7 @@ import java.lang.annotation.RetentionPolicy;
+ import java.util.ArrayList;
+ import java.util.BitSet;
+ import java.util.Collection;
++import java.util.Collections;
+ import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.HashSet;
+@@ -934,6 +935,12 @@ public class WifiNetworkSuggestionsManager {
+             Log.e(TAG, "bad wifi suggestion from app: " + packageName);
+             return WifiManager.STATUS_NETWORK_SUGGESTIONS_ERROR_ADD_NOT_ALLOWED;
+         }
++        // Clear vendor data from the suggestions as no API to set it.
++        if (SdkLevel.isAtLeastV()) {
++            for (WifiNetworkSuggestion wns : networkSuggestions) {
++                wns.wifiConfiguration.setVendorData(Collections.emptyList());
++            }
++        }
+         for (WifiNetworkSuggestion wns : networkSuggestions) {
+             wns.wifiConfiguration.convertLegacyFieldsToSecurityParamsIfNeeded();
+             if (!WifiConfigurationUtil.addUpgradableSecurityTypeIfNecessary(

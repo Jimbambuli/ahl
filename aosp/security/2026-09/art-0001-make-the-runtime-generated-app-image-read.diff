@@ -1,0 +1,31 @@
+Make the runtime-generated app image read-only
+
+CVE-2026-28664 (high)
+AOSP a57f914df7ee689af75f54a04b90928adf0d3121 (android-security-16.0.0)
+
+diff --git a/runtime/runtime_image.cc b/runtime/runtime_image.cc
+--- a/runtime/runtime_image.cc
++++ b/runtime/runtime_image.cc
+@@ -17,6 +17,7 @@
+ #include "runtime_image.h"
+ 
+ #include <lz4.h>
++#include <sys/stat.h>
+ #include <unistd.h>
+ 
+ #include "android-base/file.h"
+@@ -1909,6 +1910,14 @@ bool RuntimeImage::WriteImageToDisk(std::string* error_msg) {
+     return false;
+   }
+ 
++  // Make the file read-only immediately after creation to prevent tampering
++  // during the generation window. Writes to the open file descriptor will
++  // still succeed.
++  if (fchmod(image_file->Fd(), S_IRUSR | S_IRGRP | S_IROTH) != 0) {
++    *error_msg = "Failed to make runtime image read-only: " + std::string(strerror(errno));
++    return false;
++  }
++
+   std::vector<uint8_t> full_data(image->GetHeader()->GetImageSize());
+   image->FillData(full_data);
+ 

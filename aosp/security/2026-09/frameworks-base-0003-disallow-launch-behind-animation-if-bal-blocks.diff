@@ -1,0 +1,22 @@
+Disallow launch-behind animation if BAL blocks
+
+CVE-2026-28642 (high)
+AOSP 2b8a07bf74377204aafe83ba650ffb51b2069c3e (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/wm/ActivityStarter.java b/services/core/java/com/android/server/wm/ActivityStarter.java
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -1489,6 +1489,13 @@ class ActivityStarter {
+                 .setSourceRecord(sourceRecord)
+                 .build();
+ 
++        // Reset the launch-behind flag to avoid making it visible if the activity launch should
++        // be blocked.
++        if (r.mLaunchTaskBehind && balVerdict.blocks()) {
++            Slog.w(TAG, "Disallowed launching behind for a background launch");
++            r.mLaunchTaskBehind = false;
++        }
++
+         mLastStartActivityRecord = r;
+ 
+         if (r.appTimeTracker == null && sourceRecord != null) {

@@ -1,0 +1,83 @@
+Update URI permission granting logic in Intent Redirection Hardening
+
+CVE-2026-28620 (high)
+AOSP 353a1fa497d3bb44984484fa1a490a7a634f551e (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/uri/NeededUriGrants.java b/services/core/java/com/android/server/uri/NeededUriGrants.java
+--- a/services/core/java/com/android/server/uri/NeededUriGrants.java
++++ b/services/core/java/com/android/server/uri/NeededUriGrants.java
+@@ -38,20 +38,6 @@ public class NeededUriGrants {
+         this.uris = new ArraySet<>();
+     }
+ 
+-    public void merge(NeededUriGrants other) {
+-        if (other == null) return;
+-        if (!Objects.equals(this.targetPkg, other.targetPkg)
+-                || this.targetUid != other.targetUid || this.flags != other.flags) {
+-            Slog.wtf("NeededUriGrants",
+-                    "The other NeededUriGrants does not share the same targetUid, targetPkg or "
+-                            + "flags. It cannot be merged into this NeededUriGrants. This "
+-                            + "NeededUriGrants: " + this.toStringWithoutUri()
+-                            + ". Other NeededUriGrants: " + other.toStringWithoutUri());
+-        } else {
+-            this.uris.addAll(other.uris);
+-        }
+-    }
+-
+     public void dumpDebug(ProtoOutputStream proto, long fieldId) {
+         long token = proto.start(fieldId);
+         proto.write(NeededUriGrantsProto.TARGET_PACKAGE, targetPkg);
+diff --git a/services/core/java/com/android/server/wm/ActivityStartController.java b/services/core/java/com/android/server/wm/ActivityStartController.java
+--- a/services/core/java/com/android/server/wm/ActivityStartController.java
++++ b/services/core/java/com/android/server/wm/ActivityStartController.java
+@@ -500,10 +500,11 @@ public class ActivityStartController {
+                                     .checkGrantUriPermissionFromIntent(intent, creatorUid,
+                                             aInfo.applicationInfo.packageName,
+                                             UserHandle.getUserId(aInfo.applicationInfo.uid));
+-                            if (intentGrants == null) {
+-                                intentGrants = creatorIntentGrants;
+-                            } else {
+-                                intentGrants.merge(creatorIntentGrants);
++                            // Only both calling UID and creator UID has permission to grant uri,
++                            // then we grant uri permission to intentGrants. Otherwise, we clear
++                            // intentGrants.
++                            if (intentGrants == null || creatorIntentGrants == null) {
++                                intentGrants = null;
+                             }
+                         } catch (SecurityException securityException) {
+                             ActivityStarter.logAndThrowExceptionForIntentRedirect(mService.mContext,
+diff --git a/services/core/java/com/android/server/wm/ActivityStarter.java b/services/core/java/com/android/server/wm/ActivityStarter.java
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -640,10 +640,11 @@ class ActivityStarter {
+                                             UserHandle.getUserId(activityInfo.applicationInfo.uid),
+                                             activityInfo.requireContentUriPermissionFromCaller,
+                                             /* requestHashCode */ this.hashCode());
+-                            if (intentGrants == null) {
+-                                intentGrants = creatorIntentGrants;
+-                            } else {
+-                                intentGrants.merge(creatorIntentGrants);
++                            // Only both calling UID and creator UID has permission to grant uri,
++                            // then we grant uri permission to intentGrants. Otherwise, we clear
++                            // intentGrants.
++                            if (intentGrants == null || creatorIntentGrants == null) {
++                                intentGrants = null;
+                             }
+                         } catch (SecurityException securityException) {
+                             logAndThrowExceptionForIntentRedirect(supervisor.mService.mContext,
+@@ -664,10 +665,11 @@ class ActivityStarter {
+                                             activityInfo.applicationInfo.packageName,
+                                             UserHandle.getUserId(
+                                                     activityInfo.applicationInfo.uid));
+-                            if (intentGrants == null) {
+-                                intentGrants = creatorIntentGrants;
+-                            } else {
+-                                intentGrants.merge(creatorIntentGrants);
++                            // Only both calling UID and creator UID has permission to grant uri,
++                            // then we grant uri permission to intentGrants. Otherwise, we clear
++                            // intentGrants.
++                            if (intentGrants == null || creatorIntentGrants == null) {
++                                intentGrants = null;
+                             }
+                         } catch (SecurityException securityException) {
+                             logAndThrowExceptionForIntentRedirect(supervisor.mService.mContext,

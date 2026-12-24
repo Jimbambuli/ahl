@@ -1,0 +1,209 @@
+Fix type confusion in mediatuner service
+
+CVE-2026-58854 (high)
+AOSP 183c2e3a419845e2b19792626b9493c59b133072 (android-security-16.0.0)
+
+diff --git a/services/tuner/TunerDemux.cpp b/services/tuner/TunerDemux.cpp
+--- a/services/tuner/TunerDemux.cpp
++++ b/services/tuner/TunerDemux.cpp
+@@ -97,6 +97,10 @@ TunerDemux::~TunerDemux() {
+ 
+ ::ndk::ScopedAStatus TunerDemux::getAvSyncHwId(const shared_ptr<ITunerFilter>& tunerFilter,
+                                                int32_t* _aidl_return) {
++    if (tunerFilter == nullptr || tunerFilter->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     shared_ptr<IFilter> halFilter = (static_cast<TunerFilter*>(tunerFilter.get()))->getHalFilter();
+     return mDemux->getAvSyncHwId(halFilter, _aidl_return);
+ }
+diff --git a/services/tuner/TunerDescrambler.cpp b/services/tuner/TunerDescrambler.cpp
+--- a/services/tuner/TunerDescrambler.cpp
++++ b/services/tuner/TunerDescrambler.cpp
+@@ -49,6 +49,10 @@ TunerDescrambler::~TunerDescrambler() {
+ 
+ ::ndk::ScopedAStatus TunerDescrambler::setDemuxSource(
+         const shared_ptr<ITunerDemux>& in_tunerDemux) {
++    if (in_tunerDemux == nullptr || in_tunerDemux->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     return mDescrambler->setDemuxSource((static_cast<TunerDemux*>(in_tunerDemux.get()))->getId());
+ }
+ 
+@@ -58,6 +62,10 @@ TunerDescrambler::~TunerDescrambler() {
+ 
+ ::ndk::ScopedAStatus TunerDescrambler::addPid(
+         const DemuxPid& in_pid, const shared_ptr<ITunerFilter>& in_optionalSourceFilter) {
++    if (in_optionalSourceFilter != nullptr && in_optionalSourceFilter->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     shared_ptr<IFilter> halFilter =
+             (in_optionalSourceFilter == nullptr)
+                     ? nullptr
+@@ -68,6 +76,10 @@ TunerDescrambler::~TunerDescrambler() {
+ 
+ ::ndk::ScopedAStatus TunerDescrambler::removePid(
+         const DemuxPid& in_pid, const shared_ptr<ITunerFilter>& in_optionalSourceFilter) {
++    if (in_optionalSourceFilter != nullptr && in_optionalSourceFilter->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     shared_ptr<IFilter> halFilter =
+             (in_optionalSourceFilter == nullptr)
+                     ? nullptr
+diff --git a/services/tuner/TunerDvr.cpp b/services/tuner/TunerDvr.cpp
+--- a/services/tuner/TunerDvr.cpp
++++ b/services/tuner/TunerDvr.cpp
+@@ -52,7 +52,7 @@ TunerDvr::~TunerDvr() {
+ }
+ 
+ ::ndk::ScopedAStatus TunerDvr::attachFilter(const shared_ptr<ITunerFilter>& in_filter) {
+-    if (in_filter == nullptr) {
++    if (in_filter == nullptr || in_filter->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+@@ -67,7 +67,7 @@ TunerDvr::~TunerDvr() {
+ }
+ 
+ ::ndk::ScopedAStatus TunerDvr::detachFilter(const shared_ptr<ITunerFilter>& in_filter) {
+-    if (in_filter == nullptr) {
++    if (in_filter == nullptr || in_filter->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+diff --git a/services/tuner/TunerFilter.cpp b/services/tuner/TunerFilter.cpp
+--- a/services/tuner/TunerFilter.cpp
++++ b/services/tuner/TunerFilter.cpp
+@@ -149,7 +149,7 @@ TunerFilter::~TunerFilter() {
+ 
+ ::ndk::ScopedAStatus TunerFilter::setDataSource(const shared_ptr<ITunerFilter>& filter) {
+     Mutex::Autolock _l(mLock);
+-    if (filter == nullptr) {
++    if (filter == nullptr || filter->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+diff --git a/services/tuner/TunerFrontend.cpp b/services/tuner/TunerFrontend.cpp
+--- a/services/tuner/TunerFrontend.cpp
++++ b/services/tuner/TunerFrontend.cpp
+@@ -74,7 +74,7 @@ TunerFrontend::~TunerFrontend() {
+ }
+ 
+ ::ndk::ScopedAStatus TunerFrontend::setLnb(const shared_ptr<ITunerLnb>& lnb) {
+-    if (lnb == nullptr) {
++    if (lnb == nullptr || lnb->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+diff --git a/services/tuner/hidl/TunerHidlDemux.cpp b/services/tuner/hidl/TunerHidlDemux.cpp
+--- a/services/tuner/hidl/TunerHidlDemux.cpp
++++ b/services/tuner/hidl/TunerHidlDemux.cpp
+@@ -18,11 +18,13 @@
+ 
+ #include "TunerHidlDemux.h"
+ 
++#include <aidl/android/hardware/tv/tuner/Result.h>
+ #include "TunerHidlDvr.h"
+ #include "TunerHidlFilter.h"
+ #include "TunerHidlService.h"
+ #include "TunerHidlTimeFilter.h"
+ 
++using ::aidl::android::hardware::tv::tuner::Result;
+ using ::aidl::android::hardware::tv::tuner::DemuxFilterSubType;
+ 
+ using HidlDemuxAlpFilterType = ::android::hardware::tv::tuner::V1_0::DemuxAlpFilterType;
+@@ -140,6 +142,10 @@ TunerHidlDemux::~TunerHidlDemux() {
+ 
+ ::ndk::ScopedAStatus TunerHidlDemux::getAvSyncHwId(const shared_ptr<ITunerFilter>& tunerFilter,
+                                                    int32_t* _aidl_return) {
++    if (tunerFilter == nullptr || tunerFilter->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     uint32_t avSyncHwId;
+     HidlResult res;
+     sp<HidlIFilter> halFilter = static_cast<TunerHidlFilter*>(tunerFilter.get())->getHalFilter();
+diff --git a/services/tuner/hidl/TunerHidlDescrambler.cpp b/services/tuner/hidl/TunerHidlDescrambler.cpp
+--- a/services/tuner/hidl/TunerHidlDescrambler.cpp
++++ b/services/tuner/hidl/TunerHidlDescrambler.cpp
+@@ -45,6 +45,10 @@ TunerHidlDescrambler::~TunerHidlDescrambler() {
+ 
+ ::ndk::ScopedAStatus TunerHidlDescrambler::setDemuxSource(
+         const shared_ptr<ITunerDemux>& in_tunerDemux) {
++    if (in_tunerDemux == nullptr || in_tunerDemux->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     HidlResult res = mDescrambler->setDemuxSource(
+             static_cast<TunerHidlDemux*>(in_tunerDemux.get())->getId());
+     if (res != HidlResult::SUCCESS) {
+@@ -63,6 +67,10 @@ TunerHidlDescrambler::~TunerHidlDescrambler() {
+ 
+ ::ndk::ScopedAStatus TunerHidlDescrambler::addPid(
+         const DemuxPid& in_pid, const shared_ptr<ITunerFilter>& in_optionalSourceFilter) {
++    if (in_optionalSourceFilter != nullptr && in_optionalSourceFilter->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     sp<HidlIFilter> halFilter =
+             (in_optionalSourceFilter == nullptr)
+                     ? nullptr
+@@ -76,6 +84,10 @@ TunerHidlDescrambler::~TunerHidlDescrambler() {
+ 
+ ::ndk::ScopedAStatus TunerHidlDescrambler::removePid(
+         const DemuxPid& in_pid, const shared_ptr<ITunerFilter>& in_optionalSourceFilter) {
++    if (in_optionalSourceFilter != nullptr && in_optionalSourceFilter->isRemote()) {
++        return ::ndk::ScopedAStatus::fromServiceSpecificError(
++                static_cast<int32_t>(Result::INVALID_ARGUMENT));
++    }
+     sp<HidlIFilter> halFilter =
+             (in_optionalSourceFilter == nullptr)
+                     ? nullptr
+diff --git a/services/tuner/hidl/TunerHidlDvr.cpp b/services/tuner/hidl/TunerHidlDvr.cpp
+--- a/services/tuner/hidl/TunerHidlDvr.cpp
++++ b/services/tuner/hidl/TunerHidlDvr.cpp
+@@ -79,7 +79,7 @@ TunerHidlDvr::~TunerHidlDvr() {
+ }
+ 
+ ::ndk::ScopedAStatus TunerHidlDvr::attachFilter(const shared_ptr<ITunerFilter>& in_filter) {
+-    if (in_filter == nullptr) {
++    if (in_filter == nullptr || in_filter->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+@@ -98,7 +98,7 @@ TunerHidlDvr::~TunerHidlDvr() {
+ }
+ 
+ ::ndk::ScopedAStatus TunerHidlDvr::detachFilter(const shared_ptr<ITunerFilter>& in_filter) {
+-    if (in_filter == nullptr) {
++    if (in_filter == nullptr || in_filter->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+diff --git a/services/tuner/hidl/TunerHidlFilter.cpp b/services/tuner/hidl/TunerHidlFilter.cpp
+--- a/services/tuner/hidl/TunerHidlFilter.cpp
++++ b/services/tuner/hidl/TunerHidlFilter.cpp
+@@ -307,7 +307,7 @@ TunerHidlFilter::~TunerHidlFilter() {
+ 
+ ::ndk::ScopedAStatus TunerHidlFilter::setDataSource(const shared_ptr<ITunerFilter>& filter) {
+     Mutex::Autolock _l(mLock);
+-    if (filter == nullptr) {
++    if (filter == nullptr || filter->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
+diff --git a/services/tuner/hidl/TunerHidlFrontend.cpp b/services/tuner/hidl/TunerHidlFrontend.cpp
+--- a/services/tuner/hidl/TunerHidlFrontend.cpp
++++ b/services/tuner/hidl/TunerHidlFrontend.cpp
+@@ -264,7 +264,7 @@ TunerHidlFrontend::~TunerHidlFrontend() {
+ }
+ 
+ ::ndk::ScopedAStatus TunerHidlFrontend::setLnb(const shared_ptr<ITunerLnb>& lnb) {
+-    if (lnb == nullptr) {
++    if (lnb == nullptr || lnb->isRemote()) {
+         return ::ndk::ScopedAStatus::fromServiceSpecificError(
+                 static_cast<int32_t>(Result::INVALID_ARGUMENT));
+     }
