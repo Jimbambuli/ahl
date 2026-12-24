@@ -1,0 +1,15 @@
+Security patch level: the last month all of whose fixes are here
+
+AOSP states 2025-12-05 for this branch. aosp/security brings the fixes of the
+bulletins since then; its README.md says how far the level may go up. "-05" is
+about kernels and vendors' drivers, which AHL does not have.
+
+diff --git a/flag_values/bp4a/RELEASE_PLATFORM_SECURITY_PATCH.textproto b/flag_values/bp4a/RELEASE_PLATFORM_SECURITY_PATCH.textproto
+--- a/flag_values/bp4a/RELEASE_PLATFORM_SECURITY_PATCH.textproto
++++ b/flag_values/bp4a/RELEASE_PLATFORM_SECURITY_PATCH.textproto
+@@ -1,4 +1,4 @@
+ name: "RELEASE_PLATFORM_SECURITY_PATCH"
+ value: {
+-  string_value: "2025-12-05"
++  string_value: "2026-08-01"
+ }

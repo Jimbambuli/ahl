@@ -64,8 +64,9 @@ already there and current is kept (a build after a change rebuilds only what the
 | AHL Settings' libraries (AndroidX, Material) | `settings/build.gradle`, `settings/app/build.gradle` | the versions named there, from Google's Maven and Maven Central |
 | Flatpak runtime and SDK | `flatpak/io.github.Jimbambuli.AHL.yml` | org.freedesktop.Platform and .Sdk 26.08 from Flathub (the branch's current commit) |
 
-Our changes to AOSP are the patches of `aosp/patches/series` (applied by `make-ahl setup` and again by every build, so that
-the tree always is "pinned commit + our series") and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
+AOSP's security fixes since the pinned state are patches too, by month (`aosp/security`, its README.md says where they come from
+and what the security patch level states). Our changes to AOSP are the patches of `aosp/patches/series`, applied after them
+(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
 its pinned source with the rest of the Android world (no prebuilt part).
 
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
