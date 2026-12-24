@@ -119,6 +119,6 @@ fi
 rm -f $O/in-done
 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/datapath.sh in $O"
 for i in $(seq 1500); do [ -e $O/in-done ] && break; sleep 0.1; done
-world_stop
+WKEEP=1 world_stop
 bash $B/datapath.sh check $O || ok=1
 world_end

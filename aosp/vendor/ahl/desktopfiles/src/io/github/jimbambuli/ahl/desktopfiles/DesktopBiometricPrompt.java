@@ -163,10 +163,17 @@ public final class DesktopBiometricPrompt extends Activity {
         ScrollView scroll = new ScrollView(ui);
         scroll.addView(texts);
         content.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        scroll.setId(R.id.scrollView);
         body = scroll;
-        text(texts, first(info.getDeviceCredentialSubtitle(), info.getSubtitle()), android.R.attr.textAppearanceMedium).setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView sub = text(texts, first(info.getDeviceCredentialSubtitle(), info.getSubtitle()), android.R.attr.textAppearanceMedium);
+        sub.setGravity(Gravity.CENTER_HORIZONTAL);
+        sub.setId(R.id.subtitle);
         if (info.getContentView() != null) contentView(texts, info.getContentView(), dp);
-        else text(texts, first(info.getDeviceCredentialDescription(), info.getDescription()), android.R.attr.textAppearanceSmall).setPadding(0, (int) (12 * dp), 0, 0);
+        else {
+            TextView d = text(texts, first(info.getDeviceCredentialDescription(), info.getDescription()), android.R.attr.textAppearanceSmall);
+            d.setPadding(0, (int) (12 * dp), 0, 0);
+            d.setId(R.id.description);
+        }
         if (biometric) {
             ImageView icon = new ImageView(ui);
             icon.setImageResource(R.drawable.ic_fingerprint);
@@ -212,6 +219,10 @@ public final class DesktopBiometricPrompt extends Activity {
         dialog.getWindow().setAttributes(lp);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.setOnShowListener(d -> {
+            // the ids of SystemUI's views, which tests of BiometricPrompt look for in the package config_biometric_prompt_ui_package names
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setId(credential ? R.id.button_cancel : toOptions ? R.id.button_fallback
+                    : useCredential ? R.id.button_use_credential : appsButton || onlyOption ? R.id.button_negative : R.id.button_cancel);
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setId(R.id.fallback_button);
             // (its own listener: "Use PIN" switches the view, the dialog stays)
             dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> {
                 if (appsButton && !credential) dismissed(BiometricPrompt.DISMISSED_REASON_NEGATIVE);
@@ -265,6 +276,7 @@ public final class DesktopBiometricPrompt extends Activity {
         TextView t = text(head, first(info.getDeviceCredentialTitle(), info.getTitle()), android.R.attr.textAppearanceLarge);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setAccessibilityHeading(true);
+        t.setId(R.id.title);
         all.addView(titleRow = head);
         LinearLayout row = new LinearLayout(ui);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -304,10 +316,12 @@ public final class DesktopBiometricPrompt extends Activity {
             ImageView i = new ImageView(ui);
             i.setImageDrawable(icon);
             i.setContentDescription(getString(R.string.biometric_dialog_logo));
+            i.setId(R.id.logo);
             parent.addView(i, centered((int) (32 * dp)));
         }
         TextView t = text(parent, label, android.R.attr.textAppearanceSmall);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setId(R.id.logo_description);
         t.setSingleLine();
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(0, (int) (8 * dp), 0, (int) (16 * dp));
@@ -322,6 +336,7 @@ public final class DesktopBiometricPrompt extends Activity {
         if (c instanceof PromptContentViewWithMoreOptionsButton m) {
             text(box, cut(m.getDescription(), 225), android.R.attr.textAppearanceSmall);
             Button more = new Button(ui, null, android.R.attr.borderlessButtonStyle);
+            more.setId(R.id.customized_view_more_options_button);
             more.setText(R.string.biometric_dialog_content_view_more_options_button);
             more.setOnClickListener(v -> dismissed(BiometricPrompt.DISMISSED_REASON_CONTENT_VIEW_MORE_OPTIONS));
             LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -545,6 +560,7 @@ public final class DesktopBiometricPrompt extends Activity {
         }
         if (credentialType == LockPatternUtils.CREDENTIAL_TYPE_PATTERN) {
             pattern = new LockPatternView(ui);
+            pattern.setId(R.id.lockPattern);
             pattern.setOnPatternListener(new LockPatternView.OnPatternListener() {
                 @Override public void onPatternStart() { show("", false); }
                 @Override public void onPatternCleared() {}
@@ -562,6 +578,7 @@ public final class DesktopBiometricPrompt extends Activity {
             return;
         }
         password = new EditText(ui);
+        password.setId(R.id.lockPassword);
         boolean pin = credentialType != LockPatternUtils.CREDENTIAL_TYPE_PASSWORD;
         password.setInputType(pin ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
                 : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -597,6 +614,7 @@ public final class DesktopBiometricPrompt extends Activity {
         logo.setVisibility(View.GONE);   // the credential's view has the title alone, and no list it has shown before (showTitleOnly)
         if (info.getContentView() != null && !info.isContentViewMoreOptionsButtonUsed()) body.setVisibility(View.GONE);
         dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setText(android.R.string.cancel);
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setId(R.id.button_cancel);
         dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         show("", false);
         if (desktopKey != null) { keyView.setVisibility(View.VISIBLE); confirmByFingerprint(); return; }
