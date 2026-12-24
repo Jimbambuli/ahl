@@ -1,0 +1,64 @@
+tombstoned: no native dump across pid namespaces
+
+An intercept for a native dump waits for crash_dump, which names the process by
+the pid it sees. For a process in a pid namespace below tombstoned's that is
+another number, so the intercept is never found and the requester waits for its
+timeout: 2 s for each native service in an app's ANR report. Refuse it at once.
+Java traces are not affected: their sender's pid is the kernel's (SO_PEERCRED).
+Without nested namespaces, as on a device, nothing changes.
+
+diff --git a/debuggerd/tombstoned/intercept_manager.cpp b/debuggerd/tombstoned/intercept_manager.cpp
+--- a/debuggerd/tombstoned/intercept_manager.cpp
++++ b/debuggerd/tombstoned/intercept_manager.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <limits>
+ #include <memory>
++#include <string>
+ #include <unordered_map>
+ #include <utility>
+ 
+@@ -28,8 +29,10 @@
+ #include <event2/listener.h>
+ 
+ #include <android-base/cmsg.h>
++#include <android-base/file.h>
+ #include <android-base/logging.h>
+ #include <android-base/properties.h>
++#include <android-base/strings.h>
+ #include <android-base/unique_fd.h>
+ 
+ #include "protocol.h"
+@@ -218,6 +221,16 @@
+   return dump_type_entry->second;
+ }
+ 
++// Whether the process has a pid of its own in a namespace below this one ("NSpid: PID INNER_PID").
++static bool in_nested_pid_namespace(pid_t pid) {
++  std::string status;
++  if (!android::base::ReadFileToString("/proc/" + std::to_string(pid) + "/status", &status)) return false;
++  for (const auto& line : android::base::Split(status, "\n")) {
++    if (line.starts_with("NSpid:")) return android::base::Tokenize(line, "\t").size() > 2;
++  }
++  return false;
++}
++
+ bool InterceptManager::CanRegister(const InterceptRequest& request, InterceptResponse& response) {
+   if (request.pid <= 0 || request.pid > std::numeric_limits<pid_t>::max()) {
+     response.status = InterceptStatus::kFailed;
+@@ -229,6 +242,15 @@
+     response.status = InterceptStatus::kFailed;
+     snprintf(response.error_message, sizeof(response.error_message),
+              "invalid intercept request: bad dump type %s", get_dump_type_name(request.dump_type));
++    return false;
++  }
++
++  // Only a Java trace's sender is known by the kernel; crash_dump names the process itself.
++  if (request.dump_type != kDebuggerdJavaBacktrace && in_nested_pid_namespace(request.pid)) {
++    response.status = InterceptStatus::kFailed;
++    snprintf(response.error_message, sizeof(response.error_message),
++             "pid %" PRId32 " is in another pid namespace: no %s", request.pid,
++             get_dump_type_name(request.dump_type));
+     return false;
+   }
+ 

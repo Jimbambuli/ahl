@@ -1,5 +1,6 @@
 art art-0001-dalvik-cache-by-the-real-path.diff
 art art-0002-relocate-boot-image.diff
+art art-0003-profman-directory-of-one-user.diff
 bionic bionic-0001-properties-owned-by-the-own-uid.diff
 bionic bionic-0002-async-safe-waits-for-logd.diff
 build/make build-make-0001-no-32-bit-host-programs.diff
@@ -127,6 +128,7 @@ system/core system-core-0001-host-ashmem-on-memfd.diff
 system/core system-core-0002-ashmem-memfd-without-ioctls.diff
 system/core system-core-0003-property-info-of-the-own-uid.diff
 system/core system-core-0004-no-process-group-without-cgroups.diff
+system/core system-core-0005-tombstoned-with-pid-namespaces.diff
 system/libhwbinder system-libhwbinder-0001-no-driver-without-hidl.diff
 system/logging system-logging-0001-liblog-waits-for-logd.diff
 system/memory/libmeminfo system-memory-libmeminfo-0001-gpu-memory-without-bpf.diff
