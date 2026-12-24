@@ -5,6 +5,9 @@
 #                      aosp/local_manifests), the security fixes and our patches applied (aosp/security, aosp/patches), virglrenderer
 #                      (components/venus.sh), the Flatpak SDK, Gradle and the Android SDK platform for AHL Settings, the
 #                      key AHL Settings is signed with (made once)
+#   make-ahl webview [--finished]   optional: the WebView built from Chromium's sources here (components/webview/build.sh, docs/webview.md; about 75 GB,
+#                      an hour or more) and taken by every make-ahl build from then on, instead of the finished APK with the checksum in
+#                      components/webview.sh; ended at any time, the same command goes on. --finished: back to the finished APK
 #   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
@@ -21,11 +24,12 @@
 #                        sources stay (no new download)
 #                      --sources: also the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the
 #                        Android SDK, Gradle's cache): only after a "yes" (or AHL_CLEAN_YES=1); the next setup downloads
-#                        everything again. Never removed: keys/ (AHL Settings' key) and the Flatpak SDK of the user's installation
+#                        everything again; Chromium's sources and your own WebView go too. Never removed: keys/ (AHL Settings' key) and the Flatpak SDK of the user's installation
 # Everything is written below AHL_BASE (default ~/ahl-build): work/ (the AOSP tree, the store of the components, build
 # directories, logs), tools/ (repo, Gradle, Android SDK), keys/, out/ (the results). Each command can be run again: what
 # is there and current is kept.
-# env: AHL_BASE; AHL_SETTINGS (default: the folder settings beside this one); AHL_SYNC_JOBS (repo sync -j, default 4);
+# env: AHL_BASE; AHL_WEBVIEW_DIR (Chromium's tree of make-ahl webview, default AHL_BASE/chromium; elsewhere clean does not touch it) and the other
+#   AHL_WEBVIEW_ variables of components/webview/build.sh; AHL_SETTINGS (default: the folder settings beside this one); AHL_SYNC_JOBS (repo sync -j, default 4);
 #   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (accept the Android SDK's licenses without a question); AHL_SETTINGS_KEYSTORE,
 #   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
 #   makes); AHL_BRANCH (the Flatpak's branch, default stable for a release, else master); AHL_RELEASE=1: the version of VERSION as it is (a release),
@@ -171,6 +175,29 @@ pw_include() {
   export AHL_PW_INC=${AHL_PW_INC:-$s/files/include}
 }
 
+# --- webview: the user's own build of it, noted for components/webview.sh with the checksum pack wrote
+webview() {
+  local own=$C/src/webview/own-x86_64 B=$R/components/webview/build.sh f sum
+  source $R/components/webview.sh
+  case ${1:-} in
+    --finished) rm -f $own $own.apk; say "make-ahl build takes the finished WebView $WV_VERSION again"; return 0;;
+    "") ;;
+    *) die "webview [--finished]";;
+  esac
+  export AHL_WEBVIEW_DIR=${AHL_WEBVIEW_DIR:-$AHL_BASE/chromium} AHL_WEBVIEW_SECONDS=${AHL_WEBVIEW_SECONDS:-86400}
+  mkdir -p $C/src/webview
+  bash $B check || exit 1
+  say "WebView $WV_VERSION from Chromium's sources in $AHL_WEBVIEW_DIR"
+  bash $B fetch $WV_VERSION && bash $B gen && bash $B compile && bash $B pack > /dev/null || die "the WebView is not finished: run make-ahl webview again, it goes on where it stopped"
+  f=ahl-webview-$WV_VERSION-x86_64
+  sum=$(awk -v f=$f.apk '$2 == f {print $1}' $AHL_WEBVIEW_DIR/release/$f-SHA256SUMS)
+  cp --reflink=auto $AHL_WEBVIEW_DIR/release/$f.apk $own.apk.part
+  echo "$sum  $own.apk.part" | sha256sum -c --status || die "$own.apk.part has not the checksum of $f-SHA256SUMS"
+  rm -f $own; mv $own.apk.part $own.apk; echo "$WV_VERSION $sum" > $own
+  say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$([ $sum != $WV_SHA256_x86_64 ] || echo " (the same file as the finished one)")"
+  say "back to the finished APK: make-ahl webview --finished"
+}
+
 # --- package
 # in a process group of its own, waited for: a signal is answered at once, not after the command
 run_group() { set -m; "$@" & RG=$!; set +m; wait $RG; }
@@ -249,7 +276,7 @@ clean() {
   p="$C/store $C/tree-x86_64 $C/build $C/log $C/flatpak $C/flatpak-state $O \
      $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl"
   [ -z "$lvl" ] || p="$p $X/out $C/ccache $C/ccache-aosp"
-  [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home"
+  [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium"
     say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 30 GB)"; }
   say "clean${lvl:+ $lvl}:"; AHL_CLEAN_ASK=$([ "$lvl" = --sources ] && echo 1) remove $p
 }
@@ -262,6 +289,9 @@ case $1 in
     mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree
     repo_tool; aosp_sources; virgl_source; flatpak_sdk; settings_tools; settings_key
     say "setup done in $(( $(date +%s) - t )) s";;
+  webview)
+    t=$(date +%s); webview "$2"
+    say "webview done in $(( $(date +%s) - t )) s";;
   build)
     t=$(date +%s); pw_include
     [ -d $X/.repo ] || die "no AOSP tree at $X: make-ahl setup first"
@@ -287,6 +317,9 @@ case $1 in
       [ -n "${AHL_REPO_KEY:-}" ] || die "a release's repository is signed: AHL_REPO_KEY=FILE (docs/signing.md)"
       if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
       else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi
+      # the tree may be of a build without AHL_RELEASE: its device world's key says which WebView is in it
+      ( source $R/components/webview.sh; grep -qxF "webview $WV_SHA256_x86_64" ${AHL_STORE:-$C/store}/device-x86_64/$(sed -n 's/^device //p' $C/tree-x86_64/components.txt)/.keytext ) \
+        || die "not a release: the WebView in $C/tree-x86_64 is not the finished APK: make-ahl webview --finished, then make-ahl build"
       AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $C/tree-x86_64 $O/ahl-settings.apk > $O/signatures.txt \
         || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
       other=$(find $O/repo/refs/heads/app -type f ! -path "*/$BR" 2> /dev/null || true)

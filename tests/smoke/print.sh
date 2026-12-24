@@ -16,19 +16,21 @@ await 20 grep -q 'ssm.onUnlockedUser-0_com.android.server.print' $L; sleep 1; du
 install_apks $B/printtest.apk
 job() { start $2 $A/.Main --es go $1 --es title $2 "${@:4}"; waitfor "PR $2 $3" 40 || echo "$2: no $3" >> $O/drive.txt; }
 E1='state 5 completed' C1='state 7 cancelled'
+# the app hears of the job's end; if not (seen once in some hundred jobs), what PrintManagerService knows then: bound to the spooler, the app's jobs
+cancelled() { waitfor "PR $1 $C1" 15 || dumpsys print > $O/lost-$1.txt; }
 job text a4 "$E1" --ez want true
 job text a5 "$E1"; job all every "$E1"; job text even "$E1"; job text cups "$E1"; job text kde "$E1"; job text custom "$E1"
 job image a4image "$E1"; job web a4web "$E1"
 job text no "$C1"
-job text beyond 'onFinish|onLayout'; await 15 eval 'views $SP | grep -q Button'; views $SP > $O/views-beyond.txt; tap Button $SP; waitfor "PR beyond $C1" 15
-job fail fail 'onLayout'; await 15 eval 'views $SP | grep -q Button'; views $SP > $O/views-fail.txt; tap Button $SP; waitfor "PR fail $C1" 15
-job slow slow 'onLayout'; await 10 eval 'views $SP | grep -q ProgressBar' && : > $O/progress; tap Button $SP; waitfor "PR slow $C1" 15
+job text beyond 'onFinish|onLayout'; await 15 eval 'views $SP | grep -q Button'; views $SP > $O/views-beyond.txt; tap Button $SP; cancelled beyond
+job fail fail 'onLayout'; await 15 eval 'views $SP | grep -q Button'; views $SP > $O/views-fail.txt; tap Button $SP; cancelled fail
+job slow slow 'onLayout'; await 10 eval 'views $SP | grep -q ProgressBar' && : > $O/progress; tap Button $SP; cancelled slow
 job text error 'state 6 failed'; dumpsys notification --noredact > $O/notification.txt
-start cancel $A/.Main --es go cancel --es title cancel; waitfor "PR error $C1" 15
-job text open1 onStart; await 15 grep -q 'PreparePrint open1' $O/portal.log; key BACK; waitfor "PR open1 $C1" 15; await 10 grep -q 'Close open1' $O/portal.log
+start cancel $A/.Main --es go cancel --es title cancel; cancelled error
+job text open1 onStart; await 15 grep -q 'PreparePrint open1' $O/portal.log; key BACK; cancelled open1; await 10 grep -q 'Close open1' $O/portal.log
 job gone open2 "onStart"; await 20 grep -q 'Close open2' $O/portal.log
 dumpsys print > $O/print.txt
-job text open3 onStart; await 15 grep -q 'PreparePrint open3' $O/portal.log; kill $PF; wait $PF 2>/dev/null; await 15 eval 'views $SP | grep -q Button' && : > $O/portalgone; tap Button $SP; waitfor "PR open3 $C1" 15
+job text open3 onStart; await 15 grep -q 'PreparePrint open3' $O/portal.log; kill $PF; wait $PF 2>/dev/null; await 15 eval 'views $SP | grep -q Button' && : > $O/portalgone; tap Button $SP; cancelled open3
 world_stop
 applog $A > $O/app.log; X=$O/app.log P=$O/portal.log
 pdf() { pdfinfo -f 1 -l 99 $O/pdf/$1.pdf 2>/dev/null; }
@@ -52,7 +54,7 @@ chk "a paper of no standard" "sheet custom 6 283x425"
 chk "a picture on one page" "sheet a4image 1 595x842 && [ \$(pdfimages -list $O/pdf/a4image.pdf | grep -c image) -ge 1 ]"
 chk "a WebView's page over several sheets" "[ \$(pdf a4web | sed -n 's/^Pages: *//p') -ge 3 ] && pdftotext $O/pdf/a4web.pdf - | grep -q 'Web heading' && pdftotext $O/pdf/a4web.pdf - | grep -q 'Paragraph 120'"
 chk "each document with the token of its dialog" "[ \$(grep -c '^Print ' $P) = 10 ] && ! grep '^Print ' $P | grep -v error | awk '{sub(\"token=\", \"\", \$3); if (\$2 != \$3) bad = 1} END {exit !bad}'"
-chk "the job's states as AOSP's: created, queued, started, completed (a poll may miss one)" "[[ '$(st a4)' =~ ^12?3?5$ ]] && [[ '$(st a4)$(st a5)$(st every)$(st even)$(st cups)$(st custom)' =~ [23] ]]"
+chk "the job's states as AOSP's: created, queued (a poll may miss it), started until the desktop has the document, completed" "[[ '$(st a4)' =~ ^12?35$ ]]"
 chk "... completed also where KDE's backend answers 2" "[[ '$(st kde)' =~ 5$ ]]"
 chk "the adapter's contract: onStart once, onFinish at the end" "[ \$(grep -c 'PR a5 onStart' $X) = 1 ] && [ \$(grep -c 'PR a5 onFinish' $X) = 1 ]"
 chk "cancelled in the desktop's dialog: the job cancelled, no layout" "[ '$(st no)' = 17 ] && ! grep -q 'PR no onLayout' $X && grep -q 'PR no onFinish' $X"
