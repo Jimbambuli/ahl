@@ -363,6 +363,19 @@ final class StandIns {
                 reply.writeStrongBinder(new NetstatsSession(pkg));
                 return true;
             }
+            if (m.equals("registerNetworkStatsProvider")) {   // NetworkStatsService's checks; the tethering service registers two
+                data.enforceInterface(descriptor);
+                String tag = data.readString();
+                android.os.IBinder provider = data.readStrongBinder();
+                if (SystemServices.ctx.checkCallingOrSelfPermission(android.Manifest.permission.NETWORK_STATS_PROVIDER) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    SystemServices.ctx.enforceCallingOrSelfPermission(android.net.NetworkStack.PERMISSION_MAINLINE_NETWORK_STACK, "NetworkStats");
+                java.util.Objects.requireNonNull(provider, "provider is null");
+                java.util.Objects.requireNonNull(tag, "tag is null");
+                if (SEEN.add("netstats/" + m + "/" + tag)) D.log("stand-in: netstats " + m + " " + tag + ": never asked, what it tells is not kept");
+                reply.writeNoException();
+                reply.writeStrongBinder(new NetstatsProviderCallback());
+                return true;
+            }
             if (m.equals("incrementOperationCount")) {   // NetworkStatsService.incrementOperationCount's checks
                 data.enforceInterface(descriptor);
                 int uid = data.readInt(), tag = data.readInt(), count = data.readInt();
@@ -392,6 +405,15 @@ final class StandIns {
                 return true;
             } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
         }
+    }
+
+    /** what NetworkStatsService gives a provider of statistics: nothing is recorded here, so nothing it tells is kept */
+    static final class NetstatsProviderCallback extends android.net.netstats.provider.INetworkStatsProviderCallback.Stub {
+        @Override public void notifyStatsUpdated(int token, android.net.NetworkStats iface, android.net.NetworkStats uid) { }
+        @Override public void notifyAlertReached() { }
+        @Override public void notifyWarningReached() { }
+        @Override public void notifyLimitReached() { }
+        @Override public void unregister() { }
     }
 
     /** a session of NetworkStatsService with nothing recorded (no BPF programs), keeping its permission checks */
