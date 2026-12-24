@@ -82,6 +82,13 @@
  * own caller, also for a oneway call, and no context (not the middle's) for a caller without one; from a peer the service
  * does not trust with that, the peer's own.
  *
+ * renewed: a service that calls the binder it is given twice oneway and keeps no reference to it gets that binder again and again,
+ * each time from the handler of its own first call (AGAIN); the same with a call with a reply behind the two. The binder stays the same at its process, the service's proxy
+ * is a new one each time. As with the kernel's binder all calls arrive, in their order and one after the other (patch
+ * frameworks/native rpc-oneway-calls-keep-the-senders-proxy). And two threads give it one binder over and over, so that the proxy goes
+ * while the binder is on its way again, and the new one's calls overtake each other: all arrive (patch
+ * frameworks/native rpc-oneway-numbering-of-a-new-node).
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
@@ -128,7 +135,7 @@ using namespace std::chrono_literals;
 
 namespace {
 enum : uint32_t { HOLD = IBinder::FIRST_CALL_TRANSACTION, NOTE, COUNT, RELEASE, SET_CALLBACK, WAIT, ECHO,
-                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER, FILL, RELAY };                                             // the service
+                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER, FILL, RELAY, AGAIN };                                      // the service
 enum : uint32_t { CALLBACK = IBinder::FIRST_CALL_TRANSACTION, PING, C_BLOCK, C_RECURSE };               // the client's callback
 constexpr auto kHold = 10s;         // a waiting handler waits for its release at most that long
 constexpr int32_t kRounds = 64;     // more than the session has connections
@@ -228,6 +235,14 @@ class Service : public BBinder {
                 return send(data.readStrongBinder(), C_BLOCK, 0, 0) ? OK : UNKNOWN_ERROR;
             case OTHER:
                 return reply->writeStrongBinder(other);
+            case AGAIN: {
+                const int32_t first = data.readInt32(), calls = data.readInt32();
+                const bool withReply = data.readBool();
+                const sp<IBinder> caller = data.readStrongBinder();
+                bool ok = caller != nullptr;
+                for (int32_t i = 0; ok && i < calls; ++i) ok = send(caller, NOTE, first + i, IBinder::FLAG_ONEWAY);
+                return ok && (!withReply || send(caller, COUNT, 0, 0)) ? OK : UNKNOWN_ERROR;
+            }
             case RELAY:   // the call's own Parcels to the callback, whose ECHO answers
                 return callback()->transact(ECHO, data, reply);
             case FILL: {
@@ -1043,6 +1058,127 @@ bool rootWithoutLock(const std::string& dir) {
     return reached && secondOk && ms < kAtOnceMs && stillMaking && firstOk;
 }
 
+// AGAIN: the service calls binder that often oneway, with the numbers from first on, then once with a reply if asked to
+bool again(const sp<IBinder>& service, const sp<IBinder>& binder, int32_t first, int32_t calls, bool withReply) {
+    Parcel data, reply;
+    data.markForBinder(service);
+    data.writeInt32(first);
+    data.writeInt32(calls);
+    data.writeBool(withReply);
+    data.writeStrongBinder(binder);
+    return service->transact(AGAIN, data, &reply) == OK;
+}
+
+// the client's binder of renewed(): each first note of a round asks the service for the next round before it returns
+class Renewed : public BBinder {
+  public:
+    Renewed(const sp<IBinder>& service, bool withReply) : mService(service), mWithReply(withReply) {}
+
+    bool ask(int32_t round) {
+        const bool ok = again(mService, sp<IBinder>::fromExisting(this), 2 * round, 2, mWithReply);
+        std::lock_guard l(mLock);
+        mAnswered = round + 1;
+        mCv.notify_all();
+        return ok;
+    }
+    // the notes within ms, the ones that came while another was handled, the ones out of turn
+    int32_t notes(int32_t all, int64_t ms, int32_t* beside, int32_t* outOfTurn) {
+        std::unique_lock l(mLock);
+        mCv.wait_for(l, std::chrono::milliseconds(ms), [&] { return mNotes >= all; });
+        *beside = mBeside;
+        *outOfTurn = mOutOfTurn;
+        return mNotes;
+    }
+
+  private:
+    status_t onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags) override {
+        if (code == COUNT) return OK;
+        if (code != NOTE) return BBinder::onTransact(code, data, reply, flags);
+        const int32_t n = data.readInt32();
+        {
+            std::unique_lock l(mLock);
+            if (mRunning++ > 0) ++mBeside;
+            if (n != mNotes) ++mOutOfTurn;
+            ++mNotes;
+            mCv.wait_for(l, 1s, [&] { return mAnswered > n / 2; });   // the service has let go of this binder
+        }
+        if (n % 2 == 0 && n / 2 + 1 < kRounds) ask(n / 2 + 1);
+        std::lock_guard l(mLock);
+        --mRunning;
+        mCv.notify_all();
+        return OK;
+    }
+
+    const sp<IBinder> mService;
+    const bool mWithReply;
+    std::mutex mLock;
+    std::condition_variable mCv;
+    int32_t mNotes = 0, mRunning = 0, mBeside = 0, mOutOfTurn = 0, mAnswered = 0;
+};
+
+bool renewed(const std::string& dir, bool withReply) {
+    Pair p;
+    if (!p.connect(dir, "renewed", RpcSession::kConnections)) return false;
+    {   // all connections for the server's calls first: with one for oneway calls, none is read before the handler returns
+        const sp<Callback> local = sp<Callback>::make(p.remote);
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        data.writeStrongBinder(local);
+        if (p.remote->transact(SET_CALLBACK, data, &reply) != OK) return false;
+        Callers in;
+        in.start(static_cast<int32_t>(kAll), p.service->callback(), C_BLOCK);
+        const bool grown = settled(1 + kFirstOut, kAll);
+        local->gate.open();
+        in.join();
+        if (!grown) return false;
+    }
+    const sp<Renewed> mine = sp<Renewed>::make(p.remote, withReply);
+    int32_t beside = 0, outOfTurn = 0;
+    const bool asked = mine->ask(0);
+    const int32_t notes = mine->notes(2 * kRounds, 5000, &beside, &outOfTurn);
+    printf("rpcbinder renewed%s: a binder given %d times to a service that keeps no reference: %d of %d oneway calls arrived, "
+           "%d beside another one, %d out of turn\n", withReply ? " after a call with a reply" : "", kRounds, notes, 2 * kRounds, beside, outOfTurn);
+    return asked && notes == 2 * kRounds && beside == 0 && outOfTurn == 0;
+}
+
+// counts the notes
+class Tally : public BBinder {
+  public:
+    std::atomic<int32_t> notes = 0;
+
+  private:
+    status_t onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags) override {
+        if (code != NOTE) return BBinder::onTransact(code, data, reply, flags);
+        ++notes;
+        return OK;
+    }
+};
+
+bool renewedAtOnce(const std::string& dir) {
+    constexpr int32_t kTimes = 20000;
+    Pair p;
+    if (!p.connect(dir, "atonce", RpcSession::kConnections)) return false;
+    const sp<Tally> mine = sp<Tally>::make();
+    std::atomic<int32_t> made = 0;
+    std::vector<std::thread> threads;
+    for (unsigned t = 0; t < 2; ++t) {
+        threads.emplace_back([&, seed = t + 1]() mutable {
+            for (int32_t i = 0; i < kTimes; ++i) {
+                const int32_t calls = 1 + rand_r(&seed) % 3;
+                if (rand_r(&seed) % 2 == 0) std::this_thread::sleep_for(std::chrono::microseconds(rand_r(&seed) % 60));
+                if (!again(p.remote, mine, 0, calls, false)) return;
+                made += calls;
+            }
+        });
+    }
+    for (std::thread& t : threads) t.join();
+    for (int32_t i = 0; i < 500 && mine->notes < made; ++i) std::this_thread::sleep_for(10ms);
+    printf("rpcbinder renewed at once: a binder given by 2 threads %d times each to a service that keeps no reference: %s oneway calls arrived\n",
+           kTimes, mine->notes == made ? "all" : "not all");
+    if (mine->notes != made) printf("rpcbinder renewed at once: %d of %d\n", mine->notes.load(), made.load());
+    return made >= 2 * kTimes && mine->notes == made;
+}
+
 // says who called it, or hands out the service of another session
 class Who : public BBinder {
   public:
@@ -1346,6 +1482,7 @@ int main(int argc, char** argv) {
     const bool deathOk = death(dir);
     const bool againOk = sentAgain(dir);
     const bool callersOk = callers(dir);
+    const bool renewedOk = renewed(dir, false) && renewed(dir, true) && renewedAtOnce(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk && renewedOk ? 0 : 1;
 }

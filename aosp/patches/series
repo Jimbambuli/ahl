@@ -93,6 +93,7 @@ frameworks/native frameworks-native-0029-platform-evdev-nodes.diff
 frameworks/native frameworks-native-0030-layer-metadata-to-composer.diff
 frameworks/native frameworks-native-0031-layers-covered-by-their-own-task.diff
 frameworks/native frameworks-native-0032-events-to-the-host-window.diff
+frameworks/native frameworks-native-0033-rpc-oneway-calls-keep-the-senders-proxy.diff
 frameworks/opt/telephony frameworks-opt-telephony-0001-phone-lock-in-a-file.diff
 hardware/interfaces hardware-interfaces-0001-bufferpool-connection-ids.diff
 hardware/interfaces hardware-interfaces-0002-external-camera-facing.diff
