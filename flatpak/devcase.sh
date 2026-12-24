@@ -681,9 +681,9 @@ case $C in
     chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider com.android.webview' $O/web.txt"
     chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"
     chk "the page is drawn (its background colour)" "grep -q 'WEB pixels .* background #e0f2f1' $O/web.txt"
-    chk "the renderer is an isolated process of the app, forked by its zygote for the WebView zygote" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log"
+    chk "the renderer is an isolated process of the app, forked by its zygote for the WebView zygote" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log"
     chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && [ ! -s $O/abstract.txt ]"
-    chk "the provider's own process runs (its services)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log";;
+    chk "the provider's service that fetches the list of field trials does not start" "! grep -q 'system zygote: com.android.webview:webview_service' $O/broker.log";;
   update)   # starts 1 (before the update), 2 (after it), 3 (no change): their properties, the package's dump, the cache's dirs
     P=io.github.jimbambuli.ahl.settings
     pr() { sed -n "s/^$1=//p" $O/props$2.txt; }   # PROPERTY [START: 2, 3]
@@ -819,8 +819,8 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     # (ahl allows a data directory of at most 78 bytes), the path (a Unix socket's path: at most 107 bytes and its end;
     # devcase-in.sh)
     echo "longest socket path $(cat $O/sockmax.txt 2> /dev/null)" >> $O/summary.txt
-    chk "the system's packages' sandbox started (the WebView provider's process)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
-    chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
+    chk "the system's packages' sandbox started (its first process)" "grep -q 'system zygote: com.android.permissioncontroller uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
+    chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
     chk "a shared user id's sandbox with both packages started, each with its own directory of the shared storage (a marker there read and changed)" "[ \$(grep -c '^NSP done mark' $O/app.txt) -ge 2 ] && [ \$(grep -c '^NSP t ownext append .* =OPEN' $O/app.txt) -ge 2 ] && grep -q '^NSP t ownext read .*isoshare/files/ns-marker =OPEN' $O/app.txt && grep -q '^NSP t ownext read .*isoshare2/files/ns-marker =OPEN' $O/app.txt"
     # their data in one root: real directories at data/, user_de/0/ and misc/profiles/cur/0/ of the same root (D1 of 20.12.2026)
     chk "a shared user id's packages: their data real directories in the root of their one sandbox, the broker's ce, de and prof links there: $(awk '{print $1, $2, $4}' $O/shared-data.txt | tr '\n' ';')" \

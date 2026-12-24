@@ -5,6 +5,7 @@ chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi 
 rm -f $O/summary.txt
 P=io.github.jimbambuli.ahl.web B=$T/broker L=$APPSLOG/io.github.jimbambuli.ahl.web.log; . $B/layout.sh; ahl_layout $AHL_HOME; export AHL_B=$B
 $CLI $B/web.apk > $O/install.txt 2>&1
+timeout 60 bash $B/box.sh am cmd cmd activity force-stop $P > /dev/null 2>&1   # the installation has started it with its own page
 $CLI $P -- --es url file:///android_asset/media.html > $O/start.txt 2>&1
 waitlog $L 'MEDIA end' 120
 sleep 5; timeout 60 bash $B/box.sh am cmd dumpsys jobscheduler > $O/jobs.txt 2>&1   # after VariationsSeedLoader's request (2.5 s after the start)
