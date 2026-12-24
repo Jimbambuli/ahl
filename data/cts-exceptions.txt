@@ -127,6 +127,7 @@ android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
 android.drm.cts.DRMTest#testIsDrmDirectoryExist
+android.os.cts.EnvironmentTest#testEnvironment
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
@@ -276,6 +277,14 @@ com.android.cts.host.blob.DataCleanupTest#testPackageUninstallAndReboot_openSess
 com.android.cts.host.blob.DataCleanupTest#testPackageUninstall_openBlob
 com.android.cts.host.blob.DataCleanupTest#testPackageUninstall_openSession
 com.android.cts.host.blob.DataPersistenceTest#testDataIsPersistedAcrossReboot
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testCloseReadResponse
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testCommitBlobWithWrongDigest
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testGetStorageInfo
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testOpenWriteForRead_allowed
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testWriteAndReadBlob
+android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testWriteAndReadBlob_withoutCommit
+android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_visibleToConfig
+android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_visibleToGlobalReader
 
 [HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make]
 android.hardware.input.cts.tests.AsusGamepadTest#testAllKeys
@@ -341,6 +350,7 @@ android.hardware.input.cts.tests.UsbVoiceCommandTest#testVoiceAssistantKey
 android.hardware.input.cts.tests.UsbVoiceCommandTest#testVolumeKeys
 android.accessibilityservice.cts.BrailleDisplayControllerTest#connect
 android.hardware.cts.SensorHeadTrackerTest#testDiscontinuity
+android.hardware.cts.SensorHeadTrackerTest#testIsNotDynamicSensorDiscoverySupported
 
 [incremental and streaming installation: DataLoaderManagerService is left out (data/system-services.txt: it needs the kernel's incfs), "Failed to find data loader manager service"; the shell command's cases [1] are the streaming ones, archived packages are installed that way too]
 android.content.pm.cts.ChecksumsTest#testArchivedDefaultChecksums
@@ -919,6 +929,16 @@ com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMo
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_enabled
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_requiredWhitelistedPackages
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testMeteredNetworkAccess_expeditedJob
+com.android.cts.netpolicy.HostsideConnOnActivityStartTest#testStartActivity_default
+com.android.cts.netpolicy.HostsideNetworkCallbackTests#testOnBlockedStatusChanged_dataSaver
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_withDataSaverMode
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_withRestrictedNetworkingMode
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_withUidNotBlocked
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataAndBatterySaverModes_meteredNetwork
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_blacklisted
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_disabled
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_whitelisted
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testNonMeteredNetworkAccess_expeditedJob
 
 [no FUSE mount: a file is transcoded at open, not at the first read, whose time the test measures; the log has the transcoding or its cache (hal/README)]
 android.mediaprovidertranscode.cts.TranscodeTest#testLazyTranscodedFile_FilePath
@@ -1107,6 +1127,7 @@ android.voicerecognition.cts.RecognitionServiceMicIndicatorTest#testNonTrustedRe
 [every task is a window of its own on the desktop, placed beside the others: a new one does not cover the activity below, which stays resumed and takes the touch beside it]
 android.server.wm.activity.ActivityRecordInputSinkTests#testOverlappingActivityInNewTask_BlocksTouches
 android.server.wm.activity.lifecycle.ActivityLifecycleTests#testTranslucentMovedIntoStack
+android.display.cts.DisplayEventDeliveryTest#testDisplayEvents
 
 [the lock screen is the desktop's (owner's decision, vendor/ahl/desktopfiles DesktopKeyguard): ActivityTaskManager's lock screen is not set, so no keyguard shows over Android's tasks after the display's sleep, and activities behind it are not stopped]
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionRemovedBehindLockScreen
@@ -1172,3 +1193,26 @@ record_cmd#no_dump_symbols
 record_cmd#group_option
 record_cmd#duration_option
 record_cmd#handle_SIGHUP
+
+[aosp/security/2026-11 (mitigate BAL bypass via companion device manager): only an app in the foreground may associate a device; the test has no activity]
+android.companion.cts.core.AssociateTest#test_associate
+android.companion.cts.core.DeviceProfilesTest#test_nullProfile
+android.companion.cts.core.DeviceProfilesTest#test_supportedProfiles
+
+[no firewall per uid: netd's stand-in has no BPF programs and no CAP_NET_ADMIN, so battery saver and the default restrictions do not cut the network of an app in the background ("External site connection failed: expected false, got true")]
+com.android.cts.netpolicy.HostsideDefaultNetworkRestrictionsTests#testNonMeteredNetworkAccess_defaultRestrictions_inExceptIdleAllowlist
+com.android.cts.netpolicy.HostsideDefaultNetworkRestrictionsTests#testNonMeteredNetworkAccess_defaultRestrictions_testActivityNetworkAccess
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testNetworkAccess_restrictedMode
+
+[CVE-2026-49935 (aosp/security/2026-11): an app reads another's override LocaleConfig only with READ_APP_SPECIFIC_LOCALES; the test asks without it (new LocaleConfig(the other app's context))]
+com.android.cts.localeconfig.LocaleConfigAppUpdateTest#testUpgradedApk_removeLocaleConfig_ClearAppLocales
+com.android.cts.localeconfig.LocaleConfigAppUpdateTest#testUpgradedApk_setFromApp_KeepAppLocales
+com.android.cts.localeconfig.LocaleConfigTest#testNoLocaleConfigTag
+android.localemanager.cts.LocaleManagerOverrideLocaleConfigTest#testGetOverrideLocaleConfig_getOverrideFromTestApp_returnCorrectLocaleConfig
+android.localemanager.cts.LocaleManagerOverrideLocaleConfigTest#testSetOverrideLocaleConfig_appLocalesInAppLocaleConfig_keepAppLocales
+android.localemanager.cts.LocaleManagerOverrideLocaleConfigTest#testSetOverrideLocaleConfig_appLocalesNotInAppLocaleConfig_clearAppLocales
+android.localemanager.cts.LocaleManagerOverrideLocaleConfigTest#testSetOverrideLocaleConfig_appLocalesNotInOverrideLocaleConfig_clearAppLocales
+android.localemanager.cts.LocaleManagerOverrideLocaleConfigTest#testSetOverrideLocaleConfig_overrideByTestApp_getCorrectLocaleConfig
+
+[no freezer (data/system-services.txt) and no frozen state in RPC binder: IBinder.addFrozenStateChangeCallback throws UnsupportedOperationException, as its documentation allows]
+android.os.cts.RemoteCallbackListTest#testDropCallbacksWhenFrozen
