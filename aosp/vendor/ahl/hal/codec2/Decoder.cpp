@@ -126,7 +126,7 @@ public:
                 .withDefault(new C2StreamColorAspectsInfo::output(0u, C2Color::RANGE_UNSPECIFIED,
                         C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
                 .withFields(fields(mColorAspects))
-                .withSetter(ColorAspectsSetter, mDefaultColorAspects, mCodedColorAspects)
+                .withSetter(kind.kind == AHL_VAAPI_VP9 ? ColorAspectsSetter<true> : ColorAspectsSetter<false>, mDefaultColorAspects, mCodedColorAspects)
                 .build());
         if (decodes10Bit(kind)) {   // the HDR10 metadata, as C2SoftDav1dDec has them
             helper->addStructDescriptors<C2MasteringDisplayColorVolumeStruct, C2ColorXyStruct>();
@@ -166,13 +166,18 @@ public:
         if (me.v.matrix > C2Color::MATRIX_OTHER) me.set().matrix = C2Color::MATRIX_OTHER;
         return C2R::Ok();
     }
+    // clientFirst: VP9 names no primaries and transfer and only some matrices, the container is exact (C2SoftVpxDec takes the client's
+    // alone); the others: the bitstream's, where it says any
+    template <bool clientFirst>
     static C2R ColorAspectsSetter(bool, C2P<C2StreamColorAspectsInfo::output>& me,
                                   const C2P<C2StreamColorAspectsTuning::output>& def,
                                   const C2P<C2StreamColorAspectsInfo::input>& coded) {
-        me.set().range = coded.v.range == C2Color::RANGE_UNSPECIFIED ? def.v.range : coded.v.range;
-        me.set().primaries = coded.v.primaries == C2Color::PRIMARIES_UNSPECIFIED ? def.v.primaries : coded.v.primaries;
-        me.set().transfer = coded.v.transfer == C2Color::TRANSFER_UNSPECIFIED ? def.v.transfer : coded.v.transfer;
-        me.set().matrix = coded.v.matrix == C2Color::MATRIX_UNSPECIFIED ? def.v.matrix : coded.v.matrix;
+        const C2ColorAspectsStruct& a = clientFirst ? static_cast<const C2ColorAspectsStruct&>(def.v) : coded.v;
+        const C2ColorAspectsStruct& b = clientFirst ? static_cast<const C2ColorAspectsStruct&>(coded.v) : def.v;
+        me.set().range = a.range == C2Color::RANGE_UNSPECIFIED ? b.range : a.range;
+        me.set().primaries = a.primaries == C2Color::PRIMARIES_UNSPECIFIED ? b.primaries : a.primaries;
+        me.set().transfer = a.transfer == C2Color::TRANSFER_UNSPECIFIED ? b.transfer : a.transfer;
+        me.set().matrix = a.matrix == C2Color::MATRIX_UNSPECIFIED ? b.matrix : a.matrix;
         return C2R::Ok();
     }
 
