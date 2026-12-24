@@ -1,0 +1,17 @@
+Use loadSafeLabel to prevent UI spoofing in CertInstaller
+
+CVE-2026-0088 (high)
+AOSP c935d8d079131d200b11389bf01ab0ff8034ad00 (android-security-16.0.0)
+
+diff --git a/src/com/android/certinstaller/CertInstaller.java b/src/com/android/certinstaller/CertInstaller.java
+--- a/src/com/android/certinstaller/CertInstaller.java
++++ b/src/com/android/certinstaller/CertInstaller.java
+@@ -414,7 +414,7 @@ public class CertInstaller extends Activity {
+             return null;
+         }
+ 
+-        return appInfo.loadLabel(pm);
++        return appInfo.loadSafeLabel(pm);
+     }
+ 
+     private Dialog createRedirectCaCertificateDialog() {

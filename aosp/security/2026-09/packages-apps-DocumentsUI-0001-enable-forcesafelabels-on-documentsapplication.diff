@@ -1,0 +1,27 @@
+Enable forceSafeLabels on DocumentsApplication
+
+No CVE: marked as one's fix by AOSP, which names none. Perhaps CVE-2026-28636 (without-a-patch.txt).
+AOSP 5349dd32a37cc7a3823a18522a4bf603b81fe966 (android17-release)
+
+diff --git a/src/com/android/documentsui/DocumentsApplication.java b/src/com/android/documentsui/DocumentsApplication.java
+--- a/src/com/android/documentsui/DocumentsApplication.java
++++ b/src/com/android/documentsui/DocumentsApplication.java
+@@ -29,6 +29,7 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.content.om.OverlayManager;
++import android.content.pm.PackageItemInfo;
+ import android.net.Uri;
+ import android.os.RemoteException;
+ import android.os.UserHandle;
+@@ -196,6 +197,10 @@ public class DocumentsApplication extends Application {
+             }
+         }
+ 
++        // Force all the loadLabel() invocations to sanitize the package labels when loading them
++        // instead of sanitizing at every callsite.
++        PackageItemInfo.forceSafeLabels();
++
+         final ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+         final OverlayManager om = getSystemService(OverlayManager.class);
+         final int memoryClassBytes = am.getMemoryClass() * 1024 * 1024;

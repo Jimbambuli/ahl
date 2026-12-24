@@ -77,6 +77,11 @@
  *     arrives at its session again.
  * Afterwards nothing is left of it: the binder is gone and the process has as many descriptors as before.
  *
+ * callers (patches frameworks/native rpc-caller-identity, rpc-forwarded-binders): the uid and the SELinux context the service
+ * gets of its caller. Those its server gave the session; over a forwarding process in the middle those the middle gave its
+ * own caller, also for a oneway call, and no context (not the middle's) for a caller without one; from a peer the service
+ * does not trust with that, the peer's own.
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
@@ -87,6 +92,7 @@
  * the server of the case death (S_END).
  */
 #include <binder/Binder.h>
+#include <binder/IPCThreadState.h>
 #include <binder/Parcel.h>
 #include <binder/ProcessState.h>
 #include <binder/RpcServer.h>
@@ -1037,6 +1043,104 @@ bool rootWithoutLock(const std::string& dir) {
     return reached && secondOk && ms < kAtOnceMs && stillMaking && firstOk;
 }
 
+// says who called it, or hands out the service of another session
+class Who : public BBinder {
+  public:
+    enum : uint32_t { ASK = IBinder::FIRST_CALL_TRANSACTION, NOTE, NOTED, NEXT };
+    explicit Who(const sp<IBinder>& next = nullptr) : mNext(next) {}
+
+  private:
+    status_t onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags) override {
+        if (code == NEXT) return reply->writeStrongBinder(mNext);
+        if (code != ASK && code != NOTE && code != NOTED) return BBinder::onTransact(code, data, reply, flags);
+        std::unique_lock l(mLock);
+        if (code == NOTED) {
+            mCv.wait_for(l, 5s, [&] { return !mNoted.empty(); });
+            return reply->writeUtf8AsUtf16(mNoted);
+        }
+        const char* sid = IPCThreadState::self()->getCallingSid();
+        std::string who = std::to_string(IPCThreadState::self()->getCallingUid()) + " " + (sid != nullptr ? sid : "-");
+        if (data.readStrongBinder() == nullptr) who = "lost its binder";   // the context is behind the Parcel's objects
+        if (code == ASK) return reply->writeUtf8AsUtf16(who);
+        mNoted = who;
+        mCv.notify_all();
+        return OK;
+    }
+
+    std::mutex mLock;
+    std::condition_variable mCv;
+    std::string mNoted;
+    const sp<IBinder> mNext;
+};
+
+// a server whose callers have uid and sid, and a client's session to it; remote: its Who, with next that one
+struct Hop {
+    sp<RpcServer> server = RpcServer::make();
+    sp<RpcSession> session = RpcSession::make();
+    sp<IBinder> remote;
+    std::string path;
+
+    Hop(const std::string& dir, const char* name, const sp<IBinder>& next, uid_t uid, const char* sid, bool trust) : path(dir + "/" + name) {
+        const sp<IBinder> root = sp<Who>::make(next);
+        server->setPerSessionRootObject([=](wp<RpcSession> weak, const void*, size_t) -> sp<IBinder> {
+            const sp<RpcSession> s = weak.promote();
+            s->setCallerIdentity(0, uid, sid);
+            s->setTrustForwardedCaller(trust);
+            return root;
+        });
+        server->setMaxThreads(RpcSession::kConnections);
+        server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
+        if (server->setupUnixDomainServer(path.c_str()) != OK) return;
+        server->start();
+        session->setMaxIncomingThreads(RpcSession::kConnections);
+        session->setMaxOutgoingConnections(RpcSession::kConnections);
+        session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
+        session->setCallerIdentity(0, getuid());
+        if (session->setupUnixDomainClient(path.c_str()) == OK) remote = session->getRootObject();
+        if (remote == nullptr || next == nullptr) return;
+        Parcel data, reply;
+        data.markForBinder(remote);
+        remote = remote->transact(Who::NEXT, data, &reply) == OK ? reply.readStrongBinder() : nullptr;
+    }
+    ~Hop() {
+        remote = nullptr;
+        (void)session->shutdownAndWait(true);
+        (void)server->shutdown();
+        unlink(path.c_str());
+    }
+};
+
+std::string ask(const sp<IBinder>& who, uint32_t code) {
+    Parcel data, reply;
+    if (who == nullptr) return "no session";
+    data.markForBinder(who);
+    data.writeStrongBinder(sp<Callback>::make(nullptr));
+    std::string answer;
+    if (who->transact(code, data, &reply, code == Who::NOTE ? IBinder::FLAG_ONEWAY : 0) != OK) return "failed";
+    return code == Who::NOTE ? ask(who, Who::NOTED) : reply.readUtf8FromUtf16(&answer) == OK ? answer : "no answer";
+}
+
+bool callers(const std::string& dir) {
+    constexpr char kMiddle[] = "u:r:middle:s0", kFar[] = "u:r:far:s0:c1,c2";
+    RpcSession::setForwardForeignBinders(true);
+    std::string direct, far, oneway, none, untrusted;
+    {
+        const Hop service(dir, "who", nullptr, 1000, kMiddle, true), wary(dir, "wary", nullptr, 1000, kMiddle, false);
+        const Hop with(dir, "with", service.remote, 1001, kFar, false), without(dir, "without", service.remote, 1001, nullptr, false),
+                overWary(dir, "overwary", wary.remote, 1001, kFar, false);
+        direct = ask(service.remote, Who::ASK);
+        far = ask(with.remote, Who::ASK);
+        oneway = ask(with.remote, Who::NOTE);
+        none = ask(without.remote, Who::ASK);
+        untrusted = ask(overWary.remote, Who::ASK);
+    }
+    RpcSession::setForwardForeignBinders(false);
+    printf("rpcbinder callers: direct '%s'; over a forwarding process '%s', oneway '%s', without a context '%s', not trusted '%s'\n",
+           direct.c_str(), far.c_str(), oneway.c_str(), none.c_str(), untrusted.c_str());
+    const std::string middle = std::string("1000 ") + kMiddle, original = std::string("1001 ") + kFar;
+    return direct == middle && far == original && oneway == original && none == "1001 -" && untrusted == middle;
+}
+
 // serve (above): what the peer lets go on, by number
 struct Latches {
     void wait(int32_t key) {
@@ -1241,6 +1345,7 @@ int main(int argc, char** argv) {
     const bool rootOk = rootWithoutLock(dir);
     const bool deathOk = death(dir);
     const bool againOk = sentAgain(dir);
+    const bool callersOk = callers(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && largeOk && objectsOk && rootOk && deathOk && againOk && callersOk ? 0 : 1;
 }

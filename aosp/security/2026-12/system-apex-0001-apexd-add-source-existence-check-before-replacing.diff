@@ -1,0 +1,25 @@
+apexd: Add source existence check before replacing files in RestoreDataDirectory
+
+CVE-2026-59051 (high)
+AOSP 673dc467a2395054024e3f0953f43897e90a0f7b (android-security-16.0.0)
+
+diff --git a/apexd/apexd_rollback_utils.h b/apexd/apexd_rollback_utils.h
+--- a/apexd/apexd_rollback_utils.h
++++ b/apexd/apexd_rollback_utils.h
+@@ -63,6 +63,16 @@ inline android::base::Result<void> ReplaceFiles(const std::string& from_path,
+   namespace fs = std::filesystem;
+ 
+   std::error_code error_code;
++  bool exists = fs::exists(from_path, error_code);
++  if (error_code) {
++    return android::base::Error() << "Failed to check if " << from_path
++                                  << " exists: " << error_code.message();
++  }
++  if (!exists) {
++    return android::base::Error()
++           << "Source path " << from_path << " does not exist";
++  }
++
+   fs::remove_all(to_path, error_code);
+   if (error_code) {
+     return android::base::Error() << "Failed to delete existing files at "

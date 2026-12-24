@@ -1,0 +1,17 @@
+fix an inverted boolean check
+
+CVE-2026-49887 (high)
+AOSP 110da4cfe2a84413cb7d1a8786d77fcb1bee34fe (android-security-17.0.0)
+
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
+@@ -334,7 +334,7 @@ class InstallRepository(private val context: Context) : EventResultPersister.Eve
+ 
+         if (!TextUtils.equals(installerPackageNameFromIntent, callerInfo.packageName)
+             && callerInfo.packageName != null
+-            && isPermissionGranted(
++            && !isPermissionGranted(
+                 packageManager, Manifest.permission.INSTALL_PACKAGES, callerInfo.packageName
+             )
+         ) {

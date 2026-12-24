@@ -1,0 +1,16 @@
+Set hide overlays on mini resolver
+
+CVE-2026-28631 (high)
+AOSP de08a320e58b61755fcc52af6c73505931a53356 (android-security-16.0.0)
+
+diff --git a/core/java/com/android/internal/app/IntentForwarderActivity.java b/core/java/com/android/internal/app/IntentForwarderActivity.java
+--- a/core/java/com/android/internal/app/IntentForwarderActivity.java
++++ b/core/java/com/android/internal/app/IntentForwarderActivity.java
+@@ -340,6 +340,7 @@ public class IntentForwarderActivity extends Activity  {
+             String resolverTitle, PackageManager pmForTargetUser) {
+         int layoutId = R.layout.miniresolver;
+         setContentView(layoutId);
++        getWindow().setHideOverlayWindows(true);
+ 
+         findViewById(R.id.title_container).setElevation(0);
+ 

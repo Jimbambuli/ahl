@@ -50,7 +50,7 @@ kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 30; K0=$(kills)
 echo "before: kills $K0; $(tail -1 $O/client.txt)" >> $O/summary.txt
 meminfo swapfull
-"${SC[@]}" timeout 400 python3 -I $HERE/lmkstall.py > $O/stall.txt 2>&1 & GP=$!
+"${SC[@]}" timeout 400 python3 -I $HERE/lmkstall.py $O/stall.bin > $O/stall.txt 2>&1 & GP=$!
 for i in $(seq 90); do sleep 1; echo $i >> $O/wait.txt; [ $(grep -c 'LMKD-KILL cached' $O/client.txt) = 4 ] && break; done
 sleep 20; K1=$(kills); A1=$(grep ' alive ' $O/client.txt | tail -1 | sed 's/.* alive //')
 grep -a "lowmemorykiller: Kill 'python3'" $L | sed 's/.*lowmemorykiller: //' | head -4 > $O/kills-1.txt   # (the client's processes: the world's own cached apps go too)
@@ -61,7 +61,7 @@ chk "... each for the breached watermark, none for swap" "[ \$(grep -c . $O/kill
 chk "... the previous app, the service, the perceptible and the foreground app live on for 20 s of stall" "[ '$A1' = previous700,service500,perceptible200,foreground0 ] && [ \$(grep -c 'LMKD-KILL \\(previous\\|service\\|perceptible\\|foreground\\)' $O/client-1.txt) = 0 ]"
 meminfo empty
 for i in $(seq 240); do sleep 1; echo $i >> $O/wait.txt; grep -q 'LMKD-KILL foreground' $O/client.txt && break; done
-kill $GP 2>/dev/null; wait $GP 2>/dev/null; pkill -f "$HERE/lmkstall.py" 2>/dev/null
+kill $GP 2>/dev/null; wait $GP 2>/dev/null; pkill -f "$HERE/lmkstall.py" 2>/dev/null; rm -f $O/stall.bin
 sleep 3; touch $O/client-stop; sleep 2
 grep -a "lowmemorykiller: Kill 'python3'" $L | sed 's/.*lowmemorykiller: //' | tail -n +5 > $O/kills-2.txt; cat $O/kills-2.txt >> $O/summary.txt
 chk "no file pages left: lmkd ended the others too, the highest oom adj first (the previous app, the service, the perceptible, the foreground app)" "[ \"\$(sed -n 's/.*LMKD-KILL \\([a-z0-9]*\\) .*/\\1/p' $O/client.txt | tr '\\n' ' ')\" = 'cached950 cached920 cached910 cached900 previous700 service500 perceptible200 foreground0 ' ]"

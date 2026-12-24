@@ -1,0 +1,19 @@
+Check caller for addDeveloperVerificationExperiment
+
+CVE-2026-0089 (high)
+LineageOS lineage-23.2 b37bfa71978a, their backport of a change of AOSP (Change-Id I830279b1b3ce0951de4834e8fe64be0e1ffd8953)
+
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -2145,6 +2145,10 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+     @Override
+     public void addDeveloperVerificationExperiment(String packageName, int verificationPolicy,
+             int[] results) {
++        final int callerUid = Binder.getCallingUid();
++        if (!PackageManagerServiceUtils.isRootOrShell(callerUid)) {
++            throw new SecurityException("Not allowed to add developer verification experiment");
++        }
+         List<Integer> resultsList = new ArrayList<>(results.length);
+         for (int i = 0; i < results.length; i++) {
+             resultsList.add(results[i]);

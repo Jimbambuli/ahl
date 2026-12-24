@@ -1,0 +1,29 @@
+Replace DeviceAdminInfo.loadDescription() with loadDescriptionSafe()
+
+CVE-2026-55272 (high)
+AOSP d125be8375f98f8ca2b3bb54b8c08ccbf764d042 (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminAdd.java b/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminAdd.java
+--- a/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminAdd.java
++++ b/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminAdd.java
+@@ -644,7 +644,7 @@ public class DeviceAdminAdd extends CollapsingToolbarBaseActivity {
+         mAdminName.setText(mDeviceAdmin.loadLabel(getPackageManager()));
+         try {
+             mAdminDescription.setText(
+-                    mDeviceAdmin.loadDescription(getPackageManager()));
++                    mDeviceAdmin.loadDescriptionSafe(getPackageManager()));
+             mAdminDescription.setVisibility(View.VISIBLE);
+         } catch (Resources.NotFoundException e) {
+             mAdminDescription.setVisibility(View.GONE);
+diff --git a/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminListItem.java b/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminListItem.java
+--- a/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminListItem.java
++++ b/src/com/android/settings/applications/specialaccess/deviceadmin/DeviceAdminListItem.java
+@@ -46,7 +46,7 @@ class DeviceAdminListItem implements Comparable<DeviceAdminListItem> {
+         final PackageManager pm = context.getPackageManager();
+         mName = mInfo.loadLabel(pm);
+         try {
+-            mDescription = mInfo.loadDescription(pm);
++            mDescription = mInfo.loadDescriptionSafe(pm);
+         } catch (Resources.NotFoundException exception) {
+             Log.w(TAG, "Setting description to null because can't find resource: " + mKey);
+         }

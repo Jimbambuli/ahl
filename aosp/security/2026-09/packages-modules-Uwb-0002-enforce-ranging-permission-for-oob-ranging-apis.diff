@@ -1,0 +1,40 @@
+Enforce ranging permission for OOB ranging APIs.
+
+CVE-2026-28652 (high)
+AOSP 618d9adfcd654a69838f81539957d07b2b650503 (android-security-16.0.0)
+
+diff --git a/ranging/service/java/com/android/server/ranging/RangingServiceImpl.java b/ranging/service/java/com/android/server/ranging/RangingServiceImpl.java
+--- a/ranging/service/java/com/android/server/ranging/RangingServiceImpl.java
++++ b/ranging/service/java/com/android/server/ranging/RangingServiceImpl.java
+@@ -113,26 +113,31 @@ public class RangingServiceImpl extends IRangingAdapter.Stub {
+ 
+     @Override
+     public void oobDataReceived(OobHandle oobHandle, byte[] data) {
++        enforceRangingPermission();
+         mRangingInjector.getRangingServiceManager().oobDataReceived(oobHandle, data);
+     }
+ 
+     @Override
+     public void deviceOobDisconnected(OobHandle oobHandle) {
++        enforceRangingPermission();
+         mRangingInjector.getRangingServiceManager().deviceOobDisconnected(oobHandle);
+     }
+ 
+     @Override
+     public void deviceOobReconnected(OobHandle oobHandle) {
++        enforceRangingPermission();
+         mRangingInjector.getRangingServiceManager().deviceOobReconnected(oobHandle);
+     }
+ 
+     @Override
+     public void deviceOobClosed(OobHandle oobHandle) {
++        enforceRangingPermission();
+         mRangingInjector.getRangingServiceManager().deviceOobClosed(oobHandle);
+     }
+ 
+     @Override
+     public void registerOobSendDataListener(IOobSendDataListener oobSendDataListener) {
++        enforceRangingPermission();
+         mRangingInjector.getRangingServiceManager().registerOobSendDataListener(
+                 oobSendDataListener);
+     }

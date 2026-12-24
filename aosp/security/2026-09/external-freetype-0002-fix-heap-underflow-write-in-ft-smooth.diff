@@ -1,0 +1,30 @@
+Fix heap underflow write in ft_smooth_raster_lcd
+
+CVE-2026-58822 (high)
+AOSP 6ca3925a3c974876b5be9396928af3dd37ab1414 (android-security-16.0.0)
+
+diff --git a/src/smooth/ftsmooth.c b/src/smooth/ftsmooth.c
+--- a/src/smooth/ftsmooth.c
++++ b/src/smooth/ftsmooth.c
+@@ -141,6 +141,10 @@
+     TOrigin            target;
+ 
+ 
++    /* Reject outlines too wide for 16-bit FT_Span.x — see ft_smooth_raster_overlap. */
++    if ( bitmap->width / 3 > 0x7FFF )
++      return FT_THROW( Raster_Overflow );
++
+     /* Render 3 separate coverage bitmaps, shifting the outline.  */
+     /* Set up direct rendering to record them on each third byte. */
+     params.source     = outline;
+@@ -208,6 +212,10 @@
+     FT_Raster_Params  params;
+ 
+ 
++    /* Reject outlines too high — see ft_smooth_raster_overlap. */
++    if ( bitmap->rows / 3 > 0x7FFF )
++      return FT_THROW( Raster_Overflow );
++
+     params.target = bitmap;
+     params.source = outline;
+     params.flags  = FT_RASTER_FLAG_AA;

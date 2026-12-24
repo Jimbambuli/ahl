@@ -1,0 +1,38 @@
+Fix OOB read and UAF in InputDispatcher::flushSensor
+
+CVE-2026-59031 (high)
+AOSP f659e7887862bd0468d3c78ac03b9727a743acf9 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 26f530caefb3217766469d9731ee602c83f48e84
+
+diff --git a/services/inputflinger/dispatcher/InputDispatcher.cpp b/services/inputflinger/dispatcher/InputDispatcher.cpp
+--- a/services/inputflinger/dispatcher/InputDispatcher.cpp
++++ b/services/inputflinger/dispatcher/InputDispatcher.cpp
+@@ -2025,14 +2025,20 @@ bool InputDispatcher::flushSensor(int deviceId, InputDeviceSensorType sensorType
+             << ", sensorType=" << ftl::enum_string(sensorType).c_str();
+     { // acquire lock
+         std::scoped_lock _l(mLock);
+-
+-        for (auto it = mInboundQueue.begin(); it != mInboundQueue.end(); it++) {
+-            std::shared_ptr<const EventEntry> entry = *it;
+-            if (entry->type == EventEntry::Type::SENSOR) {
+-                it = mInboundQueue.erase(it);
+-                releaseInboundEventLocked(entry);
+-            }
+-        }
++        std::erase_if(mInboundQueue,
++                      [this, deviceId, sensorType](const std::shared_ptr<const EventEntry>& entry)
++                              REQUIRES(mLock) {
++                                  if (entry->type != EventEntry::Type::SENSOR) {
++                                      return false;
++                                  }
++                                  const auto& sensorEntry = static_cast<const SensorEntry&>(*entry);
++                                  if (sensorEntry.deviceId != deviceId ||
++                                      sensorEntry.sensorType != sensorType) {
++                                      return false;
++                                  }
++                                  releaseInboundEventLocked(entry);
++                                  return true;
++                              });
+     }
+     return true;
+ }

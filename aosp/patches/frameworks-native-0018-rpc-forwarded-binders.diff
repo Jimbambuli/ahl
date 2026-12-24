@@ -5,10 +5,10 @@ calls on, cannot write a binder of one session into a Parcel of another.
 
 With setForwardForeignBinders() such a binder is sent as a local forwarder
 that hands each call to its target. The receiver sees the binder as with the
-kernel's binder: the original caller's uid and pid (believed only from a peer
-marked by setTrustForwardedCaller), the target's stability, its extension, and
-its death, sent as a new command OBITUARY. A forwarder that comes back becomes
-the binder it stands for. Off by default.
+kernel's binder: the original caller's uid, pid and SELinux context (believed
+only from a peer marked by setTrustForwardedCaller), the target's stability,
+its extension, and its death, sent as a new command OBITUARY. A forwarder that
+comes back becomes the binder it stands for. Off by default.
 
 diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
 --- a/libs/binder/Parcel.cpp
@@ -60,7 +60,7 @@ diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
-@@ -392,6 +392,14 @@ void RpcSession::setCallerIdentity(pid_t pid, uid_t uid) {
+@@ -402,6 +402,14 @@ void RpcSession::setCallerIdentity(pid_t pid, uid_t uid, const char* sid) {
      mHasCaller.store(true);
  }
  
@@ -72,7 +72,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 +    return mTrustForwardedCaller.load();
 +}
 +
- bool RpcSession::getCallerIdentity(pid_t* pid, uid_t* uid) {
+ bool RpcSession::getCallerIdentity(pid_t* pid, uid_t* uid, const char** sid) {
      if (!mHasCaller.load()) return false;
      uint64_t c = mCaller.load();
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
@@ -91,12 +91,14 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  #include <string>
  #include <thread>
  #include "JvmUtils.h"
-@@ -193,6 +196,18 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
+@@ -193,6 +196,21 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
  }
  
  namespace {
-+// RpcWireTransaction::reserved[0] of a forwarded call; [1] and [2]: the original caller's uid and pid
-+constexpr uint32_t kForwardedCallerMagic = 0x63676577;
++// RpcWireTransaction::reserved[0] of a forwarded call: the magic, below it the size of the original
++// caller's SELinux context (with its NUL, 0: none), which ends the body; [1] and [2]: its uid and pid
++constexpr uint32_t kForwardedCallerMagic = 0x63670000;
++constexpr uint32_t kForwardedCallerSidMask = 0xffff;
 +std::atomic<bool> gForwardForeignBinders = false;
 +std::atomic<pid_t (*)(pid_t, pid_t)> gForwardedPidMapper = nullptr;
 +// set by a forwarder for the one transaction it sends
@@ -104,13 +106,14 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +    bool set = false;
 +    uid_t uid = 0;
 +    pid_t pid = 0;
++    const char* sid = nullptr;
 +};
 +thread_local ForwardedCaller tForwardedCaller;
 +
  // Attaches the thread to the Java VM while it lives, if it is not attached.
  class JavaVmThread {
  public:
-@@ -216,8 +231,203 @@ private:
+@@ -216,8 +234,203 @@ private:
      bool mVmEnds = false;
  };
  
@@ -180,7 +183,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +            }
 +        }
 +        const ForwardedCaller saved = tForwardedCaller;
-+        tForwardedCaller = {true, ipc->getCallingUid(), pid};
++        tForwardedCaller = {true, ipc->getCallingUid(), pid, ipc->getCallingSid()};
 +        Parcel r;
 +        status_t st = mTarget->transact(code, d, &r, flags);
 +        tForwardedCaller = saved;
@@ -314,7 +317,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  RpcState::RpcState() {}
  RpcState::~RpcState() {}
  
-@@ -367,6 +577,8 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
+@@ -367,6 +580,8 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
      // device global binders in the RPC world).
      it->second.binder = *out = BpBinder::PrivateAccessor::create(session, it->first);
      it->second.timesRecd = 1;
@@ -323,12 +326,30 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      return OK;
  }
  
-@@ -860,6 +1072,12 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -828,11 +1043,16 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+     Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
+                                                                 rpcFields->mObjectPositions.size()};
+ 
++    const char* const sid = tForwardedCaller.set ? tForwardedCaller.sid : nullptr;
++    const size_t sidSize = sid != nullptr ? strlen(sid) + 1 : 0;
++    LOG_ALWAYS_FATAL_IF(sidSize > kForwardedCallerSidMask, "SELinux context of %zu bytes", sidSize);
++
+     uint32_t bodySize;
+     LOG_ALWAYS_FATAL_IF(__builtin_add_overflow(sizeof(RpcWireTransaction), data.dataSize(),
+                                                &bodySize) ||
+                                 __builtin_add_overflow(objectTableSpan.byteSize(), bodySize,
+-                                                       &bodySize),
++                                                       &bodySize) ||
++                                __builtin_add_overflow(sidSize, bodySize, &bodySize),
+                         "Too much data %zu", data.dataSize());
+ 
+     if (bodySize >= binder::kRpcTransactionLimitBytes - sizeof(RpcWireHeader)) {
+@@ -860,12 +1080,19 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
              // bodySize didn't overflow => this cast is safe
              .parcelDataSize = static_cast<uint32_t>(data.dataSize()),
      };
 +    if (tForwardedCaller.set) { // not for nested calls of this thread
-+        transaction.reserved[0] = kForwardedCallerMagic;
++        transaction.reserved[0] = kForwardedCallerMagic | static_cast<uint32_t>(sidSize);
 +        transaction.reserved[1] = static_cast<uint32_t>(tForwardedCaller.uid);
 +        transaction.reserved[2] = static_cast<uint32_t>(tForwardedCaller.pid);
 +        tForwardedCaller.set = false;
@@ -336,7 +357,14 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  
      iovec iovs[]{
              {&command, sizeof(RpcWireHeader)},
-@@ -1174,6 +1392,9 @@ status_t RpcState::processCommand(
+             {&transaction, sizeof(RpcWireTransaction)},
+             {const_cast<uint8_t*>(data.data()), data.dataSize()},
+             objectTableSpan.toIovec(),
++            {const_cast<char*>(sid), sidSize},
+     };
+     std::optional<SmallFunction<status_t()>> altPoll = std::nullopt;
+     struct {
+@@ -1175,6 +1402,9 @@ status_t RpcState::processCommand(
          case RPC_COMMAND_DEC_STRONG:
              result = processDecStrong(connection, session, command);
              break;
@@ -346,27 +374,48 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          default:
              // We should always know the version of the opposing side, and since the
              // RPC-binder-level wire protocol is not self synchronizing, we have no way
-@@ -1392,12 +1613,17 @@ processTransactInternalTailCall:
+@@ -1350,6 +1580,18 @@ processTransactInternalTailCall:
+         Span<const uint8_t> parcelSpan = {transaction->data,
+                                           transactionData.size() -
+                                                   offsetof(RpcWireTransaction, data)};
++        const char* forwardedSid = nullptr;
++        if ((transaction->reserved[0] & ~kForwardedCallerSidMask) == kForwardedCallerMagic) {
++            const size_t sidSize = transaction->reserved[0] & kForwardedCallerSidMask;
++            if (sidSize > parcelSpan.size ||
++                (sidSize != 0 && parcelSpan.data[parcelSpan.size - 1] != 0)) {
++                ALOGE("Bad SELinux context of %zu bytes in a forwarded call. Terminating!", sidSize);
++                (void)session->shutdownAndWait(false);
++                return BAD_VALUE;
++            }
++            parcelSpan.size -= sidSize;
++            if (sidSize != 0) forwardedSid = reinterpret_cast<const char*>(parcelSpan.data + parcelSpan.size);
++        }
+         Span<const uint32_t> objectTableSpan;
+         if (session->getProtocolVersion().value() >=
+             RPC_WIRE_PROTOCOL_VERSION_RPC_HEADER_FEATURE_EXPLICIT_PARCEL_SIZE) {
+@@ -1393,13 +1635,19 @@ processTransactInternalTailCall:
                  connection->allowNested = !oneway;
  
  #ifdef BINDER_WITH_KERNEL_IPC
-+                const bool forwarded = transaction->reserved[0] == kForwardedCallerMagic &&
++                const bool forwarded = (transaction->reserved[0] & ~kForwardedCallerSidMask) == kForwardedCallerMagic &&
 +                        session->trustsForwardedCaller();
                  int64_t origIdentity = 0;
                  const char* origSid = nullptr;
                  pid_t callingPid = 0;
                  uid_t callingUid = 0;
+                 const char* callingSid = nullptr;
 -                bool setCaller = false;
 -                if (oneway) {
 +                bool setCaller = forwarded;
 +                if (forwarded) {
 +                    callingUid = static_cast<uid_t>(transaction->reserved[1]);
 +                    callingPid = static_cast<pid_t>(transaction->reserved[2]);
++                    callingSid = forwardedSid;
 +                } else if (oneway) {
-                     setCaller = session->getCallerIdentity(&callingPid, &callingUid);
+                     setCaller = session->getCallerIdentity(&callingPid, &callingUid, &callingSid);
                  }
                  // As the kernel's binder: a oneway call has no sender to reply to, so its receiver gets no pid.
-@@ -1412,7 +1638,7 @@ processTransactInternalTailCall:
+@@ -1415,7 +1663,7 @@ processTransactInternalTailCall:
                  const int64_t origWorkSource = ipc->clearCallingWorkSource();
                  ipc->setLastTransactionBinderFlags(static_cast<int32_t>(transaction->flags));
  #endif // BINDER_WITH_KERNEL_IPC
@@ -375,7 +424,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  #ifdef BINDER_WITH_KERNEL_IPC
                  if (setCaller) IPCThreadState::self()->restoreRpcCallingIdentity(origIdentity, origSid);
                  ipc->setStrictModePolicy(origStrictModePolicy);
-@@ -1661,6 +1887,36 @@ status_t RpcState::processDecStrong(const sp<RpcSession::RpcConnection>& connect
+@@ -1664,6 +1912,36 @@ status_t RpcState::processDecStrong(const sp<RpcSession::RpcConnection>& connect
      return doDecStrong(session, RpcWireAddress::toRaw(body.address), body.amount);
  }
  
@@ -491,8 +540,8 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
 --- a/libs/binder/include/binder/RpcSession.h
 +++ b/libs/binder/include/binder/RpcSession.h
 @@ -144,6 +144,20 @@ public:
-     LIBBINDER_EXPORTED void setCallerIdentity(pid_t pid, uid_t uid);
-     LIBBINDER_EXPORTED bool getCallerIdentity(pid_t* pid, uid_t* uid);
+     LIBBINDER_EXPORTED void setCallerIdentity(pid_t pid, uid_t uid, const char* sid = nullptr);
+     LIBBINDER_EXPORTED bool getCallerIdentity(pid_t* pid, uid_t* uid, const char** sid = nullptr);
  
 +    /**
 +     * Process-wide: a binder of one session written into a parcel of another session is replaced by
@@ -511,9 +560,9 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      LIBBINDER_EXPORTED FileDescriptorTransportMode getFileDescriptorTransportMode();
  
      /**
-@@ -444,6 +458,7 @@ private:
-     // uid << 32 | pid, read for every command without mMutex
+@@ -445,6 +459,7 @@ private:
      std::atomic<uint64_t> mCaller = 0;
+     std::atomic<const char*> mCallerSid = nullptr;
      std::atomic<bool> mHasCaller = false;
 +    std::atomic<bool> mTrustForwardedCaller = false;
  

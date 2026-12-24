@@ -1,0 +1,19 @@
+Check caller for clearDeveloperVerificationExperiment
+
+CVE-2026-0089 (high)
+LineageOS lineage-23.2 badeb01005fc, their backport of a change of AOSP (Change-Id I9be5319439b366c113cc84669a52709c12e00a2d)
+
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -2154,6 +2154,10 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+ 
+     @Override
+     public void clearDeveloperVerificationExperiment(String packageName) {
++        final int callerUid = Binder.getCallingUid();
++        if (!PackageManagerServiceUtils.isRootOrShell(callerUid)) {
++            throw new SecurityException("Not allowed to clear developer verification experiment");
++        }
+         mDeveloperVerifierController.clearExperiment(packageName);
+     }
+ 

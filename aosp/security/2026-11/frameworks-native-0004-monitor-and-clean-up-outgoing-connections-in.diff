@@ -1,0 +1,216 @@
+Monitor and clean up outgoing connections in Trusty
+
+CVE-2026-58985 (high)
+AOSP 96516983e02103fabe7f76b73bfba2487538a108 (android-security-17.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 399f4d964883780117ecf3dfda4390aebe17865a
+
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -352,7 +352,8 @@ status_t RpcServer::acceptConnection(
+         RpcMutexLockGuard _l(mLock);
+         RpcMaybeThread thread =
+                 RpcMaybeThread(&RpcServer::establishConnection, sp<RpcServer>::fromExisting(this),
+-                               std::move(clientFd), addr, addrLen, std::move(joinFn));
++                               std::move(clientFd), addr, addrLen, std::move(joinFn),
++                               /* incomingSetupFn */ nullptr);
+         auto& threadRef = mConnectingThreads[thread.get_id()];
+         threadRef = std::move(thread);
+         rpcJoinIfSingleThreaded(threadRef);
+@@ -430,7 +431,8 @@ size_t RpcServer::numUninitializedSessions() {
+ void RpcServer::establishConnection(
+         sp<RpcServer>&& server, RpcTransportFd clientFd, std::array<uint8_t, kRpcAddressSize> addr,
+         size_t addrLen,
+-        std::function<void(sp<RpcSession>&&, RpcSession::PreJoinSetupResult&&)>&& joinFn) {
++        std::function<void(sp<RpcSession>&&, RpcSession::PreJoinSetupResult&&)>&& joinFn,
++        std::function<void(sp<RpcSession>&&, RpcSession::PreJoinSetupResult&&)>&& incomingSetupFn) {
+     // mShutdownTrigger can only be cleared once connection threads have joined.
+     // It must be set before this thread is started
+     LOG_ALWAYS_FATAL_IF(server->mShutdownTrigger == nullptr);
+@@ -599,8 +601,22 @@ void RpcServer::establishConnection(
+         }
+ 
+         if (incoming) {
+-            LOG_ALWAYS_FATAL_IF(OK != session->addOutgoingConnection(std::move(client), true),
+-                                "server state must already be initialized");
++            sp<RpcSession::RpcConnection> connection;
++            status_t incomingStatus =
++                    session->addOutgoingConnection(std::move(client), true, &connection);
++            if (incomingStatus == DEAD_OBJECT) {
++                ALOGE("Connection request to a dead session. Rejecting connection.");
++                return;
++            }
++            LOG_ALWAYS_FATAL_IF(OK != incomingStatus, "Adding outgoing connection failed with %s",
++                                statusToString(incomingStatus).c_str());
++            if (incomingSetupFn) {
++                incomingSetupFn(std::move(session),
++                                RpcSession::PreJoinSetupResult{
++                                        .connection = std::move(connection),
++                                        .status = OK,
++                                });
++            }
+             return;
+         }
+ 
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -780,24 +780,36 @@ status_t RpcSession::initShutdownTrigger() {
+     return OK;
+ }
+ 
+-status_t RpcSession::addOutgoingConnection(std::unique_ptr<RpcTransport> rpcTransport, bool init) {
++status_t RpcSession::addOutgoingConnection(std::unique_ptr<RpcTransport> rpcTransport, bool init,
++                                           sp<RpcConnection>* outConnection) {
+     sp<RpcConnection> connection = sp<RpcConnection>::make();
+-    {
+-        RpcMutexLockGuard _l(mMutex);
+-        connection->rpcTransport = std::move(rpcTransport);
+-        connection->exclusiveTid = binder::os::GetThreadId();
+-        mConnections.mOutgoing.push_back(connection);
+-    }
++    connection->rpcTransport = std::move(rpcTransport);
++    connection->exclusiveTid = binder::os::GetThreadId();
+ 
+     status_t status = OK;
+     if (init) {
+         status =
+                 mRpcBinderState->sendConnectionInit(connection, sp<RpcSession>::fromExisting(this));
++        if (status != OK) {
++            if (outConnection != nullptr) {
++                *outConnection = nullptr;
++            }
++            return status;
++        }
++    }
++
++    {
++        RpcMutexLockGuard _l(mMutex);
++        mConnections.mOutgoing.push_back(connection);
+     }
+ 
+     clearConnectionTid(connection);
+ 
+-    return status;
++    if (outConnection != nullptr) {
++        *outConnection = connection;
++    }
++
++    return OK;
+ }
+ 
+ bool RpcSession::setForServer(const wp<RpcServer>& server, const wp<EventListener>& eventListener,
+diff --git a/libs/binder/include/binder/RpcServer.h b/libs/binder/include/binder/RpcServer.h
+--- a/libs/binder/include/binder/RpcServer.h
++++ b/libs/binder/include/binder/RpcServer.h
+@@ -260,7 +260,9 @@ private:
+     static void establishConnection(
+             sp<RpcServer>&& server, RpcTransportFd clientFd,
+             std::array<uint8_t, kRpcAddressSize> addr, size_t addrLen,
+-            std::function<void(sp<RpcSession>&&, RpcSession::PreJoinSetupResult&&)>&& joinFn);
++            std::function<void(sp<RpcSession>&&, RpcSession::PreJoinSetupResult&&)>&& joinFn,
++            std::function<void(sp<RpcSession>&&, RpcSession::PreJoinSetupResult&&)>&&
++                    incomingSetupFn = nullptr);
+     static status_t acceptSocketConnection(const RpcServer& server, RpcTransportFd* out);
+     static status_t recvmsgSocketConnection(const RpcServer& server, RpcTransportFd* out);
+ 
+diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
+--- a/libs/binder/include/binder/RpcSession.h
++++ b/libs/binder/include/binder/RpcSession.h
+@@ -310,14 +310,15 @@ private:
+                                                 bool incoming);
+     [[nodiscard]] status_t addIncomingConnection(std::unique_ptr<RpcTransport> rpcTransport);
+     [[nodiscard]] status_t addOutgoingConnection(std::unique_ptr<RpcTransport> rpcTransport,
+-                                                 bool init);
++                                                 bool init,
++                                                 sp<RpcConnection>* outConnection = nullptr);
++    [[nodiscard]] bool removeIncomingConnection(const sp<RpcConnection>& connection);
+     [[nodiscard]] bool setForServer(const wp<RpcServer>& server,
+                                     const wp<RpcSession::EventListener>& eventListener,
+                                     const std::vector<uint8_t>& sessionId,
+                                     const sp<IBinder>& sessionSpecificRoot);
+     sp<RpcConnection> assignIncomingConnectionToThisThread(
+             std::unique_ptr<RpcTransport> rpcTransport);
+-    [[nodiscard]] bool removeIncomingConnection(const sp<RpcConnection>& connection);
+     void clearConnectionTid(const sp<RpcConnection>& connection);
+ 
+     [[nodiscard]] status_t initShutdownTrigger();
+diff --git a/libs/binder/trusty/RpcServerTrusty.cpp b/libs/binder/trusty/RpcServerTrusty.cpp
+--- a/libs/binder/trusty/RpcServerTrusty.cpp
++++ b/libs/binder/trusty/RpcServerTrusty.cpp
+@@ -220,7 +220,8 @@ int RpcServerTrusty::handleConnectInternal(RpcServer* rpcServer, handle_t chan,
+     rpcServer->mConnectingThreads[rpc_this_thread::get_id()] = RpcMaybeThread();
+ 
+     int rc = NO_ERROR;
+-    auto joinFn = [&](sp<RpcSession>&& session, RpcSession::PreJoinSetupResult&& result) {
++    auto setupChannelContext = [&](sp<RpcSession>&& session,
++                                   RpcSession::PreJoinSetupResult&& result, bool isIncoming) {
+         if (result.status != OK) {
+             rc = statusToTrusty(result.status);
+             return;
+@@ -235,10 +236,19 @@ int RpcServerTrusty::handleConnectInternal(RpcServer* rpcServer, handle_t chan,
+ 
+         channelContext->session = std::move(session);
+         channelContext->connection = std::move(result.connection);
++        channelContext->isIncoming = isIncoming;
+ 
+         *ctx_p = channelContext;
+     };
+ 
++    auto joinFn = [&](sp<RpcSession>&& session, RpcSession::PreJoinSetupResult&& result) {
++        setupChannelContext(std::move(session), std::move(result), true);
++    };
++
++    auto incomingSetupFn = [&](sp<RpcSession>&& session, RpcSession::PreJoinSetupResult&& result) {
++        setupChannelContext(std::move(session), std::move(result), false);
++    };
++
+     // We need to duplicate the channel handle here because the tipc library
+     // owns the original handle and closes is automatically on channel cleanup.
+     // We use dup() because Trusty does not have fcntl().
+@@ -256,7 +266,7 @@ int RpcServerTrusty::handleConnectInternal(RpcServer* rpcServer, handle_t chan,
+     }
+     memcpy(addr.data(), &peer, peer_len);
+     RpcServer::establishConnection(sp<RpcServer>::fromExisting(rpcServer), std::move(transportFd),
+-                                   addr, peer_len, joinFn);
++                                   addr, peer_len, joinFn, incomingSetupFn);
+ 
+     return rc;
+ }
+@@ -291,9 +301,6 @@ void RpcServerTrusty::handleDisconnect(const tipc_port* /*port*/, handle_t /*cha
+ void RpcServerTrusty::handleDisconnectInternal(void* ctx) {
+     auto* channelContext = reinterpret_cast<ChannelContext*>(ctx);
+     if (channelContext == nullptr) {
+-        // Connections marked "incoming" (outgoing from the server's side)
+-        // do not have a valid channel context because joinFn does not get
+-        // called for them. We ignore them here.
+         return;
+     }
+ 
+@@ -307,10 +314,11 @@ void RpcServerTrusty::handleChannelCleanup(void* ctx) {
+         return;
+     }
+ 
+-    auto& session = channelContext->session;
+-    auto& connection = channelContext->connection;
+-    LOG_ALWAYS_FATAL_IF(!session->removeIncomingConnection(connection),
+-                        "bad state: connection object guaranteed to be in list");
++    if (channelContext->isIncoming) {
++        LOG_ALWAYS_FATAL_IF(!channelContext->session->removeIncomingConnection(
++                                    channelContext->connection),
++                            "bad state: connection object guaranteed to be in list");
++    }
+ 
+     delete channelContext;
+ }
+diff --git a/libs/binder/trusty/include/binder/RpcServerTrusty.h b/libs/binder/trusty/include/binder/RpcServerTrusty.h
+--- a/libs/binder/trusty/include/binder/RpcServerTrusty.h
++++ b/libs/binder/trusty/include/binder/RpcServerTrusty.h
+@@ -142,6 +142,7 @@ private:
+     struct ChannelContext {
+         sp<RpcSession> session;
+         sp<RpcSession::RpcConnection> connection;
++        bool isIncoming = true;
+     };
+ 
+     static int handleConnect(const tipc_port* port, handle_t chan, const trusty_peer_id* peer,

@@ -1,0 +1,55 @@
+nfc: Do not let guest user disable secure nfc
+
+CVE-2026-0053 (high)
+AOSP bd2167e785ecb2c12cee9714f21c212f9a8fe550 (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/nfc/SecureNfcEnabler.java b/src/com/android/settings/nfc/SecureNfcEnabler.java
+--- a/src/com/android/settings/nfc/SecureNfcEnabler.java
++++ b/src/com/android/settings/nfc/SecureNfcEnabler.java
+@@ -49,7 +49,7 @@ public class SecureNfcEnabler extends BaseNfcEnabler {
+             case NfcAdapter.STATE_ON:
+                 mPreference.setSummary(R.string.nfc_secure_toggle_summary);
+                 mPreference.setChecked(mPreference.isChecked());
+-                mPreference.setEnabled(true);
++                mPreference.setEnabled(isToggleable());
+                 break;
+             case NfcAdapter.STATE_TURNING_ON:
+                 mPreference.setEnabled(false);
+@@ -59,4 +59,10 @@ public class SecureNfcEnabler extends BaseNfcEnabler {
+                 break;
+         }
+     }
++    private boolean isToggleable() {
++        if (mUserManager.isGuestUser()) {
++            return false;
++        }
++        return true;
++    }
+ }
+diff --git a/src/com/android/settings/nfc/SecureNfcPreferenceController.java b/src/com/android/settings/nfc/SecureNfcPreferenceController.java
+--- a/src/com/android/settings/nfc/SecureNfcPreferenceController.java
++++ b/src/com/android/settings/nfc/SecureNfcPreferenceController.java
+@@ -61,7 +61,11 @@ public class SecureNfcPreferenceController extends TogglePreferenceController
+ 
+     @Override
+     public boolean setChecked(boolean isChecked) {
+-        return mNfcAdapter.enableSecureNfc(isChecked);
++        if (isToggleable()) {
++            return mNfcAdapter.enableSecureNfc(isChecked);
++        } else {
++            return false;
++        }
+     }
+ 
+     @Override
+@@ -103,4 +107,10 @@ public class SecureNfcPreferenceController extends TogglePreferenceController
+             mSecureNfcEnabler.pause();
+         }
+     }
++    private boolean isToggleable() {
++        if (mUserManager.isGuestUser()) {
++            return false;
++        }
++        return true;
++    }
+ }

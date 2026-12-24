@@ -1,0 +1,73 @@
+Don't allow hiding critical apps.
+
+CVE-2026-0070 (high)
+AOSP dc3785a739bc197b6d71fa57ff798423fa51cb6b (android-security-16.0.0)
+
+diff --git a/core/res/res/values/policy_exempt_apps.xml b/core/res/res/values/policy_exempt_apps.xml
+--- a/core/res/res/values/policy_exempt_apps.xml
++++ b/core/res/res/values/policy_exempt_apps.xml
+@@ -21,4 +21,14 @@
+     -->
+     <string-array translatable="false" name="policy_exempt_apps">
+     </string-array>
++
++    <!--
++    A collection of apps that are critical for the device and hence will never be affected by
++    DevicePolicyManager.setApplicationHidden policy.
++    -->
++    <string-array translatable="false" name="application_hidden_policy_exempt_apps">
++        <item>com.android.nfc</item>
++        <item>com.android.settings</item>
++        <item>com.android.providers.settings</item>
++    </string-array>
+ </resources>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -1358,6 +1358,7 @@
+   <java-symbol type="array" name="vendor_cross_profile_apps" />
+   <java-symbol type="array" name="policy_exempt_apps" />
+   <java-symbol type="array" name="vendor_policy_exempt_apps" />
++  <java-symbol type="array" name="application_hidden_policy_exempt_apps" />
+   <java-symbol type="array" name="cloneable_apps" />
+   <java-symbol type="array" name="config_securityStatePackages" />
+   <java-symbol type="array" name="stoppable_fgs_system_apps" />
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+@@ -11761,6 +11761,8 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+                 R.array.config_packagesExemptFromSuspension);
+         dumpResources(pw, mContext, "policy_exempt_apps", R.array.policy_exempt_apps);
+         dumpResources(pw, mContext, "vendor_policy_exempt_apps", R.array.vendor_policy_exempt_apps);
++        dumpResources(pw, mContext, "application_hidden_policy_exempt_apps",
++                R.array.application_hidden_policy_exempt_apps);
+         pw.decreaseIndent();
+         pw.println();
+     }
+@@ -13876,6 +13878,17 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         return new ArrayList<>(apps);
+     }
+ 
++    private boolean isPackageExemptFromHiding(@NonNull String packageName) {
++        var exemptPackages = mContext.getResources().getStringArray(
++                R.array.application_hidden_policy_exempt_apps);
++        for (var exemptPackage : exemptPackages) {
++            if (packageName.equals(exemptPackage)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @Override
+     public void setUserRestriction(
+             ComponentName who, String callerPackage, String key, boolean enabledFromThisOwner,
+@@ -14219,7 +14232,7 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         mPermissions.enforce(MANAGE_DEVICE_POLICY_PACKAGE_STATE, caller, targetUser);
+ 
+         List<String> exemptApps = listPolicyExemptAppsUnchecked(mContext);
+-        if (exemptApps.contains(packageName)) {
++        if (exemptApps.contains(packageName) || isPackageExemptFromHiding(packageName)) {
+             Slogf.d(LOG_TAG, "setApplicationHidden(): ignoring %s as it's on policy-exempt list",
+                     packageName);
+             return false;

@@ -1,0 +1,19 @@
+Load the Secure NFC setting when the current user is changed upon query
+
+CVE-2026-0053 (high)
+AOSP cb36463814194fc58fdf3ddfaeaf9ed3d17a5ae7 (android-security-16.0.0)
+
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -2679,6 +2679,10 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+         @Override
+         public boolean isNfcSecureEnabled() throws RemoteException {
+             synchronized (NfcService.this) {
++                int current_userId = ActivityManager.getCurrentUser();
++                if (mUserId != current_userId) {
++                    loadSecureNfcSettings(current_userId);
++                }
+                 return mIsSecureNfcEnabled;
+             }
+         }

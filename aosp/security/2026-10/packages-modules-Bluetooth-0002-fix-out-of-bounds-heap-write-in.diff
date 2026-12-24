@@ -1,0 +1,27 @@
+Fix out-of-bounds heap write in SnoopLogger
+
+CVE-2026-55269 (critical)
+AOSP 6effdf3d7c13342bbfe015b83914926a38024b78 (android-security-16.0.0)
+  as in android-security-17.0.0, 62418c92b1bbe91fe063b4bf3da050c080a50dac
+
+diff --git a/system/gd/hal/snoop_logger.cc b/system/gd/hal/snoop_logger.cc
+--- a/system/gd/hal/snoop_logger.cc
++++ b/system/gd/hal/snoop_logger.cc
+@@ -1142,7 +1142,7 @@ void SnoopLogger::FilterCapturedPacket(HciPacket& packet, Direction direction, P
+       IsFilterEnabled(kBtSnoopLogFilterProfileMapModeProperty)) {
+     // If HeadersFiltered applied, do not use ProfilesFiltered
+     if (length == ntohl(header.length_original)) {
+-      if (packet.size() + EXTRA_BUF_SIZE > DEFAULT_PACKET_SIZE) {
++      if (packet.size() + EXTRA_BUF_SIZE <= DEFAULT_PACKET_SIZE) {
+         // Add additional bytes for magic string in case
+         // payload length is less than the length of magic string.
+         packet.resize((size_t)(packet.size() + EXTRA_BUF_SIZE));
+@@ -1162,6 +1162,8 @@ void SnoopLogger::FilterCapturedPacket(HciPacket& packet, Direction direction, P
+       length = L2CAP_HEADER_SIZE + PACKET_TYPE_LENGTH;
+     }
+   }
++
++  length = std::min(length, static_cast<uint32_t>(packet.size() + PACKET_TYPE_LENGTH));
+ }
+ 
+ void SnoopLogger::Capture(const HciPacket& immutable_packet, Direction direction, PacketType type) {

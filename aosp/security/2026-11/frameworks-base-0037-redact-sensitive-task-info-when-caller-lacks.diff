@@ -1,0 +1,42 @@
+Redact sensitive task info when caller lacks getTasksAllowed
+
+CVE-2026-58951 (high)
+AOSP 6adabc3ac7a2a6852655c3284472966adca3e0df (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/wm/AppTaskImpl.java b/services/core/java/com/android/server/wm/AppTaskImpl.java
+--- a/services/core/java/com/android/server/wm/AppTaskImpl.java
++++ b/services/core/java/com/android/server/wm/AppTaskImpl.java
+@@ -121,6 +121,8 @@ class AppTaskImpl extends IAppTask.Stub {
+         checkCallerOrSystemOrRoot();
+ 
+         synchronized (mService.mGlobalLock) {
++            final int callingPid = Binder.getCallingPid();
++            final int callingUid = Binder.getCallingUid();
+             final long origId = Binder.clearCallingIdentity();
+             try {
+                 Task task = mService.mRootWindowContainer.anyTaskForId(mTaskId,
+@@ -128,8 +130,10 @@ class AppTaskImpl extends IAppTask.Stub {
+                 if (task == null) {
+                     throw new IllegalArgumentException("Unable to find task ID " + mTaskId);
+                 }
++                final boolean getTasksAllowed = mService.isGetTasksAllowed(
++                        "getTaskInfo", callingPid, callingUid);
+                 return mService.getRecentTasks().createRecentTaskInfo(task,
+-                        false /* stripExtras */, true /* getTasksAllowed */);
++                        false /* stripExtras */, getTasksAllowed);
+             } finally {
+                 Binder.restoreCallingIdentity(origId);
+             }
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -3567,6 +3567,9 @@ class Task extends TaskFragment {
+             info.topActivityInfo.applicationInfo.taskAffinity = "";
+             info.topActivityInfo.applicationInfo.name = "";
+             info.topActivityInfo.applicationInfo.packageName = "";
++            info.pictureInPictureParams = null;
++            info.mTopActivityLocusId = null;
++            info.taskDescription = new ActivityManager.TaskDescription();
+         }
+ 
+         if (task.effectiveUid != baseActivityUid) {

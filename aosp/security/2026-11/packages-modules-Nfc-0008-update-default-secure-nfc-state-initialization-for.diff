@@ -1,0 +1,19 @@
+Update default Secure NFC state initialization for system user.
+
+CVE-2026-0053 (high)
+LineageOS lineage-23.2 3cf0b687e, their backport of a change of AOSP (Change-Id I6892c74eb7810d6ca61f1747c53c58527d4ac17c)
+
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -6333,7 +6333,9 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+             if (mUserId == UserHandle.SYSTEM.getIdentifier()
+                     && !mPrefs.contains(PREF_SECURE_NFC_ON + "_"
+                             + UserHandle.SYSTEM.getIdentifier())) {
+-                mIsSecureNfcEnabled = mPrefs.getBoolean(PREF_SECURE_NFC_ON, false);
++                mIsSecureNfcEnabled = mPrefs.getBoolean(PREF_SECURE_NFC_ON,
++                        mDeviceConfigFacade.getDefaultSecureNfcState())
++                        && mIsSecureNfcCapable;
+             } else {
+                 mIsSecureNfcEnabled = mPrefs.getBoolean(secureNfcPreferenceKey,
+                         mDeviceConfigFacade.getDefaultSecureNfcState())

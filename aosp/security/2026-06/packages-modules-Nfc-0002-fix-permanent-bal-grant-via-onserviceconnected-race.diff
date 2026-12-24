@@ -1,0 +1,23 @@
+Fix permanent BAL grant via onServiceConnected race
+
+CVE-2026-28574 (high)
+AOSP 477d0eb9f0f6ff7c0d40b7c19ce71aa4a294dc13 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 393ad5d17936a27b241f2796ff58f877ee9062aa
+
+diff --git a/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java b/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
+--- a/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
++++ b/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
+@@ -1752,6 +1752,13 @@ public class HostEmulationManager {
+                                 preferredUserAndService.getComponentName();
+                 /* Service is already deactivated and not preferred, don't bind */
+                 if (mState.get() == STATE_IDLE && !name.equals(preferredServiceName)) {
++                    try {
++                        mContext.unbindService(this);
++                    } catch (IllegalArgumentException e) {
++                        Log.w(TAG, "Failed to unbind " + name, e);
++                    }
++                    mComponentNameToConnectionsMap.remove(
++                            new ComponentNameAndUser(mUserId, name));
+                     return;
+                 }
+                 Messenger messenger = new Messenger(service);

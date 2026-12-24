@@ -1,0 +1,17 @@
+Fix stack-buffer-overflow in StagefrightMetadataRetriever
+
+CVE-2026-58949 (high)
+AOSP 4d02a21c22a63f4236c14f1c20dcc30f60609589 (android-security-16.0.0)
+
+diff --git a/media/libmediaplayerservice/StagefrightMetadataRetriever.cpp b/media/libmediaplayerservice/StagefrightMetadataRetriever.cpp
+--- a/media/libmediaplayerservice/StagefrightMetadataRetriever.cpp
++++ b/media/libmediaplayerservice/StagefrightMetadataRetriever.cpp
+@@ -575,7 +575,7 @@ void StagefrightMetadataRetriever::parseMetaData() {
+ 
+     float captureFps;
+     if (meta->findFloat(kKeyCaptureFramerate, &captureFps)) {
+-        sprintf(tmp, "%f", captureFps);
++        snprintf(tmp, sizeof(tmp), "%f", captureFps);
+         mMetaData.add(METADATA_KEY_CAPTURE_FRAMERATE, String8(tmp));
+     }
+ 

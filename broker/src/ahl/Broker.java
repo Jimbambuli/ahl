@@ -62,9 +62,6 @@ final class Broker {
         static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false, Storage.NAME, false);
         /** AHL's service ahl.bluetooth, the way to the desktop's BlueZ: for the Bluetooth stack app alone (the Bluetooth uid); the service checks its callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
-        static final String RADIO_CONTEXT = "u:r:radio:s0";
-        static final String NFC_CONTEXT = "u:r:nfc:s0";
-        static final String SYSTEM_APP_CONTEXT = "u:r:system_app:s0";
         /** servicemanager's Access::canFind for the caller. The system's uids find every service (a named deviation: no domain per native service); an app's process is checked by its SELinux context (appContext) against the service's in service_contexts. */
         static boolean canFind(String n) {
             int uid = callerUid();
@@ -111,7 +108,7 @@ final class Broker {
             }
             // the phone process (uid radio) adds the telephony services, the NFC app (uid nfc) the service nfc, as servicemanager lets their domains add them: AOSP's policy decides
             int app = UserHandle.getAppId(callerUid());
-            if (app == Process.PHONE_UID && Rpc.mayAdd(RADIO_CONTEXT, n) || app == Process.NFC_UID && Rpc.mayAdd(NFC_CONTEXT, n)) {
+            if ((app == Process.PHONE_UID || app == Process.NFC_UID) && Rpc.mayAdd(context(app), n)) {
                 if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
@@ -152,15 +149,30 @@ final class Broker {
         }
     }
 
+    /** The SELinux context of a process the system zygote forks for uid, or of the shell, as seapp_contexts gives it. Null for a system uid without an app here: a service that decides by the context (keystore2) refuses it. */
+    static String context(int uid) {
+        switch (UserHandle.getAppId(uid)) {
+            case Process.SYSTEM_UID: return "u:r:system_app:s0";
+            case Process.PHONE_UID: return "u:r:radio:s0";
+            case Process.BLUETOOTH_UID: return "u:r:bluetooth:s0";
+            case Process.NFC_UID: return "u:r:nfc:s0";
+            case Process.SHELL_UID: return "u:r:shell:s0";
+            case Process.SHARED_RELRO_UID: return "u:r:shared_relro:s0:" + levelsOfApp(Process.SHARED_RELRO_UID, UserHandle.getUserId(uid));
+            default: return UserHandle.getAppId(uid) >= Process.FIRST_APPLICATION_UID ? appContext(uid) : null;
+        }
+    }
+
     /** The SELinux context of an app's process as seapp_contexts gives it (levels as libselinux android_seapp.c computes them): isolated_app, platform_app and priv_app (levelFrom=user), else untrusted_app (levelFrom=all). */
     static String appContext(int uid) {
-        int user = UserHandle.getUserId(uid), app = UserHandle.getAppId(uid) - Process.FIRST_APPLICATION_UID;
-        String level = "c" + (512 + (user & 0xff)) + ",c" + (768 + ((user >> 8) & 0xff));
-        if (Process.isIsolated(uid)) return "u:r:isolated_app:s0:" + level;
+        int user = UserHandle.getUserId(uid);
+        if (Process.isIsolated(uid)) return "u:r:isolated_app:s0:" + levelsOfUser(user);
         String domain = appDomain(uid);
-        if (domain != null) return "u:r:" + domain + ":s0:" + level;
-        return "u:r:untrusted_app:s0:c" + (app & 0xff) + ",c" + (256 + ((app >> 8) & 0xff)) + "," + level;
+        if (domain != null) return "u:r:" + domain + ":s0:" + levelsOfUser(user);
+        return "u:r:untrusted_app:s0:" + levelsOfApp(UserHandle.getAppId(uid) - Process.FIRST_APPLICATION_UID, user);
     }
+
+    private static String levelsOfUser(int user) { return "c" + (512 + (user & 0xff)) + ",c" + (768 + ((user >> 8) & 0xff)); }
+    private static String levelsOfApp(int app, int user) { return "c" + (app & 0xff) + ",c" + (256 + ((app >> 8) & 0xff)) + "," + levelsOfUser(user); }
 
     /** The domain seapp_contexts gives the uid's apps where it is not untrusted_app: platform_app for the platform's key, priv_app for a privileged one; null: untrusted_app. */
     static String appDomain(int uid) {
@@ -191,15 +203,15 @@ final class Broker {
         }
     }
 
-    static void serveUid(int uid) throws java.io.IOException { serveAt(sockDir + "/" + uid + ".sock", uid, uid); }
+    static void serveUid(int uid) throws java.io.IOException { serveAt(sockDir + "/" + uid + ".sock", uid, uid, context(uid)); }
     static void stopUid(int uid) { Rpc.stop(sockDir + "/" + uid + ".sock"); }
 
-    /** A socket for the uid (an isolated one: in its app's zygote directory), listening when this returns; sandbox: the app uid of its zygote, 0 for none (Rpc.serve). */
-    static void serveAt(String path, int uid, int sandbox) throws java.io.IOException { serveAt(path, sm, uid, sandbox); }
-    private static void serveAt(String path, Sm root, int uid, int sandbox) throws java.io.IOException {
+    /** A socket for the uid (an isolated one: in its app's zygote directory), listening when this returns; sandbox: the app uid of its zygote, 0 for none; context: the SELinux context of its processes, null: none (Rpc.serve). */
+    static void serveAt(String path, int uid, int sandbox, String context) throws java.io.IOException { serveAt(path, sm, uid, sandbox, context); }
+    private static void serveAt(String path, Sm root, int uid, int sandbox, String context) throws java.io.IOException {
         Rpc.stop(path);
         Files.deleteIfExists(Paths.get(path));
-        if (!Rpc.serve(path, root, uid, sandbox)) throw new java.io.IOException("cannot listen on " + path);
+        if (!Rpc.serve(path, root, uid, sandbox, context)) throw new java.io.IOException("cannot listen on " + path);
     }
 
     /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket (AHL draft 7.2 §4). */
@@ -221,7 +233,7 @@ final class Broker {
         android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
         Hals.serveControl();
         // the shell's socket is there from here on: the command that started the world makes its sandbox and its VM ready while the services start
-        serveAt(sockDir + "/shell.sock", new ShellSm(), Process.SHELL_UID, 0);
+        serveAt(sockDir + "/shell.sock", new ShellSm(), Process.SHELL_UID, 0, context(Process.SHELL_UID));
         Files.deleteIfExists(Paths.get(SHELL));
         Files.createLink(Paths.get(SHELL), Paths.get(sockDir + "/shell.sock"));
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");

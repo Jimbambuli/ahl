@@ -71,5 +71,15 @@ git -C $T/w/one fetch -q; git -C $T/w/one reset -q FETCH_HEAD   # the project mo
 apply $T/w A && [ "$(cat $T/w/one/Extra.java 2>/dev/null)" = "class Extra { int upstream; }" ] \
   && ok "B's file in the new HEAD: series A leaves HEAD's file" || { bad "B's file in the new HEAD: series A did not leave HEAD's file"; sed 's/^/     /' $T/apply.log; }
 
+# 4. a security fix comes before our patches, one deletes a file: deleted with it, there again without it
+mkpatch one S "sed -i s/a1/a1-S/ a"; mkpatch one E "sed -i s/a1/a1-S/ a; git commit -qam s; sed -i s/a2/a2-E/ a"; mkpatch two D "git rm -q b"
+runtime $T/SA "one E.diff"
+mkdir -p $T/SA/aosp/security/2026-01; cp $T/patches/[SD].diff $T/SA/aosp/security/2026-01/; printf 'one S.diff\ntwo D.diff\n' > $T/SA/aosp/security/2026-01/series
+rm -rf $T/s; tree $T/s
+apply $T/s SA && [ "$(cat $T/s/one/a | tr '\n' ' ')" = "a1-S a2-E a3 " ] && [ ! -e $T/s/two/b ] \
+  && ok "a security fix before our patch for the same lines, a file deleted" || { bad "security fixes"; sed 's/^/     /' $T/apply.log; }
+apply $T/s A && [ "$(cat $T/s/one/a | tr '\n' ' ')" = "a1 a2-A a3 " ] && [ "$(head -1 $T/s/two/b)" = b1 ] \
+  && ok "without the security fixes: the deleted file is back" || { bad "back from the security fixes"; sed 's/^/     /' $T/apply.log; }
+
 echo "$FAILS failed"
 [ $FAILS = 0 ]

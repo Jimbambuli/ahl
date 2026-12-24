@@ -1,0 +1,64 @@
+Revoke URI permissions for specific document paths
+
+No CVE: a security fix of the same Android security release.
+AOSP 21361e1dc45fbb4a21d37683147298178441b241 (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/downloads/DownloadProvider.java b/src/com/android/providers/downloads/DownloadProvider.java
+--- a/src/com/android/providers/downloads/DownloadProvider.java
++++ b/src/com/android/providers/downloads/DownloadProvider.java
+@@ -261,6 +261,9 @@ public final class DownloadProvider extends ContentProvider {
+     private StorageManager mStorageManager;
+     private AppOpsManager mAppOpsManager;
+ 
++    private static final String REVOKE_URI_PERMISSION_CALL = "revoke_uri_permission";
++    private static final String EXTRA_OLD_PATH = "old_path";
++
+     /**
+      * Creates and updated database on demand when opening it.
+      * Helper class to create database the first time the provider is
+@@ -696,6 +699,27 @@ public final class DownloadProvider extends ContentProvider {
+                 }
+                 return null;
+             }
++            case REVOKE_URI_PERMISSION_CALL: {
++                getContext().enforceCallingOrSelfPermission(
++                        android.Manifest.permission.WRITE_MEDIA_STORAGE, Constants.TAG);
++
++                if (extras == null) {
++                    throw new IllegalArgumentException("extras cannot be null");
++                }
++
++                final String oldPath = extras.getString(EXTRA_OLD_PATH);
++                if (oldPath == null) {
++                    throw new IllegalArgumentException("old path cannot be null");
++                }
++
++                final long token = Binder.clearCallingIdentity();
++                try {
++                    DownloadStorageProvider.revokeDocumentByPath(getContext(), oldPath);
++                } finally {
++                    Binder.restoreCallingIdentity(token);
++                }
++                return null;
++            }
+             case Downloads.CALL_REVOKE_MEDIASTORE_URI_PERMS : {
+                 getContext().enforceCallingOrSelfPermission(
+                         android.Manifest.permission.WRITE_MEDIA_STORAGE, Constants.TAG);
+diff --git a/src/com/android/providers/downloads/DownloadStorageProvider.java b/src/com/android/providers/downloads/DownloadStorageProvider.java
+--- a/src/com/android/providers/downloads/DownloadStorageProvider.java
++++ b/src/com/android/providers/downloads/DownloadStorageProvider.java
+@@ -141,6 +141,14 @@ public class DownloadStorageProvider extends FileSystemProvider {
+         }
+     }
+ 
++    static void revokeDocumentByPath(Context context, String oldPath) {
++        final String docId = RawDocumentsHelper.getDocIdForFile(new File(oldPath));
++        final Uri uri = DocumentsContract.buildDocumentUri(AUTHORITY, docId);
++        final Uri treeUri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, docId);
++        context.revokeUriPermission(uri, ~0);
++        context.revokeUriPermission(treeUri, ~0);
++    }
++
+     static void revokeAllMediaStoreUriPermissions(Context context) {
+         final List<UriPermission> uriPermissions =
+                 context.getContentResolver().getOutgoingUriPermissions();

@@ -474,7 +474,7 @@ final class SystemZygote {
 
         synchronized void serveIsolated(int uid) throws java.io.IOException {
             String path = isolated + "/" + uid;
-            Broker.serveAt(path, uid, sandbox);
+            Broker.serveAt(path, uid, sandbox, Broker.context(uid));
             isolatedServed.add(path);
         }
 
@@ -507,7 +507,7 @@ final class SystemZygote {
 
         /** the shared sandbox: the broker socket of a uid in it, listening when this returns */
         synchronized void serve(int uid) throws java.io.IOException {
-            if (served.add(uid)) Broker.serveAt(uids + "/" + uid, uid, sandbox);
+            if (served.add(uid)) Broker.serveAt(uids + "/" + uid, uid, sandbox, Broker.context(uid));
         }
 
         private static boolean debuggable(String packages) {

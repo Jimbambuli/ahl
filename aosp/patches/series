@@ -3,6 +3,7 @@ art art-0002-relocate-boot-image.diff
 bionic bionic-0001-properties-owned-by-the-own-uid.diff
 bionic bionic-0002-async-safe-waits-for-logd.diff
 build/make build-make-0001-no-32-bit-host-programs.diff
+build/release build-release-0001-security-patch-level.diff
 build/soong build-soong-0001-boot-image-uncompressed.diff
 build/soong build-soong-0002-dexpreopt-apps-of-an-apex.diff
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-composer.diff
@@ -111,7 +112,6 @@ packages/modules/Nfc packages-modules-Nfc-0001-no-card-emulation.diff
 packages/modules/OnDevicePersonalization packages-modules-OnDevicePersonalization-0001-apex-without-apps.diff
 packages/modules/Permission packages-modules-Permission-0001-live-data-initialized-first.diff
 packages/modules/Permission packages-modules-Permission-0002-sms-role-without-fallback.diff
-packages/modules/Permission packages-modules-Permission-0003-resources-without-dexpreopt.diff
 packages/modules/RemoteKeyProvisioning packages-modules-RemoteKeyProvisioning-0001-apex-without-its-app.diff
 packages/modules/StatsD packages-modules-StatsD-0001-apex-without-the-daemon.diff
 packages/modules/Uwb packages-modules-Uwb-0001-apex-without-uci.diff

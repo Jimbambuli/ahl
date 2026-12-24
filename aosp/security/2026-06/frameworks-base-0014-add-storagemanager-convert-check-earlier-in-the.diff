@@ -1,0 +1,23 @@
+Add StorageManager.convert() check earlier in the stack so the command fails early instead of crashing system later.
+
+CVE-2026-0055 (high)
+AOSP 62ec466efd801a253a1134011bf9c0e83f1bfb1d (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -1037,6 +1037,14 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+                 // For now, installs to adopted media are treated as internal from
+                 // an install flag point-of-view.
+                 params.installFlags |= PackageManager.INSTALL_INTERNAL;
++                // Check if volumeUuid value is valid, else fail.
++                try {
++                    StorageManager.convert(params.volumeUuid);
++                } catch (IllegalArgumentException e) {
++                    throw new IllegalArgumentException("Invalid volumeUuid value in session "
++                            + "params: "
++                            + params.volumeUuid);
++                }
+             } else {
+                 params.installFlags |= PackageManager.INSTALL_INTERNAL;
+ 

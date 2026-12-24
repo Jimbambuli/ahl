@@ -1,0 +1,63 @@
+Harden startNextMatchingActivity() caller identity propagation.
+
+CVE-2026-28644 (high)
+AOSP e95170c6378e15695d5f8a3cfd39dfb76d8ff500 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 e837818143ba1d7d236c7ecc3db3c2aca367bd37
+
+diff --git a/core/java/android/app/Activity.java b/core/java/android/app/Activity.java
+--- a/core/java/android/app/Activity.java
++++ b/core/java/android/app/Activity.java
+@@ -6737,6 +6737,11 @@ public class Activity extends ContextThemeWrapper
+      * to the next Activity that can handle it.  You typically call this in
+      * {@link #onCreate} with the Intent returned by {@link #getIntent}.
+      *
++     * Note: For security reasons, the caller identity propagated to the next activity
++     * will reflect this intermediary app's identity unless it shares the same UID
++     * as the original caller. The receiving activity should validate the immediate
++     * caller rather than assuming the original intent sender is preserved.
++     *
+      * @param intent The intent to dispatch to the next activity.  For
+      * correct behavior, this must be the same as the Intent that started
+      * your own activity; the only changes you can make are to the extras
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -1482,7 +1482,7 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+                 // Change the realCallingUid to the calling activity's uid.
+                 // In ActivityStarter, when caller is set, the callingUid and callingPid are
+                 // ignored. So now both callingUid and realCallingUid is set to the caller app.
+-                final int res = getActivityStartController()
++                final ActivityStarter starter = getActivityStartController()
+                         .obtainStarter(intent, "startNextMatchingActivity")
+                         .setCaller(r.app.getThread())
+                         .setResolvedType(r.resolvedType)
+@@ -1491,14 +1491,24 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+                         .setResultWho(resultWho)
+                         .setRequestCode(requestCode)
+                         .setCallingPid(-1)
+-                        .setCallingUid(r.launchedFromUid)
+-                        .setCallingPackage(r.launchedFromPackage)
+-                        .setCallingFeatureId(r.launchedFromFeatureId)
+                         .setRealCallingPid(origCallingPid)
+                         .setRealCallingUid(origCallingUid)
+                         .setActivityOptions(options)
+-                        .setUserId(userId)
+-                        .execute();
++                        .setUserId(userId);
++                // Restrict identity forwarding to prevent caller ID spoofing (b/471797575).
++                // Only propagate the original caller's identity if the intermediary shares the same
++                // app ID or is a core system component (SYSTEM_UID).
++                final int intermediaryUid = r.getUid();
++                if (!UserHandle.isSameApp(intermediaryUid, r.launchedFromUid)
++                        && UserHandle.getAppId(intermediaryUid) != Process.SYSTEM_UID) {
++                    starter.setCallingUid(intermediaryUid)
++                            .setCallingPackage(r.packageName);
++                } else {
++                    starter.setCallingUid(r.launchedFromUid)
++                            .setCallingPackage(r.launchedFromPackage)
++                            .setCallingFeatureId(r.launchedFromFeatureId);
++                }
++                final int res = starter.execute();
+                 r.finishing = wasFinishing;
+                 return res == ActivityManager.START_SUCCESS;
+             } finally {

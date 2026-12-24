@@ -370,7 +370,7 @@ diff --git a/libs/binder/ProcessState.cpp b/libs/binder/ProcessState.cpp
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
-@@ -297,6 +297,13 @@ bool RpcSession::shutdownAndWait(bool wait) {
+@@ -299,6 +299,13 @@ bool RpcSession::shutdownAndWait(bool wait) {
  
  status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Parcel& data,
                                Parcel* reply, uint32_t flags) {
@@ -384,7 +384,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
      ExclusiveConnection connection;
      status_t status =
              ExclusiveConnection::find(sp<RpcSession>::fromExisting(this),
-@@ -304,7 +311,7 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
+@@ -306,7 +313,7 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
                                                                       : ConnectionUse::CLIENT,
                                        &connection);
      if (status != OK) return status;
@@ -408,7 +408,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      }
  
      uint64_t asyncNumber = 0;
-@@ -1534,6 +1534,25 @@ processTransactInternalTailCall:
+@@ -1537,6 +1537,25 @@ processTransactInternalTailCall:
          }
      }
  
@@ -434,7 +434,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      std::string errorMsg;
      if (status_t status = validateParcel(session, reply, &errorMsg); status != OK) {
          ALOGE("Reply Parcel failed validation: %s", errorMsg.c_str());
-@@ -1688,6 +1707,26 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
+@@ -1691,6 +1710,26 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
      return OK;
  }
  

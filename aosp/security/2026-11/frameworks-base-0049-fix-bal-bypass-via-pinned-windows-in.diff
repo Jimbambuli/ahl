@@ -1,0 +1,17 @@
+Fix BAL bypass via pinned windows in SDK sandbox and PCC
+
+No CVE: a security fix of the same Android security release.
+AOSP cf5d21fb4ef1fbf1b0dc5af336176f377144a38a (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/wm/BackgroundActivityStartController.java b/services/core/java/com/android/server/wm/BackgroundActivityStartController.java
+--- a/services/core/java/com/android/server/wm/BackgroundActivityStartController.java
++++ b/services/core/java/com/android/server/wm/BackgroundActivityStartController.java
+@@ -875,7 +875,7 @@ public class BackgroundActivityStartController {
+                     Process.getAppUidForSdkSandboxUid(state.mRealCallingUid);
+             // realCallingSdkSandboxUidToAppUid should probably just be used instead (or in addition
+             // to realCallingUid when calculating resultForRealCaller below.
+-            if (getService().hasActiveVisibleWindow(realCallingSdkSandboxUidToAppUid)) {
++            if (getService().hasActiveVisibleNotPinnedWindow(realCallingSdkSandboxUidToAppUid)) {
+                 state.setResultForRealCaller(new BalVerdict(BAL_ALLOW_SDK_SANDBOX,
+                         "uid in SDK sandbox has visible (non-toast) window").allowNewTask());
+                 return allowBasedOnRealCaller(state);

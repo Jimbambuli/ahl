@@ -1,0 +1,62 @@
+Prevent OOB write and OOB read in NFCEE discovery request
+
+CVE-2026-58820 (critical)
+AOSP 072ac5247389385042d3119936875b2f284052d5 (android-security-16.0.0)
+
+diff --git a/NfcNci/nci/jni/RoutingManager.cpp b/NfcNci/nci/jni/RoutingManager.cpp
+--- a/NfcNci/nci/jni/RoutingManager.cpp
++++ b/NfcNci/nci/jni/RoutingManager.cpp
+@@ -22,6 +22,8 @@
+ // Redefined by android-base headers.
+ #undef ATTRIBUTE_UNUSED
+ 
++#include <algorithm>
++
+ #include <android-base/logging.h>
+ #include <android-base/stringprintf.h>
+ #include <nativehelper/JNIHelp.h>
+@@ -1113,7 +1115,12 @@ tNFA_TECHNOLOGY_MASK RoutingManager::updateEeTechRouteSetting() {
+ 
+   tNFA_STATUS nfaStat;
+ 
+-  for (uint8_t i = 0; i < localEeInfo.num_ee; i++) {
++  const size_t maxEe =
++      sizeof(localEeInfo.ee_disc_info) / sizeof(localEeInfo.ee_disc_info[0]);
++  const uint8_t count =
++      std::min(localEeInfo.num_ee, static_cast<uint8_t>(maxEe));
++
++  for (uint8_t i = 0; i < count; i++) {
+     tNFA_HANDLE eeHandle = localEeInfo.ee_disc_info[i].ee_handle;
+     tNFA_TECHNOLOGY_MASK seTechMask = 0;
+ 
+@@ -1305,7 +1312,12 @@ void RoutingManager::nfaEeCallback(tNFA_EE_EVT event,
+       sEeInfoMutex.lock();
+       memcpy(&routingManager.mEeInfo, &eventData->discover_req,
+              sizeof(routingManager.mEeInfo));
+-      for (int i = 0; i < eventData->discover_req.num_ee; i++) {
++      const size_t maxEe = sizeof(eventData->discover_req.ee_disc_info) /
++                           sizeof(eventData->discover_req.ee_disc_info[0]);
++      const int count =
++          std::min(static_cast<int>(eventData->discover_req.num_ee),
++                   static_cast<int>(maxEe));
++      for (int i = 0; i < count; i++) {
+         LOG(DEBUG) << StringPrintf(
+             "%s: NFA_EE_DISCOVER_REQ_EVT; nfceeId=0x%X; la_proto=0x%X, "
+             "lb_proto=0x%x, lf_proto=0x%x",
+diff --git a/libnfc-nci/src/nfa/ee/nfa_ee_act.cc b/libnfc-nci/src/nfa/ee/nfa_ee_act.cc
+--- a/libnfc-nci/src/nfa/ee/nfa_ee_act.cc
++++ b/libnfc-nci/src/nfa/ee/nfa_ee_act.cc
+@@ -2342,8 +2342,12 @@ static void nfa_ee_build_discover_req_evt(tNFA_EE_DISCOVER_REQ* p_evt_data) {
+   p_evt_data->num_ee = 0;
+   p_cb = nfa_ee_cb.ecb;
+   p_info = p_evt_data->ee_disc_info;
++  const size_t max_disc_info =
++      sizeof(p_evt_data->ee_disc_info) / sizeof(p_evt_data->ee_disc_info[0]);
+ 
+-  for (xx = 0; xx < nfa_ee_cb.cur_ee && xx < NFA_EE_NUM_ECBS; xx++, p_cb++) {
++  for (xx = 0; xx < nfa_ee_cb.cur_ee && xx < NFA_EE_NUM_ECBS &&
++               p_evt_data->num_ee < max_disc_info;
++       xx++, p_cb++) {
+     if ((p_cb->ee_status & NFA_EE_STATUS_INT_MASK) ||
+         ((p_cb->ee_status != NFA_EE_STATUS_ACTIVE) &&
+          (p_cb->ee_status !=

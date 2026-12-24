@@ -1,0 +1,18 @@
+* src/sfnt/ttcolr.c (tt_face_colr_blend_layer): Use FT_ALLOC_MULT.
+
+CVE-2026-49919 (critical)
+AOSP 6770ef4d9fafaf3106068a6eb46f05362eed4b9b (android-security-16.0.0)
+
+diff --git a/src/sfnt/ttcolr.c b/src/sfnt/ttcolr.c
+--- a/src/sfnt/ttcolr.c
++++ b/src/sfnt/ttcolr.c
+@@ -1805,8 +1805,7 @@
+         FT_Byte*  q;
+ 
+ 
+-        size  = rows * pitch;
+-        if ( FT_ALLOC( buf, size ) )
++        if ( FT_ALLOC_MULT( buf, rows, pitch ) )
+           return error;
+ 
+         p = dstSlot->bitmap.buffer;

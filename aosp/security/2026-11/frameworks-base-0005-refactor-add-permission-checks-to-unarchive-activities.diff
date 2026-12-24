@@ -1,0 +1,260 @@
+Refactor: Add permission checks to Unarchive activities
+
+No CVE: a security fix of the same Android security release.
+AOSP 2e158f2d9a81a0e906aa4bc5f45bfd016c972cfa (android-security-16.0.0)
+  as in android-security-17.0.0, 743a34f05af0f66fed81d9c9add5d4ff037396e0
+
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/PackageUtil.java b/packages/PackageInstaller/src/com/android/packageinstaller/PackageUtil.java
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/PackageUtil.java
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/PackageUtil.java
+@@ -17,6 +17,8 @@
+ 
+ package com.android.packageinstaller;
+ 
++import static android.content.pm.PackageManager.GET_PERMISSIONS;
++
+ import android.app.Activity;
+ import android.app.ActivityManager;
+ import android.app.AlertDialog;
+@@ -471,4 +473,43 @@ public class PackageUtil {
+         }
+         return sb.toString();
+     }
++
++    /**
++     * Returns the package name for the given UID.
++     *
++     * @param pm The package manager to use
++     * @param sourceUid The UID of the package to get the package name for
++     * @return The package name for the given UID or null if the UID does not match any packages.
++     */
++    public static String getPackageNameForUid(PackageManager pm, int sourceUid) {
++        String[] packagesForUid = pm.getPackagesForUid(sourceUid);
++        if (packagesForUid == null) {
++            Log.e(LOG_TAG, "Package not found for uid " + sourceUid);
++            return null;
++        }
++        return packagesForUid[0];
++    }
++
++    /**
++     * Returns the requested permissions for the given package.
++     *
++     * @param pm The package manager to use
++     * @param callingPackage The package to get the requested permissions for
++     * @return The requested permissions for the given package or an empty array if the package is
++     *         not found.
++     */
++    @NonNull
++    public static String[] getRequestedPermissions(PackageManager pm, String callingPackage) {
++        String[] requestedPermissions = null;
++        try {
++            requestedPermissions =
++                    pm.getPackageInfo(callingPackage, GET_PERMISSIONS).requestedPermissions;
++        } catch (Exception e) {
++            // Should be unreachable because we've just fetched the packageName above.
++            Log.e(LOG_TAG, "Package not found for " + callingPackage);
++        }
++        return requestedPermissions == null ? new String[]{} : requestedPermissions;
++    }
++
++
+ }
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveActivity.java b/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveActivity.java
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveActivity.java
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveActivity.java
+@@ -17,7 +17,6 @@
+ package com.android.packageinstaller;
+ 
+ import static android.Manifest.permission;
+-import static android.content.pm.PackageManager.GET_PERMISSIONS;
+ import static android.content.pm.PackageManager.MATCH_ARCHIVED_PACKAGES;
+ import static android.view.WindowManager.LayoutParams.SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS;
+ 
+@@ -35,8 +34,6 @@ import android.os.Process;
+ import android.text.TextUtils;
+ import android.util.Log;
+ 
+-import androidx.annotation.NonNull;
+-
+ import com.android.packageinstaller.v2.ui.UnarchiveLaunch;
+ 
+ import java.io.IOException;
+@@ -61,17 +58,6 @@ public class UnarchiveActivity extends Activity {
+ 
+         super.onCreate(null);
+ 
+-        if (PackageUtil.isVersionTwoEnabled(this)) {
+-            Intent piaV2 = new Intent(getIntent());
+-            piaV2.putExtra(UnarchiveLaunch.EXTRA_CALLING_PKG_NAME, getLaunchedFromPackage());
+-            piaV2.putExtra(UnarchiveLaunch.EXTRA_CALLING_PKG_UID, getLaunchedFromUid());
+-            piaV2.setClass(this, UnarchiveLaunch.class);
+-            piaV2.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
+-            startActivity(piaV2);
+-            finish();
+-            return;
+-        }
+-
+         int callingUid = getLaunchedFromUid();
+         if (callingUid == Process.INVALID_UID) {
+             // Cannot reach Package/ActivityManager. Aborting uninstall.
+@@ -82,7 +68,8 @@ public class UnarchiveActivity extends Activity {
+             return;
+         }
+ 
+-        String callingPackage = getPackageNameForUid(callingUid);
++        PackageManager packageManager = getPackageManager();
++        String callingPackage = PackageUtil.getPackageNameForUid(packageManager, callingUid);
+         if (callingPackage == null) {
+             Log.e(TAG, "Package not found for originating uid " + callingUid);
+             setResult(Activity.RESULT_FIRST_USER);
+@@ -92,7 +79,8 @@ public class UnarchiveActivity extends Activity {
+ 
+         // We don't check the AppOpsManager here for REQUEST_INSTALL_PACKAGES because the requester
+         // is not the source of the installation.
+-        boolean hasRequestInstallPermission = Arrays.asList(getRequestedPermissions(callingPackage))
++        boolean hasRequestInstallPermission = Arrays.asList(
++                PackageUtil.getRequestedPermissions(packageManager, callingPackage))
+                 .contains(permission.REQUEST_INSTALL_PACKAGES);
+         boolean hasInstallPermission = getBaseContext().checkPermission(permission.INSTALL_PACKAGES,
+                 0 /* random value for pid */, callingUid) == PackageManager.PERMISSION_GRANTED;
+@@ -105,19 +93,30 @@ public class UnarchiveActivity extends Activity {
+             return;
+         }
+ 
++
++        if (PackageUtil.isVersionTwoEnabled(this)) {
++            Intent piaV2 = new Intent(getIntent());
++            piaV2.putExtra(UnarchiveLaunch.EXTRA_CALLING_PKG_NAME, getLaunchedFromPackage());
++            piaV2.putExtra(UnarchiveLaunch.EXTRA_CALLING_PKG_UID, getLaunchedFromUid());
++            piaV2.setClass(this, UnarchiveLaunch.class);
++            piaV2.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
++            startActivity(piaV2);
++            finish();
++            return;
++        }
++
+         Bundle extras = getIntent().getExtras();
+         mPackageName = extras.getString(PackageInstaller.EXTRA_PACKAGE_NAME);
+         mIntentSender = extras.getParcelable(EXTRA_UNARCHIVE_INTENT_SENDER, IntentSender.class);
+         Objects.requireNonNull(mPackageName);
+         Objects.requireNonNull(mIntentSender);
+ 
+-        PackageManager pm = getPackageManager();
+         try {
+-            String appTitle = pm.getApplicationInfo(mPackageName,
++            String appTitle = packageManager.getApplicationInfo(mPackageName,
+                     PackageManager.ApplicationInfoFlags.of(
+-                            MATCH_ARCHIVED_PACKAGES)).loadLabel(pm).toString();
+-            String installerTitle = getResponsibleInstallerTitle(pm,
+-                    pm.getInstallSourceInfo(mPackageName));
++                            MATCH_ARCHIVED_PACKAGES)).loadLabel(packageManager).toString();
++            String installerTitle = getResponsibleInstallerTitle(packageManager,
++                    packageManager.getInstallSourceInfo(mPackageName));
+             showDialogFragment(appTitle, installerTitle);
+         } catch (PackageManager.NameNotFoundException e) {
+             Log.e(TAG, "Invalid packageName: " + e.getMessage());
+@@ -140,19 +139,6 @@ public class UnarchiveActivity extends Activity {
+         return pm.getApplicationInfo(packageName, /* flags= */ 0).loadLabel(pm).toString();
+     }
+ 
+-    @NonNull
+-    private String[] getRequestedPermissions(String callingPackage) {
+-        String[] requestedPermissions = null;
+-        try {
+-            requestedPermissions = getPackageManager()
+-                    .getPackageInfo(callingPackage, GET_PERMISSIONS).requestedPermissions;
+-        } catch (PackageManager.NameNotFoundException e) {
+-            // Should be unreachable because we've just fetched the packageName above.
+-            Log.e(TAG, "Package not found for " + callingPackage);
+-        }
+-        return requestedPermissions == null ? new String[]{} : requestedPermissions;
+-    }
+-
+     void startUnarchive() {
+         try {
+             getPackageManager().getPackageInstaller().requestUnarchive(mPackageName, mIntentSender);
+@@ -175,12 +161,4 @@ public class UnarchiveActivity extends Activity {
+         fragment.setArguments(args);
+         fragment.show(ft, "dialog");
+     }
+-
+-    private String getPackageNameForUid(int sourceUid) {
+-        String[] packagesForUid = getPackageManager().getPackagesForUid(sourceUid);
+-        if (packagesForUid == null) {
+-            return null;
+-        }
+-        return packagesForUid[0];
+-    }
+ }
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveErrorActivity.java b/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveErrorActivity.java
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveErrorActivity.java
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/UnarchiveErrorActivity.java
+@@ -16,6 +16,9 @@
+ 
+ package com.android.packageinstaller;
+ 
++import static android.Manifest.permission;
++import static android.view.WindowManager.LayoutParams.SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS;
++
+ import android.app.Activity;
+ import android.app.DialogFragment;
+ import android.app.Fragment;
+@@ -23,10 +26,14 @@ import android.app.FragmentTransaction;
+ import android.app.PendingIntent;
+ import android.content.Intent;
+ import android.content.pm.PackageInstaller;
++import android.content.pm.PackageManager;
+ import android.os.Bundle;
++import android.os.Process;
++import android.util.Log;
+ 
+ import com.android.packageinstaller.v2.ui.UnarchiveLaunch;
+ 
++import java.util.Arrays;
+ import java.util.Objects;
+ 
+ public class UnarchiveErrorActivity extends Activity {
+@@ -41,8 +48,42 @@ public class UnarchiveErrorActivity extends Activity {
+ 
+     @Override
+     public void onCreate(Bundle icicle) {
++        getWindow().addSystemFlags(SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS);
++
+         super.onCreate(null);
+ 
++        int callingUid = getLaunchedFromUid();
++        if (callingUid == Process.INVALID_UID) {
++            // Cannot reach Package/ActivityManager. Aborting unarchive.
++            Log.e(LOG_TAG, "Could not determine the launching uid.");
++
++            setResult(Activity.RESULT_FIRST_USER);
++            finish();
++            return;
++        }
++
++        String callingPackage = PackageUtil.getPackageNameForUid(getPackageManager(), callingUid);
++        if (callingPackage == null) {
++            Log.e(LOG_TAG, "Package not found for originating uid " + callingUid);
++            setResult(Activity.RESULT_FIRST_USER);
++            finish();
++            return;
++        }
++
++        boolean hasRequestInstallPermission = Arrays.asList(
++                PackageUtil.getRequestedPermissions(getPackageManager(), callingPackage))
++                .contains(permission.REQUEST_INSTALL_PACKAGES);
++        boolean hasInstallPermission = getBaseContext().checkPermission(permission.INSTALL_PACKAGES,
++                0 /* random value for pid */, callingUid) == PackageManager.PERMISSION_GRANTED;
++        if (!hasRequestInstallPermission && !hasInstallPermission) {
++            Log.e(LOG_TAG, "Uid " + callingUid + " does not have "
++                    + permission.REQUEST_INSTALL_PACKAGES + " or "
++                    + permission.INSTALL_PACKAGES);
++            setResult(Activity.RESULT_FIRST_USER);
++            finish();
++            return;
++        }
++
+         if (PackageUtil.isVersionTwoEnabled(this)) {
+             Intent piaV2 = new Intent(getIntent());
+             piaV2.putExtra(UnarchiveLaunch.EXTRA_CALLING_PKG_NAME, getLaunchedFromPackage());

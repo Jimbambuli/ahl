@@ -1,0 +1,651 @@
+Map animation delegate to the transition instead of plumbing it
+
+CVE-2026-0091 (high)
+AOSP 40c30bb5613ee94403723b37d0d6c58197d3d1b4 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 1e1feb46c8994eea0291f86d0734c91d63d71f42
+
+diff --git a/core/java/android/app/IActivityTaskManager.aidl b/core/java/android/app/IActivityTaskManager.aidl
+--- a/core/java/android/app/IActivityTaskManager.aidl
++++ b/core/java/android/app/IActivityTaskManager.aidl
+@@ -359,12 +359,14 @@ interface IActivityTaskManager {
+     void detachNavigationBarFromApp(in IBinder transition);
+ 
+     /**
+-     * Marks a process as a delegate for the currently playing remote transition animation. This
+-     * must be called from a process that is already a remote transition player or delegate. Any
+-     * marked delegates are cleaned-up automatically at the end of the transition.
+-     * @param caller is the IApplicationThread representing the calling process.
++     * Informs the transition system that the current transition is about to be animated by a
++     * remote process rather than the calling process. Core must have already been informed of
++     * the delegate process via RemoteTransition or WindowContainerTransaction.setAnimationDelegate.
++     * This must be called from a process that is already a remote transition player or delegate.
++     * Delegates are cleaned-up automatically at the end of the transition.
++     * @param transition is the token representing the transition being animated.
+      */
+-    void setRunningRemoteTransitionDelegate(in IApplicationThread caller);
++    void setRunningRemoteTransitionDelegate(in IBinder transition);
+ 
+     /**
+      * Prepare the back navigation in the server. This setups the leashed for sysui to animate
+diff --git a/core/java/android/window/TransitionRequestInfo.java b/core/java/android/window/TransitionRequestInfo.java
+--- a/core/java/android/window/TransitionRequestInfo.java
++++ b/core/java/android/window/TransitionRequestInfo.java
+@@ -53,7 +53,7 @@ public final class TransitionRequestInfo implements Parcelable {
+     private @Nullable TransitionRequestInfo.PipChange mPipChange;
+ 
+     /** If non-null, a remote-transition associated with the source of this transition. */
+-    private @Nullable RemoteTransition mRemoteTransition;
++    private @Nullable TransitionRequestInfo.RemoteTransitionInfo mRemoteTransitionInfo;
+ 
+     /**
+      * If non-null, this request was triggered by this display change. This will not be complete:
+@@ -88,7 +88,7 @@ public final class TransitionRequestInfo implements Parcelable {
+     public TransitionRequestInfo(
+             @WindowManager.TransitionType int type,
+             @Nullable ActivityManager.RunningTaskInfo triggerTask,
+-            @Nullable RemoteTransition remoteTransition) {
++            @Nullable RemoteTransitionInfo remoteTransition) {
+         this(type, triggerTask, null /* pipChange */, remoteTransition, null /* displayChange */,
+                 null /* requestedLocation */, null /* userChange */,
+                 null /* windowingLayerChange */, 0 /* flags */, -1 /* debugId */);
+@@ -98,7 +98,7 @@ public final class TransitionRequestInfo implements Parcelable {
+     public TransitionRequestInfo(
+             @WindowManager.TransitionType int type,
+             @Nullable ActivityManager.RunningTaskInfo triggerTask,
+-            @Nullable RemoteTransition remoteTransition,
++            @Nullable RemoteTransitionInfo remoteTransition,
+             int flags) {
+         this(type, triggerTask, null /* pipChange */, remoteTransition, null /* displayChange */,
+                 null /* requestedLocation */, null /* userChange */,
+@@ -109,7 +109,7 @@ public final class TransitionRequestInfo implements Parcelable {
+     public TransitionRequestInfo(
+             @WindowManager.TransitionType int type,
+             @Nullable ActivityManager.RunningTaskInfo triggerTask,
+-            @Nullable RemoteTransition remoteTransition,
++            @Nullable RemoteTransitionInfo remoteTransition,
+             @Nullable TransitionRequestInfo.DisplayChange displayChange,
+             int flags) {
+         this(type, triggerTask, null /* pipChange */, remoteTransition, displayChange,
+@@ -122,7 +122,7 @@ public final class TransitionRequestInfo implements Parcelable {
+             @WindowManager.TransitionType int type,
+             @Nullable ActivityManager.RunningTaskInfo triggerTask,
+             @Nullable ActivityManager.RunningTaskInfo pipTask,
+-            @Nullable RemoteTransition remoteTransition,
++            @Nullable RemoteTransitionInfo remoteTransition,
+             @Nullable TransitionRequestInfo.DisplayChange displayChange,
+             int flags) {
+         this(type, triggerTask,
+@@ -136,6 +136,22 @@ public final class TransitionRequestInfo implements Parcelable {
+         return transitTypeToString(mType);
+     }
+ 
++    /** Get RemoteTransition info as a RemoteTransition object */
++    public RemoteTransition getRemoteTransition() {
++        if (mRemoteTransitionInfo == null) return null;
++        return new RemoteTransition(mRemoteTransitionInfo.getRemoteTransition(),
++                mRemoteTransitionInfo.getDebugName());
++    }
++
++    /** Set RemoteTransition info from a RemoteTransition object */
++    public void setRemoteTransition(RemoteTransition remoteTransition) {
++        if (remoteTransition == null) {
++            mRemoteTransitionInfo = null;
++            return;
++        }
++        mRemoteTransitionInfo = new RemoteTransitionInfo(remoteTransition);
++    }
++
+     /** Requested change to a display. */
+     @DataClass(genToString = true, genSetters = true, genBuilder = false, genConstructor = false)
+     public static final class DisplayChange implements Parcelable {
+@@ -343,7 +359,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         };
+ 
+         @DataClass.Generated(
+-                time = 1757490838236L,
++                time = 1758142326544L,
+                 codegenVersion = "1.0.23",
+                 sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
+                 inputSignatures = "private final  int mDisplayId\nprivate @android.annotation.Nullable android.graphics.Rect mStartAbsBounds\nprivate @android.annotation.Nullable android.graphics.Rect mEndAbsBounds\nprivate  int mStartRotation\nprivate  int mEndRotation\nprivate  boolean mPhysicalDisplayChanged\nprivate  int mDisconnectReparentDisplay\nclass DisplayChange extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genBuilder=false, genConstructor=false)")
+@@ -480,7 +496,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         };
+ 
+         @DataClass.Generated(
+-                time = 1757490838258L,
++                time = 1758142326555L,
+                 codegenVersion = "1.0.23",
+                 sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
+                 inputSignatures = "private @android.annotation.NonNull android.window.WindowContainerToken mTaskFragmentToken\nprivate @android.annotation.NonNull android.app.ActivityManager.RunningTaskInfo mTaskInfo\nclass PipChange extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genBuilder=false, genConstructor=false)")
+@@ -601,7 +617,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         };
+ 
+         @DataClass.Generated(
+-                time = 1757490838267L,
++                time = 1758142326558L,
+                 codegenVersion = "1.0.23",
+                 sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
+                 inputSignatures = "private  int mDisplayId\nprivate @android.annotation.NonNull android.graphics.Rect mBounds\nclass RequestedLocation extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genBuilder=false, genConstructor=false)")
+@@ -706,7 +722,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         };
+ 
+         @DataClass.Generated(
+-                time = 1757490838272L,
++                time = 1758142326561L,
+                 codegenVersion = "1.0.23",
+                 sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
+                 inputSignatures = "private final  int mPreviousUserId\nprivate final  int mNewUserId\nclass UserChange extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genBuilder=false, genConstructor=false)")
+@@ -815,7 +831,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         };
+ 
+         @DataClass.Generated(
+-                time = 1757490838279L,
++                time = 1758142326564L,
+                 codegenVersion = "1.0.23",
+                 sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
+                 inputSignatures = "private final @android.app.ActivityManager.AppTask.WindowingLayer int mWindowingLayer\nprivate final @android.annotation.NonNull android.os.IRemoteCallback mRemoteCallback\nclass WindowingLayerChange extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genBuilder=false, genConstructor=false)")
+@@ -828,6 +844,125 @@ public final class TransitionRequestInfo implements Parcelable {
+ 
+     }
+ 
++    /**
++     * Information about the relevant RemoteTransition. Separate from RemoteTransition to prevent
++     * accidentally sending IApplicationThread out of system process.
++     *
++     * @see RemoteTransition
++     */
++    @DataClass(genToString = true, genConstructor = false)
++    public static final class RemoteTransitionInfo implements Parcelable {
++        @android.annotation.NonNull
++        private final IRemoteTransition mRemoteTransition;
++        @Nullable
++        private final String mDebugName;
++
++        public RemoteTransitionInfo(RemoteTransition remoteTransition) {
++            mRemoteTransition = remoteTransition.getRemoteTransition();
++            mDebugName = remoteTransition.getDebugName();
++        }
++
++
++
++        // Code below generated by codegen v1.0.23.
++        //
++        // DO NOT MODIFY!
++        // CHECKSTYLE:OFF Generated code
++        //
++        // To regenerate run:
++        // $ codegen $ANDROID_BUILD_TOP/frameworks/base/core/java/android/window/TransitionRequestInfo.java
++        //
++        // To exclude the generated code from IntelliJ auto-formatting enable (one-time):
++        //   Settings > Editor > Code Style > Formatter Control
++        //@formatter:off
++
++
++        @DataClass.Generated.Member
++        public @android.annotation.NonNull IRemoteTransition getRemoteTransition() {
++            return mRemoteTransition;
++        }
++
++        @DataClass.Generated.Member
++        public @Nullable String getDebugName() {
++            return mDebugName;
++        }
++
++        @Override
++        @DataClass.Generated.Member
++        public String toString() {
++            // You can override field toString logic by defining methods like:
++            // String fieldNameToString() { ... }
++
++            return "RemoteTransitionInfo { " +
++                    "remoteTransition = " + mRemoteTransition + ", " +
++                    "debugName = " + mDebugName +
++            " }";
++        }
++
++        @Override
++        @DataClass.Generated.Member
++        public void writeToParcel(@android.annotation.NonNull android.os.Parcel dest, int flags) {
++            // You can override field parcelling by defining methods like:
++            // void parcelFieldName(Parcel dest, int flags) { ... }
++
++            byte flg = 0;
++            if (mDebugName != null) flg |= 0x2;
++            dest.writeByte(flg);
++            dest.writeStrongInterface(mRemoteTransition);
++            if (mDebugName != null) dest.writeString(mDebugName);
++        }
++
++        @Override
++        @DataClass.Generated.Member
++        public int describeContents() { return 0; }
++
++        /** @hide */
++        @SuppressWarnings({"unchecked", "RedundantCast"})
++        @DataClass.Generated.Member
++        /* package-private */ RemoteTransitionInfo(@android.annotation.NonNull android.os.Parcel in) {
++            // You can override field unparcelling by defining methods like:
++            // static FieldType unparcelFieldName(Parcel in) { ... }
++
++            byte flg = in.readByte();
++            IRemoteTransition remoteTransition = IRemoteTransition.Stub.asInterface(in.readStrongBinder());
++            String debugName = (flg & 0x2) == 0 ? null : in.readString();
++
++            this.mRemoteTransition = remoteTransition;
++            com.android.internal.util.AnnotationValidations.validate(
++                    android.annotation.NonNull.class, null, mRemoteTransition);
++            this.mDebugName = debugName;
++
++            // onConstructed(); // You can define this method to get a callback
++        }
++
++        @DataClass.Generated.Member
++        public static final @android.annotation.NonNull Parcelable.Creator<RemoteTransitionInfo> CREATOR
++                = new Parcelable.Creator<RemoteTransitionInfo>() {
++            @Override
++            public RemoteTransitionInfo[] newArray(int size) {
++                return new RemoteTransitionInfo[size];
++            }
++
++            @Override
++            public RemoteTransitionInfo createFromParcel(@android.annotation.NonNull android.os.Parcel in) {
++                return new RemoteTransitionInfo(in);
++            }
++        };
++
++        @DataClass.Generated(
++                time = 1758142326566L,
++                codegenVersion = "1.0.23",
++                sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
++                inputSignatures = "private final @android.annotation.NonNull android.window.IRemoteTransition mRemoteTransition\nprivate final @android.annotation.Nullable java.lang.String mDebugName\nclass RemoteTransitionInfo extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genConstructor=false)")
++        @Deprecated
++        private void __metadata() {}
++
++
++        //@formatter:on
++        // End of generated code
++
++    }
++
+ 
+ 
+ 
+@@ -855,7 +990,7 @@ public final class TransitionRequestInfo implements Parcelable {
+      * @param pipChange
+      *   If non-null, this request might lead to a PiP transition; {@code PipChange} caches both
+      *   {@code TaskFragment} token and the {@code TaskInfo} of the task with PiP candidate activity.
+-     * @param remoteTransition
++     * @param remoteTransitionInfo
+      *   If non-null, a remote-transition associated with the source of this transition.
+      * @param displayChange
+      *   If non-null, this request was triggered by this display change. This will not be complete:
+@@ -878,7 +1013,7 @@ public final class TransitionRequestInfo implements Parcelable {
+             @WindowManager.TransitionType int type,
+             @Nullable ActivityManager.RunningTaskInfo triggerTask,
+             @Nullable TransitionRequestInfo.PipChange pipChange,
+-            @Nullable RemoteTransition remoteTransition,
++            @Nullable TransitionRequestInfo.RemoteTransitionInfo remoteTransitionInfo,
+             @Nullable TransitionRequestInfo.DisplayChange displayChange,
+             @Nullable TransitionRequestInfo.RequestedLocation requestedLocation,
+             @Nullable TransitionRequestInfo.UserChange userChange,
+@@ -890,7 +1025,7 @@ public final class TransitionRequestInfo implements Parcelable {
+                 WindowManager.TransitionType.class, null, mType);
+         this.mTriggerTask = triggerTask;
+         this.mPipChange = pipChange;
+-        this.mRemoteTransition = remoteTransition;
++        this.mRemoteTransitionInfo = remoteTransitionInfo;
+         this.mDisplayChange = displayChange;
+         this.mRequestedLocation = requestedLocation;
+         this.mUserChange = userChange;
+@@ -931,8 +1066,8 @@ public final class TransitionRequestInfo implements Parcelable {
+      * If non-null, a remote-transition associated with the source of this transition.
+      */
+     @DataClass.Generated.Member
+-    public @Nullable RemoteTransition getRemoteTransition() {
+-        return mRemoteTransition;
++    public @Nullable TransitionRequestInfo.RemoteTransitionInfo getRemoteTransitionInfo() {
++        return mRemoteTransitionInfo;
+     }
+ 
+     /**
+@@ -1010,8 +1145,8 @@ public final class TransitionRequestInfo implements Parcelable {
+      * If non-null, a remote-transition associated with the source of this transition.
+      */
+     @DataClass.Generated.Member
+-    public @android.annotation.NonNull TransitionRequestInfo setRemoteTransition(@android.annotation.NonNull RemoteTransition value) {
+-        mRemoteTransition = value;
++    public @android.annotation.NonNull TransitionRequestInfo setRemoteTransitionInfo(@android.annotation.NonNull TransitionRequestInfo.RemoteTransitionInfo value) {
++        mRemoteTransitionInfo = value;
+         return this;
+     }
+ 
+@@ -1064,7 +1199,7 @@ public final class TransitionRequestInfo implements Parcelable {
+                 "type = " + typeToString() + ", " +
+                 "triggerTask = " + mTriggerTask + ", " +
+                 "pipChange = " + mPipChange + ", " +
+-                "remoteTransition = " + mRemoteTransition + ", " +
++                "remoteTransitionInfo = " + mRemoteTransitionInfo + ", " +
+                 "displayChange = " + mDisplayChange + ", " +
+                 "requestedLocation = " + mRequestedLocation + ", " +
+                 "userChange = " + mUserChange + ", " +
+@@ -1083,7 +1218,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         int flg = 0;
+         if (mTriggerTask != null) flg |= 0x2;
+         if (mPipChange != null) flg |= 0x4;
+-        if (mRemoteTransition != null) flg |= 0x8;
++        if (mRemoteTransitionInfo != null) flg |= 0x8;
+         if (mDisplayChange != null) flg |= 0x10;
+         if (mRequestedLocation != null) flg |= 0x20;
+         if (mUserChange != null) flg |= 0x40;
+@@ -1092,7 +1227,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         dest.writeInt(mType);
+         if (mTriggerTask != null) dest.writeTypedObject(mTriggerTask, flags);
+         if (mPipChange != null) dest.writeTypedObject(mPipChange, flags);
+-        if (mRemoteTransition != null) dest.writeTypedObject(mRemoteTransition, flags);
++        if (mRemoteTransitionInfo != null) dest.writeTypedObject(mRemoteTransitionInfo, flags);
+         if (mDisplayChange != null) dest.writeTypedObject(mDisplayChange, flags);
+         if (mRequestedLocation != null) dest.writeTypedObject(mRequestedLocation, flags);
+         if (mUserChange != null) dest.writeTypedObject(mUserChange, flags);
+@@ -1116,7 +1251,7 @@ public final class TransitionRequestInfo implements Parcelable {
+         int type = in.readInt();
+         ActivityManager.RunningTaskInfo triggerTask = (flg & 0x2) == 0 ? null : (ActivityManager.RunningTaskInfo) in.readTypedObject(ActivityManager.RunningTaskInfo.CREATOR);
+         TransitionRequestInfo.PipChange pipChange = (flg & 0x4) == 0 ? null : (TransitionRequestInfo.PipChange) in.readTypedObject(TransitionRequestInfo.PipChange.CREATOR);
+-        RemoteTransition remoteTransition = (flg & 0x8) == 0 ? null : (RemoteTransition) in.readTypedObject(RemoteTransition.CREATOR);
++        TransitionRequestInfo.RemoteTransitionInfo remoteTransitionInfo = (flg & 0x8) == 0 ? null : (TransitionRequestInfo.RemoteTransitionInfo) in.readTypedObject(TransitionRequestInfo.RemoteTransitionInfo.CREATOR);
+         TransitionRequestInfo.DisplayChange displayChange = (flg & 0x10) == 0 ? null : (TransitionRequestInfo.DisplayChange) in.readTypedObject(TransitionRequestInfo.DisplayChange.CREATOR);
+         TransitionRequestInfo.RequestedLocation requestedLocation = (flg & 0x20) == 0 ? null : (TransitionRequestInfo.RequestedLocation) in.readTypedObject(TransitionRequestInfo.RequestedLocation.CREATOR);
+         TransitionRequestInfo.UserChange userChange = (flg & 0x40) == 0 ? null : (TransitionRequestInfo.UserChange) in.readTypedObject(TransitionRequestInfo.UserChange.CREATOR);
+@@ -1129,7 +1264,7 @@ public final class TransitionRequestInfo implements Parcelable {
+                 WindowManager.TransitionType.class, null, mType);
+         this.mTriggerTask = triggerTask;
+         this.mPipChange = pipChange;
+-        this.mRemoteTransition = remoteTransition;
++        this.mRemoteTransitionInfo = remoteTransitionInfo;
+         this.mDisplayChange = displayChange;
+         this.mRequestedLocation = requestedLocation;
+         this.mUserChange = userChange;
+@@ -1155,10 +1290,10 @@ public final class TransitionRequestInfo implements Parcelable {
+     };
+ 
+     @DataClass.Generated(
+-            time = 1757490838308L,
++            time = 1758142326580L,
+             codegenVersion = "1.0.23",
+             sourceFile = "frameworks/base/core/java/android/window/TransitionRequestInfo.java",
+-            inputSignatures = "private final @android.view.WindowManager.TransitionType int mType\nprivate @android.annotation.Nullable android.app.ActivityManager.RunningTaskInfo mTriggerTask\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.PipChange mPipChange\nprivate @android.annotation.Nullable android.window.RemoteTransition mRemoteTransition\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.DisplayChange mDisplayChange\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.RequestedLocation mRequestedLocation\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.UserChange mUserChange\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.WindowingLayerChange mWindowingLayerChange\nprivate final  int mFlags\nprivate final  int mDebugId\n  java.lang.String typeToString()\nclass TransitionRequestInfo extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genAidl=true)")
++            inputSignatures = "private final @android.view.WindowManager.TransitionType int mType\nprivate @android.annotation.Nullable android.app.ActivityManager.RunningTaskInfo mTriggerTask\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.PipChange mPipChange\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.RemoteTransitionInfo mRemoteTransitionInfo\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.DisplayChange mDisplayChange\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.RequestedLocation mRequestedLocation\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.UserChange mUserChange\nprivate @android.annotation.Nullable android.window.TransitionRequestInfo.WindowingLayerChange mWindowingLayerChange\nprivate final  int mFlags\nprivate final  int mDebugId\n  java.lang.String typeToString()\npublic  android.window.RemoteTransition getRemoteTransition()\npublic  void setRemoteTransition(android.window.RemoteTransition)\nclass TransitionRequestInfo extends java.lang.Object implements [android.os.Parcelable]\n@com.android.internal.util.DataClass(genToString=true, genSetters=true, genAidl=true)")
+     @Deprecated
+     private void __metadata() {}
+ 
+diff --git a/core/java/android/window/WindowContainerTransaction.java b/core/java/android/window/WindowContainerTransaction.java
+--- a/core/java/android/window/WindowContainerTransaction.java
++++ b/core/java/android/window/WindowContainerTransaction.java
+@@ -856,6 +856,21 @@ public final class WindowContainerTransaction implements Parcelable {
+         return this;
+     }
+ 
++    /**
++     * Informs WM that a non-shell process is expected to animate this transition. This is only
++     * used for recents-launch since it has a special way to delegate remote animation. For normal
++     * launches, RemoteTransition in ActivityOptions provides the delegate.
++     * @hide
++     */
++    @NonNull
++    public WindowContainerTransaction setAnimationDelegate(@NonNull IBinder delegate) {
++        mHierarchyOps.add(new HierarchyOp.Builder(
++                HierarchyOp.HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE)
++                .setCaller(delegate)
++                .build());
++        return this;
++    }
++
+     /*
+      * ===========================================================================================
+      * Multitasking
+@@ -1952,6 +1967,7 @@ public final class WindowContainerTransaction implements Parcelable {
+         public static final int HIERARCHY_OP_TYPE_SET_SAFE_REGION_BOUNDS = 25;
+         public static final int HIERARCHY_OP_TYPE_SET_SYSTEM_BAR_VISIBILITY_OVERRIDE = 26;
+         public static final int HIERARCHY_OP_TYPE_DISALLOW_OVERRIDE_BOUNDS_FOR_CHILDREN = 27;
++        public static final int HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE = 28;
+ 
+         @IntDef(prefix = {"HIERARCHY_OP_TYPE_"}, value = {
+                 HIERARCHY_OP_TYPE_REPARENT,
+@@ -1982,6 +1998,7 @@ public final class WindowContainerTransaction implements Parcelable {
+                 HIERARCHY_OP_TYPE_SET_SAFE_REGION_BOUNDS,
+                 HIERARCHY_OP_TYPE_SET_SYSTEM_BAR_VISIBILITY_OVERRIDE,
+                 HIERARCHY_OP_TYPE_DISALLOW_OVERRIDE_BOUNDS_FOR_CHILDREN,
++                HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE,
+         })
+         @Retention(RetentionPolicy.SOURCE)
+         public @interface HierarchyOpType {
+@@ -2470,6 +2487,7 @@ public final class WindowContainerTransaction implements Parcelable {
+                     return "setSystemBarVisibilityOverride";
+                 case HIERARCHY_OP_TYPE_DISALLOW_OVERRIDE_BOUNDS_FOR_CHILDREN:
+                     return "disallowOverrideBoundsForChildren";
++                case HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE: return "setAnimationDelegate";
+                 default: return "HOP(" + type + ")";
+             }
+         }
+@@ -2585,6 +2603,9 @@ public final class WindowContainerTransaction implements Parcelable {
+                             .append(" mDisallowOverrideBoundsForChildren=")
+                             .append(mDisallowOverrideBoundsForChildren);
+                     break;
++                case HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE:
++                    sb.append(" caller=").append(mCaller);
++                    break;
+                 default:
+                     sb.append("container=").append(mContainer)
+                             .append(" reparent=").append(mReparent)
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/recents/RecentsTransitionHandler.java b/libs/WindowManager/Shell/src/com/android/wm/shell/recents/RecentsTransitionHandler.java
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/recents/RecentsTransitionHandler.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/recents/RecentsTransitionHandler.java
+@@ -30,7 +30,6 @@ import static android.view.WindowManager.TRANSIT_OPEN;
+ import static android.view.WindowManager.TRANSIT_PIP;
+ import static android.view.WindowManager.TRANSIT_SLEEP;
+ import static android.view.WindowManager.TRANSIT_TO_BACK;
+-import static android.view.WindowManager.TRANSIT_TO_FRONT;
+ import static android.window.DesktopModeFlags.ENABLE_DESKTOP_RECENTS_TRANSITIONS_CORNERS_BUGFIX;
+ import static android.window.TransitionInfo.FLAG_MOVED_TO_TOP;
+ import static android.window.TransitionInfo.FLAG_TRANSLUCENT;
+@@ -206,9 +205,6 @@ public class RecentsTransitionHandler implements Transitions.TransitionHandler,
+         ProtoLog.v(ShellProtoLogGroup.WM_SHELL_RECENTS_TRANSITION,
+                 "startRecentsTransition");
+ 
+-        // only care about latest one.
+-        mAnimApp = appThread;
+-
+         // TODO(b/366021931): Formalize this later
+         final boolean isSyntheticRequest = options.getBoolean(
+                 "is_synthetic_recents_transition", /* defaultValue= */ false);
+@@ -241,7 +237,7 @@ public class RecentsTransitionHandler implements Transitions.TransitionHandler,
+             transition = startSyntheticRecentsTransition(listener, displayId);
+         } else {
+             transition = startRealRecentsTransition(intent, fillIn, options, wct, listener,
+-                    displayId);
++                    displayId, appThread);
+         }
+         return transition;
+     }
+@@ -266,13 +262,14 @@ public class RecentsTransitionHandler implements Transitions.TransitionHandler,
+      */
+     private IBinder startRealRecentsTransition(PendingIntent intent, Intent fillIn, Bundle options,
+             @Nullable WindowContainerTransaction requestWct, IRecentsAnimationRunner listener,
+-            int displayId) {
++            int displayId, IApplicationThread appThread) {
+         ProtoLog.v(ShellProtoLogGroup.WM_SHELL_RECENTS_TRANSITION,
+                 "RecentsTransitionHandler.startRealRecentsTransition(): displayId=%d", displayId);
+ 
+         final WindowContainerTransaction wct = requestWct != null
+                 ? requestWct : new WindowContainerTransaction();
+         wct.sendPendingIntent(intent, fillIn, options);
++        wct.setAnimationDelegate(appThread.asBinder());
+ 
+         // Find the mixed handler which should handle this request (if we are in a state where a
+         // mixed handler is needed).  This is slightly convoluted because starting the transition
+@@ -362,7 +359,7 @@ public class RecentsTransitionHandler implements Transitions.TransitionHandler,
+                     "RecentsTransitionHandler.startAnimation: failed to start animation");
+             return false;
+         }
+-        Transitions.setRunningRemoteTransitionDelegate(animApp);
++        Transitions.setRunningRemoteTransitionDelegate(transition);
+         return true;
+     }
+ 
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/OneShotRemoteHandler.java b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/OneShotRemoteHandler.java
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/OneShotRemoteHandler.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/OneShotRemoteHandler.java
+@@ -69,7 +69,7 @@ public class OneShotRemoteHandler implements Transitions.TransitionHandler {
+         final IBinder.DeathRecipient remoteDied = createDeathRecipient(finishCallback);
+         IRemoteTransitionFinishedCallback cb =
+                 createFinishedCallback(info, finishTransaction, finishCallback, remoteDied);
+-        Transitions.setRunningRemoteTransitionDelegate(mRemote.getAppThread());
++        Transitions.setRunningRemoteTransitionDelegate(transition);
+         try {
+             if (mRemote.asBinder() != null) {
+                 mRemote.asBinder().linkToDeath(remoteDied, 0 /* flags */);
+@@ -146,7 +146,7 @@ public class OneShotRemoteHandler implements Transitions.TransitionHandler {
+         IRemoteTransitionFinishedCallback cb = createFinishedCallback(
+                 info, null /* finishTransaction */, finishCallback, remoteDied);
+ 
+-        Transitions.setRunningRemoteTransitionDelegate(mRemote.getAppThread());
++        Transitions.setRunningRemoteTransitionDelegate(transition);
+ 
+         try {
+             if (mRemote.asBinder() != null) {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/RemoteTransitionHandler.java b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/RemoteTransitionHandler.java
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/RemoteTransitionHandler.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/RemoteTransitionHandler.java
+@@ -181,7 +181,7 @@ public class RemoteTransitionHandler implements Transitions.TransitionHandler {
+             remote.getRemoteTransition().startAnimation(transition, remoteInfo, remoteStartT, cb);
+             // assume that remote will apply the start transaction.
+             startTransaction.clear();
+-            Transitions.setRunningRemoteTransitionDelegate(remote.getAppThread());
++            Transitions.setRunningRemoteTransitionDelegate(transition);
+         } catch (RemoteException e) {
+             Log.e(Transitions.TAG, "Error running remote transition.", e);
+             if (remoteStartT != startTransaction) {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java
+@@ -47,7 +47,6 @@ import static com.android.wm.shell.shared.TransitionUtil.isOpeningType;
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.app.ActivityTaskManager;
+-import android.app.IApplicationThread;
+ import android.content.ContentResolver;
+ import android.content.Context;
+ import android.database.ContentObserver;
+@@ -515,10 +514,10 @@ public class Transitions implements RemoteCallable<Transitions>,
+     }
+ 
+     /** Boosts the process priority of remote animation player. */
+-    public static void setRunningRemoteTransitionDelegate(IApplicationThread appThread) {
+-        if (appThread == null) return;
++    public static void setRunningRemoteTransitionDelegate(IBinder transitionToken) {
++        if (transitionToken == null) return;
+         try {
+-            ActivityTaskManager.getService().setRunningRemoteTransitionDelegate(appThread);
++            ActivityTaskManager.getService().setRunningRemoteTransitionDelegate(transitionToken);
+         } catch (SecurityException e) {
+             Log.e(TAG, "Unable to boost animation process. This should only happen"
+                     + " during unit tests");
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -6262,7 +6262,10 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+     }
+ 
+     @Override
+-    public void setRunningRemoteTransitionDelegate(IApplicationThread delegate) {
++    public void setRunningRemoteTransitionDelegate(IBinder transitionToken) {
++        final Transition transition = Transition.fromBinder(transitionToken);
++        if (transition == null) return;
++        final IApplicationThread delegate = transition.mRemoteDelegate;
+         final TransitionController controller = getTransitionController();
+         // A quick path without entering WM lock.
+         if (delegate != null && controller.mRemotePlayer.reportRunning(delegate)) {
+diff --git a/services/core/java/com/android/server/wm/Transition.java b/services/core/java/com/android/server/wm/Transition.java
+--- a/services/core/java/com/android/server/wm/Transition.java
++++ b/services/core/java/com/android/server/wm/Transition.java
+@@ -206,6 +206,12 @@ class Transition implements BLASTSyncEngine.TransactionReadyListener {
+     private @Nullable ActivityRecord mPipActivity;
+     private @Nullable TransitionRequestInfo.RequestedLocation mRequestedLocation;
+ 
++    /**
++     * If this transition has a corresponding RemoteTransition, this tracks the process which will
++     * play the animation.
++     */
++    IApplicationThread mRemoteDelegate = null;
++
+     /** Only use for clean-up after binder death! */
+     private SurfaceControl.Transaction mStartTransaction = null;
+     private SurfaceControl.Transaction mFinishTransaction = null;
+diff --git a/services/core/java/com/android/server/wm/TransitionController.java b/services/core/java/com/android/server/wm/TransitionController.java
+--- a/services/core/java/com/android/server/wm/TransitionController.java
++++ b/services/core/java/com/android/server/wm/TransitionController.java
+@@ -912,8 +912,16 @@ class TransitionController {
+                 transition.setPipActivity(null);
+             }
+ 
++            final TransitionRequestInfo.RemoteTransitionInfo remoteInfo;
++            if (remoteTransition != null) {
++                transition.mRemoteDelegate = remoteTransition.getAppThread();
++                remoteInfo = new TransitionRequestInfo.RemoteTransitionInfo(remoteTransition);
++            } else {
++                remoteInfo = null;
++            }
++
+             final TransitionRequestInfo request = new TransitionRequestInfo(transition.mType,
+-                    startTaskInfo, pipChange, remoteTransition, displayChange,
++                    startTaskInfo, pipChange, remoteInfo, displayChange,
+                     transition.getRequestedLocation(), userChange, null /* windowingLayerChange */,
+                     transition.getFlags(), transition.getSyncId());
+ 
+diff --git a/services/core/java/com/android/server/wm/WindowOrganizerController.java b/services/core/java/com/android/server/wm/WindowOrganizerController.java
+--- a/services/core/java/com/android/server/wm/WindowOrganizerController.java
++++ b/services/core/java/com/android/server/wm/WindowOrganizerController.java
+@@ -75,6 +75,7 @@ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP
+ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_RESTORE_TRANSIENT_ORDER;
+ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_ADJACENT_ROOTS;
+ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_ALWAYS_ON_TOP;
++import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE;
+ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_EXCLUDE_INSETS_TYPES;
+ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_IS_TRIMMABLE;
+ import static android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_KEYGUARD_STATE;
+@@ -108,6 +109,7 @@ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.app.ActivityManager;
+ import android.app.ActivityOptions;
++import android.app.IApplicationThread;
+ import android.app.WindowConfiguration;
+ import android.content.ActivityNotFoundException;
+ import android.content.Intent;
+@@ -1677,6 +1679,29 @@ class WindowOrganizerController extends IWindowOrganizerController.Stub
+                 }
+                 break;
+             }
++            case HIERARCHY_OP_TYPE_SET_ANIMATION_DELEGATE: {
++                final Transition transition = chain.getTransition();
++                if (transition == null) {
++                    Slog.e(TAG, "No transition to set animation delegate on");
++                    break;
++                }
++                // Unfortunately, IApplicationThread.Stub.asInterface will make a random Proxy
++                // object if the binder isn't the correct interface (instead of returning null),
++                // so we have to do our own check.
++                final IBinder binder = hop.getCaller();
++                android.os.IInterface iin = binder.queryLocalInterface(
++                        IApplicationThread.Stub.DESCRIPTOR);
++                if (!(iin instanceof IApplicationThread)) {
++                    Slog.e(TAG, "Not a valid process token: " + binder);
++                    break;
++                }
++                if (transition.mRemoteDelegate != null) {
++                    Slog.wtf(TAG, "Transition already has a remote delegate: "
++                            + transition.getSyncId());
++                    break;
++                }
++                transition.mRemoteDelegate = IApplicationThread.Stub.asInterface(hop.getCaller());
++            }
+         }
+         return effects;
+     }

@@ -1,0 +1,42 @@
+Treat encrypted non-SC link as downgrade if SC was previously supported.
+
+No CVE: a security fix of the same Android security release.
+LineageOS lineage-23.2 a57b970a6, their backport of a change of AOSP (Change-Id I504192912f50bbefb6b7cf3133c1512b55413c35)
+
+diff --git a/system/stack/btm/btm_sec.cc b/system/stack/btm/btm_sec.cc
+--- a/system/stack/btm/btm_sec.cc
++++ b/system/stack/btm/btm_sec.cc
+@@ -3337,6 +3337,20 @@ void btm_sec_encrypt_change(uint16_t handle, tHCI_STATUS status, uint8_t encr_en
+   btm_sec_check_pending_enc_req(p_dev_rec, transport, encr_enable != HCI_ENCRYPT_MODE_DISABLED);
+ 
+   if (!from_key_refresh) {
++    if (encr_enable == HCI_ENCRYPT_MODE_ON) {
++      // Claiming HCI_ENCRYPT_MODE_ON while using BR/EDR transport implies using E0 encryption.
++      // If the stored properties indicate that we should be using AES-CCM (i.e. that we were using
++      // Secure Connections mode previously), then this is a downgrade.
++      if (transport == BT_TRANSPORT_BR_EDR) {
++        if (btm_sec_is_enc_algo_downgrade(handle, 0, 0)) {
++          acl_set_disconnect_reason(HCI_ERR_HOST_REJECT_SECURITY);
++          btm_sec_send_hci_disconnect(p_dev_rec, HCI_ERR_AUTH_FAILURE, handle,
++                                      "attempted to downgrade from Secure Connections mode");
++          return;
++        }
++      }
++    }
++
+     bta_dm_on_encryption_change(bt_encryption_change_evt{p_dev_rec->bd_addr, status,
+                                                          (bool)encr_enable, key_size, transport,
+                                                          p_dev_rec->SupportsSecureConnections()});
+diff --git a/system/stack/btm/btm_sec_utils.cc b/system/stack/btm/btm_sec_utils.cc
+--- a/system/stack/btm/btm_sec_utils.cc
++++ b/system/stack/btm/btm_sec_utils.cc
+@@ -91,9 +91,6 @@ void btm_sec_store_device_sc_support(uint16_t hci_handle, bool host_secure_conne
+  ******************************************************************************/
+ bool btm_sec_is_enc_algo_downgrade(uint16_t hci_handle, bool host_secure_connections_supported,
+                                    bool controller_secure_connections_supported) {
+-  if (!com_android_bluetooth_flags_btsec_check_controller_sc_support()) {
+-    return false;
+-  }
+ 
+   tBTM_SEC_DEV_REC* p_dev_rec = btm_find_dev_by_handle(hci_handle);
+   if (p_dev_rec == nullptr) {

@@ -1,0 +1,34 @@
+Defer disassociation of revoked CDM associations until user unlock.
+
+No CVE: a security fix of the same Android security release.
+AOSP 948456937282dd8f924416d7459e1a1474e76436 (android-security-16.0.0)
+
+diff --git a/services/companion/java/com/android/server/companion/CompanionDeviceManagerService.java b/services/companion/java/com/android/server/companion/CompanionDeviceManagerService.java
+--- a/services/companion/java/com/android/server/companion/CompanionDeviceManagerService.java
++++ b/services/companion/java/com/android/server/companion/CompanionDeviceManagerService.java
+@@ -220,11 +220,6 @@ public class CompanionDeviceManagerService extends SystemService {
+         // Init association stores
+         mAssociationStore.refreshCache();
+ 
+-        // Remove any revoked associations after reboot.
+-        for (AssociationInfo ai : mAssociationStore.getRevokedAssociations()) {
+-            mDisassociationProcessor.disassociate(ai.getId(), REASON_REVOKED);
+-        }
+-
+         // Init UUID store
+         mObservableUuidStore.getObservableUuidsForUser(getContext().getUserId());
+ 
+@@ -267,6 +262,13 @@ public class CompanionDeviceManagerService extends SystemService {
+     @Override
+     public void onUserUnlocked(@NonNull TargetUser user) {
+         Slog.i(TAG, "onUserUnlocked() user=" + user);
++        final int userId = user.getUserIdentifier();
++        for (AssociationInfo a : mAssociationStore.getRevokedAssociations()) {
++            if (a.getUserId() == userId) {
++                mDisassociationProcessor.disassociate(a.getId(), REASON_REVOKED);
++            }
++        }
++
+         // Notify and bind the app after the phone is unlocked.
+         mDevicePresenceProcessor.sendDevicePresenceEventOnUnlocked(user.getUserIdentifier());
+ 

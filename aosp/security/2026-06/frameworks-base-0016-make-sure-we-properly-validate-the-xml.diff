@@ -1,0 +1,20 @@
+Make sure we properly validate the XML attr size
+
+CVE-2026-0076 (high)
+AOSP a91d16a02b51b7a5652031e485508eee655dff47 (android-security-16.0.0)
+
+diff --git a/libs/androidfw/ResourceTypes.cpp b/libs/androidfw/ResourceTypes.cpp
+--- a/libs/androidfw/ResourceTypes.cpp
++++ b/libs/androidfw/ResourceTypes.cpp
+@@ -2011,6 +2011,11 @@ status_t ResXMLTree::validateNode(const ResXMLTree_node* node) const
+         // check for sensical values pulled out of the stream so far...
+         if ((size >= headerSize + sizeof(ResXMLTree_attrExt))
+                 && ((void*)attrExt > (void*)node)) {
++            if (dtohs(attrExt->attributeSize) < sizeof(ResXMLTree_attribute)) {
++                ALOGW("Bad XML block: attribute size %d is smaller than min expected %d\n",
++                      int(dtohs(attrExt->attributeSize)), int(sizeof(ResXMLTree_attribute)));
++                return BAD_TYPE;
++            }
+             const size_t attrSize = ((size_t)dtohs(attrExt->attributeSize))
+                 * dtohs(attrExt->attributeCount);
+             if ((dtohs(attrExt->attributeStart)+attrSize) <= (size-headerSize)) {
