@@ -13,7 +13,7 @@ import java.nio.file.Files;
 
 /**
  * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
- * mark, probe, listen, steal, share, reach, look, walk, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, links (tests/smoke/links.sh; extras per step in the code).
+ * mark, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, links (tests/smoke/links.sh; extras per step in the code).
  * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -47,6 +47,7 @@ public class NsProbe extends Activity {
             else if ("reopen".equals(step)) reopenAll(i);
             else if ("fds".equals(step)) fds();
             else if ("shell".equals(step)) shell();
+            else if ("keys".equals(step)) for (String l : (Keys.probe(pkg) + Keys.use(this) + Keys.calls(pkg)).split("\n")) log(l);
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));

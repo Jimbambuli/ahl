@@ -323,9 +323,7 @@ final class Hals {
         try { uid = Rpc.uidOf(Integer.parseInt(pid.trim())); } catch (NumberFormatException e) { uid = -1; }
         if (uid < 0) return uid + " -";
         switch (android.os.UserHandle.getAppId(uid)) {
-            case android.os.Process.PHONE_UID: return uid + " " + Broker.Sm.RADIO_CONTEXT;
-            case android.os.Process.NFC_UID: return uid + " " + Broker.Sm.NFC_CONTEXT;
-            case android.os.Process.SYSTEM_UID: return uid + " " + Broker.Sm.SYSTEM_APP_CONTEXT;
+            case android.os.Process.PHONE_UID: case android.os.Process.NFC_UID: case android.os.Process.SYSTEM_UID: return uid + " " + Broker.context(uid);
             default: return uid + " -";
         }
     }
@@ -363,7 +361,8 @@ final class Hals {
         if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + s.name);
         // in /dev/socket of the device world, as init's sockets: a path under the data directory can pass the 108 bytes of sockaddr_un (libbinder aborts)
         String sock = "/dev/socket/hal-" + s.name + ".sock";
-        Broker.serveAt(sock, s.uid, 0);
+        String domain = domain(s);
+        Broker.serveAt(sock, s.uid, 0, domain);
         List<String> cmd = new ArrayList<>(List.of("/bin/bash", System.getenv("AHL_B") + "/box.sh", "hal", sock, String.valueOf(s.uid)));
         cmd.addAll(s.argv);
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
@@ -383,7 +382,6 @@ final class Hals {
         if (s.modem) pb.environment().put("AHL_HAL_MODEM", "1");
         if (s.fprint) pb.environment().put("AHL_HAL_FPRINT", "1");
         if (s.nfc) pb.environment().put("AHL_HAL_NFC", "1");
-        String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);
         Process p = s.process = pb.start();
         D.follow(p, s.name);

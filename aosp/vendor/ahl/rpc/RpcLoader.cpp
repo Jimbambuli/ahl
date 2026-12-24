@@ -81,7 +81,7 @@ jobject rpcConnect(JNIEnv* env, jclass, jstring path, jint peerUid, jboolean thr
     status_t st = session->setupUnixDomainClient(p);
     env->ReleaseStringUTFChars(path, p);
     if (st != OK) { LOG(ERROR) << "setupUnixDomainClient: " << statusToString(st); return nullptr; }
-    session->setCallerIdentity(0, peerUid); // peer pid is outside our pid namespace
+    session->setCallerIdentity(0, peerUid, "u:r:system_server:s0"); // the broker; its pid is outside our pid namespace
     session->setTrustForwardedCaller(true);  // the broker forwards other apps' calls with their identity
     // every remote binder of this process comes through this session, so Parcels without a target are crafted for it
     Parcel::setDefaultRpcSession(session);
@@ -659,13 +659,19 @@ private:
     static binder::Status denied() { return binder::Status::fromExceptionCode(binder::Status::EX_SECURITY, "SELinux denied."); }
 };
 
-jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox) {
+jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox, jstring context) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
     RpcSession::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only
     const char* c = env->GetStringUTFChars(path, nullptr);
     const std::string p(c);
     env->ReleaseStringUTFChars(path, c);
+    std::optional<std::string> sid;
+    if (context != nullptr) {
+        c = env->GetStringUTFChars(context, nullptr);
+        sid = c;
+        env->ReleaseStringUTFChars(context, c);
+    }
     sp<RpcServer> server = RpcServer::make();
     if (status_t st = server->setupUnixDomainServer(p.c_str()); st != OK) {
         LOG(ERROR) << "setupUnixDomainServer " << p << ": " << statusToString(st);
@@ -675,7 +681,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
     sp<IBinder> denied = sp<DeniedServiceManager>::make();
     server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
-    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox](wp<RpcSession> weak, const void*, size_t) {
+    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid](wp<RpcSession> weak, const void*, size_t) {
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
@@ -691,7 +697,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
                        << (forked != 0 ? "forked for uid " + std::to_string(forked) : std::string("not forked by the system zygote"));
             return denied;
         }
-        session->setCallerIdentity(pid, uid);
+        session->setCallerIdentity(pid, uid, sid ? sid->c_str() : nullptr);
         // a socket of no app sandbox is one process' (a native service's, the shell's): its uid is recorded at that start
         // (Process.getUidForPid); a peer in a pid namespace not seen here has no pid (0), nothing to record
         uint64_t start = 0;
@@ -999,7 +1005,7 @@ void rpcEndSessions(JNIEnv* env, jclass, jstring path, jint pid) {
 
 const JNINativeMethod gRpc[] = {
         {"connect", "(Ljava/lang/String;IZ)Landroid/os/IBinder;", (void*)rpcConnect},
-        {"serve", "(Ljava/lang/String;Landroid/os/IBinder;II)Z", (void*)rpcServe},
+        {"serve", "(Ljava/lang/String;Landroid/os/IBinder;IILjava/lang/String;)Z", (void*)rpcServe},
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
         {"checked", "(I)V", (void*)rpcChecked},
         {"forking", "()J", (void*)rpcForking},
