@@ -68,14 +68,15 @@ public:
         addParameter(DefineParam(mAttrib, C2_PARAMKEY_COMPONENT_ATTRIBUTES)
                 .withConstValue(new C2ComponentAttributesSetting(C2Component::ATTRIB_IS_TEMPORAL))
                 .build());
+        const uint32_t step = kind.step;
         addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
                 .withDefault(new C2StreamPictureSizeInfo::output(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(2, 4096, 2), C2F(mSize, height).inRange(2, 4096, 2)})
+                .withFields({C2F(mSize, width).inRange(step, 4096, step), C2F(mSize, height).inRange(step, 4096, step)})
                 .withSetter(SizeSetter)
                 .build());
         addParameter(DefineParam(mMaxSize, C2_PARAMKEY_MAX_PICTURE_SIZE)
                 .withDefault(new C2StreamMaxPictureSizeTuning::output(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(2, 4096, 2), C2F(mSize, height).inRange(2, 4096, 2)})
+                .withFields({C2F(mSize, width).inRange(step, 4096, step), C2F(mSize, height).inRange(step, 4096, step)})
                 .withSetter(MaxPictureSizeSetter, mSize)
                 .build());
         addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
@@ -462,7 +463,8 @@ private:
         }
         std::shared_ptr<C2GraphicBlock> block;
         const C2MemoryUsage usage = {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE};
-        c2_status_t err = pool->fetchGraphicBlock(mWidth, mHeight, format, usage, &block);
+        // an odd size in a block of the even one, with room for its last chroma samples; the crop is the picture's
+        c2_status_t err = pool->fetchGraphicBlock((mWidth + 1u) & ~1u, (mHeight + 1u) & ~1u, format, usage, &block);
         int32_t fd = -1;
         uint32_t offset[2], pitch[2];
         if (err == C2_OK && !yuvLayout(*block, p010, &fd, offset, pitch)) {
@@ -540,25 +542,25 @@ const std::vector<DecoderKind>& decoderKinds() {
              {C::LEVEL_AVC_5_2, C::LEVEL_AVC_1, C::LEVEL_AVC_1B, C::LEVEL_AVC_1_1, C::LEVEL_AVC_1_2, C::LEVEL_AVC_1_3,
               C::LEVEL_AVC_2, C::LEVEL_AVC_2_1, C::LEVEL_AVC_2_2, C::LEVEL_AVC_3, C::LEVEL_AVC_3_1, C::LEVEL_AVC_3_2,
               C::LEVEL_AVC_4, C::LEVEL_AVC_4_1, C::LEVEL_AVC_4_2, C::LEVEL_AVC_5, C::LEVEL_AVC_5_1},
-             {}, false},
+             {}, false, 2},
             {"c2.ahl.hevc.decoder", MEDIA_MIMETYPE_VIDEO_HEVC, AHL_VAAPI_HEVC,   // C2SoftHevcDec.cpp
              {C::PROFILE_HEVC_MAIN, C::PROFILE_HEVC_MAIN_STILL},
              {C::LEVEL_HEVC_MAIN_5_1, C::LEVEL_HEVC_MAIN_1, C::LEVEL_HEVC_MAIN_2, C::LEVEL_HEVC_MAIN_2_1,
               C::LEVEL_HEVC_MAIN_3, C::LEVEL_HEVC_MAIN_3_1, C::LEVEL_HEVC_MAIN_4, C::LEVEL_HEVC_MAIN_4_1,
               C::LEVEL_HEVC_MAIN_5, C::LEVEL_HEVC_MAIN_5_2, C::LEVEL_HEVC_HIGH_4, C::LEVEL_HEVC_HIGH_4_1,
               C::LEVEL_HEVC_HIGH_5, C::LEVEL_HEVC_HIGH_5_1, C::LEVEL_HEVC_HIGH_5_2},
-             {C::PROFILE_HEVC_MAIN_10}, false},
+             {C::PROFILE_HEVC_MAIN_10}, false, 2},
             {"c2.ahl.vp9.decoder", MEDIA_MIMETYPE_VIDEO_VP9, AHL_VAAPI_VP9,   // C2SoftVpxDec.cpp
              {C::PROFILE_VP9_0},
              {C::LEVEL_VP9_5, C::LEVEL_VP9_1, C::LEVEL_VP9_1_1, C::LEVEL_VP9_2, C::LEVEL_VP9_2_1, C::LEVEL_VP9_3,
               C::LEVEL_VP9_3_1, C::LEVEL_VP9_4, C::LEVEL_VP9_4_1},
-             {C::PROFILE_VP9_2}, true},
+             {C::PROFILE_VP9_2}, true, 1},
             {"c2.ahl.av1.decoder", MEDIA_MIMETYPE_VIDEO_AV1, AHL_VAAPI_AV1,   // C2SoftGav1Dec.cpp
              {C::PROFILE_AV1_0},
              {C::LEVEL_AV1_2_1, C::LEVEL_AV1_2, C::LEVEL_AV1_2_2, C::LEVEL_AV1_2_3, C::LEVEL_AV1_3, C::LEVEL_AV1_3_1,
               C::LEVEL_AV1_3_2, C::LEVEL_AV1_3_3, C::LEVEL_AV1_4, C::LEVEL_AV1_4_1, C::LEVEL_AV1_4_2,
               C::LEVEL_AV1_4_3, C::LEVEL_AV1_5, C::LEVEL_AV1_5_1, C::LEVEL_AV1_5_2, C::LEVEL_AV1_5_3},
-             {}, true},   // AV1 profile 0 has 8 and 10 bit
+             {}, true, 1},   // AV1 profile 0 has 8 and 10 bit
     };
     return kinds;
 }

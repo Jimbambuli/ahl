@@ -28,7 +28,7 @@
         </MediaCodec>
         <MediaCodec name="c2.ahl.vp9.decoder" type="video/x-vnd.on2.vp9" rank="128">
             <Limit name="size" min="16x16" max="4096x4096" />
-            <Limit name="alignment" value="2x2" />
+            <Limit name="alignment" value="1x1" />
             <Limit name="block-size" value="16x16" />
             <Limit name="blocks-per-second" range="1-1966080" />
             <Limit name="bitrate" range="1-120000000" />
@@ -36,7 +36,7 @@
         </MediaCodec>
         <MediaCodec name="c2.ahl.av1.decoder" type="video/av01" rank="128">
             <Limit name="size" min="16x16" max="4096x4096" />
-            <Limit name="alignment" value="2x2" />
+            <Limit name="alignment" value="1x1" />
             <Limit name="block-size" value="16x16" />
             <Limit name="blocks-per-second" range="1-1966080" />
             <Limit name="bitrate" range="1-120000000" />

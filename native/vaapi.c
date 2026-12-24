@@ -420,10 +420,13 @@ static int32_t output(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     const int32_t p010 = (m->flags & AHL_VAAPI_FLAG_OUTPUT_P010) != 0;
     const uint32_t layers[2] = {p010 ? DRM_R16 : DRM_R8, p010 ? DRM_GR1616 : DRM_GR88};
     VASurfaceID dst;
+    /* an odd size is copied up to the even one (if the buffer has the room), else the video processor scales the chroma plane */
+    const uint32_t w = (m->width + 1u) & ~1u;
+    const uint32_t h = m->offset[1] >= m->offset[0] + m->pitch[0] * (m->height + 1u) ? (m->height + 1u) & ~1u : m->height;
     int32_t r = import_surface(fd, p010 ? VA_FOURCC_P010 : VA_FOURCC_NV12, p010 ? VA_RT_FORMAT_YUV420_10 : VA_RT_FORMAT_YUV420,
-                               m->width, m->height, 2, layers, m->offset, m->pitch, &dst);
+                               w, h, 2, layers, m->offset, m->pitch, &dst);
     if (r != 0) return r;
-    r = vpp_copy(s, (VASurfaceID)(uintptr_t)f->data[3], dst, (uint32_t)f->width, (uint32_t)f->height);
+    r = vpp_copy(s, (VASurfaceID)(uintptr_t)f->data[3], dst, w, h);
     vaDestroySurfaces(display(), &dst, 1);
     av_frame_free(&s->pictures[m->id]);
     return r;
