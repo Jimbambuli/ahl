@@ -4,7 +4,8 @@ A binder can arrive while the last strong reference to its proxy is being
 dropped. The kernel's binder makes a new proxy then
 (ProcessState::getStrongProxyForHandle); RPC binder found the old one and gave
 null. Make a new one, and let the old proxy's destructor leave the reference
-counts of the address alone, which are the new proxy's.
+counts of the address alone, which are the new proxy's and may be returned
+already.
 
 A fault of AOSP's own, independent of AHL.
 
@@ -44,7 +45,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          // implicitly have strong RPC refcount, since we received this binder
          it->second.timesRecd++;
          return OK;
-@@ -869,7 +876,7 @@ status_t RpcState::waitForReply(const sp<RpcSession::RpcConnection>& connection,
+@@ -870,7 +877,7 @@ status_t RpcState::waitForReply(const sp<RpcSession::RpcConnection>& connection,
  
  status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& connection,
                                           const sp<RpcSession>& session, uint64_t addr,
@@ -53,15 +54,18 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      RpcDecStrong body = {
              .address = RpcWireAddress::fromRaw(addr),
      };
-@@ -880,6 +887,8 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+@@ -879,6 +886,11 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+         RpcMutexUniqueLock _l(mNodeMutex);
+         if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
          auto it = mNodeForAddress.find(addr);
++        // A replaced proxy: the refcounts are the new one's, which may have returned them all.
++        if (proxy != nullptr &&
++            (it == mNodeForAddress.end() || it->second.binder.unsafe_get() != proxy)) {
++            return OK;
++        }
          LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
                              "Sending dec strong on unknown address %" PRIu64, addr);
-+        // A replaced proxy: the refcounts are the new one's.
-+        if (proxy != nullptr && it->second.binder.unsafe_get() != proxy) return OK;
  
-         LOG_ALWAYS_FATAL_IF(it->second.timesRecd < target, "Can't dec count of %zu to %zu.",
-                             it->second.timesRecd, target);
 diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
 --- a/libs/binder/RpcState.h
 +++ b/libs/binder/RpcState.h

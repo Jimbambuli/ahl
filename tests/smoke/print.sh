@@ -16,7 +16,7 @@ await 20 grep -q 'ssm.onUnlockedUser-0_com.android.server.print' $L; sleep 1; du
 install_apks $B/printtest.apk
 job() { start $2 $A/.Main --es go $1 --es title $2 "${@:4}"; waitfor "PR $2 $3" 40 || echo "$2: no $3" >> $O/drive.txt; }
 E1='state 5 completed' C1='state 7 cancelled'
-# the app hears of the job's end; if not (seen once in some hundred jobs), what PrintManagerService knows then: bound to the spooler, the app's jobs
+# the app hears of the job's end; if not, what PrintManagerService knows then: bound to the spooler, the app's jobs
 cancelled() { waitfor "PR $1 $C1" 15 || dumpsys print > $O/lost-$1.txt; }
 job text a4 "$E1" --ez want true
 job text a5 "$E1"; job all every "$E1"; job text even "$E1"; job text cups "$E1"; job text kde "$E1"; job text custom "$E1"

@@ -1,0 +1,142 @@
+libbinder: an RPC oneway call keeps the sender's proxy until it is handled
+
+A call with a reply returned all references the sender had passed with its
+calls on that binder, those of oneway calls still waiting or running too. The
+sender could then drop its proxy, and the receiver took that for a break of
+the protocol and ended the session, with every call in it. Return a oneway
+call's reference when it was handled. And if another thread returned it first,
+the binder may be gone: no break of the protocol either.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
+--- a/libs/binder/Parcel.cpp
++++ b/libs/binder/Parcel.cpp
+@@ -462,7 +462,8 @@ status_t Parcel::unflattenBinder(sp<IBinder>* out) const
+ 
+                     if (status_t status =
+                                 rpcFields->mSession->state()
+-                                        ->flushExcessBinderRefs(rpcFields->mSession, addr, binder);
++                                        ->flushExcessBinderRefs(rpcFields->mSession, addr, binder,
++                                                                false /*awaited*/);
+                         status != OK) {
+                         return status;
+                     }
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -575,7 +575,7 @@ status_t RpcState::cancelBinderLeaving(const sp<RpcSession>& session, uint64_t a
+ }
+ 
+ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t address,
+-                                    sp<IBinder>* out) {
++                                    sp<IBinder>* out, bool forOneway) {
+     // ensure that: if we want to use addresses for something else in the future (for
+     //   instance, allowing transitive binder sends), that we don't accidentally
+     //   send those addresses to old server. Accidentally ignoring this in that
+@@ -607,6 +607,7 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
+ 
+         // implicitly have strong RPC refcount, since we received this binder
+         it->second.timesRecd++;
++        if (forOneway) it->second.asyncUnhandled++;
+         return OK;
+     }
+ 
+@@ -632,7 +633,7 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
+ }
+ 
+ status_t RpcState::flushExcessBinderRefs(const sp<RpcSession>& session, uint64_t address,
+-                                         const sp<IBinder>& binder) {
++                                         const sp<IBinder>& binder, bool awaited) {
+     // We can flush all references when the binder is destroyed. No need to send
+     // extra reference counting packets now.
+     if (binder->remoteBinder()) return OK;
+@@ -642,8 +643,11 @@ status_t RpcState::flushExcessBinderRefs(const sp<RpcSession>& session, uint64_t
+ 
+     auto it = mNodeForAddress.find(address);
+ 
++    // Another thread may have returned the count of what the far side does not wait for, and that released the binder.
++    if (it == mNodeForAddress.end() && !awaited) return OK;
++
+     // A far side that calls a binder it released breaks the protocol: that ends its session.
+-    if (it == mNodeForAddress.end() || it->second.timesSent <= 0) {
++    if (it == mNodeForAddress.end() || (awaited && it->second.timesSent <= 0)) {
+         ALOGE("Call on a binder the far side released, address %" PRIu64 ". Terminating!", address);
+         _l.unlock();
+         (void)session->shutdownAndWait(false);
+@@ -1336,6 +1340,9 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+         // A local binder's counts, released meanwhile (flushExcessBinderRefs looked without the lock).
+         if (it == mNodeForAddress.end()) return OK;
+ 
++        // The sender keeps its proxy until its oneway calls are handled, whichever call flushes.
++        target += it->second.asyncUnhandled;
++
+         LOG_ALWAYS_FATAL_IF(it->second.timesRecd < target, "Can't dec count of %zu to %zu.",
+                             it->second.timesRecd, target);
+ 
+@@ -1550,7 +1557,7 @@ processTransactInternalTailCall:
+     status_t replyStatus = OK;
+     if (addr != RPC_SPECIAL_TRANSACTION_ADDRESS) {
+         if (!target) {
+-            replyStatus = onBinderEntering(session, addr, &target);
++            replyStatus = onBinderEntering(session, addr, &target, oneway);
+         }
+ 
+         if (replyStatus != OK) {
+@@ -1798,6 +1805,7 @@ processTransactInternalTailCall:
+             auto it = mNodeForAddress.find(addr);
+             // last refcount dropped after this transaction happened
+             if (it == mNodeForAddress.end()) return OK;
++            it->second.asyncUnhandled--;
+ 
+             if (!nodeProgressAsyncNumber(&it->second)) {
+                 _l.unlock();
+@@ -1829,7 +1837,7 @@ processTransactInternalTailCall:
+         // done processing all the async commands on this binder that we can, so
+         // write decstrongs on the binder
+         if (addr != RPC_SPECIAL_TRANSACTION_ADDRESS && target != nullptr) {
+-            return flushExcessBinderRefs(session, addr, target);
++            return flushExcessBinderRefs(session, addr, target, false /*awaited*/);
+         }
+ 
+         return OK;
+@@ -2136,7 +2144,7 @@ sp<IBinder> RpcState::tryEraseNode(const sp<RpcSession>& session, RpcMutexUnique
+     if (it->second.timesSent == 0) {
+         ref = std::move(it->second.sentRef);
+ 
+-        if (it->second.timesRecd == 0) {
++        if (it->second.timesRecd == 0 || !it->second.asyncTodo.empty()) {
+             if (!it->second.asyncTodo.empty()) {
+                 ALOGE("Binder released by the far side with %zu oneway calls waiting for their "
+                       "turn. Terminating!",
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -179,14 +179,15 @@ public:
+      * that refcount
+      */
+     [[nodiscard]] status_t onBinderEntering(const sp<RpcSession>& session, uint64_t address,
+-                                            sp<IBinder>* out);
++                                            sp<IBinder>* out, bool forOneway = false);
+     /**
+      * Called on incoming binders to update refcounting information. This should
+      * only be called when it is done as part of making progress on a
+-     * transaction.
++     * transaction. awaited: the far side waits for this call's reply and so
++     * holds the binder.
+      */
+     [[nodiscard]] status_t flushExcessBinderRefs(const sp<RpcSession>& session, uint64_t address,
+-                                                 const sp<IBinder>& binder);
++                                                 const sp<IBinder>& binder, bool awaited = true);
+     /**
+      * Called when the RpcSession is shutdown.
+      * Send obituaries for each known remote binder with this session.
+@@ -320,6 +321,8 @@ private:
+             }
+         };
+         std::priority_queue<AsyncTodo> asyncTodo;
++        // Oneway calls received and not handled yet, each with a count in timesRecd.
++        size_t asyncUnhandled = 0;
+ 
+         //
+         // CASE B - remote binder, we are sending transactions to

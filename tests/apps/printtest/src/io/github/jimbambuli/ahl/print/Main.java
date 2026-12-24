@@ -19,6 +19,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
 import android.print.PrintJob;
+import android.print.PrintJobInfo;
 import android.print.PrintManager;
 import android.print.pdf.PrintedPdfDocument;
 import android.util.Log;
@@ -67,9 +68,9 @@ public class Main extends Activity {
         int[] last = {-1};
         h.post(new Runnable() {
             @Override public void run() {
-                int s = j.getInfo().getState();
-                if (s != last[0]) log(title, "state " + (last[0] = s) + (j.isCompleted() ? " completed" : j.isCancelled() ? " cancelled" : j.isFailed() ? " failed" : ""));
-                if (!j.isCompleted() && !j.isCancelled()) h.postDelayed(this, 20);
+                int s = j.getInfo().getState();   // once: isCompleted() and its like ask again, and the state may change between two questions
+                if (s != last[0]) log(title, "state " + (last[0] = s) + (s == PrintJobInfo.STATE_COMPLETED ? " completed" : s == PrintJobInfo.STATE_CANCELED ? " cancelled" : s == PrintJobInfo.STATE_FAILED ? " failed" : ""));
+                if (s != PrintJobInfo.STATE_COMPLETED && s != PrintJobInfo.STATE_CANCELED) h.postDelayed(this, 20);
             }
         });
     }

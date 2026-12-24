@@ -1,12 +1,12 @@
 # rpcrace.py SOCKET ROUNDS [WAY]: test helper, a client of the broker's RPC server that breaks its session setup or the reference-count protocol (libbinder's RPC wire format spoken by hand). Each round must end with a fresh session getting its id ("... served"); exit 0 if every round did.
-# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, unsent, pending (release/oneway protocol breaks); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names, not in a Flatpak); dial K (timing measurement only).
+# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (release/oneway protocol breaks); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names, not in a Flatpak); dial K (timing measurement only).
 import array, os, select, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "full", "heldgone", "heldclosed", "heldjoined"]
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "pending", "other", "full", "heldgone", "heldclosed", "heldjoined"]
 S_WAIT, S_LET, S_WAITING, S_OTHER, S_MAKE = 1, 2, 3, 4, 5   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
 CHECK_SERVICE = 3   # IServiceManager.aidl: the third method
 
@@ -66,13 +66,11 @@ def held(way):
     return ended(s)
 def refcount(way):
     s, _ = session(); a = root(s)
-    transact(s, a, PING, ONEWAY, 5)   # waits at the server for the numbers before it
     if way == "pending":
+        transact(s, a, PING, ONEWAY, 5)   # waits at the server for the numbers before it
         transact(s, a, PING); status, _ = reply(s)
         if status != 0: raise ValueError(f"ping: status {status}")
-    release(s, a, 1)
-    if way == "zero": release(s, a, 0)
-    if way == "unsent": transact(s, a, PING)
+    release(s, a, 0 if way == "zero" else 1)
     return ended(s)
 def further(sid, keep):   # a further connection of the session each way: "taken" when the server serves it, "refused" when it ends it
     r = []   # keep: the connections (one of a session that ends, ends the session)
