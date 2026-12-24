@@ -1,0 +1,240 @@
+Sanitize alternate intents.
+
+CVE-2026-28632 (high)
+AOSP 661c048f08fbb32d5593feaf75100708cdc84e1e (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 9dfd1482e68e427f971d7cc94471948ab96f2d88
+
+diff --git a/java/src/com/android/intentresolver/ChooserActivity.java b/java/src/com/android/intentresolver/ChooserActivity.java
+--- a/java/src/com/android/intentresolver/ChooserActivity.java
++++ b/java/src/com/android/intentresolver/ChooserActivity.java
+@@ -29,6 +29,7 @@ import static com.android.intentresolver.Flags.refineSystemActions;
+ import static com.android.intentresolver.ext.CreationExtrasExtKt.replaceDefaultArgs;
+ import static com.android.intentresolver.profiles.MultiProfilePagerAdapter.PROFILE_PERSONAL;
+ import static com.android.intentresolver.profiles.MultiProfilePagerAdapter.PROFILE_WORK;
++import static com.android.intentresolver.util.IntentUtils.prepareCrossProfileIntents;
+ import static com.android.intentresolver.widget.ViewExtensionsKt.isFullyVisible;
+ import static com.android.internal.util.LatencyTracker.ACTION_LOAD_SHARE_SHEET;
+ import static com.android.systemui.shared.Flags.usePreferredImageEditor;
+@@ -111,6 +112,7 @@ import com.android.intentresolver.data.model.ChooserRequest;
+ import com.android.intentresolver.data.repository.ActivityModelRepository;
+ import com.android.intentresolver.data.repository.DevicePolicyResources;
+ import com.android.intentresolver.domain.interactor.UserInteractor;
++import com.android.intentresolver.emptystate.AlwaysTrueCrossProfileIntentsChecker;
+ import com.android.intentresolver.emptystate.CompositeEmptyStateProvider;
+ import com.android.intentresolver.emptystate.CrossProfileIntentsChecker;
+ import com.android.intentresolver.emptystate.EmptyStateProvider;
+@@ -1315,7 +1317,7 @@ public class ChooserActivity extends Hilt_ChooserActivity implements
+     // @NonFinalForTesting
+     @VisibleForTesting
+     protected CrossProfileIntentsChecker createCrossProfileIntentsChecker() {
+-        return new CrossProfileIntentsChecker(getContentResolver());
++        return new AlwaysTrueCrossProfileIntentsChecker(getContentResolver());
+     }
+ 
+     protected final EmptyStateProvider createEmptyStateProvider(
+@@ -1636,7 +1638,12 @@ public class ChooserActivity extends Hilt_ChooserActivity implements
+             ChooserGridAdapter adapter = createChooserGridAdapter(
+                     context,
+                     isCrossProfile
+-                            ? request.getCrossProfilePayloadIntents()
++                            ? prepareCrossProfileIntents(
++                                    getContentResolver(),
++                                    mRequest.getTargetIntent(),
++                                    request.getCrossProfilePayloadIntents(),
++                                    getEffectiveProfile(launchedAs).getPrimary().getHandle(),
++                                    getEffectiveProfile(profile).getPrimary().getHandle())
+                             : request.getPayloadIntents(),
+                     isCrossProfile ? null : initialIntentArray,
+                     profile.getPrimary().getHandle()
+@@ -1669,6 +1676,15 @@ public class ChooserActivity extends Hilt_ChooserActivity implements
+                 expandDrawerDelegate);
+     }
+ 
++    private Profile getEffectiveProfile(Profile profile) {
++        // When sharing into or out of Private profile, perform the check using the parent profile
++        // instead. (Hard-coded application of CROSS_PROFILE_CONTENT_SHARING_DELEGATE_FROM_PARENT)
++        // Assumption baked into design: "Personal" profile is the parent of all other profiles.
++        return profile.getType() == Profile.Type.PRIVATE
++                ? mProfiles.getPersonalProfile()
++                : profile;
++    }
++
+     protected EmptyStateProvider createBlockerEmptyStateProvider() {
+         return new NoCrossProfileEmptyStateProvider(
+                 mProfiles,
+diff --git a/java/src/com/android/intentresolver/emptystate/AlwaysTrueCrossProfileIntentsChecker.kt b/java/src/com/android/intentresolver/emptystate/AlwaysTrueCrossProfileIntentsChecker.kt
+new file mode 100644
+--- /dev/null
++++ b/java/src/com/android/intentresolver/emptystate/AlwaysTrueCrossProfileIntentsChecker.kt
+@@ -0,0 +1,36 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      https://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.intentresolver.emptystate
++
++import android.annotation.UserIdInt
++import android.content.ContentResolver
++import android.content.Intent
++
++/**
++ * A [CrossProfileIntentsChecker] that always returns true, it is used to test the cross profile
++ * intent policy bypass. To be used in a case when the blocked cross-profile intents has been vetted
++ * elsewhere.
++ */
++class AlwaysTrueCrossProfileIntentsChecker(contentResolver: ContentResolver) :
++    CrossProfileIntentsChecker(contentResolver) {
++
++    override fun hasCrossProfileIntents(
++        intents: List<Intent>,
++        @UserIdInt source: Int,
++        @UserIdInt target: Int,
++    ) = intents.isNotEmpty()
++}
+diff --git a/java/src/com/android/intentresolver/emptystate/CrossProfileIntentsChecker.java b/java/src/com/android/intentresolver/emptystate/CrossProfileIntentsChecker.java
+--- a/java/src/com/android/intentresolver/emptystate/CrossProfileIntentsChecker.java
++++ b/java/src/com/android/intentresolver/emptystate/CrossProfileIntentsChecker.java
+@@ -15,6 +15,8 @@
+  */
+ package com.android.intentresolver.emptystate;
+ 
++import static com.android.intentresolver.util.IntentUtils.isCrossProfileIntent;
++
+ import android.annotation.NonNull;
+ import android.annotation.UserIdInt;
+ import android.app.AppGlobals;
+@@ -22,8 +24,6 @@ import android.content.ContentResolver;
+ import android.content.Intent;
+ import android.content.pm.IPackageManager;
+ 
+-import com.android.intentresolver.IntentForwarderActivity;
+-
+ import java.util.List;
+ 
+ /**
+@@ -52,7 +52,6 @@ public class CrossProfileIntentsChecker {
+     public boolean hasCrossProfileIntents(
+             List<Intent> intents, @UserIdInt int source, @UserIdInt int target) {
+         return intents.stream().anyMatch(intent ->
+-                null != IntentForwarderActivity.canForward(intent, source, target,
+-                        mPackageManager, intent.resolveTypeIfNeeded(mContentResolver)));
++                isCrossProfileIntent(intent, source, target, mPackageManager, mContentResolver));
+     }
+ }
+diff --git a/java/src/com/android/intentresolver/util/IntentUtils.kt b/java/src/com/android/intentresolver/util/IntentUtils.kt
+--- a/java/src/com/android/intentresolver/util/IntentUtils.kt
++++ b/java/src/com/android/intentresolver/util/IntentUtils.kt
+@@ -18,20 +18,91 @@
+ 
+ package com.android.intentresolver.util
+ 
++import android.app.AppGlobals
++import android.content.ContentResolver
+ import android.content.Intent
++import android.content.pm.IPackageManager
++import android.os.UserHandle
++import com.android.intentresolver.IntentForwarderActivity
+ 
+-fun sanitizePayloadIntents(intents: List<Intent>): List<Intent> =
+-    intents.map { intent ->
+-        Intent(intent).also { sanitized ->
+-            sanitized.setPackage(null)
+-            sanitized.setComponent(null)
+-            sanitized.selector?.let {
+-                sanitized.setSelector(
+-                    Intent(it).apply {
+-                        setPackage(null)
+-                        setComponent(null)
++@JvmOverloads
++fun prepareCrossProfileIntents(
++    contentResolver: ContentResolver,
++    targetIntent: Intent,
++    intents: List<Intent>,
++    source: UserHandle,
++    target: UserHandle,
++    packageManagerProvider: () -> IPackageManager = { AppGlobals.getPackageManager() },
++    isCrossProfileIntent: (Intent, Int, Int, IPackageManager, ContentResolver) -> Boolean =
++        ::isCrossProfileIntent,
++): List<Intent> {
++    val packageManager = packageManagerProvider()
++    if (
++        !isCrossProfileIntent(
++            targetIntent,
++            source.identifier,
++            target.identifier,
++            packageManager,
++            contentResolver,
++        )
++    ) {
++        // If the target intent can't be forwarded, then we can't forward any intents The empty
++        // collections will be handled by the NoCrossProfileEmptyStateProvider.
++        return emptyList()
++    }
++
++    return sanitizePayloadIntents(intents) { intent ->
++        // The first item in the list is the target intent (but it is not necessarily the same
++        // object as the targetIntent passed in to this method). See the
++        // ChooserRequest.payloadIntents.
++        intents[0] == intent ||
++            isCrossProfileIntent.invoke(
++                intent,
++                source.identifier,
++                target.identifier,
++                packageManager,
++                contentResolver,
++            )
++    }
++}
++
++fun sanitizePayloadIntents(
++    intents: List<Intent>,
++    predicate: (Intent) -> Boolean = { true },
++): List<Intent> =
++    buildList(capacity = intents.size) {
++        for (intent in intents) {
++            if (predicate(intent)) {
++                add(
++                    Intent(intent).also { sanitized ->
++                        sanitized.setPackage(null)
++                        sanitized.setComponent(null)
++                        sanitized.selector?.let {
++                            sanitized.setSelector(
++                                Intent(it).apply {
++                                    setPackage(null)
++                                    setComponent(null)
++                                }
++                            )
++                        }
+                     }
+                 )
+             }
+         }
+     }
++
++// TODO: move `IntentForwarderActivity#canForward()` and related methods here.
++fun isCrossProfileIntent(
++    intent: Intent,
++    sourceUserId: Int,
++    targetUserId: Int,
++    packageManager: IPackageManager,
++    contentResolver: ContentResolver,
++) =
++    IntentForwarderActivity.canForward(
++        intent,
++        sourceUserId,
++        targetUserId,
++        packageManager,
++        intent.resolveTypeIfNeeded(contentResolver),
++    ) != null

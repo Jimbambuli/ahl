@@ -1,0 +1,33 @@
+Return USE_OPACITY if the insets source window is being animated
+
+CVE-2026-59006 (high)
+AOSP dbab9c94338cd335363cb9665fe5346404fbc125 (android-security-16.0.0)
+  as in android-security-17.0.0, 3b5efd2d2a846c7d319e03dd2dcb70e8fe773031
+
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -1187,12 +1187,22 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+         if (WindowManager.LayoutParams.isSystemAlertWindowType(mAttrs.type)) {
+             return TouchOcclusionMode.USE_OPACITY;
+         }
+-        if (isAnimating(PARENTS, ANIMATION_TYPE_ALL) || inTransition()) {
++        if (isAnimating(PARENTS, ANIMATION_TYPE_ALL) || inTransition() || inInsetsAnimation()) {
+             return TouchOcclusionMode.USE_OPACITY;
+         }
+         return TouchOcclusionMode.BLOCK_UNTRUSTED;
+     }
+ 
++    private boolean inInsetsAnimation() {
++        if (mControllableInsetProvider != null) {
++            @InsetsType
++            final int insetsType = mControllableInsetProvider.getSource().getType();
++            final InsetsControlTarget target = mControllableInsetProvider.getControlTarget();
++            return target != null && (target.getAnimatingTypes() & insetsType) != 0;
++        }
++        return false;
++    }
++
+     void updateGlobalScale() {
+         if (hasCompatScale()) {
+             mCompatScale = (mOverrideScale == 1f || mToken.hasSizeCompatBounds())

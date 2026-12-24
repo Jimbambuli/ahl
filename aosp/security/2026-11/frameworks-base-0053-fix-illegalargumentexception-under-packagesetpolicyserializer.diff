@@ -1,0 +1,81 @@
+Fix IllegalArgumentException under PackageSetPolicySerializer
+
+CVE-2026-59021 (high)
+AOSP 8c422d558c58ab2f48fd2506f2e393ce0d1ba634 (android-security-16.0.0)
+
+diff --git a/core/java/android/app/admin/PackageSetPolicyValue.java b/core/java/android/app/admin/PackageSetPolicyValue.java
+--- a/core/java/android/app/admin/PackageSetPolicyValue.java
++++ b/core/java/android/app/admin/PackageSetPolicyValue.java
+@@ -33,6 +33,9 @@ public final class PackageSetPolicyValue extends PolicyValue<Set<String>> {
+         super(value);
+         for (String packageName : value) {
+             PolicySizeVerifier.enforceMaxPackageNameLength(packageName);
++            if (packageName.contains(";")) {
++                throw new IllegalArgumentException("Package name cannot contain ';'");
++            }
+         }
+     }
+ 
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyEngine.java
+@@ -2785,7 +2785,8 @@ final class DevicePolicyEngine {
+ 
+                 readInnerLocked(parser);
+ 
+-            } catch (XmlPullParserException | IOException | ClassNotFoundException e) {
++            } catch (XmlPullParserException | IOException | ClassNotFoundException
++                    | IllegalArgumentException e) {
+                 Slogf.wtf(TAG, "Error parsing resources file", e);
+             } finally {
+                 IoUtils.closeQuietly(input);
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/LockTaskPolicySerializer.java b/services/devicepolicy/java/com/android/server/devicepolicy/LockTaskPolicySerializer.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/LockTaskPolicySerializer.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/LockTaskPolicySerializer.java
+@@ -26,6 +26,8 @@ import com.android.modules.utils.TypedXmlSerializer;
+ import org.xmlpull.v1.XmlPullParserException;
+ 
+ import java.io.IOException;
++import java.util.Arrays;
++import java.util.HashSet;
+ import java.util.Objects;
+ import java.util.Set;
+ 
+@@ -60,7 +62,11 @@ final class LockTaskPolicySerializer extends PolicySerializer<LockTaskPolicy> {
+             Log.e(TAG, "Error parsing LockTask policy value.");
+             return null;
+         }
+-        Set<String> packages = Set.of(packagesStr.split(ATTR_PACKAGES_SEPARATOR));
++        String[] packagesArray = packagesStr.split(ATTR_PACKAGES_SEPARATOR);
++        Set<String> packages = new HashSet<>(Arrays.asList(packagesArray));
++        if (packages.size() != packagesArray.length) {
++            Log.e(TAG, "Duplicate packages found in LockTask policy");
++        }
+         try {
+             int flags = parser.getAttributeInt(
+                     /* namespace= */ null,
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/PackageSetPolicySerializer.java b/services/devicepolicy/java/com/android/server/devicepolicy/PackageSetPolicySerializer.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/PackageSetPolicySerializer.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/PackageSetPolicySerializer.java
+@@ -26,6 +26,8 @@ import com.android.modules.utils.TypedXmlPullParser;
+ import com.android.modules.utils.TypedXmlSerializer;
+ 
+ import java.io.IOException;
++import java.util.Arrays;
++import java.util.HashSet;
+ import java.util.Objects;
+ import java.util.Set;
+ 
+@@ -48,7 +50,11 @@ final class PackageSetPolicySerializer extends PolicySerializer<Set<String>> {
+             Log.e(DevicePolicyEngine.TAG, "Error parsing PackageSet policy value.");
+             return null;
+         }
+-        Set<String> values = Set.of(valuesStr.split(ATTR_VALUES_SEPARATOR));
++        String[] valuesArray = valuesStr.split(ATTR_VALUES_SEPARATOR);
++        Set<String> values = new HashSet<>(Arrays.asList(valuesArray));
++        if (values.size() != valuesArray.length) {
++            Log.e(DevicePolicyEngine.TAG, "Duplicate values found in PackageSet policy");
++        }
+         return new PackageSetPolicyValue(values);
+     }
+ }

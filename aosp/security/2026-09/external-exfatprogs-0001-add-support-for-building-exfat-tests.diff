@@ -1,0 +1,53 @@
+ANDROID: Add support for building exfat tests.
+
+CVE-2026-45531 (critical)
+AOSP 9b79c19de5cfcf09ae40306aa967e99c9398dbbf (android-security-16.0.0)
+
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -33,6 +33,7 @@ license {
+ 
+ cc_library_headers {
+     name: "libexfatprogs-headers",
++    host_supported: true,
+     export_include_dirs: [
+         "include",
+         "mkfs",
+@@ -40,12 +41,13 @@ cc_library_headers {
+         "tune",
+         "label",
+         "dump",
+-	"exfat2img",
++        "exfat2img",
+     ],
+ }
+ 
+ cc_defaults {
+     name: "exfatprogs-defaults",
++    host_supported: true,
+     header_libs: ["libexfatprogs-headers"],
+     export_header_lib_headers: ["libexfatprogs-headers"],
+     cflags: ["-D_FILE_OFFSET_BITS=64"],
+diff --git a/fsck/Android.bp b/fsck/Android.bp
+--- a/fsck/Android.bp
++++ b/fsck/Android.bp
+@@ -11,6 +11,7 @@ package {
+ 
+ cc_binary {
+     name: "fsck.exfat",
++    host_supported: true,
+ 
+     srcs: [
+         "fsck.c",
+diff --git a/lib/Android.bp b/lib/Android.bp
+--- a/lib/Android.bp
++++ b/lib/Android.bp
+@@ -11,6 +11,7 @@ package {
+ 
+ cc_library_static {
+     name: "libexfat",
++    host_supported: true,
+ 
+     srcs: [
+         "libexfat.c",

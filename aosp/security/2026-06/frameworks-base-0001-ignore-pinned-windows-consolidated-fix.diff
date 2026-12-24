@@ -1,0 +1,157 @@
+Ignore pinned Windows (Consolidated fix)
+
+CVE-2025-32348 (high)
+AOSP 7dd276c1cf343d034480ac5c8cc646f6da2a89d6 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 e5a3093cb5317d2b7f9ba4c9a9689e16500b319c
+AOSP a9caac794459dfad602b7fe17f190db441e05443 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 c3a9cac8e5e3ef38cc44b97fc410859630227206
+
+diff --git a/services/core/java/com/android/server/wm/BackgroundActivityStartController.java b/services/core/java/com/android/server/wm/BackgroundActivityStartController.java
+--- a/services/core/java/com/android/server/wm/BackgroundActivityStartController.java
++++ b/services/core/java/com/android/server/wm/BackgroundActivityStartController.java
+@@ -332,7 +332,6 @@ public class BackgroundActivityStartController {
+         private final int mCallingPid;
+         private final @ActivityTaskManagerService.AppSwitchState int mAppSwitchState;
+         private final boolean mCallingUidHasVisibleActivity;
+-        private final boolean mCallingUidHasVisibleNotPinnedActivity;
+         private final boolean mCallingUidHasNonAppVisibleWindow;
+         private final @ActivityManager.ProcessState int mCallingUidProcState;
+         private final boolean mIsCallingUidPersistentSystemProcess;
+@@ -342,7 +341,6 @@ public class BackgroundActivityStartController {
+         private final int mRealCallingUid;
+         private final int mRealCallingPid;
+         private final boolean mRealCallingUidHasVisibleActivity;
+-        private final boolean mRealCallingUidHasVisibleNotPinnedActivity;
+         private final boolean mRealCallingUidHasNonAppVisibleWindow;
+         private final @ActivityManager.ProcessState int mRealCallingUidProcState;
+         private final boolean mIsRealCallingUidPersistentSystemProcess;
+@@ -433,8 +431,6 @@ public class BackgroundActivityStartController {
+                     mCallingUidProcState <= ActivityManager.PROCESS_STATE_PERSISTENT_UI;
+             mCallingUidHasVisibleActivity =
+                     getService().mVisibleActivityProcessTracker.hasVisibleActivity(callingUid);
+-            mCallingUidHasVisibleNotPinnedActivity = getService().mVisibleActivityProcessTracker
+-                    .hasVisibleNotPinnedActivity(callingUid);
+             mCallingUidHasNonAppVisibleWindow = getService().mActiveUids.hasNonAppVisibleWindow(
+                     callingUid);
+             if (realCallingUid == NO_PROCESS_UID) {
+@@ -442,13 +438,11 @@ public class BackgroundActivityStartController {
+                 mRealCallingUidProcState = PROCESS_STATE_NONEXISTENT;
+                 mRealCallingUidHasVisibleActivity = false;
+                 mRealCallingUidHasNonAppVisibleWindow = false;
+-                mRealCallingUidHasVisibleNotPinnedActivity = false;
+                 mRealCallerApp = null;
+                 mIsRealCallingUidPersistentSystemProcess = false;
+             } else if (callingUid == realCallingUid) {
+                 mRealCallingUidProcState = mCallingUidProcState;
+                 mRealCallingUidHasVisibleActivity = mCallingUidHasVisibleActivity;
+-                mRealCallingUidHasVisibleNotPinnedActivity = mCallingUidHasVisibleNotPinnedActivity;
+                 mRealCallingUidHasNonAppVisibleWindow = mCallingUidHasNonAppVisibleWindow;
+                 // In the PendingIntent case callerApp is not passed in, so resolve it ourselves.
+                 mRealCallerApp = callerApp == null
+@@ -460,9 +454,6 @@ public class BackgroundActivityStartController {
+                 mRealCallingUidHasVisibleActivity =
+                         getService().mVisibleActivityProcessTracker.hasVisibleActivity(
+                                 realCallingUid);
+-                mRealCallingUidHasVisibleNotPinnedActivity =
+-                        getService().mVisibleActivityProcessTracker.hasVisibleNotPinnedActivity(
+-                                realCallingUid);
+                 mRealCallingUidHasNonAppVisibleWindow =
+                         getService().mActiveUids.hasNonAppVisibleWindow(realCallingUid);
+                 mRealCallerApp = getService().getProcessController(realCallingPid, realCallingUid);
+@@ -596,8 +587,6 @@ public class BackgroundActivityStartController {
+             sb.append("; callingPid: ").append(mCallingPid);
+             sb.append("; appSwitchState: ").append(mAppSwitchState);
+             sb.append("; callingUidHasVisibleActivity: ").append(mCallingUidHasVisibleActivity);
+-            sb.append("; callingUidHasVisibleNotPinnedActivity: ")
+-                    .append(mCallingUidHasVisibleNotPinnedActivity);
+             sb.append("; callingUidHasNonAppVisibleWindow: ").append(
+                     mCallingUidHasNonAppVisibleWindow);
+             sb.append("; callingUidProcState: ").append(DebugUtils.valueToString(
+@@ -632,8 +621,6 @@ public class BackgroundActivityStartController {
+                 sb.append("; realCallingPid: ").append(mRealCallingPid);
+                 sb.append("; realCallingUidHasVisibleActivity: ")
+                         .append(mRealCallingUidHasVisibleActivity);
+-                sb.append("; realCallingUidHasVisibleNotPinnedActivity: ")
+-                        .append(mRealCallingUidHasVisibleNotPinnedActivity);
+                 sb.append("; realCallingUidHasNonAppVisibleWindow: ")
+                         .append(mRealCallingUidHasNonAppVisibleWindow);
+                 sb.append("; realCallingUidProcState: ").append(DebugUtils.valueToString(
+@@ -1167,9 +1154,8 @@ public class BackgroundActivityStartController {
+         final boolean appSwitchAllowedOrFg = state.mAppSwitchState == APP_SWITCH_ALLOW
+                 || state.mAppSwitchState == APP_SWITCH_FG_ONLY
+                 || isHomeApp(state.mCallingUid, state.mCallingPackage);
+-        if (appSwitchAllowedOrFg && state.mCallingUidHasVisibleNotPinnedActivity) {
+-            return new BalVerdict(BAL_ALLOW_VISIBLE_WINDOW,
+-                    "callingUid has visible non-pinned window")
++        if (appSwitchAllowedOrFg && state.mCallingUidHasVisibleActivity) {
++            return new BalVerdict(BAL_ALLOW_VISIBLE_WINDOW, "callingUid has visible window")
+                     .allowNewTask().setVisibleOrForeground();
+         }
+         return BalVerdict.BLOCK;
+@@ -1327,9 +1313,8 @@ public class BackgroundActivityStartController {
+         final boolean appSwitchAllowedOrFg = state.mAppSwitchState == APP_SWITCH_ALLOW
+                 || state.mAppSwitchState == APP_SWITCH_FG_ONLY
+                 || isHomeApp(state.mRealCallingUid, state.mRealCallingPackage);
+-        if (appSwitchAllowedOrFg && state.mRealCallingUidHasVisibleNotPinnedActivity) {
+-            return new BalVerdict(BAL_ALLOW_VISIBLE_WINDOW,
+-                    "realCallingUid has visible non-pinned window")
++        if (appSwitchAllowedOrFg && state.mRealCallingUidHasVisibleActivity) {
++            return new BalVerdict(BAL_ALLOW_VISIBLE_WINDOW, "realCallingUid has visible window")
+                     .allowNewTask().setVisibleOrForeground();
+         }
+         return BalVerdict.BLOCK;
+diff --git a/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java b/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+--- a/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
++++ b/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+@@ -144,11 +144,9 @@ class BackgroundLaunchProcessController {
+             return new BalVerdict(BAL_ALLOW_BOUND_BY_FOREGROUND, "process bound by foreground uid")
+                     .allowNewTask().setVisibleOrForeground();
+         }
+-        // Allow if the caller has an activity in any foreground task, unless it's a pinned window
+-        // and not a foreground service start.
+-        if ((checkConfiguration.isCheckingForFgsStart || !inPinnedWindow)
+-                && checkConfiguration.checkOtherExemptions
+-                && hasActivityInVisibleTask && appSwitchState != APP_SWITCH_DISALLOW) {
++        // Allow if the caller has an activity in any foreground task.
++        if (checkConfiguration.checkOtherExemptions && hasActivityInVisibleTask
++                && appSwitchState != APP_SWITCH_DISALLOW) {
+             return new BalVerdict(BAL_ALLOW_FOREGROUND, /*background*/
+                     "process has activity in foreground task").setVisibleOrForeground();
+         }
+diff --git a/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java b/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java
+--- a/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java
++++ b/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java
+@@ -88,7 +88,7 @@ class VisibleActivityProcessTracker {
+      * {@link ActivityRecord#mVisibleRequested} or {@link ActivityRecord#isVisible()} is true.
+      */
+     boolean hasVisibleNotPinnedActivity(int uid) {
+-        return match(uid, wpc -> !wpc.inPinnedWindowingMode());
++        return match(uid, wpc -> wpc.hasVisibleNotPinnedActivity());
+     }
+ 
+     private boolean match(int uid, Predicate<WindowProcessController> predicate) {
+diff --git a/services/core/java/com/android/server/wm/WindowProcessController.java b/services/core/java/com/android/server/wm/WindowProcessController.java
+--- a/services/core/java/com/android/server/wm/WindowProcessController.java
++++ b/services/core/java/com/android/server/wm/WindowProcessController.java
+@@ -878,6 +878,21 @@ public class WindowProcessController extends ConfigurationContainer<Configuratio
+         return mHasActivities || mHasRecentTasks;
+     }
+ 
++    /**
++     * Check if any Activity is visible (or visibility requested) and not pinned.
++     */
++    boolean hasVisibleNotPinnedActivity() {
++        if (!hasVisibleActivities()) return false;
++        for (int i = mActivities.size() - 1; i >= 0; --i) {
++            final ActivityRecord activityRecord = mActivities.get(i);
++            if ((activityRecord.isVisible() || activityRecord.isVisibleRequested())
++                    && !activityRecord.inPinnedWindowingMode()) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @Nullable
+     TaskDisplayArea getTopActivityDisplayArea() {
+         if (mActivities.isEmpty()) {

@@ -1,0 +1,17 @@
+Explicitly unset INSTALL_FROM_MANAGED_USER_OR_PROFILE flag
+
+CVE-2026-0023 (high)
+AOSP 09055276288a68cf35b0f84ba32e28822f74ecf9 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -1130,6 +1130,8 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+         }
+ 
+         final var dpmi = LocalServices.getService(DevicePolicyManagerInternal.class);
++        // Only the system should be able to set this flag - so ensure it is unset when not needed.
++        params.installFlags &= ~PackageManager.INSTALL_FROM_MANAGED_USER_OR_PROFILE;
+         if (dpmi != null && dpmi.isUserOrganizationManaged(userId)) {
+             params.installFlags |= PackageManager.INSTALL_FROM_MANAGED_USER_OR_PROFILE;
+         }

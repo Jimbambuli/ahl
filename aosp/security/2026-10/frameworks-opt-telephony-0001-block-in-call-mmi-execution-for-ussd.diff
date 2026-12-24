@@ -1,0 +1,32 @@
+Block in-call MMI execution for USSD requests.
+
+CVE-2026-55270 (high)
+AOSP ee04a37583c0a965cbf77aef36d6868c38c93f9d (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 cc47b158a72d15ece5121ab8a7c7955c3a37a07c
+
+diff --git a/src/java/com/android/internal/telephony/GsmCdmaPhone.java b/src/java/com/android/internal/telephony/GsmCdmaPhone.java
+--- a/src/java/com/android/internal/telephony/GsmCdmaPhone.java
++++ b/src/java/com/android/internal/telephony/GsmCdmaPhone.java
+@@ -1505,7 +1505,8 @@ public class GsmCdmaPhone extends Phone {
+         String newDialString = PhoneNumberUtils.stripSeparators(dialString);
+ 
+         // If not emergency number, handle in-call MMI first if applicable
+-        if (!dialArgs.isEmergency && handleInCallMmiCommands(newDialString)) {
++        if (!dialArgs.isEmergency && wrappedCallback == null
++                && handleInCallMmiCommands(newDialString)) {
+             return null;
+         }
+ 
+diff --git a/src/java/com/android/internal/telephony/imsphone/ImsPhone.java b/src/java/com/android/internal/telephony/imsphone/ImsPhone.java
+--- a/src/java/com/android/internal/telephony/imsphone/ImsPhone.java
++++ b/src/java/com/android/internal/telephony/imsphone/ImsPhone.java
+@@ -996,7 +996,8 @@ public class ImsPhone extends ImsPhoneBase {
+         String newDialString = PhoneNumberUtils.stripSeparators(dialString);
+ 
+         // If not emergency number, handle in-call MMI first if applicable
+-        if (!dialArgs.isEmergency && handleInCallMmiCommands(newDialString)) {
++        if (!dialArgs.isEmergency && wrappedCallback == null
++                && handleInCallMmiCommands(newDialString)) {
+             return null;
+         }
+ 

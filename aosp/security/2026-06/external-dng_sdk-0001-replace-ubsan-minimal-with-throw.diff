@@ -1,0 +1,81 @@
+Replace ubsan-minimal with throw
+
+CVE-2026-0039 (critical)
+CVE-2026-0040 (critical)
+CVE-2026-0041 (critical)
+CVE-2026-0042 (critical)
+CVE-2026-0043 (critical)
+CVE-2026-0044 (critical)
+CVE-2026-0051 (critical)
+CVE-2026-0052 (critical)
+CVE-2026-0067 (high)
+CVE-2026-0079 (high)
+CVE-2026-0080 (critical)
+AOSP 74a5a91d169a341db58d57e0bf018d0a8b784cce (android-security-16.0.0)
+  adapted to Android 16 QPR2
+
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -104,7 +104,19 @@ cc_library {
+     sdk_version: "current",
+     defaults: ["libdng_sdk-defaults"],
+ 
+-    cflags: ["-DqDNGValidate=0"],
++    sanitize: {
++        // For now we want to disable the ubsan_minimal runtime so that we can
++        // inject our own that converts ubsan errors into C++ exceptions.
++        // Soong doesn't have a flag for that specifically, but setting
++        // 'never' in combination with `-fsanitize=` cflags works for
++        never: true,
++    },
++
++    cflags: [
++        "-DqDNGValidate=0",
++        "-fsanitize=signed-integer-overflow,unsigned-integer-overflow",
++        "-fno-sanitize-link-runtime",
++    ],
+ 
+     shared_libs: [
+         "libz",
+@@ -207,6 +219,8 @@ cc_library {
+         "source/dng_xmp.cpp",
+         "source/dng_xmp_sdk.cpp",
+         "source/dng_xy_coord.cpp",
++
++        "ubsan-replacement/ubsan_throwing_runtime.cpp"
+     ],
+ 
+     target: {
+diff --git a/ubsan-replacement/ubsan_throwing_runtime.cpp b/ubsan-replacement/ubsan_throwing_runtime.cpp
+new file mode 100644
+--- /dev/null
++++ b/ubsan-replacement/ubsan_throwing_runtime.cpp
+@@ -0,0 +1,27 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ */
++
++#include <stdexcept>
++
++#define INTERFACE extern "C" __attribute__((visibility("hidden")))
++
++INTERFACE void __ubsan_handle_add_overflow() {
++    throw std::runtime_error("ubsan: add-overflow");
++}
++
++INTERFACE void __ubsan_handle_sub_overflow() {
++    throw std::runtime_error("ubsan: sub-overflow");
++}
++
++INTERFACE void __ubsan_handle_mul_overflow() {
++    throw std::runtime_error("ubsan: mul-overflow");
++}
++
++INTERFACE void __ubsan_handle_negate_overflow() {
++    throw std::runtime_error("ubsan: negate-overflow");
++}
++
++INTERFACE void __ubsan_handle_divrem_overflow() {
++    throw std::runtime_error("ubsan: divrem-overflow");
++}

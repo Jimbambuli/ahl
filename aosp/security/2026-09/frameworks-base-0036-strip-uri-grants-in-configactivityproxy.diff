@@ -1,0 +1,21 @@
+Strip URI grants in ConfigActivityProxy
+
+CVE-2026-28657 (high)
+AOSP 7d46aaa9199b9c9d3ddd33ce91d57e89a657d6e9 (android-security-17.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 9d44bb581da2298b21504fe0f64d0e0d65c599cc
+
+diff --git a/core/java/android/appwidget/AppWidgetConfigActivityProxy.java b/core/java/android/appwidget/AppWidgetConfigActivityProxy.java
+--- a/core/java/android/appwidget/AppWidgetConfigActivityProxy.java
++++ b/core/java/android/appwidget/AppWidgetConfigActivityProxy.java
+@@ -52,7 +52,10 @@ public class AppWidgetConfigActivityProxy extends Activity {
+ 
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+-        setResult(resultCode, data);
++        // b/498916138 - Only pass the result code and intent extras to the config activity and
++        // nothing else.
++        Intent result = data != null ? new Intent().putExtras(data) : null;
++        setResult(resultCode, result);
+         int widgetId = getIntent().getIntExtra(
+                 AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+         AppWidgetManager.getInstance(this).setConfigActivityComplete(widgetId);

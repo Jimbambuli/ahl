@@ -1,0 +1,19 @@
+Fix entryadapter usage
+
+No CVE: a security fix of the same Android security release.
+AOSP bc676d257ca0bd51c915d628b2bd9a640ae57151 (android-security-16.0.0)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java
+@@ -885,7 +885,9 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
+                 && row.getEntryAdapter() instanceof BundleEntryAdapter) {
+             return false;
+         }
+-        int userId = row.getEntryAdapter().getSbn().getNormalizedUserId();
++        int userId = NotificationBundleUi.isEnabled()
++            ? row.getEntryAdapter().getSbn().getNormalizedUserId()
++            : row.getEntryLegacy().getSbn().getNormalizedUserId();
+         return mUserManager.isManagedProfile(userId)
+                 && mLockscreenUserManager.isLockscreenPublicMode(userId);
+     }

@@ -1,0 +1,35 @@
+Fix touch occlusion bypass via closed input channels
+
+CVE-2026-59054 (high)
+AOSP 692ef43a3dcc17d84bcef5f3209eb3bed3dc34e5 (android-security-16.0.0)
+
+diff --git a/services/inputflinger/dispatcher/InputDispatcher.cpp b/services/inputflinger/dispatcher/InputDispatcher.cpp
+--- a/services/inputflinger/dispatcher/InputDispatcher.cpp
++++ b/services/inputflinger/dispatcher/InputDispatcher.cpp
+@@ -5486,18 +5486,6 @@ void InputDispatcher::updateWindowHandlesForDisplayLocked(
+     std::vector<sp<WindowInfoHandle>> newHandles;
+     for (const sp<WindowInfoHandle>& handle : windowInfoHandles) {
+         const WindowInfo* info = handle->getInfo();
+-        if (mConnectionManager.getConnection(handle->getToken()) == nullptr) {
+-            const bool noInputChannel =
+-                    info->inputConfig.test(WindowInfo::InputConfig::NO_INPUT_CHANNEL);
+-            const bool canReceiveInput =
+-                    !info->inputConfig.test(WindowInfo::InputConfig::NOT_TOUCHABLE) ||
+-                    !info->inputConfig.test(WindowInfo::InputConfig::NOT_FOCUSABLE);
+-            if (canReceiveInput && !noInputChannel) {
+-                ALOGV("Window handle %s has no registered input channel",
+-                      handle->getName().c_str());
+-                continue;
+-            }
+-        }
+ 
+         if (info->displayId != displayId) {
+             ALOGE("Window %s updated by wrong display %s, should belong to display %s",
+@@ -7357,7 +7345,6 @@ InputDispatcher::DispatcherTouchState::transferWallpaperTouch(
+             toConnection->inputState.mergePointerStateTo(wallpaperConnection->inputState);
+             pointerDowns.emplace_back(downTimeInTarget, wallpaperConnection, wallpaperFlags);
+         }
+-        pointerDowns.emplace_back(downTimeInTarget, wallpaperConnection, wallpaperFlags);
+     }
+     return {std::move(cancellations), pointerDowns};
+ }

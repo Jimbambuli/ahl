@@ -1,0 +1,16 @@
+Terminate MFC NDEF read on length inflation attempt
+
+CVE-2026-28639 (critical)
+AOSP ca73224fb2c253c778262264cdb6adf32f70df8f (android-security-16.0.0)
+
+diff --git a/libnfc-nci/src/nfc/tags/rw_mfc.cc b/libnfc-nci/src/nfc/tags/rw_mfc.cc
+--- a/libnfc-nci/src/nfc/tags/rw_mfc.cc
++++ b/libnfc-nci/src/nfc/tags/rw_mfc.cc
+@@ -1378,6 +1378,7 @@ static void rw_mfc_handle_read_op(uint8_t* data) {
+         }
+       } else {
+         android_errorWriteLog(0x534e4554, "178725766");
++        failed = true;
+       }
+ 
+       if (p_mfc->work_offset >= p_mfc->ndef_length) {

@@ -1,0 +1,29 @@
+Use loadDescriptionSafe for DeviceAdmin descriptions.
+
+CVE-2026-55272 (high)
+AOSP 4760b7d12a10793d92d8ddcf4186c0592c051402 (android-security-16.0.0)
+
+diff --git a/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminAdd.java b/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminAdd.java
+--- a/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminAdd.java
++++ b/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminAdd.java
+@@ -446,7 +446,7 @@ public class DeviceAdminAdd extends FragmentActivity {
+         mAdminName.setText(mDeviceAdmin.loadLabel(getPackageManager()));
+         try {
+             mAdminDescription.setText(
+-                    mDeviceAdmin.loadDescription(getPackageManager()));
++                    mDeviceAdmin.loadDescriptionSafe(getPackageManager()));
+             mAdminDescription.setVisibility(View.VISIBLE);
+         } catch (Resources.NotFoundException e) {
+             mAdminDescription.setVisibility(View.GONE);
+diff --git a/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminListItem.java b/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminListItem.java
+--- a/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminListItem.java
++++ b/Settings/src/com/android/tv/settings/deviceadmin/DeviceAdminListItem.java
+@@ -52,7 +52,7 @@ public class DeviceAdminListItem implements Comparable<DeviceAdminListItem> {
+         final PackageManager pm = context.getPackageManager();
+         mName = mInfo.loadLabel(pm);
+         try {
+-            mDescription = mInfo.loadDescription(pm);
++            mDescription = mInfo.loadDescriptionSafe(pm);
+         } catch (Resources.NotFoundException exception) {
+             Log.w(TAG, "Setting description to null because can't find resource: " + mKey);
+         }

@@ -1,5 +1,5 @@
 # AOSP outputs for our own Java: the classes it is compiled against (framework and services with hidden API, public android.jar) and r8.
-# Tree: $X (repo checkout, android16-qpr2-release) with the patches of aosp/patches/series and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
+# Tree: $X (repo checkout, android16-qpr2-release) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
 # Product: ahl_x86_64 (aosp/vendor/ahl/product), aosp_x86_64 without the device's 32-bit architecture.
 DEPS=""
 LUNCH=ahl_x86_64-bp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
@@ -51,18 +51,23 @@ sync_manifest() {
     [ "$(git -C $X/$p rev-parse HEAD)" = "$rev" ] || { echo "manifest: $p is not at $rev"; return 1; }
   done < <(local_projects)
 }
+# The patches in the order they are applied, "PROJECT FILE" each: the security fixes month by month (aosp/security/YYYY-MM/series), then ours
+all_series() {
+  local s
+  for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || awk -v d=${s%/series} 'NF {print $1, d "/" $2}' $s; done
+}
 # Bring the tree to "HEAD + our series" per project, rewriting only differing files (keeps mtimes). Projects another branch's series patched ($X-patched-projects) go back to HEAD.
 # Files a patch added are untracked: $X-series-added ("PROJECT<tab>BLOB<tab>PATH") lists those the last series wrote; one that left the series and is not in HEAD is removed if unchanged, a hand-changed one is a conflict (nothing written, apply_series fails). Other untracked files stay.
 apply_series() {
   local p f blob path g idx diff added=$X-series-added new=$X-series-added.$$ conflict= gone=
   local -A IDX=()
-  local projects=$(awk '{print $1}' $R/aosp/patches/series | sort -u)
+  local projects=$(all_series | awk '{print $1}' | sort -u)
   # the series into a temporary index per project; what it adds (not in HEAD) with its blob
   : > $new
   for p in $projects; do
     idx=$(mktemp) g="git -C $X/$p"; IDX[$p]=$idx
     GIT_INDEX_FILE=$idx $g read-tree HEAD \
-      && GIT_INDEX_FILE=$idx $g apply --cached $(awk -v p=$p -v d=$R/aosp/patches '$1==p {print d "/" $2}' $R/aosp/patches/series) \
+      && GIT_INDEX_FILE=$idx $g apply --cached $(all_series | awk -v p=$p '$1==p {print $2}') \
       || { echo "patch: the series does not apply to $p"; rm -f ${IDX[@]} $new; return 1; }
     GIT_INDEX_FILE=$idx $g -c core.quotePath=false diff-index --cached --no-renames --diff-filter=A HEAD \
       | awk -F'\t' -v p=$p '{split($1, m, " "); print p "\t" m[4] "\t" $2}' >> $new
@@ -86,7 +91,7 @@ apply_series() {
     [ "${path%/*}" = "$path" ] || (cd $X/$p && rmdir -p --ignore-fail-on-non-empty -- "${path%/*}")
   done <<< "$gone"
   mv $new $added
-  { awk '{print $1}' $R/aosp/patches/series; cat $X-patched-projects 2>/dev/null || true; } | sort -u > $X-patched-projects.$$
+  { echo "$projects"; cat $X-patched-projects 2>/dev/null || true; } | sort -u > $X-patched-projects.$$
   mv $X-patched-projects.$$ $X-patched-projects
   for p in $(comm -13 <(echo "$projects") $X-patched-projects); do
     if [ -n "$(git -C $X/$p status --porcelain --untracked-files=no)" ]; then echo "patch: reset $p"; git -C $X/$p checkout -- .; fi
@@ -95,6 +100,8 @@ apply_series() {
     idx=${IDX[$p]} g="git -C $X/$p"
     diff=$(GIT_INDEX_FILE=$idx $g diff --name-only)
     [ -n "$diff" ] && { echo "patch: rewrite $p: $diff"; GIT_INDEX_FILE=$idx $g checkout-index -f -- $diff; }
+    # files a patch deletes: in HEAD, not in the index
+    GIT_INDEX_FILE=$idx $g diff-index --cached --no-renames --diff-filter=D --name-only -z HEAD | (cd $X/$p && xargs -0 -r rm -f --)
     rm -f $idx
   done
 }
@@ -102,7 +109,7 @@ apply_series() {
 check_no_aosp_sed() {
   local bad p out re='(^|[^[:alnum:]_.-])(sed|awk|perl)([^[:alnum:]_-]|$)'
   bad=$(grep -rnE "$re" --include=Android.bp $R/aosp/vendor/ahl || true)$'\n'
-  for p in $(awk '{print $1}' $R/aosp/patches/series | sort -u); do
+  for p in $(awk '{print $1}' $R/aosp/patches/series | sort -u); do   # ours alone
     out=$(git -C $X/$p diff -U0 HEAD -- '*.bp' | grep -E "^\+[^+].*$re" | sed "s|^|$p: |" || true)
     bad+="$out"$'\n'
   done

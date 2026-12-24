@@ -1,0 +1,45 @@
+Prevent long press on profile notifs when locked
+
+No CVE: a security fix of the same Android security release.
+AOSP 1e6af3296d50e3786f33afbbdcc80aa115a18172 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 e2ec6637d1f245f5a1832edc75f70943c08af60a
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationGutsManager.java
+@@ -70,6 +70,7 @@ import com.android.systemui.statusbar.StatusBarState;
+ import com.android.systemui.statusbar.StatusBarStateControllerImpl;
+ import com.android.systemui.statusbar.notification.AssistantFeedbackController;
+ import com.android.systemui.statusbar.notification.NotificationActivityStarter;
++import com.android.systemui.statusbar.notification.collection.BundleEntryAdapter;
+ import com.android.systemui.statusbar.notification.collection.provider.HighPriorityProvider;
+ import com.android.systemui.statusbar.notification.collection.render.NotifGutsViewListener;
+ import com.android.systemui.statusbar.notification.collection.render.NotifGutsViewManager;
+@@ -805,6 +806,10 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
+         }
+ 
+         final ExpandableNotificationRow row = (ExpandableNotificationRow) view;
++        if (affectedByWorkProfileLock(row)) {
++            return false;
++        }
++
+         if (row.isNotificationRowLongClickable()) {
+             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+         }
+@@ -875,6 +880,16 @@ public class NotificationGutsManager implements NotifGutsViewManager, CoreStarta
+         return true;
+     }
+ 
++    boolean affectedByWorkProfileLock(ExpandableNotificationRow row) {
++        if (NotificationBundleUi.isEnabled()
++                && row.getEntryAdapter() instanceof BundleEntryAdapter) {
++            return false;
++        }
++        int userId = row.getEntryAdapter().getSbn().getNormalizedUserId();
++        return mUserManager.isManagedProfile(userId)
++                && mLockscreenUserManager.isLockscreenPublicMode(userId);
++    }
++
+     /**
+      * @param gutsListener the listener for open and close guts events
+      */

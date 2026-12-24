@@ -1,0 +1,17 @@
+Force unbind service on binding died
+
+CVE-2026-0084 (high)
+AOSP 6bc72fe8b34e499d4e7b30bb2c40f7bd5147d3e8 (android-security-16.0.0)
+
+diff --git a/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java b/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
+--- a/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
++++ b/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
+@@ -1862,7 +1862,7 @@ public class HostEmulationManager {
+         @Override
+         public void onBindingDied(ComponentName name) {
+             Log.i(TAG, "onBindingDied: " + name);
+-            unbindServiceIfNeededLocked();
++            unbindServiceIfNeededLocked(/* force */ true);
+         }
+ 
+         @Override

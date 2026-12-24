@@ -1,0 +1,589 @@
+Install 25Q4 sqlite 3.50.6
+
+CVE-2025-48595 (high)
+LineageOS lineage-23.2 b205ee66d, their backport of a change of AOSP (Change-Id I2db1b1e9f7997eecb1aba654e0f7baabe8ba9fb1)
+
+diff --git a/dist/sqlite-autoconf-3500400/Android.patch b/dist/sqlite-autoconf-3500400/Android.patch
+--- a/dist/sqlite-autoconf-3500400/Android.patch
++++ b/dist/sqlite-autoconf-3500400/Android.patch
+@@ -1,5 +1,5 @@
+---- orig/shell.c	2025-07-31 07:34:58.313701969 -0700
+-+++ shell.c	2025-07-31 07:34:58.333702292 -0700
++--- orig/shell.c	2025-12-15 14:17:59.007193865 -0800
+++++ shell.c	2025-12-15 14:17:59.028535787 -0800
+ @@ -124,6 +124,11 @@
+  typedef unsigned char u8;
+  #include <ctype.h>
+@@ -12,7 +12,7 @@
+  
+  #if !defined(_WIN32) && !defined(WIN32)
+  # include <signal.h>
+-@@ -26113,6 +26118,21 @@
++@@ -26131,6 +26136,21 @@
+                              editFunc, 0, 0);
+  #endif
+  
+@@ -34,8 +34,8 @@
+      if( p->openMode==SHELL_OPEN_ZIPFILE ){
+        char *zSql = sqlite3_mprintf(
+           "CREATE VIRTUAL TABLE zip USING zipfile(%Q);", zDbFilename);
+---- orig/sqlite3.c	2025-07-31 07:34:58.317702033 -0700
+-+++ sqlite3.c	2025-07-31 07:34:58.357702680 -0700
++--- orig/sqlite3.c	2025-12-15 14:17:59.007995543 -0800
+++++ sqlite3.c	2025-12-15 14:17:59.051802888 -0800
+ @@ -38987,6 +38987,10 @@
+  # include <sys/mount.h>
+  #endif
+@@ -101,7 +101,7 @@
+        goto shm_open_err;
+      }
+  
+-@@ -144088,7 +144104,7 @@
++@@ -144113,7 +144129,7 @@
+    }
+    if( pDb->pSchema->file_format>SQLITE_MAX_FILE_FORMAT ){
+      sqlite3SetString(pzErrMsg, db, "unsupported file format");
+@@ -110,7 +110,7 @@
+      goto initone_error_out;
+    }
+  
+-@@ -193248,7 +193264,9 @@
++@@ -193276,7 +193292,9 @@
+    ** module with sqlite.
+    */
+    if( SQLITE_OK==rc
+@@ -120,7 +120,7 @@
+     && SQLITE_OK==(rc = sqlite3_overload_function(db, "snippet", -1))
+     && SQLITE_OK==(rc = sqlite3_overload_function(db, "offsets", 1))
+     && SQLITE_OK==(rc = sqlite3_overload_function(db, "matchinfo", 1))
+-@@ -193259,6 +193277,20 @@
++@@ -193287,6 +193305,20 @@
+      rc = sqlite3_create_module_v2(
+          db, "fts3", &fts3Module, (void *)pHash, hashDestroy
+      );
+diff --git a/dist/sqlite-autoconf-3500400/METADATA b/dist/sqlite-autoconf-3500400/METADATA
+--- a/dist/sqlite-autoconf-3500400/METADATA
++++ b/dist/sqlite-autoconf-3500400/METADATA
+@@ -9,10 +9,10 @@ third_party {
+   }
+   url {
+     type: ARCHIVE
+-    value: "https://www.sqlite.org/2025/sqlite-autoconf-3500400.tar.gz"
++    value: "https://sqlite.org/src/tarball/sqlite-20250922185024-9cc5543723.tar.gz"
+   }
+-  version: "3.50.4"
+-  last_upgrade_date { year: 2025 month: 7 day: 31 }
++  version: "3.50.6"
++  last_upgrade_date { year: 2025 month: 12 day: 15 }
+   license_type: NOTICE
+ 
+   security: {
+diff --git a/dist/sqlite-autoconf-3500400/README.version b/dist/sqlite-autoconf-3500400/README.version
+--- a/dist/sqlite-autoconf-3500400/README.version
++++ b/dist/sqlite-autoconf-3500400/README.version
+@@ -1,3 +1,3 @@
+-URL: https://www.sqlite.org/2025/sqlite-autoconf-3500400.tar.gz
+-Version: 3.50.4
++URL: https://sqlite.org/src/tarball/sqlite-20250922185024-9cc5543723.tar.gz
++Version: 3.50.6
+ BugComponent: 24950
+diff --git a/dist/sqlite-autoconf-3500400/orig/shell.c b/dist/sqlite-autoconf-3500400/orig/shell.c
+--- a/dist/sqlite-autoconf-3500400/orig/shell.c
++++ b/dist/sqlite-autoconf-3500400/orig/shell.c
+@@ -10321,6 +10321,7 @@ static const char ZIPFILE_SCHEMA[] =
+ 
+ #define ZIPFILE_F_COLUMN_IDX 7    /* Index of column "file" in the above */
+ #define ZIPFILE_BUFFER_SIZE (64*1024)
++#define ZIPFILE_MX_NAME (250)     /* Windows limitation on filename size */
+ 
+ 
+ /*
+@@ -10877,6 +10878,7 @@ static int zipfileReadLFH(
+     pLFH->szUncompressed = zipfileRead32(aRead);
+     pLFH->nFile = zipfileRead16(aRead);
+     pLFH->nExtra = zipfileRead16(aRead);
++    if( pLFH->nFile>ZIPFILE_MX_NAME ) rc = SQLITE_ERROR;
+   }
+   return rc;
+ }
+@@ -11090,8 +11092,12 @@ static int zipfileGetEntry(
+         pNew->iDataOff =  pNew->cds.iOffset + ZIPFILE_LFH_FIXED_SZ;
+         pNew->iDataOff += lfh.nFile + lfh.nExtra;
+         if( aBlob && pNew->cds.szCompressed ){
+-          pNew->aData = &pNew->aExtra[nExtra];
+-          memcpy(pNew->aData, &aBlob[pNew->iDataOff], pNew->cds.szCompressed);
++          if( pNew->iDataOff + pNew->cds.szCompressed > nBlob ){
++            rc = SQLITE_CORRUPT;
++          }else{
++            pNew->aData = &pNew->aExtra[nExtra];
++            memcpy(pNew->aData, &aBlob[pNew->iDataOff], pNew->cds.szCompressed);
++          }
+         }
+       }else{
+         *pzErr = sqlite3_mprintf("failed to read LFH at offset %d", 
+@@ -11878,6 +11884,11 @@ static int zipfileUpdate(
+       zPath = (const char*)sqlite3_value_text(apVal[2]);
+       if( zPath==0 ) zPath = "";
+       nPath = (int)strlen(zPath);
++      if( nPath>ZIPFILE_MX_NAME ){
++        zipfileTableErr(pTab, "filename too long; max: %d bytes",
++                        ZIPFILE_MX_NAME);
++        rc = SQLITE_CONSTRAINT;
++      }
+       mTime = zipfileGetTime(apVal[4]);
+     }
+ 
+@@ -12239,6 +12250,13 @@ static void zipfileStep(sqlite3_context *pCtx, int nVal, sqlite3_value **apVal){
+     rc = SQLITE_ERROR;
+     goto zipfile_step_out;
+   }
++  if( nName>ZIPFILE_MX_NAME ){
++    zErr = sqlite3_mprintf(
++               "filename argument to zipfile() too big; max: %d bytes",
++               ZIPFILE_MX_NAME);
++    rc = SQLITE_ERROR;
++    goto zipfile_step_out;
++  }
+ 
+   /* Inspect the 'method' parameter. This must be either 0 (store), 8 (use
+   ** deflate compression) or NULL (choose automatically).  */
+diff --git a/dist/sqlite-autoconf-3500400/orig/sqlite3.c b/dist/sqlite-autoconf-3500400/orig/sqlite3.c
+--- a/dist/sqlite-autoconf-3500400/orig/sqlite3.c
++++ b/dist/sqlite-autoconf-3500400/orig/sqlite3.c
+@@ -1,6 +1,6 @@
+ /******************************************************************************
+ ** This file is an amalgamation of many separate C source files from SQLite
+-** version 3.50.4.  By combining all the individual C code files into this
++** version 3.50.6.  By combining all the individual C code files into this
+ ** single large file, the entire code can be compiled as a single translation
+ ** unit.  This allows many compilers to do optimizations that would not be
+ ** possible if the files were compiled separately.  Performance improvements
+@@ -18,7 +18,7 @@
+ ** separate file. This file contains only code for the core SQLite library.
+ **
+ ** The content in this amalgamation comes from Fossil check-in
+-** 4d8adfb30e03f9cf27f800a2c1ba3c48fb4c with changes in files:
++** 9cc554372371e07bf01d8070a64d461ac85b with changes in files:
+ **
+ **    
+ */
+@@ -465,9 +465,9 @@ extern "C" {
+ ** [sqlite3_libversion_number()], [sqlite3_sourceid()],
+ ** [sqlite_version()] and [sqlite_source_id()].
+ */
+-#define SQLITE_VERSION        "3.50.4"
+-#define SQLITE_VERSION_NUMBER 3050004
+-#define SQLITE_SOURCE_ID      "2025-07-30 19:33:53 4d8adfb30e03f9cf27f800a2c1ba3c48fb4ca1b08b0f5ed59a4d5ecbf45e20a3"
++#define SQLITE_VERSION        "3.50.6"
++#define SQLITE_VERSION_NUMBER 3050006
++#define SQLITE_SOURCE_ID      "2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105"
+ 
+ /*
+ ** CAPI3REF: Run-Time Library Version Numbers
+@@ -61670,14 +61670,27 @@ SQLITE_PRIVATE void sqlite3PagerSetFlags(
+   unsigned pgFlags      /* Various flags */
+ ){
+   unsigned level = pgFlags & PAGER_SYNCHRONOUS_MASK;
+-  if( pPager->tempFile ){
++  if( pPager->tempFile || level==PAGER_SYNCHRONOUS_OFF ){
+     pPager->noSync = 1;
+     pPager->fullSync = 0;
+     pPager->extraSync = 0;
+   }else{
+-    pPager->noSync =  level==PAGER_SYNCHRONOUS_OFF ?1:0;
++    pPager->noSync =  0;
+     pPager->fullSync = level>=PAGER_SYNCHRONOUS_FULL ?1:0;
+-    pPager->extraSync = level==PAGER_SYNCHRONOUS_EXTRA ?1:0;
++
++    /* Set Pager.extraSync if "PRAGMA synchronous=EXTRA" is requested, or
++    ** if the file-system supports F2FS style atomic writes. If this flag
++    ** is set, SQLite syncs the directory to disk immediately after deleting
++    ** a journal file in "PRAGMA journal_mode=DELETE" mode.  */
++    if( level==PAGER_SYNCHRONOUS_EXTRA
++#ifdef SQLITE_ENABLE_BATCH_ATOMIC_WRITE
++     || (sqlite3OsDeviceCharacteristics(pPager->fd) & SQLITE_IOCAP_BATCH_ATOMIC)
++#endif
++    ){
++      pPager->extraSync = 1;
++    }else{
++      pPager->extraSync = 0;
++    }
+   }
+   if( pPager->noSync ){
+     pPager->syncFlags = 0;
+@@ -111584,6 +111597,11 @@ SQLITE_PRIVATE void sqlite3ExprAddFunctionOrderBy(
+     sqlite3ExprListDelete(db, pOrderBy);
+     return;
+   }
++  if( pOrderBy->nExpr>db->aLimit[SQLITE_LIMIT_COLUMN] ){
++    sqlite3ErrorMsg(pParse, "too many terms in ORDER BY clause");
++    sqlite3ExprListDelete(db, pOrderBy);
++    return;
++  }
+ 
+   pOB = sqlite3ExprAlloc(db, TK_ORDER, 0, 0);
+   if( pOB==0 ){
+@@ -114260,7 +114278,6 @@ static void sqlite3ExprCodeIN(
+   int rRhsHasNull = 0;  /* Register that is true if RHS contains NULL values */
+   int eType;            /* Type of the RHS */
+   int rLhs;             /* Register(s) holding the LHS values */
+-  int rLhsOrig;         /* LHS values prior to reordering by aiMap[] */
+   Vdbe *v;              /* Statement under construction */
+   int *aiMap = 0;       /* Map from vector field to index column */
+   char *zAff = 0;       /* Affinity string for comparisons */
+@@ -114323,19 +114340,8 @@ static void sqlite3ExprCodeIN(
+   ** by code generated below.  */
+   assert( pParse->okConstFactor==okConstFactor );
+   pParse->okConstFactor = 0;
+-  rLhsOrig = exprCodeVector(pParse, pLeft, &iDummy);
++  rLhs = exprCodeVector(pParse, pLeft, &iDummy);
+   pParse->okConstFactor = okConstFactor;
+-  for(i=0; i<nVector && aiMap[i]==i; i++){} /* Are LHS fields reordered? */
+-  if( i==nVector ){
+-    /* LHS fields are not reordered */
+-    rLhs = rLhsOrig;
+-  }else{
+-    /* Need to reorder the LHS fields according to aiMap */
+-    rLhs = sqlite3GetTempRange(pParse, nVector);
+-    for(i=0; i<nVector; i++){
+-      sqlite3VdbeAddOp3(v, OP_Copy, rLhsOrig+i, rLhs+aiMap[i], 0);
+-    }
+-  }
+ 
+   /* If sqlite3FindInIndex() did not find or create an index that is
+   ** suitable for evaluating the IN operator, then evaluate using a
+@@ -114391,6 +114397,26 @@ static void sqlite3ExprCodeIN(
+     goto sqlite3ExprCodeIN_finished;
+   }
+ 
++  if( eType!=IN_INDEX_ROWID ){
++    /* If this IN operator will use an index, then the order of columns in the
++    ** vector might be different from the order in the index.  In that case,
++    ** we need to reorder the LHS values to be in index order.  Run Affinity
++    ** before reordering the columns, so that the affinity is correct.
++    */
++    sqlite3VdbeAddOp4(v, OP_Affinity, rLhs, nVector, 0, zAff, nVector);
++    for(i=0; i<nVector && aiMap[i]==i; i++){} /* Are LHS fields reordered? */
++    if( i!=nVector ){
++      /* Need to reorder the LHS fields according to aiMap */
++      int rLhsOrig = rLhs;
++      rLhs = sqlite3GetTempRange(pParse, nVector);
++      for(i=0; i<nVector; i++){
++        sqlite3VdbeAddOp3(v, OP_Copy, rLhsOrig+i, rLhs+aiMap[i], 0);
++      }
++      sqlite3ReleaseTempReg(pParse, rLhsOrig);
++    }
++  }
++
++
+   /* Step 2: Check to see if the LHS contains any NULL columns.  If the
+   ** LHS does contain NULLs then the result must be either FALSE or NULL.
+   ** We will then skip the binary search of the RHS.
+@@ -114417,11 +114443,11 @@ static void sqlite3ExprCodeIN(
+     /* In this case, the RHS is the ROWID of table b-tree and so we also
+     ** know that the RHS is non-NULL.  Hence, we combine steps 3 and 4
+     ** into a single opcode. */
++    assert( nVector==1 );
+     sqlite3VdbeAddOp3(v, OP_SeekRowid, iTab, destIfFalse, rLhs);
+     VdbeCoverage(v);
+     addrTruthOp = sqlite3VdbeAddOp0(v, OP_Goto);  /* Return True */
+   }else{
+-    sqlite3VdbeAddOp4(v, OP_Affinity, rLhs, nVector, 0, zAff, nVector);
+     if( destIfFalse==destIfNull ){
+       /* Combine Step 3 and Step 5 into a single opcode */
+       if( ExprHasProperty(pExpr, EP_Subrtn) ){
+@@ -114499,7 +114525,6 @@ static void sqlite3ExprCodeIN(
+   sqlite3VdbeJumpHere(v, addrTruthOp);
+ 
+ sqlite3ExprCodeIN_finished:
+-  if( rLhs!=rLhsOrig ) sqlite3ReleaseTempReg(pParse, rLhs);
+   VdbeComment((v, "end IN expr"));
+ sqlite3ExprCodeIN_oom_error:
+   sqlite3DbFree(pParse->db, aiMap);
+@@ -146385,7 +146410,10 @@ static void selectInnerLoop(
+ */
+ SQLITE_PRIVATE KeyInfo *sqlite3KeyInfoAlloc(sqlite3 *db, int N, int X){
+   int nExtra = (N+X)*(sizeof(CollSeq*)+1);
+-  KeyInfo *p = sqlite3DbMallocRawNN(db, SZ_KEYINFO(0) + nExtra);
++  KeyInfo *p;
++  assert( X>=0 );
++  if( NEVER(N+X>0xffff) ) return (KeyInfo*)sqlite3OomFault(db);
++  p = sqlite3DbMallocRawNN(db, SZ_KEYINFO(0) + nExtra);
+   if( p ){
+     p->aSortFlags = (u8*)&p->aColl[N+X];
+     p->nKeyField = (u16)N;
+@@ -257307,7 +257335,7 @@ static void fts5SourceIdFunc(
+ ){
+   assert( nArg==0 );
+   UNUSED_PARAM2(nArg, apUnused);
+-  sqlite3_result_text(pCtx, "fts5: 2025-07-30 19:33:53 4d8adfb30e03f9cf27f800a2c1ba3c48fb4ca1b08b0f5ed59a4d5ecbf45e20a3", -1, SQLITE_TRANSIENT);
++  sqlite3_result_text(pCtx, "fts5: 2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105", -1, SQLITE_TRANSIENT);
+ }
+ 
+ /*
+diff --git a/dist/sqlite-autoconf-3500400/orig/sqlite3.h b/dist/sqlite-autoconf-3500400/orig/sqlite3.h
+--- a/dist/sqlite-autoconf-3500400/orig/sqlite3.h
++++ b/dist/sqlite-autoconf-3500400/orig/sqlite3.h
+@@ -146,9 +146,9 @@ extern "C" {
+ ** [sqlite3_libversion_number()], [sqlite3_sourceid()],
+ ** [sqlite_version()] and [sqlite_source_id()].
+ */
+-#define SQLITE_VERSION        "3.50.4"
+-#define SQLITE_VERSION_NUMBER 3050004
+-#define SQLITE_SOURCE_ID      "2025-07-30 19:33:53 4d8adfb30e03f9cf27f800a2c1ba3c48fb4ca1b08b0f5ed59a4d5ecbf45e20a3"
++#define SQLITE_VERSION        "3.50.6"
++#define SQLITE_VERSION_NUMBER 3050006
++#define SQLITE_SOURCE_ID      "2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105"
+ 
+ /*
+ ** CAPI3REF: Run-Time Library Version Numbers
+diff --git a/dist/sqlite-autoconf-3500400/shell.c b/dist/sqlite-autoconf-3500400/shell.c
+--- a/dist/sqlite-autoconf-3500400/shell.c
++++ b/dist/sqlite-autoconf-3500400/shell.c
+@@ -10326,6 +10326,7 @@ static const char ZIPFILE_SCHEMA[] =
+ 
+ #define ZIPFILE_F_COLUMN_IDX 7    /* Index of column "file" in the above */
+ #define ZIPFILE_BUFFER_SIZE (64*1024)
++#define ZIPFILE_MX_NAME (250)     /* Windows limitation on filename size */
+ 
+ 
+ /*
+@@ -10882,6 +10883,7 @@ static int zipfileReadLFH(
+     pLFH->szUncompressed = zipfileRead32(aRead);
+     pLFH->nFile = zipfileRead16(aRead);
+     pLFH->nExtra = zipfileRead16(aRead);
++    if( pLFH->nFile>ZIPFILE_MX_NAME ) rc = SQLITE_ERROR;
+   }
+   return rc;
+ }
+@@ -11095,8 +11097,12 @@ static int zipfileGetEntry(
+         pNew->iDataOff =  pNew->cds.iOffset + ZIPFILE_LFH_FIXED_SZ;
+         pNew->iDataOff += lfh.nFile + lfh.nExtra;
+         if( aBlob && pNew->cds.szCompressed ){
+-          pNew->aData = &pNew->aExtra[nExtra];
+-          memcpy(pNew->aData, &aBlob[pNew->iDataOff], pNew->cds.szCompressed);
++          if( pNew->iDataOff + pNew->cds.szCompressed > nBlob ){
++            rc = SQLITE_CORRUPT;
++          }else{
++            pNew->aData = &pNew->aExtra[nExtra];
++            memcpy(pNew->aData, &aBlob[pNew->iDataOff], pNew->cds.szCompressed);
++          }
+         }
+       }else{
+         *pzErr = sqlite3_mprintf("failed to read LFH at offset %d", 
+@@ -11883,6 +11889,11 @@ static int zipfileUpdate(
+       zPath = (const char*)sqlite3_value_text(apVal[2]);
+       if( zPath==0 ) zPath = "";
+       nPath = (int)strlen(zPath);
++      if( nPath>ZIPFILE_MX_NAME ){
++        zipfileTableErr(pTab, "filename too long; max: %d bytes",
++                        ZIPFILE_MX_NAME);
++        rc = SQLITE_CONSTRAINT;
++      }
+       mTime = zipfileGetTime(apVal[4]);
+     }
+ 
+@@ -12244,6 +12255,13 @@ static void zipfileStep(sqlite3_context *pCtx, int nVal, sqlite3_value **apVal){
+     rc = SQLITE_ERROR;
+     goto zipfile_step_out;
+   }
++  if( nName>ZIPFILE_MX_NAME ){
++    zErr = sqlite3_mprintf(
++               "filename argument to zipfile() too big; max: %d bytes",
++               ZIPFILE_MX_NAME);
++    rc = SQLITE_ERROR;
++    goto zipfile_step_out;
++  }
+ 
+   /* Inspect the 'method' parameter. This must be either 0 (store), 8 (use
+   ** deflate compression) or NULL (choose automatically).  */
+diff --git a/dist/sqlite-autoconf-3500400/sqlite3.c b/dist/sqlite-autoconf-3500400/sqlite3.c
+--- a/dist/sqlite-autoconf-3500400/sqlite3.c
++++ b/dist/sqlite-autoconf-3500400/sqlite3.c
+@@ -1,6 +1,6 @@
+ /******************************************************************************
+ ** This file is an amalgamation of many separate C source files from SQLite
+-** version 3.50.4.  By combining all the individual C code files into this
++** version 3.50.6.  By combining all the individual C code files into this
+ ** single large file, the entire code can be compiled as a single translation
+ ** unit.  This allows many compilers to do optimizations that would not be
+ ** possible if the files were compiled separately.  Performance improvements
+@@ -18,7 +18,7 @@
+ ** separate file. This file contains only code for the core SQLite library.
+ **
+ ** The content in this amalgamation comes from Fossil check-in
+-** 4d8adfb30e03f9cf27f800a2c1ba3c48fb4c with changes in files:
++** 9cc554372371e07bf01d8070a64d461ac85b with changes in files:
+ **
+ **    
+ */
+@@ -465,9 +465,9 @@ extern "C" {
+ ** [sqlite3_libversion_number()], [sqlite3_sourceid()],
+ ** [sqlite_version()] and [sqlite_source_id()].
+ */
+-#define SQLITE_VERSION        "3.50.4"
+-#define SQLITE_VERSION_NUMBER 3050004
+-#define SQLITE_SOURCE_ID      "2025-07-30 19:33:53 4d8adfb30e03f9cf27f800a2c1ba3c48fb4ca1b08b0f5ed59a4d5ecbf45e20a3"
++#define SQLITE_VERSION        "3.50.6"
++#define SQLITE_VERSION_NUMBER 3050006
++#define SQLITE_SOURCE_ID      "2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105"
+ 
+ /*
+ ** CAPI3REF: Run-Time Library Version Numbers
+@@ -61686,14 +61686,27 @@ SQLITE_PRIVATE void sqlite3PagerSetFlags(
+   unsigned pgFlags      /* Various flags */
+ ){
+   unsigned level = pgFlags & PAGER_SYNCHRONOUS_MASK;
+-  if( pPager->tempFile ){
++  if( pPager->tempFile || level==PAGER_SYNCHRONOUS_OFF ){
+     pPager->noSync = 1;
+     pPager->fullSync = 0;
+     pPager->extraSync = 0;
+   }else{
+-    pPager->noSync =  level==PAGER_SYNCHRONOUS_OFF ?1:0;
++    pPager->noSync =  0;
+     pPager->fullSync = level>=PAGER_SYNCHRONOUS_FULL ?1:0;
+-    pPager->extraSync = level==PAGER_SYNCHRONOUS_EXTRA ?1:0;
++
++    /* Set Pager.extraSync if "PRAGMA synchronous=EXTRA" is requested, or
++    ** if the file-system supports F2FS style atomic writes. If this flag
++    ** is set, SQLite syncs the directory to disk immediately after deleting
++    ** a journal file in "PRAGMA journal_mode=DELETE" mode.  */
++    if( level==PAGER_SYNCHRONOUS_EXTRA
++#ifdef SQLITE_ENABLE_BATCH_ATOMIC_WRITE
++     || (sqlite3OsDeviceCharacteristics(pPager->fd) & SQLITE_IOCAP_BATCH_ATOMIC)
++#endif
++    ){
++      pPager->extraSync = 1;
++    }else{
++      pPager->extraSync = 0;
++    }
+   }
+   if( pPager->noSync ){
+     pPager->syncFlags = 0;
+@@ -111600,6 +111613,11 @@ SQLITE_PRIVATE void sqlite3ExprAddFunctionOrderBy(
+     sqlite3ExprListDelete(db, pOrderBy);
+     return;
+   }
++  if( pOrderBy->nExpr>db->aLimit[SQLITE_LIMIT_COLUMN] ){
++    sqlite3ErrorMsg(pParse, "too many terms in ORDER BY clause");
++    sqlite3ExprListDelete(db, pOrderBy);
++    return;
++  }
+ 
+   pOB = sqlite3ExprAlloc(db, TK_ORDER, 0, 0);
+   if( pOB==0 ){
+@@ -114276,7 +114294,6 @@ static void sqlite3ExprCodeIN(
+   int rRhsHasNull = 0;  /* Register that is true if RHS contains NULL values */
+   int eType;            /* Type of the RHS */
+   int rLhs;             /* Register(s) holding the LHS values */
+-  int rLhsOrig;         /* LHS values prior to reordering by aiMap[] */
+   Vdbe *v;              /* Statement under construction */
+   int *aiMap = 0;       /* Map from vector field to index column */
+   char *zAff = 0;       /* Affinity string for comparisons */
+@@ -114339,19 +114356,8 @@ static void sqlite3ExprCodeIN(
+   ** by code generated below.  */
+   assert( pParse->okConstFactor==okConstFactor );
+   pParse->okConstFactor = 0;
+-  rLhsOrig = exprCodeVector(pParse, pLeft, &iDummy);
++  rLhs = exprCodeVector(pParse, pLeft, &iDummy);
+   pParse->okConstFactor = okConstFactor;
+-  for(i=0; i<nVector && aiMap[i]==i; i++){} /* Are LHS fields reordered? */
+-  if( i==nVector ){
+-    /* LHS fields are not reordered */
+-    rLhs = rLhsOrig;
+-  }else{
+-    /* Need to reorder the LHS fields according to aiMap */
+-    rLhs = sqlite3GetTempRange(pParse, nVector);
+-    for(i=0; i<nVector; i++){
+-      sqlite3VdbeAddOp3(v, OP_Copy, rLhsOrig+i, rLhs+aiMap[i], 0);
+-    }
+-  }
+ 
+   /* If sqlite3FindInIndex() did not find or create an index that is
+   ** suitable for evaluating the IN operator, then evaluate using a
+@@ -114407,6 +114413,26 @@ static void sqlite3ExprCodeIN(
+     goto sqlite3ExprCodeIN_finished;
+   }
+ 
++  if( eType!=IN_INDEX_ROWID ){
++    /* If this IN operator will use an index, then the order of columns in the
++    ** vector might be different from the order in the index.  In that case,
++    ** we need to reorder the LHS values to be in index order.  Run Affinity
++    ** before reordering the columns, so that the affinity is correct.
++    */
++    sqlite3VdbeAddOp4(v, OP_Affinity, rLhs, nVector, 0, zAff, nVector);
++    for(i=0; i<nVector && aiMap[i]==i; i++){} /* Are LHS fields reordered? */
++    if( i!=nVector ){
++      /* Need to reorder the LHS fields according to aiMap */
++      int rLhsOrig = rLhs;
++      rLhs = sqlite3GetTempRange(pParse, nVector);
++      for(i=0; i<nVector; i++){
++        sqlite3VdbeAddOp3(v, OP_Copy, rLhsOrig+i, rLhs+aiMap[i], 0);
++      }
++      sqlite3ReleaseTempReg(pParse, rLhsOrig);
++    }
++  }
++
++
+   /* Step 2: Check to see if the LHS contains any NULL columns.  If the
+   ** LHS does contain NULLs then the result must be either FALSE or NULL.
+   ** We will then skip the binary search of the RHS.
+@@ -114433,11 +114459,11 @@ static void sqlite3ExprCodeIN(
+     /* In this case, the RHS is the ROWID of table b-tree and so we also
+     ** know that the RHS is non-NULL.  Hence, we combine steps 3 and 4
+     ** into a single opcode. */
++    assert( nVector==1 );
+     sqlite3VdbeAddOp3(v, OP_SeekRowid, iTab, destIfFalse, rLhs);
+     VdbeCoverage(v);
+     addrTruthOp = sqlite3VdbeAddOp0(v, OP_Goto);  /* Return True */
+   }else{
+-    sqlite3VdbeAddOp4(v, OP_Affinity, rLhs, nVector, 0, zAff, nVector);
+     if( destIfFalse==destIfNull ){
+       /* Combine Step 3 and Step 5 into a single opcode */
+       if( ExprHasProperty(pExpr, EP_Subrtn) ){
+@@ -114515,7 +114541,6 @@ static void sqlite3ExprCodeIN(
+   sqlite3VdbeJumpHere(v, addrTruthOp);
+ 
+ sqlite3ExprCodeIN_finished:
+-  if( rLhs!=rLhsOrig ) sqlite3ReleaseTempReg(pParse, rLhs);
+   VdbeComment((v, "end IN expr"));
+ sqlite3ExprCodeIN_oom_error:
+   sqlite3DbFree(pParse->db, aiMap);
+@@ -146401,7 +146426,10 @@ static void selectInnerLoop(
+ */
+ SQLITE_PRIVATE KeyInfo *sqlite3KeyInfoAlloc(sqlite3 *db, int N, int X){
+   int nExtra = (N+X)*(sizeof(CollSeq*)+1);
+-  KeyInfo *p = sqlite3DbMallocRawNN(db, SZ_KEYINFO(0) + nExtra);
++  KeyInfo *p;
++  assert( X>=0 );
++  if( NEVER(N+X>0xffff) ) return (KeyInfo*)sqlite3OomFault(db);
++  p = sqlite3DbMallocRawNN(db, SZ_KEYINFO(0) + nExtra);
+   if( p ){
+     p->aSortFlags = (u8*)&p->aColl[N+X];
+     p->nKeyField = (u16)N;
+@@ -257339,7 +257367,7 @@ static void fts5SourceIdFunc(
+ ){
+   assert( nArg==0 );
+   UNUSED_PARAM2(nArg, apUnused);
+-  sqlite3_result_text(pCtx, "fts5: 2025-07-30 19:33:53 4d8adfb30e03f9cf27f800a2c1ba3c48fb4ca1b08b0f5ed59a4d5ecbf45e20a3", -1, SQLITE_TRANSIENT);
++  sqlite3_result_text(pCtx, "fts5: 2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105", -1, SQLITE_TRANSIENT);
+ }
+ 
+ /*
+diff --git a/dist/sqlite-autoconf-3500400/sqlite3.h b/dist/sqlite-autoconf-3500400/sqlite3.h
+--- a/dist/sqlite-autoconf-3500400/sqlite3.h
++++ b/dist/sqlite-autoconf-3500400/sqlite3.h
+@@ -146,9 +146,9 @@ extern "C" {
+ ** [sqlite3_libversion_number()], [sqlite3_sourceid()],
+ ** [sqlite_version()] and [sqlite_source_id()].
+ */
+-#define SQLITE_VERSION        "3.50.4"
+-#define SQLITE_VERSION_NUMBER 3050004
+-#define SQLITE_SOURCE_ID      "2025-07-30 19:33:53 4d8adfb30e03f9cf27f800a2c1ba3c48fb4ca1b08b0f5ed59a4d5ecbf45e20a3"
++#define SQLITE_VERSION        "3.50.6"
++#define SQLITE_VERSION_NUMBER 3050006
++#define SQLITE_SOURCE_ID      "2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105"
+ 
+ /*
+ ** CAPI3REF: Run-Time Library Version Numbers

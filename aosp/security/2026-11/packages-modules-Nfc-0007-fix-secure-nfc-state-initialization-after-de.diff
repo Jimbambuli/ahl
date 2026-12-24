@@ -1,0 +1,28 @@
+Fix Secure NFC state initialization after DE migration
+
+CVE-2026-0053 (high)
+LineageOS lineage-23.2 118ec5459, their backport of a change of AOSP (Change-Id I358e44504a3f37c775b89ed045f93ec70d6dab5a)
+
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -6329,9 +6329,16 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+             } else {
+                 new EnableDisableTask().execute(TASK_DISABLE);
+             }
+-            mIsSecureNfcEnabled = mPrefs.getBoolean(PREF_SECURE_NFC_ON,
+-                    mDeviceConfigFacade.getDefaultSecureNfcState())
+-                    && mIsSecureNfcCapable;
++            String secureNfcPreferenceKey = getSecureNfcPreferenceKeyForUser(mUserId);
++            if (mUserId == UserHandle.SYSTEM.getIdentifier()
++                    && !mPrefs.contains(PREF_SECURE_NFC_ON + "_"
++                            + UserHandle.SYSTEM.getIdentifier())) {
++                mIsSecureNfcEnabled = mPrefs.getBoolean(PREF_SECURE_NFC_ON, false);
++            } else {
++                mIsSecureNfcEnabled = mPrefs.getBoolean(secureNfcPreferenceKey,
++                        mDeviceConfigFacade.getDefaultSecureNfcState())
++                        && mIsSecureNfcCapable;
++            }
+             mDeviceHost.setNfcSecure(mIsSecureNfcEnabled);
+         }
+     };

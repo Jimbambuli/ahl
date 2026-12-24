@@ -1,0 +1,135 @@
+Handle LE Secure Connections Passkey Display/Notification
+
+CVE-2026-0097 (critical)
+AOSP ce76f82dac2a8e0e247ca9c838bda57fb9a27b04 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 af510af1d9d00a6bed4b3a766bde176d0c52cdfe
+
+diff --git a/system/btif/src/btif_dm.cc b/system/btif/src/btif_dm.cc
+--- a/system/btif/src/btif_dm.cc
++++ b/system/btif/src/btif_dm.cc
+@@ -3664,6 +3664,9 @@ static void btif_dm_ble_passkey_notif_evt(tBTA_DM_SP_KEY_NOTIF* p_ssp_key_notif)
+     pairing_cb.bond_type = BOND_TYPE_PERSISTENT;
+   }
+ 
++  pairing_cb.is_le_only = true;
++  pairing_cb.is_le_nc = false;
++
+   BTM_LogHistory(kBtmLogTagCallback, bd_addr, "Ssp request",
+                  std::format("passkey:{}", p_ssp_key_notif->passkey));
+ 
+diff --git a/system/stack/btm/btm_sec.cc b/system/stack/btm/btm_sec.cc
+--- a/system/stack/btm/btm_sec.cc
++++ b/system/stack/btm/btm_sec.cc
+@@ -4259,7 +4259,7 @@ static void btm_sec_pairing_timeout(void* /* data */) {
+ 
+   p_dev_rec = btm_find_dev(p_cb->link_spec.addrt.bda);
+ 
+-  log::verbose("State: {}   Flags: {}", btm_pair_state_descr(p_cb->pairing_state),
++  log::warn("State: {}   Flags: {}", btm_pair_state_descr(p_cb->pairing_state),
+                p_cb->pairing_flags);
+ 
+   switch (p_cb->pairing_state) {
+@@ -4323,6 +4323,10 @@ static void btm_sec_pairing_timeout(void* /* data */) {
+       break;
+ 
+     case BTM_PAIR_STATE_WAIT_AUTH_COMPLETE:
++      if (btm_sec_cb.pairing_flags & BTM_PAIR_FLAGS_LE_ACTIVE) {
++        SMP_PairCancel(btm_sec_cb.link_spec.addrt.bda);
++      }
++      FALLTHROUGH_INTENDED;
+     case BTM_PAIR_STATE_GET_REM_NAME:
+       /* We need to notify the UI that timeout has happened while waiting for
+        * authentication*/
+diff --git a/system/stack/smp/smp_api.cc b/system/stack/smp/smp_api.cc
+--- a/system/stack/smp/smp_api.cc
++++ b/system/stack/smp/smp_api.cc
+@@ -186,7 +186,7 @@ bool SMP_PairCancel(const RawAddress& bd_addr) {
+   return false;
+ }
+ /*******************************************************************************
+- *
++*
+  * Function         SMP_SecurityGrant
+  *
+  * Description      This function is called to grant security process.
+@@ -200,7 +200,32 @@ bool SMP_PairCancel(const RawAddress& bd_addr) {
+  *
+  ******************************************************************************/
+ void SMP_SecurityGrant(const RawAddress& bd_addr, tSMP_STATUS res) {
+-  log::verbose("addr:{}", bd_addr);
++  log::verbose("bd_addr:{} res:{} br_state:{} cb_evt:{} pairing_bda:{} assoc_model:{}", bd_addr,
++               res, smp_cb.br_state, smp_cb.cb_evt, smp_cb.pairing_bda,
++               smp_cb.selected_association_model);
++
++  if (smp_cb.pairing_bda == bd_addr &&
++      (smp_cb.selected_association_model == SMP_MODEL_SEC_CONN_PASSKEY_DISP ||
++       smp_cb.selected_association_model == SMP_MODEL_KEY_NOTIF)) {
++    if (res == SMP_SUCCESS) {
++      // Passkey/Entry pairing approved
++      smp_cb.passkey_display_state.approved = true;
++      if (smp_cb.passkey_display_state.confirmed) {
++        log::verbose("Passkey/Display pairing approved {}", smp_cb.pairing_bda);
++        tSMP_INT_DATA smp_int_data;
++        smp_int_data.key = {.key_type = SMP_KEY_TYPE_TK, .p_data = smp_cb.tk.data()};
++        smp_sm_event(&smp_cb, SMP_KEY_READY_EVT, &smp_int_data);
++      } else {
++        log::verbose("Waiting for {} to enter passkey", smp_cb.pairing_bda);
++      }
++    } else {
++      // Passkey/Entry pairing rejected
++      tSMP_INT_DATA smp_int_data;
++      smp_int_data.status = SMP_PAIR_AUTH_FAIL;
++      smp_sm_event(&smp_cb, SMP_AUTH_CMPL_EVT, &smp_int_data);
++    }
++    return;
++  }
+ 
+   // If just showing consent dialog, send response
+   if (smp_cb.cb_evt == SMP_CONSENT_REQ_EVT) {
+diff --git a/system/stack/smp/smp_int.h b/system/stack/smp/smp_int.h
+--- a/system/stack/smp/smp_int.h
++++ b/system/stack/smp/smp_int.h
+@@ -357,6 +357,11 @@ public:
+   tSMP_STATUS cert_failure; /*failure case for certification */
+   alarm_t* delayed_auth_timer_ent;
+   tBLE_BD_ADDR pairing_ble_bd_addr;
++
++  struct {
++    bool approved;   // User has approved the pairing
++    bool confirmed;  // Remote device has confirmed the passkey
++  } passkey_display_state;
+ };
+ 
+ /* Server Action functions are of this type */
+diff --git a/system/stack/smp/smp_keys.cc b/system/stack/smp/smp_keys.cc
+--- a/system/stack/smp/smp_keys.cc
++++ b/system/stack/smp/smp_keys.cc
+@@ -442,16 +442,22 @@ void smp_generate_compare(tSMP_CB* p_cb, tSMP_INT_DATA* /* p_data */) {
+ /** This function is called when STK is generated proceed to send the encrypt
+  * the link using STK. */
+ static void smp_process_stk(tSMP_CB* p_cb, Octet16* p) {
+-  tSMP_KEY key;
++  smp_mask_enc_key(p_cb->loc_enc_size, p);
++
++    if (p_cb->selected_association_model == SMP_MODEL_SEC_CONN_PASSKEY_DISP ||
++       p_cb->selected_association_model == SMP_MODEL_KEY_NOTIF) {
++    p_cb->passkey_display_state.confirmed = true;
++    p_cb->tk = *p;
++    if (!p_cb->passkey_display_state.approved) {
++      log::info("Waiting for user to approve pairing {}", p_cb->pairing_bda);
++      return;
++    }
++  }
+ 
+   log::verbose("addr:{}", p_cb->pairing_bda);
+-  smp_mask_enc_key(p_cb->loc_enc_size, p);
+ 
+-  key.key_type = SMP_KEY_TYPE_STK;
+-  key.p_data = p->data();
++  tSMP_INT_DATA smp_int_data = {.key = {.key_type = SMP_KEY_TYPE_STK, .p_data = p->data()}};
+ 
+-  tSMP_INT_DATA smp_int_data;
+-  smp_int_data.key = key;
+   smp_sm_event(p_cb, SMP_KEY_READY_EVT, &smp_int_data);
+ }
+ 

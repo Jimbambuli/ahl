@@ -1,0 +1,32 @@
+Fix P2P2 PBMA Cookie Heap Overflow and harden wpa_supplicant/hostapd
+
+CVE-2026-28662 (critical)
+AOSP 3f792f7b7afa4a4e5963733c1591e5f25b0f8481 (android-security-16.0.0)
+
+diff --git a/src/p2p/p2p_pd.c b/src/p2p/p2p_pd.c
+--- a/src/p2p/p2p_pd.c
++++ b/src/p2p/p2p_pd.c
+@@ -766,6 +766,12 @@ static void p2p_process_prov_disc_bootstrap_req(struct p2p_data *p2p,
+ 			p2p_dbg(p2p, "Truncated PBMA");
+ 			return;
+ 		}
++
++		if (cookie_len > sizeof(dev->bootstrap_params->cookie)) {
++			p2p_dbg(p2p, "Too long PBMA cookie");
++			return;
++		}
++
+ 		cookie = pos;
+ 
+ 		if (!dev->bootstrap_params ||
+diff --git a/wpa_supplicant/Android.bp b/wpa_supplicant/Android.bp
+--- a/wpa_supplicant/Android.bp
++++ b/wpa_supplicant/Android.bp
+@@ -683,6 +683,7 @@ cc_library {
+         misc_undefined: [
+             "unsigned-integer-overflow",
+             "signed-integer-overflow",
++            "bounds",
+         ],
+         cfi: true,
+     },

@@ -1,0 +1,17 @@
+Fix Bluetooth pairing consent bypass in NFC handover
+
+CVE-2026-104156 (high)
+AOSP a577cb15e35f3024382e7260b19b5674c27dcb4e (android-security-16.0.0)
+
+diff --git a/NfcNci/src/com/android/nfc/handover/BluetoothPeripheralHandover.java b/NfcNci/src/com/android/nfc/handover/BluetoothPeripheralHandover.java
+--- a/NfcNci/src/com/android/nfc/handover/BluetoothPeripheralHandover.java
++++ b/NfcNci/src/com/android/nfc/handover/BluetoothPeripheralHandover.java
+@@ -575,7 +575,7 @@ public class BluetoothPeripheralHandover implements BluetoothProfile.ServiceList
+         } else if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(action)) {
+             int type = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT,
+                 BluetoothDevice.ERROR);
+-            if (type == BluetoothDevice.PAIRING_VARIANT_CONSENT) {
++            if (mState == STATE_BONDING && type == BluetoothDevice.PAIRING_VARIANT_CONSENT) {
+                 mDevice.setPairingConfirmation(true);
+                 mShouldAbortBroadcast = true;
+                 Log.d(TAG, "PAIRING_REQUEST is Auto Confirmed");

@@ -1,0 +1,4 @@
+external/brotli external-brotli-0001-invalid-block-switch.diff
+external/cronet external-cronet-0001-brotli-invalid-block-switch.diff
+external/expat external-expat-0001-update-to-2-11-0.diff
+external/libjxl external-libjxl-0001-no-pixels-outside-the-image.diff

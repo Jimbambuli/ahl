@@ -1,0 +1,16 @@
+Disable unsigned integer overflow sanitizer in libjxl
+
+CVE-2026-49926 (critical)
+AOSP 069d75c482c7080f5b7f55d1d0776252ffbbe497 (android-security-17.0.0)
+
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -22,7 +22,6 @@ cc_library {
+     ],
+     sanitize: {
+         all_undefined: true,
+-        integer_overflow: true,
+     },
+     export_include_dirs: [
+         "lib/include",

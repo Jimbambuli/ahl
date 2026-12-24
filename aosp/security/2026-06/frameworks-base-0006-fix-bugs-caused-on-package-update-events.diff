@@ -1,0 +1,54 @@
+Fix bugs caused on package update events
+
+CVE-2026-0016 (high)
+AOSP 10b748dbc3488c8deb232f47b923c93d8ab01371 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 9815a601491a1b9d4c23fdcd51eba0909822af5b
+
+diff --git a/services/core/java/com/android/server/infra/AbstractMasterSystemService.java b/services/core/java/com/android/server/infra/AbstractMasterSystemService.java
+--- a/services/core/java/com/android/server/infra/AbstractMasterSystemService.java
++++ b/services/core/java/com/android/server/infra/AbstractMasterSystemService.java
+@@ -1279,8 +1279,9 @@ public abstract class AbstractMasterSystemService<M extends AbstractMasterSystem
+         visitServicesLocked((s) -> {
+             ComponentName serviceComponentName = s
+                     .getServiceComponentName();
+-            if (serviceComponentName != null && serviceComponentName
+-                    .getPackageName().equals(packageName)) {
++            int serviceUserId = s.getUserId();
++            if (serviceComponentName != null && serviceUserId == userId
++                    && serviceComponentName.getPackageName().equals(packageName)) {
+                 if (!serviceInValidServiceList(serviceComponentName,
+                         validServices)) {
+                     handleServiceRemovedMultiModeLocked(
+diff --git a/services/credentials/java/com/android/server/credentials/CredentialManagerService.java b/services/credentials/java/com/android/server/credentials/CredentialManagerService.java
+--- a/services/credentials/java/com/android/server/credentials/CredentialManagerService.java
++++ b/services/credentials/java/com/android/server/credentials/CredentialManagerService.java
+@@ -1238,7 +1238,7 @@ public final class CredentialManagerService
+             if (!settingsWrapper.putStringForUser(
+                     Settings.Secure.CREDENTIAL_SERVICE_PRIMARY,
+                     String.join(":", filteredPrimaryProviders),
+-                    UserHandle.myUserId(),
++                    userId,
+                     /* overrideableByRestore= */ true)) {
+                 Slog.e(TAG, "Failed to remove primary service: " + componentName);
+                 return;
+@@ -1246,9 +1246,8 @@ public final class CredentialManagerService
+         }
+ 
+         // Read the credential providers to remove any reference of the removed service.
+-        String rawCredentialProviders =
+-                settingsWrapper.getStringForUser(
+-                        Settings.Secure.CREDENTIAL_SERVICE, UserHandle.myUserId());
++        String rawCredentialProviders = settingsWrapper.getStringForUser(
++            Settings.Secure.CREDENTIAL_SERVICE, userId);
+ 
+         // Remove any provider services that are same as the one being removed.
+         Set<String> filteredCredentialProviders = getStoredProvidersExceptService(
+@@ -1256,7 +1255,7 @@ public final class CredentialManagerService
+         if (!settingsWrapper.putStringForUser(
+                 Settings.Secure.CREDENTIAL_SERVICE,
+                 String.join(":", filteredCredentialProviders),
+-                UserHandle.myUserId(),
++                userId,
+                 /* overrideableByRestore= */ true)) {
+             Slog.e(TAG, "Failed to remove secondary service: " + componentName);
+         }

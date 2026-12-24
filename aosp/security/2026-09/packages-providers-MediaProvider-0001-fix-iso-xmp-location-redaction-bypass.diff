@@ -1,0 +1,78 @@
+Fix ISO XMP location redaction bypass
+
+CVE-2026-28638 (high)
+AOSP 4bdbc2fa9f530126131f81a6908de681473bd4f9 (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/media/util/IsoInterface.java b/src/com/android/providers/media/util/IsoInterface.java
+--- a/src/com/android/providers/media/util/IsoInterface.java
++++ b/src/com/android/providers/media/util/IsoInterface.java
+@@ -32,12 +32,10 @@ import java.io.FileDescriptor;
+ import java.io.FileInputStream;
+ import java.io.IOException;
+ import java.nio.ByteOrder;
+-import java.util.ArrayDeque;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.Objects;
+-import java.util.Queue;
+ import java.util.UUID;
+ 
+ /**
+@@ -230,6 +228,7 @@ public class IsoInterface {
+             case BOX_META:
+             case BOX_HDLR:
+             case BOX_XYZ:
++            case BOX_XMP:
+             case BOX_LOCI:
+             case BOX_GPS:
+             case BOX_GPS0:
+diff --git a/src/com/android/providers/media/util/XmpDataParser.java b/src/com/android/providers/media/util/XmpDataParser.java
+--- a/src/com/android/providers/media/util/XmpDataParser.java
++++ b/src/com/android/providers/media/util/XmpDataParser.java
+@@ -136,8 +136,9 @@ public final class XmpDataParser implements Closeable {
+             } else if (NS_XMPMM.equals(ns)
+                     && NAME_ORIGINAL_DOCUMENT_ID.equals(name)) {
+                 builder.originalDocumentId(mParser.nextText());
+-            } else if (NS_EXIF.equals(ns) && RedactionUtils.getsRedactedExifTags()
+-                    .contains(name)) {
++            }
++
++            if (isSensitiveTagOrAttribute()) {
+                 long start = offset;
+                 do {
+                     type = mParser.next();
+@@ -194,8 +195,8 @@ public final class XmpDataParser implements Closeable {
+             // attributes or tags, so we're willing to look for both
+             final String ns = mParser.getNamespace();
+             final String name = mParser.getName();
+-            if (NS_EXIF.equals(ns) && RedactionUtils.getsRedactedExifTags()
+-                    .contains(name)) {
++
++            if (isSensitiveTagOrAttribute()) {
+                 long start = offset;
+                 do {
+                     type = mParser.next();
+@@ -210,6 +211,22 @@ public final class XmpDataParser implements Closeable {
+         return redactedRanges;
+     }
+ 
++    private boolean isSensitiveTagOrAttribute() {
++        if (NS_EXIF.equals(mParser.getNamespace()) && RedactionUtils.getsRedactedExifTags()
++                .contains(mParser.getName())) {
++            return true;
++        }
++        for (int i = 0; i < mParser.getAttributeCount(); i++) {
++            final String attrNs = mParser.getAttributeNamespace(i);
++            final String attrName = mParser.getAttributeName(i);
++            if (NS_EXIF.equals(attrNs)
++                    && RedactionUtils.getsRedactedExifTags().contains(attrName)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private static class XmpData {
+         @NonNull
+         private final byte[] mRawXmp;

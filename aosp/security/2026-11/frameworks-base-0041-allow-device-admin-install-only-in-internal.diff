@@ -1,0 +1,34 @@
+Allow device admin install only in internal storage.
+
+CVE-2026-58978 (high)
+AOSP fc82827c14858a3f5e7e7d1be84069d403fb7e1b (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/pm/InstallPackageHelper.java b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+--- a/services/core/java/com/android/server/pm/InstallPackageHelper.java
++++ b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+@@ -1607,6 +1607,10 @@ final class InstallPackageHelper {
+ 
+         String pkgName = parsedPackage.getPackageName();
+         request.setName(pkgName);
++        if (mPm.isPackageDeviceAdmin(pkgName, request.getUserId()) && onExternal) {
++            throw new PrepareFailure(INSTALL_FAILED_INVALID_INSTALL_LOCATION,
++                    "Device Admin can only be installed on internal storage.");
++        }
+         if (parsedPackage.isTestOnly()) {
+             if ((installFlags & PackageManager.INSTALL_ALLOW_TEST) == 0) {
+                 throw new PrepareFailure(INSTALL_FAILED_TEST_ONLY,
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -1058,6 +1058,11 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+                     Binder.restoreCallingIdentity(ident);
+                 }
+             }
++            if (params.volumeUuid != null && params.appPackageName != null
++                    && mPm.isPackageDeviceAdmin(params.appPackageName, userId)) {
++                throw new IllegalArgumentException(
++                        "Device Admin can only be installed on internal storage.");
++            }
+         }
+ 
+         if (params.originatingUri != null

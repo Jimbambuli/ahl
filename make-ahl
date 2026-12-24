@@ -2,7 +2,7 @@
 # make-ahl: AHL, the Flatpak io.github.Jimbambuli.AHL, built from this repository (README.md, "Building from source").
 #   make-ahl check     the build machine: commands, libraries, free space, memory (nothing is written)
 #   make-ahl setup     check, then the pinned sources and tools: AOSP 16 with repo (aosp/manifest.xml and
-#                      aosp/local_manifests), our AOSP patches applied (aosp/patches/series), virglrenderer
+#                      aosp/local_manifests), the security fixes and our patches applied (aosp/security, aosp/patches), virglrenderer
 #                      (components/venus.sh), the Flatpak SDK, Gradle and the Android SDK platform for AHL Settings, the
 #                      key AHL Settings is signed with (made once)
 #   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
@@ -121,7 +121,7 @@ aosp_sources() {
   # our patches and modules, as build applies them (components/aosp.sh)
   ( R=$R X=$X C=$C; source $R/components/aosp.sh; sync_manifest && apply_series && check_no_aosp_sed && sync_vendor ) \
     || die "the AOSP patches do not apply"
-  say "AOSP: $(wc -l < $R/aosp/patches/series) patches applied"
+  say "AOSP: $(source $R/components/aosp.sh; all_series | wc -l) patches applied"
 }
 virgl_source() {
   local VR VR_URL VR_TAG VR_COMMIT
@@ -304,7 +304,7 @@ case $1 in
     [ -f $C/tree-x86_64/device/licenses/sources.tsv ] || die "make-ahl build first"
     for d in $R $SET; do [ -z "$(git -C $d status --porcelain -- . 2>&1)" ] || die "$d is no git clone, or has uncommitted changes"; done
     eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_COMMIT)"
-    mkdir -p $C/src/chromium; python3 -I $R/tools/sources.py --aosp $X --world $C/tree-x86_64/device/licenses/sources.tsv --series $R/aosp/patches \
+    mkdir -p $C/src/chromium; python3 -I $R/tools/sources.py --aosp $X --world $C/tree-x86_64/device/licenses/sources.tsv $(for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || echo "--series ${s%/series}"; done) \
       --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
       --webview $R/data/webview-sources.txt --webview-apk $C/tree-x86_64/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
       --version "$(cat $C/tree-x86_64/data/version)" --out $O/sources

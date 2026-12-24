@@ -1,0 +1,32 @@
+Clean up ownership transfer metadata on user removal
+
+CVE-2026-59020 (high)
+AOSP 6c9b487885b4f15ea6371fbdb9b8381a77cf9d40 (android-security-16.0.0)
+
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+@@ -2400,6 +2400,7 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+             if (policy != null) {
+                 mUserData.remove(userHandle);
+             }
++            deleteUserTransferOwnershipMetadataFileLocked(userHandle);
+ 
+             File policyFile =
+                     new File(mPathProvider.getUserSystemDirectory(userHandle), DEVICE_POLICIES_XML);
+@@ -20420,6 +20421,15 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         }
+     }
+ 
++    private void deleteUserTransferOwnershipMetadataFileLocked(int userHandle) {
++        if (mTransferOwnershipMetadataManager.metadataFileExists()) {
++            final var metadata = mTransferOwnershipMetadataManager.loadMetadataFile();
++            if (metadata != null && metadata.userId == userHandle) {
++                deleteTransferOwnershipMetadataFileLocked();
++            }
++        }
++    }
++
+     private void deleteTransferOwnershipMetadataFileLocked() {
+         mTransferOwnershipMetadataManager.deleteMetadataFile();
+     }

@@ -1,0 +1,65 @@
+RollbackManager: clamp rollbackLifetimeMillis to max 365 days
+
+CVE-2026-59050 (high)
+AOSP ef652ce557ee1167c0ca09fb8df0ef294469f5c9 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -893,6 +893,16 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+                     throw new SecurityException(
+                             "Setting rollback lifetime requires the MANAGE_ROLLBACKS permission");
+                 }
++                final long maxRollbackLifetimeMillis = 365 * DateUtils.DAY_IN_MILLIS;
++                if (params.rollbackLifetimeMillis > maxRollbackLifetimeMillis) {
++                    Slog.e(
++                            TAG,
++                            "rollbackLifetimeMillis "
++                                    + params.rollbackLifetimeMillis
++                                    + " exceeds the maximum allowed. Capping to "
++                                    + maxRollbackLifetimeMillis);
++                    params.rollbackLifetimeMillis = maxRollbackLifetimeMillis;
++                }
+             } else if (params.rollbackLifetimeMillis < 0) {
+                 throw new IllegalArgumentException("rollbackLifetimeMillis can't be negative.");
+             }
+diff --git a/services/core/java/com/android/server/rollback/RollbackManagerServiceImpl.java b/services/core/java/com/android/server/rollback/RollbackManagerServiceImpl.java
+--- a/services/core/java/com/android/server/rollback/RollbackManagerServiceImpl.java
++++ b/services/core/java/com/android/server/rollback/RollbackManagerServiceImpl.java
+@@ -134,6 +134,9 @@ class RollbackManagerServiceImpl extends IRollbackManager.Stub implements Rollba
+     private static final String TAG = "RollbackManager";
+     private static final boolean LOCAL_LOGV = Log.isLoggable(TAG, Log.VERBOSE);
+ 
++    private static final long MAX_ROLLBACK_LIFETIME_DURATION_MILLIS =
++            TimeUnit.DAYS.toMillis(365);
++
+     // Rollbacks expire after 14 days.
+     private static final long DEFAULT_ROLLBACK_LIFETIME_DURATION_MILLIS =
+             extendRollbackLifetime() ? TimeUnit.DAYS.toMillis(60) : TimeUnit.DAYS.toMillis(14);
+@@ -610,6 +613,8 @@ class RollbackManagerServiceImpl extends IRollbackManager.Stub implements Rollba
+                 DEFAULT_ROLLBACK_LIFETIME_DURATION_MILLIS);
+         if (mRollbackLifetimeDurationInMillis < 0) {
+             mRollbackLifetimeDurationInMillis = DEFAULT_ROLLBACK_LIFETIME_DURATION_MILLIS;
++        } else if (mRollbackLifetimeDurationInMillis > MAX_ROLLBACK_LIFETIME_DURATION_MILLIS) {
++            mRollbackLifetimeDurationInMillis = MAX_ROLLBACK_LIFETIME_DURATION_MILLIS;
+         }
+         Slog.d(TAG, "mRollbackLifetimeDurationInMillis=" + mRollbackLifetimeDurationInMillis);
+         runExpiration();
+@@ -787,6 +792,17 @@ class RollbackManagerServiceImpl extends IRollbackManager.Stub implements Rollba
+             if (rollbackLifetimeMillis <= 0) {
+                 rollbackLifetimeMillis = mRollbackLifetimeDurationInMillis;
+             }
++            if (rollbackLifetimeMillis > MAX_ROLLBACK_LIFETIME_DURATION_MILLIS) {
++                Slog.e(
++                        TAG,
++                        "rollbackLifetimeMillis "
++                                + rollbackLifetimeMillis
++                                + " for rollback id "
++                                + rollback.info.getRollbackId()
++                                + " is capped to "
++                                + MAX_ROLLBACK_LIFETIME_DURATION_MILLIS);
++                rollbackLifetimeMillis = MAX_ROLLBACK_LIFETIME_DURATION_MILLIS;
++            }
+ 
+             Instant rollbackExpiryTimestamp = rollback.getTimestamp()
+                     .plusMillis(rollbackLifetimeMillis);

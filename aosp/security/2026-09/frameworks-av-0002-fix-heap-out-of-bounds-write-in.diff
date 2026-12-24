@@ -1,0 +1,21 @@
+Fix heap out-of-bounds write in MatroskaSource::read
+
+No CVE: a security fix of the same Android security release.
+AOSP f3bd2850bafd6014b1c287cc9b00fd5f7a0e71e4 (android-security-16.0.0)
+
+diff --git a/media/module/extractors/mkv/MatroskaExtractor.cpp b/media/module/extractors/mkv/MatroskaExtractor.cpp
+--- a/media/module/extractors/mkv/MatroskaExtractor.cpp
++++ b/media/module/extractors/mkv/MatroskaExtractor.cpp
+@@ -1108,10 +1108,9 @@ media_status_t MatroskaSource::read(
+             AMediaFormat_delete(meta);
+             if (bigEndian == 1 && bitPerFrame == 16) {
+                 // Big-endian -> little-endian
+-                uint16_t *dstData = (uint16_t *)frame->data() + frame->range_offset();
+-                uint16_t *srcData = (uint16_t *)frame->data() + frame->range_offset();
++                uint16_t *data = (uint16_t *)((uint8_t *)frame->data() + frame->range_offset());
+                 for (size_t i = 0; i < frame->range_length() / 2; i++) {
+-                    dstData[i] = ntohs(srcData[i]);
++                    data[i] = ntohs(data[i]);
+                 }
+             }
+         }

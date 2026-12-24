@@ -1,0 +1,19 @@
+Fix crash in getOverrideLocaleConfig when package is not found
+
+CVE-2026-49935 (high)
+AOSP 1b9a78c1ed8dc1dfde7e1062e829890423d827aa (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/locales/LocaleManagerService.java b/services/core/java/com/android/server/locales/LocaleManagerService.java
+--- a/services/core/java/com/android/server/locales/LocaleManagerService.java
++++ b/services/core/java/com/android/server/locales/LocaleManagerService.java
+@@ -763,6 +763,10 @@ public class LocaleManagerService extends SystemService {
+                 false /* allowAll */, ActivityManagerInternal.ALLOW_NON_FULL,
+                 "getOverrideLocaleConfig", /* callerPackage= */ null);
+ 
++        if (getPackageUid(appPackageName, userId) < 0) {
++            return null;
++        }
++
+         if (!isPackageOwnedByCaller(appPackageName, userId, null, null)
+                 && !isCallerInstaller(appPackageName, userId)
+                 && !(isCallerFromCurrentInputMethod(userId)
