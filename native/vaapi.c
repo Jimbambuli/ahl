@@ -12,6 +12,10 @@
  *
  * NAMED DEVIATION: FFmpeg's VA-API encoders take the bit rate and frame rate only when they open, VA-API with every picture.
  * This program's vaEndPicture, which libavcodec calls, adds the changed rates to the picture; goes away when FFmpeg does it.
+ *
+ * NAMED DEVIATION: FFmpeg makes a new VA-API context when the picture size of a VP9 stream changes, Mesa's (radeonsi) has the
+ * references in the context: a picture predicted from one of another size (WebRTC's streams have them) came out as garbage.
+ * This program's vaDestroyContext keeps a VP9 decoder's context for the next vaCreateContext; goes away when FFmpeg keeps it.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -183,13 +187,40 @@ typedef struct session {
     uint32_t next_id;
     VAConfigID vpp_config;
     VAContextID vpp;
+    int32_t keeps;          /* a VP9 decoder on Mesa: its context outlives a change of the picture size (see the head) */
+    VAContextID kept;       /* that context while FFmpeg has none */
+    int32_t profile;        /* the profile it is for */
 } session;
+
+static __thread session* keeper;   /* the session FFmpeg decodes for in this thread, if it keeps its context */
 
 static enum AVPixelFormat hw_format(AVCodecContext* ctx, const enum AVPixelFormat* formats) {
     (void)ctx;
     for (const enum AVPixelFormat* f = formats; *f != AV_PIX_FMT_NONE; f++) if (*f == AV_PIX_FMT_VAAPI) return *f;
     LOG("the stream needs a format VA-API does not decode\n");
     return AV_PIX_FMT_NONE;
+}
+
+VAStatus vaDestroyContext(VADisplay d, VAContextID c) {
+    static VAStatus (*next)(VADisplay, VAContextID);
+    if (next == NULL) next = (VAStatus (*)(VADisplay, VAContextID))dlsym(RTLD_NEXT, "vaDestroyContext");
+    if (keeper == NULL || keeper->kept != VA_INVALID_ID) return next(d, c);
+    keeper->kept = c;
+    return VA_STATUS_SUCCESS;
+}
+
+VAStatus vaCreateContext(VADisplay d, VAConfigID config, int w, int h, int flag, VASurfaceID* targets, int n, VAContextID* out) {
+    static VAStatus (*next)(VADisplay, VAConfigID, int, int, int, VASurfaceID*, int, VAContextID*);
+    if (next == NULL) next = (VAStatus (*)(VADisplay, VAConfigID, int, int, int, VASurfaceID*, int, VAContextID*))dlsym(RTLD_NEXT, "vaCreateContext");
+    session* s = keeper;
+    if (s != NULL && s->kept != VA_INVALID_ID) {
+        const VAContextID kept = s->kept;
+        if (s->profile == s->ctx->profile) { s->kept = VA_INVALID_ID; *out = kept; return VA_STATUS_SUCCESS; }
+        vaDestroyContext(d, kept);   /* of another profile: s->kept is set, so for real */
+        s->kept = VA_INVALID_ID;
+    }
+    if (s != NULL) s->profile = s->ctx->profile;
+    return next(d, config, w, h, flag, targets, n, out);
 }
 
 static int32_t open_decoder(session* s) {
@@ -199,6 +230,8 @@ static int32_t open_decoder(session* s) {
     s->ctx->get_format = hw_format;
     s->ctx->extra_hw_frames = 8;   /* pictures the HAL has not taken yet */
     s->ctx->thread_count = 1;
+    const char* vendor = vaQueryVendorString(display());
+    s->keeps = s->kind == AHL_VAAPI_VP9 && vendor != NULL && strstr(vendor, "Mesa") != NULL;
     return avcodec_open2(s->ctx, c, NULL) < 0 ? -EINVAL : 0;
 }
 
@@ -223,7 +256,7 @@ static int32_t receive(session* s) {
     }
 }
 
-static int32_t decode(session* s, const ahl_vaapi_msg* m) {
+static int32_t decode_input(session* s, const ahl_vaapi_msg* m) {
     if (m->size > s->in_size) return -EINVAL;
     int32_t r = 0;
     if (m->size > 0) {
@@ -243,6 +276,13 @@ static int32_t decode(session* s, const ahl_vaapi_msg* m) {
         avcodec_flush_buffers(s->ctx);   /* ready for more input after the end */
     }
     return 0;
+}
+
+static int32_t decode(session* s, const ahl_vaapi_msg* m) {
+    keeper = s->keeps ? s : NULL;
+    const int32_t r = decode_input(s, m);
+    keeper = NULL;
+    return r;
 }
 
 /* a VA surface on the linear dma-buf fd, one layer per plane (DRM PRIME 2: layers[i] format, offset[i], pitch[i]); 0 or -errno */
@@ -504,6 +544,7 @@ end:
     drop_pictures(s);
     if (s->vpp != VA_INVALID_ID) { vaDestroyContext(display(), s->vpp); vaDestroyConfig(display(), s->vpp_config); }
     close_encoder(s);
+    if (s->kept != VA_INVALID_ID) vaDestroyContext(display(), s->kept);
     if (s->in != NULL) munmap(s->in, s->in_size);
     close(s->sock);
     free(s);
@@ -586,7 +627,7 @@ static int32_t open_session(uint32_t kind, int32_t encoder, int32_t* out) {
         return 0;
     }
     session* s = calloc(1, sizeof *s);
-    s->sock = sv[1]; s->kind = kind; s->vpp = VA_INVALID_ID;
+    s->sock = sv[1]; s->kind = kind; s->vpp = s->kept = VA_INVALID_ID;
     int32_t r = open_decoder(s);
     pthread_t t;
     atomic_fetch_add(&decoder_sessions, 1u);
@@ -635,7 +676,7 @@ static int32_t encoder_main(uint32_t kind, pid_t parent) {
     if (kind >= AHL_VAAPI_KINDS || !(probe() & (1u << (AHL_VAAPI_ENCODES + kind)))) return 1;
     session* s = calloc(1, sizeof *s);
     if (s == NULL) return 1;
-    s->sock = AHL_VAAPI_SESSION_FD; s->kind = kind; s->encoder = 1; s->vpp = VA_INVALID_ID;
+    s->sock = AHL_VAAPI_SESSION_FD; s->kind = kind; s->encoder = 1; s->vpp = s->kept = VA_INVALID_ID;
     serve_session(s);   /* an encoder opens with its first picture's settings */
     return 0;
 }
