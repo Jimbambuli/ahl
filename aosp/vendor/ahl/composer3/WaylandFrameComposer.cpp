@@ -500,7 +500,7 @@ struct WaylandFrameComposer::State {
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
     };
     // how a task's window may be activated (xdg-activation-v1), as the broker told it: a token of the desktop's launcher
-    // (ahl's XDG_ACTIVATION_TOKEN), or one for the user's input in the window of the app that started it
+    // (ahl's XDG_ACTIVATION_TOKEN, a notification's), or one for the user's input in the window of the app that started it
     // (askToken; empty until the compositor gave it); used when its window is configured
     struct Asked {
         std::string token;
@@ -3480,7 +3480,7 @@ void State::releaseHeld() {
 // TITLE", the task's window is made named as its app (again: a new title); "home ID", the home task is no window of the
 // desktop (draft 7.2 §8): it gets none, its layers make none; "removed ID", the task is gone (its window goes without
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
-// launcher with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
+// launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "kept ID", the broker left the task's size as it was after the desktop's
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch

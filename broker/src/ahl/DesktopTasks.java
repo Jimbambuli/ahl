@@ -47,6 +47,11 @@ final class DesktopTasks {
     /** the system's next start of pkg is a dialog for the app of uid: activated like that app's own start if it is the active one */
     static void systemStartFor(String pkg, int uid) { if (uid < 0) startsFor.remove(pkg); else startsFor.put(pkg, uid); }
 
+    // the activation token of the user's click on a notification while its PendingIntent is sent: the start runs on this thread
+    private static final ThreadLocal<String> clickToken = new ThreadLocal<>();
+
+    static void clickToken(String token) { if (token == null || token.isEmpty()) clickToken.remove(); else clickToken.set(token); }
+
     static void launcherToken(String pkg, String token) {
         if (token == null || token.isEmpty()) launcherTokens.remove(pkg); else launcherTokens.put(pkg, token);
     }
@@ -148,12 +153,12 @@ final class DesktopTasks {
             @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return null; }
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
                 final int id = task.taskId, caller = info.getRealCallingUid();
-                final String pkg = a.packageName;
+                final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
                 if (!home) placeFirst(atm, id);
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
-                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by); });
+                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked); });
             }
         });
         Thread t = new Thread(() -> {
@@ -591,16 +596,17 @@ final class DesktopTasks {
         try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
     }
 
-    /** an activity of pkg started into task id by uid caller: from the launcher "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b) {
+    /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing */
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b, String clicked) {
         Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
         String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
         Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
         if (forApp != null) caller = forApp;
+        if (token == null) token = clicked;
         if (token != null) {
-            D.log("desktop tasks: task " + id + " started from the launcher (its activation token)");
+            D.log("desktop tasks: task " + id + " started from " + (clicked == null ? "the launcher" : "a notification") + " (its activation token)");
             send("activate " + id + " " + token);
             wanted = id;
             return;
