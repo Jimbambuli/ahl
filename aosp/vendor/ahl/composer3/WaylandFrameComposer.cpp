@@ -577,6 +577,7 @@ struct WaylandFrameComposer::State {
     // picture-in-picture: the broker's "pip ID on|off" (a task in Android's pinned mode): a layer above the windows where the
     // compositor has layers, else its toplevel as it is (the user's "Always on Top" of the desktop's window menu)
     std::set<int32_t> pips;
+    std::set<int32_t> minimized;   // the broker's "minimize ID" before the window: it is made minimized, until a new start wants it
     std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen before its first commit
     std::map<int32_t, std::pair<int32_t, int32_t>> maxSizes;   // the broker's "maxsize ID W H" (display pixels): a fixed size
     // the broker's "aspect ID RATIO BARS": a non-resizable app's aspect ratio, the world's bars above and below it (pixels), and
@@ -2915,6 +2916,10 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
             xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
             ALOGI("hwc3-wayland: task %d: fullscreen from the start", t->id);
         }
+        if (minimized.erase(t->id) != 0) {
+            xdg_toplevel_set_minimized(t->toplevel);
+            ALOGI("hwc3-wayland: task %d: minimized from the start", t->id);
+        }
     }
     setIcon(t);
     wl_surface_commit(t->surface);   // no buffer: asks for the first configure
@@ -3637,6 +3642,7 @@ void State::taskLine(const std::string& line) {
         pips.erase(id);
         exportAsked.erase(id);
         fullscreens.erase(id);
+        minimized.erase(id);
         maxSizes.erase(id);
         aspects.erase(id);
         sessionOf.erase(id);
@@ -3717,7 +3723,12 @@ void State::taskLine(const std::string& line) {
         if (!strcmp(what, "maximize")) strcpy(what, strcmp(how, "off") ? "maximize" : "unmaximize");
         std::unique_lock l(mu);
         auto it = tasks.find(id);
-        if (it != tasks.end()) request(it->second.get(), what, a, b);
+        const bool window = it != tasks.end() && it->second->toplevel != nullptr;
+        if (!strcmp(what, "minimize")) {   // the user went on before the window was there: its start is no longer wanted
+            if (!window && removed.count(id) == 0) minimized.insert(id);
+            if (!window || !it->second->shown) asked.erase(id);
+        }
+        if (it != tasks.end() && (window || strcmp(what, "minimize"))) request(it->second.get(), what, a, b);
         return;
     }
     int32_t w = 0, h = 0;
@@ -3835,6 +3846,7 @@ void State::taskLine(const std::string& line) {
     if (withToken || sscanf(line.c_str(), "launched %d %d", &id, &by) == 2) {
         std::unique_lock l(mu);
         if (removed.count(id) != 0) return;
+        minimized.erase(id);
         if (!withToken) {
             if (asked.count(id) == 0) askToken(id, by, true);   // the launcher's token is the stronger word
             return;
