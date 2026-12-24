@@ -100,6 +100,17 @@ again() {
   echo "$w $b $c ${a:-?} $([ ${nm:-0} -gt 0 ] && echo 1 || echo 0) $(focus) $(tail -n +$((n + 1)) $L | grep -cE "hwc3-wayland: task [0-9]+: xdg_toplevel \".*app id ${FX//./\\.} ")" >> $O/again.txt
   [ $c = night ] && sh uimode night no > /dev/null 2>&1
 }
+# NAME SIZE cold|warm [EXTRAS] [SECONDS]: fixtest's activity Shape$NAME started by the shell in a new task, SIZE its remembered window (dp, - for none), warm with its process running (another window of the app: closing the last one ends the process):
+# "NAME SIZE STATE CREATES RELAUNCHES SIZES WINDOW", the sizes it was made at and its window's (without the window's session of the desktop, which gives it the size of the app's last one)
+shape() {
+  local n t; if [ $2 = - ]; then config $FX size; else config $FX size $2; fi
+  [ $3 = cold ] && sh activity force-stop $FX > /dev/null 2>&1; closeall; config $FX session; [ $3 = warm ] && open $FX/.Opener > /dev/null; n=$(wc -l < $L); t=$(open "$FX/.Shape\$$1 ${4:-}"); sleep ${5:-1}
+  echo "$1 $2 $3 $(tail -n +$((n + 1)) $L | grep -c "FIX *: shape create") $(tail -n +$((n + 1)) $L | grep -cE "wm_relaunch[a-z_]*_activity: \[0,[0-9]+,${t:-0},") $(tail -n +$((n + 1)) $L | grep -oE "shape create [A-Za-z]+ [0-9]+x[0-9]+" | awk '{print $4}' | paste -sd,) $(grep -oE "hwc3-wayland: task $t at [0-9,]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{print $6}')" >> $O/shapes.txt
+}
+config() { timeout 120 bash $B/box.sh am cmd config put $1 $2 ${3:-} >> $O/config.txt 2>&1; }
+: > $O/shapes.txt
+for x in ${AHL_START_SHAPES-Plain:- Portrait:- Landscape:- Sensor:- PortraitFixed:- LandscapeFixed:- PortraitMax:- Least:- Portrait:900x560 Portrait:-:Landscape}; do IFS=: read -r a z next <<< "$x"; for st in cold warm; do shape $a $z $st "${next:+--es next $next}" ${next:+3}; done; done
+config $FX size 500x400
 # (fullscreen first: Android keeps the bounds an activity had as a freeform task)
 : > $O/again.txt
 for x in ${AHL_START_AGAIN-fullscreen:alone:finish-next freeform:alone:finish-next freeform:hello:finish-next freeform:alone:affinity-next freeform:alone:next-finish freeform:alone:finish-100-next freeform:alone:recreate freeform:alone:locale freeform:alone:night freeform:home:finish-next}; do IFS=: read -r w b c <<< "$x"; again $w $b $c; done
@@ -149,6 +160,11 @@ chk "apps the shell starts behind a task in the windowing mode fullscreen start 
 chk "a window opened after the active one was closed has the focus, none is given back to the closed one (closed $TX, new $TY, focus $FY)" "[ -n '$TY' ] && [ '$FY' = '$TY' ] && ! grep -q 'desktop tasks: task $TY started without the user' $O/broker.log"
 chk "placing a new window (within the start) leaves the start's action as it is: no wtf of ActionChain" "grep -q 'desktop tasks: task [0-9]* .* placed: ' $O/broker.log && ! grep -qE 'improperly balanced ActionChain|Improperly balanced ActionChain|double-close action-chain' $L"
 fi
+while read -r a z st n re sizes win; do   # an activity's size is there before it is made (a window that is not resizable grows by the world's caption then, Mutter)
+  fits=1; IFS=, read -ra made <<< "$sizes"; bar=0; [[ $a == *Fixed ]] && bar=60
+  for m in "${made[@]}"; do [ ${m%x*} = "${win%x*}" ] && [ ${m#*x} -le "${win#*x}" ] && [ $((${win#*x} - ${m#*x})) -le $bar ] || fits=0; done
+  chk "$a (remembered size $z, $st) and what it goes on to: each activity is made once, at the window's size (made $n times, $re of them again: $sizes, window $win)" "[ $re = 0 ] && [ $fits = 1 ] && [ $n = ${#made[@]} ]"
+done < $O/shapes.txt
 while read -r w b c t shown f new; do   # an app goes on in its own window
   case $b:$c in
     home:*) chk "the app goes on to its next activity after the home key ($w, $c): its window stays minimized" "[ $shown = 0 ] && [ '$f' = $t ]";;
@@ -156,7 +172,7 @@ while read -r w b c t shown f new; do   # an app goes on in its own window
     *) chk "the app goes on in its own window ($w, $b, $c): the window stays, shows it and has the focus (task $t, focus $f, new windows $new)" "[ $shown = 1 ] && [ '$f' = $t ] && [ $new = 0 ]";;
   esac
 done < $O/again.txt
-[ $(wc -l < $O/again.txt) -gt 0 ] || [ -n "${AHL_START_CASES:-}" ] || chk "the cases of an app that goes on in its own window ran" false
+[ $(cat $O/again.txt $O/shapes.txt | wc -l) -gt 20 ] || [ -n "${AHL_START_CASES:-}$AHL_START_ONLY" ] || chk "the cases of the starts in a window ran" false
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt

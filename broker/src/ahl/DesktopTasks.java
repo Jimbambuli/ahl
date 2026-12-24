@@ -90,7 +90,11 @@ final class DesktopTasks {
             }
             // a task's activity type is known once its activity is in it: by the next change
             @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); }); }
-            @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
+            @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) {
+                // a new task comes to the front with its activity in it, not started yet: placed now it is made once, at its size
+                placeFirst(atm, i.taskId);
+                TASKS.execute(() -> tellUntold(atm, ctx));
+            }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> {
                     if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx);
@@ -155,7 +159,7 @@ final class DesktopTasks {
                 final int id = task.taskId, caller = info.getRealCallingUid();
                 final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
-                if (!home) placeFirst(atm, id);
+                if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked); });
