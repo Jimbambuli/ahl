@@ -50,6 +50,7 @@ a install -r $T/broker/st_dbg.apk > $O/c-install.txt 2>&1
 a shell am start -W -n $P/$P.Main > $O/c-start.txt 2>&1; a shell am start -W -n $DP/$P.Main >> $O/c-start.txt 2>&1
 timeout 5 $AD jdwp > $O/c-jdwp.txt; a shell dumpsys activity processes > $O/c-ps.txt
 a push $AD /data/local/tmp/x > $O/c-push.txt 2>&1; a pull /data/local/tmp/x $O/c-pull > /dev/null 2>&1; cmp $AD $O/c-pull && echo same >> $O/c-push.txt
+for i in $(seq 100); do a shell ls /sdcard/Android > /dev/null 2>&1 && break; sleep 0.2; done   # the volume is mounted after the boot
 a push $T/data/bus.conf /sdcard/ahladbd/new/ahl-adbd.txt > $O/c-sdcard.txt 2>&1; a shell cat /sdcard/ahladbd/new/ahl-adbd.txt | cmp - $T/data/bus.conf && echo same >> $O/c-sdcard.txt
 r() { a shell run-as "$@"; echo "rc $?"; }
 r $DP id -u > $O/c-ras.txt 2>&1; r $DP --user 0 pwd >> $O/c-ras.txt 2>&1; r $DP "sh -c 'exit 7'" >> $O/c-ras.txt 2>&1; r $DP cat < $T/data/bus.conf | head -n -1 | cmp - $T/data/bus.conf && echo same >> $O/c-ras.txt
