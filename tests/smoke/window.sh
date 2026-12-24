@@ -333,7 +333,7 @@ if [ $C = kwin ]; then
   read -r DX DY DW DH <<< "$(place $SW2)"
   sh activity task resize $T9 $((DX - 40)) $((DY - 80)) $((DX + DW + 40)) $((DY + DH + 80)) > /dev/null 2>&1; sleep 1.5
   read -r AX AY AW AH <<< "$(place $T9)"; NT=$(grep -c 'PAD touch down' $L)
-  for f in 20 50 80; do for g in 30 80; do drive $E "tapxy:$(( DX + DW * f / 100 - AX )),$(( DY + DH * g / 100 - AY ))" >> $O/drive.txt 2>&1; sleep 0.3; done; done
+  for f in 20 50 80; do for g in 30 80; do drive $E "tapxy:$(lg $(( DX + DW * f / 100 - AX ))),$(lg $(( DY + DH * g / 100 - AY )))" >> $O/drive.txt 2>&1; sleep 0.3; done; done
   sleep 1; sh window dump-visible-window-views > $O/views-over.zip 2> /dev/null
   echo "dialog $DX,$DY ${DW}x$DH app $AX,$AY ${AW}x$AH touches $(( $(grep -c 'PAD touch down' $L) - NT )) of 6, dialog there $(python3 -I $B/viewdump.py $O/views-over.zip 'Application Error' 2> /dev/null | grep -c aerr_close)" > $O/over.txt
 fi
