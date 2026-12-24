@@ -1,1 +1,3 @@
 service.adb.listen_addrs=localfilesystem:/data/adbd.sock
+# init sets it for a running service; without it ART in a program of the shell (dalvikvm) waits for adbd and does not end
+init.svc.adbd=running

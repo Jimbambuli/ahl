@@ -46,7 +46,7 @@ public class NsProbe extends Activity {
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("reopen".equals(step)) reopenAll(i);
             else if ("fds".equals(step)) fds();
-            else if ("shell".equals(step)) shell();
+            else if ("shell".equals(step)) { shell(); names(); }
             else if ("keys".equals(step)) for (String l : (Keys.probe(pkg) + Keys.use(this) + Keys.calls(pkg)).split("\n")) log(l);
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
@@ -387,8 +387,21 @@ public class NsProbe extends Activity {
 
     static native String popen(String cmd);
 
+    /** The machine's name as the app gets it: libcore, the resolver, by path, the system call. */
+    void names() throws Exception {
+        log("name uname " + android.system.Os.uname().nodename);
+        Thread t = new Thread(() -> { try { log("name localhost " + java.net.InetAddress.getLocalHost()); } catch (Exception e) { log("name localhost FAILED " + e); } });
+        t.start();
+        t.join();
+        try { log("name path " + new String(Files.readAllBytes(new File("/proc/sys/kernel/hostname").toPath())).trim()); }
+        catch (java.io.IOException e) { log("name path refused"); }
+        byte[] u = new byte[390];
+        Try.call(63, (Object) u);
+        log("name syscall " + new String(u, 65, 65).split("\0")[0]);
+    }
+
     void shell() throws Exception {
-        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; ls -d /usr/bin 2>&1; /usr/bin/true 2> /dev/null; echo \"usr run $?\"; echo end";
+        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; ls -d /usr/bin 2>&1; /usr/bin/true 2> /dev/null; echo \"usr run $?\"; echo \"name $(uname -n)\"; cat /proc/sys/kernel/hostname 2>&1; echo end";
         System.loadLibrary("isosh");
         for (String l : popen(c).split("\n")) log("shell popen " + l);
         java.lang.Process p = new ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start();

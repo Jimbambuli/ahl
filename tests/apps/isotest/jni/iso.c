@@ -1,4 +1,4 @@
-// libiso: direct system calls (no libc) for isotest: call(nr, a..f) -> result or -errno; a String arg is passed as UTF-8 bytes, a byte[] as a pointer to a copy, a Number as is.
+// libiso: direct system calls (no libc) for isotest: call(nr, a..f) -> result or -errno; a String arg is passed as UTF-8 bytes, a byte[] as a pointer to a copy (what the call wrote there is in the array afterwards), a Number as is.
 // Callers use x86_64 numbers and open flags; built as arm64 code the library translates them to arm64's (as_arm64), using the call arm64's libc makes where arm64 has none (open, stat, unlink).
 // A number without an entry is not made (-9998).
 #include <jni.h>
@@ -23,7 +23,7 @@ static int64_t open_flags(int64_t f) {
     return (f & ~(int64_t)0740000) | (f & 040000 ? 0200000 : 0) | (f & 0100000 ? 0400000 : 0) | (f & 0200000 ? 040000 : 0) | (f & 0400000 ? 0100000 : 0);
 }
 static int64_t as_arm64(int64_t n, int64_t* v) {
-    static const int16_t same[][2] = {{1, 64}, {3, 57}, {5, 80}, {17, 67}, {41, 198}, {42, 203}, {49, 200}, {50, 201}, {53, 199}, {55, 209}, {59, 221}, {62, 129}, {76, 45},
+    static const int16_t same[][2] = {{1, 64}, {3, 57}, {5, 80}, {17, 67}, {41, 198}, {42, 203}, {49, 200}, {50, 201}, {53, 199}, {55, 209}, {59, 221}, {62, 129}, {63, 160}, {76, 45},
         {101, 117}, {129, 138}, {140, 141}, {141, 140}, {144, 119}, {145, 120}, {155, 41}, {157, 167}, {188, 5}, {200, 130}, {234, 131}, {254, 27}, {262, 79},
         {263, 35}, {267, 78}, {268, 53}, {272, 97}, {280, 88}, {294, 26}, {298, 241}, {302, 261}, {308, 268}, {310, 270}, {311, 271}, {316, 276}, {319, 279},
         {321, 280}, {322, 281}};
@@ -73,7 +73,12 @@ JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_call(JNIEnv* e
     nr = as_arm64(nr, v);
     if (nr < 0) return -9998;
 #endif
-    return sys(nr, v[0], v[1], v[2], v[3], v[4], v[5]);
+    const int64_t r = sys(nr, v[0], v[1], v[2], v[3], v[4], v[5]);
+    for (jint i = 0; i < (*env)->GetArrayLength(env, args) && i < 6; i++) {
+        jobject o = (*env)->GetObjectArrayElement(env, args, i);
+        if ((*env)->IsInstanceOf(env, o, bytes)) (*env)->SetByteArrayRegion(env, o, 0, (*env)->GetArrayLength(env, o), (jbyte*)buf[i]);
+    }
+    return r;
 }
 
 JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_peerPidfd(JNIEnv* env, jclass c, jlong fd) {

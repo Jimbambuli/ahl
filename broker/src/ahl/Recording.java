@@ -256,9 +256,8 @@ final class Recording {
     private static final Pattern MAC = Pattern.compile("(?<![\\w:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![\\w:])");
 
     String text(String t) {
-        String home = System.getenv("AHL_DESKTOP_HOME"), user = System.getenv("USER"), host = null;
+        String home = System.getenv("AHL_DESKTOP_HOME"), user = System.getenv("USER"), host = System.getenv("HOSTNAME");
         if (home == null) home = System.getenv("HOME");
-        try { host = new String(Files.readAllBytes(new File("/proc/sys/kernel/hostname").toPath())).trim(); } catch (IOException e) { }
         if (home != null && home.length() > 1) t = sub("home", Pattern.compile(Pattern.quote(home) + "(?![\\w.-])"), t, m -> "~");
         t = sub("home", Pattern.compile("/home/[^/\\s\"':]+"), t, m -> "~");
         if (user != null && user.length() >= 3) t = sub("user", Pattern.compile("(?<![\\w.-])" + Pattern.quote(user) + "(?![\\w-])"), t, m -> "<user>");

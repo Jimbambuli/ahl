@@ -50,6 +50,7 @@ a install -r $T/broker/st_dbg.apk > $O/c-install.txt 2>&1
 a shell am start -W -n $P/$P.Main > $O/c-start.txt 2>&1; a shell am start -W -n $DP/$P.Main >> $O/c-start.txt 2>&1
 timeout 5 $AD jdwp > $O/c-jdwp.txt; a shell dumpsys activity processes > $O/c-ps.txt
 a push $AD /data/local/tmp/x > $O/c-push.txt 2>&1; a pull /data/local/tmp/x $O/c-pull > /dev/null 2>&1; cmp $AD $O/c-pull && echo same >> $O/c-push.txt
+for i in $(seq 100); do a shell ls /sdcard/Android > /dev/null 2>&1 && break; sleep 0.2; done   # the volume is mounted after the boot
 a push $T/data/bus.conf /sdcard/ahladbd/new/ahl-adbd.txt > $O/c-sdcard.txt 2>&1; a shell cat /sdcard/ahladbd/new/ahl-adbd.txt | cmp - $T/data/bus.conf && echo same >> $O/c-sdcard.txt
 r() { a shell run-as "$@"; echo "rc $?"; }
 r $DP id -u > $O/c-ras.txt 2>&1; r $DP --user 0 pwd >> $O/c-ras.txt 2>&1; r $DP "sh -c 'exit 7'" >> $O/c-ras.txt 2>&1; r $DP cat < $T/data/bus.conf | head -n -1 | cmp - $T/data/bus.conf && echo same >> $O/c-ras.txt
@@ -84,6 +85,6 @@ chk "adb logcat reads the world's log" 'grep -q " ActivityTaskManager:\| Activit
 chk "adb jdwp: the debuggable app with the pid ActivityManager knows, no other process" '[ $(grep -c . $O/c-jdwp.txt) = 1 ] && grep -q "ProcessRecord{[^ ]* $(cat $O/c-jdwp.txt):$DP/" $O/c-ps.txt && grep -q "ProcessRecord{[^ ]* [0-9]*:$P/" $O/c-ps.txt'
 chk "adb root, remount and another user are refused" 'grep -q "cannot run as root in production builds" $O/c-refused.txt && grep -q "remount: inaccessible" $O/c-refused.txt && grep -q "couldn.t create User" $O/c-refused.txt'
 for i in $(seq 200); do flock -n $AHL_HOME/broker.lock true && break; sleep 0.1; done
-chk "adb reboot ends the world, which starts again" 'flock -n $AHL_HOME/broker.lock true && $CLI boot && [ "$(prop init.svc.adbd)" = stopped ]'
+chk "adb reboot ends the world, which starts again" 'flock -n $AHL_HOME/broker.lock true && $CLI boot && [ "$(prop init.svc.adbd)" = running ]'
 cat $O/summary.txt
 [ $ok = 0 ]

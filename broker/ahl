@@ -147,6 +147,7 @@ run_broker() {
   if [ -f /.flatpak-info ]; then v=portal; else v=${XDG_CONFIG_HOME:-$HOME/.config}/autostart; fi
   export AHL_AUTOSTART=${AHL_AUTOSTART-$v}
   for v in AHL_PIPEWIRE AHL_DESKTOP_DATA AHL_AUTOSTART; do [ -z "${!v}" ] && unset $v; done
+  export HOSTNAME   # the machine's name, as bash has it: a recording leaves it out (ahl.Recording)
   version > $W/run/version; rm -f $W/run/update
   # the broker in the device world: in this sandbox in a Flatpak, natively in one of its own (world_sandbox)
   if [ -f /.flatpak-info ]; then bash $AHL_B/device-world.sh || true   # waited for: its sandbox ends with this process
@@ -155,7 +156,7 @@ run_broker() {
 
 # Natively the device world gets a sandbox like the Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker checks namespaces by realpath), the host's user files, /sys and passed-on devices; own pid namespace, ends with the broker.
 world_sandbox() {
-  local e r d sb=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
+  local e r d sb=(bwrap --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
     --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc
     --bind /sys /sys)
   for d in /home /run /var /tmp /opt /srv /mnt /media; do sb+=(--bind-try $d $d); done

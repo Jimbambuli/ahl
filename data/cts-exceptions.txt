@@ -822,3 +822,7 @@ android.server.wm.animations.SplashscreenTests#testSplashscreenContent_FreeformW
 android.appenumeration.cts.AppEnumerationTests#startActivityWithPersistableUriGrant_canSeeProviderAfterUpdated
 android.appenumeration.cts.AppEnumerationTests#startActivityWithUriGrant_cannotSeeProviderAfterUpdated
 android.appenumeration.cts.AppEnumerationTests#startActivityWithUri_canSeePermissionProtectedProvider
+
+[no Thermal HAL (a desktop's temperatures are not made up): getThermalHeadroomThresholds throws IllegalStateException and registerThermalHeadroomListener returns false, as on a device whose HAL is not connected]
+android.thermal.cts.NativeThermalTest#testGetThermalHeadroomThresholds
+android.thermal.cts.NativeThermalTest#testThermalHeadroomRegisterNullListener

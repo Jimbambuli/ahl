@@ -60,8 +60,8 @@ if [ "$role" = hal ]; then
     [ -z "$IN" ] && { mkdir -p $sd; for n in $AHL_HAL_SOCKETS; do ln -sfn $sd/${n%%:*} $DW/socket/${n%%:*}; done; }; fi
   # a service init lets signal every uid's processes (AHL_HAL_PIDS: lmkd) is in the world's pid namespace with its /proc, every other in
   # one of its own; all have the property service's socket and set what AOSP's policy lets their domain set
-  un=(--unshare-all) pr=(--proc /proc) fp=--expose-pids
-  [ -n "$AHL_HAL_PIDS" ] && un=(--unshare-ipc --unshare-uts --unshare-net --unshare-cgroup-try) pr=(--bind /proc /proc) fp=--share-pids
+  un=(--unshare-all --hostname localhost) pr=(--proc /proc) fp=--expose-pids
+  [ -n "$AHL_HAL_PIDS" ] && un=(--unshare-ipc --unshare-uts --hostname localhost --unshare-net --unshare-cgroup-try) pr=(--bind /proc /proc) fp=--share-pids
   hn=(); [ -n "$AHL_HAL_NET" ] && hn=(--share-net)
   # the Codec2 HAL (AHL_HAL_VAAPI): its VA-API helper (glibc, outside the sandbox, with /dev/dri) starts it with the control socket at
   # fd 9 and ends with it; without the helper the HAL lists no decoders
@@ -367,7 +367,7 @@ if [ "$role" = appzygote ]; then
   dbg=(); [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/app.sh ] || . $DV/test/adbd/app.sh
   own=(); [ ${#PK[@]} -gt 0 ] || own=(--setenv AHL_OWN "$OWN")
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
-  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
+  exec bwrap --die-with-parent --new-session --unshare-all --hostname localhost --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
@@ -413,7 +413,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
   [ "$1" = cmd ] && shift
   SH=$AHL_SHELL; mapfile -t ie < <(cat $WP/environ 2> /dev/null)
   cl=(/system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D shell "$@")
-  xb=() un=(--unshare-all) pr=(--proc /proc); if [ "$role" = adbd ]; then [ -n "$AHL_TEST_ADBD" ] && [ -z "$FP" ] && [ -f $DV/test/adbd/box.sh ] || { echo "box.sh: no adbd here" >&2; exit 2; }
+  xb=() un=(--unshare-all --hostname localhost) pr=(--proc /proc); if [ "$role" = adbd ]; then [ -n "$AHL_TEST_ADBD" ] && [ -z "$FP" ] && [ -f $DV/test/adbd/box.sh ] || { echo "box.sh: no adbd here" >&2; exit 2; }
     . $DV/test/adbd/box.sh; fi
   se=(); for v in AHL_START_SIZE AHL_START_DEBUG AHL_START_ACTIVATION; do [ -n "${!v}" ] && se+=("$v=${!v}"); done   # of this start (ahl.Shell.launch)
   if [ -z "$IN" ]; then
