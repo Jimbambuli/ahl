@@ -1038,6 +1038,7 @@ android.appsecurity.cts.CorruptApkTests#testSafeInstallOfCorruptAPK_b71361168
 android.appsecurity.cts.CorruptApkTests#testSafeInstallOfCorruptAPK_b79488511
 android.os.cts.ProcfsHostTests#testProcPidStat
 android.os.cts.ProcfsHostTests#testProcTidStat
+android.os.cts.EnvironmentTest#testHidePid2
 android.os.cts.EnvironmentTest#testHidePid2_direct
 
 [a native crash is known by its signal alone: crash_dump reports to system_server's socket /data/system/ndebugsocket, which an app's sandbox has not (data/system-services.txt, startObservingNativeCrashes), so no drop box entry and REASON_SIGNALED instead of REASON_CRASH_NATIVE]
@@ -1052,11 +1053,6 @@ android.cts.gwp_asan.RecoverableEnabledTest#testCrashToDropbox
 [the assistant's screenshot is of the display, of which the test's app must cover 60 % (its own window is 412x732 of 1280x800)]
 android.assist.cts.ScreenshotTest#testBlueScreenshot
 android.assist.cts.ScreenshotTest#testGreenScreenshot
-
-[BiometricPrompt's dialog is AhlDesktopFiles' DesktopBiometricPrompt, a window of the desktop (owner's decision 18.12.2026): the test looks for the views of SystemUI's by their ids]
-android.server.biometrics.BiometricActivityTests#testBiometricOrCredential_credentialButtonInvoked_noBiometricSensor
-android.server.biometrics.BiometricPromptContentViewTest#testMoreOptionsButton_onlyCredential_clickButton
-android.server.biometrics.BiometricSimpleTests#testSimpleCredentialAuth
 
 [no system partitions of a device: no super partition (DynamicPartitionsDeviceInfo) and no system update whose dexopt runs before the restart (PreRebootDexoptTest: /mnt/pre_reboot_dexopt)]
 android.compilation.cts.PreRebootDexoptTest#test

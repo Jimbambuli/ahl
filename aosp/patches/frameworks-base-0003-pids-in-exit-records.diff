@@ -4,7 +4,7 @@ getHistoricalProcessExitReasons() filters by the system's pids and reports
 them. An app in a pid namespace of its own knows its processes by other
 numbers. Note the inner pid when a process attaches, keep it with the exit
 record, also over a restart (a file beside the records), and use it for such a
-caller. Other callers see the records as before.
+caller; a record it gets asks for its trace by the system's pid. Other callers see the records as before.
 
 diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
 --- a/services/core/java/com/android/server/am/ActivityManagerService.java
@@ -68,7 +68,7 @@ diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/
          synchronized (mLock) {
              mAppExitInfoPersistTask = null;
          }
-@@ -1025,6 +1027,88 @@ public final class AppExitInfoTracker {
+@@ -1025,6 +1027,101 @@ public final class AppExitInfoTracker {
          });
      }
  
@@ -146,7 +146,11 @@ diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/
 +                inner = mInnerPidOfExit.get(exitKey(info));
 +            }
 +            final ApplicationExitInfo copy = new ApplicationExitInfo(info);
-+            if (inner != null) copy.setPid(inner);
++            if (inner != null) {
++                copy.setPid(inner);
++                // Its trace by the system's pid: several records can have the same pid inside.
++                if (info.getTraceFile() != null) copy.setAppTraceRetriever(retrieverOf(info.getPid()));
++            }
 +            if (filterPid <= 0 || copy.getPid() == filterPid) r.add(copy);
 +        }
 +        Collections.sort(r, (a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
@@ -154,10 +158,19 @@ diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/
 +        return r;
 +    }
 +
++    private IAppTraceRetriever retrieverOf(int pid) {
++        return new AppTraceRetriever() {
++            @Override
++            public ParcelFileDescriptor getTraceFileDescriptor(String packageName, int uid, int innerPid) {
++                return super.getTraceFileDescriptor(packageName, uid, pid);
++            }
++        };
++    }
++
      @VisibleForTesting
      ApplicationExitInfo obtainRawRecord(ProcessRecord app, @CurrentTimeMillisLong long timestamp) {
          ApplicationExitInfo info = mRawRecordsPool.acquire();
-@@ -1052,6 +1136,13 @@ public final class AppExitInfoTracker {
+@@ -1052,6 +1149,13 @@ public final class AppExitInfoTracker {
              info.setTimestamp(timestamp);
              info.setHasForegroundServices(app.mServices.hasReportedForegroundServices());
          }

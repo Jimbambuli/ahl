@@ -165,6 +165,8 @@ ping ping6
 # native lmkd): ProcessList's /dev/socket/lmkd; under memory pressure of the machine it ends cached apps (AHL 8.3 §6.4, named
 # exception lmkd)
 lmkd
+# the daemon that hands an app's Java threads to its ANR report (base_system.mk; data/system-services.txt: native tombstoned)
+tombstoned
 # AOSP's toolbox (base_system.mk): getprop, setprop, start, stop, getevent, modprobe in /system/bin, which an app runs as on a
 # device (app.te: toolbox_exec); the starter app's self-test lists the runtime's ro.ahl.* with getprop
 toolbox
@@ -295,7 +297,7 @@ absent system/etc/bpf/*,system/etc/kernel/*,system/etc/cgroups.json,system/etc/t
 absent system/bin/abb,system/bin/telecom,system/framework/telecom.jar,system/bin/uinput,system/framework/uinput.jar,system/lib64/libuinputcommand_jni.so,system/bin/run-as only in a CTS test world (components/device.sh: test/)
 absent system/bin/hid,system/framework/hid.jar,system/lib64/libhidcommand_jni.so,system/bin/screenrecord,system/bin/vr,system/framework/vr.jar,system/bin/bmgr,system/framework/bmgr.jar,system/bin/bu,system/framework/bu.jar,system/bin/dpm,system/bin/requestsync,system/framework/requestsync.jar,system/bin/abx*,system/bin/xml2abx,system/framework/abx.jar,system/bin/service,system/bin/aflags,system/bin/flags_health_check commands of adb's shell for a developer; no app runs them
 absent system/bin/atrace,system/bin/perfetto,system/bin/trace*,system/bin/trigger_perfetto,system/bin/heapprofd,system/bin/alloctop,system/bin/simpleperf*,system/bin/gpu_counter_producer,system/bin/procrank,system/bin/librank,system/bin/showmap,system/bin/dmabuf_dump,system/bin/schedtest,system/bin/sfdo,system/bin/pintool,system/bin/ldd,system/bin/lshal,system/bin/logwrapper,system/bin/secilc,system/bin/cpu-target-features,system/etc/perfetto/*,system/etc/ftrace_synthetic_events.conf tracing and measuring: need root or traced, which does not run here
-absent system/bin/debuggerd,system/bin/tombstoned,system/bin/pbtombstone,system/bin/dumpstate,system/bin/bugreport*,system/bin/incident*,system/framework/incident-helper-cmd.jar crash dumps and bug reports of a device
+absent system/bin/debuggerd,system/bin/pbtombstone,system/bin/dumpstate,system/bin/bugreport*,system/bin/incident*,system/framework/incident-helper-cmd.jar crash dumps and bug reports of a device
 absent system/etc/aconfig_flags.pb,system/*/etc/aconfig_flags.pb,system/etc/build_flags.json,system/*/etc/build_flags.json,system/etc/dirty-image-objects,system/*/etc/*.protolog.pb,system/etc/default_screenshot.png,system/etc/media_profiles_V1_0.dtd what build and developers read; the flags' values are in etc/aconfig
 absent system/etc/preloaded-classes classes every zygote would load before its first app: here each app has a zygote of its own, which would load them all for one app
 # --- libraries

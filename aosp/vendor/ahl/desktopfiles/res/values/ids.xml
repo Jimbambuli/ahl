@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the ids of the views of SystemUI's BiometricPrompt that DesktopBiometricPrompt has too -->
+<resources>
+    <item type="id" name="scrollView" />
+    <item type="id" name="subtitle" />
+    <item type="id" name="description" />
+    <item type="id" name="button_cancel" />
+    <item type="id" name="button_fallback" />
+    <item type="id" name="button_use_credential" />
+    <item type="id" name="button_negative" />
+    <item type="id" name="fallback_button" />
+    <item type="id" name="title" />
+    <item type="id" name="logo" />
+    <item type="id" name="logo_description" />
+    <item type="id" name="customized_view_more_options_button" />
+    <item type="id" name="lockPattern" />
+    <item type="id" name="lockPassword" />
+</resources>

@@ -129,10 +129,12 @@ if [ ! -f /.flatpak-info ]; then
     ins $RET 0 0 $ALLOW                 # 16
   } > $V/app-seccomp.bpf
 fi
-# init.rc's /data directories the services expect, and /data/local/tmp, where a test's shell command writes for a service's to read
+# init.rc's /data directories the services expect, and /data/local/tmp, where a test's shell command writes for a service's to read:
+# anr (the reports of apps that do not respond; ActivityManager keeps 64 of a day), misc/profman (`pm snapshot-profile`),
+# misc/connectivityblobdb (WifiKeystore), app-metadata (an updated system app's safety label), cache (Environment.getDownloadCacheDirectory)
 ahl_shared
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
-chmod 0751 $AHL_SYS/app-staging
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/anr $AHL_SYS/cache $AHL_SYS/app-metadata $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
+chmod 0751 $AHL_SYS/app-staging; chmod 0775 $AHL_SYS/anr $AHL_SYS/tombstones; chmod 0770 $AHL_SYS/cache $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb; chmod 0700 $AHL_SYS/app-metadata
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
 # /data/resource-cache: idmap2d's idmaps, which every app reads
 mkdir -p $AHL_SYS/resource-cache
@@ -234,7 +236,7 @@ await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt
   [ $((SECONDS - t0)) -lt 2 ] || log "$1 after $((SECONDS - t0)) s (load $(cut -d' ' -f1 /proc/loadavg))"; [ -S $1 ]; }
 await_socket /dev/socket/property_service 60 $PS || { log "no property service ($(kill -0 $PS 2> /dev/null && echo "still starting after 60 s" || echo "ended"))"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system
-ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
+ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (init.rc's own export)
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped

@@ -11,12 +11,13 @@ they are the calling identity. The peer's SELinux context is given with them
 by whoever started the peer; without one getCallingSid() is null, and a
 service that decides by it refuses. As with the kernel's binder, a oneway call
 has no calling pid, and death notices and released references run with the
-thread's own identity. A session without an identity behaves as before.
+thread's own identity. A session without an identity behaves as before;
+isServingKnownCaller() tells the two apart.
 
 diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
 --- a/libs/binder/IPCThreadState.cpp
 +++ b/libs/binder/IPCThreadState.cpp
-@@ -568,6 +568,28 @@ int64_t IPCThreadState::clearCallingIdentity()
+@@ -568,6 +568,34 @@ int64_t IPCThreadState::clearCallingIdentity()
      return token;
  }
  
@@ -40,6 +41,12 @@ diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
 +    const void* orig = mServingStackPointer;
 +    mServingStackPointer = sp;
 +    return orig;
++}
++
++bool IPCThreadState::isServingKnownCaller() const {
++    return mServingStackPointer != nullptr &&
++            (mServingStackPointerGuard == nullptr ||
++             mServingStackPointerGuard->address >= mServingStackPointer);
 +}
 +
  bool IPCThreadState::hasExplicitIdentity() {
@@ -183,7 +190,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 diff --git a/libs/binder/include/binder/IPCThreadState.h b/libs/binder/include/binder/IPCThreadState.h
 --- a/libs/binder/include/binder/IPCThreadState.h
 +++ b/libs/binder/include/binder/IPCThreadState.h
-@@ -150,6 +150,12 @@ public:
+@@ -150,6 +150,15 @@ public:
      // Restores PID/UID (not SID)
      LIBBINDER_EXPORTED void restoreCallingIdentity(int64_t token);
      LIBBINDER_EXPORTED bool hasExplicitIdentity();
@@ -193,6 +200,9 @@ diff --git a/libs/binder/include/binder/IPCThreadState.h b/libs/binder/include/b
 +    void restoreRpcCallingIdentity(int64_t token, const char* sid);
 +    // Marks this thread as serving an RPC binder command; returns the old value.
 +    const void* setRpcServingStackPointer(const void* sp);
++    // Whether the innermost command this thread serves has a caller getCallingUid() names: false
++    // outside of a transaction and in one of an RPC session without an identity.
++    LIBBINDER_EXPORTED bool isServingKnownCaller() const;
  
      // For main functions - dangerous for libraries to use
      LIBBINDER_EXPORTED status_t setupPolling(int* fd);

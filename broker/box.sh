@@ -58,7 +58,7 @@ if [ "$role" = hal ]; then
   # compares that path), in a directory of the world's; a service of init's group inet (AHL_HAL_NET) has the network
   sd=; is=(); if [ -n "$AHL_HAL_SOCKETS" ]; then sv=$(basename $sock .sock); sd=${AHL_VIEW}init-${sv#hal-}; is=(/system/bin/ahl_init_sockets $AHL_HAL_SOCKETS --)
     [ -z "$IN" ] && { mkdir -p $sd; for n in $AHL_HAL_SOCKETS; do ln -sfn $sd/${n%%:*} $DW/socket/${n%%:*}; done; }; fi
-  # a service init lets signal every uid's processes (AHL_HAL_PIDS: lmkd) is in the world's pid namespace with its /proc, every other in
+  # a service that signals every uid's processes or tells them by their pid (AHL_HAL_PIDS: lmkd, tombstoned) is in the world's pid namespace with its /proc, every other in
   # one of its own; all have the property service's socket and set what AOSP's policy lets their domain set
   un=(--unshare-all --hostname localhost) pr=(--proc /proc) fp=--expose-pids
   [ -n "$AHL_HAL_PIDS" ] && un=(--unshare-ipc --unshare-uts --hostname localhost --unshare-net --unshare-cgroup-try) pr=(--bind /proc /proc) fp=--share-pids
@@ -204,7 +204,7 @@ if [ "$role" = appzygote ]; then
   # what an app passes through but neither lists nor changes (a device: root's 0751 tmpfs): natively 0111 mounts, in a portal sub-sandbox
   # directories the zygote makes 0111 (jni/appzygote_device.c) and which are their owner's again when the sandbox ends (ahl.HeldDir)
   PASS="data user_de/0 $CP $RP"
-  ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
+  ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (as device-world.sh)
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
   # the partitions as mount points (AHL_PATHS, jni/ahlpath.c), so that a canonical path is below /product as on a device: MediaProvider hands out
   # the system's sounds only below /product/media. Natively all but the links within /system are mounts
@@ -230,7 +230,7 @@ if [ "$role" = appzygote ]; then
     ln -sfn $S /dev/socket
     # /data (above): the data directory as the sub-sandbox has it, never the data directory itself (which has the file layout)
     [ ! -e $AHL_REAL/layout ] || { echo "box.sh: $AHL_REAL is the data directory itself" >&2; exit 1; }
-    ln -sfn reg $AHL_REAL/app; for e in data user user_de misc system; do [ ! -e $d/root/$e ] || ln -sfn $d/root/$e $AHL_REAL/$e; done
+    ln -sfn reg $AHL_REAL/app; for e in data user user_de misc system system_de cache; do [ ! -e $d/root/$e ] || ln -sfn $d/root/$e $AHL_REAL/$e; done
     ln -sfn $AHL_REAL /data
     # the shared storage: all of it for the system's packages (on a device their view is the volume's), else the app's own directories in an empty
     # skeleton. /storage/emulated is a symlink here, natively a mount point: AHL_PATHS (jni/ahlpath.c) makes it one (DownloadProvider rejects other paths)
@@ -260,7 +260,8 @@ if [ "$role" = appzygote ]; then
   for e in data user user_de user_de/0 misc misc/profiles misc/profiles/cur $CP $RP misc/apexdata misc/apexdata/com.android.art; do [ ! -L $d/root/$e ] || rm $d/root/$e; done
   mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP $d/root/$RP; [ -n "$FP$AHL_APP_NO_DATA" ] || mkdir -p $PD/ce $PD/de $PD/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
-  mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
+  mkdir -p $d/root/data; for x in cache system_de; do [ -d $d/root/$x ] || mkdir -m 0555 $d/root/$x; done   # /data/cache and system_de are there, not for an app
+  [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
   for e in $PASS; do chmod 0700 $d/root/$e; done
   # the world's global dalvik-cache (the code artd compiles for the apps on read-only partitions), read only at /data/dalvik-cache as on a device;
   # natively a mount point, in a portal sub-sandbox in /data's directory by its name (AHL_SHARED), older links and copies in the app's root go
@@ -316,7 +317,7 @@ if [ "$role" = appzygote ]; then
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else U=${AHL_VIEW}uid-${base##*/}; view $sock $U; ln -s $U $S/uid; mkdir $S/rpc_servicemanager; fs+=($(ahl_expose $U))
       G=$d/pkg group "${PK[@]}"; fs+=($(ahl_expose $AHL_STORE)); [ -S $DW/socket/property_service_apps ] && ln -L $DW/socket/property_service_apps $S/property_service
       folders; for f in "${DF[@]}"; do fs+=("--sandbox-expose-path=$f"); done; fi
-    [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
+    for n in logdw tombstoned_java_trace; do [ -S $DW/socket/$n ] && ln -L $DW/socket/$n $S/$n; done
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
     [ -S "$AHL_APP_LOGDR" ] && ln $AHL_APP_LOGDR $S/logdr
     [ -S "$AHL_APP_JDWP" ] && ln $AHL_APP_JDWP $S/jdwp-control
@@ -371,7 +372,7 @@ if [ "$role" = appzygote ]; then
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
-    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
+    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
@@ -426,7 +427,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
     mapfile -t ie < $WP/environ
     if [ -n "$FP" ]; then
       fs=(--sandbox --watch-bus --no-network --forward-fd=200 $(ahl_expose $SH) "${wpf[@]}" $(ahl_expose -ro $P))
-      fs+=($(ahl_expose -ro $AHL_REG))   # the installed APKs, readable by a device's shell
+      fs+=($(ahl_expose -ro $AHL_REG) $(ahl_expose $AHL_SYS/misc/profman))   # the installed APKs and `pm snapshot-profile`'s files, a device's shell reads both
       [ -d $AHL_STORE/0/Android ] && fs+=($(ahl_expose $AHL_STORE/0/Android))
       [ -S $LW/logdw ] && fs+=($(ahl_expose $LW))   # logd's socket in a view of its own (role hal)
       [ -S $DW/socket/property_service_shell ] && { [ $SH/property_service -ef $DW/socket/property_service_shell ] || ln -fL $DW/socket/property_service_shell $SH/property_service; }
@@ -437,7 +438,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
     exec bwrap --die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
       --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
       "${pr[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
-      --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
+      --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $AHL_SYS/misc/profman /data/misc/profman --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
       --dir /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
       --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
       --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP --setenv LD_PRELOAD /system/lib64/libahl_d_storage.so "${ne[@]}" "${xb[@]}" "${cl[@]}"
@@ -446,6 +447,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   ln -sfn $P /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
   [ -e /data/app ] || ln -s $(readlink -f $AHL_REG) /data/app
+  [ -e /data/misc/profman ] || { mkdir -p /data/misc; ln -sfn $(readlink -f $AHL_SYS/misc/profman) /data/misc/profman; }
   mkdir -p /dev/socket; ln -sfn /data/broker.sock /dev/socket/rpc_servicemanager; [ -S $LW/logdw ] && ln -sfn $LW/logdw /dev/socket/logdw
   [ -S /data/property_service ] && ln -sfn /data/property_service /dev/socket/property_service
   mkdir -p /storage/emulated/0 /storage/self; ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard

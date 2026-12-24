@@ -11,4 +11,9 @@
     <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"የተሳሳተ ሥርዓተ ጥለት"</string>
     <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"የተሳሳተ የይለፍ ቃል"</string>
     <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"ከልክ በላይ ብዙ የተሳሳቱ ሙከራዎች።\nበ<xliff:g id="NUMBER">%d</xliff:g> ሰከንዶች ውስጥ እንደገና ይሞክሩ።"</string>
+    <string name="accessibility_back" msgid="6530104400086152611">"ተመለስ"</string>
+    <string name="biometric_dialog_logo" msgid="7681107853070774595">"የመተግበሪያ ዓርማ"</string>
+    <string name="biometric_dialog_content_view_more_options_button" msgid="2663810393874865475">"ተጨማሪ አማራጮች"</string>
+    <string name="biometric_dialog_fallback_title" msgid="2337887849267443214">"በሌላ መንገድ ያረጋግጡ"</string>
+    <string name="biometric_dialog_fallback_button" msgid="7808939083554391449">"በሌላ መንገድ ያረጋግጡ"</string>
 </resources>

@@ -13,9 +13,9 @@ final class Hals {
     /** uids of the rc files' users (android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.ofEntries(Map.entry("system", 1000), Map.entry("media", 1013), Map.entry("keystore", 1017),
             Map.entry("mediaex", 1040), Map.entry("audioserver", 1041), Map.entry("mediacodec", 1046), Map.entry("cameraserver", 1047),
-            Map.entry("gps", 1021), Map.entry("radio", 1001), Map.entry("lmkd", 1069), Map.entry("gpu_service", 1072), Map.entry("artd", 1082), Map.entry("nobody", 9999));
-    /** What of /data a service's domain uses on a device that its rc file does not name (sepolicy): idmap2d writes idmaps to /data/resource-cache and reads overlays in /data/app */
-    private static final Map<String, String> DATA = Map.of("idmap2d", "/data/resource-cache /data/app");
+            Map.entry("gps", 1021), Map.entry("radio", 1001), Map.entry("tombstoned", 1058), Map.entry("lmkd", 1069), Map.entry("gpu_service", 1072), Map.entry("artd", 1082), Map.entry("nobody", 9999));
+    /** What of /data a service's domain uses on a device that its rc file does not name (sepolicy): idmap2d writes idmaps to /data/resource-cache and reads overlays in /data/app, tombstoned keeps the reports no one asked for */
+    private static final Map<String, String> DATA = Map.of("idmap2d", "/data/resource-cache /data/app", "tombstoned", "/data/tombstones /data/anr");
 
     private static final class Rc {
         final String name; final List<String> argv; final int uid;
@@ -448,7 +448,7 @@ final class Hals {
                     name = null;
                 }
                 if (w[0].equals("service") && w.length >= 3) {
-                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; kill = false; gpu = false; net = false; sockets = ""; oneshot = false; disabled = false; onrestart = new ArrayList<>(); seclabel = null;
+                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = name.equals(only); all = false; own = false; kill = false; gpu = false; net = false; sockets = ""; oneshot = false; disabled = false; onrestart = new ArrayList<>(); seclabel = null;
                 } else if (name != null && w[0].equals("class"))
                     take = take || (only == null ? List.of(w).contains("hal") || List.of(w).contains("early_hal") : name.equals(only));
                 else if (name != null && w[0].equals("user") && w.length > 1) user = w[1];
@@ -470,7 +470,7 @@ final class Hals {
             boolean oneshot, boolean disabled, List<String> onrestart, String seclabel) {
         Integer uid = AID.get(user);
         if (uid != null) {
-            Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill; s.gpu = gpu; s.net = net; s.sockets = sockets;
+            Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill || name.equals("tombstoned"); s.gpu = gpu; s.net = net; s.sockets = sockets;
             s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.nfc = name.equals(NFC); s.oneshot = oneshot; s.disabled = disabled; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }

@@ -11,4 +11,9 @@
     <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"പാറ്റേൺ തെറ്റാണ്"</string>
     <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"പാസ്‌വേഡ് തെറ്റാണ്"</string>
     <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"നിരവധി തെറ്റായ ശ്രമങ്ങൾ. \n<xliff:g id="NUMBER">%d</xliff:g> സെക്കൻഡിൽ വീണ്ടും ശ്രമിക്കുക."</string>
+    <string name="accessibility_back" msgid="6530104400086152611">"മടങ്ങുക"</string>
+    <string name="biometric_dialog_logo" msgid="7681107853070774595">"ആപ്പ് ലോഗോ"</string>
+    <string name="biometric_dialog_content_view_more_options_button" msgid="2663810393874865475">"കൂടുതൽ ഓപ്‌ഷനുകൾ"</string>
+    <string name="biometric_dialog_fallback_title" msgid="2337887849267443214">"മറ്റൊരു രീതിയിലൂടെ പരിശോധിച്ചുറപ്പിക്കുക"</string>
+    <string name="biometric_dialog_fallback_button" msgid="7808939083554391449">"മറ്റൊരു രീതിയിലൂടെ പരിശോധിച്ചുറപ്പിക്കുക"</string>
 </resources>

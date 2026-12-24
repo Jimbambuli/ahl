@@ -20,13 +20,16 @@ mode=$1
 
 if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${DATAPATH_APKS:-$B}
-  exec > $O/in.txt 2>&1
+  export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a "$2 " | sed "s/.*$2 /$2 /"; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 NSP | grep -c "^NSP done paths $1\$") -ge ${2:-1} ] && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }   # PKG [the Nth]
   run() { local p=$1; shift; sh activity start-activity -W -n $p/$N --es step paths "$@" >> $O/start.txt 2>&1; wait_done $p; }
   for a in isoapp isoapp2 isoshare isoshare2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
+  # installd's directories of an app (cache, code_cache in ce and de), before its first start, after an update (which clears code_cache) and after its data is cleared
+  caches() { local d; for d in ce de; do for c in cache code_cache; do echo "$1 $2 $d/$c $(stat -L -c '%F %a' $AHL_APPS/$2/$d/$c 2>&1) $(ls -A $AHL_APPS/$2/$d/$c 2> /dev/null | wc -l)"; done; done >> $O/caches.txt; }
+  : > $O/caches.txt; caches installed $A; caches installed $S2
   run $A --es other $AB --es host $AHL_APPS/$AB/ce
   run $AB --es other $A --es host $AHL_APPS/$A/ce
   run $S1 --es mate $S2 --es other $A --es host $AHL_APPS/$A/ce
@@ -49,6 +52,8 @@ if [ "$mode" = in ]; then
   # the world's /data as the system services have it: /data/data the directory of user 0's data, /data/user/0 a link to it
   { echo "user0 $(readlink /data/user/0)"; [ -d /data/data ] && [ ! -L /data/data ] && echo "data a directory"
     echo "data $(ls /data/data | tr '\n' ' ')"; echo "same $([ /data/data/$A -ef /data/user/0/$A ] && echo yes)"; } > $O/world-data.txt 2>&1
+  sh activity force-stop $S1; sh activity force-stop $S2; for d in ce de; do echo x > $AHL_APPS/$S2/$d/code_cache/x; done
+  sh package install -r -S $(stat -c %s $K/isoshare2.apk) < $K/isoshare2.apk >> $O/install.txt 2>&1; caches updated $S2; sh package clear $S2 >> $O/start.txt 2>&1; caches data-cleared $S2
   : > $O/in-done; exit 0
 fi
 
@@ -101,6 +106,8 @@ if [ "$mode" = check ]; then
     else chk "... its Android/media directory is there as on a device, nothing listed in it" \
       "grep -qx 'NSP nopath .* media \(/storage/emulated/0/Android/media/$other\) realpath=\1 canon=\1 list=0' $L"; fi
     chk "... and none of its own directories' lines names where the broker has an app's data" "! grep '^NSP path ' $L | grep -q '/apps/'"; done
+  chk "installd's cache and code_cache of an app, ce and de (02771): installed, updated (code_cache empty), its data cleared" \
+    "[ \$(grep -c ' directory 2771 ' $O/caches.txt) = 16 ] && ! grep -v '^updated .*/cache ' $O/caches.txt | grep -qv ' directory 2771 0\$'"
   L=$O/app-starter.txt; g() { sed -n "s/.* $1=\([^ ]*\).*/\1/p" $L | tail -1; }
   chk "the system's packages' sandbox (the starter app's stand-in): its cache and its directory of the shared storage resolve to the device's paths, the cache's volume is found" \
     "[ \"\$(g cache)\" = /data/data/$ST/cache ] && [ \"\$(g external)\" = /storage/emulated/0/Android/data/$ST/files ] && [ \"\$(g uuid)\" = $DEF ]"
@@ -119,6 +126,11 @@ fi
 rm -f $O/in-done
 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/datapath.sh in $O"
 for i in $(seq 1500); do [ -e $O/in-done ] && break; sleep 0.1; done
-world_stop
+WKEEP=1 world_stop
 bash $B/datapath.sh check $O || ok=1
+# an app installed before installd's stand-in made them: the next start's reconcile does
+rm -rf $AHL_APPS/$A/c?/{cache,code_cache} $AHL_APPS/$A/de/{cache,code_cache}
+WH=$H world_start; await 30 test -d $AHL_APPS/$A/de/code_cache; sleep 1
+LC_ALL=C stat -L -c '%F %a' $AHL_APPS/$A/{ce,de}/{cache,code_cache} > $O/caches-start.txt 2>&1; world_stop
+chk "the next start makes an installed app's missing cache directories" "[ \$(grep -cx 'directory 2771' $O/caches-start.txt) = 4 ]"
 world_end

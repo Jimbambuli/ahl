@@ -36,7 +36,7 @@ dumpsys lock_settings > $O/a-locksettings.txt 2>&1
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 
-WH=$H WORLD_MAX_S=240 world_start
+WH=$H WORLD_MAX_S=300 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ustate > $O/b-ustate.txt; kg > $O/b-kg.txt
 mark; sh activity start-activity -W -n $P/io.github.jimbambuli.ahl.dev.Main > $O/b-start-locked.txt 2>&1
@@ -54,6 +54,12 @@ mark; run keyprompt
 await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'" && echo "b-credential ok" >> $O/steps.txt
 sleep 1; shot credential; text 1234; key ENTER
 step b-prompt-op 'DEV key prompt op = ' 30; since > $O/b-keyprompt.txt
+# the credential alone with the app's fallback options: one is a button beside it, two have a page; with a list first the list, then the PIN
+bprompt() { mark; run 1000,bio$1; await 30 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'"; sleep 1; shot $1; }
+bprompt credentialoptions1; tap id/fallback_button BiometricPrompt; step b-option1 'DEV bio option 0'; sleep 1
+bprompt credentialoptions2; tap id/fallback_button BiometricPrompt; sleep 1; shot credentialpage; tap ImageButton BiometricPrompt; sleep 1; tap id/fallback_button BiometricPrompt; sleep 1
+tap Button#2 BiometricPrompt; step b-option2 'DEV bio option 1'; sleep 1
+bprompt credentiallist; tap id/button_fallback BiometricPrompt; sleep 1; shot credentiallistpage; tap Button#1 BiometricPrompt; sleep 1; shot credentiallistpin; text 1234; key ENTER; step b-list 'DEV bio succeeded 1'
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
@@ -226,6 +232,8 @@ chk "world 2: after the prompt the keys work (its token), the device is not lock
   "grep -q 'key state secure true locked false' $O/b-keys.txt && grep -q 'key use auth = ok 32' $O/b-keys.txt && grep -q 'key use udr = ok 32' $O/b-keys.txt"
 chk "world 2: BiometricPrompt with the device credential: the PIN in the desktop's dialog, the key of each use works with its token" \
   "stepped b-credential && grep -q 'key prompt succeeded 1' $O/b-keyprompt.txt && grep -q 'key prompt op = 32' $O/b-keyprompt.txt"
+chk "world 2: the credential alone with fallback options: one a button, two a page; with a list the list first (shot-credential*.png)" \
+  "stepped b-option1 && stepped b-option2 && stepped b-list"
 chk "world 2: the prompts' windows have their own titles on the desktop (Screen lock, the app's title), not the package's label" \
   "grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Screen lock ' $O/b-broker.log && grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Key ' $O/b-broker.log"
 chk "world 3: the prompt cancelled: the start ends locked, the user stays locked" \

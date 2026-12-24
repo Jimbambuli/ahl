@@ -69,4 +69,6 @@
     <bool name="config_safe_media_volume_enabled">false</bool>
     <!-- No bubbles (BubbleExtractor): SystemUI shows them; a messenger's notification stays one of the desktop -->
     <bool name="config_supportsBubble">false</bool>
+    <!-- who shows BiometricPrompt's dialog (BiometricManager.getUiPackage): AhlDesktopFiles' DesktopBiometricPrompt -->
+    <string name="config_biometric_prompt_ui_package" translatable="false">io.github.jimbambuli.ahl.desktopfiles</string>
 </resources>
