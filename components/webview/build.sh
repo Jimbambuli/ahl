@@ -1,6 +1,7 @@
 #!/bin/bash
 # components/webview/build.sh: the WebView AHL delivers, built from Chromium's sources as they are. By hand, about once a month (docs/webview.md); AHL's
 # own build takes the finished APK (components/webview.sh) and needs none of this.
+#   build.sh check           what the build needs of the machine: commands, space, memory
 #   build.sh fetch VERSION   the sources at the tag VERSION, without history, and what its DEPS name for Android. In a tree that is there only what changed is written
 #   build.sh gen [ARCH]      out/ARCH/args.gn (args.gn beside this script and the architecture's lines) and GN. ARCH: x86_64 (default) or arm64, each with
 #                            its own outputs from the same sources
@@ -11,11 +12,11 @@
 # AHL_WEBVIEW_SECONDS (default 6600)
 set -eo pipefail
 H=$(dirname "$(readlink -f "$0")"); R=$(readlink -f "$H/../.."); W=${AHL_WEBVIEW_DIR:?the directory of the Chromium tree}; S=$W/src
-A=${2:-x86_64}; [ "${1:-}" != fetch ] || A=x86_64
+A=${2:-x86_64}; [[ ${1:-} != @(fetch|check) ]] || A=x86_64
 # 64-bit code alone: the target is; for x64 GN need not write the rules of 32 bits either (arm64 without them has a check that names their targets)
 case $A in x86_64) CPU='"x64"\nenable_android_secondary_abi = false';; arm64) CPU='"arm64"';; *) echo "webview: architecture $A? x86_64 or arm64" >&2; exit 2;; esac
 O=$S/out/$A
-KEEP=${AHL_WEBVIEW_KEEP_GB:-16} T0=$(date +%s)
+KEEP=${AHL_WEBVIEW_KEEP_GB:-16} MEM=${AHL_WEBVIEW_MEM_GB:-24} T0=$(date +%s)
 say() { echo "webview: $* ($(( $(date +%s) - T0 )) s, $(df --output=avail -BG $W | tail -1 | tr -dc 0-9) GB free)"; }
 die() { echo "webview: $*" >&2; exit 1; }
 avail() { awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo; }
@@ -23,6 +24,18 @@ mkdir -p $W/home $W/tmp
 # what depot_tools, cipd and vpython keep is here and not in the user's home; no reports to Google, no update on their own
 export HOME=$W/home XDG_CACHE_HOME=$W/home/.cache TMPDIR=$W/tmp DEPOT_TOOLS_METRICS=0 DEPOT_TOOLS_UPDATE=0 VPYTHON_VIRTUALENV_ROOT=$W/home/vpython CIPD_CACHE_DIR=$W/home/cipd
 export PATH=$W/depot_tools:$PATH
+
+check() {
+  local n miss= g
+  for n in git curl python3 xz taskset ionice systemd-run; do command -v $n > /dev/null || miss="$miss $n"; done
+  [ -z "$miss" ] || die "missing:$miss"
+  systemd-run --user --scope -q true 2> /dev/null || die "systemd-run --user does not work here: the build's memory limit needs the user's systemd"
+  g=$(df --output=avail -BG $W | tail -1 | tr -dc 0-9)
+  if [ -d $S/.git ]; then [ $g -ge 10 ] || die "$g GB free at $W, 10 GB are needed to go on"
+  else [ $g -ge 75 ] || die "$g GB free at $W, the first build needs 75 GB"; fi
+  [ $(avail) -ge $(( KEEP + MEM )) ] || die "$(avail) GB of memory are free, needed are $(( KEEP + MEM )): $MEM for the build (AHL_WEBVIEW_MEM_GB) and $KEEP for the rest of the machine (AHL_WEBVIEW_KEEP_GB)"
+  say "the machine has what it needs"
+}
 
 fetch() {
   local v=$1 have
@@ -62,7 +75,7 @@ gen() {
 }
 
 compile() {
-  local end=$(( T0 + ${AHL_WEBVIEW_SECONDS:-6600} )) m=${AHL_WEBVIEW_MEM_GB:-24} j p low r peak=0 g x
+  local end=$(( T0 + ${AHL_WEBVIEW_SECONDS:-6600} )) m=$MEM j p low r peak=0 g x
   j=${AHL_WEBVIEW_JOBS:-$(( m / 2 ))}; [ $j -le $(nproc) ] || j=$(nproc)
   while :; do
     # the memory the machine needs stays free: a limit no process of the build can pass, and the build ends when others need more, to go on later
@@ -75,6 +88,8 @@ compile() {
     (cd $S && exec systemd-run --user --scope -q -p MemoryMax=${m}G -p MemorySwapMax=0 -p CPUWeight=10 -p IOWeight=10 \
       nice -n 19 ionice -c3 taskset -c 0-$((j - 1)) third_party/siso/cipd/siso ninja --offline --batch --local_jobs=$j -C out/$A system_webview_64_apk) &
     p=$! low=0 r=
+    # a job in the background does not get the terminal's Ctrl-C: Siso ends with this script
+    trap 'trap "" INT TERM HUP; say "stopped"; kill -INT $p 2> /dev/null; wait $p; exit 130' INT TERM HUP
     while kill -0 $p 2> /dev/null; do
       sleep 5
       g=/sys/fs/cgroup$(cut -d: -f3 /proc/$p/cgroup 2> /dev/null || true)/memory.peak; x=$(cat $g 2> /dev/null || echo 0); [ $x -le $peak ] || peak=$x
@@ -82,6 +97,7 @@ compile() {
       if [ $low -ge 3 ]; then r="the machine needs memory"; elif [ $(date +%s) -ge $end ]; then r="time"; else continue; fi
       say "stopped: $r"; kill -INT $p; break
     done
+    trap - INT TERM HUP
     say "the most memory: $(( peak / 1048576 )) MB"
     wait $p && { say "compiled"; return 0; }
     [ "$r" != time ] || return 75
@@ -109,6 +125,6 @@ pack() {
 
 case ${1:-} in
   fetch) [ -n "${2:-}" ] || die "which version? https://chromiumdash.appspot.com/releases?platform=Android"; fetch "$2";;
-  gen|compile|pack) $1;;
+  check|gen|compile|pack) $1;;
   *) sed -n '2,/^set -eo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2;;
 esac

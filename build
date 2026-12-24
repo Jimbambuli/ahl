@@ -188,6 +188,7 @@ if [ -n "$MAKE" ]; then
   queue_enter make make-$$ /nonexistent || exit 1
   (source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh > /dev/null && lunch $LUNCH > /dev/null && nice -n 19 ionice -c3 m -j$(aosp_jobs) $MAKE); exit
 fi
+[ $ARCH != x86_64 ] || [ $KEYS = 1 ] || ( source $R/components/webview.sh; webview_pick x86_64 && echo "webview  $WV_VERSION, $WV_WHAT, sha256 ${WV_SUM:0:12}" ) || exit 1
 declare -A KEY
 for c in $COMPONENTS; do
   T0=$(date +%s%N)

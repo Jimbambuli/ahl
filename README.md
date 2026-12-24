@@ -13,6 +13,7 @@ of the whole repository (the folders `runtime/` and `settings/`):
 git clone https://github.com/Jimbambuli/ahl
 cd ahl
 runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply our AOSP patches, make AHL Settings' key
+runtime/make-ahl webview    # optional: build the WebView from Chromium's sources too (see "The WebView")
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
 runtime/make-ahl sources    # optional: the source archives that go beside a release
@@ -58,6 +59,7 @@ already there and current is kept (a build after a change rebuilds only what the
 | Arm64 translation for apps' arm64 code (Berberis with an arm64 guest, DigitalisX64) | `aosp/local_manifests/ahl.xml` | commit a9749e0a of the branch android16 |
 | JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
+| WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
 | repo | `make-ahl` | v2.74.1, launcher checked by SHA-256 |
 | Gradle | `make-ahl` | 8.13, checked by SHA-256 |
 | Android SDK command line tools | `make-ahl` | 24.0, checked by SHA-256; they install `platforms;android-36` and `build-tools;35.0.0` (Google's current revision of each) |
@@ -74,6 +76,21 @@ marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by i
 (`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
 
+### The WebView
+
+AHL's WebView is Chromium's, unchanged. The build takes a finished APK of it, so that nobody has to build Chromium. To build it yourself as well:
+
+```
+runtime/make-ahl webview              # fetch and build Chromium's WebView, and take it from now on
+runtime/make-ahl build
+runtime/make-ahl webview --finished   # back to the finished APK
+```
+
+It needs about 75 GB more space, 40 GB of free memory and, on the machine of the times above, a bit more than an hour. Ended at any time, the same
+command goes on where it stopped. Your APK may differ from the finished one, so its own checksum is noted when it is packed and checked by every build;
+`make-ahl build` says which of the two it takes. A release (`AHL_RELEASE=1`) takes the finished one only. When AHL raises the WebView's version, run
+`make-ahl webview` again; until then the build ends and says so. More: [docs/webview.md](docs/webview.md).
+
 ### Where the build writes
 
 Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
@@ -82,6 +99,7 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `work/store`: the components (`aosp device venus native broker`), each under a key of its inputs (recipe,
   sources, patches, tool versions): a component whose key is there is reused instead of built
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
+- `chromium/`: Chromium's sources and build, only with `make-ahl webview` (`AHL_WEBVIEW_DIR` puts it elsewhere); the APK it makes is copied to `work/src/webview`
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
 - `keys/`: AHL Settings' signing key (see below)
 - `out/`: the results (`sources/`: see "Licences"): `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, or
@@ -103,7 +121,7 @@ removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/b
 | --- | --- | --- |
 | `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, Meson's build dirs `work/build`, the logs, the Flatpak's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
 | `make-ahl clean --all` | the same, plus AOSP's `out/` and the compiler caches (`work/ccache`, `work/ccache-aosp`) | `make-ahl build` is a first build again; the sources stay, nothing is downloaded |
-| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache) | `make-ahl setup` downloads everything again (about 35 GB) |
+| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache, Chromium in `chromium/` and your own WebView) | `make-ahl setup` downloads everything again (about 35 GB) |
 
 `--sources` warns and removes only after you type `yes` (in a script: `AHL_CLEAN_YES=1`). No level removes `keys/` (AHL
 Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpak --user uninstall` for those).

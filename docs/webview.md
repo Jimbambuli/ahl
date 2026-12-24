@@ -4,7 +4,8 @@ Apps show web pages with the WebView: Chromium, as the package `com.android.webv
 says, not meant for users. AHL therefore delivers a WebView of its own build: Chromium's sources at a stable release tag, unchanged, 64-bit alone.
 
 It is built by hand, about once a month, and hangs as a file at a release `webview-VERSION` of this repository. AHL's build takes that file and
-checks it against the checksum in `components/webview.sh`; it needs no Chromium sources. The AOSP build signs the APK like every other app
+checks it against the checksum in `components/webview.sh`; it needs no Chromium sources. Who wants to build this part as well runs `make-ahl webview`
+("Your own build" below). The AOSP build signs the APK like every other app
 (docs/signing.md), so Chromium's public test key, which it has when it comes out of Chromium's build, is not in AHL.
 
 ## Which version
@@ -21,6 +22,19 @@ The newest is the highest stable version for the WebView; `make-ahl package` end
 ("early stable"), while the one before it still gets the security fixes first. If such an older one came out after ours, `make-ahl package` warns and goes on.
 Then compare: the bug numbers of the newest "Stable Channel Update for Desktop", whose fixes Android's version has as well, in the log of our branch. If
 nothing is missing, or only what is not in the WebView (`gn path out/ARCH //android_webview:system_webview_64_apk TARGET`), add that version at the end of the line `version` in `data/webview-sources.txt`; else take the next version of our branch soon.
+
+## Your own build
+
+`make-ahl webview` runs the steps below (`fetch`, `gen`, `compile`, `pack`) for the version in `data/webview-sources.txt` and copies the APK to
+`work/src/webview/own-x86_64.apk`, with its version and the checksum `pack` wrote beside it in `own-x86_64`. As long as these two files are there, every
+build takes this APK, says so in its first line, and checks it against that checksum; the checksum is part of the key of the component `device`, so
+a change between the two WebViews builds it again. `make-ahl webview --finished` removes both files, and the build takes the finished APK again.
+
+- Chromium's tree is `AHL_BASE/chromium`, or `AHL_WEBVIEW_DIR`. It stays for the next version; only `make-ahl clean --sources` removes it, and only from `AHL_BASE`.
+- Before it starts, `components/webview/build.sh check` looks at the commands, the space (75 GB, 10 GB if the tree is there) and the free memory: 24 GB for
+  the build and 16 GB for the rest of the machine. `AHL_WEBVIEW_MEM_GB` and `AHL_WEBVIEW_KEEP_GB` change these; less than 24 GB for the build has not been tried.
+- An own build of another version than AHL's ends the build, and so does one whose checksum is not that of the finished APK in a release (`AHL_RELEASE=1`).
+- `tests/webview-choice.sh` checks all this without Chromium.
 
 ## A new version
 
