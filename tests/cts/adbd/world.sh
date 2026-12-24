@@ -4,4 +4,5 @@ if [ -n "$AHL_TEST_TAPS" ]; then ln -s net/tun /dev/tun; TT=:$DV/test/lib64/liba
   sed -i "0,/^namespace\.default\.permitted\.paths += /s##namespace.default.permitted.paths += $DV/test/lib64\n&#" $WP/linkerconfig/ld.config.txt; fi
 # adbd, started by this world as init does (box.sh adbd waits for the broker), and again when it ends; TC: run-as in the broker (tests/cts/broker)
 if [ -n "$AHL_TEST_ADBD" ]; then TC=:$B/test/adbd.dex
-  ( for i in $(seq 20); do r=0; AHL_WAIT=1 bash $B/box.sh adbd || r=$?; echo "adbd ended: $r"; sleep 1; done ) >> $AHL_LOG/adbd.log 2>&1 < /dev/null & fi
+  rm -f $AHL_RUN/sock/runas.sock   # the last start's: the shell of a restarted world would keep that one
+  ( for i in $(seq 20); do r=0; until [ -S $AHL_RUN/sock/runas.sock ]; do sleep 0.2; done; AHL_WAIT=1 bash $B/box.sh adbd || r=$?; echo "adbd ended: $r"; sleep 1; done ) >> $AHL_LOG/adbd.log 2>&1 < /dev/null & fi
