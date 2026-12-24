@@ -221,7 +221,7 @@ The texts are collected by the build, `tools/licenses.py`, and it ends if a deli
 
 `make-ahl sources` makes the archives that go beside a release, into `out/sources`: `ahl-VERSION-source-android.tar.xz` (the
 directories of AOSP in the world's `sources.tsv`, at their pinned commits with our patches applied), `...-virglrenderer.tar.xz`,
-`...-webview.tar.xz` (Blink, FFmpeg, NSPR and Eigen of the WebView's Chromium, `data/webview-sources.txt`: downloaded once from
+`...-webview.tar.xz` (Blink, FFmpeg, NSPR, Eigen and Symphonia of the WebView's Chromium, `data/webview-sources.txt`: downloaded once from
 chromium.googlesource.com, checked against their git trees), `...-ahl.tar.xz` (this repository), `SOURCES.txt` (what is in which) and `SHA256SUMS`. The same state gives the same files (with the
 same version of xz). Upload all of them with every release, and keep them as long as the release is offered.
 
