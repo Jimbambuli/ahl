@@ -84,6 +84,6 @@ chk "adb logcat reads the world's log" 'grep -q " ActivityTaskManager:\| Activit
 chk "adb jdwp: the debuggable app with the pid ActivityManager knows, no other process" '[ $(grep -c . $O/c-jdwp.txt) = 1 ] && grep -q "ProcessRecord{[^ ]* $(cat $O/c-jdwp.txt):$DP/" $O/c-ps.txt && grep -q "ProcessRecord{[^ ]* [0-9]*:$P/" $O/c-ps.txt'
 chk "adb root, remount and another user are refused" 'grep -q "cannot run as root in production builds" $O/c-refused.txt && grep -q "remount: inaccessible" $O/c-refused.txt && grep -q "couldn.t create User" $O/c-refused.txt'
 for i in $(seq 200); do flock -n $AHL_HOME/broker.lock true && break; sleep 0.1; done
-chk "adb reboot ends the world, which starts again" 'flock -n $AHL_HOME/broker.lock true && $CLI boot && [ "$(prop init.svc.adbd)" = stopped ]'
+chk "adb reboot ends the world, which starts again" 'flock -n $AHL_HOME/broker.lock true && $CLI boot && [ "$(prop init.svc.adbd)" = running ]'
 cat $O/summary.txt
 [ $ok = 0 ]
