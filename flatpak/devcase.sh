@@ -150,6 +150,8 @@
 #          system exclusive messages both ways, the NDK
 #   print  printtest prints on the session's Print portal (a fake one, tests/smoke/printfake.py): the dialog with the app's window as
 #          its parent, the document through the sandbox to the portal, a job the user cancels
+#   calls  a messenger's calls through Telecom (tests/smoke/calls.sh) with the portal and the sound server: an incoming call reaches the
+#          portal as urgent with Decline and Answer, rings and opens the app's window; answered there: voice and microphone; hung up there
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
 #          what was changed a moment before is there at the next start (natively the part persist)
@@ -263,7 +265,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest printtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -310,7 +312,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
-  if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
+  if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ] || [ '$C' = calls ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     # no device of the machine: the test plays to a null sink
     . '$S'/pwprivate.sh; pw_private '$O' pulse; pw_null_sink out rate=48000 channels=2
@@ -321,6 +323,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
         pw-metadata -n route-settings 0 restore.stream.Output/Audio.media.role:Notification "{\"mute\":true,\"volumes\":[1.0],\"channels\":[\"MONO\"]}" Spa:String:JSON > '$O'/mute.txt 2>&1 ) & fi
     if [ '$C' = midi ]; then mkfifo '$O'/keys.ctl; PIPEWIRE_REMOTE=$AHL_PIPEWIRE '${FP_APKS%/broker}'/own/bin/testmidi "Test Keys" 1 2 0<> '$O'/keys.ctl > '$O'/keys.txt 2>&1 &
       ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; sleep 1; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi
+    if [ '$C' = calls ]; then export XDG_CURRENT_DESKTOP=KDE   # a microphone with a tone; the null sink is recorded
+      mkfifo '$O'/mic.fifo; pactl load-module module-pipe-source source_name=mic file='$O'/mic.fifo format=s16le rate=48000 channels=1 > /dev/null; pactl set-default-source mic
+      python3 -I -c "import math, struct, sys, time
+f = open(sys.argv[1], \"wb\"); b = b\"\".join(struct.pack(\"<h\", int(12000 * math.sin(2 * math.pi * 330 * i / 48000))) for i in range(4800))
+while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
+      parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt; fi
     if [ '$C' = audio ]; then
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
@@ -413,7 +421,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     else printf "%s\n" "org.freedesktop.appearance color-scheme u 0" "org.gnome.desktop.interface font-name s Adwaita Sans 11"; fi > '$O'/look.txt
     AHL_FAKE_LOOK='$O'/look.txt python3 -I '$S'/portalfake.py '$O'/pf > '$O'/settings-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
-  if [ '$C' = notify ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
+  if [ '$C' = notify ] || [ '$C' = calls ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/notify-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = print ]; then   # the session'"'"'s Print portal: a fake one, the documents it gets in OUTDIR/pdf
@@ -982,6 +990,27 @@ PY
     chk "the desktop's print dialog, the app's window its parent" "grep -qE '^PreparePrint a5 parent=wayland:[^ ]+ ' $P"
     chk "the document as the dialog answered (A5 across, pages 2, 3 and 5), the job completed" "[ \"\$(pdftotext $O/pdf/a5.pdf - | grep -o 'Page number [0-9]*' | grep -o '[0-9]*\$' | tr '\n' ' ')\" = '2 3 5 ' ] && pdfinfo $O/pdf/a5.pdf | grep -qE 'Page size: +59[0-9](\.[0-9]+)? x (419|420)' && grep -q 'PR a5 state 5 completed' $X"
     chk "cancelled in the dialog: the job cancelled" "grep -q 'PR no state 7 cancelled' $X";;
+  calls)
+    python3 -I - $O <<'PY' > $O/tones.txt
+import sys, math, struct
+o = sys.argv[1]; d = open(o + '/out.raw', 'rb').read(); t0 = int(open(o + '/rec-start.txt').read())
+def tone(c, f, n=4800):   # the seconds of the tone in it
+    t = 0
+    for i in range(0, len(c) - n, n):
+        w = c[i:i + n]; k = 2 * math.cos(2 * math.pi * f / 48000); a = b = 0.0
+        for x in w: a, b = x + k * a - b, a
+        if (a * a + b * b - k * a * b) * 2 / n / n > 10000: t += 1
+    return t / 10
+for l in open(o + '/times-calls.txt'):
+    n, s, e = l.split(); i, j = max(0, int(s) - t0) * 96, min(max(0, int(e) - t0) * 96, len(d)); c = struct.unpack('<%dh' % ((j - i) // 2), d[i:j]) if j > i else ()
+    print(n, tone(c, 880), tone(c, 440))
+PY
+    ton() { awk -v n=$1 -v c=$2 '$1 == n {print $c}' $O/tones.txt; }
+    chk "an incoming call reaches the session's Notification portal: urgent, the caller's name, Decline and Answer" "grep '^AddNotification .*Anna' $O/notify-portal.log | head -1 | grep \"'priority': 'urgent'\" | grep -qE \"'action0', 'label': '(Decline|Ablehnen)'.*'action1', 'label': '(Answer|Annehmen)'\""
+    chk "... it rings ($(ton ring 2) s) and its window opens" "awk -v a='$(ton ring 2)' 'BEGIN {exit !(a >= 1.5)}' && grep -q 'CALL window opened' $O/logcat.txt"
+    chk "answered at the portal: the ringing ends ($(ton talk 2) s), the voice plays ($(ton talk 3) s), the microphone is heard, the audio mode is a call's" "awk -v a='$(ton talk 2)' -v b='$(ton talk 3)' 'BEGIN {exit !(a != \"\" && a <= 0.5 && b >= 2)}' && grep -qE 'CALL microphone [0-9]+ peak [0-9]{4}' $O/logcat.txt && grep -q 'CALL state mode 3 ' $O/logcat.txt"
+    chk "hung up at the portal: ended, the notification removed, the audio mode normal again" "grep -q 'CALL ended' $O/logcat.txt && grep -q '^RemoveNotification' $O/notify-portal.log && grep 'CALL state' $O/logcat.txt | tail -1 | grep -q 'mode 0 '"
+    chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
   home)
     chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
     chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"

@@ -29,7 +29,7 @@ final class DesktopNotifications extends NotificationListenerService {
     static final String SERVICE = "org.freedesktop.Notifications", PATH = "/org/freedesktop/Notifications";
     static final String PORTAL_ITF = "org.freedesktop.portal.Notification";
     static final boolean PORTAL = Dbus.FLATPAK;
-    static final int LOW = 0, NORMAL = 1, HIGH = 2;
+    static final int LOW = 0, NORMAL = 1, HIGH = 2, URGENT = 3;
     static final int ICON_PX = 128;
 
     static final class Shown {
@@ -38,6 +38,8 @@ final class DesktopNotifications extends NotificationListenerService {
         final Map<String, Integer> actions = new HashMap<>();
         final Notification.Action[] all;
         final int rank, count;
+        boolean asked;   // whether its full-screen intent is to be sent
+        Runnable ring;
         Shown(String id, String key, String pkg, int user, PendingIntent content, Notification.Action[] all, int rank, int count) {
             this.id = id; this.key = key; this.pkg = pkg; this.user = user; this.content = content; this.all = all; this.rank = rank; this.count = count;
         }
@@ -78,8 +80,9 @@ final class DesktopNotifications extends NotificationListenerService {
             return;
         }
         int rank = r.getRank(), count = rm.getOrderedKeys().length, importance = r.getImportance();
+        boolean full = fullScreen(sbn, r);
         DesktopSounds.Sound sound = DesktopSounds.of(sbn.getKey(), r.getLastAudiblyAlertedMillis());
-        handler.post(() -> shown(sbn, rank, count, importance, sound));
+        handler.post(() -> { shown(sbn, rank, count, importance, sound); if (full) ask(sbn); });
     }
     @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rm, int reason) {
         handler.post(() -> removed(sbn.getKey(), "removed, reason " + reason));
@@ -91,6 +94,36 @@ final class DesktopNotifications extends NotificationListenerService {
         if (r.isSuspended()) return "its package is suspended";
         if ((r.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST) != 0) return "Do Not Disturb";
         return null;
+    }
+
+    /** Whether its full-screen intent may start, as SystemUI's FullScreenIntentDecisionProvider decides before it looks at the display. */
+    private static boolean fullScreen(StatusBarNotification sbn, Ranking r) {
+        Notification n = sbn.getNotification();
+        return n.fullScreenIntent != null && r.getImportance() >= NotificationManager.IMPORTANCE_HIGH
+                && !(sbn.isGroup() && n.suppressAlertingDueToGrouping()) && !n.isSilent()
+                && (n.getBubbleMetadata() == null || !n.getBubbleMetadata().isNotificationSuppressed())
+                && (r.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT) == 0;
+    }
+    /** (handler) An incoming call's or alarm's activity, asked once per notification: sent with the desktop locked or idle, as on a device, and while the user works in a program of the desktop. */
+    private static void ask(StatusBarNotification sbn) {
+        Shown s = BY_KEY.get(sbn.getKey());
+        boolean away = DesktopIdle.away() || !ctx.getSystemService(android.os.PowerManager.class).isInteractive();
+        if (s != null) { if (s.asked) return; s.asked = true; }
+        if (!away && DesktopTasks.focused()) return;
+        try {
+            send(sbn.getNotification().fullScreenIntent);
+            D.log("broker: full-screen intent of " + sbn.getKey() + (away ? " (the desktop is locked or idle)" : " (no window of Android has the focus)"));
+        } catch (PendingIntent.CanceledException e) { D.warn("broker: full-screen intent of " + sbn.getKey() + ": " + e); }
+    }
+
+    /** An incoming call and what asks for the full screen stay until answered (SystemUI's sticky heads-up), an ongoing call does not. */
+    private static int urgency(Notification n, int importance) {
+        if (importance <= NotificationManager.IMPORTANCE_LOW) return LOW;
+        if (importance < NotificationManager.IMPORTANCE_HIGH) return NORMAL;
+        int call = n.extras.getInt(Notification.EXTRA_CALL_TYPE, Notification.CallStyle.CALL_TYPE_UNKNOWN);
+        if (call == Notification.CallStyle.CALL_TYPE_ONGOING) return NORMAL;
+        return n.fullScreenIntent != null || (n.flags & Notification.FLAG_FSI_REQUESTED_BUT_DENIED) != 0
+                || call != Notification.CallStyle.CALL_TYPE_UNKNOWN || Notification.CATEGORY_CALL.equals(n.category) ? URGENT : HIGH;
     }
 
     // (handler) a child whose group alerts with the summary waits this long for it: a sound can only come with the notification
@@ -146,26 +179,43 @@ final class DesktopNotifications extends NotificationListenerService {
             actions.put(name, i);
             buttons.add(new String[] {name, String.valueOf(a.title)});
         }
-        int urgency = importance <= NotificationManager.IMPORTANCE_LOW ? LOW : importance >= NotificationManager.IMPORTANCE_HIGH ? HIGH : NORMAL;
+        int urgency = urgency(n, importance);
+        PendingIntent click = n.contentIntent != null ? n.contentIntent : n.fullScreenIntent;
         Shown old = BY_KEY.get(sbn.getKey());
+        if (old != null) silence(old);
         String wav = sound != null && !PORTAL ? DesktopSounds.forDesktop(sound) : null;
         // an update with a sound is shown anew: KDE plays the sound of a new popup only
-        String id = post(old == null || wav != null ? null : old.id, pkg, label, title, text, bitmap(icon), urgency, n.contentIntent != null, buttons,
+        CharSequence head = title;
+        Bitmap image = bitmap(icon);
+        java.util.function.UnaryOperator<String> post = replace -> post(replace, pkg, label, head, text, image, urgency, click != null, buttons,
                 false, !sbn.isClearable(), (n.flags & Notification.FLAG_AUTO_CANCEL) == 0, wav);
+        String id = post.apply(old == null || wav != null ? null : old.id);
         if (id == null) return;
         if (old != null && !old.id.equals(id)) close(old.id);
         if (sound != null && wav == null) DesktopSounds.play(sound);
         if (old != null) BY_ID.remove(old.id);
-        Shown s = new Shown(id, sbn.getKey(), pkg, sbn.getUserId(), n.contentIntent, all, rank, count);
+        Shown s = new Shown(id, sbn.getKey(), pkg, sbn.getUserId(), click, all, rank, count);
+        s.asked = old != null && old.asked;
+        if (wav != null && sound.looping) ring(s, post, DesktopSounds.lengthMs(wav));
         s.actions.putAll(actions);
         BY_KEY.put(s.key, s); BY_ID.put(id, s);
         D.log("broker: desktop notification " + id + " for " + s.key + (old != null ? " (update)" : ""));
+    }
+
+    /** (handler) An insistent sound (a call) where the desktop plays it: GNOME Shell plays it again with each update. */
+    private static void ring(Shown s, java.util.function.UnaryOperator<String> post, long ms) {
+        s.ring = () -> { if (post.apply(s.id) != null) handler.postDelayed(s.ring, ms); };
+        handler.postDelayed(s.ring, ms);
+    }
+    private static void silence(Shown s) {
+        if (s.ring != null) handler.removeCallbacks(s.ring);
     }
 
     private static void removed(String key, String why) {
         waited(key);
         Shown s = BY_KEY.remove(key);
         if (s == null) return;
+        silence(s);
         BY_ID.remove(s.id);
         close(s.id);
         D.log("broker: desktop notification " + s.id + " of " + key + " closed: " + why);
@@ -194,6 +244,7 @@ final class DesktopNotifications extends NotificationListenerService {
     private static void dismissed(String id) {
         Shown s = BY_ID.remove(id);
         if (s == null) return;
+        silence(s);
         BY_KEY.remove(s.key);
         NotificationVisibility nv = NotificationVisibility.obtain(s.key, s.rank, s.count, true);
         try {
@@ -221,7 +272,7 @@ final class DesktopNotifications extends NotificationListenerService {
                 o.put("title", str(title));
                 if (!empty(body)) o.put("body", str(body));
                 if (image != null) o.put("icon", new Dbus.Var("(sv)", new Object[] {"bytes", new Dbus.Var("ay", png(image))}));
-                o.put("priority", urgency == LOW ? "low" : urgency == HIGH ? "high" : "normal");
+                o.put("priority", urgency == LOW ? "low" : urgency == NORMAL ? "normal" : urgency == HIGH ? "high" : "urgent");
                 if (click) o.put("default-action", "default");
                 List<Object> bl = new ArrayList<>();
                 for (String[] a : buttons) { Map<String, Object> m = new HashMap<>(); m.put("label", a[1]); m.put("action", a[0]); bl.add(m); }
@@ -238,7 +289,7 @@ final class DesktopNotifications extends NotificationListenerService {
             if (click) { actions.add("default"); actions.add(str(app)); }
             for (String[] a : buttons) { actions.add(a[0]); actions.add(a[1]); }
             Map<String, Object> hints = new HashMap<>();
-            hints.put("urgency", new Dbus.Var("y", (long) urgency));
+            hints.put("urgency", new Dbus.Var("y", (long) Math.min(urgency, HIGH)));
             if (transientHint) hints.put("transient", true);
             if (resident) hints.put("resident", true);
             if (sound != null) hints.put("sound-file", sound); else hints.put("suppress-sound", true);
@@ -270,7 +321,7 @@ final class DesktopNotifications extends NotificationListenerService {
         if (handler == null) return;
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         handler.post(() -> {
-            for (String id : new ArrayList<>(BY_ID.keySet())) close(id);
+            for (Shown s : new ArrayList<>(BY_ID.values())) { silence(s); close(s.id); }
             BY_ID.clear(); BY_KEY.clear();
             done.countDown();
         });

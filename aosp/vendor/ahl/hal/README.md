@@ -141,7 +141,7 @@ Named deviations and limits (decision of 18.12.2026: SIM and messages first, cal
 
 - The desktop's modem stays the desktop's: Android's radio power (airplane mode) is what Android sees, ModemManager's modem is
   never switched by it; a SIM's PIN is entered at the desktop (Android's PIN entry is not supported).
-- No calls yet (no `IRadioVoice`, no feature `telephony.calling`, no Telecom).
+- No calls (no `IRadioVoice`, no feature `telephony.calling`); Telecom serves the calls apps make themselves (`data/system-services.txt`, step telecom).
 - SMS: ModemManager takes a message's text and makes its parts itself. Android's parts of a long text (SMS-SUBMIT with a
   concatenation header, one after the other) are collected; each but the last is answered at once with its message reference
   (Android counts it sent before the network has it: a named deviation), the whole text goes to ModemManager with the last

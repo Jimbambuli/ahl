@@ -27,7 +27,7 @@ build() {
   # Make does not make this one again when the build's user is another one than in the tree's last build
   ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf abb uinput telecom out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -65,6 +65,9 @@ build() {
   mkdir -p $OUT/test/framework; cp $PO/system/framework/uinput.jar $OUT/test/framework/ && cp $PO/system/lib64/libuinputcommand_jni.so $OUT/test/lib64/ || return 1
   sed -e 's#^export LD_PRELOAD=#export LD_LIBRARY_PATH=/test/lib64\n&/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so:#' -e 's#/system/framework/#/test/framework/#' $PO/system/bin/uinput > $OUT/test/bin/uinput; chmod 755 $OUT/test/bin/uinput
   grep -q 'libahl_d_uinput.*uinputcommand' $OUT/test/bin/uinput || { echo "device: uinput's script has changed"; return 1; }
+  # AOSP's telecom command, with which CTS sets the default dialer
+  cp $PO/system/framework/telecom.jar $OUT/test/framework/ && sed -e 's#^base=/system$#base=/test#' -e 's#\$base/bin com#/system/bin com#' $PO/system/bin/telecom > $OUT/test/bin/telecom || return 1
+  chmod 755 $OUT/test/bin/telecom; grep -qx 'base=/test' $OUT/test/bin/telecom || { echo "device: telecom's script has changed"; return 1; }
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
   cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/

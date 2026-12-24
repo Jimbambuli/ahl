@@ -658,6 +658,16 @@ case $C in
     for j in "a5 completed" "no cancelled"; do set -- $j
       sh activity start-activity -W -n $N/.Main --es go text --es title $1 >> $O/start.txt 2>&1
       for i in $(seq 300); do grep -qs "PR $1 state . $2" $AHL_HOME/log/$N.log && break; sleep 0.1; done; done;;
+  calls)   # a messenger's call through the session's Notification portal (devcase.sh; tests/smoke/calls.sh)
+    P=io.github.jimbambuli.ahl.call; sh package install -S $(stat -c %s $A/call.apk) < $A/call.apk > $O/install.txt 2>&1
+    for p in POST_NOTIFICATIONS RECORD_AUDIO; do sh package grant $P android.permission.$p; done > $O/post.txt 2>&1
+    c() { sh activity broadcast --include-stopped-packages -n $P/.Cmd --es do $1 >> $O/post.txt 2>&1; }
+    seen() { for i in $(seq 150); do [ $(grep -acE "CALL $1" $O/logcat.txt) -ge ${2:-1} ] && return; sleep 0.1; done; }
+    click() { echo "$(sed -n "s/^AddNotification \([^ ]*\) .*Anna.*/\1/p" $O/notify-portal.log | tail -1) $1" > $O/pf.click.new; mv $O/pf.click.new $O/pf.click; }
+    now() { date +%s%3N; }
+    s=$(now); c ring; seen ringing; seen 'window opened'; sleep 4; echo "ring $s $(now)" >> $O/times-calls.txt
+    click action1; seen 'window answer'; sleep 1; s=$(now); seen 'microphone .*'; c state; sleep 3; echo "talk $s $(now)" >> $O/times-calls.txt
+    click action0; seen ended; sleep 1; c state; seen 'state .*' 2;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
     # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it has no DynamicLauncher while web is installed
     for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done

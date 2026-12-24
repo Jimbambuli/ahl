@@ -12,6 +12,8 @@
     <!-- a microphone, as AOSP's PC device declares it: the desktop's default source at its sound server; a desktop without
          one records silence (vendor/ahl/hal/README.md, round R27) -->
     <feature name="android.hardware.microphone" />
+    <!-- calls of apps that make their own (Telecom), as handheld_core_hardware.xml declares them for phones and tablets -->
+    <feature name="android.software.telecom" />
     <!-- sound output, as AOSP's PC device declares it: the desktop's default sink at its sound server -->
     <feature name="android.hardware.audio.output" />
     <!-- MIDI: virtual devices of apps and the desktop's devices (ahl.DesktopMidi); a desktop without one lists none -->
