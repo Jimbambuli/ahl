@@ -191,7 +191,8 @@ variable means: [docs/signing.md](docs/signing.md).
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
 2. `runtime/make-ahl build`
-3. `runtime/make-ahl package`: checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
+3. `runtime/make-ahl package`: asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
+   and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
 5. `runtime/make-ahl pages`: ends if the site is larger than 1 GB, the limit of GitHub Pages

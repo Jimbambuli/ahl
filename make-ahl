@@ -29,7 +29,8 @@
 #   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (accept the Android SDK's licenses without a question); AHL_SETTINGS_KEYSTORE,
 #   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
 #   makes); AHL_BRANCH (the Flatpak's branch, default stable for a release, else master); AHL_RELEASE=1: the version of VERSION as it is (a release),
-#   else VERSION-dev+COMMIT (build); AHL_SIGN_KEYS=DIR: the world signed with the keys in DIR, needed for a release
+#   else VERSION-dev+COMMIT (build); package then asks whether the security fixes and the WebView are the newest (tools/security.py current) and ends if not, or
+#   without an answer; AHL_RELEASE_PINNED=1: not, to make an old release once more; AHL_SIGN_KEYS=DIR: the world signed with the keys in DIR, needed for a release
 #   (docs/signing.md); AHL_REPO_KEY=FILE: the private OpenPGP key the Flatpak repository is signed with, needed for a release;
 #   AHL_REPO_URL: the address the repository will have (docs/signing.md). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
 set -eo pipefail
@@ -284,6 +285,8 @@ case $1 in
     if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release
       [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
       [ -n "${AHL_REPO_KEY:-}" ] || die "a release's repository is signed: AHL_REPO_KEY=FILE (docs/signing.md)"
+      if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
+      else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi
       AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $C/tree-x86_64 $O/ahl-settings.apk > $O/signatures.txt \
         || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
       other=$(find $O/repo/refs/heads/app -type f ! -path "*/$BR" 2> /dev/null || true)

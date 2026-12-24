@@ -5,8 +5,10 @@ security.py fetch DIR [MONTH]     the fixes of the bulletin MONTH (YYYY-MM, defa
                                   what is between STATE's tags and the newest ones:
                                   DIR/MONTH.tsv (CVE, severity, versions, project, commit) and DIR/patches/PROJECT/N-COMMIT.patch as AOSP has them
 security.py list [MONTH]          each CVE of the bulletins read so far (DIR of the last fetch is not needed): its patch here, or why there is none; rc 1 if one is open
+security.py current               before a release (make-ahl package): rc 1 with what is missing if the fixes here or the WebView are not the newest, or if a
+                                  source gives no answer
 """
-import base64, glob, html, json, os, re, subprocess, sys, time, urllib.error, urllib.request
+import base64, contextlib, glob, html, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
@@ -42,7 +44,8 @@ def state():
 
 def tags():
     """the newest android-security tag of each version STATE names"""
-    out = subprocess.run(['git', 'ls-remote', '--tags', GIT + 'platform/manifest', 'android-security-*'], check=True, stdout=subprocess.PIPE, text=True).stdout
+    r = subprocess.run(['git', 'ls-remote', '--tags', GIT + 'platform/manifest', 'android-security-*'], stdout=subprocess.PIPE, text=True)
+    out = r.stdout if r.returncode == 0 and r.stdout else sys.exit('security: no answer: ' + GIT + 'platform/manifest')
     return {v: 'r%d' % max(int(x) for x in re.findall(r'android-security-%s_r(\d+)$' % re.escape(v), out, re.M)) for v in state() if v[0].isdigit()}
 
 
@@ -80,8 +83,49 @@ def check():
     for m in next_months(s['month']):
         r = bulletin(m)
         print('bulletin %s: %s' % (m, 'not there' if r is None else '%d CVE for %s, %d of them with a commit' % (len(ours(r)), ' and '.join(OURS), sum(bool(x[4]) for x in ours(r)))))
-    w = json.loads(get('https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Webview&num=1'))
-    print('WebView stable: %s, ours: %s' % (w[0]['version'], next(l.split()[1] for l in open(R + '/data/webview-sources.txt') if l.startswith('version '))))
+    new = webview_newer()
+    print('WebView: %s, %s' % (webview()[0], 'newer: ' + ', '.join(new) if new else 'the newest'))
+
+
+def webview():
+    """the WebView's version, the day it came out, and the versions of other milestones whose fixes it was found to have (data/webview-sources.txt)"""
+    w = next(l.split() for l in open(R + '/data/webview-sources.txt') if l.startswith('version '))
+    return w[1], w[2], w[3:]
+
+
+def webview_newer():
+    """the stable versions for Android that came out after ours, of any milestone: a new milestone starts while the one before still gets the fixes first;
+    and later ones of our milestone"""
+    ours_, day, has = webview()
+    num = lambda v: tuple(map(int, v.split('.')))
+    found = {}
+    for p in 'Android', 'Webview':
+        rows = json.loads(get('https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=%s&num=50' % p) or b'[]')
+        if not rows:
+            sys.exit('security: no stable versions for %s from chromiumdash.appspot.com' % p)
+        for r in rows:
+            d = time.strftime('%Y-%m-%d', time.gmtime(r['time'] / 1000))
+            found[r['version']] = min(d, found.get(r['version'], d))
+    return ['%s (%s)' % (v, d) for v, d in sorted(found.items(), key=lambda x: num(x[0]))
+            if v != ours_ and v not in has and (d > day or num(v)[:3] == num(ours_)[:3] and num(v) > num(ours_))]
+
+
+def current():
+    """what a release lacks today, one line each"""
+    s, t = state(), tags()
+    out = ['AOSP: android-security-%s_%s is out, looked at up to %s' % (v, n, s[v]) for v, n in t.items() if n != s[v]]
+    out += ['AOSP: the bulletin of %s is out, the fixes here go up to %s' % (m, s['month']) for m in next_months(s['month']) if bulletin(m) is not None]
+    text = io.StringIO()
+    with contextlib.redirect_stdout(text):
+        table(None)
+    out += ['AOSP: ' + l for l in text.getvalue().split('\n') if re.match(r'\d{4}-\d\d: open', l)]
+    level = re.search(r'^\+.*string_value: "(.*?)"', open(R + '/aosp/patches/build-release-0001-security-patch-level.diff').read(), re.M).group(1)
+    if 'last complete month: ' + level not in text.getvalue():
+        out.append('AOSP: security_patch is %s, but %s' % (level, text.getvalue().strip().split('\n')[-1]))
+    out += ['WebView: %s is out, here is %s' % (v, webview()[0]) for v in webview_newer()]
+    for l in out:
+        print(l)
+    return bool(out)
 
 
 def fetch(out, month):
@@ -151,6 +195,8 @@ if __name__ == '__main__':
         check()
     elif a[:1] == ['fetch'] and len(a) in (2, 3):
         fetch(a[1], a[2] if len(a) == 3 else None)
+    elif a == ['current']:
+        sys.exit(current())
     elif a[:1] == ['list'] and len(a) < 3:
         sys.exit(table(a[1] if len(a) == 2 else None))
     else:

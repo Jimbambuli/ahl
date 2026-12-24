@@ -4,7 +4,8 @@
 # v4l-utils, NSS and Mozilla's certificate code, ISimpleDOM (Linux, ChromeOS or Windows alone), axe-core (Chromium's tests). Eigen has headers only: that TensorFlow Lite is in the WebView speaks for it.
 # The commits are those of the release's tag and of its DEPS. TREE is git's name of the directory's content (git rev-parse COMMIT:PATH), the
 # checksum of what is downloaded. A new WebView needs new lines: make-ahl sources ends if the version is another.
-# VERSION and the day Chrome for Android got it (chromereleases.googleblog.com): the one place of both, for the build and tools/security.py
+# VERSION and the day Chrome for Android got it (chromereleases.googleblog.com): the one place of both, for the build and tools/security.py.
+# Then the later versions of other milestones, if any, whose security fixes it was found to have as well.
 version 160.0.8195.60 2026-12-16
 # DIRECTORY REPOSITORY COMMIT LICENCE PATH TREE
 chromium/third_party/blink/common  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/common  01dee97654a2e6ac9a880667340596bc4c23c404

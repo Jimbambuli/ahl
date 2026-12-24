@@ -18,7 +18,9 @@ The WebView and Android's patch level go up together, once a month and before ev
 came out are in `data/webview-sources.txt` and nowhere else.
 
 The highest number is not always the safest: a new milestone starts with a small share of users ("early stable"), while the one before it still gets the
-security fixes first. Compare with the newest "Stable Channel Update for Desktop", whose fixes Android's version has as well.
+security fixes first. AHL delivers no WebView that lacks a fix another stable version has. So `make-ahl package` ends when a stable version of any
+milestone came out after ours. If ours has its fixes all the same (the bug numbers of the newest "Stable Channel Update for Desktop" in the log of our
+branch), add that version at the end of the line `version` in `data/webview-sources.txt`.
 
 ## A new version
 

@@ -46,6 +46,7 @@ QPR2 already. The tags themselves state no newer level (`android-security-16.0.0
 python3 -I tools/security.py check             # new tags, a new bulletin, the WebView's version
 python3 -I tools/security.py fetch /tmp/fixes  # the new commits as patches, with their CVEs
 python3 -I tools/security.py list              # each CVE and its patch; the last complete month
+python3 -I tools/security.py current           # what a release lacks today, the WebView (docs/webview.md) too: make-ahl package asks it
 ```
 
 Bulletins get their commits a few days after they appear: look in the middle of the month. Then: a folder for the month, the patches
