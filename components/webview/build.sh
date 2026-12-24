@@ -88,8 +88,9 @@ compile() {
     (cd $S && exec systemd-run --user --scope -q -p MemoryMax=${m}G -p MemorySwapMax=0 -p CPUWeight=10 -p IOWeight=10 \
       nice -n 19 ionice -c3 taskset -c 0-$((j - 1)) third_party/siso/cipd/siso ninja --offline --batch --local_jobs=$j -C out/$A system_webview_64_apk) &
     p=$! low=0 r=
-    # a job in the background does not get the terminal's Ctrl-C: Siso ends with this script
-    trap 'trap "" INT TERM HUP; say "stopped"; kill -INT $p 2> /dev/null; wait $p; exit 130' INT TERM HUP
+    # Siso ends with this script: it gets a terminal's Ctrl-C itself (a second one would abort it), else it is told
+    trap 'trap "" INT; wait $p || true; say "stopped"; exit 130' INT
+    trap 'trap "" INT TERM HUP; kill -INT $p 2> /dev/null || true; wait $p || true; say "stopped"; exit 143' TERM HUP
     while kill -0 $p 2> /dev/null; do
       sleep 5
       g=/sys/fs/cgroup$(cut -d: -f3 /proc/$p/cgroup 2> /dev/null || true)/memory.peak; x=$(cat $g 2> /dev/null || echo 0); [ $x -le $peak ] || peak=$x
