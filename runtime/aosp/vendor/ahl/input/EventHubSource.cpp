@@ -1,11 +1,11 @@
 // The reader's events from AHL's Wayland bridge instead of /dev/input (AHL draft §9): InputReader with all its mappers and the
 // InputDispatcher stay AOSP's; this is the EventHubInterface below them (InputManager.cpp loads it by ro.input.event_hub_library,
-// patch frameworks-native-0013). The bridge is the desktop's only Wayland client: it connects to a seqpacket socket
+// patch frameworks/native event-hub-library). The bridge is the desktop's only Wayland client: it connects to a seqpacket socket
 // (ro.input.event_hub_socket) and sends the seat's input as evdev events of two devices, a touch screen and a keyboard
 // (wl_keyboard key codes are evdev codes; what a key types is the desktop's keymap, which the bridge hands on: the keyboard's
 // key character map is made of it, see desktopMap). The desktop's pointer is a mouse tool on the touch screen (BTN_TOOL_MOUSE, as an
 // absolute mouse or a tablet's puck): it hovers where the pointer is, its buttons are the mouse's (BTN_LEFT ...) and press
-// there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks-native-0029, §9). A third
+// there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks/native absolute-mouse, §9). A third
 // device is a touch screen of two fingers (multi-touch with slots, AOSP's MultiTouchInputMapper): the bridge puts them around
 // the pointer for the desktop's touch gestures, a touchpad's pinch and the mouse's shortcuts (Ctrl + wheel), so an app sees
 // two fingers on a touch screen. The desktop's own touch screen (the seat's wl_touch) is a fourth device, a multi-touch screen
@@ -13,19 +13,19 @@
 // desktop's fingers are on Android's windows, at the compositor's times, a sequence the compositor takes for itself a palm
 // (MT_TOOL_PALM: the reader cancels those pointers, ACTION_CANCEL). A fifth device is the seat's mouse as a relative mouse
 // (CursorInputMapper) for Pointer Capture (View.requestPointerCapture): the reader's capture state comes to this library as
-// the listener between the reader and the next stage (frameworks-native-0048) and goes to the bridge, which then locks the
+// the listener between the reader and the next stage (frameworks/native event-hub-library) and goes to the bridge, which then locks the
 // desktop's pointer on the focused window and sends its relative motion, buttons and wheel on this device (the reader's
 // SOURCE_MOUSE_RELATIVE); without capture it is silent. When the desktop ends the lock (the user's Escape, the compositor's
 // own end), the bridge says so and the capture ends as the reader ends one (the dispatcher tells the app). Like AOSP's
 // EventHub it also reports the
 // virtual keyboard (VIRTUAL_KEYBOARD_ID, Virtual.kcm) that KeyCharacterMap.load(VIRTUAL_KEYBOARD) and key injection use.
 // Nothing here needs /dev/input, epoll wake ups or CAP_BLOCK_SUSPEND: AOSP's EventHub is never made.
-// The mouse tool is an absolute mouse (frameworks-native-0032): PointerChoreographer gives it a pointer, whose controller this
+// The mouse tool is an absolute mouse (frameworks/native absolute-mouse): PointerChoreographer gives it a pointer, whose controller this
 // library makes (createPointerController, by the same property). The desktop draws that pointer: the controller sends the icon
 // the window under it chose to the bridge on the same socket, as a shape of the desktop's pointer theme (cursor-shape-v1), or
 // as an app's own bitmap (PointerIcon.create). Android's pointer images are never drawn.
 // Game controllers are no part of a Wayland seat: they are the kernel's evdev devices, and AOSP's EventHub reads them from
-// /dev/input as on a device (its key layouts, axes, vibrators, batteries and lights; frameworks-native-0033). This source owns
+// /dev/input as on a device (its key layouts, axes, vibrators, batteries and lights; frameworks/native event-hub-library). This source owns
 // one and hands on its game controllers alone, beside the two devices of the seat, with what reads nothing the user types or
 // points: a motion sensor (a controller's own node, which InputReader puts together with the controller as on a device) and a
 // device that only vibrates. A keyboard, a pointer or a touch device there (also a controller's touchpad) is the desktop's and
@@ -34,9 +34,9 @@
 // keys, a controller's events are an app's only while a window of Android's has the seat's keyboard focus, which the bridge
 // tells (on a seat without a keyboard: while the desktop shows a window of Android's active): what comes while the focus is
 // elsewhere is dropped, and the reader told so (SYN_DROPPED: it lets go of the buttons held and centres the axes,
-// frameworks-native-0034).
+// frameworks/native joystick-reset).
 // Input devices that a process of the world makes (uinput) are Android's alone, of any kind, whatever the desktop's focus: they never
-// reach the kernel (UinputNodes), and the same EventHub reads them (frameworks-native-0055).
+// reach the kernel (UinputNodes), and the same EventHub reads them (frameworks/native platform-evdev-nodes).
 #include <EventHub.h>
 #include <InputListener.h>
 #include <NotifyArgs.h>
@@ -97,10 +97,13 @@ constexpr int32_t kSeat = 0, kSeatFocus = 1;
 constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
+// ... the desktop's window a device's pointer is on from here on (type kSeatWindow, code the device, value the task id or minus
+// the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks/native events-to-the-host-window)
+constexpr int32_t kSeatWindow = 6;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
 // process): this prefix and the desktop's name of the layout. KeyboardLayoutManager takes a keyboard of such a map as set up,
-// with the desktop's layout (frameworks-base-0040): it chooses no layout of Android's for it and asks for none
+// with the desktop's layout (frameworks/base keyboard-with-the-desktops-keymap): it chooses no layout of Android's for it and asks for none
 constexpr const char* kDesktopKeymap = "desktop-keymap:";
 // the devices of AOSP's EventHub (game controllers): its ids from here on
 constexpr int32_t kEvdev = 0x100;
@@ -202,6 +205,16 @@ public:
     }
 
     void setTracer(std::shared_ptr<InputReaderTracer>) override {}
+
+    // (both on the reader's thread) the desktop's window the device's pointer is on, 0: not told; the device of a descriptor
+    int32_t windowOf(int32_t device) const {
+        const auto w = mWindow.find(device);
+        return w != mWindow.end() ? w->second : 0;
+    }
+    static int32_t pointing(const std::string& descriptor) {
+        return descriptor == "ahl-wayland-pointer" ? kTouch : descriptor == "ahl-wayland-gestures" ? kGestures
+                : descriptor == "ahl-wayland-touchscreen" ? kTouchScreen : 0;
+    }
 
     // A device of AOSP's EventHub (evdev(id)) answers for itself; below it the seat's devices
     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId id) const override {
@@ -330,6 +343,7 @@ public:
                 LOG(INFO) << "event hub source: the bridge went";
                 std::scoped_lock l(mClientLock);
                 mClient.reset();
+                mWindow.clear();
                 seatFocus(false);   // with it the seat
                 keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
                 touchScreen(events, false, systemTime(SYSTEM_TIME_MONOTONIC));
@@ -344,6 +358,7 @@ public:
                 if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
                 if (w[i].device == kSeat && w[i].type == kSeatTouch) touchScreen(events, w[i].value != 0, w[i].when);
                 if (w[i].device == kSeat && w[i].type == kSeatCaptureEnd) captureEnd();
+                if (w[i].device == kSeat && w[i].type == kSeatWindow) mWindow[w[i].code] = w[i].value;
                 if (w[i].device != kTouch && w[i].device != kKeyboard && w[i].device != kGestures && w[i].device != kRelative &&
                     (w[i].device != kTouchScreen || !mTouchScreen))
                     continue;
@@ -846,6 +861,7 @@ private:
     InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mTouchScreenId, mRelativeId, mVirtualId;
     KeyMap mKeyMap, mVirtualMap;
     PropertyMap mTouchConfig, mGesturesConfig, mTouchScreenConfig;
+    std::map<int32_t, int32_t> mWindow;   // per device: the desktop's window its events are on (the reader's thread)
     bool mTouchScreen = false;   // the seat has touch: the touch screen is there (the reader's thread)
     bool mAdded = false;
     // the keyboard (the reader's thread): the desktop's keymap, its layout in use, the character map made of them
@@ -867,7 +883,7 @@ private:
 
 EventHubSource* gSource = nullptr;   // the one InputManager made
 
-// The listener between the reader and the next stage (frameworks-native-0048): it hands everything on and tells the source
+// The listener between the reader and the next stage (frameworks/native event-hub-library): it hands everything on and tells the source
 // the reader's Pointer Capture. When the desktop ends the lock, it ends the capture as the reader ends one: a capture change
 // to "none" to the next stage (the dispatcher takes a reader's end of a capture at any sequence number, tells the app and
 // asks the reader to end its own, whose end then changes nothing)
@@ -876,9 +892,20 @@ public:
     explicit ReaderListener(InputListenerInterface& next) : mNext(next) {
         if (gSource != nullptr) gSource->setCaptureEnd([this] { end(); });
     }
-    void notifyInputDevicesChanged(const NotifyInputDevicesChangedArgs& a) override { mNext.notify(a); }
+    void notifyInputDevicesChanged(const NotifyInputDevicesChangedArgs& a) override {
+        mSeat.clear();   // the reader's ids of the seat's pointing devices
+        for (const InputDeviceInfo& d : a.inputDeviceInfos)
+            if (const int32_t id = EventHubSource::pointing(d.getIdentifier().descriptor); id != 0) mSeat[d.getId()] = id;
+        mNext.notify(a);
+    }
     void notifyKey(const NotifyKeyArgs& a) override { mNext.notify(a); }
-    void notifyMotion(const NotifyMotionArgs& a) override { mNext.notify(a); }
+    void notifyMotion(const NotifyMotionArgs& a) override {
+        const auto seat = mSeat.find(a.deviceId);
+        if (seat == mSeat.end() || gSource == nullptr) { mNext.notify(a); return; }
+        NotifyMotionArgs on(a);
+        on.hostWindow = gSource->windowOf(seat->second);
+        mNext.notify(on);
+    }
     void notifySwitch(const NotifySwitchArgs& a) override { mNext.notify(a); }
     void notifySensor(const NotifySensorArgs& a) override { mNext.notify(a); }
     void notifyVibratorState(const NotifyVibratorStateArgs& a) override { mNext.notify(a); }
@@ -900,6 +927,7 @@ private:
     InputListenerInterface& mNext;
     IdGenerator mIds{IdGenerator::Source::INPUT_READER};
     bool mCaptured = false;
+    std::map<DeviceId, int32_t> mSeat;
 };
 
 // The mouse's pointer, which the desktop draws (PointerChoreographer's controller of the absolute mouse): it follows the icon
@@ -1027,13 +1055,13 @@ extern "C" __attribute__((visibility("default"))) android::EventHubInterface* cr
     return android::gSource;
 }
 
-// The reader's listener: the next stage's, with the reader's Pointer Capture for the bridge (frameworks-native-0048)
+// The reader's listener: the next stage's, with the reader's Pointer Capture for the bridge (frameworks/native event-hub-library)
 extern "C" __attribute__((visibility("default"))) void createReaderListener(
         android::InputListenerInterface& next, std::unique_ptr<android::InputListenerInterface>* out) {
     *out = std::make_unique<android::ReaderListener>(next);
 }
 
-// The mouse's pointer is the desktop's; touch spots and a stylus's pointer stay the policy's (frameworks-native-0032)
+// The mouse's pointer is the desktop's; touch spots and a stylus's pointer stay the policy's (frameworks/native event-hub-library)
 extern "C" __attribute__((visibility("default"))) void createPointerController(
         android::PointerControllerInterface::ControllerType type, std::shared_ptr<android::PointerControllerInterface>* out) {
     if (type == android::PointerControllerInterface::ControllerType::MOUSE) *out = std::make_shared<android::DesktopPointer>();

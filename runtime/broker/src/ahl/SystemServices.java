@@ -32,18 +32,24 @@ final class SystemServices {
     interface Step { void run() throws Throwable; }
 
     /** The steps of the list in its order on SystemServer's main thread; a failing step is logged and the next ones go on. The native services start before the steps, as init starts them before system_server. */
-    /** The packages of the uid radio (TeleService, TelephonyProvider) are hidden in a world without a modem (no FEATURE_TELEPHONY), shown again in one that has it; their data stays. Runs before ActivityManagerService starts the persistent apps. */
-    static void telephonyPackages() throws android.os.RemoteException {
+    /** Packages of hardware the world does not have are hidden (not installed for the user, their data stays) and shown again in a world that has it: those of the uid radio (TeleService, TelephonyProvider; a modem), the camera app and the NFC app (a contactless reader). Runs before ActivityManagerService starts the persistent apps. */
+    static void hardwarePackages() throws android.os.RemoteException {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
-        android.content.pm.IPackageManager ipm = android.app.AppGlobals.getPackageManager();
         boolean modem = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY);
         for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES
-                | android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)) {
-            if (ai.uid != android.os.Process.PHONE_UID || ipm.getApplicationHiddenSettingAsUser(ai.packageName, 0) != modem) continue;
-            if (ipm.setApplicationHiddenSettingAsUser(ai.packageName, !modem, 0))
-                D.log("system services: " + ai.packageName + (modem ? " shown: the world has a modem" : " hidden: the world has no modem"));
-            else D.log("system services: " + ai.packageName + " not " + (modem ? "shown" : "hidden"));
-        }
+                | android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS))
+            if (ai.uid == android.os.Process.PHONE_UID) show(ai.packageName, modem, "modem");
+        show("com.android.camera2", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA)
+                || pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FRONT), "camera");
+        show("com.android.nfc", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC), "contactless reader");
+    }
+
+    private static void show(String pkg, boolean there, String hardware) throws android.os.RemoteException {
+        android.content.pm.IPackageManager ipm = android.app.AppGlobals.getPackageManager();
+        if (ipm.getApplicationHiddenSettingAsUser(pkg, 0) != there) return;
+        if (ipm.setApplicationHiddenSettingAsUser(pkg, !there, 0))
+            D.log("system services: " + pkg + (there ? " shown: the world has a " : " hidden: the world has no ") + hardware);
+        else D.log("system services: " + pkg + " not " + (there ? "shown" : "hidden"));
     }
 
     static void boot(String list) throws Throwable {
@@ -144,6 +150,7 @@ final class SystemServices {
             call(com.android.server.LocalManagerRegistry.class.getName(), "addManager", new Class<?>[] {Class.class, Object.class},
                     du, call(du.getName(), "createInstance", new Class<?>[] {android.content.Context.class}, ctx));
         });
+        steps.put("systemzygote", SystemZygote::startSystem);
         steps.put("users", () -> ssm.startService(com.android.server.pm.UserManagerService.LifeCycle.class));
         steps.put("setsys", () -> {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
@@ -176,6 +183,7 @@ final class SystemServices {
         steps.put("keychain", () -> ssm.startService("com.android.server.security.KeyChainSystemService"));
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
+        steps.put("telecom", () -> ssm.startService(com.android.server.telecom.TelecomLoaderService.class));
         steps.put("telephonyregistry", () -> android.os.ServiceManager.addService("telephony.registry",
                 telephonyRegistry = new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
         steps.put("accounts", () -> ssm.startService("com.android.server.accounts.AccountManagerService$Lifecycle"));
@@ -323,9 +331,14 @@ final class SystemServices {
             AudioDevices.start(ctx);
         });
         steps.put("soundtriggermiddleware", () -> ssm.startService("com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService$Lifecycle"));
+        // :2488-2493: the desktop's MIDI devices are ahl.DesktopMidi's
+        steps.put("midi", () -> {
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_MIDI))
+                ssm.startService("com.android.server.midi.MidiService$Lifecycle");
+        });
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
-            // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks-base-0038)
+            // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 D.log("broker: no USB service (the desktop's USB portal had no device at the world's start)");
                 return;
@@ -348,6 +361,11 @@ final class SystemServices {
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
         steps.put("dream", () -> ssm.startService("com.android.server.dreams.DreamManagerService"));
+        // SystemServer :2660-2664: with FEATURE_PRINTING, which device-world.sh declares when the desktop has the Print portal
+        steps.put("print", () -> {
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING))
+                ssm.startService(com.android.server.print.PrintManagerService.class);
+        });
         steps.put("attestation", () -> ssm.startService("com.android.server.security.AttestationVerificationManagerService"));
         steps.put("restrictions", () -> ssm.startService(com.android.server.restrictions.RestrictionsManagerService.class));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
@@ -394,6 +412,7 @@ final class SystemServices {
         });
         steps.put("stats", () -> ssm.startServiceFromJar("com.android.server.stats.StatsCompanion$Lifecycle",
                 "/apex/com.android.os.statsd/javalib/service-statsd.jar"));
+        steps.put("sdksandbox", () -> ssm.startService("com.android.server.sdksandbox.SdkSandboxManagerService$Lifecycle"));
         steps.put("companion", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_COMPANION_DEVICE_SETUP))
                 ssm.startService("com.android.server.companion.CompanionDeviceManagerService");
@@ -421,11 +440,6 @@ final class SystemServices {
         steps.put("selectiontoolbar", () -> ssm.startService("com.android.server.selectiontoolbar.SelectionToolbarManagerService"));
         steps.put("appbinding", () -> ssm.startService("com.android.server.appbinding.AppBindingService$Lifecycle"));
         steps.put("mediacommunication", () -> ssm.startService("com.android.server.media.MediaCommunicationService"));
-        steps.put("devicelock", () -> {
-            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_DEVICE_LOCK))
-                ssm.startServiceFromJar("com.android.server.devicelock.DeviceLockService",
-                        "/apex/com.android.devicelock/javalib/service-devicelock.jar");
-        });
         // SystemServer's condition (sensitiveNotificationAppProtection || sensitiveContentAppProtection) is fixed here: both flags are fixed read only, their classes not in the boot class path; the view flag is on (ViewRootImpl asks this service)
         steps.put("sensitivecontent", () -> ssm.startService("com.android.server.SensitiveContentProtectionManagerService"));
         steps.put("ready", () -> {
@@ -447,8 +461,8 @@ final class SystemServices {
             ssm.startService("com.android.server.compat.overrides.AppCompatOverridesService$Lifecycle");
             ssm.startService("com.android.server.healthconnect.HealthConnectManagerService");
             ams.systemReady(() -> {
-                try { telephonyPackages(); }
-                catch (Throwable e) { D.warn("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
+                try { hardwarePackages(); }
+                catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
@@ -469,6 +483,13 @@ final class SystemServices {
                     }
                 }
                 catch (Throwable e) { D.warn("system services: country detector running: " + android.util.Log.getStackTraceString(e)); }
+                // :3496-3509: TetheringManager's service, in this process (packages/modules/Connectivity tethering-in-the-system-process); init: :2141
+                try {
+                    android.net.ConnectivityModuleConnector.getInstance().init(ctx);
+                    android.net.ConnectivityModuleConnector.getInstance().startModuleService("android.net.ITetheringConnector",
+                            android.net.NetworkStack.PERMISSION_MAINLINE_NETWORK_STACK, service -> android.os.ServiceManager.addService(android.content.Context.TETHERING_SERVICE,
+                                    service, false, 1 << 1 | 1 << 2 /* DUMP_FLAG_PRIORITY_HIGH, _NORMAL */));
+                } catch (Throwable e) { D.warn("system services: tethering: " + android.util.Log.getStackTraceString(e)); }
                 // :3529-3533: TelephonyRegistry hears default subscription changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED), else a listener gets no change after its first state
                 try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
                 catch (Throwable e) { D.warn("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
@@ -510,6 +531,8 @@ final class SystemServices {
         // MediaProvider learns of the desktop's changes in Download, Documents, Pictures, Music and Movies
         steps.put("desktopfolders", () -> DesktopFolders.start(ctx));
         steps.put("desktopinput", DesktopInput::start);
+        // whether AHL's NFC HAL looks for tags: only while an app's window is shown
+        steps.put("hostnfc", () -> HostNfc.start(ctx));
         // the world ends with the desktop session (logind's PrepareForShutdown, the end of the portal's session): AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
         steps.put("desktopapp", () -> DesktopApp.start(ctx));
@@ -534,6 +557,9 @@ final class SystemServices {
                 ia.getConstructor(int.class, int.class).newInstance(ia.getField("PERFETTO_BACKEND_SYSTEM").getInt(null), 4 * 1024));
         android.os.SystemProperties.set("sys.system_server.start_count", "1");
     }
+
+    /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */
+    static void packagesReady() { pms.waitForAppDataPrepared(); }
 
     static Object call(String cls, String name, Class<?>[] types, Object... args) throws Throwable {
         java.lang.reflect.Method m = Class.forName(cls).getDeclaredMethod(name, types);

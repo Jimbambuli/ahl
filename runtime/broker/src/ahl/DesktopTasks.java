@@ -87,7 +87,11 @@ final class DesktopTasks {
             @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); }); }
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
-                TASKS.execute(() -> { if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx); });
+                TASKS.execute(() -> {
+                    if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx);
+                    ActivityManager.RunningTaskInfo now = pinned.contains(i.taskId) ? info(atm, i.taskId) : null;   // its picture-in-picture parameters too
+                    if (now != null && now.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) placePip(atm, now);
+                });
             }
             // hidden by Android means minimized on the desktop; a task another one covers keeps its window
             @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
@@ -103,6 +107,16 @@ final class DesktopTasks {
                 TASKS.execute(() -> pip(atm, id, true));
             }
             @Override public void onActivityUnpinned() { TASKS.execute(() -> unpinned(atm)); }
+            // an app starts its activity that is in picture-in-picture: it leaves it, as WMShell's PipController does
+            @Override public void onActivityRestartAttempt(ActivityManager.RunningTaskInfo i, boolean homeTaskVisible, boolean clearedTask, boolean wasVisible) {
+                if (!wasVisible || i.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED) return;
+                TASKS.execute(() -> {
+                    ActivityManager.RunningTaskInfo me = info(atm, i.taskId);
+                    if (me == null || me.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED) return;
+                    D.log("desktop tasks: task " + i.taskId + ": started while in picture-in-picture: back to the full window");
+                    expanded.put(i.taskId, expandPip(atm, me));
+                });
+            }
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
                     remember(id);
@@ -144,7 +158,7 @@ final class DesktopTasks {
                 LocalSocket c = srv.accept();
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
-                focusedOutside(false);
+                hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));
@@ -220,12 +234,16 @@ final class DesktopTasks {
                     } else if (w[0].equals("scale") && w.length > 1) {
                         density(id);
                         TASKS.execute(() -> tellMinSizes(atm));
+                    } else if (w[0].equals("focus") && id < 0) {   // a window of no task: minus the layer id of its surface
+                        WindowBar.focus(id, true);
+                        hostFocus(-id);
                     } else if (w[0].equals("focus")) {
                         active = id;
                         wanted = 0;
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
+                        hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                     } else if (w[0].equals("owner") && id >= 0) {
                         final int uid = id;
                         TASKS.execute(() -> owner(ctx, uid));
@@ -235,8 +253,11 @@ final class DesktopTasks {
                         DesktopDrag.line(w);
                     } else if (w[0].equals("ime") && w.length > 1) {
                         DesktopInput.line(w);
-                    } else if (w[0].equals("outside") || w[0].equals("inside")) {
-                        focusedOutside(w[0].equals("outside"));
+                    } else if (w[0].equals("exported") && w.length > 2) {
+                        java.util.concurrent.CompletableFuture<String> f = exports.remove(id);
+                        if (f != null) f.complete(w[2]);
+                    } else if (w[0].equals("outside")) {
+                        hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE);
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
                         WindowBar.focus(id, false);
@@ -325,6 +346,7 @@ final class DesktopTasks {
     private static final java.util.Map<Integer, String> lastSize = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Integer> pinned = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Map<Integer, Rect> windowed = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, Integer> expanded = new java.util.HashMap<>();   // (TASKS) a pinned task whose activity an app started: the task it went back to
 
     // a non-resizable app's own size (px): the task's before its first frame, as WindowManager keeps it (size compatibility)
     private static final java.util.Map<Integer, int[]> own = new java.util.concurrent.ConcurrentHashMap<>();
@@ -343,7 +365,7 @@ final class DesktopTasks {
     static boolean remembers(String pkg) { return !"off".equals(AppConfig.get(pkg, "remember")); }
 
     // KDE: Mutter gave a new window the minimized state of the window before, KWin its place
-    private static final boolean KDE = java.util.Arrays.asList(String.valueOf(System.getenv("XDG_CURRENT_DESKTOP")).split(":")).contains("KDE");
+    static final boolean KDE = java.util.Arrays.asList(String.valueOf(System.getenv("XDG_CURRENT_DESKTOP")).split(":")).contains("KDE");
     /** the app's window place is remembered (xdg-session-management): KDE only, AppConfig place, on unless "off" */
     static boolean keepsPlace(String pkg) { return KDE && !"off".equals(AppConfig.get(pkg, "place")); }
 
@@ -557,7 +579,9 @@ final class DesktopTasks {
     }
 
     /** an activity of pkg started into task id by uid caller: from the launcher "activate ID TOKEN"; by the active task's app "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int id, String pkg, int caller, int by) {
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, int by) {
+        Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
+        final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
         String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
         Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
@@ -607,15 +631,16 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps minimized");
     }
 
-    private static volatile boolean outside;
-
-    /** whether the desktop's focus is with a window outside the world: then no window has Android's focus (frameworks-base-0033) */
-    private static void focusedOutside(boolean out) {
-        if (out == outside) return;
-        outside = out;
-        D.log("desktop tasks: the desktop's focus " + (out ? "is outside the world's windows: no window of Android has it" : "is with a window of the world again"));
+    /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks/base display-focus-of-the-host) */
+    private static void hostFocus(int focus) {
+        hostFocus = focus;
         com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class)
-                .setDisplayFocusedOutside(android.view.Display.DEFAULT_DISPLAY, out);
+                .setDisplayHostFocus(android.view.Display.DEFAULT_DISPLAY, focus);
+    }
+
+    private static volatile int hostFocus = com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN;
+    static boolean focused() {
+        return hostFocus != com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN && hostFocus != com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE;
     }
 
     private static int uid(android.content.Context ctx, String pkg) {
@@ -706,6 +731,21 @@ final class DesktopTasks {
     static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
     private static synchronized void send(String line) { send(line, null); }
+
+    private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> exports = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The task's window as a portal's parent_window (xdg-foreign); "" where it has none or the compositor lacks the protocol. Waits for the bridge */
+    static String parentWindow(int id) {
+        java.util.concurrent.CompletableFuture<String> f = exports.computeIfAbsent(id, k -> new java.util.concurrent.CompletableFuture<>());
+        send("export " + id);
+        try {
+            String h = f.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            return h.equals("-") ? "" : "wayland:" + h;
+        } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            exports.remove(id, f);
+            D.warn("desktop tasks: export " + id + ": " + e);
+            return "";
+        }
+    }
 
     static void frames(int id, boolean on) { send("frames " + id + (on ? " on" : " off")); }
 
@@ -883,6 +923,20 @@ final class DesktopTasks {
             D.log("desktop tasks: task " + id + " pinned, but not in the pinned mode: " + (me == null ? "gone" : me.configuration.windowConfiguration));
             return;
         }
+        pinned.add(id);
+        entering(atm, true);
+        placePip(atm, me);
+        send("pip " + id + " on");
+        entering(atm, false);
+    }
+
+    /** Activity.onPictureInPictureUiStateChanged at the way into picture-in-picture, as WMShell's PipUiStateChangeController tells it */
+    private static void entering(com.android.server.wm.ActivityTaskManagerService atm, boolean on) {
+        atm.onPictureInPictureUiStateChanged(new android.app.PictureInPictureUiState.Builder().setTransitioningToPip(on).build());
+    }
+
+    /** the pinned task's bounds and controls by its activity's parameters */
+    private static void placePip(com.android.server.wm.ActivityTaskManagerService atm, ActivityManager.RunningTaskInfo me) {
         Rect max = me.configuration.windowConfiguration.getMaxBounds();
         float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
         float ar = 16f / 9f;
@@ -890,16 +944,24 @@ final class DesktopTasks {
         if (params != null && params.hasSetAspectRatio()) ar = Math.max(1f / 2.39f, Math.min(2.39f, params.getAspectRatioFloat()));
         float edge = Math.max(108 * density, Math.min(max.width(), max.height()) * 0.23f);
         int w = Math.round(ar >= 1 ? edge * ar : edge), h = Math.round(ar >= 1 ? edge : edge / ar);
+        // the app's own size for it (<layout> minWidth, minHeight), as PhoneSizeSpecSource's override: at least 48 dp, at the aspect ratio
+        android.content.pm.ActivityInfo.WindowLayout l = me.topActivityInfo != null ? me.topActivityInfo.windowLayout : null;
+        if (l != null && l.minWidth > 0 && l.minHeight > 0) {
+            int least = Math.round(48 * density);
+            w = Math.max(l.minWidth, least);
+            h = Math.max(l.minHeight, least);
+            if (w / (float) h > ar) h = (int) (w / ar); else w = (int) (h * ar);
+        }
         int inset = Math.round(16 * density);
         Rect b = new Rect(max.right - inset - w, max.bottom - inset - h, max.right - inset, max.bottom - inset);
-        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
-        wct.setBounds(me.token, b);
-        try { atm.getWindowOrganizerController().applyTransaction(wct); }
-        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        pinned.add(id);
-        D.log("desktop tasks: task " + id + " in picture-in-picture: " + b.toShortString() + " (aspect ratio " + ar + ")");
-        send("pip " + id + " on");
-        WindowBar.pip(id, true, params);
+        if (!b.equals(me.configuration.windowConfiguration.getBounds())) {
+            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+            wct.setBounds(me.token, b);
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        }
+        D.log("desktop tasks: task " + me.taskId + " in picture-in-picture: " + b.toShortString() + " (aspect ratio " + ar + ")");
+        WindowBar.pip(me.taskId, true, params);
     }
 
     private static void unpinned(com.android.server.wm.ActivityTaskManagerService atm) {
@@ -923,19 +985,28 @@ final class DesktopTasks {
                 if (me == null || !pinned.contains(id)) return;
                 if (!expand) { D.log("desktop tasks: task " + id + ": picture-in-picture closed"); close(served, id); return; }
                 D.log("desktop tasks: task " + id + ": picture-in-picture back to the full window");
-                android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
-                wct.setActivityWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
-                wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
-                Rect max = me.configuration.windowConfiguration.getMaxBounds();
-                Rect b = windowed.get(id);
-                if (b == null) b = new Rect(max.width() / 5, max.height() / 5, max.width() * 4 / 5, max.height() * 4 / 5);
-                wct.setBounds(me.token, b);
-                served.getWindowOrganizerController().applyTransaction(wct);
-                served.setFocusedTask(id);
-            } catch (android.os.RemoteException | RuntimeException e) {
+                served.setFocusedTask(expandPip(served, me));
+            } catch (RuntimeException e) {
                 D.warn("desktop tasks: task " + id + " picture-in-picture: " + e);
             } finally { Binder.restoreCallingIdentity(token); }
         });
+    }
+
+    /** Out of picture-in-picture; the task its activity is in then: the one it was in before, where that still is (Task.setWindowingMode moves it there), else its own at the window's bounds */
+    private static int expandPip(com.android.server.wm.ActivityTaskManagerService atm, ActivityManager.RunningTaskInfo me) {
+        int before = me.lastParentTaskIdBeforePip;
+        boolean back = before > 0 && before != me.taskId && info(atm, before) != null;
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.setActivityWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
+        wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
+        if (!back) {
+            Rect max = me.configuration.windowConfiguration.getMaxBounds(), b = windowed.get(me.taskId);
+            wct.setBounds(me.token, b != null ? b : new Rect(max.width() / 5, max.height() / 5, max.width() * 4 / 5, max.height() * 4 / 5));
+        }
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        if (back) D.log("desktop tasks: task " + me.taskId + ": its activity is back in task " + before);
+        return back ? before : me.taskId;
     }
 
     /** the desktop's size of the window (W x H) is the task's, within the display */

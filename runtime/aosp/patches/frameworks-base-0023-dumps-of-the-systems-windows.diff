@@ -1,0 +1,30 @@
+WindowManager: complete dumps of the system's own windows
+
+For `wm dump-visible-window-views` a window of the system process writes into
+the pipe's own descriptor, which the reader closes as it begins, so the dump
+is cut off or empty. Give the window a duplicate, as a window of another
+process gets.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/services/core/java/com/android/server/wm/WindowManagerShellCommand.java b/services/core/java/com/android/server/wm/WindowManagerShellCommand.java
+--- a/services/core/java/com/android/server/wm/WindowManagerShellCommand.java
++++ b/services/core/java/com/android/server/wm/WindowManagerShellCommand.java
+@@ -625,12 +625,15 @@ public class WindowManagerShellCommand extends ShellCommand {
+         return 0;
+     }
+ 
+-    private void dumpLocalWindowAsync(IWindow client, ParcelFileDescriptor pfd) {
++    private void dumpLocalWindowAsync(IWindow client, ParcelFileDescriptor pipeFd)
++            throws IOException {
++        // A descriptor of its own, as a remote window gets: the reader closes the pipe's when it begins.
++        final ParcelFileDescriptor pfd = pipeFd.dup();
+         // Make it asynchronous to avoid writer from being blocked
+         // by waiting for the buffer to be consumed in the same process.
+         IoThread.getExecutor().execute(() -> {
+             synchronized (mInternal.mGlobalLock) {
+-                try {
++                try (pfd) {
+                     client.executeCommand(ViewDebug.REMOTE_COMMAND_DUMP_ENCODED, null, pfd);
+                 } catch (Exception e) {
+                     // Ignore RemoteException for local call. Just print trace for other

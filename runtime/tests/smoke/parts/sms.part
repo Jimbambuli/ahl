@@ -3,7 +3,7 @@
 group=3
 order=141
 limit=600
-files="sms.sh devfake.py world.sh serving.sh"
+files="sms.sh devfake.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-sms   # SMS through the desktop's modem: TeleService on AHL's radio HAL (IRadioMessaging) on a fake ModemManager; sent, status report, received, the SMS role only by the user's choice
   if guard $O env bash $TREE/broker/sms.sh $TREE $O > $O.txt 2>&1; then echo "sms      ok $(( $(date +%s)-T0 )) s ($O)"

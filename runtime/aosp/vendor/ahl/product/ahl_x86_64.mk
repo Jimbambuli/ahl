@@ -7,7 +7,8 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_system.mk)
 PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := relaxed
 $(call inherit-product, $(SRC_TARGET_DIR)/product/handheld_system_ext.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/telephony_system_ext.mk)
-$(call inherit-product, packages/modules/Virtualization/apex/product_packages.mk)
+# no packages/modules/Virtualization/apex/product_packages.mk: a device without virtual machines. com.android.virt is then AOSP's variant
+# with the class path's jars alone (PRODUCT_AVF_ENABLED unset: no kernels, U-Boot, Microdroid or crosvm), and com.android.compos is not there
 $(call inherit-product, $(SRC_TARGET_DIR)/product/aosp_product.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/board/generic_x86_64/device.mk)
 AB_OTA_UPDATER := true
@@ -31,6 +32,8 @@ PRODUCT_DEVICE := ahl_x86_64
 PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on x86_64
 PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO := true
+# no compressed APEXes (.capex): the world is never updated APEX by APEX, and a package kept compressed and decompressed is there twice
+PRODUCT_COMPRESSED_APEX := false
 
 # arm64 code of apps (AHL draft 8.3 §13 step 8): Berberis with Digitalis' arm64 guest as the device's native bridge, as an
 # x86_64 device with a native bridge has it (aosp/local_manifests: frameworks/libs/binary_translation is DigitalisX64's).
@@ -78,7 +81,7 @@ PRODUCT_COPY_FILES += \
 
 # Wi-Fi (android.hardware.wifi), on every desktop: a named deviation of AHL 8.3 §8 (owner's decision F-R24 of 19.12.2026).
 # The desktop's NetworkManager runs the radio (no wificond, supplicant or Wi-Fi HAL in the world); WifiService reports its
-# Wi-Fi as externally managed (packages-modules-Wifi-0001, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose
+# Wi-Fi as externally managed (packages/modules/Wifi wifi-run-by-another-system, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose
 # Wi-Fi is off: WifiManager there, disabled, no scan results, no saved networks, and Android cannot switch it on. Apps that
 # take Wi-Fi for granted (Google Play implies the feature from ACCESS_WIFI_STATE and CHANGE_WIFI_STATE) are offered and run
 # as on a device with Wi-Fi switched off (vendor/ahl/hal/README.md)
@@ -210,7 +213,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # the kernel's OOM killer or systemd-oomd end the whole world: AOSP's rules for that, with their defaults: free swap
 # below 10 % (swap_free_low_percentage) with the watermarks breached, down to the foreground at the min watermark;
 # that swap counts as low only if the free pages and the file pages (not dirty) together do not reach the high watermark
-# either (system-memory-lmkd-0004, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
+# either (system/memory/lmkd full-swap-with-free-file-pages, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
 # thrashing above 3 times the limit (thrashing_limit_critical); and AOSP's switch for a stalled machine
 # (stall_limit_critical): the full stall above 70 % (avg10), AOSP's complete stall share (700 ms of 1 s), below
 # systemd-oomd's limit for a desktop's app.slice (Fedora: 80 % for 20 s). The free swap counted as it is
@@ -241,8 +244,11 @@ PRODUCT_PRODUCT_PROPERTIES += \
     bluetooth.profile.asha.central.enabled=false \
     bluetooth.profile.a2dp.source.enabled=true \
     bluetooth.profile.hfp.ag.enabled=true
+# Sharing the desktop's network is the desktop's: tethering is not supported (TetheringManager answers so)
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.tether.denied=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
-# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages-providers-MediaProvider-0001);
+# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages/providers/MediaProvider fuse-over-a-socket);
 # the broker's FUSE client offers it in its INIT as the kernel does (ahl.Fuse)
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.fuse.passthrough.enable=true

@@ -438,7 +438,8 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     struct pw_properties* props = pw_properties_new(
             PW_KEY_MEDIA_TYPE, "Audio",
             PW_KEY_MEDIA_CATEGORY, is_input ? "Capture" : "Playback",
-            PW_KEY_MEDIA_ROLE, "Music",
+            // the system's app bus (ahl.AppAudio): notification sounds, whose volume the desktop has apart and KDE mutes in Do Not Disturb
+            PW_KEY_MEDIA_ROLE, uid_len == 4 && strncmp(copy, "1000", 4) == 0 ? "Notification" : "Music",
             PW_KEY_APP_NAME, label != NULL ? label : package != NULL && package[0] != '\0' ? package : "Android",
             PW_KEY_NODE_NAME, package != NULL ? node : is_input ? "android.input" : "android.output",
             PW_KEY_MEDIA_NAME, name,

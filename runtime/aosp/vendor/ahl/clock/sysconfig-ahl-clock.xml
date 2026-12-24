@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DeskClock answers android.provider.AlarmClock's calls and rings; the icon (an alias of its own: packages/apps/DeskClock launcher-icon-alias),
+     clock widgets and the screen saver are off -->
+<config>
+    <component-override package="com.android.deskclock">
+        <component class="com.android.deskclock.DeskClockIcon" enabled="false" />
+        <component class="com.android.alarmclock.AnalogAppWidgetProvider" enabled="false" />
+        <component class="com.android.alarmclock.DigitalAppWidgetProvider" enabled="false" />
+        <component class="com.android.alarmclock.DigitalAppWidgetCityService" enabled="false" />
+        <component class="com.android.deskclock.Screensaver" enabled="false" />
+    </component-override>
+    <!-- its alarms start its services (PendingIntent.getService), which ActivityManager refuses an app in the background that is not listed here -->
+    <allow-in-power-save package="com.android.deskclock" />
+</config>

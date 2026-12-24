@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's own text: the print service of the desktop's printers and what its dialog may have to say -->
+<resources>
+    <string name="desktop_printers">Desktop printers</string>
+    <string name="no_pages">The document has none of the pages you chose.</string>
+</resources>

@@ -111,14 +111,14 @@ world() {   # world [N]: the broker as ahl starts it, its log and the world's lo
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with ahl
   # a world whose data the next start reads ends as ahl stop ends it: AOSP's shutdown writes what its services keep in memory (e.g. runtime permissions, written up to 2 s after a change)
-  case $C in bt|gamepad|sensors|phone|fprint|deskkey|keep|entries|camdialog|update|update2)
+  case $C in bt|gamepad|sensors|phone|fprint|nfc|deskkey|keep|entries|camdialog|update|update2)
     timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
     for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
   kill $(cat /proc/$w/task/$w/children) 2> /dev/null
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
 # keep2: second start of case keep (the world's end ends this shell); update2, update3: the starts of case update after the Flatpak's update
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|deskkey2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|nfc2|deskkey2|bt2|camdialog2|idleend2|session2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 { [ "$C" = fds ] || [ "$C" = folders ]; } && export AHL_BOX_TRACE=1   # fds, folders: every portal call of box.sh in the roles' logs (devcase.sh counts them)
@@ -281,6 +281,19 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps,1000,bioweak >> $O/start.txt 2>&1   # BiometricPrompt after 1 s: the app on top
     for i in $(seq 300); do grep -qs 'DEV bio error ' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
+  nfc)   # without the right to pcscd's socket (devcase.sh: --nosocket=pcsc)
+    sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url nfcstate >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -aqs 'DEV done nfcstate' $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt;;
+  nfc2)   # the next start, with the manifest's rights: a tag in reader mode (the fake's control OUTDIR/nfc.ctl)
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
+    P=io.github.jimbambuli.ahl.dev
+    for i in $(seq 200); do sh nfc status 2>/dev/null | grep -qw enabled && break; sleep 0.1; done
+    sh activity start-activity -W -n $P/.Main --es url nfcstate,reach,nfcreaderall > $O/start2.txt 2>&1; lwait 'DEV done nfcreaderall' 30
+    echo "tag ntag" > $O/nfc.ctl; lwait 'DEV nfc techs done' 20; echo "text" > $O/nfc.ctl; sleep 0.5
+    sh activity force-stop $P >> $O/start2.txt 2>&1; sleep 3; echo alone > $O/nfc.ctl; sleep 1
+    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt;;
   deskkey)   # the lock as the desktop's key (devcase.sh: the fakes); BiometricPrompt's device credential: polkit's check, the fake agent's yes (OUTDIR/key.ctl)
     P=io.github.jimbambuli.ahl.dev; L=$O/logcat.txt
     for i in $(seq 300); do grep -aq 'desktop key: the screen lock of user 0' $O/broker.log && break; sleep 0.1; done
@@ -366,6 +379,10 @@ case $C in
       tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog notifications; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
     }
     if [ $C = camdialog2 ]; then camrun next
+      # another app asks for a photo: AOSP's Camera2 (a system package's sandbox) takes it; its shutter, then "done", twice
+      tap() { local v; for i in $(seq 100); do sh window dump-visible-window-views > $O/views.zip 2>/dev/null; v=$(python3 -I $O/viewdump.py $O/views.zip camera2 | python3 -I $O/viewdump.py --pick $1) && break; sleep 0.2; done; [ -n "$v" ] && sh input tap $v; }
+      ( for n in 1 2; do for i in $(seq 200); do [ $(grep -c 'CAM asks for' $O/logcat$WS.txt) -ge $n ] && break; sleep 0.1; done; sleep 4; tap id/shutter_button; sleep 2; tap id/done_button; done ) > $O/taps.txt 2>&1 &
+      camrun photo --es mode photo
     else
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
@@ -384,7 +401,30 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SYS audio track state' $O/logcat.txt && break; sleep 0.1; done; sleep 0.5; : > $O/audio-now
     for i in $(seq 300); do grep -qs 'SYS audio track wrote' $O/logcat.txt && break; sleep 0.1; done
-    grep -h 'SYS audio' $O/logcat.txt > $O/app.txt;;   # the PipeWire graph now (devcase.sh)
+    grep -h 'SYS audio' $O/logcat.txt > $O/app.txt   # the PipeWire graph now (devcase.sh)
+    # an alarm with the default sound; canonical paths of the partitions and the sizes of an app's files, which differ in a portal sub-sandbox
+    for i in $(seq 300); do grep -qE 'Scanned internal .*, found [1-9]' $O/logcat.txt && break; sleep 0.1; done
+    for a in audtest contract; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.audtest/.Main --es cases alarm:none --ei seconds 2 >> $O/start.txt 2>&1
+    for i in $(seq 200); do grep -q 'AUD done' $O/logcat.txt && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.contract/.Main >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -q 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done;;
+  clock)   # a timer an app asks for (devcase.sh); "NAME start end" of each step for the recording
+    P=io.github.jimbambuli.ahl.clock; sh package install -S $(stat -c %s $A/clocktest.apk) < $A/clocktest.apk > $O/install.txt 2>&1; : > $O/mute-now; sleep 1
+    step() { local e=$(date +%s%3N); echo "$1 $T $e" >> $O/times-note.txt; T=$e; }
+    timer() { sed -n "s/^AddNotification \([^ ]*\) .*'body': 'Tea'.*/\1/p" $O/notify-portal.log | sed -n $1p; }   # 1: it runs, 2: it rings
+    T=$(date +%s%3N); E=android.intent.extra.alarm
+    for c in "SET_TIMER,$E.LENGTH=45,$E.MESSAGE=Tea,$E.SKIP_UI=true" finish; do sh activity start-activity -W -n $P/.Main --es do "$c" >> $O/start.txt 2>&1; sleep 1; done
+    for i in $(seq 380); do sleep 0.1; done; step runs
+    for i in $(seq 200); do [ -n "$(timer 2)" ] && break; sleep 0.1; done; sleep 4; step rings
+    echo "$(timer 2) action0" > $O/pf.click.new; mv $O/pf.click.new $O/pf.click; sleep 2; T=$(date +%s%3N); sleep 2; step stopped;;
+  midi)   # the MIDI devices of the desktop (devcase.sh)
+    P=io.github.jimbambuli.ahl.music; sh package install -S $(stat -c %s $A/musictest.apk) < $A/musictest.apk > $O/install.txt 2>&1
+    for c in list 'open,Test Keys;sleep,300;echo,200;exclusive,700' 'close;sleep,300;native,Test Keys'; do
+      [ $c = list ] || : > $O/audio-now
+      sh activity start-activity -W -n $P/.Main --es do "$c" >> $O/start.txt 2>&1
+      for i in $(seq 400); do grep -qF "MUSIC done $c" $O/logcat.txt && break; sleep 0.1; done; done
+    grep -h 'MUSIC ' $O/logcat.txt > $O/app.txt;;
   mpris)   # systest's step mediasession: the app's session as a player on the session bus (devcase.sh); the desktop's calls from here
     N=org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.systest
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
@@ -433,7 +473,10 @@ case $C in
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
+    . $O/persistlib.sh; dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }; change 1 > $O/change.txt 2>&1   # a moment before
     : > $O/portal-end-now; for i in $(seq 300); do sleep 0.1; done;;   # the world's end ends this shell too (device-world.sh: kill -1)
+  session2)   # the next start on the same data
+    . $O/persistlib.sh; dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }; state > $O/state2.txt 2> $O/state2.err;;
   win)   # hello's window on the test session's desktop (devcase.sh: KWin); the screenshot while it is shown
     # gamepad first, then hello (newest, top window); then gamepad's task is resized over hello's place: each window shows only its task's layers
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
@@ -448,7 +491,14 @@ case $C in
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
     sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done
     grep -oE "/run/host/[^ ]+[.](ttf|otf|ttc)$" /proc/$(cat /proc/$w/task/$w/children | tr ' ' '\n' | while read c; do tr '\0' ' ' < /proc/$c/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo $c; done | head -1)/maps \
-      | LC_ALL=C sort -u > $O/broker-fonts.txt;;   # the host's fonts the broker (it draws the bars) has mapped
+      | LC_ALL=C sort -u > $O/broker-fonts.txt   # the host's fonts the broker (it draws the bars) has mapped
+    # hello crashes: its dialog is active, then the next app's window beside it (contract: also what /system's files give an app)
+    foc() { timeout 60 bash $B/box.sh am cmd dumpsys window > $O/focus-$1.txt 2>&1; }
+    sh settings put global show_first_crash_dialog 1 > /dev/null 2>&1
+    sh activity broadcast -a io.github.jimbambuli.ahl.hello.CRASH -p io.github.jimbambuli.ahl.hello > $O/crash.txt 2>&1
+    for i in $(seq 200); do grep -qE 'hwc3-wayland: task -[0-9]+: first frame' $O/logcat.txt && break; sleep 0.1; done; sleep 2; foc dialog
+    app $A/contract.apk io.github.jimbambuli.ahl.contract
+    for i in $(seq 300); do grep -qs 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done; sleep 3; foc beside;;
   zygend)   # an app's zygote and portal sub-sandbox end with its last process, the next start starts them anew (AHL 8.3 §6.4)
     zc() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2> /dev/null | grep -q '^zygote64' && echo $p; done | wc -l; }   # zygotes
     app $A/hello.apk io.github.jimbambuli.ahl.hello; zc > $O/zc1.txt
@@ -486,6 +536,13 @@ case $C in
     for i in $(seq 1500); do grep -qs 'FILES seek desk-song.wav' $O/logcat.txt && break; sleep 0.1; done
     sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "ex:sh:/storage/emulated/0/Download/ahl-script.txt,seek:desk-before.png:5,seek:ahl-download.txt:5,seek:desk-song.wav:5" >> $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'FILES seek desk-song.wav visible 0' $O/logcat.txt && break; sleep 0.1; done
+    # another app's obb directory: not an app's, but one's that installs packages (its app op); never the other's data
+    F=io.github.jimbambuli.ahl.files; D=/storage/emulated/0/Android
+    for m in deny allow; do sh appops set ${F}2 REQUEST_INSTALL_PACKAGES $m >> $O/start.txt 2>&1
+      sh activity start-activity -W -S -n ${F}2/$F.Main --es url "pa:write:$D/obb/$F/$m.obb,pa:write:$D/data/$F/$m.obb" >> $O/start.txt 2>&1
+      for i in $(seq 300); do grep -qs "FILES pa write $D/data/$F/$m.obb" $O/logcat.txt && break; sleep 0.1; done; done
+    sh activity start-activity -W -S -n $F/.Main --es url "pa:list:$D/obb/$F" >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs "FILES pa list $D/obb/$F" $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
     rm $HOME/Docs/desk-live.png;;   # the case's own file
   iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)
@@ -611,7 +668,28 @@ case $C in
     click nope default; for i in $(seq 50); do grep -qs 'notification nope: action' $O/broker.log && break; sleep 0.1; done
     click "$NA" action0; for i in $(seq 100); do grep -qs 'HELLO notification action ping' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done
     click "$NI" default; for i in $(seq 100); do grep -qs "^RemoveNotification $NI " $O/notify-portal.log && break; sleep 0.1; done
-    for i in $(seq 50); do grep -qs 'HELLO Hidden onCreate' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done;;
+    for i in $(seq 50); do grep -qs 'HELLO Hidden onCreate' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done
+    # sounds (tests/smoke/notesound.sh): "NAME start end" of each notification's
+    N=io.github.jimbambuli.ahl.audtest; app $A/audtest.apk $N; sh package grant $N android.permission.POST_NOTIFICATIONS >> $O/post.txt 2>&1
+    sh activity start-activity -W -n $N/.Main --ez notes true >> $O/start.txt 2>&1; sleep 1
+    sh settings put system notification_cooldown_enabled 0 >> $O/post.txt 2>&1
+    note() { local s=$(date +%s%3N); sh activity broadcast -a $N.NOTE -p $N --es note $2 >> $O/post.txt 2>&1; sleep 3; echo "$1 $s $(date +%s%3N)" >> $O/times-note.txt; }
+    note own own; note silent silent; : > $O/mute-now; sleep 1; note muted again;;
+  print)   # printtest's jobs on the session's Print portal (devcase.sh: tests/smoke/printfake.py)
+    N=io.github.jimbambuli.ahl.print; sh package install -S $(stat -c %s $A/printtest.apk) < $A/printtest.apk >> $O/install.txt 2>&1
+    for j in "a5 completed" "no cancelled"; do set -- $j
+      sh activity start-activity -W -n $N/.Main --es go text --es title $1 >> $O/start.txt 2>&1
+      for i in $(seq 300); do grep -qs "PR $1 state . $2" $AHL_HOME/log/$N.log && break; sleep 0.1; done; done;;
+  calls)   # a messenger's call through the session's Notification portal (devcase.sh; tests/smoke/calls.sh)
+    P=io.github.jimbambuli.ahl.call; sh package install -S $(stat -c %s $A/call.apk) < $A/call.apk > $O/install.txt 2>&1
+    for p in POST_NOTIFICATIONS RECORD_AUDIO; do sh package grant $P android.permission.$p; done > $O/post.txt 2>&1
+    c() { sh activity broadcast --include-stopped-packages -n $P/.Cmd --es do $1 >> $O/post.txt 2>&1; }
+    seen() { for i in $(seq 150); do [ $(grep -acE "CALL $1" $O/logcat.txt) -ge ${2:-1} ] && return; sleep 0.1; done; }
+    click() { echo "$(sed -n "s/^AddNotification \([^ ]*\) .*Anna.*/\1/p" $O/notify-portal.log | tail -1) $1" > $O/pf.click.new; mv $O/pf.click.new $O/pf.click; }
+    now() { date +%s%3N; }
+    s=$(now); c ring; seen ringing; seen 'window opened'; sleep 4; echo "ring $s $(now)" >> $O/times-calls.txt
+    click action1; seen 'window answer'; sleep 1; s=$(now); seen 'microphone .*'; c state; sleep 3; echo "talk $s $(now)" >> $O/times-calls.txt
+    click action0; seen ended; sleep 1; c state; seen 'state .*' 2;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
     # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it has no DynamicLauncher while web is installed
     for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done

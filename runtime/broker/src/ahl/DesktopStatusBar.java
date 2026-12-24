@@ -71,7 +71,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             android.graphics.Bitmap icon = null;
             try { icon = DesktopNotifications.bitmap(pc.getPackageManager().getApplicationIcon(pkg)); } catch (Exception e) { }
             toastId = DesktopNotifications.post(null, pkg, label, text, null, icon, DesktopNotifications.NORMAL, false,
-                    java.util.Collections.emptyList(), true, false, false);
+                    java.util.Collections.emptyList(), true, false, false, null);
             toastPkg = pkg; toastToken = token; toastCallback = callback;
             D.log("broker: toast of " + pkg + (toastId != null ? " as desktop notification " + toastId : " not shown: no desktop notification service"));
             // as ToastPresenter.show: the accessibility event of the text toast's view, then the app's callback

@@ -1,0 +1,43 @@
+lmkd: oom scores that it may not write
+
+lmkd takes a process whose oom_score_adj it cannot open for a dead one, and
+logs an error for every write that fails. Without CAP_DAC_OVERRIDE it cannot
+open the file of a process that is not dumpable, and without CAP_SYS_RESOURCE
+it cannot lower a value. Register such a process all the same, since lmkd
+chooses its victims by its own records, and log a refused write once.
+
+diff --git a/lmkd.cpp b/lmkd.cpp
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -1005,7 +1005,15 @@ static bool writefilestring(const char *path, const char *s,
+     }
+ 
+     ret = TEMP_FAILURE_RETRY(write(fd, s, len));
+-    if (ret < 0) {
++    if (ret < 0 && errno == EACCES) {
++        /* lowering oom_score_adj needs CAP_SYS_RESOURCE: the kernel keeps the value */
++        static bool told = false;
++        if (!told) {
++            told = true;
++            ALOGI("No right to write %s (errno=%d): it keeps its value; not told again", path,
++                  errno);
++        }
++    } else if (ret < 0) {
+         ALOGE("Error writing %s; errno=%d", path, errno);
+     } else if (ret < len) {
+         ALOGE("Short write on %s; length=%zd", path, ret);
+@@ -1242,12 +1250,13 @@ static void apply_proc_prio(const struct lmk_procprio& params, struct ucred* cre
+     /* CAP_DAC_OVERRIDE required */
+     snprintf(path, sizeof(path), "/proc/%d/oom_score_adj", params.pid);
+     snprintf(val, sizeof(val), "%d", params.oomadj);
+-    if (!writefilestring(path, val, false)) {
++    if (!writefilestring(path, val, false) && errno != EACCES) {
+         ALOGW("Failed to open %s; errno=%d: process %d might have been killed", path, errno,
+               params.pid);
+         /* If this file does not exist the process is dead. */
+         return;
+     }
++    /* EACCES: alive but not dumpable; registered all the same. */
+ 
+     if (use_inkernel_interface) {
+         stats_store_taskname(params.pid, proc_get_name(params.pid, path, sizeof(path)));

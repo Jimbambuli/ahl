@@ -1,4 +1,4 @@
-# Venus render server: virglrenderer with Venus, the desktop side of the Android world's GPU. Mesa's Venus driver in a bionic process (vulkan.virtio, components/device.sh) sends Vulkan over vtest to a render server of its own, a glibc process with the GPU and the desktop's (natively) or the runtime's (Flatpak) Vulkan driver (broker/box.sh hal). Upstream release 1.3.0 plus components/venus/virglrenderer-0001 (vtest protocol 5: a client's dmabuf imported as a blob resource, a submit's fence exported as a sync_file; counterpart of aosp/patches/external-mesa3d-0001).
+# Venus render server: virglrenderer with Venus, the desktop side of the Android world's GPU. Mesa's Venus driver in a bionic process (vulkan.virtio, components/device.sh) sends Vulkan over vtest to a render server of its own, a glibc process with the GPU and the desktop's (natively) or the runtime's (Flatpak) Vulkan driver (broker/box.sh hal). Upstream release 1.3.0 plus components/venus/virglrenderer-0001 (vtest protocol 5: a client's dmabuf imported as a blob resource, a submit's fence exported as a sync_file; counterpart of patch external/mesa3d venus-vtest-dmabuf-and-fences).
 # Source: $C/src/virglrenderer (git checkout of VR_URL, make-ahl setup clones it at VR_TAG), the tag's commit checked. Result: bin/virgl_test_server, libexec/virgl_render_server, lib/libvirglrenderer.so.1.
 DEPS=""
 VR=${AHL_VIRGL_SRC:-$C/src/virglrenderer}
@@ -18,5 +18,6 @@ build() {
   DESTDIR=$OUT meson install -C $B --no-rebuild --quiet
   release_slots
   rm -rf $OUT/include $OUT/lib/pkgconfig
+  mkdir -p $OUT/licenses; cp $S/COPYING $OUT/licenses/
   test -x $OUT/bin/virgl_test_server && test -x $OUT/libexec/virgl_render_server
 }

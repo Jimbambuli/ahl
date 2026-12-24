@@ -33,7 +33,7 @@ if [ "$mode" = in ]; then
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
   run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1; }   # a running one: onNewIntent
-  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks-base-0020), as the
+  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks/base pids-as-the-caller-names-them), as the
   # system zygote forked it (the broker's log: the last fork with that number there)
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
     sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\) ([0-9]* ms)\$/\1 \2/p" $O/broker.log | tail -1; }
@@ -48,6 +48,8 @@ if [ "$mode" = in ]; then
   # unlocked: LockSettingsService unwrapped its synthetic password (keystore2's locksettings keys)
   grep '^ro.debuggable=' $AHL_RUN/device/props.txt | sed 's/^/world-prop /' >> $O/props.txt
   echo "user-state 0 $(sh activity get-started-user-state 0 2>&1 | tr -d '\r' | tail -1)" >> $O/props.txt
+  # code in the global dalvik-cache, as the background dexopt compiles an app of a read-only partition
+  sh package compile -m speed -f com.android.providers.userdictionary > $O/compile.txt 2>&1
   # AHL's tasks' service of the desktop (the window bar's requests), which the system finds: the shell's request for no window
   sh ahl.desktop_tasks request 0 move > $O/desktop-tasks.txt 2>&1
   # the network watchlist's configuration in the world (on a device ConfigUpdater puts it there): its hash for the apps' step
@@ -249,11 +251,11 @@ if [ "$mode" = check ]; then
     chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
-    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks-base-0020)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
+    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks/base pids-as-the-caller-names-them)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     # AHL 8.3 §6.4 (RAM over PSS): ActivityManagerService measures the app's process as system_server does on a device
     # (Debug.getMemoryInfo of the process' smaps), for the app's own pid; pid 1 of its namespace is no process of the system's.
     # The process is not dumpable, and in a Flatpak the broker may not open its /proc/PID/smaps: the process handed over a
-    # descriptor of its own at its start (ahl.ProcessMemory, libahl_d_appzygote, frameworks-base-0026), natively the same way.
+    # descriptor of its own at its start (ahl.ProcessMemory, libahl_d_appzygote, frameworks/base memory-of-a-sandboxed-process), natively the same way.
     # Its Dalvik and native parts are the mappings ART and the allocator name (prctl PR_SET_VMA_ANON_NAME), which a kernel
     # without CONFIG_ANON_VMA_NAME does not keep (a limit of the target system): recorded, and the self-test says so
     echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
@@ -321,7 +323,7 @@ if [ "$mode" = check ]; then
     chk "$n: the other's directories of the shared storage by their paths (/storage/emulated/0, /sdcard, the data directory's): ENOENT for every operation" "[ \$(grep -c '^NSP t ext:$other ' $L) -ge 19 ] && ! grep '^NSP t ext:$other ' $L | grep -qv '=e2\$'"
     chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other\$' $L"
     # the world's global dalvik-cache (box.sh appzygote): read only for every app (EROFS; EACCES where the file's mode refuses)
-    chk "$n: the world's dalvik-cache (the boot dexopt's code) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
+    chk "$n: the world's dalvik-cache (the system's apps compiled again) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
   done
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
@@ -371,7 +373,7 @@ if [ "$mode" = check ]; then
   chk "a process of the system's packages killed: its record has the signal too (the shared sandbox maps one uid for all of them)" \
     "grep -q '^syskill [0-9][0-9]* [^ ][^ ]* uid [0-9][0-9]* died yes\$' $O/ns.txt && grep -A1 \" pid=\$(sed -n 's/^syskill \\([0-9]*\\) .*/\\1/p' $O/ns.txt) \" $O/exit-sys.txt | grep -q 'reason=2 (SIGNALED) .*status=9\$'"
   # AHL 8.3 §5: the thread the app's renderer names to the system (HardwareRenderer: setRenderThread with its tid in the app's
-  # pid namespace) is taken (frameworks-base-0020)
+  # pid namespace) is taken (frameworks/base pids-as-the-caller-names-them)
   chk "no app's render thread is refused by the system (its tid as the app names it)" "! grep -aq 'Failed to set scheduler for RenderThread\|Render thread does not belong to process' $O/logcat.txt"
   # a performance hint session for the app's own thread (its number in its pid namespace): made where the power HAL has them
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt

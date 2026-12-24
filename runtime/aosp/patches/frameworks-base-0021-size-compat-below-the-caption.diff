@@ -1,0 +1,25 @@
+AppCompat: a scaled app in a floating task lies below the caption
+
+For a fullscreen task the bounds of a scaled app are extended to the top,
+under the status bar. A floating task has no status bar there but its caption:
+the app was moved over it, and the caption hid the top of the app. Leave the
+bounds below the caption in a floating task.
+
+A fault of AOSP's own in freeform windows, independent of AHL.
+
+diff --git a/services/core/java/com/android/server/wm/ActivityRecord.java b/services/core/java/com/android/server/wm/ActivityRecord.java
+--- a/services/core/java/com/android/server/wm/ActivityRecord.java
++++ b/services/core/java/com/android/server/wm/ActivityRecord.java
+@@ -7957,8 +7957,11 @@ final class ActivityRecord extends WindowToken {
+ 
+         // If the top is aligned with parentAppBounds add the vertical insets back so that the app
+         // content aligns with the status bar
++        // (not in a floating task: the top of its app bounds is its caption's bottom, which
++        // the window of the app, scaled, has no insets of: it lies below the caption)
+         if (resolvedConfig.windowConfiguration.getAppBounds().top == parentAppBounds.top
+-                && !isImmersiveMode) {
++                && !isImmersiveMode
++                && !newParentConfiguration.windowConfiguration.tasksAreFloating()) {
+             resolvedConfig.windowConfiguration.getBounds().top = parentBounds.top;
+             scmPolicy.alignToTopIfNeeded(parentBounds);
+         }

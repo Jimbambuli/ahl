@@ -1,0 +1,21 @@
+lmkd: no wait for memevents without bpfloader
+
+lmkd waits until bpfloader has loaded the programs for its memory events.
+Without a BPF filesystem that never ends. If the pinned ring buffer does not
+exist, do without memevents, as on an older kernel.
+
+diff --git a/lmkd.cpp b/lmkd.cpp
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -3515,6 +3515,11 @@ static bool init_memevent_listener_monitoring() {
+ 
+     if (memevent_listener) return true;
+ 
++    // Without a BPF filesystem the wait below would not end.
++    if (access(MEM_EVENTS_LMKD_RB, F_OK) != 0) {
++        return false;
++    }
++
+     // Make sure bpf programs are loaded, else we'll wait until they are loaded
+     android::bpf::waitForProgsLoaded();
+     memevent_listener = std::make_unique<android::bpf::memevents::MemEventListener>(

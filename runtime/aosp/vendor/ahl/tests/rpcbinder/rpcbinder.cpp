@@ -18,14 +18,14 @@
  *   - with objects, when the Parcel was made for the process's session (Parcel::setDefaultRpcSession, as the world's
  *     processes have it once they reached their service manager);
  *   - with objects, when it was made for another session: written again for the target's
- *     (aosp/patches/frameworks-native-0027). A proxy of that other session in it does not get into the target's
+ *     (patch frameworks/native rpc-parcels-as-kernel-parcels). A proxy of that other session in it does not get into the target's
  *     session: the call is refused, as from a proxy that marks its Parcel;
  *   - without objects, when it has the kernel's format (made before the process knew that it has no kernel binder).
  * A Parcel of the kernel's format with objects is refused, as it was. And what the writing again costs: the time of a
  * call whose Parcel is marked for the target against one that is written again (CPU time of the calling thread).
  *
  * without session: a process without the kernel's binder that has no default session (the broker: one session per
- * process of the world) makes its Parcels in the RPC format for no session (aosp/patches/frameworks-native-0028). Such
+ * process of the world) makes its Parcels in the RPC format for no session (patch frameworks/native rpc-parcels-as-kernel-parcels). Such
  * a Parcel with the same objects
  *   - is read back and appended in the process with the binders that were written;
  *   - arrives as written at two sessions and at the first again (each is sent a copy with its own addresses);
@@ -35,7 +35,7 @@
  *     through what it got.
  * And the time of a call whose Parcel is marked for the target against one of no session.
  *
- * on demand (aosp/patches/frameworks-native-0038): a session starts with two steps of RpcSession::kConnectionStep
+ * on demand (patch frameworks/native rpc-connections-on-demand): a session starts with two steps of RpcSession::kConnectionStep
  * connections for the client's calls and one for the server's, and adds a step when those of a kind are all in use, up to
  * its limit and never beyond it.
  *   - More calls with a reply at once than it has connections for (BLOCK, whose handler waits): 16 of 20 are in their
@@ -54,20 +54,20 @@
  *     inherited session is refused.
  *   - A session whose root object the server's factory is still making (RpcServer::setPerSessionRootObject; the broker's
  *     waits for the record of a process' start): another client's session is set up meanwhile
- *     (aosp/patches/frameworks-native-0040).
+ *     (patch frameworks/native rpc-root-object-without-the-lock).
  *
  * death: a call whose server process ends while it handles it (serve, S_END), the client's thread for the server's calls
  * busy meanwhile (in a callback the server called), so the caller's thread is the one that finds the session's end. The
  * caller holds a lock throughout its call, which the death recipient on the server's root object takes. The call returns
  * an error, and the recipient is told on another thread than the caller's, as with the kernel's binder (BR_DEAD_BINDER on
- * a thread of the pool, aosp/patches/frameworks-native-0044); on the caller's thread a recipient that takes another lock
+ * a thread of the pool, patch frameworks/native rpc-death-notices); on the caller's thread a recipient that takes another lock
  * deadlocks with whoever holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call
  * to a dead app's window, ActivityManagerService's AppDeathRecipient).
  *
  * large: a reply as large as the kernel's binder delivers arrives (keystore2 lists as many aliases at once as it takes,
- * aosp/patches/frameworks-native-0053), a larger one is refused and the session goes on.
+ * patch frameworks/native rpc-transaction-size), a larger one is refused and the session goes on.
  *
- * sent again: a Parcel is sent as often as with the kernel's binder (aosp/patches/frameworks-native-0054). One made for a
+ * sent again: a Parcel is sent as often as with the kernel's binder (patch frameworks/native rpc-parcels-as-kernel-parcels). One made for a
  * session, with a binder only the Parcel holds and a file descriptor,
  *   - arrives twice at its session, at another session and at the first again; oneway likewise;
  *   - arrives after it was emptied and filled again;
@@ -974,7 +974,7 @@ bool onDemandEnds(const std::string& dir) {
     Callers c;
     c.start(kFirstOutReplies + 3, p.remote, BLOCK);
     const pid_t child = fork();
-    if (child == 0) {   // the inherited session takes no call (aosp/patches/frameworks-native-0009)
+    if (child == 0) {   // the inherited session takes no call (patch frameworks/native rpc-session-after-fork)
         Parcel data, reply;
         data.markForBinder(p.remote);
         _exit(p.remote->transact(COUNT, data, &reply) == OK ? 1 : 0);

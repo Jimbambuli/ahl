@@ -1,0 +1,28 @@
+libbinder: RPC appendFrom indexes an fd in the target's list
+
+Parcel::appendFrom writes the index of a copied fd as the last index of the
+source. That is wrong when the range holds fewer fds than the source, as with
+a Bundle that is still parcelled. Write the index in the target's list, where
+the fd was just added.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
+--- a/libs/binder/Parcel.cpp
++++ b/libs/binder/Parcel.cpp
+@@ -827,13 +827,13 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+                           statusToString(status).c_str());
+                 }
+                 rpcFields->mImpl->mFds.emplace_back(unique_fd(newFd));
+-                if (otherRpcFields->mImpl->mFds.size() > std::numeric_limits<int32_t>::max()) {
++                if (rpcFields->mImpl->mFds.size() > std::numeric_limits<int32_t>::max()) {
+                     ALOGE("Too many FDs in Parcel to be able to write an index");
+                     return INVALID_OPERATION;
+                 }
+                 // Fixup the index in the data.
+                 *reinterpret_cast<int32_t*>(mData + indexDataPos) =
+-                        static_cast<int32_t>(otherRpcFields->mImpl->mFds.size()) - 1;
++                        static_cast<int32_t>(rpcFields->mImpl->mFds.size()) - 1;
+             }
+         }
+     }

@@ -19,6 +19,8 @@ step() {   # NAME REGEX [S]: a line of the app since mark comes within S seconds
   echo "$1 missing" >> $O/steps.txt; return 1
 }
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
+# tether FILE: changes of the configuration, at each of which system_server's tethering service asks telephony again; its dump into OUTDIR/FILE
+tether() { for n in yes no; do sh uimode night $n >> $O/drive.txt 2>&1; sleep 1; done; dumpsys tethering > $O/$1 2>&1; }
 # COMMANDS: a new activity runs them (Main) in a task of its own (one that watches stays)
 run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.dev.Main --es url "$1" >> $O/drive.txt 2>&1; }
 # state NAME FILE: the app's telephony state into OUTDIR/FILE
@@ -38,6 +40,13 @@ cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 # ---- world 1: a modem with a SIM, registered at home on LTE, on world 3's data
+# AOSP's name of the phone process's lock is taken in the network namespace, as by another user's world (or it is: such a world runs)
+python3 -I -c 'import socket, time
+s = socket.socket(socket.AF_UNIX)
+try: s.bind("\0com.android.internal.telephony"); s.listen(1)
+except OSError as e: print(e, flush=True)
+print("held", flush=True); time.sleep(900)' > $O/held.txt 2>&1 & HOLD=$!
+await 10 grep -q held $O/held.txt
 fake fake1.log mm
 WH=$H world_start $WENV
 install_apks $B/dev.apk
@@ -50,6 +59,7 @@ step in-service 'DEV tel cb service 0 Testnet, Switzerland ' 90
 step signal-first 'DEV tel cb signal [1-4] ' 30
 step loaded 'DEV tel subs changed [0-9]+' 60
 sleep 2; state state a-state.txt
+tether a-tethering.txt
 # ModemManager's signal and registration change
 mark; c rsrp -125; step signal-weak 'DEV tel cb signal 1 .*rsrp=-125' 30
 mark; c gpp RegistrationState 0; step out-of-service 'DEV tel cb service 1 ' 30
@@ -64,6 +74,7 @@ dumpsys telephony.registry > $O/a-registry.txt 2>&1
 dumpsys activity processes > $O/a-processes.txt 2>&1
 sh package list packages -U > $O/a-installed.txt 2>&1
 world_stop
+grep -c "@com.android.internal.telephony\$" /proc/net/unix > $O/held-end.txt; kill $HOLD
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
@@ -75,6 +86,7 @@ for p in READ_PHONE_STATE READ_PHONE_NUMBERS ACCESS_FINE_LOCATION; do sh package
 sh location set-location-enabled true >> $O/drive.txt 2>&1
 mark; run telwatch; step watch2 'DEV tel watch = ok' 30
 sleep 10; state state2 b-state.txt
+tether b-tethering.txt
 world_stop
 cp $WL/$HL $O/b-hal.log 2>/dev/null; cp $O/logcat.txt $O/b-logcat.txt; mv $O/log $O/b-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -108,4 +120,8 @@ chk "world 1: on world 3's data, shown again" \
   "grep -q 'system services: com.android.phone shown: the world has a modem' $O/a-broker.log && grep -q '^package:com.android.phone uid:1001' $O/a-installed.txt"
 chk "world 1: the phone process sets telephony's properties: none refused, it does not crash" \
   "grep -aq 'ahl_property_area: serving /dev/socket/property_service_apps' $O/a-log/device.log && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/a-log/device.log && ! grep -aq 'Process: com.android.phone' $O/a-logcat.txt"
+chk "world 1: ... with AOSP's name of its lock taken outside: the lock is its world's" "[ \$(cat $O/held-end.txt) -ge 1 ] && grep -q 'com.android.phone/1001' $O/a-processes.txt && ! grep -aq 'PhoneFactory probably already running' $O/a-logcat.txt"
+chk "worlds 1 and 2: the tethering service took changes of the configuration, with a modem and no mobile data" \
+  "grep -q 'OBSERVED configuration changed' $O/a-tethering.txt && grep -q 'OBSERVED configuration changed' $O/b-tethering.txt"
+chk "no world: a crash of system_server" "[ -s $O/a-logcat.txt ] && [ -s $O/b-logcat.txt ] && [ -s $O/c-logcat.txt ] && ! grep -aq 'FATAL EXCEPTION IN SYSTEM PROCESS' $O/[abc]-logcat.txt"
 world_end

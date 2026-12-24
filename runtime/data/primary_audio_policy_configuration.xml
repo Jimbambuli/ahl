@@ -18,7 +18,8 @@
             <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
                      samplingRates="44100" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
         </mixPort>
-        <mixPort name="primary input" role="sink">
+        <!-- any number at a time, each a stream of its own at the sound server: with the HAL's default of 1 the second app's start() fails -->
+        <mixPort name="primary input" role="sink" maxActiveCount="0">
             <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
                      samplingRates="8000,16000" channelMasks="AUDIO_CHANNEL_IN_MONO"/>
         </mixPort>

@@ -19,7 +19,7 @@ finish-args:
   - --device=input
   # the broker (ConnectivityService) and apps holding INTERNET; apps without it get --no-network
   - --share=network
-  # the desktop's PipeWire: the audio HAL's streams (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
+  # the desktop's PipeWire: the audio HAL's streams and the MIDI devices (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
   # through the Realtime portal
   - --filesystem=xdg-run/pipewire-0
   # the desktop's folders Download, Documents, Pictures, Music and Videos as Android's (broker/device-world.sh, each switched
@@ -48,6 +48,10 @@ finish-args:
   # talks to it; no app reaches the bus): the fingers enrolled at the desktop, the device claimed while Android verifies
   # (decision of 17./18.12.2026)
   - --system-talk-name=net.reactivated.Fprint
+  # the desktop's contactless smart card readers, which pcscd runs (the NFC HAL's helper, native/nfc.c: the only process that talks to
+  # it; no app reaches its socket): NFC for Android, the reader shared with the desktop's programs and used only while an app is
+  # shown (owner's decision of 23.12.2026)
+  - --socket=pcsc
   # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
   # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
   - --system-talk-name=org.bluez
@@ -62,6 +66,18 @@ finish-args:
   # action file on the host: ahl --setup-auth). Owner's decision of 21.12.2026; without the action nothing is granted
   - --system-talk-name=org.freedesktop.PolicyKit1
 modules:
+  # pcsc-lite's client library, which the runtime lacks (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on
+  # the protocol. Its daemon and tools are left out
+  - name: pcsc-lite
+    buildsystem: simple
+    build-options: {strip: true, no-debuginfo: true}
+    build-commands:
+      - meson setup b --prefix=/app --libdir=lib -Dlibsystemd=false -Dlibudev=false -Dusb=false -Dserial=false -Dpolkit=false
+      - ninja -C b libpcsclite.so.1 libpcsclite_real.so.1
+      - install -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1
+      - install -Dm644 -t /app/share/doc/pcsc-lite COPYING
+    sources:
+      - {type: archive, url: 'https://pcsclite.apdu.fr/files/pcsc-lite-2.5.5.tar.xz', sha256: 388142b5908763afacbe8fff25f50f025c30a45697e1314e0a113f2e7e6eee4d}
   - name: tree
     buildsystem: simple
     build-commands:
@@ -77,17 +93,26 @@ modules:
       # the test apps of the tree (components/broker.sh from tests/apps, for the smoke parts and flatpak/devcase.sh) are not
       # part of the product
       - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete && rm -r /app/ahl/broker/test
+      # ... nor are the build's own records
+      - find /app/ahl -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
+      - rm /app/ahl/own/bin/fakein /app/ahl/own/bin/testim /app/ahl/own/bin/testdnd /app/ahl/own/bin/testlaunch /app/ahl/own/bin/testmidi
       - install -Dm644 -t /app/share/metainfo io.github.Jimbambuli.AHL.metainfo.xml
       - install -Dm644 -t /app/share/applications io.github.Jimbambuli.AHL.desktop
       - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.AHL.svg
       - install -Dm644 -t /app/share/icons/hicolor/symbolic/apps io.github.Jimbambuli.AHL-symbolic.svg
       - install -Dm755 ahl-box.sh /app/bin/ahl-box
       - install -Dm755 ahl.sh /app/bin/ahl
+      # last: the licence texts of all that is in /app; a file without a licence ends the build
+      - python3 -I texts/licenses.py app /app --map texts/licenses.txt --license texts/LICENSE --readme texts/README
     sources:
       - {type: dir, path: tree}
       - {type: file, path: src/hostlibs.sh}
       - {type: file, path: src/ahl.sh}
       - {type: file, path: src/ahl-box.sh}
+      - {type: file, path: licenses/licenses.py, dest: texts}
+      - {type: file, path: licenses/licenses.txt, dest: texts}
+      - {type: file, path: licenses/LICENSE, dest: texts}
+      - {type: file, path: licenses/README, dest: texts}
       - {type: file, path: io.github.Jimbambuli.AHL.metainfo.xml}
       - {type: file, path: io.github.Jimbambuli.AHL.desktop}
       - {type: file, path: io.github.Jimbambuli.AHL.svg}

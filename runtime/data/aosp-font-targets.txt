@@ -1,4 +1,8 @@
 AndroidClock.ttf
+CarroisGothicSC-Regular.ttf
+ComingSoon.ttf
+CutiveMono.ttf
+DancingScript-Regular.ttf
 DroidSansMono.ttf
 font_fallback.xml
 fonts.xml
@@ -196,3 +200,9 @@ NotoSerifYezidi-VF.ttf
 RobotoFlex-Regular.ttf
 Roboto-Regular.ttf
 RobotoStatic-Regular.ttf
+SourceSansPro-BoldItalic.ttf
+SourceSansPro-Bold.ttf
+SourceSansPro-Italic.ttf
+SourceSansPro-Regular.ttf
+SourceSansPro-SemiBoldItalic.ttf
+SourceSansPro-SemiBold.ttf

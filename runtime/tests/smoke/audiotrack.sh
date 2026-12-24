@@ -1,8 +1,8 @@
 #!/bin/bash
 # Smoke test "audiotrack": sound output of an app's native code as x86_64 and as arm64 code (through the native bridge), in a desktop session with a private PipeWire (world_pipewire).
 # audtest plays 440 Hz for AUD_SECONDS (default 3) through AAudio (callback and blocking), OpenSL ES and AudioTrack, each idle, with a busy thread per CPU, and with a GC's stop-the-world signals (Boehm's SIGPWR/SIGXCPU) every 2 ms.
-# Per case: at least 90 % of frames in time with no 500 ms pause, no failed call, the tone in the null sink, and no "obtainBuffer unexpected error" (Angry Birds 2 on arm64: the host signal handler lost errno, frameworks-libs-binary_translation-0004).
-# The product's system sounds (/product/media/audio) are loaded by AudioService, the key click reaches the null sink, the default ringtone and notification sound exist.
+# Per case: at least 90 % of frames in time with no 500 ms pause, no failed call, the tone in the null sink, and no "obtainBuffer unexpected error" (Angry Birds 2 on arm64: the host signal handler lost errno, frameworks/libs/binary_translation signal-handler-keeps-errno).
+# The product's system sounds (/product/media/audio) are loaded by AudioService, the key click and the default alarm sound reach the null sink, the default ringtone and notification sound exist.
 # usage: audiotrack.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.audtest; SEC=${AUD_SECONDS:-3}
@@ -13,8 +13,8 @@ world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!; date +%s%3N > $O/rec-start.txt
 for abi in x86_64:x86_64 arm64-v8a:arm64; do a=${abi#*:} abi=${abi%:*}
   sh package install --abi $abi -S $(stat -c %s $B/audtest.apk) < $B/audtest.apk > $O/install-$abi.txt 2>&1
-  start aud-$abi $P/.Main --es cases $CASES$([ $a = x86_64 ] && echo ,effect:none) --ei seconds $SEC
-  waitfor "AUD (case track gc $a |FAILED)" $((12 * (SEC + 2) + 60)); [ $a = x86_64 ] && waitfor "AUD case effect " $((SEC + 30))
+  start aud-$abi $P/.Main --es cases $CASES$([ $a = x86_64 ] && echo ,effect:none,alarm:none) --ei seconds $SEC
+  waitfor "AUD (case track gc $a |FAILED)" $((12 * (SEC + 2) + 60)); [ $a = x86_64 ] && waitfor "AUD case alarm " $((2 * SEC + 40))
   sh activity force-stop $P >> $O/drive.txt 2>&1; sh package uninstall $P >> $O/drive.txt 2>&1
 done
 sleep 0.5; kill $REC; wait $REC 2>/dev/null
@@ -39,6 +39,8 @@ for abi in x86_64:x86_64 arm64-v8a:arm64; do a=${abi#*:}
   done
 done
 r=$(grep '^case effect none x86_64 ' $O/app.log | cut -d' ' -f7-); q=$(awk '$1 == "effect" {print $4}' $O/rms.txt)
+ar=$(grep '^case alarm none x86_64 ' $O/app.log | cut -d' ' -f7-); aq=$(awk '$1 == "alarm" {print $4}' $O/rms.txt)
+chk "an alarm rings: the default alarm sound is in the null sink (${ar:-no line}, RMS ${aq:-none}; silence: 0)" "[ '${ar%% *}' = ok ] && awk -v q='${aq:-0}' 'BEGIN {exit !(q > 0.0005)}'"
 chk "AudioService loaded every sound effect from /product/media/audio/ui ($(grep -ac 'SoundPool could not load file' $L) not loaded)" \
   "! grep -aq 'SoundPool could not load file' $L"
 chk "the system's key click (AudioManager.playSoundEffect) is in the null sink (${r:-no line}, RMS ${q:-none}; silence: 0)" "[ '${r%% *}' = ok ] && awk -v q='${q:-0}' 'BEGIN {exit !(q > 0.0005)}'"

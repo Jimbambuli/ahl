@@ -1,0 +1,486 @@
+libbinder: RPC connections as the kernel's binder has threads
+
+The far side reads a connection command after command, so a call sent behind a
+oneway call waits for that call's handler. A session also opens all its
+connections at its start, each a thread at the far side. The kernel's binder
+gives each call with a reply a thread of its own, and starts threads on
+demand.
+
+- Some outgoing connections carry the oneway calls, the others the calls with
+  a reply: 4 and 16 of them, as many as a kernel binder process has threads.
+- The client of a Unix domain session adds connections in steps, when all
+  those of a kind are in use, up to its limits.
+- As sessions now grow, a server takes further connections only from the
+  process that made the session, while it lives (SO_PEERPIDFD where the kernel
+  has it), and at most kConnections for its own calls.
+
+A session with a single connection, or over another socket, works as before.
+
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -40,6 +40,10 @@
+ #include "RpcWireFormat.h"
+ #include "Utils.h"
+ 
++#ifndef SO_PEERPIDFD
++#define SO_PEERPIDFD 77 // asm-generic/socket.h since Linux 6.5
++#endif
++
+ namespace android {
+ 
+ constexpr size_t kSessionIdBytes = 32;
+@@ -539,6 +543,12 @@ void RpcServer::establishConnection(
+ #ifdef __linux__
+         if (hasPeerCred) {
+             session->setCallerIdentity(peerCred.pid, peerCred.uid);
++            session->mPeerPid = peerCred.pid;
++            int pidFd = -1;
++            socklen_t pidFdLen = sizeof(pidFd);
++            if (getsockopt(clientFdForLog, SOL_SOCKET, SO_PEERPIDFD, &pidFd, &pidFdLen) == 0) {
++                session->mPeerPidFd.reset(pidFd);
++            }
+         }
+ #endif
+ 
+@@ -621,9 +631,40 @@ void RpcServer::establishConnection(
+                 return;
+             }
+             session = it->second;
++#ifdef __linux__
++            // Further connections only from the process that made the session, while it lives:
++            // a child knows the session's id too.
++            if (session->mPeerPid != -1) {
++                bool same = hasPeerCred && peerCred.pid == session->mPeerPid;
++                if (same && session->mPeerPidFd.ok()) {
++                    pollfd ended{.fd = session->mPeerPidFd.get(), .events = POLLIN, .revents = 0};
++                    same = TEMP_FAILURE_RETRY(poll(&ended, 1, 0)) == 0;
++                }
++                if (!same) {
++                    ALOGE("Connection of pid %d for the session of pid %d refused",
++                          hasPeerCred ? peerCred.pid : -1, session->mPeerPid);
++                    return;
++                }
++            }
++#endif
+         }
+ 
+         if (incoming) {
++#ifdef __linux__
++            if (session->mPeerPid != -1) {
++                size_t have;
++                {
++                    RpcMutexLockGuard _sl(session->mMutex);
++                    have = session->mConnections.mOutgoing.size();
++                }
++                if (have >= RpcSession::kConnections) {
++                    ALOGE("Connection for calls to the client of a session that has %zu of them "
++                          "refused",
++                          have);
++                    return;
++                }
++            }
++#endif
+             // Fails for a client gone while connecting; that ends the session, not the server.
+             if (status_t addStatus = session->addOutgoingConnection(std::move(client), true);
+                 addStatus != OK) {
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -25,6 +25,8 @@
+ #include <unistd.h>
+ 
+ #include <atomic>
++#include <chrono>
++#include <memory>
+ #include <mutex>
+ #include <string_view>
+ 
+@@ -157,7 +159,13 @@ RpcSession::FileDescriptorTransportMode RpcSession::getFileDescriptorTransportMo
+ }
+ 
+ status_t RpcSession::setupUnixDomainClient(const char* path) {
+-    return setupSocketClient(UnixSocketAddress(path));
++    auto addr = std::make_shared<UnixSocketAddress>(path);
++    std::function<status_t(const std::vector<uint8_t>&, bool)> connect =
++            [this, addr](const std::vector<uint8_t>& sessionId, bool incoming) {
++                return setupOneSocketConnection(*addr, sessionId, incoming);
++            };
++    if constexpr (!kEnableRpcThreads) return setupClient(connect);
++    return setupClient(connect, std::function(connect));
+ }
+ 
+ status_t RpcSession::setupUnixDomainSocketBootstrapClient(unique_fd bootstrapFd) {
+@@ -351,7 +359,9 @@ void RpcSession::WaitForShutdownListener::onSessionIncomingThreadEnded() {
+ 
+ void RpcSession::WaitForShutdownListener::waitForShutdown(RpcMutexUniqueLock& lock,
+                                                           const sp<RpcSession>& session) {
+-    while (mShutdownCount < session->mConnections.mMaxIncoming) {
++    // A thread of a connection added on demand may still be on its way in.
++    while (mShutdownCount < session->mConnections.mMaxIncoming ||
++           !session->mConnections.mThreads.empty()) {
+         if (mCv.wait_for(lock, std::chrono::seconds(1)) == RpcCvStatus::timeout) {
+             ALOGE("Waiting for RpcSession to shut down (1s w/o progress): %zu incoming connections "
+                   "still %zu/%zu fully shutdown.",
+@@ -522,7 +532,10 @@ sp<RpcServer> RpcSession::server() {
+ template <typename Fn,
+           typename /* = std::enable_if_t<std::is_invocable_r_v<
+                       status_t, Fn, const std::vector<uint8_t>&, bool>> */>
+-status_t RpcSession::setupClient(Fn&& connectAndInit) {
++status_t RpcSession::setupClient(
++        Fn&& connectAndInit,
++        std::function<status_t(const std::vector<uint8_t>&, bool)>&& connectOnDemand) {
++    const bool onDemand = connectOnDemand != nullptr;
+     {
+         RpcMutexLockGuard _l(mMutex);
+         LOG_ALWAYS_FATAL_IF(mStartedSetup, "Must only setup session once");
+@@ -612,16 +625,28 @@ status_t RpcSession::setupClient(Fn&& connectAndInit) {
+     LOG_RPC_DETAIL("RpcSession::setupClient() instantiating %zu outgoing connections (server max: "
+                    "%zu) and %zu incoming threads",
+                    outgoingConnections, numThreadsAvailable, mMaxIncomingThreads);
+-    for (size_t i = 0; i + 1 < outgoingConnections; i++) {
++    // On demand, the first steps now and the others when these are all in use.
++    const size_t firstOutgoing =
++            onDemand ? std::min(outgoingConnections, kFirstOutgoingSteps * kConnectionStep)
++                     : outgoingConnections;
++    const size_t firstIncoming =
++            onDemand ? std::min(mMaxIncomingThreads, kConnectionStep) : mMaxIncomingThreads;
++    for (size_t i = 0; i + 1 < firstOutgoing; i++) {
+         if (status_t status = connectAndInit(mId, false /*incoming*/); status != OK) return status;
+     }
+ 
+-    for (size_t i = 0; i < mMaxIncomingThreads; i++) {
++    for (size_t i = 0; i < firstIncoming; i++) {
+         if (status_t status = connectAndInit(mId, true /*incoming*/); status != OK) return status;
+     }
+ 
+     cleanup.release();
+ 
++    if (onDemand) {
++        RpcMutexLockGuard _l(mMutex);
++        mConnections.mOutgoingLimit = outgoingConnections;
++        mConnectAndInit = std::move(connectOnDemand);
++    }
++
+     return OK;
+ }
+ 
+@@ -902,6 +927,8 @@ sp<RpcSession::RpcConnection> RpcSession::assignIncomingConnectionToThisThread(
+     sp<RpcConnection> session = sp<RpcConnection>::make();
+     session->rpcTransport = std::move(rpcTransport);
+     session->exclusiveTid = binder::os::GetThreadId();
++    // a client's: the server has them in the order the client connects them
++    if (mForServer == nullptr) session->incomingIndex = mConnections.mIncoming.size();
+ 
+     mConnections.mIncoming.push_back(session);
+     mConnections.mMaxIncoming = mConnections.mIncoming.size();
+@@ -932,7 +959,7 @@ void RpcSession::clearConnectionTid(const sp<RpcConnection>& connection) {
+     connection->exclusiveTid = std::nullopt;
+     if (mConnections.mWaitingThreads > 0) {
+         _l.unlock();
+-        mAvailableConnectionCv.notify_one();
++        mAvailableConnectionCv.notify_all();
+     }
+ }
+ 
+@@ -940,6 +967,109 @@ std::vector<uint8_t> RpcSession::getCertificate(RpcCertificateFormat format) {
+     return mCtx->getCertificate(format);
+ }
+ 
++// The far side reads a connection command after command: calls with a reply must not wait
++// behind a oneway call's handler. Every kOnewayConnectionStride-th connection carries the oneway
++// calls, by index so that it keeps its part while the far side still adds connections.
++static constexpr size_t kOnewayConnectionStride =
++        RpcSession::kConnections / RpcSession::kOnewayConnections;
++
++static bool carriesOneway(size_t index, size_t count) {
++    return count == 1 || index % kOnewayConnectionStride == 0;
++}
++
++static bool carriesReplies(size_t index, size_t count) {
++    return count == 1 || index % kOnewayConnectionStride != 0;
++}
++
++// A step is a oneway connection and the ones for calls with a reply up to the next one.
++static_assert(RpcSession::kConnectionStep == kOnewayConnectionStride);
++
++void RpcSession::incomingCommandBegins(const sp<RpcConnection>& connection) {
++    if (!connection->incomingIndex.has_value()) return;
++    RpcMutexLockGuard _l(mMutex);
++    const size_t count = mConnections.mIncoming.size();
++    const size_t oneways = (count + kOnewayConnectionStride - 1) / kOnewayConnectionStride;
++    const bool oneway = *connection->incomingIndex % kOnewayConnectionStride == 0;
++    if (++mConnections.mIncomingBusy[oneway] >= (oneway ? oneways : count - oneways)) {
++        growLocked(true /*incoming*/);
++    }
++}
++
++void RpcSession::incomingCommandEnds(const sp<RpcConnection>& connection) {
++    if (!connection->incomingIndex.has_value()) return;
++    RpcMutexLockGuard _l(mMutex);
++    --mConnections.mIncomingBusy[*connection->incomingIndex % kOnewayConnectionStride == 0];
++}
++
++void RpcSession::growLocked(bool incoming) {
++#if defined(__ANDROID__) || defined(__linux__)
++    auto& c = mConnections;
++    const size_t have = incoming ? c.mIncoming.size() : c.mOutgoing.size();
++    const size_t limit = incoming ? mMaxIncomingThreads : c.mOutgoingLimit;
++    if (mConnectAndInit == nullptr || c.mGrowing[incoming] || have >= limit) return;
++    // not for a session that is ending
++    if (mShutdownTrigger->isTriggered() || c.mIncoming.size() < c.mMaxIncoming) return;
++    const auto now = std::chrono::steady_clock::now();
++    if (now < c.mGrowNotBefore[incoming]) return;
++
++    // A thread of its own connects, so that the caller does not wait for it. The threads of new
++    // incoming connections inherit its name and priority, those of the serving thread that asked.
++    const int error = rpcStartThread(
++            [session = sp<RpcSession>::fromExisting(this), incoming]() mutable {
++                RpcSession::grow(std::move(session), incoming);
++            });
++    if (error != 0) {
++        ALOGE_IF(!c.mGrowFailureLogged, "No thread to add connections to an RPC session: %s",
++                 strerror(error));
++        c.mGrowFailureLogged = true;
++        c.mGrowNotBefore[incoming] = now + std::chrono::seconds(1);
++        return;
++    }
++    c.mGrowing[incoming] = true;
++#else
++    (void)incoming;
++#endif
++}
++
++void RpcSession::grow(sp<RpcSession> session, bool incoming) {
++    auto& c = session->mConnections;
++    RpcMutexUniqueLock _l(session->mMutex);
++    status_t status = OK;
++    size_t have;
++    while (true) {
++        have = incoming ? c.mIncoming.size() : c.mOutgoing.size();
++        const size_t limit = incoming ? session->mMaxIncomingThreads : c.mOutgoingLimit;
++        const size_t target = std::min(limit, (have / kConnectionStep + 1) * kConnectionStep);
++        _l.unlock();
++        // As at the session's setup, one after the other: the server has them in this order.
++        for (; have < target && status == OK; have++) {
++            status = session->mConnectAndInit(session->mId, incoming);
++        }
++        _l.lock();
++        // Serving threads that became busy meanwhile asked in vain: the next step if needed.
++        const size_t count = c.mIncoming.size();
++        const size_t oneways = (count + kOnewayConnectionStride - 1) / kOnewayConnectionStride;
++        if (!incoming || status != OK || count >= limit || count < c.mMaxIncoming ||
++            session->mShutdownTrigger->isTriggered() ||
++            (c.mIncomingBusy[1] < oneways && c.mIncomingBusy[0] < count - oneways)) {
++            break;
++        }
++    }
++    c.mGrowing[incoming] = false;
++    if (status != OK) {
++        // The calls wait for the connections the session has, as at its limit.
++        if (!c.mGrowFailureLogged && !session->mShutdownTrigger->isTriggered()) {
++            ALOGE("Could not add %s connections to an RPC session that has %zu of them: %s",
++                  incoming ? "incoming" : "outgoing", have - 1, statusToString(status).c_str());
++            c.mGrowFailureLogged = true;
++        }
++        c.mGrowNotBefore[incoming] = std::chrono::steady_clock::now() + std::chrono::seconds(1);
++    }
++    _l.unlock();
++    // Calls still waiting asked in vain while this thread was at it.
++    if (!incoming) session->mAvailableConnectionCv.notify_all();
++}
++
+ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, ConnectionUse use,
+                                                ExclusiveConnection* connection) {
+     connection->mSession = session;
+@@ -968,8 +1098,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+         // CHECK FOR DEDICATED CLIENT SOCKET
+         //
+         // A server/looper should always use a dedicated connection if available
++        size_t availableIndex = 0;
+         findConnection(tid, &exclusive, &available, session->mConnections.mOutgoing,
+-                       session->mConnections.mOutgoingOffset);
++                       session->mConnections.mOutgoingOffset, use == ConnectionUse::CLIENT_ASYNC,
++                       &availableIndex);
+ 
+         // WARNING: this assumes a server cannot request its client to send
+         // a transaction, as mIncoming is excluded below.
+@@ -981,9 +1113,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+         // thread on the far side might be busy processing the asynchronous
+         // command. So, we move to considering the second available thread
+         // for subsequent calls.
+-        if (use == ConnectionUse::CLIENT_ASYNC && (exclusive != nullptr || available != nullptr)) {
+-            session->mConnections.mOutgoingOffset = (session->mConnections.mOutgoingOffset + 1) %
+-                    session->mConnections.mOutgoing.size();
++        // The offset spreads the asynchronous commands over their connections (carriesOneway).
++        if (use == ConnectionUse::CLIENT_ASYNC && exclusive == nullptr && available != nullptr) {
++            session->mConnections.mOutgoingOffset =
++                    (availableIndex + 1) % session->mConnections.mOutgoing.size();
+         }
+ 
+         // USE SERVING SOCKET (e.g. nested transaction)
+@@ -1038,6 +1171,7 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+         LOG_RPC_DETAIL("No available connections (have %zu clients and %zu servers). Waiting...",
+                        session->mConnections.mOutgoing.size(),
+                        session->mConnections.mIncoming.size());
++        session->growLocked(false /*incoming*/);
+         session->mAvailableConnectionCv.wait(_l);
+     }
+     session->mConnections.mWaitingThreads--;
+@@ -1048,18 +1182,27 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+ void RpcSession::ExclusiveConnection::findConnection(uint64_t tid, sp<RpcConnection>* exclusive,
+                                                      sp<RpcConnection>* available,
+                                                      std::vector<sp<RpcConnection>>& sockets,
+-                                                     size_t socketsIndexHint) {
++                                                     size_t socketsIndexHint,
++                                                     std::optional<bool> forOneway,
++                                                     size_t* availableIndex) {
+     LOG_ALWAYS_FATAL_IF(sockets.size() > 0 && socketsIndexHint >= sockets.size(),
+                         "Bad index %zu >= %zu", socketsIndexHint, sockets.size());
+ 
+     if (*exclusive != nullptr) return; // consistent with break below
+ 
+     for (size_t i = 0; i < sockets.size(); i++) {
+-        sp<RpcConnection>& socket = sockets[(i + socketsIndexHint) % sockets.size()];
++        const size_t index = (i + socketsIndexHint) % sockets.size();
++        sp<RpcConnection>& socket = sockets[index];
++
++        if (forOneway.has_value() && !(*forOneway ? carriesOneway(index, sockets.size())
++                                                  : carriesReplies(index, sockets.size()))) {
++            continue;
++        }
+ 
+         // take first available connection (intuition = caching)
+         if (available && *available == nullptr && socket->exclusiveTid == std::nullopt) {
+             *available = socket;
++            if (availableIndex != nullptr) *availableIndex = index;
+             continue;
+         }
+ 
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -1094,7 +1094,11 @@ status_t RpcState::getAndExecuteCommand(const sp<RpcSession::RpcConnection>& con
+     // b/416734088
+     // NOW THAT WE'VE READ HEADER WE MUST READ THE REST AND WRITE FULL RESPONSE, OR OTHERWISE
+     // SHUTDOWN THE SERVICE
+-    return processCommand(connection, session, command, type, std::move(ancillaryFds));
++    session->incomingCommandBegins(connection);
++    const status_t status =
++            processCommand(connection, session, command, type, std::move(ancillaryFds));
++    session->incomingCommandEnds(connection);
++    return status;
+ }
+ 
+ status_t RpcState::drainCommands(const sp<RpcSession::RpcConnection>& connection,
+diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
+--- a/libs/binder/include/binder/RpcSession.h
++++ b/libs/binder/include/binder/RpcSession.h
+@@ -24,6 +24,8 @@
+ #include <utils/RefBase.h>
+ 
+ #include <atomic>
++#include <chrono>
++#include <functional>
+ #include <map>
+ #include <optional>
+ #include <type_traits>
+@@ -83,6 +85,22 @@ public:
+     LIBBINDER_EXPORTED void setMaxIncomingThreads(size_t threads);
+     LIBBINDER_EXPORTED size_t getMaxIncomingThreads();
+ 
++    /**
++     * Connections of a session in the place of kernel binder, in each direction: as many for
++     * calls with a reply as a kernel binder process has threads, and some for oneway calls.
++     */
++    static constexpr size_t kReplyConnections = 16;
++    static constexpr size_t kOnewayConnections = 4;
++    static constexpr size_t kConnections = kReplyConnections + kOnewayConnections;
++    /**
++     * The client of a Unix domain session adds its connections in steps of kConnectionStep
++     * whenever those of a kind are all in use, up to its limits. It starts with one step for
++     * incoming and kFirstOutgoingSteps for outgoing ones, so that a second oneway connection is
++     * there while the server may still handle a oneway call.
++     */
++    static constexpr size_t kConnectionStep = kConnections / kOnewayConnections;
++    static constexpr size_t kFirstOutgoingSteps = 2;
++
+     /**
+      * Set the maximum number of outgoing connections allowed to be made.
+      * By default, this is |kDefaultMaxOutgoingConnections|. This must be called before setting up
+@@ -280,8 +298,18 @@ private:
+         std::optional<uint64_t> exclusiveTid;
+ 
+         bool allowNested = false;
++
++        // a client's incoming connection: its place among them, the same at the server
++        std::optional<size_t> incomingIndex;
+     };
+ 
++    // A client keeps an incoming connection of each kind ahead: the server cannot ask for one.
++    void incomingCommandBegins(const sp<RpcConnection>& connection);
++    void incomingCommandEnds(const sp<RpcConnection>& connection);
++    // mMutex held: starts a thread that adds a step of connections, if needed
++    void growLocked(bool incoming);
++    static void grow(sp<RpcSession> session, bool incoming);
++
+     [[nodiscard]] status_t readId();
+ 
+     // A thread joining a server must always call these functions in order, and
+@@ -310,7 +338,9 @@ private:
+               // status_t
+               typename = std::enable_if_t<
+                       std::is_invocable_r_v<status_t, Fn, const std::vector<uint8_t>&, bool>>>
+-    [[nodiscard]] status_t setupClient(Fn&& connectAndInit);
++    [[nodiscard]] status_t setupClient(
++            Fn&& connectAndInit,
++            std::function<status_t(const std::vector<uint8_t>&, bool)>&& connectOnDemand = nullptr);
+     [[nodiscard]] status_t setupSocketClient(const RpcSocketAddress& address);
+     [[nodiscard]] status_t setupOneSocketConnection(const RpcSocketAddress& address,
+                                                     const std::vector<uint8_t>& sessionId,
+@@ -353,10 +383,14 @@ private:
+         const sp<RpcConnection>& get() { return mConnection; }
+ 
+     private:
++        // forOneway: what the connection is for (see carriesOneway); nullopt: any connection.
++        // availableIndex: where *available is in sockets.
+         static void findConnection(uint64_t tid, sp<RpcConnection>* exclusive,
+                                    sp<RpcConnection>* available,
+                                    std::vector<sp<RpcConnection>>& sockets,
+-                                   size_t socketsIndexHint);
++                                   size_t socketsIndexHint,
++                                   std::optional<bool> forOneway = std::nullopt,
++                                   size_t* availableIndex = nullptr);
+ 
+         sp<RpcSession> mSession; // avoid deallocation
+         sp<RpcConnection> mConnection;
+@@ -417,14 +451,28 @@ private:
+ 
+     struct ThreadState {
+         size_t mWaitingThreads = 0;
+-        // hint index into clients, ++ when sending an async transaction
++        // hint index into clients, behind the connection an async transaction was sent on
+         size_t mOutgoingOffset = 0;
+         std::vector<sp<RpcConnection>> mOutgoing;
+         // max size of mIncoming. Once any thread starts down, no more can be started.
+         size_t mMaxIncoming = 0;
+         std::vector<sp<RpcConnection>> mIncoming;
+         std::map<RpcMaybeThread::id, RpcMaybeThread> mThreads;
++        // connections on demand; [0] outgoing, [1] incoming
++        size_t mOutgoingLimit = 0;
++        bool mGrowing[2] = {false, false};
++        std::chrono::steady_clock::time_point mGrowNotBefore[2];
++        bool mGrowFailureLogged = false;
++        // serving threads busy with a command: [0] calls with a reply, [1] oneway calls
++        size_t mIncomingBusy[2] = {0, 0};
+     } mConnections;
++
++    // makes one more connection, for a session that adds them on demand
++    std::function<status_t(const std::vector<uint8_t>&, bool)> mConnectAndInit;
++
++    // a server's session: the process that made it
++    pid_t mPeerPid = -1;
++    binder::unique_fd mPeerPidFd;
+ };
+ 
+ } // namespace android

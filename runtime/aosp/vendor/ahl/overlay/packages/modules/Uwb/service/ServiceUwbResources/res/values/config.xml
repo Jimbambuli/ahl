@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's values of the resources of the UWB and ranging services (the product's PRODUCT_PACKAGE_OVERLAYS, ahl_x86_64.mk). -->
+<resources>
+    <!-- AOSP's list without RSSI: RangingService takes it as there on every device with Bluetooth LE, but it is the Bluetooth
+         stack's distance measurement, which BlueZ has not; an app's session of it ended the system process -->
+    <string-array name="technology_preference_list">
+        <item>UWB</item>
+        <item>CS</item>
+        <item>RTT</item>
+    </string-array>
+</resources>

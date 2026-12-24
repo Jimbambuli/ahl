@@ -85,7 +85,7 @@ chk "a stand-in's method not implemented fails (installd freeCache)" "grep -q 's
 chk "installd: the cache quotas StorageStatsService sets are taken as installd notes them (setAppQuota), CacheQuotaStrategy has no failure" \
   "grep -q 'stand-in: installd setAppQuota from uid [0-9]*\$' $O/broker.log && ! grep -aq 'Failed to set cache quota\|setAppQuota is not implemented' $O/logcat.txt"
 chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice with [0-9]* active packages.*, com.android.hardware.audio VENDOR' $O/broker.log"
-chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $H/log/com.android.devicelockcontroller.log"
+chk "no device lock: neither its service nor its controller app (no FEATURE_DEVICE_LOCK)" "! grep -qE 'step devicelock|: com.android.devicelockcontroller uid' $O/broker.log"
 # init's domains: the device's vendor HALs in those of AOSP's default implementations, as goldfish labels them; no bionic service without one
 chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: their labels in vendor_file_contexts)" "grep -q 'hals: started vendor.hwcomposer-3 .* in u:r:hal_graphics_composer_default:s0' $O/broker.log && grep -q 'hals: started vendor.graphics.allocator .* in u:r:hal_graphics_allocator_default:s0' $O/broker.log && grep -q 'hals: started vendor.keymint-default .* in u:r:hal_keymint_default:s0' $O/broker.log"
 # AHL's ahl_resolv (DnsResolver's host, product system_ext): in netd's domain, as on a device (its log holds warnings alone on a user build: asked by dumpsys)

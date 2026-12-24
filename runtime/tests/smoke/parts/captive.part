@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=345
-files="captive.sh nmfake.py notifyd.py portalfake.py world.sh serving.sh"
+files="captive.sh nmfake.py notifyd.py portalfake.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-captive   # a captive portal: ConnectivityService's sign-in notification, the page in the desktop's browser
   if guard $O env bash $TREE/broker/captive.sh $TREE $O > $O.txt 2>&1; then echo "captive  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "captive  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed captive; fi

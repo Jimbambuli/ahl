@@ -16,7 +16,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
   desktop:aosp_links:com.android.settings desktop:aosp_notifications:com.android.settings
   app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
   app:app_locale:com.android.settings
-  troubleshooting:aosp_device_info:com.android.settings"
+  troubleshooting:aosp_device_info:com.android.settings about:aosp_licences:com.android.htmlviewer"
 
 . $(dirname $(readlink -f $0))/settingsdrive.sh
 

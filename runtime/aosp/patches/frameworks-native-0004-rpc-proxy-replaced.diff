@@ -1,0 +1,76 @@
+libbinder: an RPC proxy received again while its last reference goes
+
+A binder can arrive while the last strong reference to its proxy is being
+dropped. The kernel's binder makes a new proxy then
+(ProcessState::getStrongProxyForHandle); RPC binder found the old one and gave
+null. Make a new one, and let the old proxy's destructor leave the reference
+counts of the address alone, which are the new proxy's.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -280,7 +280,14 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
+ 
+ status_t RpcSession::sendDecStrong(const BpBinder* binder) {
+     // target is 0 because this is used to free BpBinder objects
+-    return sendDecStrongToTarget(binder->getPrivateAccessor().rpcAddress(), 0 /*target*/);
++    ExclusiveConnection connection;
++    status_t status = ExclusiveConnection::find(sp<RpcSession>::fromExisting(this),
++                                                ConnectionUse::CLIENT_REFCOUNT, &connection);
++    if (status != OK) return status;
++    // Only while the address is still this proxy's (see RpcState::onBinderEntering).
++    return state()->sendDecStrongToTarget(connection.get(), sp<RpcSession>::fromExisting(this),
++                                          binder->getPrivateAccessor().rpcAddress(), 0 /*target*/,
++                                          binder);
+ }
+ 
+ status_t RpcSession::sendDecStrongToTarget(uint64_t address, size_t target) {
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -198,6 +198,13 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
+     if (auto it = mNodeForAddress.find(address); it != mNodeForAddress.end()) {
+         *out = it->second.binder.promote();
+ 
++        // A proxy whose last strong ref just went: a new one, as getStrongProxyForHandle does.
++        const bool ours = ((addr.options & RPC_WIRE_ADDRESS_OPTION_FOR_SERVER) != 0) ==
++                (session->server() != nullptr);
++        if (*out == nullptr && !ours) {
++            it->second.binder = *out = BpBinder::PrivateAccessor::create(session, it->first);
++        }
++
+         // implicitly have strong RPC refcount, since we received this binder
+         it->second.timesRecd++;
+         return OK;
+@@ -869,7 +876,7 @@ status_t RpcState::waitForReply(const sp<RpcSession::RpcConnection>& connection,
+ 
+ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& connection,
+                                          const sp<RpcSession>& session, uint64_t addr,
+-                                         size_t target) {
++                                         size_t target, const IBinder* proxy) {
+     RpcDecStrong body = {
+             .address = RpcWireAddress::fromRaw(addr),
+     };
+@@ -880,6 +887,8 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+         auto it = mNodeForAddress.find(addr);
+         LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
+                             "Sending dec strong on unknown address %" PRIu64, addr);
++        // A replaced proxy: the refcounts are the new one's.
++        if (proxy != nullptr && it->second.binder.unsafe_get() != proxy) return OK;
+ 
+         LOG_ALWAYS_FATAL_IF(it->second.timesRecd < target, "Can't dec count of %zu to %zu.",
+                             it->second.timesRecd, target);
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -113,7 +113,7 @@ public:
+      */
+     [[nodiscard]] status_t sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& connection,
+                                                  const sp<RpcSession>& session, uint64_t address,
+-                                                 size_t target);
++                                                 size_t target, const IBinder* proxy = nullptr);
+ 
+     enum class CommandType {
+         ANY,

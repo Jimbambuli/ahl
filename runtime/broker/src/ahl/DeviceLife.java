@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.os.IBinder;
 import android.os.ServiceManager;
 import android.os.SystemClock;
+import com.android.server.LocalServices;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.util.HashMap;
@@ -31,6 +32,9 @@ final class DeviceLife {
     private static String user, scheduled;
     private static boolean boot;
     private static volatile boolean ending;
+    // init waits 5 s for the broker (device-world.sh)
+    private static final long WRITE_MS = 3500, REST_MS = 1000;
+    private static final java.util.concurrent.atomic.AtomicBoolean HALTS = new java.util.concurrent.atomic.AtomicBoolean();
 
     static void start() {
         TIMER.scheduleWithFixedDelay(DeviceLife::check, POLL_MS, POLL_MS, TimeUnit.MILLISECONDS);
@@ -105,15 +109,21 @@ final class DeviceLife {
         });
     }
 
-    /** The pending alarms of apps (AlarmManagerServiceDumpProto.pending_alarms): their package from the PendingIntent's record. An alarm with a listener ends with its process (AlarmManagerService removes it when the listener dies), so it is no work. */
+    /** the system's clock app (android.provider.AlarmClock): its alarms are the user's, a running timer's is no alarm clock (AlarmClockInfo) */
+    private static boolean clock(String pkg) {
+        return !SystemServices.ctx.getPackageManager().queryIntentActivities(new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).setPackage(pkg), 0).isEmpty();
+    }
+
+    /** The pending alarms of apps and of the user (AlarmManagerServiceDumpProto.pending_alarms): their package from the PendingIntent's record. An alarm with a listener ends with its process (AlarmManagerService removes it when the listener dies), so it is no work. */
     private static void alarms(byte[] b, Map<String, Boolean> system) {
         Proto top = new Proto(b, 0, b.length);
         while (top.next()) {
             if (top.field != 42 || top.wire != 2) { top.skip(); continue; }
             Proto a = top.message();
-            long in = 0; String target = null;
+            long in = 0; String target = null; boolean alarmClock = false;
             while (a.next()) {
                 if (a.field == 3 && a.wire == 0) in = a.varint();
+                else if (a.field == 8 && a.wire == 2) { alarmClock = true; a.skip(); }
                 else if (a.field == 9 && a.wire == 2) {
                     Proto o = a.message();
                     while (o.next()) if (o.field == 1 && o.wire == 2) target = o.string(); else o.skip();
@@ -122,7 +132,7 @@ final class DeviceLife {
             if (target == null) continue;
             Matcher m = RECORD.matcher(target);
             String pkg = m.find() ? m.group(1) : null;
-            if (pkg == null || !system(pkg, system)) scheduled("alarm of " + (pkg == null ? target : pkg) + " in " + in / 1000 + " s", pkg, false);
+            if (pkg == null || alarmClock || !system(pkg, system) || clock(pkg)) scheduled("alarm of " + (pkg == null ? target : pkg) + " in " + in / 1000 + " s", pkg, false);
         }
     }
     private static final Pattern RECORD = Pattern.compile("^PendingIntentRecord\\{[0-9a-f]+ ([^ /}]+)");
@@ -173,13 +183,40 @@ final class DeviceLife {
         SystemServices.ctx.getSystemService(android.os.PowerManager.class).shutdown(false, update ? "update" : "idle", false);
         return "";
     }
+    /** The world ends without AOSP's ShutdownThread: its services write what is pending first, as that has them do. */
     static void halt() {
+        if (!HALTS.compareAndSet(false, true)) return;
+        java.util.concurrent.CountDownLatch written = new java.util.concurrent.CountDownLatch(1);
+        Thread w = new Thread(() -> {
+            writePending();
+            written.countDown();
+            // tasks, statistics and the apps' languages: behind WindowManager's lock, which its thread keeps while it waits for a SurfaceFlinger that ended
+            if (SystemServices.ams != null) SystemServices.ams.shutdown(0);
+        }, "broker writes");
+        w.setDaemon(true);
+        w.start();
+        try {
+            if (!written.await(WRITE_MS, TimeUnit.MILLISECONDS)) D.warn("broker: not everything written within " + WRITE_MS + " ms");
+            w.join(REST_MS);
+        } catch (InterruptedException e) { }
         endCommands();
         String bridge = Broker.sockDir + "/desktop.sock";
         Rpc.stop(bridge);
         new java.io.File(bridge).delete();
         Runtime.getRuntime().halt(0);
     }
+    /** what ShutdownThread has written, without ActivityManager and windows */
+    private static void writePending() {
+        long t = SystemClock.elapsedRealtime();
+        try {
+            LocalServices.getService(android.content.pm.PackageManagerInternal.class).shutdown();
+            ((com.android.server.appop.AppOpsService) ServiceManager.getService("appops")).shutdown();
+            com.android.server.PendingWrites.run(WRITE_MS / 2);
+            LocalServices.getService(android.app.usage.UsageStatsManagerInternal.class).prepareShutdown();
+            D.log("broker: pending state written in " + (SystemClock.elapsedRealtime() - t) + " ms");
+        } catch (Throwable e) { D.warn("broker: pending state not written: " + e); }
+    }
+
     private static void endCommands() {
         DesktopNotifications.endAll();
         new java.io.File(Broker.SHELL).delete();

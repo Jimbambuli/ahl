@@ -4,15 +4,19 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>AHL</name>
+  <developer id="io.github.jimbambuli"><name>Jimbambuli</name></developer>
   <summary>Android apps on the Linux desktop</summary>
   <description>
-    <p>Runs Android apps with the unchanged Android framework, each app in its own sandbox and its own window.</p>
+    <p>Runs Android apps on the framework of the Android Open Source Project itself, each app in its own sandbox and its own window.</p>
     <p>The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</p>
     <p>Android is a trademark of Google LLC.</p>
   </description>
   <launchable type="desktop-id">io.github.Jimbambuli.AHL.desktop</launchable>
+  <url type="homepage">https://github.com/Jimbambuli/ahl</url>
+  <url type="bugtracker">https://github.com/Jimbambuli/ahl/issues</url>
+  <content_rating type="oars-1.1"/>
   <provides><binary>ahl</binary></provides>
   <releases>
-    <release version="@VERSION@" date="2026-12-02"/>
+    <release version="@VERSION@" date="2026-12-23"/>
   </releases>
 </component>

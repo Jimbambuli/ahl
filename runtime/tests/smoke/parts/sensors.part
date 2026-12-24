@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=137
-files="sens.sh sensorfake.py viewdump.py world.sh serving.sh"
+files="sens.sh sensorfake.py viewdump.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-sensors   # the desktop's sensors on the device world: AOSP's sensors multi-HAL on a fake iio-sensor-proxy; list, features, events, flush, sensors that go and come, an idle uid, dynamic sensors
   if guard $O env bash $TREE/broker/sens.sh $TREE $O > $O.txt 2>&1; then echo "sensors  ok $(( $(date +%s)-T0 )) s ($O)"

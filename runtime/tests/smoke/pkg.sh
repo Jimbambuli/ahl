@@ -4,7 +4,7 @@
 #   drive PACKAGE ACTION...  appdrive.py on that app's windows (returns 1 on a FAIL)
 #   waitlog FILE REGEX [S]  wait until REGEX is in FILE (default 60 s)
 #   desktop_exec PACKAGE  run the Exec line of the app's desktop entry
-# The broker gets no input devices, MIDI, sound or camera unless the caller names them (AHL_INPUT, AHL_MIDI, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, AHL_HWUI_RENDERER, LANG.
+# The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, AHL_HWUI_RENDERER, LANG.
 # usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
 export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
@@ -14,7 +14,7 @@ mkdir -p $RUN/xdg $RUN/home/.config $O/hooks; chmod 700 $RUN/xdg
 rm -f $O/*.log $O/shot-*.png $O/drive-*.txt
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config
 export XDG_CACHE_HOME=$RUN/home/.cache QT_QPA_PLATFORM=wayland LANG=${LANG:-C.UTF-8}
-export AHL_HOME=$RUN/ahl AHL_OUT=$O/hooks AHL_INPUT=${AHL_INPUT-} AHL_MIDI=${AHL_MIDI-} AHL_PIPEWIRE=${AHL_PIPEWIRE-}
+export AHL_HOME=$RUN/ahl AHL_OUT=$O/hooks AHL_INPUT=${AHL_INPUT-} AHL_PIPEWIRE=${AHL_PIPEWIRE-}
 export AHL_SPLASH=${AHL_SPLASH-0}   # ahl's splash screen only where a test asks for it (part splash)
 cat > $RUN/inner.sh <<IN
 if [ "${AHL_TEST_COMPOSITOR:-kwin}" = mutter ]; then mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahl --virtual-monitor ${W}x${H}@60 > $O/kwin.log 2>&1 &

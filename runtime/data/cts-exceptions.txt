@@ -66,6 +66,7 @@ android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 
 [network: traffic per uid, which Linux does not count for a process (NetworkStatsService without its BPF programs)]
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
+android.net.cts.networkpermission.updatestatspermission.UpdateStatsPermissionTest#testUpdateDeviceStatsPermission
 
 [network: the test switches Wi-Fi off and on (that works in the CTS setup) and wants the socket on Wi-Fi aborted (ECONNABORTED): netd destroys it (SOCK_DESTROY), which needs CAP_NET_ADMIN; the two other cases fail after the first (Looper)]
 android.net.cts.api23test.ConnectivityManagerApi23Test#testConnectivityChanged_manifestRequestOnlyPreN_shouldReceiveIntent
@@ -204,6 +205,7 @@ android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
 android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
 
 [no FUSE in the sandbox (the Flatpak has no /dev/fuse): StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
+android.appsearch.cts.AppSearchDataMigrationTest#testAppSearchDataMigration
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_async
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_error
@@ -251,6 +253,11 @@ com.android.cts.blob.BlobStoreManagerTest#testSessionCommit_largeBlob
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttributedToSelf
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_acquireLease
 com.android.cts.blob.BlobStoreManagerTest#testStorageAttribution_withExpiredLease
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstallAndReboot_openBlob
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstallAndReboot_openSession
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstall_openBlob
+com.android.cts.host.blob.DataCleanupTest#testPackageUninstall_openSession
+com.android.cts.host.blob.DataPersistenceTest#testDataIsPersistedAcrossReboot
 
 [HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make]
 android.hardware.input.cts.tests.AsusGamepadTest#testAllKeys
@@ -368,6 +375,9 @@ android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredNotFeatureDef
 
 [a packet filter (APF 4) in the Wi-Fi chip, which the desktop's Wi-Fi does not offer; there is no IpClient in the world]
 android.net.cts.ApfIntegrationTest#testApfCapabilities
+
+[no NetworkStack app (data/system-services.txt, step network), and tethering's service is system_server's own (ITetheringConnector.InProcess): the test wants both as apps' services]
+android.tethering.test.TetheringManagerTest#testCreatePackageContextAsUser
 
 [a test network's interface with an address: setting one needs CAP_NET_ADMIN, which no sandbox has; the netd stand-in refuses (TestNetworkManager)]
 android.net.cts.ConnectivityManagerTest#testRegisterQuicConnectionClosePayload_blockNetwork
@@ -592,3 +602,216 @@ android.appsecurity.cts.AppDataIsolationTests#testAppZygoteIsolatedProcess
 
 [named behaviour of the desktop: a start by the shell while a window of the world is active leaves the focus with that window (ahl.DesktopTasks, part window), so the activity below is resumed again and never stops, on which the test waits]
 android.server.wm.activity.ActivityVisibilityTests#testFinishActivityWithMoveTaskToBackAfterStop
+
+[an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
+android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
+
+[an app sees its processes' own pids (AHL 8.3 §6.2): the test looks for its player among AudioPlaybackConfigurations by getClientPid(), a system API that gives a caller with MODIFY_AUDIO_ROUTING the pid AudioService sees; for an app it is hidden]
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromAppOpsNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromClientVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromStreamVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromVolumeShaperNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromAppOpsNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromClientVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromStreamVolumeNotification
+android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromVolumeShaperNotification
+
+[named deviation: the libraries preloaded in every app's process (libahl_d_appzygote, libahl_d_storage: LD_PRELOAD, as AOSP's own libsigchain, which the test exempts) can be loaded by path; and no SELinux, which keeps a device's apps from executing /system/lib64/bootstrap]
+android.jni.cts.JniStaticTest#test_linker_namespaces
+
+[no statsd, so no report of its atoms (data/system-services.txt): "Failed to fetch and parse the statsd output report", InvalidProtocolBufferException]
+android.app.notification.extenders.cts.WearableExtenderApiTestHost#testWearableExtenderBackgroundBlockedDisabled
+android.app.notification.extenders.cts.WearableExtenderApiTestHost#testWearableExtenderBackgroundBlockedEnabled
+android.appwidget.cts.StatsTest#testWidgetInteractionEvent
+android.appwidget.cts.StatsTest#testWidgetMemoryStats
+android.bootstats.cts.BootStatsHostTest#testBootStats
+android.compat.hiddenapi.cts.HostsideStatsdAtomTests#hiddenApiUsed
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateDeleteRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateFavoriteRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateTrashRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateWriteRequestLimitUris_success
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testIsChangeDisabled
+android.cts.compatchanges.host.OwnedPhotosHostTest#testIsChangeDisabled
+android.cts.compatchanges.host.OwnedPhotosHostTest#testRenameOperationInMediaDirectoryForOwnedPhotos
+android.cts.compatchanges.host.OwnedPhotosHostTest#testRevokeOwnershipWhenOwnedPhotosDisabled
+android.grammaticalinflection.cts.GrammaticalGenderAtomTests#testAtomLogging_genderNotSpecified_logsAtomSuccessfully
+android.grammaticalinflection.cts.GrammaticalGenderAtomTests#testAtomLogging_genderSpecified_logsAtomSuccessfully
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_deleteRecord_userNotMonthlyActive
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_readRecord_userMonthlyActiveBetween7To30days
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testPhrStorageStats
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testChangeLogTokenRequest
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testDeleteRecords
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testCreateMedicalDataSourceError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalResourcesByIdsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testGetMedicalDataSourcesByIdsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testReadMedicalResourcesByIdsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testUpsertMedicalResourcesError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testUpdateRecords
+android.input.cts.hostside.InputAtomsTest#testInputDeviceUsageAtom
+android.input.cts.hostside.InputAtomsTest#testKeyboardConfiguredAtom
+android.input.cts.hostside.InputAtomsTest#testKeyboardSystemEventsAtom
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_FingerAndPalmCounts
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_FourFingerSwipeCount
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_PinchCount
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_ThreeFingerSwipeCount
+android.input.cts.hostside.InputAtomsTest#testTouchpadUsageAtom_TwoFingerSwipeCount
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_invalidPackage_logsAtomWithFailureInvalidPackageName
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_removeOverride_logsAtomSuccessfully
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_sameAsResLocaleConfig_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_invalidPackage_logsAtomWithFailureInvalidPackageName
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_localesChangeFromApp_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_localesChangeFromLocaleConfigOverride_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_nullPackageName_logsAtomWithFailure
+android.media.cts.MediaExtractorHostSideTest#testMediaMetricsValidLogSessionId
+android.media.mediaparser.cts.MediaParserHostSideTest#testAlteredParameters
+android.media.mediaparser.cts.MediaParserHostSideTest#testCreationByNameMetrics
+android.media.mediaparser.cts.MediaParserHostSideTest#testDefaultLogSessionId
+android.media.mediaparser.cts.MediaParserHostSideTest#testDurationMillis
+android.media.mediaparser.cts.MediaParserHostSideTest#testLastException
+android.media.mediaparser.cts.MediaParserHostSideTest#testParserPool
+android.media.mediaparser.cts.MediaParserHostSideTest#testResourceByteCount
+android.media.mediaparser.cts.MediaParserHostSideTest#testSetLogSessionId
+android.media.mediaparser.cts.MediaParserHostSideTest#testTrackCodecs
+android.media.mediaparser.cts.MediaParserHostSideTest#testTrackMimeTypes
+android.media.mediaparser.cts.MediaParserHostSideTest#testVideoSize
+android.media.metrics.cts.MediaMetricsAtomTests#testAttributionBlocklist
+android.media.metrics.cts.MediaMetricsAtomTests#testNetworkEvent
+android.media.metrics.cts.MediaMetricsAtomTests#testRecordingSession
+android.security.cts.ZipPathValidatorHostTest#testZipInputStreamGetNextEntry_whenZipFileHasNormalAndDangerousEntriesAndChangeDisabled_doesNotThrow
+android.server.biometrics.cts.BiometricsAtomsTests#testAuthenticateAtom
+android.server.biometrics.cts.BiometricsAtomsTests#testEnrollAtom
+android.server.biometrics.cts.BiometricsAtomsTests#testEnumerationAtom
+android.server.biometrics.cts.BiometricsAtomsTests#testUnenrollmentAtom
+android.telecom.cts.TelecomHostStatsTest#testCallStateChangedAtom_basicTest
+android.telecom.cts.TelecomHostStatsTest#testEmergencyNumberDialedAtom
+android.telephony.cts.TelephonyHostTest#testWithChangeEnabled
+android.time.cts.host.TimeZoneDetectorStatsTest#testAtom_TimeZoneDetectorState
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesForOlderVersion
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemoveAllPackageOverridesWhenOverridePresent
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemovePackageOverridesWhenOverrideNotPresent
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeDisabled
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeEnabledPackageName
+com.android.cts.host.blob.StatsdBlobStoreAtomTest#testPulledBlobStoreStats
+com.android.cts.host.blob.StatsdBlobStoreAtomTest#testPushedBlobStoreStats
+com.android.cts.host.broadcasts.BroadcastStatsHostTest#testBroadcastSent
+com.android.cts.tagging.TaggingManifestEnabledSdk29Test#testHeapTaggingCompatFeatureDefault
+com.android.cts.tagging.TaggingManifestEnabledSdk30Test#testHeapTaggingCompatFeatureEnabled
+com.android.cts.tagging.TaggingSdk30Test#testHeapTaggingCompatFeatureDisabled
+com.android.cts.tagging.TaggingSdk30Test#testMemoryTagChecksCompatFeatureEnabledNonMTE
+com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testDefaultPhraseIdEnforcementBehavior
+com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testEnforceHotwordPhraseIdChangeDisabled
+com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testEnforceHotwordPhraseIdChangeEnabled
+
+[named deviation (AHL 8.3 §6.1: no SELinux): the domains and file contexts of apps and what only its policy refuses them]
+android.os.cts.uffdgc.UserfaultfdTest#selinuxEnabled
+android.security.SELinuxTargetSdkTest#testAppDataContext
+android.security.SELinuxTargetSdkTest#testAppDomainContext
+android.security.SELinuxTargetSdkTest#testCanNotExecuteFromHomeDir
+android.security.SELinuxTargetSdkTest#testNoNetlinkRouteBind
+android.security.SELinuxTargetSdkTest#testNoNetlinkRouteGetlink
+android.security.SELinuxTargetSdkTest#testNoNetlinkRouteGetneigh
+com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkQAppIsInQDomainByDefault
+
+[no SELinux, so android.hardware.security.model.compatible is not declared: the class skips itself, but then its own cleanUp fails (NullPointerException: mSepolicyAnalyze)]
+android.security.cts.SELinuxHostTest#testDataTypeViolators
+android.security.cts.SELinuxHostTest#testInitShellDomain
+android.security.cts.SELinuxHostTest#testNoBooleans
+android.security.cts.SELinuxHostTest#testSuDomain
+android.security.cts.SELinuxHostTest#testValidSeappContexts
+
+[the clock is the desktop's: no NetworkTimeUpdateService (data/system-services.txt)]
+android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
+
+[no data saver: `cmd netpolicy set restrict-background true` stays off, as netd's stand-in cannot do it (data/system-services.txt, bandwidthEnableDataSaver)]
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_whenInBackground
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataAndBatterySaverModes_nonMeteredNetwork
+
+[no FUSE mount: a file is transcoded at open, not at the first read, whose time the test measures; the log has the transcoding or its cache (hal/README)]
+android.mediaprovidertranscode.cts.TranscodeTest#testLazyTranscodedFile_FilePath
+android.mediaprovidertranscode.cts.TranscodeTest#testOriginalCallingUid_legacyAppPassModernAppUid
+android.mediaprovidertranscode.cts.TranscodeTest#testOriginalCallingUid_modernAppPassLegacyAppUid
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuseAfterRename_FilePath
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_FilePath
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_FilePathContentResolver
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodingCacheClear
+android.mediaprovidertranscode.cts.TranscodeTest#test_IsAppIoBlocked
+
+[no FUSE mount: a transcoded file is a read-only copy: opened "rw" EROFS, its descriptor does not lead back to the original (hal/README)]
+android.mediaprovidertranscode.cts.TranscodeTest#testAppCompatTranscodeHevc
+android.mediaprovidertranscode.cts.TranscodeTest#testGetOriginalMediaFormatFileDescriptor_onSuccess_returnsOriginalFileDescriptor
+android.mediaprovidertranscode.cts.TranscodeTest#testMediaCapabilitiesManifestSlowMotion
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_ContentResolver
+android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_ContentResolverFilePath
+
+[a text toast is the desktop's notification (ahl.DesktopStatusBar), the test looks for a toast window; the content is protected]
+android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyAfterAppLaunch_withToast
+android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyAppInBackground_withToast
+android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyBeforeAppLaunch_withToast
+android.sensitivecontentprotection.cts.ViewSensitiveContentTest#testToastIsShown
+
+[a text toast is the desktop's notification (ahl.DesktopStatusBar), the test looks for a toast window over the app; such a notification takes no touch of the app]
+android.server.wm.input.WindowUntrustedTouchTest#testWhenSelfTextToastWindow_allowsTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenTextToastWindow_allowsTouch
+
+[no animation between activities (AOSP's fallback transition player ends a transition at once, there is no WM Shell; the desktop animates its windows), so a new activity is there or gone at once; the tests wait for a running one]
+android.server.wm.input.WindowUntrustedTouchTest#testLongEnterAnimations_areLimited
+android.server.wm.input.WindowUntrustedTouchTest#testLongExitAnimations_areLimited
+android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationAboveThresholdAndNewActivityNotTouchable_blocksTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationBelowThresholdAndNewActivityNotTouchable_allowsTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationBelowThresholdAndNewActivityTouchable_blocksTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationAboveThresholdFromSameUid_allowsTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationAboveThreshold_blocksTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationBelowThreshold_allowsTouch
+
+[AOSP on a display of free windows: an activity with a <layout> of its own, started into a task, gives that task its size (TaskLaunchParamsModifier); the test's activity below is made again for it and with it goes the touch the test waits for]
+android.input.cts.IncompleteMotionTest#testIncompleteMotion
+
+[the consent to a screen capture is AhlDesktopFiles' DesktopScreenCast, the test reads the texts of SystemUI's (which app or screen to choose)]
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_defaultDisplayConfig
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_overrideDefaultDisplayConfig
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_overrideUserChoiceConfig
+android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_userChoiceConfig
+
+[an app sees its own processes alone (AHL 8.3 §6.2: a PID namespace per app): the test kills its other processes with Process.killProcess and the pids the shell's pgrep tells it, which are the world's; none of them ends]
+android.companion.cts.multiprocess.BinderLifecycleTest#test_binderDied_primaryProcess
+android.companion.cts.multiprocess.RebindServiceTest#test_ObservingDeviceUuidPresence_rebind
+android.companion.cts.multiprocess.RebindServiceTest#test_rebind_by_application
+android.companion.cts.multiprocess.RebindServiceTest#test_rebind_primary
+
+[out of picture-in-picture a task is a window of the desktop again (freeform display: PipDesktopState.getOutPipWindowingMode, WINDOWING_MODE_UNDEFINED), not fullscreen as the test launched it: no onMultiWindowModeChanged]
+android.server.wm.pip.PinnedStackTests#testConfigurationChangeOrderDuringTransition
+
+[no lock screen without a credential (a device's «Swipe»): the display's sleep alone shows no keyguard, which would stop the projection; the desktop's lock does (part cast)]
+android.media.projection.cts.MediaProjectionStoppingTest#testMediaProjectionStopsOnKeyguard
+
+[no home screen on the desktop: when the launcher's page to confirm a pinned widget ends, ActivityTaskManager starts the home activity, which no task had yet, in front of the activity whose start it had allowed]
+android.appwidget.cts.RequestPinAppWidgetTest#testRequestPinAppWidgetAllowBal_directLaunch
+
+[no quotas on the file system of the world's data, which is the desktop's (data/system-services.txt, installd: sizes are measured); the free space of btrfs counts new files only once they are written]
+android.appsecurity.cts.StorageHostTest#testVerify
+android.appsecurity.cts.StorageHostTest#testCache
+
+[an app may list the directories above its own in the shared storage (they show nothing but its own: broker/box.sh), so the test counts the app's 18 MB twice; the system's number is right]
+android.appsecurity.cts.StorageHostTest#testVerifyStatsExternalConsistent
+
+[named deviation (AHL 8.3 §6.1, §10): /dev is the sandbox's own and writable (testSecondaryMountPoints); the .nomedia of an app's directory in the shared storage is in the hidden directory of its uid (testVerifyNoMediaCreated)]
+android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageWrite
+android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageNone29
+
+[no splash screen of Android (SystemUI's window organizer): the desktop shows an app's first window, and SplashScreen's exit listener is never called; the app is drawn and answers without it]
+android.server.wm.animations.SplashscreenTests#testDefineSplashScreenStyleFromTheme
+android.server.wm.animations.SplashscreenTests#testHandleExitAnimationOnCreate
+android.server.wm.animations.SplashscreenTests#testHandleExitAnimationOnResume
+android.server.wm.animations.SplashscreenTests#testHandleExitIconAnimatingActivity
+android.server.wm.animations.SplashscreenTests#testLaunchActivitiesWithIconOptions
+android.server.wm.animations.SplashscreenTests#testLaunchActivitiesWithSolidColorOptions
+android.server.wm.animations.SplashscreenTests#testLaunchAppWithIconOptions
+android.server.wm.animations.SplashscreenTests#testLaunchWithSolidColorOptions
+android.server.wm.animations.SplashscreenTests#testOverrideSplashscreenTheme
+android.server.wm.animations.SplashscreenTests#testSetBackgroundColorActivity
+android.server.wm.animations.SplashscreenTests#testSetBackgroundColorActivity_FreeformWindow
+android.server.wm.animations.SplashscreenTests#testShortcutChangeTheme
+android.server.wm.animations.SplashscreenTests#testSplashscreenBackgroundColor_forceInvertedOff
+android.server.wm.animations.SplashscreenTests#testSplashscreenBackgroundColor_forceInvertedOn
+android.server.wm.animations.SplashscreenTests#testSplashscreenContent
+android.server.wm.animations.SplashscreenTests#testSplashscreenContent_FreeformWindow

@@ -36,35 +36,11 @@ final class Shell {
         return 1;
     }
 
-    static int appWidget(String[] a, java.io.PrintStream out) throws android.os.RemoteException {
-        String op = a.length > 1 ? a[1] : null, pkg = null;
-        int user = android.os.UserHandle.USER_SYSTEM;
-        try {
-            if (!"grantbind".equals(op) && !"revokebind".equals(op)) throw new IllegalArgumentException("Unsupported operation: " + op);
-            for (int i = 2; i < a.length; i++) {
-                String v = i + 1 < a.length && !a[i + 1].isEmpty() && !a[i + 1].startsWith("--") ? a[i + 1] : null;
-                if (!a[i].equals("--package") && !a[i].equals("--user")) throw new IllegalArgumentException("Unsupported argument: " + a[i]);
-                if (v == null) throw new IllegalArgumentException("No value for argument: " + a[i]);
-                if (a[i].equals("--package")) pkg = v;
-                else user = v.equals("current") ? android.os.UserHandle.USER_CURRENT : Integer.parseInt(v);
-                i++;
-            }
-            if (pkg == null) throw new IllegalArgumentException("Package name not specified. Did you specify --package argument?");
-        } catch (IllegalArgumentException e) {
-            out.println("usage: appwidget grantbind|revokebind --package <PACKAGE> [--user <USER_ID> | current]");
-            out.println("[ERROR] " + e.getMessage());
-            return 0;
-        }
-        com.android.internal.appwidget.IAppWidgetService.Stub.asInterface(D.brokerSm.checkService("appwidget"))
-                .setBindAppWidgetPermission(pkg, user, op.equals("grantbind"));
-        return 0;
-    }
-
-    /** AOSP's am command in this process (its ServiceManager is the broker's): `am instrument ARGS`. */
-    static int instrument(String[] a) throws Exception {
-        ClassLoader am = new dalvik.system.PathClassLoader("/system/framework/am.jar", Shell.class.getClassLoader());
-        try { am.loadClass("com.android.commands.am.Am").getMethod("main", String[].class).invoke(null, (Object) a); }
-        catch (ClassNotFoundException e) { log("Error: no /system/framework/am.jar in the device world"); return 1; }
+    /** A command of AOSP's shell in this process (its ServiceManager is the broker's): `am instrument ARGS`, `appwidget ARGS`. */
+    static int aosp(String jar, String main, String[] a) throws Exception {
+        ClassLoader l = new dalvik.system.PathClassLoader("/system/framework/" + jar, Shell.class.getClassLoader());
+        try { l.loadClass(main).getMethod("main", String[].class).invoke(null, (Object) a); }
+        catch (ClassNotFoundException e) { log("Error: no /system/framework/" + jar + " in the device world"); return 1; }
         catch (java.lang.reflect.InvocationTargetException e) { if (e.getCause() instanceof Exception) throw (Exception) e.getCause(); throw e; }
         return 0;
     }
@@ -267,7 +243,7 @@ final class Shell {
                 } catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
                 return 0;
             }
-            case "instrument": return instrument(a);
+            case "instrument": return aosp("am.jar", "com.android.commands.am.Am", a);
             case "shutdown":
                 try { android.os.IPowerManager.Stub.asInterface(D.brokerSm.checkService("power")).shutdown(false, a.length > 1 ? a[1] : "userrequested", false); }
                 catch (IllegalStateException e) { log("Error: " + e.getMessage()); return 1; }
@@ -284,7 +260,7 @@ final class Shell {
                 done.await(60, TimeUnit.SECONDS);
                 return res[0];
             }
-            case "appwidget": return appWidget(a, System.out);
+            case "appwidget": return aosp("appwidget.jar", "com.android.commands.appwidget.AppWidget", java.util.Arrays.copyOfRange(a, 1, a.length));
             case "content": return content(a);
             case "input": return input(android.hardware.input.IInputManager.Stub.asInterface(D.brokerSm.checkService("input")), a);
             default:

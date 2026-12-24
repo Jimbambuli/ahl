@@ -6,13 +6,8 @@
 P=io.github.jimbambuli.ahl.systest W=io.github.jimbambuli.ahl.work
 export XDG_CONFIG_HOME=$O/cfg PIPEWIRE_RUNTIME_DIR=$O/xdg PULSE_RUNTIME_PATH=$O/xdg/pulse; unset PIPEWIRE_REMOTE
 mkdir -p $O/cfg/wireplumber/wireplumber.conf.d
-echo 'wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
-  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }' > $O/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-pipewire > $O/pipewire.log 2>&1 & PW1=$!
-for i in $(seq 100); do [ -S $O/xdg/pipewire-0 ] && break; sleep 0.1; done
-wireplumber > $O/wireplumber.log 2>&1 & PW2=$!; pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PW3=$!
-for i in $(seq 100); do [ -S $O/xdg/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
-pactl load-module module-null-sink sink_name=out rate=48000 channels=1 > /dev/null
+. $B/pwprivate.sh; pw_private $O pulse; PW1=$PW_D PW2=$PW_W PW3=$PW_U
+pw_null_sink out rate=48000 channels=1
 rm -f $O/mic.fifo; mkfifo $O/mic.fifo
 MICM=$(pactl load-module module-pipe-source source_name=mic file=$O/mic.fifo format=s16le rate=48000 channels=1)
 pactl set-default-sink out; pactl set-default-source mic

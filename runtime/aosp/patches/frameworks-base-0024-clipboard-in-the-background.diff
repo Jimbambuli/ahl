@@ -1,0 +1,27 @@
+The system reads the clipboard in the background
+
+AHL's clipboard bridge runs in the system server without a focused window and
+hands each new clip to the desktop. For that the package android requests
+READ_CLIPBOARD_IN_BACKGROUND, and SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION,
+since it is no paste. Apps that read the clipboard are treated and reported as
+before.
+
+diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
+--- a/core/res/AndroidManifest.xml
++++ b/core/res/AndroidManifest.xml
+@@ -8358,6 +8358,7 @@
+          @hide Not for use by third-party applications. -->
+     <permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND"
+         android:protectionLevel="signature|role" />
++    <uses-permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND" />
+ 
+     <!-- @SystemApi Permission that allows apps to disable the clipboard access notifications.
+          @hide
+@@ -8369,6 +8370,7 @@
+          <p>Not for use by third-party applications. -->
+     <permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION"
+                 android:protectionLevel="signature" />
++    <uses-permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION" />
+ 
+     <!-- @SystemApi Allows modifying accessibility state.
+         <p> The only approved role for this permission is COMPANION_DEVICE_APP_STREAMING.

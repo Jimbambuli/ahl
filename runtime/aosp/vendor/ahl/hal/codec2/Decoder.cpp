@@ -16,6 +16,7 @@
 #include <media/stagefright/foundation/MediaDefs.h>
 #include <ui/GraphicBufferMapper.h>
 
+#include <cerrno>
 #include <memory>
 
 #include "Vaapi.h"
@@ -239,7 +240,8 @@ protected:
         }
         mP010 = isHalPixelFormatSupported((AHardwareBuffer_Format)HAL_PIXEL_FORMAT_YCBCR_P010);
         mSession = std::make_unique<VaapiSession>(mKind.kind, false);
-        return mSession->ok() ? C2_OK : C2_CORRUPTED;
+        // C2_NO_MEMORY with too many decoders: MediaCodec has one of a less important app reclaimed, or tells the app
+        return mSession->ok() ? C2_OK : mSession->error() == -ENOSPC ? C2_NO_MEMORY : C2_CORRUPTED;
     }
     c2_status_t onStop() override { return onFlush_sm(); }
     void onReset() override { (void)onFlush_sm(); }

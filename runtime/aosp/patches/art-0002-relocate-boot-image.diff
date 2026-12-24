@@ -1,0 +1,231 @@
+relocate_boot_image: relocate the boot image once, into files
+
+Each runtime that loads the boot image relocates it by a random offset, into
+pages of its own. On a device all apps inherit them from one zygote; in AHL
+every app has its own. This new program relocates the image once, as a runtime
+does, and writes the copy to files, with links to its oat and vdex files. All
+processes map that copy (-Ximage, -Xnorelocate) and share its pages. The
+address is random at each start of the world. The runtime itself only exports
+two functions more.
+
+diff --git a/build/apex/Android.bp b/build/apex/Android.bp
+--- a/build/apex/Android.bp
++++ b/build/apex/Android.bp
+@@ -133,6 +133,7 @@ apex_defaults {
+                 "dexoptanalyzer",
+                 "oatdump",
+                 "profman",
++                "relocate_boot_image",
+             ],
+             jni_libs: [
+                 "libartservice",
+diff --git a/relocate_boot_image/Android.bp b/relocate_boot_image/Android.bp
+new file mode 100644
+--- /dev/null
++++ b/relocate_boot_image/Android.bp
+@@ -0,0 +1,24 @@
++package {
++    default_applicable_licenses: ["art_license"],
++}
++
++// The boot image relocated once into files, which every process of a world maps at that address.
++art_cc_binary {
++    name: "relocate_boot_image",
++    defaults: ["art_defaults"],
++    srcs: ["relocate_boot_image.cc"],
++    target: {
++        android: {
++            compile_multilib: "first",
++        },
++    },
++    shared_libs: [
++        "libart",
++        "libartbase",
++        "libbase",
++    ],
++    apex_available: [
++        "com.android.art",
++        "com.android.art.debug",
++    ],
++}
+diff --git a/relocate_boot_image/relocate_boot_image.cc b/relocate_boot_image/relocate_boot_image.cc
+new file mode 100644
+--- /dev/null
++++ b/relocate_boot_image/relocate_boot_image.cc
+@@ -0,0 +1,124 @@
++// relocate_boot_image DIR: the device's boot image relocated by a random offset, as a runtime relocates it when it loads it
++// (ASLR), written once into DIR/<isa> beside links to its oat and vdex files. Printed: the image location of the copy.
++// A runtime started with -Ximage:LOCATION -Xnorelocate maps these files at their address, so that the processes of a world
++// share their clean pages; the image must be uncompressed for that. The image checksums stay: the copy differs only by
++// the offset.
++
++#include <errno.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include <cstdio>
++#include <cstring>
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "android-base/file.h"
++#include "android-base/logging.h"
++#include "android-base/stringprintf.h"
++#include "android-base/strings.h"
++#include "arch/instruction_set.h"
++#include "base/array_ref.h"
++#include "base/file_utils.h"
++#include "base/locks.h"
++#include "base/logging.h"
++#include "base/mem_map.h"
++#include "gc/space/image_space.h"
++#include "oat/image.h"
++#include "runtime.h"
++
++namespace art {
++
++// Only this thread, and no runtime: nothing else takes the mutator lock.
++static bool RelocateBootImage(const std::string& dir) NO_THREAD_SAFETY_ANALYSIS {
++  const char* bcp = getenv("BOOTCLASSPATH");
++  if (bcp == nullptr) {
++    LOG(ERROR) << "BOOTCLASSPATH is not set";
++    return false;
++  }
++  std::vector<std::string> boot_class_path = android::base::Split(bcp, ":");
++  std::string error_msg;
++  // the device's own image, never an earlier copy in the ART APEX's data
++  std::string location = GetDefaultBootImageLocationSafe(GetAndroidRoot(), /*deny_art_apex_data_files=*/true, &error_msg);
++  if (location.empty()) {
++    LOG(ERROR) << error_msg;
++    return false;
++  }
++  std::vector<std::string> image_locations = android::base::Split(location, ":");
++  // those the oat files were compiled with, as a runtime checks them
++  std::string apex_versions = Runtime::GetApexVersions(ArrayRef<const std::string>(boot_class_path));
++  std::vector<std::unique_ptr<gc::space::ImageSpace>> spaces;
++  MemMap extra_reservation;
++  if (!gc::space::ImageSpace::LoadBootImage(boot_class_path,
++                                            boot_class_path,
++                                            /*boot_class_path_files=*/{},
++                                            /*boot_class_path_image_files=*/{},
++                                            /*boot_class_path_vdex_files=*/{},
++                                            /*boot_class_path_oat_files=*/{},
++                                            image_locations,
++                                            kRuntimeISA,
++                                            /*relocate=*/true,
++                                            /*executable=*/false,
++                                            /*extra_reservation_size=*/0,
++                                            /*allow_in_memory_compilation=*/false,
++                                            apex_versions,
++                                            &spaces,
++                                            &extra_reservation)) {
++    return false;
++  }
++  std::string isa_dir = dir + "/" + GetInstructionSetString(kRuntimeISA);
++  if (mkdir(isa_dir.c_str(), 0755) != 0 && errno != EEXIST) {
++    PLOG(ERROR) << "mkdir " << isa_dir;
++    return false;
++  }
++  for (const std::unique_ptr<gc::space::ImageSpace>& space : spaces) {
++    const ImageHeader& header = space->GetImageHeader();
++    std::string source = space->GetImageFilename();
++    if (header.HasCompressedBlock()) {
++      LOG(ERROR) << source << " is compressed: its pages could not be shared";
++      return false;
++    }
++    std::string content;
++    if (!android::base::ReadFileToString(source, &content) || content.size() < header.GetImageSize()) {
++      PLOG(ERROR) << "read " << source;
++      return false;
++    }
++    // the image as relocated, the rest of the file (its bitmap) as it is
++    memcpy(content.data(), space->Begin(), header.GetImageSize());
++    std::string name = isa_dir + "/" + android::base::Basename(source);
++    if (!android::base::WriteStringToFile(content, name)) {
++      PLOG(ERROR) << "write " << name;
++      return false;
++    }
++    for (const char* extension : {"oat", "vdex"}) {
++      std::string link = ReplaceFileExtension(name, extension);
++      unlink(link.c_str());
++      if (symlink(ReplaceFileExtension(source, extension).c_str(), link.c_str()) != 0) {
++        PLOG(ERROR) << "symlink " << link;
++        return false;
++      }
++    }
++  }
++  std::vector<std::string> copies;
++  for (const std::string& image_location : image_locations) {
++    copies.push_back(dir + "/" + android::base::Basename(image_location.substr(0, image_location.find('!'))));
++  }
++  LOG(INFO) << android::base::StringPrintf("%s relocated to %p", location.c_str(), spaces.front()->Begin());
++  printf("%s\n", android::base::Join(copies, ':').c_str());
++  return true;
++}
++
++}  // namespace art
++
++int main(int argc, char** argv) {
++  art::Locks::Init();
++  art::InitLogging(argv, art::Runtime::Abort);
++  android::base::SetLogger(android::base::StderrLogger);  // into the log of the world's start
++  art::MemMap::Init();
++  if (argc != 2) {
++    LOG(ERROR) << "usage: relocate_boot_image DIR";
++    return 2;
++  }
++  return art::RelocateBootImage(argv[1]) ? 0 : 1;
++}
+diff --git a/runtime/gc/space/image_space.h b/runtime/gc/space/image_space.h
+--- a/runtime/gc/space/image_space.h
++++ b/runtime/gc/space/image_space.h
+@@ -133,21 +133,21 @@ class ImageSpace : public MemMapSpace {
+   //           extension is not found or broken compile it in memory using
+   //           the specified profile file in the BCP component path, each
+   //           extension is compiled only against the primary boot image.
+-  static bool LoadBootImage(const std::vector<std::string>& boot_class_path,
+-                            const std::vector<std::string>& boot_class_path_locations,
+-                            ArrayRef<File> boot_class_path_files,
+-                            ArrayRef<File> boot_class_path_image_files,
+-                            ArrayRef<File> boot_class_path_vdex_files,
+-                            ArrayRef<File> boot_class_path_oat_files,
+-                            const std::vector<std::string>& image_locations,
+-                            const InstructionSet image_isa,
+-                            bool relocate,
+-                            bool executable,
+-                            size_t extra_reservation_size,
+-                            bool allow_in_memory_compilation,
+-                            const std::string& apex_versions,
+-                            /*out*/ std::vector<std::unique_ptr<ImageSpace>>* boot_image_spaces,
+-                            /*out*/ MemMap* extra_reservation)
++  EXPORT static bool LoadBootImage(const std::vector<std::string>& boot_class_path,
++                                   const std::vector<std::string>& boot_class_path_locations,
++                                   ArrayRef<File> boot_class_path_files,
++                                   ArrayRef<File> boot_class_path_image_files,
++                                   ArrayRef<File> boot_class_path_vdex_files,
++                                   ArrayRef<File> boot_class_path_oat_files,
++                                   const std::vector<std::string>& image_locations,
++                                   const InstructionSet image_isa,
++                                   bool relocate,
++                                   bool executable,
++                                   size_t extra_reservation_size,
++                                   bool allow_in_memory_compilation,
++                                   const std::string& apex_versions,
++                                   /*out*/ std::vector<std::unique_ptr<ImageSpace>>* boot_image_spaces,
++                                   /*out*/ MemMap* extra_reservation)
+       REQUIRES_SHARED(Locks::mutator_lock_);
+ 
+   // Try to open an existing app image space for an oat file,
+diff --git a/runtime/runtime.h b/runtime/runtime.h
+--- a/runtime/runtime.h
++++ b/runtime/runtime.h
+@@ -1133,7 +1133,7 @@ class Runtime {
+ 
+   // Parses /apex/apex-info-list.xml to build a string containing apex versions of boot classpath
+   // jars, which is encoded into .oat files.
+-  static std::string GetApexVersions(ArrayRef<const std::string> boot_class_path_locations);
++  EXPORT static std::string GetApexVersions(ArrayRef<const std::string> boot_class_path_locations);
+ 
+   bool AllowInMemoryCompilation() const { return allow_in_memory_compilation_; }
+ 

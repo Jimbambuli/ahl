@@ -1,0 +1,70 @@
+inputflinger: a device node is closed off EventHub's lock
+
+The kernel's close of an evdev node waits for an RCU grace period, about 20
+ms. EventHub closes with its lock held. At the start of a desktop some two
+dozen nodes are opened and closed again, and InputManagerService and
+AudioService wait for half a second. Close a node on a thread of its own; by
+then it has left the epoll set.
+
+A weakness of AOSP's own, independent of AHL.
+
+diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
+--- a/services/inputflinger/reader/EventHub.cpp
++++ b/services/inputflinger/reader/EventHub.cpp
+@@ -59,6 +59,7 @@
+ #include <filesystem>
+ #include <optional>
+ #include <regex>
++#include <thread>
+ #include <utility>
+ 
+ #include "EventHub.h"
+@@ -79,6 +80,12 @@ namespace vd_flags = android::companion::virtualdevice::flags;
+ using namespace ftl::flag_operators;
+ 
+ static const char* DEVICE_INPUT_PATH = "/dev/input";
++// Closing a node waits until no processor uses it (the kernel's synchronize_rcu, about 20 ms for each):
++// not under mLock, where every caller of the reader would wait for a desktop's two dozen devices.
++static void closeNodeLater(int fd) {
++    std::thread([fd] { ::close(fd); }).detach();
++}
++
+ // v4l2 devices go directly into /dev
+ static const char* DEVICE_PATH = "/dev";
+ 
+@@ -590,7 +597,7 @@ EventHub::Device::~Device() {
+ 
+ void EventHub::Device::close() {
+     if (fd >= 0) {
+-        ::close(fd);
++        closeNodeLater(fd);
+         fd = -1;
+     }
+ }
+@@ -2367,7 +2374,7 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
+         const std::string& item = mExcludedDevices[i];
+         if (identifier.name == item) {
+             ALOGI("ignoring event id %s driver %s\n", devicePath.c_str(), item.c_str());
+-            close(fd);
++            closeNodeLater(fd);
+             return;
+         }
+     }
+@@ -2376,7 +2383,7 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
+     int driverVersion;
+     if (ioctl(fd, EVIOCGVERSION, &driverVersion)) {
+         ALOGE("could not get driver version for %s, %s\n", devicePath.c_str(), strerror(errno));
+-        close(fd);
++        closeNodeLater(fd);
+         return;
+     }
+ 
+@@ -2384,7 +2391,7 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
+     struct input_id inputId;
+     if (ioctl(fd, EVIOCGID, &inputId)) {
+         ALOGE("could not get device input id for %s, %s\n", devicePath.c_str(), strerror(errno));
+-        close(fd);
++        closeNodeLater(fd);
+         return;
+     }
+     identifier.bus = inputId.bustype;

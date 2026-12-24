@@ -1,0 +1,10 @@
+// No silence of every app's notifications for the 2 minutes after BOOT_COMPLETED (NotificationAttentionHelper's avalanche
+// strategy): a world of the desktop starts with an app, a messenger's first messages would come without their sound. The
+// cooldown per app stays.
+aconfig_values {
+    name: "aconfig-values-vendor_ahl_release-bp4a-com.android.server.notification-all",
+    package: "com.android.server.notification",
+    srcs: [
+        "*_flag_values.textproto",
+    ],
+}

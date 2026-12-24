@@ -65,7 +65,7 @@ final class StandIns {
     /** vold as far as the services need it. As vold after a boot it knows of no unlocked CE storage: LockSettingsService unlocks it
      *  as on a device without file-based encryption. The shared storage is vold's emulated volume of /data/media, told to the
      *  listener as vold tells it. A sandbox has no /dev/fuse: mount hands the callback one end of a socket pair as the FUSE device
-     *  for MediaProvider's daemon (packages-providers-MediaProvider-0001), the other end is the kernel's. Every other call as a stand-in */
+     *  for MediaProvider's daemon (packages/providers/MediaProvider fuse-over-a-socket), the other end is the kernel's. Every other call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
         private android.os.IVoldListener listener;
@@ -363,6 +363,19 @@ final class StandIns {
                 reply.writeStrongBinder(new NetstatsSession(pkg));
                 return true;
             }
+            if (m.equals("registerNetworkStatsProvider")) {   // NetworkStatsService's checks; the tethering service registers two
+                data.enforceInterface(descriptor);
+                String tag = data.readString();
+                android.os.IBinder provider = data.readStrongBinder();
+                if (SystemServices.ctx.checkCallingOrSelfPermission(android.Manifest.permission.NETWORK_STATS_PROVIDER) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    SystemServices.ctx.enforceCallingOrSelfPermission(android.net.NetworkStack.PERMISSION_MAINLINE_NETWORK_STACK, "NetworkStats");
+                java.util.Objects.requireNonNull(provider, "provider is null");
+                java.util.Objects.requireNonNull(tag, "tag is null");
+                if (SEEN.add("netstats/" + m + "/" + tag)) D.log("stand-in: netstats " + m + " " + tag + ": never asked, what it tells is not kept");
+                reply.writeNoException();
+                reply.writeStrongBinder(new NetstatsProviderCallback());
+                return true;
+            }
             if (m.equals("incrementOperationCount")) {   // NetworkStatsService.incrementOperationCount's checks
                 data.enforceInterface(descriptor);
                 int uid = data.readInt(), tag = data.readInt(), count = data.readInt();
@@ -392,6 +405,15 @@ final class StandIns {
                 return true;
             } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
         }
+    }
+
+    /** what NetworkStatsService gives a provider of statistics: nothing is recorded here, so nothing it tells is kept */
+    static final class NetstatsProviderCallback extends android.net.netstats.provider.INetworkStatsProviderCallback.Stub {
+        @Override public void notifyStatsUpdated(int token, android.net.NetworkStats iface, android.net.NetworkStats uid) { }
+        @Override public void notifyAlertReached() { }
+        @Override public void notifyWarningReached() { }
+        @Override public void notifyLimitReached() { }
+        @Override public void unregister() { }
     }
 
     /** a session of NetworkStatsService with nothing recorded (no BPF programs), keeping its permission checks */
@@ -479,8 +501,8 @@ final class StandIns {
                         data.enforceInterface("android.os.IInstalld");
                         String pkg = data.readString();
                         java.nio.file.Path d = java.nio.file.Paths.get(data.readString());
-                        java.nio.file.Path app = java.nio.file.Paths.get("/data/app");
-                        if (!d.isAbsolute() || !d.normalize().equals(d) || !d.startsWith(app) || d.getNameCount() < 3) {
+                        // a package's directory or a staged session's
+                        if (!d.isAbsolute() || !d.normalize().equals(d) || !d.startsWith("/data/app") && !d.startsWith("/data/app-staging") || d.getNameCount() < 3) {
                             reply.writeException(new IllegalArgumentException("not a package directory: " + d));
                             return true;
                         }
@@ -522,6 +544,8 @@ final class StandIns {
                         return true;
                     }
                     case "getAppSize": getAppSize(data, reply); return true;
+                    case "getUserSize": getUserSize(data, reply); return true;
+                    case "getExternalSize": getExternalSize(data, reply); return true;
                     default: return super.onTransact(code, data, reply, flags);
                 }
             } catch (ReflectiveOperationException | java.io.IOException e) { throw new IllegalStateException(e); }
@@ -567,7 +591,36 @@ final class StandIns {
             java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwx--x"));
         }
 
-        /** As InstalldNativeService::getAppSize without quotas; the external sizes are 0 (the shared storage is the desktop's folders) */
+        // sizes as InstalldNativeService measures them without quotas; code, data, cache of the internal storage, then of the shared one
+        private static final int CODE = 0, DATA = 1, CACHE = 2, EXTERNAL = 3;
+
+        /** collectManualStats: what is in an app's directory is data, its cache directories are cache too */
+        private static void measure(java.nio.file.Path p, long[] st, int at) throws java.io.IOException {
+            try (HeldDir d = HeldDir.at(p)) {
+                if (d == null) return;
+                st[at + DATA] += d.size();
+                for (String f : d.list()) {
+                    if (f.equals("lib") && d.isLink(f)) continue;
+                    long n = d.size(f);
+                    st[at + DATA] += n;
+                    if ((f.equals("cache") || f.equals("code_cache")) && !d.isLink(f)) st[at + CACHE] += n;
+                }
+            }
+        }
+
+        private static long total(java.nio.file.Path p) throws java.io.IOException {
+            try (HeldDir d = HeldDir.at(p)) { return d == null ? 0 : d.total(); }
+        }
+
+        private static void measure(int user, String pkg, long[] st) throws java.io.IOException {
+            for (boolean ce : new boolean[] {true, false}) measure(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce), st, 0);
+            st[DATA] += total(curProfiles(user, pkg));
+            st[CODE] += total(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
+            measure(external(user, "data", pkg), st, EXTERNAL);
+            st[EXTERNAL + DATA] += total(external(user, "media", pkg));
+            st[EXTERNAL + CODE] += total(external(user, "obb", pkg));
+        }
+
         private void getAppSize(android.os.Parcel data, android.os.Parcel reply) throws java.io.IOException {
             data.enforceInterface("android.os.IInstalld");
             data.readString();   // uuid: the internal volume only
@@ -575,21 +628,77 @@ final class StandIns {
             int user = data.readInt();
             data.readInt(); data.readInt();   // flags (no quota here), appId
             data.createLongArray();           // ceDataInodes
-            String[] code = data.createStringArray();
-            long[] st = new long[6];          // code, data, cache; external code, data, cache
-            for (String c : code) st[0] += HeldDir.size(java.nio.file.Paths.get(c));
-            for (String pkg : pkgs) for (boolean ce : new boolean[] {true, false}) try (HeldDir d = HeldDir.at(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce))) {
-                if (d == null) continue;
-                st[1] += d.size();
-                for (String f : d.list()) {
-                    if (f.equals("lib") && d.isLink(f)) continue;
-                    long n = d.size(f);
-                    st[1] += n;
-                    if ((f.equals("cache") || f.equals("code_cache")) && !d.isLink(f)) st[2] += n;
-                }
-            }
+            long[] st = new long[6];
+            for (String c : data.createStringArray()) st[CODE] += HeldDir.size(java.nio.file.Paths.get(c));
+            for (String pkg : pkgs) measure(user, pkg, st);
             reply.writeNoException();
             reply.writeLongArray(st);
+        }
+
+        private void getUserSize(android.os.Parcel data, android.os.Parcel reply) throws java.io.IOException {
+            data.enforceInterface("android.os.IInstalld");
+            data.readString();
+            int user = data.readInt();   // then flags, appIds
+            long[] st = new long[6];
+            java.util.Set<String> pkgs = new java.util.TreeSet<>();
+            for (String d : new String[] {"/data/user/", "/data/user_de/"}) {
+                String[] l = new java.io.File(d + user).list();
+                if (l != null) pkgs.addAll(java.util.Arrays.asList(l));
+            }
+            for (String pkg : pkgs) measure(user, pkg, st);
+            st[CODE] += total(java.nio.file.Paths.get("/data/app")) + total(java.nio.file.Paths.get("/data/dalvik-cache"));
+            // the shared storage as a whole: also files of no app
+            long[] x = shared(user);
+            st[EXTERNAL + CODE] = x[5];
+            st[EXTERNAL + DATA] = x[0];
+            reply.writeNoException();
+            reply.writeLongArray(st);
+        }
+
+        private void getExternalSize(android.os.Parcel data, android.os.Parcel reply) throws java.io.IOException {
+            data.enforceInterface("android.os.IInstalld");
+            data.readString();
+            long[] st = shared(data.readInt());
+            reply.writeNoException();
+            reply.writeLongArray(st);
+        }
+
+        /** a user's shared storage with the desktop's folders it shows: total without obb, audio, video, images, the apps' own, obb */
+        private static long[] shared(int user) throws java.io.IOException {
+            long[] st = new long[6];
+            try (HeldDir top = HeldDir.at(java.nio.file.Paths.get("/data/media/" + user))) {
+                if (top == null) return st;
+                st[0] = top.size();
+                for (String n : top.list()) {
+                    if (n.equals("Android")) continue;
+                    String desktop = user == 0 && top.isLink(n) ? DesktopFolders.shown().get(n) : null;
+                    if (desktop == null) media(top, n, st);
+                    else try (HeldDir d = HeldDir.at(java.nio.file.Paths.get(desktop))) {
+                        if (d == null) continue;
+                        st[0] += d.size();
+                        for (String f : d.list()) media(d, f, st);
+                    }
+                }
+                try (HeldDir a = top.dir("Android")) {
+                    if (a == null) return st;
+                    st[4] = a.total();
+                    st[5] = a.size("obb");
+                    // box.sh's directory of a uid: its packages' data, media and obb
+                    for (String u : a.list()) if (u.startsWith(".uid-")) try (HeldDir uid = a.dir(u)) { if (uid != null) st[5] += uid.size("obb"); }
+                    st[4] -= st[5];
+                }
+            }
+            st[0] += st[4];
+            return st;
+        }
+
+        private static void media(HeldDir in, String name, long[] st) {
+            in.walk(name, (file, stat) -> {
+                long n = stat.st_blocks * 512;
+                st[0] += n;
+                String type = android.system.OsConstants.S_ISREG(stat.st_mode) ? android.media.MediaFile.getMimeTypeForFile(file) : "";
+                if (type.startsWith("audio/")) st[1] += n; else if (type.startsWith("video/")) st[2] += n; else if (type.startsWith("image/")) st[3] += n;
+            });
         }
 
         private static java.nio.file.Path external(int user, String type, String pkg) {

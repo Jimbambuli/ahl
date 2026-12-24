@@ -1,0 +1,25 @@
+artd: the dalvik cache decision by the dex file's real path
+
+artd writes to the dalvik cache if the dex file's mount is read only, and
+looks for that mount by the path as given. In AHL /apex, /product and /system
+can be symbolic links into another mount, so it found the wrong one. Resolve
+the path first. On a device the result is the same.
+
+diff --git a/artd/artd.cc b/artd/artd.cc
+--- a/artd/artd.cc
++++ b/artd/artd.cc
+@@ -1541,7 +1541,13 @@ ScopedAStatus Artd::isInDalvikCache(const std::string& in_dexFile, bool* _aidl_r
+ 
+   OR_RETURN_FATAL(ValidateDexPath(in_dexFile));
+ 
+-  std::vector<FstabEntry> entries = OR_RETURN_NON_FATAL(GetProcMountsAncestorsOfPath(in_dexFile));
++  // The device's paths can be symbolic links into another mount.
++  std::error_code ec;
++  std::string real_path = std::filesystem::canonical(in_dexFile, ec).string();
++  if (ec) {
++    real_path = in_dexFile;
++  }
++  std::vector<FstabEntry> entries = OR_RETURN_NON_FATAL(GetProcMountsAncestorsOfPath(real_path));
+   // The last one controls because `/proc/mounts` reflects the sequence of `mount`.
+   for (auto it = entries.rbegin(); it != entries.rend(); it++) {
+     if (it->fs_type == "overlay") {

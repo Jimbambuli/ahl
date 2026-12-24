@@ -1,0 +1,20 @@
+StatsD APEX: without the daemon
+
+statsd collects statistics for the device's maker; nothing starts it in AHL.
+Leave out the program. The API, its libraries and StatsCompanion stay, and
+treat it as not running.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -36,10 +36,8 @@ apex_defaults {
+         "libstatspull",
+         "libstatssocket",
+     ],
+-    binaries: ["statsd"],
+     compile_multilib: "both",
+     prebuilts: [
+-        "com.android.os.statsd.init.rc",
+         "current_sdkinfo",
+     ],
+     name: "com.android.os.statsd-defaults",

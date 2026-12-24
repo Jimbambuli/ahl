@@ -1,0 +1,17 @@
+RemoteKeyProvisioning APEX: without its app
+
+The app fetches attestation keys from the maker's server, which AHL does not
+have. Its only client, RemoteProvisioningService, is not started, but
+BOOT_COMPLETED and each removal of a package start the app. Leave it out.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -38,7 +38,6 @@ apex {
+     ],
+     updatable: true,
+     min_sdk_version: "33",
+-    apps: ["rkpdapp"],
+     compile_multilib: "both",
+     licenses: [
+         "Android-Apache-2.0",

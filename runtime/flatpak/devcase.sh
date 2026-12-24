@@ -54,7 +54,7 @@
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
 #          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); an
 #          overlay of hello installed: idmap2d in its portal sub-sandbox makes its idmap in /data/resource-cache; no provider of
-#          the world reported as crashing (ContentProviderHelper, frameworks-base-0022)
+#          the world reported as crashing (ContentProviderHelper, frameworks/base uid-of-a-pid-as-started)
 #   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers;
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
@@ -146,8 +146,17 @@
 #          right on org.freedesktop.Notifications): hello's two reach the portal (AddNotification); its button there sends the
 #          action's PendingIntent, a click (ActionInvoked of the portal) opens the activity the notification names and NMS's
 #          auto-cancel removes it at the portal (RemoveNotification); an action of an id the world did not add is refused
+#   midi   the desktop's MIDI devices (tests/smoke/midi.sh) through the manifest right xdg-run/pipewire-0, as audio: listed, notes and
+#          system exclusive messages both ways, the NDK
+#   print  printtest prints on the session's Print portal (a fake one, tests/smoke/printfake.py): the dialog with the app's window as
+#          its parent, the document through the sandbox to the portal, a job the user cancels
+#   calls  a messenger's calls through Telecom (tests/smoke/calls.sh) with the portal and the sound server: an incoming call reaches the
+#          portal as urgent with Decline and Answer, rings and opens the app's window; answered there: voice and microphone; hung up there
+#   clock  an alarm clock's timer an app asks for (tests/smoke/clock.sh): it keeps the world past 30 s without other work, rings although
+#          the desktop's notification sounds are muted, and ends with the button of its notification at the portal
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
-#          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
+#          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
+#          what was changed a moment before is there at the next start (natively the part persist)
 #   microg microG installed by the user (FP_MICROG: the directory with its two APKs of microg.org/fdroid/repo) on a test
 #          session's KWin, as arm64win: signature spoofing for microG's signer alone (a package named as GmsCore of another
 #          signer and the test app, which ask for it, get nothing, by pm grant and an app op neither; GmsCore and its companion
@@ -191,6 +200,10 @@
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
 #          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
 #          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
+#   nfc    the desktop's contactless reader (AHL 8.3 §8: NFC/pcscd): a pcscd of the test's own with virtual readers (tests/smoke/pcscfake.py,
+#          AHL_TEST_PCSC: tools/test-pcscd.sh), which Flatpak shows as the host's. Started without the manifest's right
+#          --socket=pcsc (flatpak run --nosocket=pcsc) the world is a device without NFC; then with it: the feature, a tag in
+#          reader mode, NDEF written, no app's sandbox reaches pcscd, the reader left alone without a window (natively the part nfc)
 #   deskkey the screen lock as the desktop's key (rounds R63, R65): the session's Secret portal a fake (tests/smoke/secretfake.py,
 #          a test keyring's secret), the system bus a fake fprintd without a reader and a fake polkit (devfake.py fprint polkit)
 #          through the manifest's right to talk to org.freedesktop.PolicyKit1: the lock set as the desktop's key with its recovery
@@ -258,12 +271,12 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest clocktest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/persistlib.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
@@ -305,23 +318,30 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
-  if [ '$C' = audio ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
+  if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ] || [ '$C' = calls ] || [ '$C' = clock ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     # no device of the machine: the test plays to a null sink
-    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 & pipewire-pulse > '$O'/pipewire-pulse.log 2>&1 &
-    for i in $(seq 100); do pactl info > /dev/null 2>&1 && break; sleep 0.1; done
-    pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
+    . '$S'/pwprivate.sh; pw_private '$O' pulse; pw_null_sink out rate=48000 channels=2
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0   # where the manifest right xdg-run/pipewire-0 shares it (a runtime dir other than /run/user/UID: at its own path)
+    if [ '$C' = notify ] || [ '$C' = clock ]; then export XDG_CURRENT_DESKTOP=KDE   # what mutes the notifications'"'"' streams; the null sink is recorded
+      parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt
+      ( for i in $(seq 1200); do [ -e '$O'/mute-now ] && break; sleep 0.25; done
+        pw-metadata -n route-settings 0 restore.stream.Output/Audio.media.role:Notification "{\"mute\":true,\"volumes\":[1.0],\"channels\":[\"MONO\"]}" Spa:String:JSON > '$O'/mute.txt 2>&1 ) & fi
+    if [ '$C' = midi ]; then mkfifo '$O'/keys.ctl; PIPEWIRE_REMOTE=$AHL_PIPEWIRE '${FP_APKS%/broker}'/own/bin/testmidi "Test Keys" 1 2 0<> '$O'/keys.ctl > '$O'/keys.txt 2>&1 &
+      ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; sleep 1; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi
+    if [ '$C' = calls ]; then export XDG_CURRENT_DESKTOP=KDE   # a microphone with a tone; the null sink is recorded
+      mkfifo '$O'/mic.fifo; pactl load-module module-pipe-source source_name=mic file='$O'/mic.fifo format=s16le rate=48000 channels=1 > /dev/null; pactl set-default-source mic
+      python3 -I -c "import math, struct, sys, time
+f = open(sys.argv[1], \"wb\"); b = b\"\".join(struct.pack(\"<h\", int(12000 * math.sin(2 * math.pi * 330 * i / 48000))) for i in range(4800))
+while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
+      parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt; fi
+    if [ '$C' = audio ]; then
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
-    ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi   # while the app runs (in.sh)
+    ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi; fi   # while the app runs (in.sh)
   if [ '$C' = camera ] || [ '$C' = camdialog ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one (camdialog: the desktop'"'"'s, below)
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
-    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 & sleep 1
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
+    . '$S'/pwprivate.sh; pw_private '$O'
     testcam() { gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-raw,node.description=AHL-raw client-name=ahl-raw > '$O'/gst.log 2>&1 &
       for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done; }
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
@@ -349,7 +369,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( while :; do if [ -s '$O'/shot-want ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-$(cat '$O'/shot-want).png > /dev/null 2>&1; rm -f '$O'/shot-want; fi; sleep 0.2; done ) & fi
-  if [ '$C' = splash ] || [ '$C' = quit ]; then   # the desktop: KWin of this session
+  if [ '$C' = splash ] || [ '$C' = quit ] || [ '$C' = print ]; then   # the desktop: KWin of this session
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin; fi
   if [ '$C' = splash ]; then   # the splash screens as the desktop has them (until in.sh ends): first seen and gone (ms, pid), their status, a screenshot
@@ -388,11 +408,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     else   # a PipeWire of the session for the screen cast; WirePlumber leaves the computer'"'"'s devices alone (as window.sh)
-      mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
-      printf "wireplumber.profiles = {\n  main = {\n%s  }\n}\n" "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-        > '$O'/cfg/wireplumber/wireplumber.conf.d/no-devices.conf
-      pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-      XDG_CONFIG_HOME='$O'/cfg wireplumber > '$O'/wireplumber.log 2>&1 &
+      . '$S'/pwprivate.sh; pw_private '$O'
       GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     [ '$C' = dnd ] && { bash '$F'/devdnd.sh '$O' '$COMP' '${FP_APKS%/broker}'/own/bin '$DD'/hello.apk > '$O'/devdnd.txt 2>&1 & }
@@ -411,9 +427,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     else printf "%s\n" "org.freedesktop.appearance color-scheme u 0" "org.gnome.desktop.interface font-name s Adwaita Sans 11"; fi > '$O'/look.txt
     AHL_FAKE_LOOK='$O'/look.txt python3 -I '$S'/portalfake.py '$O'/pf > '$O'/settings-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
-  if [ '$C' = notify ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
+  if [ '$C' = notify ] || [ '$C' = calls ] || [ '$C' = clock ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/notify-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+  if [ '$C' = print ]; then   # the session'"'"'s Print portal: a fake one, the documents it gets in OUTDIR/pdf
+    mkdir -p '$O'/pdf; rm -f '$O'/pdf/*; python3 -I '$S'/printfake.py '$O'/pdf > '$O'/print-portal.log 2>&1 &
+    for i in $(seq 100); do grep -qs ready '$O'/print-portal.log && break; sleep 0.1; done; fi
   if [ '$C' = entries ] || [ '$C' = open ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
@@ -441,6 +460,13 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/fprintfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path='$O'/sysbus
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  export PCSCLITE_CSOCK_NAME=/nonexistent/pcscd.comm   # never the pcscd of the machine
+  if [ '$C' = nfc ]; then   # the pcscd of the test with a contactless reader; in.sh writes its commands to OUTDIR/nfc.ctl
+    rm -f '$O'/nfc.ctl; mkfifo '$O'/nfc.ctl; exec 7<> '$O'/nfc.ctl
+    mkdir -p $XDG_RUNTIME_DIR/pcsc   # not in OUTDIR, which the sandbox sees
+    python3 -I '$S'/pcscfake.py $XDG_RUNTIME_DIR/pcsc '$AHL_TEST_PCSC' < '$O'/nfc.ctl > '$O'/pcscfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^ready" '$O'/pcscfake.log && break; sleep 0.1; done; sleep 1; export PCSCLITE_CSOCK_NAME=$XDG_RUNTIME_DIR/pcsc/pcscd.comm
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = deskkey ]; then   # the fake fprintd (no reader) and polkit as the system bus (OUTDIR/key.ctl), the Secret portal on the session bus (OUTDIR/secret.ctl)
     rm -f '$O'/key.ctl '$O'/secret.ctl '$O'/sysbus; mkfifo '$O'/key.ctl '$O'/secret.ctl; exec 7<> '$O'/key.ctl 6<> '$O'/secret.ctl
     python3 -I '$S'/devfake.py '$O'/sysbus fprint polkit < '$O'/key.ctl > '$O'/keyfake.log 2>&1 &
@@ -463,10 +489,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       flatpak permissions location > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' > '$O'/permissions-reset.txt 2>&1; echo "answer yes" >&7; : > '$O'/reset-done ) &
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = cast ]; then   # the machine'"'"'s ScreenCast portal with portalimpl.py (it answers as the user would; no while OUTDIR/deny exists), a private PipeWire with a compositor'"'"'s stream
-    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
-    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-    wireplumber > '$O'/wireplumber.log 2>&1 &
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg; mkdir -p '$O'/cfg
+    . '$S'/pwprivate.sh; pw_private '$O'
     gst-launch-1.0 -q videotestsrc is-live=true pattern=solid-color foreground-color=0xffff00ff ! video/x-raw,format=BGRx,width=1280,height=720,framerate=30/1 ! pipewiresink mode=provide client-name=ahl-testscreen stream-properties=props,media.class=Video/Source,node.name=ahl-testscreen > '$O'/gst.log 2>&1 &
     for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-testscreen && break; sleep 0.1; done
     AHL_IMPL_SCREEN=ahl-testscreen AHL_IMPL_SCREEN_DENY='$O'/deny python3 -I '$S'/portalimpl.py > '$O'/impl.log 2>&1 &
@@ -512,13 +536,16 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/open-want ] && break; sleep 0.25; done
       for f in test.pdf note.txt; do timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u '$DD'/$f @@ io.github.jimbambuli.ahl.open > '$O'/open-$f.txt 2>&1
         echo "rc $?" >> '$O'/open-$f.txt; done; touch '$O'/open-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = nfc ] && echo --nosocket=pcsc) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
   [ '$C' = idleend ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' idleend2   # the next start on the same data
+  if [ '$C' = session ]; then   # the next session: its portal, the next start on the same data
+    /usr/libexec/flatpak-portal >> '$O'/portal.log 2>&1 & for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
+    flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' session2; fi
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
@@ -526,6 +553,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
   [ '$C' = phone ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' phone2   # the next start, with the rights of the manifest
   [ '$C' = fprint ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' fprint2   # the next start, with the rights of the manifest
+  [ '$C' = nfc ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' nfc2   # the next start, with the rights of the manifest
   [ '$C' = deskkey ] && { echo "secret another keyring secret" >&6; sleep 0.5; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' deskkey2; }   # the next start, another keyring
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
@@ -615,6 +643,7 @@ case $C in
     chk "the desktop keeps the no: the next stream is refused without a dialog" "grep -q 'CAM FAIL configure' $O/app-again.txt && [ \$(grep -c '^dialog' $O/camdialog-again.log) = 1 ] && grep -q \"$ID.*no\" $O/permissions-denied.txt"
     chk "after the user's reset the next stream asks again: allowed by the dialog's button, preview and JPEG have the test picture" "grep -qE '^dialog 2 of .*: presses ' $D && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-allowed.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/app-allowed.txt"
     chk "no further dialog: the next stream, and the first one of the Flatpak's next start (the desktop kept the yes)" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-on.txt && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-next.txt && [ \$(grep -c '^dialog' $D) = 2 ] && grep -q \"$ID.*yes\" $O/permissions-allowed.txt"
+    chk "another app asks for a photo (ACTION_IMAGE_CAPTURE): AOSP's Camera2 answers with the test picture, small and into the app's file, without a further dialog" "grep -qE 'CAM photo small result -1 .* pattern ok' $O/app-photo.txt && grep -qE 'CAM photo file result -1 .* pattern ok' $O/app-photo.txt"
     grep '^dialog' $D | cut -c1-400 | sed 's/^/info   /' >> $O/summary.txt;;
   audio)
     U=$(grep -o 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]*' $O/broker.log | head -1 | awk '{print $NF}')
@@ -629,7 +658,10 @@ case $C in
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
     chk "... of a client of its own named as the app on the desktop (its name, its package, its entry's icon), still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); q=\"io.github.jimbambuli.ahl.systest\"; p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; sys.exit(not (all(x.get(\"application.id\")==q and x.get(\"application.icon_name\")==\"$ID.\"+q for x in (p, c)) and c.get(\"application.name\")==\"Systest\" and str(c.get(\"android.uid\"))==\"$U\" and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json"
-    chk "... played to the test's null sink, no device of the machine in the graph" "grep -q '\"node.name\": \"out\"' $O/pwdump.json && ! grep -q '\"node.name\": \"alsa_' $O/pwdump.json";;
+    chk "... played to the test's null sink, no device of the machine in the graph" "grep -q '\"node.name\": \"out\"' $O/pwdump.json && ! grep -q '\"node.name\": \"alsa_' $O/pwdump.json"
+    chk "an alarm with the default sound (RingtoneManager) plays to its end" "grep -q 'AUD case alarm none .* ok ' $O/logcat.txt"
+    chk "canonical paths of the partitions' files are below their mount points in an app's sub-sandbox" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/logcat.txt | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
+    chk "StorageStatsManager counts an app's files (natively the part contract)" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/logcat.txt";;
   mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
            # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
     N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
@@ -640,6 +672,7 @@ case $C in
            # and libva, its socket at fd 9 into the HAL's portal sub-sandbox): 10 flat pictures through both, luma as written
     chk "MediaCodec's first H.264 encoder and decoder are c2.ahl.avc.encoder and c2.ahl.avc.decoder" "grep -q 'SYS codec avc encoder c2.ahl.avc.encoder decoder c2.ahl.avc.decoder' $O/app.txt"
     chk "... 10 pictures from buffers through both, their luma as written" "grep 'SYS codec packets' $O/app.txt | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'"
+    chk "... the encoder's bit rate raised while it runs, 200 to 1000 kbit/s (within 40 %)" "awk '/SYS codec rates/ { n = 1; for (i = 1; i <= NF; i++) if (\$i == \"rates\") { a = \$(i + 1); b = \$(i + 2) } } END { exit !(n && a > 120 && a < 280 && b > 600 && b < 1400) }' $O/app.txt"
     chk "MediaDrm: AOSP's ClearKey plugin, started for the app, opens a session" "grep -qE 'SYS clearkey supported true session [1-9][0-9]*$' $O/app.txt"
     chk "a P010 picture (BT.2020 HLG) on the screen, read back by the app: its darker and its lighter half, grey; SurfaceFlinger goes on" "grep -oE 'SYS tenbit copy 0 left ff[0-9a-f]{6} right ff[0-9a-f]{6}' $O/app.txt | python3 -I -c 'import sys; w = sys.stdin.read().split(); l, r = (list(bytes.fromhex(w[i][2:])) for i in (5, 7)); sys.exit(not (max(l) - min(l) < 12 and max(r) - min(r) < 12 and l[1] + 40 < r[1]))' && ! grep -q 'hals: surfaceflinger exited' $O/broker.log";;
   web)
@@ -713,12 +746,14 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt && grep -qx desk-song.wav $O/desk-files.txt"
     chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen (AHL 8.3 §15)" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
     chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only (AHL 8.3 §15)" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
-    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
+    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt"
+    chk "an app that installs packages (its app op) writes another app's Android/obb, which has the file; without it neither, and never the other's Android/data" \
+      "grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/allow.obb ok' $O/app.txt && grep -qE 'FILES pa list [^ ]*/obb/io.github.jimbambuli.ahl.files ok .allow.obb.$' $O/app.txt && grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/deny.obb refused' $O/app.txt && [ \$(grep -cE 'FILES pa write [^ ]*/data/[^ ]* refused' $O/app.txt) = 2 ]";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
     chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.ahl.settings, role: android.app.role.HOME' $O/logcat.txt"
-    chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $O/log/com.android.devicelockcontroller.log"
+    chk "no device lock: neither its service nor its controller app (no FEATURE_DEVICE_LOCK)" "! grep -qE 'step devicelock|: com.android.devicelockcontroller uid' $O/broker.log"
     chk "the widget picker of the starter's «Add widget»: Settings' AppWidgetPickActivity is shown, the starter and Settings do not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'com.android.settings/.AppWidgetPickActivity' $O/widgets-act.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.ahl.settings.log $O/log/com.android.settings.log"
     V=$(sed -n 's/^tree //p' $O/versions.txt)
     chk "AHL's version from one source: the tree's ($V) is ahl --version's, the metainfo's and AHL Settings' (that up to its build's +COMMIT)" "echo '$V' | grep -qE '^[0-9]+\\.[0-9]+\\.[0-9]+(-dev\\+[0-9a-z]+)?\$' && grep -qF 'ahl ahl $V (' $O/versions.txt && grep -qxF 'metainfo $V' $O/versions.txt && [ \"\$(sed -n 's/^settings //p' $O/versions.txt | cut -d+ -f1)\" = '${V%%+*}' ]";;
@@ -741,7 +776,9 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     read -r X1 W1 < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $O/logcat.txt | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], s[1]}')
     chk "a second app (gamepad) is a second toplevel; its task, resized to 600x700 at 0,0, lies over hello's on the display (at $X1, $W1 wide)" "[ -n '$T2' ] && grep -q 'hwc3-wayland: task $T2 at 0,0 600x700' $O/logcat.txt && [ '${X1:-999}' -lt 600 ]"
     # hello's window is the desktop's top one: its pixels span its width; pixels of hello in gamepad's window would reach beyond
-    chk "... each window shows the layers of its task only: hello's pixels span hello's window ($W1 wide) and no more" "awk -v w='$W1' '\$1 == \"area\" {if (!n++ || \$2 < l) l = \$2; if (\$2 + \$4 > r) r = \$2 + \$4} END {exit !(n && r - l > w - 16 && r - l <= w + 8)}' $O/areas.txt";;
+    chk "... each window shows the layers of its task only: hello's pixels span hello's window ($W1 wide) and no more" "awk -v w='$W1' '\$1 == \"area\" {if (!n++ || \$2 < l) l = \$2; if (\$2 + \$4 > r) r = \$2 + \$4} END {exit !(n && r - l > w - 16 && r - l <= w + 8)}' $O/areas.txt"
+    chk "hello's crash dialog has Android's focus while the desktop has it active; the next app's window takes it, the dialog stays open" "grep -q 'mCurrentFocus=.*Application Error' $O/focus-dialog.txt && grep -qE 'mCurrentFocus=Window\{.* (io.github.jimbambuli.ahl.contract|com.android.settings)/' $O/focus-beside.txt && grep -q 'Window{.*Application Error' $O/focus-beside.txt"
+    chk "/system's files for an app: localhost is 127.0.0.1 first, the root certificates, fonts.xml's families, hyphenation, the system's sounds (natively the part contract)" "grep -q 'CONTRACT localhost \[localhost/127.0.0.1' $O/logcat.txt && grep -qE 'CONTRACT certificates [1-9][0-9]{2}' $O/logcat.txt && grep -q 'CONTRACT fonts cursive true casual true serif-monospace true sans-serif-smallcaps true source-sans-pro true' $O/logcat.txt && grep -qE 'CONTRACT hyphens de Donau[a-z]*-' $O/logcat.txt && grep -qE 'CONTRACT tones [1-9][0-9]* default content://media/internal/.* true' $O/logcat.txt";;
   dnd) P=io.github.jimbambuli.ahl.settings TD=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "the starter app's window (MainActivity) is shown on the test session's $COMP" "[ -n '$TD' ] && grep -qE 'hwc3-wayland: -> broker: shown $TD( |\$)' $O/logcat.txt"
     chk "a program of the desktop outside the Flatpak offers an APK the Flatpak does not see as a FileTransfer of the session's document portal" "grep -q 'testdnd .* filetransfer key' $O/testdnd.log"
@@ -754,7 +791,10 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "hello runs (its process forked by AOSP's zygote in a portal sub-sandbox)" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the session's Flatpak portal ends: the broker ends at once, the world's sandbox with it (no abort of system_server)" \
       "grep -q 'session end: the session.s Flatpak portal ended.*: the broker ends' $O/broker.log && grep -q 'device-world: the broker ended' $O/broker.log && ! grep -q 'FATAL EXCEPTION IN SYSTEM PROCESS' $O/logcat.txt"
-    chk "... and starts no sandbox after it (no new portal)" "! sed -n '/session end: /,\$p' $O/broker.log | grep -q 'hals: started\|zygote of .*: its socket'";;
+    chk "... and starts no sandbox after it (no new portal)" "! sed -n '/session end: /,\$p' $O/broker.log | grep -q 'hals: started\|zygote of .*: its socket'"
+    # natively the part persist; not the app's language: ActivityTaskManager writes it behind WindowManager's lock (ahl.DeviceLife.halt)
+    . $S/persistlib.sh
+    chk "what was changed a moment before is there at the next start ($(grep -ho 'pending state .*' $O/broker.log | head -1); lost: $(lost $O/state2.txt 1))" "[ -s $O/state2.txt ] && [ -z \"\$(lost $O/state2.txt 1 | sed 's/locale ;//')\" ]";;
   dex)
     chk "hello: installed through PackageManagerService" "grep -q '^Success' $O/install-hello.txt"
     chk "hello: its code next to the APK (oat/x86_64/base.odex, base.vdex)" "grep -q '/oat/x86_64/base.odex [1-9]' $O/oat-hello.txt && grep -q '/oat/x86_64/base.vdex [1-9]' $O/oat-hello.txt"
@@ -834,6 +874,15 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
     chk "... BiometricPrompt: its dialog (AhlDesktopFiles' DesktopBiometricPrompt), the sensor started when it shows, a match (BIOMETRIC_WEAK: the sensor is weak), released" \
       "grep -aq 'biometric prompt: dialog for io.github.jimbambuli.ahl.dev' $O/logcat2.txt && grep -q 'DEV bio succeeded 2' $O/app2.txt && [ \$(grep -c '^fprint Release' $FL) -ge 2 ] && [ \$(grep -c '^state claimed False verifying False' $FL) -ge 2 ]";;
+  nfc)
+    chk "the manifest has the right to pcscd's socket" "grep -q '^sockets=.*pcsc' $O/permissions.txt"
+    chk "started with --nosocket=pcsc: the world is a device without NFC, nothing fails" "grep -q 'DEV nfc feature false adapter false' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with the manifest's rights: the feature, NfcAdapter, on" "grep -q 'DEV nfc feature true adapter true' $O/app2.txt && grep -q 'nfc enabled = true' $O/app2.txt"
+    chk "... an NTAG in reader mode: its message, its page, its version" "grep -q 'reader tag 04a1b2c3d4e580 .NfcA, MifareUltralight, Ndef. ndef ahldev://one' $O/app2.txt && grep -q 'ultralight = . 01020304 version 0004040201000f03' $O/app2.txt"
+    chk "... NDEF written, on the card" "grep -q 'write new = ahldev://written' $O/app2.txt && grep -q '^state text .*7772697474656e' $O/pcscfake.log"
+    chk "... an app's sandbox has no socket of pcscd's" "grep -q 'DEV reach /run/pcscd/pcscd.comm false' $O/app2.txt && ! grep -q 'DEV reach .* true' $O/app2.txt"
+    chk "... without a window of an app the card is free for a program of the desktop alone" "grep '^state alone' $O/pcscfake.log | tail -1 | grep -q 00000000"
+    chk "... nothing crashed" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat2.txt";;
   deskkey)
     KL=$O/keyfake.log; CODE=$(sed -n 's/^code=//p' $O/key1.txt)
     chk "the manifest has the right to talk to org.freedesktop.PolicyKit1" "grep -q 'org.freedesktop.PolicyKit1=talk' $O/permissions.txt"
@@ -935,12 +984,69 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     # isotest's isolated processes with arm64 code: the checks of tests/smoke/iso.sh's run arm64 (without its comparison
     # with a run of x86_64 code in the same world: case iso is that run)
     cp $O/broker.log $O/arm64-broker.log; cp $O/logcat.txt $O/arm64-logcat.txt; . $S/isocheck.sh; iso_check arm64 "";;
+  clock)
+    python3 -I - $O <<'PY' > $O/tones.txt
+import sys, numpy as np
+o = sys.argv[1]; a = np.fromfile(o + '/out.raw', dtype='<i2').astype(float) / 32768; t0 = int(open(o + '/rec-start.txt').read())
+for l in open(o + '/times-note.txt'):
+    n, s, e = l.split(); c = a[max(0, int(s) - t0) * 48:max(0, int(e) - t0) * 48]; print(n, '%.4f' % (np.abs(c).max() if len(c) else 0))
+PY
+    lvl() { awk -v n=$1 '$1 == n {print $2}' $O/tones.txt; }
+    chk "a timer of 45 s: its notification at the portal, with its label" "grep -q \"^AddNotification .*'body': 'Tea'.*'action': 'action0'\" $O/notify-portal.log"
+    chk "... it alone keeps the world" "grep -q 'broker: stays, alarm of com.android.deskclock' $O/broker.log && ! grep -q 'broker: nothing to do for' $O/broker.log"
+    chk "... it rings, with the desktop's notification sounds muted ($(lvl rings), before it $(lvl runs))" "awk -v a='$(lvl rings)' -v b='$(lvl runs)' 'BEGIN {exit !(a > 0.01 && b != \"\" && b < 0.001)}'"
+    chk "... until Stop at the portal ($(lvl stopped))" "[ \$(grep -c \"^AddNotification .*'body': 'Tea'\" $O/notify-portal.log) = 2 ] && awk -v a='$(lvl stopped)' 'BEGIN {exit !(a != \"\" && a < 0.001)}'"
+    chk "no command failed, no crash" "! grep -q 'CLOCK FAILED' $O/logcat.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
   notify)
     read NI NA < $O/notify-id
     chk "hello's notifications reach the session's Notification portal (AddNotification: title, body, icon; a click, a button)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'body': 'Click to open'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\" && grep '^AddNotification $NA ' $O/notify-portal.log | grep \"'priority': 'low'\" | grep -q \"'label': 'Ping'\""
     chk "the button at the portal sends the action's PendingIntent (hello's broadcast)" "grep -q 'HELLO notification action ping' $O/logcat.txt $O/log/*.log 2>/dev/null"
     chk "a click at the portal opens the activity it names (Hidden), NMS's auto-cancel removes it at the portal" "grep -q 'HELLO Hidden onCreate' $O/logcat.txt $O/log/*.log 2>/dev/null && grep -q '^RemoveNotification $NI ' $O/notify-portal.log"
-    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log";;
+    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log"
+    python3 -I - $O <<'PY' > $O/tones.txt
+import sys, struct
+o = sys.argv[1]; d = open(o + '/out.raw', 'rb').read(); t0 = int(open(o + '/rec-start.txt').read())
+for l in open(o + '/times-note.txt'):
+    n, s, e = l.split(); i, j = max(0, int(s) - t0) * 96, min(max(0, int(e) - t0) * 96, len(d)); c = struct.unpack('<%dh' % ((j - i) // 2), d[i:j]) if j > i else (0,)
+    print(n, '%.4f' % (max(map(abs, c)) / 32768))
+PY
+    lvl() { awk -v n=$1 '$1 == n {print $2}' $O/tones.txt; }
+    chk "no portal plays a sound yet (told silent): Android plays the channel's, for the app's own sound ($(lvl own)), none for a silent channel ($(lvl silent))" "grep '^AddNotification .*Note own' $O/notify-portal.log | grep -q \"'sound': 'silent'\" && awk -v a='$(lvl own)' -v b='$(lvl silent)' 'BEGIN {exit !(a > 0.01 && b != \"\" && b < 0.0005)}'"
+    chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl muted))" "[ \$(grep -c '^AddNotification .*Note again' $O/notify-portal.log) -ge 1 ] && awk -v a='$(lvl muted)' 'BEGIN {exit !(a != \"\" && a < 0.0005)}'";;
+  midi)
+    M=$O/app.txt
+    chk "WirePlumber gives the world's client the rights of a Flatpak" "grep -q 'pipewire.access.*flatpak' $O/pwdump.json"
+    chk "the device is there at the app's first question ($(grep -o 'devices . in .*' $M | head -1)): its ports with their names" "grep -q 'feature true devices 1 ' $M && grep -qF 'device \"Test Keys\" type 1 in 1 out 2 ports in:Test Keys MIDI 1 out:Test Keys MIDI 1 out:Test Keys MIDI 2' $M"
+    chk "notes there and back: $(grep -o 'echo 200.*' $M)" "grep -qE 'echo 200 lost [0-4] ' $M"
+    chk "a system exclusive message there and back" "grep -q 'exclusive 700 back 700 same true' $M"
+    chk "the NDK: $(grep -o 'native .*' $M | head -1)" "grep -qE 'native type 1 in 1 out 2 got 91 41 50 ' $M"
+    chk "no command failed, no crash" "! grep -q 'MUSIC FAILED' $M && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
+  print)
+    X=$O/log/io.github.jimbambuli.ahl.print.log P=$O/print-portal.log
+    chk "the desktop's print dialog, the app's window its parent" "grep -qE '^PreparePrint a5 parent=wayland:[^ ]+ ' $P"
+    chk "the document as the dialog answered (A5 across, pages 2, 3 and 5), the job completed" "[ \"\$(pdftotext $O/pdf/a5.pdf - | grep -o 'Page number [0-9]*' | grep -o '[0-9]*\$' | tr '\n' ' ')\" = '2 3 5 ' ] && pdfinfo $O/pdf/a5.pdf | grep -qE 'Page size: +59[0-9](\.[0-9]+)? x (419|420)' && grep -q 'PR a5 state 5 completed' $X"
+    chk "cancelled in the dialog: the job cancelled" "grep -q 'PR no state 7 cancelled' $X";;
+  calls)
+    python3 -I - $O <<'PY' > $O/tones.txt
+import sys, math, struct
+o = sys.argv[1]; d = open(o + '/out.raw', 'rb').read(); t0 = int(open(o + '/rec-start.txt').read())
+def tone(c, f, n=4800):   # the seconds of the tone in it
+    t = 0
+    for i in range(0, len(c) - n, n):
+        w = c[i:i + n]; k = 2 * math.cos(2 * math.pi * f / 48000); a = b = 0.0
+        for x in w: a, b = x + k * a - b, a
+        if (a * a + b * b - k * a * b) * 2 / n / n > 10000: t += 1
+    return t / 10
+for l in open(o + '/times-calls.txt'):
+    n, s, e = l.split(); i, j = max(0, int(s) - t0) * 96, min(max(0, int(e) - t0) * 96, len(d)); c = struct.unpack('<%dh' % ((j - i) // 2), d[i:j]) if j > i else ()
+    print(n, tone(c, 880), tone(c, 440))
+PY
+    ton() { awk -v n=$1 -v c=$2 '$1 == n {print $c}' $O/tones.txt; }
+    chk "an incoming call reaches the session's Notification portal: urgent, the caller's name, Decline and Answer" "grep '^AddNotification .*Anna' $O/notify-portal.log | head -1 | grep \"'priority': 'urgent'\" | grep -qE \"'action0', 'label': '(Decline|Ablehnen)'.*'action1', 'label': '(Answer|Annehmen)'\""
+    chk "... it rings ($(ton ring 2) s) and its window opens" "awk -v a='$(ton ring 2)' 'BEGIN {exit !(a >= 1.5)}' && grep -q 'CALL window opened' $O/logcat.txt"
+    chk "answered at the portal: the ringing ends ($(ton talk 2) s), the voice plays ($(ton talk 3) s), the microphone is heard, the audio mode is a call's" "awk -v a='$(ton talk 2)' -v b='$(ton talk 3)' 'BEGIN {exit !(a != \"\" && a <= 0.5 && b >= 2)}' && grep -qE 'CALL microphone [0-9]+ peak [0-9]{4}' $O/logcat.txt && grep -q 'CALL state mode 3 ' $O/logcat.txt"
+    chk "hung up at the portal: ended, the notification removed, the audio mode normal again" "grep -q 'CALL ended' $O/logcat.txt && grep -q '^RemoveNotification' $O/notify-portal.log && grep 'CALL state' $O/logcat.txt | tail -1 | grep -q 'mode 0 '"
+    chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
   home)
     chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
     chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"

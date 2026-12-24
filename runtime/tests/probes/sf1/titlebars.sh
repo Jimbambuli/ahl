@@ -50,10 +50,7 @@ app.connect('activate', act); app.run(None)
 PY
   REF_FONT="${3:-}" GTK_A11Y=none python3 -I $O/adw.py > $O/adw.txt 2>&1 & AP=$!; sleep 2
   # its screenshot: a frame of Mutter's screen cast (mutterseat.py of the tree, as windowback.sh)
-  mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
-  printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
-  pipewire > $O/pipewire.log 2>&1 & PWP=$!; for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+  . $(dirname $(readlink -f $0))/../../smoke/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
   { sleep 1; echo "shot $O/shot.png"; for i in $(seq 100); do grep -qs '^done shot' $O/seat.txt && break; sleep 0.1; done; } | AHL_SEAT_SCREEN=1 python3 -I ${SEAT:?} > $O/seat.txt 2>&1
   wait $AP; kill $WPP $PWP $KP; wait $KP 2>/dev/null
 fi

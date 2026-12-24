@@ -71,6 +71,26 @@ final class DesktopEntries {
         }
     }
 
+    /** For the desktop: the file URI of a link to the app's entry, null without one. A copy of it is a link again, and a desktop that moves what is dropped on it takes the link, not the menu's entry. It stays: links to it may be on the desktop. */
+    static String link(String pkg) {
+        if (!Boolean.TRUE.equals(has(pkg))) return null;
+        java.nio.file.Path l = java.nio.file.Paths.get(System.getenv("AHL_HOME"), "links", PREFIX + pkg + ".desktop");
+        try {
+            Files.createDirectories(l.getParent());
+            Files.deleteIfExists(l);
+            Files.createSymbolicLink(l, entry(PORTAL ? hostData() : data(), pkg).toPath());
+            return android.net.Uri.fromFile(l.toFile()).toString();
+        } catch (java.io.IOException e) {
+            D.warn("broker: link to the desktop entry of " + pkg + ": " + e);
+            return null;
+        }
+    }
+    /** The desktop's own data directory, where its portal writes the entries (Flatpak names it to the sandbox). */
+    private static File hostData() {
+        String d = System.getenv("HOST_XDG_DATA_HOME");
+        return new File(d != null && d.startsWith("/") ? d : System.getenv("AHL_DESKTOP_HOME") + "/.local/share");
+    }
+
     static boolean offered(String pkg) { return AppConfig.get(pkg, "offered") != null; }
 
     static boolean launchable(String pkg, Context sys) {

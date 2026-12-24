@@ -55,6 +55,7 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 #include "xdg-session-management-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -73,7 +74,7 @@ namespace {
 
 // a task without layers for this long is hidden, not between two of its frames: Android hides a living task (moved to the
 // back, the home screen in front), or removes it ("removed" comes then). Other tasks above it on the display do not hide it:
-// SurfaceFlinger covers a layer by its own task's only (frameworks-native-0050, owner's decision 20.12.2026)
+// SurfaceFlinger covers a layer by its own task's only (frameworks/native layers-covered-by-their-own-task, owner's decision 20.12.2026)
 constexpr int64_t kGoneAfterNs = 500000000;
 // a task with layers waits for the broker's word on it (ahl.DesktopTasks tells "app" or "home" as soon as Android knows the
 // task's kind, and every task when the bridge connects); none in this time is an error in the log, the task stays without a
@@ -117,6 +118,7 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0; the source's touch screen comes and goes with it) and the
 // desktop's end of Pointer Capture (type kSeatCaptureEnd: the user's Escape, or the compositor ended the lock)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
+constexpr int32_t kSeatWindow = 6;   // ... the window a device's events are on (State::on)
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -127,7 +129,7 @@ constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind t
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
 // own toast view) are windows of the desktop of their app
 bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
-// a window's input flags (frameworks-native-0049, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
+// a window's input flags (frameworks/native layer-metadata-to-composer, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
 constexpr uint32_t kNotTouchable = 1, kNotFocusable = 2;
 const char* inputText(uint32_t input) {
     switch (input & (kNotTouchable | kNotFocusable)) {
@@ -155,10 +157,10 @@ constexpr int32_t kCornerRadius = 15, kBand = 12;
 constexpr int32_t kMargin = 26;   // the shadow's margin around the window: as far as a shadow reaches (1.5 blur + spread), >= the band
 
 // the window of the desktop a layer belongs to: its task's (the task id, > 0), a window of no task of its own (minus the id
-// of the outermost layer that carries the window's type, WindowManager's window surface, < 0; frameworks-native-0022,
-// frameworks-base-0035): a system dialog's, or an app's (its owner's uid an app's: an overlay, a toast view of its own), or
+// of the outermost layer that carries the window's type, WindowManager's window surface, < 0; frameworks/native layer-metadata-to-composer,
+// frameworks/base overlay-of-a-window-without-task): a system dialog's, or an app's (its owner's uid an app's: an overlay, a toast view of its own), or
 // none (0: a layer of the display). appWindows: the windows of no task that have a layer of an app's uid in this frame; a
-// layer of another uid on such a window (the system's overlay on it, the broker's caption: frameworks-base-0035) is its too
+// layer of another uid on such a window (the system's overlay on it, the broker's caption: frameworks/base overlay-of-a-window-without-task) is its too
 int32_t windowOfLayer(const Layer* layer, const std::set<int32_t>& appWindows) {
     if (layer->getTaskId() != 0) return layer->getTaskId();
     const int32_t window = -static_cast<int32_t>(layer->getWindowId() & 0x7fffffff);
@@ -185,7 +187,7 @@ struct WireEvent {   // as EventHubSource.cpp reads it
     int32_t device;
     int32_t type, code, value;
 };
-// the pointer Android's window under it chose, from EventHubSource.cpp (its pointer controller, frameworks-native-0032): a
+// the pointer Android's window under it chose, from EventHubSource.cpp (its pointer controller, frameworks/native event-hub-library): a
 // shape of cursor-shape-v1, kPointerHidden, or kPointerOwnBitmap, an app's own bitmap (PointerIcon.create) whose pixels come
 // as a memfd with the message (premultiplied ARGB8888, width * 4 bytes a row, display pixels)
 struct WirePointer {
@@ -430,6 +432,8 @@ struct WaylandFrameComposer::State {
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
+        zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
+        std::string exportHandle;
         bool window() const { return toplevel != nullptr || layer != nullptr; }
         bool dismissed = false;   // the desktop dismissed its popup (popup_done): no window until Android shows it anew
         int32_t placedDx = INT32_MIN, placedDy = 0, placedW = 0, placedH = 0;   // its popup's place and size as positioned
@@ -514,6 +518,7 @@ struct WaylandFrameComposer::State {
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
     xdg_toplevel_icon_manager_v1* icons = nullptr;
+    zxdg_exporter_v2* exporter = nullptr;
     zwlr_layer_shell_v1* layerShell = nullptr;      // layers of the desktop (KWin; Mutter has none)
     xdg_session_manager_v1* sessionManager = nullptr;   // the desktop keeps a window's place per app (KWin, Mutter)
     wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
@@ -600,6 +605,8 @@ struct WaylandFrameComposer::State {
     void createLayer(Task* t, uint32_t level, const char* ns);
     void makeWindow(Task* t, const std::string& title, const std::string& appId);
     void setMaxSize(Task* t);
+    std::set<int32_t> exportAsked;   // the broker's "export ID" not yet answered
+    void exportWindow(Task* t);
     std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
     // the tasks' icons (the broker's "icon ID SIZE" with a memfd of SIZE x SIZE premultiplied ARGB8888 pixels, the icon of the
     // task's app as its window bar shows it), until the broker removes the task or names it home: the icon of each toplevel
@@ -619,6 +626,7 @@ struct WaylandFrameComposer::State {
     std::atomic<bool> running{true};
     std::thread thread;
     std::vector<WireEvent> pending;
+    std::map<int32_t, int32_t> windowTold;   // on(): per device
 
     // the pointer: a mouse tool on the touch screen (EventHubSource): it hovers over the task under it, its buttons press
     Task* pointerTask = nullptr;
@@ -760,8 +768,8 @@ struct WaylandFrameComposer::State {
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
     // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
     // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
-    // the app's window with the button held, the bridge carries it on as the desktop's drag (wl_data_device.start_drag with
-    // the press's serial, copy; its icon a surface for the app's drag shadow) and says "drag out"; the broker answers with
+    // the app's window with the button held, or the finger, the bridge carries it on as the desktop's drag
+    // (wl_data_device.start_drag with the press's serial, copy; its icon a surface for the app's drag shadow) and says "drag out"; the broker answers with
     // the shadow as Android shows it then ("drag icon W H X Y" with a memfd of W x H premultiplied ARGB8888 pixels touched at
     // X Y); the pointer's button stays held for Android until the broker ended Android's drag ("drag released"); "drag gone"
     // when the desktop's drag made of it ended
@@ -783,7 +791,8 @@ struct WaylandFrameComposer::State {
     struct DragOut {   // an app's drag that may leave its window: its text, links and files' transfer key in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
         size_t text = 0, uris = 0, key = 0;
-        int32_t task = 0;   // the window the pointer's press is on
+        int32_t task = 0;   // the window the press is on
+        int32_t touch = -1;   // the touch point it began with (wl_touch id; -1: the pointer)
     };
     wl_surface* dragIcon = nullptr;            // the drag icon of the app's drag that went to the desktop: its shadow
     wp_viewport* dragIconViewport = nullptr;
@@ -794,8 +803,13 @@ struct WaylandFrameComposer::State {
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
     bool heldFinger = false;                   // ... the left button as a finger (its window's app takes the pointer so)
+    bool heldTouch = false;                    // ... or the touch screen's point, until "drag released"
     void dragLine(const std::string& line);
     void dragOutOf(Task* t);
+    bool outside(const Task* t, double x, double y) const {   // a point of its surface (logical) off Android's window
+        const double m = t->margin;
+        return x < m || y < m || x >= m + t->w / scale || y >= m + t->h / scale;
+    }
     void releaseHeld();
     uint32_t selectionNo = 0;                  // the number of the selection told last ("clip offer N")
     struct ClipOut {   // the world's clip as the bridge's selection: its text, HTML, links, files' key and image in a memfd
@@ -904,14 +918,14 @@ struct WaylandFrameComposer::State {
         pending.clear();
     }
     // the desktop's focus is with a window that is not Android's (none of Android's windows active): the broker takes Android's
-    // focus from the display ("outside": the app's window loses it, frameworks-base-0033), and gives it back once one is active
-    // again ("inside"). Told after the compositor's events of a round (loop): the activation of one of Android's windows after
-    // another (deactivated, then activated) is no "outside"
+    // focus from the display ("outside": the app's window loses it, frameworks/base display-focus-of-the-host), until one is active again ("focus").
+    // Told after the compositor's events of a round (loop): the activation of one of Android's windows after another
+    // (deactivated, then activated) is no "outside"
     void tellOutside() {
         const bool out = activeTask == 0;
         if (out == outsideTold) return;
         outsideTold = out;
-        tell(out ? "outside" : "inside");
+        if (out) tell("outside");
     }
     void seatFocus(bool again = false) {   // to the EventHub source: when it changed, and again when the source connects
         const bool focus = keyboard != nullptr ? keyboardFocus : activeTask != 0;
@@ -965,8 +979,13 @@ struct WaylandFrameComposer::State {
     int32_t displayX(const Task* t, double lx) const { return t->x + static_cast<int32_t>(std::lround((lx - t->margin) * scale)); }
     int32_t displayY(const Task* t, double ly) const { return t->y + static_cast<int32_t>(std::lround((ly - t->margin) * scale)); }
     int32_t logical(int32_t pixels) const { return std::max(1, static_cast<int32_t>(std::lround(pixels / scale))); }
+    // the window the device's next events are on, to the EventHub source ahead of them (frameworks/native events-to-the-host-window)
+    void on(int32_t device, int32_t window) {
+        if (int32_t& told = windowTold[device]; told != window) input(kSeatDevice, kSeatWindow, device, told = window);
+    }
     void touchAt() {   // the pointer's logical position on its window -> display pixels -> the touch screen's axes
         if (pointerTask == nullptr) return;
+        on(kTouch, pointerTask->id);
         const double x = pointerTask->x + (px - pointerTask->margin) * scale, y = pointerTask->y + (py - pointerTask->margin) * scale;
         input(kTouch, EV_ABS, ABS_X, static_cast<int32_t>(x * touchWidth / displayWidth));
         input(kTouch, EV_ABS, ABS_Y, static_cast<int32_t>(y * touchHeight / displayHeight));
@@ -1083,9 +1102,10 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         if (activated) t->st->activeTask = t->id;
         else if (t->st->activeTask == t->id) t->st->activeTask = 0;
         t->st->seatFocus();
-        if (!t->system()) t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
-        else ALOGI("hwc3-wayland: task %d: %s%s", t->id, activated ? "activated" : "not activated",
-                   activated && (t->input & kNotFocusable) ? " by the desktop (not focusable: the bridge never asks for it)" : "");
+        t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
+        if (t->system())
+            ALOGI("hwc3-wayland: task %d: %s%s", t->id, activated ? "activated" : "not activated",
+                  activated && (t->input & kNotFocusable) ? " by the desktop (not focusable: the bridge never asks for it)" : "");
     }
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
@@ -1107,8 +1127,8 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
 }
 // The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
 // (Dialog.cancel: the crash dialog closes the app as its button does; one that cannot be cancelled, the ANR dialog, stays
-// and is answered in it). Back goes to Android's focused window: told only while the dialog is the top one of Android's
-// windows and the desktop's active one, else answered in the dialog
+// and is answered in it). Back goes to Android's focused window: told only while the dialog is the desktop's active one, which
+// has Android's focus too, else answered in the dialog
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
     if (t->uid != 0) {   // an app's window of no task: Android has no close for it (its app removes it)
@@ -1117,15 +1137,8 @@ void toplevelClose(void* data, xdg_toplevel*) {
         return;
     }
     if (t->system()) {
-        bool top = true;
-        {
-            std::scoped_lock l(t->st->mu);
-            for (auto& [id, o] : t->st->tasks)
-                if (o.get() != t && o->toplevel != nullptr && !o->covered() && o->z > t->z) top = false;
-        }
-        if (!top || !t->activated) {
-            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog %s: answered in the dialog", t->id,
-                  top ? "not active" : "below another window of Android's");
+        if (!t->activated) {
+            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog not active: answered in the dialog", t->id);
             return;
         }
         ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: Back to it", t->id);
@@ -1256,7 +1269,8 @@ void pointerLeave(void* data, wl_pointer*, uint32_t, wl_surface*) {
     auto* st = static_cast<State*>(data);
     if (st->two.on) st->fingersEnd("the pointer left the window");
     if (st->pointerTask == nullptr) return;
-    if (st->dragOut && st->buttons != 0 && st->band == 0) st->dragOutOf(st->pointerTask);   // (no implicit grab's motion outside)
+    if (st->dragOut && st->dragOut->touch == -1 && st->buttons != 0 && st->band == 0) 
+        st->dragOutOf(st->pointerTask);   // (no implicit grab's motion outside)
     if (st->dragHeld) {   // the app's drag went to the desktop: its button stays held for Android until "drag released"
         st->pointerTask = nullptr;
         return;
@@ -1287,13 +1301,10 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
         return;
     }
     if (st->finger() && st->buttons == 0) return;
-    if (st->dragOut && st->buttons != 0) {   // an app's drag that may leave its window: outside it, the desktop's
-        const State::Task* t = st->pointerTask;
-        const double m = t->margin;
-        if (st->px < m || st->py < m || st->px >= m + t->w / st->scale || st->py >= m + t->h / st->scale) {
-            st->dragOutOf(st->pointerTask);
-            return;
-        }
+    // an app's drag that may leave its window: outside it, the desktop's
+    if (st->dragOut && st->dragOut->touch == -1 && st->buttons != 0 && st->outside(st->pointerTask, st->px, st->py)) {
+        st->dragOutOf(st->pointerTask);
+        return;
     }
     st->touchAt();
     st->sync(kTouch);
@@ -1326,7 +1337,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     }
     if (pressed) st->pointerTask->pressSerial = serial;
     if (pressed && st->pointerTask->framesWatched && st->pointerTask->inputWaiting == 0) st->pointerTask->inputWaiting = nowNs();
-    if (!pressed && st->dragOut) {   // the app's drag ended in its window: Android's
+    if (!pressed && st->dragOut && st->dragOut->touch == -1) {   // the app's drag ended in its window: Android's
         ALOGI("hwc3-wayland: an app's drag ended in its window on task %d", st->pointerTask->id);
         st->dragOut.reset();
     }
@@ -1707,7 +1718,7 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
         wl_touch_release(st->touch);
         st->touch = nullptr;
         st->touches.clear();
-        st->touchReport = false;
+        st->touchReport = st->heldTouch = false;
         st->seatTouch();
         ALOGI("hwc3-wayland: the seat has no touch");
     }
@@ -1976,6 +1987,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->decorations = static_cast<zxdg_decoration_manager_v1*>(bind(&zxdg_decoration_manager_v1_interface, 1));
     } else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
+    } else if (!strcmp(iface, zxdg_exporter_v2_interface.name)) {
+        st->exporter = static_cast<zxdg_exporter_v2*>(bind(&zxdg_exporter_v2_interface, 1));
     } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
         st->layerShell = static_cast<zwlr_layer_shell_v1*>(bind(&zwlr_layer_shell_v1_interface, 4));
     } else if (!strcmp(iface, xdg_session_manager_v1_interface.name)) {
@@ -2036,6 +2049,15 @@ void activationDone(void* data, xdg_activation_token_v1* token, const char* valu
     f->st->activateDeadline = nowNs() + 1000000000;
 }
 const xdg_activation_token_v1_listener kActivationToken = {activationDone};
+
+void exportedHandle(void* data, zxdg_exported_v2*, const char* handle) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock l(t->st->mu);
+    t->exportHandle = handle;
+    t->st->exportAsked.erase(t->id);
+    t->st->tell("exported %d %s", t->id, handle);
+}
+const zxdg_exported_v2_listener kExported = {exportedHandle};
 
 }  // namespace
 
@@ -2191,6 +2213,7 @@ double State::fingersLow() {
 // both fingers r from the centre of two.at: down (new tracking ids) or moved there
 void State::fingersPut(double r) {
     const bool fresh = !two.down;
+    on(kGestures, two.task);
     if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
     for (int32_t i = 0; i < 2; i++) {
         const double sign = i == 0 ? -1 : 1;
@@ -2471,6 +2494,8 @@ void touchUp(void* data, wl_touch*, uint32_t serial, uint32_t time, int32_t id) 
     if (it == st->touches.end()) return;
     if (State::Task* t = st->taskById(it->second.task)) t->inputSerial = serial, t->inputAt = nowNs();
     st->seatSerial = serial;
+    if (st->heldTouch) return;   // (lifted for Android with "drag released")
+    if (st->dragOut && st->dragOut->touch == id) st->dragOut.reset();   // the app's drag ended in its window: Android's
     const int64_t when = eventNs(time);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, -1);
@@ -2482,7 +2507,11 @@ void touchMotion(void* data, wl_touch*, uint32_t time, int32_t id, wl_fixed_t x,
     auto* st = static_cast<State*>(data);
     auto it = st->touches.find(id);
     State::Task* t = it != st->touches.end() ? st->taskById(it->second.task) : nullptr;
-    if (t == nullptr || t->surface == nullptr) return;   // (its window went: the point stays where it was until it lifts)
+    if (t == nullptr || t->surface == nullptr || st->heldTouch) return;   // (its window went: the point stays where it was until it lifts)
+    if (st->dragOut && st->dragOut->touch == id && st->outside(t, wl_fixed_to_double(x), wl_fixed_to_double(y))) {
+        st->dragOutOf(t);
+        return;
+    }
     const int64_t when = eventNs(time);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
     st->touchPut(t, wl_fixed_to_double(x), wl_fixed_to_double(y), when);
@@ -2496,6 +2525,8 @@ void touchFrame(void* data, wl_touch*) {
 // the compositor took the points (a gesture of its own): palms, which the reader cancels, then lifted
 void touchCancel(void* data, wl_touch*) {
     auto* st = static_cast<State*>(data);
+    if (st->heldTouch) return;   // the compositor took the point for the drag made of the app's
+    if (st->dragOut && st->dragOut->touch != -1) st->dragOut.reset();
     st->touchReport = false;
     if (st->touches.empty()) {
         st->pending.erase(std::remove_if(st->pending.begin(), st->pending.end(),
@@ -2537,6 +2568,7 @@ void State::seatTouch() {
 // a point at (lx, ly) of its window's surface (logical) -> display pixels -> the touch screen's axes (in the slot chosen)
 void State::touchPut(const Task* t, double lx, double ly, int64_t when) {
     const double x = t->x + (lx - t->margin) * scale, y = t->y + (ly - t->margin) * scale;
+    on(kTouchScreen, t->id);
     inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
     inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
     touchReport = true, touchWhen = when;
@@ -2879,6 +2911,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         setMinSize(t);
         setMaxSize(t);
         joinSession(t);   // before the first commit: the desktop puts it where the app's window was
+        exportWindow(t);
         if (fullscreens.count(t->id) != 0) {   // the app's window was fullscreen when it closed (the broker remembers it)
             xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
             ALOGI("hwc3-wayland: task %d: fullscreen from the start", t->id);
@@ -2918,6 +2951,18 @@ void State::makeWindow(Task* t, const std::string& title, const std::string& app
     }
     createToplevel(t, title, appId);
     if (pips.count(t->id) != 0) ALOGI("hwc3-wayland: task %d: picture-in-picture as a toplevel (the compositor has no layers)", t->id);
+}
+
+// the window's handle for a dialog of the desktop's (xdg-foreign), where the broker asked for it (mu held)
+void State::exportWindow(Task* t) {
+    if (exporter == nullptr || t->toplevel == nullptr || exportAsked.count(t->id) == 0) return;
+    if (t->exported == nullptr) {
+        t->exported = zxdg_exporter_v2_export_toplevel(exporter, t->surface);
+        zxdg_exported_v2_add_listener(t->exported, &kExported, t);
+    } else if (!t->exportHandle.empty()) {
+        exportAsked.erase(t->id);
+        tell("exported %d %s", t->id, t->exportHandle.c_str());
+    }
 }
 
 // the task's fixed size (the broker's phone or tablet mode) as its window's largest (mu held), as its smallest is
@@ -3070,6 +3115,8 @@ void State::destroyToplevel(Task* t) {
     wl_surface_destroy(t->target);
     dropShadow(t);
     wp_viewport_destroy(t->viewport);
+    if (t->exported != nullptr) zxdg_exported_v2_destroy(t->exported);
+    t->exported = nullptr, t->exportHandle.clear();
     if (t->toplevel != nullptr) xdg_toplevel_destroy(t->toplevel);
     // after the toplevel: KWin keeps a window's place in its session when its toplevel goes (XdgToplevelWindow::handleRoleDestroyed),
     // only while the window is still in the session
@@ -3335,24 +3382,30 @@ void State::dragLine(const std::string& line) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
-        if (pointerTask == nullptr || buttons == 0 || dataDevice == nullptr) {   // (the press ended meanwhile)
-            ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
+        const bool pressed = pointerTask != nullptr && buttons != 0, touched = !pressed && touches.size() == 1;
+        if ((!pressed && !touched) || dataDevice == nullptr) {   // (the press ended meanwhile)
+            ALOGI("hwc3-wayland: an app's drag: no press of the pointer or a finger on a window of Android's: it stays Android's");
             return;
         }
-        dragOut = DragOut{fd, text, uris, key, pointerTask->id};
-        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
-              pointerTask->id, text, uris, key);
+        dragOut = DragOut{fd, text, uris, key, pressed ? pointerTask->id : touches.begin()->second.task,
+                          pressed ? -1 : touches.begin()->first};
+        ALOGI("hwc3-wayland: an app's drag on task %d (%s) may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
+              dragOut->task, pressed ? "pointer" : "touch", text, uris, key);
         return;
     }
     if (line == "drag released") {
+        if (heldTouch) {
+            heldTouch = false;
+            touchCancel(this, touch);
+        }
         if (dragHeld) releaseHeld();
         return;
     }
     ALOGE("hwc3-wayland: %s?", line.c_str());
 }
 
-// the pointer with the button held leaves the window of the app's drag (dragOut): the desktop's drag from the press, with the
-// app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
+// the pointer with the button held, or the finger, leaves the window of the app's drag (dragOut): the desktop's drag from the
+// press, with the app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
 void State::dragOutOf(Task* t) {
     const DragOut d = *dragOut;
     dragOut.reset();
@@ -3372,8 +3425,12 @@ void State::dragOutOf(Task* t) {
         if (viewporter != nullptr) dragIconViewport = wp_viewporter_get_viewport(viewporter, dragIcon);
     }
     wl_data_device_start_drag(dataDevice, s, t->surface, dragIcon, t->pressSerial);
-    dragHeld = true;
-    heldFinger = finger();
+    if (d.touch != -1) {
+        heldTouch = true;
+    } else {
+        dragHeld = true;
+        heldFinger = finger();
+    }
     ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
           dragIcon != nullptr ? ", its drag icon for its shadow" : "");
     tell("drag out");
@@ -3572,6 +3629,7 @@ void State::taskLine(const std::string& line) {
         wishes.erase(id);
         taskIcons.erase(id);
         pips.erase(id);
+        exportAsked.erase(id);
         fullscreens.erase(id);
         maxSizes.erase(id);
         aspects.erase(id);
@@ -3590,6 +3648,14 @@ void State::taskLine(const std::string& line) {
         }
         if (topTask == id) topTask = 0;
         tasks.erase(it);
+        return;
+    }
+    if (sscanf(line.c_str(), "export %d", &id) == 1) {   // answered "exported ID HANDLE", "-" for none
+        std::unique_lock l(mu);
+        exportAsked.insert(id);
+        auto it = tasks.find(id);
+        if (exporter == nullptr) tell("exported %d -", id);
+        else if (it != tasks.end()) exportWindow(it->second.get());   // else once its window is made
         return;
     }
     int32_t size = 0;
@@ -3788,8 +3854,8 @@ void State::taskLine(const std::string& line) {
     }
 }
 
-// which task is where: SurfaceFlinger's layers carry their task's id (frameworks-native-0022, Layer::getTaskId), a system
-// dialog's layers their window (windowOf). A task is its bounds from SurfaceFlinger (WindowManager's, frameworks-native-0045,
+// which task is where: SurfaceFlinger's layers carry their task's id (frameworks/native layer-metadata-to-composer, Layer::getTaskId), a system
+// dialog's layers their window (windowOf). A task is its bounds from SurfaceFlinger (WindowManager's, frameworks/native layer-metadata-to-composer,
 // Layer::getTaskBounds), whichever of its layers a frame has (an activity made again has no layer for a frame: its window
 // keeps its size); a system dialog the bounds of its layers' display frames. On the display: left, top, right, bottom, and
 // the highest z of its layers
@@ -3816,7 +3882,7 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 // before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
-    std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks-native-0022)
+    std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks/native layer-metadata-to-composer)
     std::map<int32_t, uint32_t> inputs;          // a window of no task: the input flags all of its app's layers have
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);
@@ -4271,9 +4337,11 @@ void State::loop() {
                       icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
+                if (activeTask != 0) tell("focus %d", activeTask);
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
                 ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
+                windowTold.clear();
                 seatFocus(true);
                 seatKeymap();
                 seatTouch();

@@ -1,6 +1,6 @@
 /*
  * The buffer request thread of AOSP's external camera HAL (ExternalCameraDeviceSession::BufferRequestThread, with
- * aosp/patches/hardware-interfaces-0005) against a cameraservice of this program (ICameraDeviceCallback) that answers
+ * patch hardware/interfaces external-camera-late-buffers) against a cameraservice of this program (ICameraDeviceCallback) that answers
  * the HAL's requestStreamBuffers late or, until the program lets it, not at all.
  *
  * late: the first call is answered after 600 ms, those after it at once. The request's wait gives up after the HAL's

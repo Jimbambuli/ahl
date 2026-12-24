@@ -24,7 +24,11 @@ export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 L="$H/log/$PKG.log $O/logcat.txt"   # the app's System.err: its log file (box.sh appzygote) and logd
 waitfor() { for i in $(seq $(( $2 * 10 ))); do grep -qE "$1" $L && return 0; sleep 0.1; done; return 1; }
+services() { timeout 60 bash $B/box.sh am cmd dumpsys accessibility 2>/dev/null | grep -m1 -oE 'installedServiceCount=[0-9]+' | cut -d= -f2; }
+N0=$(services)
 sh package install -S $(stat -c %s $B/a11y.apk) < $B/a11y.apk > $O/install.txt 2>&1
+# AccessibilityManagerService reads a new package once its broadcast came, a moment after the install
+for i in $(seq 60); do [ "$(services)" -gt "${N0:-0}" ] 2>/dev/null && break; sleep 0.3; done
 sh activity start-activity -W -n $PKG/.Main > $O/start.txt 2>&1
 waitfor 'A11Y enabled ' 60
 sh settings put secure enabled_accessibility_services $PKG/.Svc > $O/settings.txt 2>&1

@@ -48,12 +48,7 @@ at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | t
 drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $FX "$@"; }
 F=$T/own/bin/fakein
 if [ $C = mutter ]; then
-  mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
-  printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-    > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
-  pipewire > $O/pipewire.log 2>&1 & PWP=$!
-  for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+  . $B/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
   mkfifo $O/seat.in; AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & MSP=$!; exec 7> $O/seat.in
   for i in $(seq 100); do grep -q '^ready' $O/seat.txt && break; sleep 0.1; done
 fi
@@ -180,14 +175,32 @@ NA=$(grep -cE "FIX +: pip action" $L)
 if [ -n "$QH" ]; then
   click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3
   click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 1)); shot pipmenu 3a8fc0
+  # the action changed the parameters: the window's shape, and (once the controls went) the action a click runs
+  sleep 4; dump pip2; read -r _ _ PW2 PH2 < <(at ${TP:-0}); shot pip2 3a8fc0; read -r QX QY QW QH < <(area pip2)
+  click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3; click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 2)); sleep 4
   # the middle: the full-window button while the controls are shown (they go after 3.5 s)
-  my=$((QY + QH - PH / 2))
+  my=$((QY + QH - ${PH2:-$PH} / 2))
   ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((QX + QW / 2)) $my; sleep 0.5
   [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((QX + QW / 2)) $my
   waitfor "FIX +: video pip false" 10
 fi > /dev/null 2>&1
 sleep 2; read -r EX EY EW EH < <(at ${TP:-0})
 grep -E "picture-in-picture (controls|action|back)|FIX +: (pip|video pip)" $L $O/broker.log | cut -c1-240 >> $O/pip.txt
+# 6b. the top one of a task's two activities: out of picture-in-picture by the control, then by the app's own start, into that task
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Clip > $O/start-clip.txt 2>&1; TC=$(newtask $NL); NLC=$NL; sleep 1
+cmd_() { sh activity broadcast -n $FX/.Cmd --es cmd $1 > /dev/null 2>&1; }
+NPT=$(grep -c "FIX +: video pip true" $L); NPF=$(grep -c "FIX +: video pip false" $L)
+cmd_ clip; waitfor "FIX +: video pip true" 20 $((NPT + 1)); sleep 3; shot clip c04f8f
+TK=$(grep -oE "task [0-9]+ in picture-in-picture" $O/broker.log | tail -1 | awk '{print $2}'); read -r _ _ _ CH < <(at ${TK:-0})
+# its place from the picture, whose colour no other window has (Mutter puts it where it likes)
+read -r CX CY QW QH < <(area clip)
+if [ -n "$QH" ]; then
+  CX=$((CX + QW / 2)); CY=$((CY + QH - ${CH:-0} / 2)); ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $CX $CY; sleep 0.5
+  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $CX $CY; fi > /dev/null 2>&1
+waitfor "FIX +: video pip false" 10 $((NPF + 1)); sleep 1; dump clip1
+cmd_ pip; waitfor "FIX +: video pip true" 20 $((NPT + 2)); sleep 2
+cmd_ back; waitfor "FIX +: video pip false" 10 $((NPF + 2)); sleep 1; dump clip2
+tail -n +$((NLC + 1)) $L | grep -oE "video pip (true|false) .*" > $O/clip.txt; [ -n "$TC" ] && gone $TC
 # 7. crashes: uncaught exception and SIGSEGV are told; the app's own quit is not
 NE=$(grep -c "ST ended $FX" $L)
 sh activity broadcast -n $FX/.Cmd --es cmd crash > /dev/null 2>&1; waitfor "ST ended $FX" 20 $((NE + 1)); sleep 2
@@ -356,7 +369,11 @@ chk "tablet mode: a landscape window (${W6}x$H6), the app sees a tablet's screen
 chk "picture-in-picture: the video's task is pinned, a small window of 16:9 (${PW}x$PH; picture ${QW}x$QH)" "grep -qE 'FIX +: video pip true' $L && [ -n '$PH' ] && [ '$PW' -lt 800 ] && near \$(( PW * 1000 / PH )) 1778 0.03"
 [ $C = kwin ] && chk "... above the other windows (KWin: a layer surface)" "grep -q 'hwc3-wayland: task $TP: .*layer surface' $L"
 chk "... a click shows Android's controls of it, the app's action runs from them" "grep -q 'picture-in-picture controls shown' $O/broker.log && grep -qE 'FIX +: pip action' $L"
+chk "... the app's new parameters: the window 4:3 (${PW2}x$PH2), the new action in the controls" "[ -n '$PH2' ] && near \$(( PW2 * 1000 / PH2 )) 1333 0.03 && grep -q 'picture-in-picture action Play' $O/broker.log"
 chk "... back to the full window from them: the activity leaves picture-in-picture, its window large again (${EW}x$EH)" "grep -qE 'FIX +: video pip false' $L && [ -n '$EH' ] && [ \$(( EW * EH )) -gt \$(( PW * PH )) ]"
+inclip() { grep -E "^ *\* Hist +#[0-9]+: ActivityRecord.*$FX/.Clip t$TC" $O/activities-$1.txt | sort -u | wc -l; }
+chk "... the top one of a task's two activities: the control brings it back into that task" "[ -n '$TC' ] && [ \$(inclip clip1) = 2 ] && sed -n 2p $O/clip.txt | grep -q 'pip false .* task $TC\$'"
+chk "... so does the app's own start of it (another picture-in-picture before)" "[ \$(inclip clip2) = 2 ] && sed -n 3p $O/clip.txt | grep -q 'pip true' && sed -n 4p $O/clip.txt | grep -q 'pip false .* task $TC\$'"
 chk "an exception the app does not catch: the starter is told (a crash)" "grep -q 'ST ended $FX .*crash' $O/ends.txt"
 chk "SIGSEGV: the starter is told (a native crash)" "grep -qE 'ST ended $FX .*(native|signal 11)' $O/ends.txt"
 chk "the app ends itself with SIGKILL (as Unity's quit): nothing told" "[ \$(grep -c 'ST ended $FX' $L) = '$NE3' ]"

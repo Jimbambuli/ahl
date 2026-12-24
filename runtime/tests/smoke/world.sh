@@ -4,6 +4,7 @@
 # Views carry no text (WindowManager's dump omits it, no accessibility service); a view is named by resource id (id/NAME, PACKAGE:id/NAME) or class#number (Button#2).
 
 . $(dirname ${BASH_SOURCE[0]})/serving.sh
+. $(dirname ${BASH_SOURCE[0]})/pwprivate.sh
 world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new start in the test session)
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; WMODE=${3:-plain}; [ "$3" = -- ] && WMODE=plain
   WORLD_OUTPUT=${WORLD_OUTPUT:-1600x1400}
@@ -41,21 +42,11 @@ world_prio() {
 world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime directory (no device monitors), its default sink a
   # null sink "out"; for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. Ends in world_stop.
   # libcamera DIR: also WirePlumber's libcamera monitor on the virtual pipeline handler (config DIR/virtual.yaml), never a real camera
-  local lc=disabled bw=
-  if [ "$1" = libcamera ]; then
-    lc="required, monitor.camera.seat-monitoring = disabled, support.logind = disabled"
-    bw="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $2 /usr/share/libcamera/pipeline/virtual --die-with-parent --"
-  fi
-  mkdir -p $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d
-  echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
-  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = $lc } }" > $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d/90-ahl.conf
   export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; unset PIPEWIRE_REMOTE; world_prio
-  "${WP[@]}" pipewire > $O/pipewire.log 2>&1 & PWS=$!
-  for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/pw LIBCAMERA_PIPELINES_MATCH_LIST=virtual "${WP[@]}" $bw wireplumber > $O/wireplumber.log 2>&1 & PWS="$PWS $!"
-  "${WP[@]}" pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PWS="$PWS $!"
-  for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
-  pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
+  local PW_PREFIX=("${WP[@]}") PW_WP_PREFIX=
+  [ "$1" != libcamera ] || PW_WP_PREFIX="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $2 /usr/share/libcamera/pipeline/virtual --die-with-parent --"
+  pw_private $O pulse $1; PWS=$PW_PIDS
+  pw_null_sink out rate=48000 channels=2
 }
 
 world_bus() {   # a session bus of the test's own with its socket in OUTDIR, which the world's sandbox binds (the test session's bus
@@ -118,10 +109,13 @@ views() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python
 winpos() { dumpsys window windows | awk -v p="$1/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 8, RLENGTH - 9); sub(",", " ", s); print s; exit}'; }
 # tap SELECTOR [WINDOW-REGEX]: a tap (InputManager) in the middle of the view (see the head); fails if there is none
 tap() {
-  local v; for i in $(seq 50); do v=$(views "${2:-.}" | python3 -I $B/viewdump.py --pick "$1") && break; sleep 0.2; done
+  local v l; for i in $(seq 50); do l=$(views "${2:-.}"); v=$(python3 -I $B/viewdump.py --pick "$1" <<< "$l") && break; sleep 0.2; done
   [ -n "$v" ] || { echo "tap $1: no such view" >> $O/drive.txt; return 1; }
+  await 30 touchable $(python3 -I $B/viewdump.py --window "$1" <<< "$l") || echo "tap $1: its window takes no touch" >> $O/drive.txt
   echo "tap $1 at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1
 }
+# touchable HASH: that window is on the screen for the input dispatcher (the dump has a new window's views before that)
+touchable() { dumpsys input | grep -E "[ :]name=$1 .* inputConfig=" | grep -qv 'inputConfig=[^,]*NOT_VISIBLE'; }
 text() { sh input text "$1" >> $O/drive.txt 2>&1; }   # into the focused view
 key() { sh input keyevent "$@" >> $O/drive.txt 2>&1; }
 

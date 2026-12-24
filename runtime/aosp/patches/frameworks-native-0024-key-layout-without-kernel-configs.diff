@@ -1,0 +1,23 @@
+libinput: a key layout fits where the kernel's configs are unknown
+
+Loading a key layout with requires_kernel_config aborts the process if the
+kernel's configs cannot be read. A desktop's kernel need not have
+/proc/config.gz, and a sandbox does not see the host's files. Take the layout
+as fitting then; the drivers these layouts ask for are in current kernels.
+
+diff --git a/libs/input/KeyLayoutMap.cpp b/libs/input/KeyLayoutMap.cpp
+--- a/libs/input/KeyLayoutMap.cpp
++++ b/libs/input/KeyLayoutMap.cpp
+@@ -103,7 +103,11 @@ bool kernelConfigsArePresent(const std::set<std::string>& configs) {
+ 
+     std::map<std::string, std::string> kernelConfigs;
+     const status_t result = android::kernelconfigs::LoadKernelConfigs(&kernelConfigs);
+-    LOG_ALWAYS_FATAL_IF(result != OK, "Kernel configs could not be fetched");
++    if (result != OK) {
++        // The required drivers are in today's kernels.
++        ALOGI("Kernel configs could not be fetched (%d): the required ones count as set", result);
++        return true;
++    }
+ 
+     for (const std::string& requiredConfig : configs) {
+         const auto configIt = kernelConfigs.find(requiredConfig);

@@ -1,0 +1,50 @@
+Picture-in-picture without WMShell
+
+With PiP2 the core leaves the entry into picture-in-picture, and changes of
+the parameters, to WMShell. AHL has no shell: enterPictureInPictureMode()
+returned true and nothing happened.
+
+The fallback transition player moves the activity into a pinned task at its
+current bounds, and a pinned task without an organizer reports changed
+parameters as a changed task description. A task stack listener then places
+the window. With a shell nothing changes.
+
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -4531,6 +4531,11 @@ class Task extends TaskFragment {
+                 || DesktopExperienceFlags.ENABLE_DESKTOP_WINDOWING_PIP.isTrue()) {
+             dispatchTaskInfoChangedIfNeeded(true /* force */);
+         }
++        if (inPinnedWindowingMode() && !isOrganized()) {
++            // no shell: for the listener that places pinned tasks
++            mAtmService.getTaskChangeNotificationController().notifyTaskDescriptionChanged(
++                    getTaskInfo());
++        }
+     }
+ 
+     void onShouldDockBigOverlaysChanged() {
+diff --git a/services/core/java/com/android/server/wm/TransitionController.java b/services/core/java/com/android/server/wm/TransitionController.java
+--- a/services/core/java/com/android/server/wm/TransitionController.java
++++ b/services/core/java/com/android/server/wm/TransitionController.java
+@@ -2033,8 +2033,18 @@ class TransitionController {
+                     ProtoLog.v(WM_DEBUG_WINDOW_TRANSITIONS_MIN,
+                             "Transition requested [FALLBACK] (#%d): %s %s", request.getDebugId(),
+                             transitionToken, request);
+-                    mAtm.getWindowOrganizerController().startTransition(transitionToken,
+-                            null /* wct */);
++                    // PiP2 leaves the entry to the shell (PipTransition: the activity to a pinned
++                    // task in the start transaction); without a shell the activity goes there at
++                    // its bounds, whoever places pinned tasks (ITaskStackListener.onActivityPinned)
++                    // gives it its picture-in-picture bounds
++                    WindowContainerTransaction wct = null;
++                    final TransitionRequestInfo.PipChange pip = request.getPipChange();
++                    if (pip != null && pip.getTaskInfo() != null) {
++                        wct = new WindowContainerTransaction();
++                        wct.movePipActivityToPinnedRootTask(pip.getTaskFragmentToken(),
++                                pip.getTaskInfo().configuration.windowConfiguration.getBounds());
++                    }
++                    mAtm.getWindowOrganizerController().startTransition(transitionToken, wct);
+                 } catch (RemoteException e) {
+                     Slog.e(TAG, "Error starting transition from fallback", e);
+                 }

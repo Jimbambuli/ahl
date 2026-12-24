@@ -1,0 +1,70 @@
+Zygote: a child zygote's socket in the file system
+
+The sockets of the WebView and app zygotes are abstract. On a device SELinux
+and distinct uids keep other processes away; in AHL an abstract socket would
+be open to the whole desktop. Bind them at /dev/socket/zygote_child/UUID,
+which only Android's world sees. A name without a leading '/' stays abstract.
+
+diff --git a/core/java/android/os/ZygoteProcess.java b/core/java/android/os/ZygoteProcess.java
+--- a/core/java/android/os/ZygoteProcess.java
++++ b/core/java/android/os/ZygoteProcess.java
+@@ -1315,9 +1315,10 @@ public class ZygoteProcess {
+                                                String instructionSet,
+                                                int uidRangeStart,
+                                                int uidRangeEnd) {
+-        // Create an unguessable address in the global abstract namespace.
++        // Create an unguessable address in the device's socket directory.
+         final LocalSocketAddress serverAddress = new LocalSocketAddress(
+-                processClass + "/" + UUID.randomUUID().toString());
++                "/dev/socket/zygote_child/" + UUID.randomUUID().toString(),
++                LocalSocketAddress.Namespace.FILESYSTEM);
+ 
+         final String[] extraArgs = {Zygote.CHILD_ZYGOTE_SOCKET_NAME_ARG + serverAddress.getName(),
+                                     Zygote.CHILD_ZYGOTE_ABI_LIST_ARG + acceptedAbiList,
+diff --git a/core/java/com/android/internal/os/ChildZygoteInit.java b/core/java/com/android/internal/os/ChildZygoteInit.java
+--- a/core/java/com/android/internal/os/ChildZygoteInit.java
++++ b/core/java/com/android/internal/os/ChildZygoteInit.java
+@@ -114,11 +114,16 @@ public class ChildZygoteInit {
+ 
+         final Runnable caller;
+         try {
++            if (socketName.startsWith("/")) {
++                server.registerServerSocketAtPath(socketName);
++                Zygote.nativeAllowFileAcrossFork(socketName);
++            } else {
+             server.registerServerSocketAtAbstractName(socketName);
+ 
+             // Add the abstract socket to the FD allow list so that the native zygote code
+             // can properly detach it after forking.
+             Zygote.nativeAllowFileAcrossFork("ABSTRACT/" + socketName);
++            }
+ 
+             // The select loop returns early in the child process after a fork and
+             // loops forever in the zygote.
+diff --git a/core/java/com/android/internal/os/ZygoteServer.java b/core/java/com/android/internal/os/ZygoteServer.java
+--- a/core/java/com/android/internal/os/ZygoteServer.java
++++ b/core/java/com/android/internal/os/ZygoteServer.java
+@@ -192,6 +192,23 @@ class ZygoteServer {
+         }
+     }
+ 
++    /**
++     * Registers a server socket for zygote command connections at a filesystem path.
++     */
++    void registerServerSocketAtPath(String path) {
++        if (mZygoteSocket == null) {
++            try {
++                FileDescriptor fd = Os.socket(android.system.OsConstants.AF_UNIX,
++                        android.system.OsConstants.SOCK_STREAM, 0);
++                Os.bind(fd, android.system.UnixSocketAddress.createFileSystem(path));
++                mZygoteSocket = new LocalServerSocket(fd);
++                mCloseSocketFd = true;
++            } catch (ErrnoException | IOException ex) {
++                throw new RuntimeException("Error binding to socket '" + path + "'", ex);
++            }
++        }
++    }
++
+     /**
+      * Waits for and accepts a single command connection. Throws
+      * RuntimeException on failure.

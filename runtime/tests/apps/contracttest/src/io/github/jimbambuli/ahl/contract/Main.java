@@ -19,6 +19,7 @@ public class Main extends Activity {
 
     @Override public void onCreate(Bundle s) {
         super.onCreate(s);
+        getSplashScreen().setOnExitAnimationListener(view -> { log("splash exit"); view.remove(); });
         android.widget.TextView v = new android.widget.TextView(this); v.setText("Contract"); setContentView(v);
         try {
             SearchManager search = (SearchManager) getSystemService(SEARCH_SERVICE);
@@ -59,6 +60,9 @@ public class Main extends Activity {
         } catch (RuntimeException e) {
             log("appwidget failed " + e);
         }
+        files();
+        sizes();
+        new Thread(this::tethering).start();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -75,6 +79,101 @@ public class Main extends Activity {
                 log("aconfig " + flags + " failed " + (e.getCause() != null ? e.getCause() : e));
             }
         }
+    }
+
+    /** What /system's files give an app: the resolver's hosts, the root certificates, fonts.xml's families, the hyphenation patterns. */
+    private void files() {
+        new Thread(() -> {
+            try { log("localhost " + java.util.Arrays.toString(java.net.InetAddress.getAllByName("localhost"))); }
+            catch (java.io.IOException e) { log("localhost failed " + e); }
+        }).start();
+        int certs = 0;
+        try {
+            java.security.cert.CertificateFactory x509 = java.security.cert.CertificateFactory.getInstance("X.509");
+            java.io.File[] all = new java.io.File("/system/etc/security/cacerts").listFiles();
+            for (java.io.File f : all != null ? all : new java.io.File[0])
+                try (java.io.InputStream in = new java.io.FileInputStream(f)) { if (x509.generateCertificate(in) != null) certs++; }
+        } catch (java.io.IOException | java.security.GeneralSecurityException e) { log("certificates failed " + e); }
+        log("certificates " + certs);
+        StringBuilder own = new StringBuilder();
+        for (String f : new String[] {"cursive", "casual", "serif-monospace", "sans-serif-smallcaps", "source-sans-pro", "no-such-family"})
+            own.append(' ').append(f).append(' ').append(!android.graphics.Typeface.DEFAULT.equals(android.graphics.Typeface.create(f, android.graphics.Typeface.NORMAL)));
+        log("fonts" + own);
+        android.text.TextPaint paint = new android.text.TextPaint();
+        paint.setTextSize(20);
+        for (String[] w : new String[][] {{"de", "Donaudampfschifffahrtsgesellschaft"}, {"en-US", "internationalization"}}) {
+            paint.setTextLocale(java.util.Locale.forLanguageTag(w[0]));
+            android.graphics.text.LineBreaker.ParagraphConstraints c = new android.graphics.text.LineBreaker.ParagraphConstraints();
+            c.setWidth(paint.measureText(w[1]) * 0.7f);
+            android.graphics.text.LineBreaker.Result r = new android.graphics.text.LineBreaker.Builder()
+                    .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
+                    .setHyphenationFrequency(android.graphics.text.LineBreaker.HYPHENATION_FREQUENCY_FULL).build()
+                    .computeLineBreaks(new android.graphics.text.MeasuredText.Builder(w[1].toCharArray()).appendStyleRun(paint, w[1].length(), false)
+                            .setComputeHyphenation(true).build(), c, 0);
+            log("hyphens " + w[0] + " " + w[1].substring(0, r.getLineBreakOffset(0))
+                    + (r.getEndLineHyphenEdit(0) != android.graphics.Paint.END_HYPHEN_EDIT_NO_EDIT ? "-" : ""));
+        }
+        StringBuilder capture = new StringBuilder();
+        for (String a : new String[] {android.provider.MediaStore.ACTION_IMAGE_CAPTURE, android.provider.MediaStore.ACTION_VIDEO_CAPTURE,
+                android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, android.provider.MediaStore.INTENT_ACTION_VIDEO_CAMERA})
+            capture.append(' ').append(new Intent(a).resolveActivity(getPackageManager()) != null);
+        log("capture" + capture);
+        android.media.RingtoneManager tones = new android.media.RingtoneManager((android.content.Context) this);
+        tones.setType(android.media.RingtoneManager.TYPE_NOTIFICATION);
+        android.net.Uri tone = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_NOTIFICATION);
+        log("tones " + tones.getCursor().getCount() + " default " + tone + " "
+                + (tone != null && android.media.RingtoneManager.getRingtone(this, tone) != null));
+        log("tone picker " + new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).resolveActivity(getPackageManager()));
+    }
+
+    /** The canonical paths of the partitions' files; what StorageStatsManager counts of files this app writes. */
+    private void sizes() {
+        StringBuilder paths = new StringBuilder();
+        for (String f : new String[] {"/system/etc/hosts", "/product/media/audio/alarms", "/product/etc/build.prop", "/system_ext/etc/build.prop", "/vendor/build.prop",
+                "/apex/com.android.art/apex_manifest.pb", "/odm", getFilesDir().getPath(), getExternalFilesDir(null).getPath()})
+            try { paths.append(' ').append(f).append('=').append(new java.io.File(f).getCanonicalPath()); } catch (java.io.IOException e) { paths.append(' ').append(e); }
+        log("canonical" + paths);
+        android.app.usage.StorageStatsManager st = getSystemService(android.app.usage.StorageStatsManager.class);
+        try {
+            android.app.usage.StorageStats a = st.queryStatsForUid(android.os.storage.StorageManager.UUID_DEFAULT, android.os.Process.myUid());
+            java.io.File[] dirs = {getFilesDir(), getCacheDir(), getExternalFilesDir(null), getExternalCacheDir(), getObbDir()};
+            for (int i = 0; i < dirs.length; i++)
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(dirs[i], "size"))) { o.write(new byte[(1 << i) << 20]); o.getFD().sync(); }
+            android.app.usage.StorageStats b = st.queryStatsForUid(android.os.storage.StorageManager.UUID_DEFAULT, android.os.Process.myUid());
+            log("sizes app " + (b.getAppBytes() - a.getAppBytes() + (1 << 19) >> 20) + " data " + (b.getDataBytes() - a.getDataBytes() + (1 << 19) >> 20)
+                    + " cache " + (b.getCacheBytes() - a.getCacheBytes() + (1 << 19) >> 20) + " external cache " + (b.getExternalCacheBytes() - a.getExternalCacheBytes() + (1 << 19) >> 20));
+        } catch (java.io.IOException | RuntimeException e) { log("sizes failed " + e); }
+        // the user's words: an insert is an input method's alone, a query of any other app is empty, never an unknown provider
+        android.content.ContentProviderClient words = getContentResolver().acquireContentProviderClient(android.provider.UserDictionary.AUTHORITY);
+        log("words " + (words != null));
+        if (words != null) words.close();
+        log("install certificate " + android.security.KeyChain.createInstallIntent().resolveActivity(getPackageManager()));
+    }
+
+    /** TetheringManager (SDK 36, by reflection as above): the callback's first answer, startTethering's result, the old question of ConnectivityManager. */
+    private void tethering() {
+        try {
+            Object tm = getSystemService("tethering");
+            Class<?> manager = Class.forName("android.net.TetheringManager"), event = Class.forName("android.net.TetheringManager$TetheringEventCallback"),
+                    start = Class.forName("android.net.TetheringManager$StartTetheringCallback"), request = Class.forName("android.net.TetheringManager$TetheringRequest"),
+                    builder = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+            java.util.concurrent.Executor direct = Runnable::run;
+            for (Class<?> c : new Class<?>[] {event, start}) {
+                Object callback = java.lang.reflect.Proxy.newProxyInstance(c.getClassLoader(), new Class<?>[] {c}, (self, m, args) -> {
+                    if (m.getDeclaringClass() == Object.class) return m.getName().equals("equals") ? self == args[0] : m.getName().equals("hashCode") ? System.identityHashCode(self) : c.getName();
+                    log("tethering " + m.getName() + " " + java.util.Arrays.toString(args));
+                    return null;
+                });
+                if (c == event) manager.getMethod("registerTetheringEventCallback", java.util.concurrent.Executor.class, c).invoke(tm, direct, callback);
+                else manager.getMethod("startTethering", request, java.util.concurrent.Executor.class, c).invoke(tm,
+                        builder.getMethod("build").invoke(builder.getConstructor(int.class).newInstance(0 /* TETHERING_WIFI */)), direct, callback);
+            }
+            log("tethering asked");
+        } catch (ReflectiveOperationException | RuntimeException e) { log("tethering failed " + (e.getCause() != null ? e.getCause() : e)); }
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            log("tethering supported " + cm.getClass().getMethod("isTetheringSupported").invoke(cm));
+        } catch (ReflectiveOperationException | RuntimeException e) { log("tethering supported failed " + (e.getCause() != null ? e.getCause() : e)); }
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {

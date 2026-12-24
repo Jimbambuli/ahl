@@ -73,9 +73,11 @@ final class DesktopKey {
     }
 
     static void desktop(boolean locked, boolean awake) {
+        boolean locks = locked && !DesktopKey.locked;
         DesktopKey.locked = locked;
         DesktopKey k;
         synchronized (DesktopKey.class) { k = instance; }
+        if (k != null && locks && !k.lpu.isSecure(USER)) DesktopScreenCast.locked();   // no keyguard of Android then, which ends it on a device
         if (k != null && awake && !locked) k.handler.post(() -> { if (k.active()) k.unlock("the desktop is unlocked"); });
     }
 

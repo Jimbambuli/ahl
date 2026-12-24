@@ -1,0 +1,122 @@
+# What AOSP's licence metadata do not know, for tools/licenses.py. Paths of files as in /app, others in the AOSP tree
+#   file GLOB ORIGIN...       where a delivered file comes from: a directory of the AOSP tree, module:DIRECTORY:NAME, ahl (this repository), apk (the APK's assets/licenses), a name of a text line
+#   package DIR TEXT...       a directory whose Android.bp names no licence
+#   text LICENCE TEXT...      the texts of a licence module that names none
+#   reviewed LICENCE REASON   a licence AOSP marks as by exception only: read, and AHL may hand it on
+#   nosource DIR REASON       prebuilt parts with a licence of this kind in AOSP's list for the directory, of which nothing under it is delivered (not in sources.tsv)
+#   with DIR ORIGIN...        parts of DIR also contain ORIGIN (generated or included code)
+
+# the world: what components/device.sh adds itself
+file ahl/device/system/bin/ahl_init_sockets                          vendor/ahl
+file ahl/device/system/lib64/libahl_d_*.so                           vendor/ahl
+file ahl/device/system/system_ext/bin/ahl_resolv                     vendor/ahl
+file ahl/device/system/system_ext/etc/init/ahl_resolv.rc             vendor/ahl
+file ahl/device/vendor/etc/init/ahl_*.rc                             vendor/ahl
+file ahl/device/vendor/etc/vintf/manifest/ahl_*.xml                  vendor/ahl
+file ahl/device/vendor/etc/permissions/ahl_desktop.xml               vendor/ahl
+file ahl/device/vendor/etc/primary_audio_policy_configuration.xml    vendor/ahl
+file ahl/device/vendor/etc/seccomp_policy/*.policy                   vendor/ahl
+file ahl/device/vendor/etc/audio_effects_config.xml                  frameworks/av
+file ahl/device/vendor/etc/audio_policy_configuration.xml            frameworks/av
+file ahl/device/vendor/etc/audio_policy_volumes.xml                  frameworks/av
+file ahl/device/vendor/etc/default_volume_tables.xml                 frameworks/av
+file ahl/device/vendor/etc/r_submix_audio_policy_configuration.xml   frameworks/av
+file ahl/device/vendor/etc/surround_sound_configuration_5_0.xml      frameworks/av
+file ahl/device/vendor/etc/task_profiles.json                        system/core/libprocessgroup
+file ahl/device/vendor/etc/permissions/android.*.xml                 frameworks/native
+file ahl/device/vendor/etc/init/android.hardware.gatekeeper-service.nonsecure.rc   hardware/interfaces
+file ahl/device/vendor/etc/vintf/manifest/android.hardware.*         hardware/interfaces
+file ahl/device/vendor/etc/aconfig/*                                 build/make
+file ahl/device/vendor/build.prop                                    build/make
+file ahl/device/linkerconfig/*                                       system/linkerconfig
+file ahl/device/init.environ.rc                                      system/core/rootdir
+file ahl/device/files.txt                                            vendor/ahl
+file ahl/device/product                                              build/make
+file ahl/device/system_ext                                           build/make
+file ahl/device/vendor/bin/hw/android.hardware.graphics.composer3-service.ranchu   module:device/generic/goldfish/hals/hwc3:android.hardware.graphics.composer3-service.ranchu
+file ahl/device/vendor/lib64/hw/vulkan.virtio.so                     external/mesa3d prebuilts/clang/host/linux-x86
+
+# beside the world
+file ahl/broker/*.svg               ahl android-robot
+file ahl/broker/*                   ahl
+file ahl/own/*                      ahl
+file ahl/data/*                     ahl
+file ahl/components.txt             ahl
+file ahl/venus/*                    virglrenderer
+file ahl/starter/ahl-settings.apk   apk
+file bin/*                          ahl
+file share/icons/*                  ahl android-robot
+file lib/libpcsclite*.so*           pcsc-lite
+file share/doc/pcsc-lite/*          pcsc-lite
+file share/*                        ahl
+text virglrenderer   ahl/venus/licenses/COPYING
+text android-robot   ahl/data/android-robot.txt
+text pcsc-lite       share/doc/pcsc-lite/COPYING
+
+# directories of AOSP without a licence in their Android.bp: their own text, or the Apache License 2.0 their files' headers name
+package build/release                                          build/soong/licenses/LICENSE
+package external/cronet                                        external/cronet/stable/LICENSE
+package external/fhir/spec/r4                                  external/fhir/spec/r4/LICENSE
+package external/google-smali                                  external/google-smali/LICENSE external/google-smali/third_party/NOTICE
+package external/kotlinx.serialization                         external/kotlinx.serialization/LICENSE external/kotlinx.serialization/license/NOTICE.txt
+package external/liblc3                                        external/liblc3/LICENSE
+package external/llvm-libc                                     external/llvm-libc/LICENSE
+package external/perfmark                                      external/perfmark/LICENSE external/perfmark/NOTICE
+package frameworks/libs/systemui                               build/soong/licenses/LICENSE
+package packages/modules/ConfigInfrastructure                  build/soong/licenses/LICENSE
+package packages/modules/Connectivity/bpf/loader               build/soong/licenses/LICENSE
+package packages/modules/Profiling                             build/soong/licenses/LICENSE
+package packages/modules/Telephony                             build/soong/licenses/LICENSE
+package packages/modules/Virtualization                        build/soong/licenses/LICENSE
+package packages/modules/Wifi                                  build/soong/licenses/LICENSE
+package packages/services/Car                                  build/soong/licenses/LICENSE
+package prebuilts/jdk/jdk21                                    prebuilts/jdk/jdk21/linux-x86/legal/java.base/LICENSE prebuilts/jdk/jdk21/linux-x86/legal/java.base/ASSEMBLY_EXCEPTION
+
+# licence modules without a text
+text external_cronet_license                          external/cronet/stable/LICENSE
+text external_chromium-webview_license                -     # licenses/webview-credits.html.gz
+text external_protobuf_libcore_private_stubs_license  libcore/LICENSE
+text external_rust_crabbyavif_license                 external/rust/crabbyavif/LICENSE
+text device_generic_goldfish_license                  build/soong/licenses/LICENSE
+text frameworks_opt_telephony_license                 build/soong/licenses/LICENSE
+text hardware_google_aemu_license                     hardware/google/aemu/LICENSE
+text hardware_google_gfxstream_license                hardware/google/gfxstream/LICENSE
+text packages_apps_Bluetooth_license                  packages/modules/Bluetooth/NOTICE
+text packages_apps_DocumentsUI_res_drawable_pd_license   -  # public domain
+text packages_modules_AdServices_license              packages/modules/AdServices/NOTICE
+text prebuilts_clang_host_linux-x86_license           prebuilts/clang/host/linux-x86/clang-r*/NOTICE
+text prebuilts_runtime_license                        build/soong/licenses/LICENSE
+text prebuilts_rust_stdlib_license                    prebuilts/rust/linux-x86/1.*/share/doc/rustc/COPYRIGHT-library.html prebuilts/rust/linux-x86/1.*/lib/rustlib/src/rust/library/stdarch/LICENSE-*
+text apex_ca-certificates_license                     -     # certificates
+text system_ca-certificates_license                   -
+
+# marked by AOSP as by exception only or as no contribution: read on 23.12.2026
+reviewed adobe_hdr_gain_map_license         the notice of Adobe it asks for is in the texts
+reviewed apex_ca-certificates_license       root certificates of public authorities
+reviewed system_ca-certificates_license     root certificates of public authorities and of the Wi-Fi Alliance
+reviewed external_aac_license               redistribution with its text and the source for free; no patent licence
+reviewed external_dagger2_license           Apache License 2.0
+reviewed external_dng_sdk_license           grants distribution for any purpose; its notice of Adobe is in the texts
+reviewed external_elfutils_license          GFDL: documentation, not delivered
+reviewed external_expat_license             GFDL: documentation, not delivered
+reviewed external_flac_license              GFDL: documentation, not delivered
+reviewed external_google-fonts_source-sans-pro_license   SIL Open Font License 1.1, unchanged fonts
+reviewed external_libxml2_license           GFDL: documentation, not delivered
+reviewed external_fft2d_license             use, copying and changes for any purpose
+reviewed external_iamf_tools_license        BSD with the patent licence of the Alliance for Open Media
+reviewed external_libaom_license            BSD with the patent licence of the Alliance for Open Media
+reviewed external_mesa3d_license            GPL and exception: headers of other drivers and documentation, not delivered
+reviewed frameworks_av_license              the exception's files are Apache License 2.0 today; codecs without a patent licence
+reviewed frameworks_opt_telephony_license   files under the Apache License 2.0 with the note "Not a Contribution"
+
+# prebuilt directories whose list names a licence that asks for the source: what the world has of them is under another one
+nosource external/kotlinc          delivered: Kotlin's library, Apache License 2.0; the MPL is Rhino's, in the compiler
+nosource prebuilts/cmdline-tools   the build's lint checks, no class of them in the world
+nosource prebuilts/module_sdk/art  the ART module's API for the build; ART and the core library are built from art and libcore
+nosource prebuilts/r8              the build's annotations and dexer, no class of them in the world
+nosource prebuilts/sdk             delivered: AndroidX, Apache License 2.0; the CPL is of tools/
+nosource prebuilts/tools           delivered: Guava's ListenableFuture, Apache License 2.0; the rest are annotation processors and tools of the build
+
+# generated from the protocols of another directory
+with vendor/ahl/composer3   external/wayland-protocols
+with vendor/ahl/desktop     external/wayland-protocols

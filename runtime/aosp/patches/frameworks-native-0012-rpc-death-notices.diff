@@ -1,0 +1,161 @@
+libbinder: RPC death notices on a thread of their own, attached to the Java VM
+
+When a session ends, libbinder calls the death recipients of its proxies on
+the thread that found the end. That thread may be in a call whose caller holds
+locks: a recipient that takes another lock deadlocks (system_server's window
+manager, when an app dies). It may also not belong to the Java VM, while the
+recipients and the released binders are Java's.
+
+Tell them on a thread of their own, as the kernel's binder does with
+BR_DEAD_BINDER, and attach every thread that releases a session's binders to
+the VM for that time. If the VM has already ended, the process is ending too
+and the binders stay. JvmUtils.h finds the VM on host Linux as well, by
+JNI_GetCreatedJavaVMs.
+
+diff --git a/libs/binder/JvmUtils.h b/libs/binder/JvmUtils.h
+--- a/libs/binder/JvmUtils.h
++++ b/libs/binder/JvmUtils.h
+@@ -13,13 +13,13 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
++#if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
+ #include <dlfcn.h>
+ #include <jni.h>
+ extern "C" JavaVM* AndroidRuntimeGetJavaVM();
+ #endif
+ namespace {
+-#if !defined(__ANDROID__) || defined(__ANDROID_RECOVERY__)
++#if !(defined(__ANDROID__) || defined(__linux__)) || defined(__ANDROID_RECOVERY__)
+ static void* getJavaVM() {
+     return nullptr;
+ }
+@@ -28,10 +28,20 @@ bool isThreadAttachedToJVM() {
+ }
+ #else
+ static JavaVM* getJavaVM() {
++#if defined(__ANDROID__)
+     static auto fn = reinterpret_cast<decltype(&AndroidRuntimeGetJavaVM)>(
+             dlsym(RTLD_DEFAULT, "AndroidRuntimeGetJavaVM"));
+     if (fn == nullptr) return nullptr;
+     return fn();
++#else
++    // No AndroidRuntimeGetJavaVM outside Android: the VM the process created, if any.
++    static auto fn = reinterpret_cast<decltype(&JNI_GetCreatedJavaVMs)>(
++            dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs"));
++    JavaVM* vm = nullptr;
++    jsize n = 0;
++    if (fn == nullptr || fn(&vm, 1, &n) != JNI_OK || n < 1) return nullptr;
++    return vm;
++#endif
+ }
+ 
+ bool isThreadAttachedToJVM() {
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -38,7 +38,7 @@
+ 
+ #include "BuildFlags.h"
+ #include "FdTrigger.h"
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
++#if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
+ #include "JvmUtils.h"
+ #endif
+ #include "OS.h"
+@@ -392,7 +392,7 @@ RpcSession::PreJoinSetupResult RpcSession::preJoinSetup(
+ }
+ 
+ namespace {
+-#if !defined(__ANDROID__) || defined(__ANDROID_RECOVERY__)
++#if !(defined(__ANDROID__) || defined(__linux__)) || defined(__ANDROID_RECOVERY__)
+ class JavaThreadAttacher {};
+ #else
+ // RAII object for attaching / detaching current thread to JVM if Android Runtime exists. If
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -35,6 +35,7 @@
+ #include <random>
+ #include <string>
+ #include <thread>
++#include "JvmUtils.h"
+ 
+ #include <inttypes.h>
+ #include <pthread.h>
+@@ -191,6 +192,32 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
+     LOG_ALWAYS_FATAL("Invalid FileDescriptorTransportMode: %d", static_cast<int>(mode));
+ }
+ 
++namespace {
++// Attaches the thread to the Java VM while it lives, if it is not attached.
++class JavaVmThread {
++public:
++    JavaVmThread() : mVm(isThreadAttachedToJVM() ? nullptr : getJavaVM()) {
++        JNIEnv* env;
++        if (mVm != nullptr && mVm->AttachCurrentThread(&env, nullptr) != JNI_OK) {
++            mVm = nullptr;
++            mVmEnds = true;
++        }
++    }
++    ~JavaVmThread() {
++        if (mVm != nullptr) mVm->DetachCurrentThread();
++    }
++    JavaVmThread(const JavaVmThread&) = delete;
++    void operator=(const JavaVmThread&) = delete;
++    // No Java object may be released or called on this thread.
++    bool vmEnds() const { return mVmEnds; }
++
++private:
++    JavaVM* mVm;
++    bool mVmEnds = false;
++};
++
++} // namespace
++
+ RpcState::RpcState() {}
+ RpcState::~RpcState() {}
+ 
+@@ -393,13 +420,24 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
+         }
+     }
+     _l.unlock();
++    if (remoteBinders.empty()) return OK;
+ 
+-    for (const auto& binder : remoteBinders) {
+-        if (binder->remoteBinder() &&
+-            binder->remoteBinder()->getPrivateAccessor().rpcSession() == session) {
+-            binder->remoteBinder()->sendObituary();
++    // Not on the thread that finds the end, whose caller may hold its locks, as BR_DEAD_BINDER.
++    const int error = rpcStartThread([s = session, binders = std::move(remoteBinders)]() mutable {
++        JavaVmThread java;
++        if (java.vmEnds()) {
++            (void)new auto(std::move(binders));
++            return;
+         }
+-    }
++        for (const auto& binder : binders) {
++            if (binder->remoteBinder() && binder->remoteBinder()->getPrivateAccessor().rpcSession() == s) {
++                binder->remoteBinder()->sendObituary();
++            }
++        }
++        binders.clear();
++        s.clear();
++    });
++    LOG_ALWAYS_FATAL_IF(error != 0, "No thread for the obituaries: %s", strerror(error));
+     return OK;
+ }
+ 
+@@ -447,6 +485,11 @@ void RpcState::clear(RpcMutexUniqueLock nodeLock) {
+     mNodeForAddress.clear(); // RpcState isn't reusable, but for future/explicit
+ 
+     nodeLock.unlock();
++    JavaVmThread java;
++    if (java.vmEnds()) {
++        (void)new auto(std::move(temp));
++        return;
++    }
+     temp.clear(); // explicit
+ }
+ 

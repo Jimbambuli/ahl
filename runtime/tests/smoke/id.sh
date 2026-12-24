@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "id": identity of an app's processes on the device world (idtest): the uid as each way of asking answers it in app and isolated processes, two processes of one app (calling uid/pid, callback, death notification), session handover by SCM_RIGHTS, a session written by another process is refused and its connection ended (frameworks-native-0030), a forked child cannot use its parent's session, the WebView renderer crashing and restarting.
+# Smoke test "id": identity of an app's processes on the device world (idtest): the uid as each way of asking answers it in app and isolated processes, two processes of one app (calling uid/pid, callback, death notification), session handover by SCM_RIGHTS, a session written by another process is refused and its connection ended (frameworks/native rpc-server-reads-only-its-peer), a forked child cannot use its parent's session, the WebView renderer crashing and restarting.
 # Recorded, not checked: what pidfd_getfd gives the app of the sandbox' pid 1 (ZF1).
 # usage: id.sh TREE OUTDIR    exit 0 if all hold (OUTDIR/summary.txt; OUTDIR/id.txt: the app's lines)
 . $(dirname $0)/world.sh; world_init "$1" "$2"

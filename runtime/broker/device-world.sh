@@ -11,7 +11,7 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # no core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-# the WebView library's reservation in every zygote (frameworks-base-0043): one address for all as on a device, below the libraries
+# the WebView library's reservation in every zygote (frameworks/base webview-address-of-the-world): one address for all as on a device, below the libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of earlier versions (box.sh appzygote), which keep removed versions' files
 rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app
@@ -27,149 +27,34 @@ world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this s
   log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
 for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$WP/product /product" "$DV/system/system_ext /system_ext" \
          "$WP/linkerconfig /linkerconfig" "${AHL_VIEW}props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
-PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (cp -rs below)
+PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (below)
 # /product as the device build's plus the starter app as a privileged app (a device's installer and launcher), named by its device path so app sandboxes show it too
-cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
+# (its directories are links as a whole but those the world adds to: a file below is the file itself, which MediaProvider opens with O_NOFOLLOW)
+for d in etc/permissions etc priv-app .; do mkdir -p $WP/product/$d
+  for f in /system/product/$d/*; do [ -e $WP/product/$d/${f##*/} ] || ln -s ${f/\/.\//\/} $WP/product/$d/; done; done
+S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
 if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/permissions
   # -p: the same time at every start, else the PackageManager collects its certificates again and its cache entry is stale
   cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; SI=$(sha256sum < $S | cut -c1-16)
   cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
-# Sensors: those the desktop has now (native/sensors.c) are the world's sensors HAL list and hardware features, else none; later ones are dynamic sensors
-N=$(readlink -f $T/own); : > $V/sensors
-[ -x $N/bin/ahl_sensors ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_sensors > $V/sensors 2>> $V/sensors.log || true
-for n in light proximity magnetic_field:compass; do
-  if grep -qx ${n%:*} $V/sensors; then mkdir -p $WP/product/etc/permissions; n=${n#*:}
-    printf '<permissions>\n    <feature name="android.hardware.sensor.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.sensor.$n.xml; fi
-done
-# Bluetooth: the adapter is the desktop's (BlueZ); the features bluetooth and bluetooth_le are the product's on every desktop
-# (a named deviation as Wi-Fi's). V/bluetooth tells the broker whether an adapter exists and is powered; later ones need a restart
-: > $V/bluetooth
-[ -x $N/bin/ahl_bluetooth ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_bluetooth > $V/bluetooth 2>> $V/bluetooth.log || true
-# Location: the network provider is AHL Settings' (the desktop's location or a place set by hand, ahl.HostLocation: mode desktop,
-# manual, gps). The GPS feature only with mode gps and a place, or mode desktop on a satellite receiver (never with manual, so the
-# two places never differ); a change of the mode is there with the next start
-LF=$AHL_SYS/system/ahl-location
-if [ -f $LF ] && { { grep -qx 'mode gps' $LF && grep -q '^lat ' $LF && grep -q '^lon ' $LF; } || { ! grep -q '^mode ' $LF && grep -qx 'gnss 1' $LF; }; }; then
-  mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.location" />\n    <feature name="android.hardware.location.gps" />\n</permissions>\n' \
-    > $WP/product/etc/permissions/android.hardware.location.gps.xml; fi
-# Fingerprint: with a fprintd device now the world has android.hardware.fingerprint and AHL's fingerprint HAL, else none, as a
-# device without a reader; a reader that comes later is there with the next start
-: > $V/fprint
-[ -x $N/bin/ahl_fprint ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_fprint > $V/fprint 2>> $V/fprint.log || true
-if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.fingerprint" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.fingerprint.xml; fi
-# Cameras: with a PipeWire camera now the world has camera and camera.front, else neither; camera.external and camera.any stay
-# (a later camera is listed at once, the two features need a restart)
-: > $V/camera
-[ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 15 $N/bin/ahl_camera --probe > $V/camera 2>> $V/camera.log || true
-if grep -qx camera $V/camera; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.camera" />\n    <feature name="android.hardware.camera.front" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.camera.xml
-  # its recording profiles: the product's in a size the camera has (CamcorderProfile promises sizes the camera takes); MediaProfiles reads /product first
-  awk 'FNR == NR { if ($1 == "size") has[$2] = 1; next } /<EncoderProfile / { b = ""; inb = 1; keep = 0 }
-    inb && match($0, /width="[0-9]+" height="[0-9]+"/) { split(substr($0, RSTART, RLENGTH), a, "\""); keep = (a[2] "x" a[4]) in has }
-    inb { b = b $0 "\n"; if (/<\/EncoderProfile>/) { inb = 0; if (keep) { printf "%s", b; n++ } }; next } { print } END { exit !n }' \
-    $V/camera /vendor/etc/media_profiles_V1_0.xml > $V/profiles.xml && cp $V/profiles.xml $WP/product/etc/media_profiles_V1_0.xml \
-    || log "camera: no recording profile in its sizes, all of the product's stay"; fi
-# Telephony: with a ModemManager modem now the world has the telephony features and AHL's radio HAL (SIM, network, signal, SMS), else
-# none; no calls or mobile data (the data connection is NetworkManager's). A modem that comes later needs a restart. The device's
-# SMS/voice/data abilities are these features, its first API level being 35
-: > $V/modem
-[ -x $N/bin/ahl_modem ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_modem > $V/modem 2>> $V/modem.log || true
-if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n    <feature name="android.hardware.telephony.messaging" />\n</permissions>\n' \
-    > $WP/product/etc/permissions/android.hardware.telephony.xml; fi
-# USB host: with a device of the desktop's USB portal now (a root hub counts) the world has android.hardware.usb.host and
-# UsbService, else neither; each device is opened only with the user's yes
-: > $V/usb
-env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
-  --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true
-if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
-# Touch screen: with touch on the desktop's seat now the world has android.hardware.touchscreen (faketouch stays), without a
-# multitouch level; Mutter reports touch only after the first one, so the next start may have it
-: > $V/seat
-[ -x $N/bin/ahl_seat ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_seat > $V/seat 2>> $V/seat.log || true
-if grep -qx touch $V/seat; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.touchscreen" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.touchscreen.xml; fi
-# The socket families of an app's sandbox, natively as the Flatpak's seccomp filter has them (only AF_UNSPEC, AF_UNIX, AF_INET,
-# AF_INET6, AF_NETLINK: a device keeps the others from an app by SELinux, which the world has not). The BPF program as bwrap takes
-# it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
-if [ ! -f /.flatpak-info ]; then
-  ins() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)))"; }
-  LD=0x20 JEQ=0x15 JGE=0x35 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, BPF_JMP|BPF_JGE|BPF_K, BPF_RET|BPF_K; SECCOMP_RET_*
-  { ins $LD 0 0 4                       #  0 the architecture (seccomp_data.arch)
-    ins $JEQ 1 0 0xc000003e             #  1 AUDIT_ARCH_X86_64: 3
-    ins $JEQ 3 12 0xc00000b7            #  2 AUDIT_ARCH_AARCH64: 6; another: 15
-    ins $LD 0 0 0                       #  3 x86_64: the call's number
-    ins $JGE 10 0 0x40000000            #  4 an x32 call: 15
-    ins $JEQ 2 10 41                    #  5 socket: 8; another call: 16
-    ins $LD 0 0 0                       #  6 aarch64: the call's number
-    ins $JEQ 0 8 198                    #  7 socket: 8; another call: 16
-    ins $LD 0 0 16                      #  8 the family (args[0])
-    ins $JEQ 6 0 0; ins $JEQ 5 0 1; ins $JEQ 4 0 2; ins $JEQ 3 0 10; ins $JEQ 2 0 16   # 9-13 AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6, AF_NETLINK: 16
-    ins $RET 0 0 $((ERRNO | 97))        # 14 EAFNOSUPPORT
-    ins $RET 0 0 $((ERRNO | 38))        # 15 ENOSYS
-    ins $RET 0 0 $ALLOW                 # 16
-  } > $V/app-seccomp.bpf
-fi
-# init.rc's /data directories the services expect, and /data/local/tmp, where a test's shell command writes for a service's to read
-ahl_shared
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
-[ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
-# /data/resource-cache: idmap2d's idmaps, which every app reads
-mkdir -p $AHL_SYS/resource-cache
-# /data/user/0 is a relative link to /data/data as vold makes it, so that it resolves alike outside the sandbox; an older world's
-# user/0 directory becomes data
-[ -d $AHL_SYS/user/0 ] && [ ! -L $AHL_SYS/user/0 ] && [ ! -e $AHL_SYS/data ] && mv -T $AHL_SYS/user/0 $AHL_SYS/data
-mkdir -p $AHL_SYS/data $AHL_SYS/user; [ -L $AHL_SYS/user/0 ] || ln -s ../data $AHL_SYS/user/0
-# the global dalvik-cache of its ISA, where artd writes the code of read-only partitions; the broker is the system server without a zygote
-mkdir -p $AHL_SYS/dalvik-cache/x86_64; chmod 0711 $AHL_SYS/dalvik-cache/x86_64
-# the APEXes' data directories, which apexd and vold make on a device and modules assume (WifiConfigStore.createFile)
-for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
-  mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
-world_link $AHL_SYS /data
-# The shared storage, vold's emulated volume (StandIns.Vold): user N's at /data/media/N, storage/N of the data directory
-# (AHL_STORE), with a device's links /storage/self/primary and /sdcard; an older world's storage/ content moves to storage/0
-if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
-  for e in $AHL_STORE/* $AHL_STORE/.[!.]*; do [ -e "$e" ] && [ "$e" != $AHL_STORE/.0 ] && mv "$e" $AHL_STORE/.0/; done; mv $AHL_STORE/.0 $AHL_STORE/0; fi
-[ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
-  || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
-mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
-# The desktop's folders (XDG) are user 0's Download, Documents, Pictures, Music and Movies unless AHL Settings switched one off:
-# the folder is then a symlink to the desktop's, shown by box.sh to the system's packages alone (apps reach it through
-# MediaProvider and friends, as scoped storage). The world's own folder is kept aside in storage/.world/0; nothing is copied;
-# none where the desktop has no such folder. AHL_FOLDERS: shown (ANDROID=DESKTOP:...); AHL_DESKTOP_DIRS: all there are
-xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
-  local n=XDG_$1_DIR v; v=${!n}
-  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
-  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
-  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
-}
-AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
-for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents Pictures:PICTURES:pictures Music:MUSIC:music Movies:VIDEOS:videos; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
-  d=$(xdg_dir $k); [ -z "$d" ] || AHL_DESKTOP_DIRS+=${AHL_DESKTOP_DIRS:+:}$n=$d
-  ! grep -qxF "io.github.jimbambuli.ahl.settings $s off" $AHL_SYS/system/app-config 2> /dev/null || d=
-  if [ -n "$d" ] && [ ! -L $l ] && [ -e $l ] && [ -e $KW/$n ]; then log "folders: $n: $l and $KW/$n both there, the world's own"; d=; fi
-  if [ -n "$d" ]; then
-    [ -L $l ] || { [ ! -e $l ] || { mkdir -p $KW; mv -T $l $KW/$n; }; }
-    ln -sfn -- "$d" $l; AHL_FOLDERS+=${AHL_FOLDERS:+:}/storage/emulated/0/$n=$d; log "folders: $n is the desktop's"
-  elif [ -L $l ]; then unlink $l; if [ -d $KW/$n ]; then mv -T $KW/$n $l; else mkdir $l; fi
-  fi
-done
-export AHL_FOLDERS AHL_DESKTOP_DIRS; [ -z "$AHL_FOLDERS" ] || PATHS+=:$AHL_FOLDERS
+mkdir -p $AHL_LOG
+# What the desktop has now, asked all at once; read below ("ask"): one helper that waits (a service of the desktop that starts for it) keeps none of the others
+N=$(readlink -f $T/own); ASK=()
+ask() { local n=$1; shift; : > $V/$n; env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout "$@" > $V/$n 2>> $V/$n.log & ASK+=($!); }
+for n in sensors bluetooth fprint nfc modem seat; do if [ -x $N/bin/ahl_$n ]; then ask $n 10 $N/bin/ahl_$n; else : > $V/$n; fi; done
+if [ -x $N/bin/ahl_camera ]; then ask camera 15 env -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $N/bin/ahl_camera --probe; else : > $V/camera; fi
+ask usb 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}"
+ask print 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Print version
 # the linker configuration, plus the real paths of /data and /data/app: where /data/app is a symlink (a portal sub-sandbox) the
 # linker checks an app's files by their real path (ART's dlopen of its oat/x86_64/base.odex)
 cp -r $DV/linkerconfig/. $WP/linkerconfig/; chmod -R u+w $WP/linkerconfig
-for f in $WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
-  sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f
-  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data$#&\n\1 += '$(readlink -f $AHL_HOME)'#' -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
-    -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' $f; done
+LC=($WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt)
+sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f $AHL_SYS)'\2#' ${LC[@]}
+sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data$#&\n\1 += '$(readlink -f $AHL_HOME)'#' -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
+  -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' ${LC[@]}
 # an APEX's program finds its ld.config.txt by its path under /apex taken from /proc/self/exe, which in a portal sub-sandbox is the
 # real path: so the general file has every APEX's section too
-d=; c=; for f in $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
-  d+=$(grep '^dir\.' $f)$'\n'; c+=$(grep -v '^dir\.' $f)$'\n'; done
-[ -n "$d" ] && { printf '%s' "$d"; cat $WP/linkerconfig/ld.config.txt; printf '%s' "$c"; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all $WP/linkerconfig/ld.config.txt
+{ grep -h '^dir\.' ${LC[@]:1}; cat ${LC[0]}; grep -hv '^dir\.' ${LC[@]:1}; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all ${LC[0]}
 # init's property loading in init's order (later values win; AHL's fixed values are the product's) and what init and servicemanager set at run time
 { cat $DV/system/build.prop $DV/system/system_ext/etc/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $T/data/build.prop 2>/dev/null || true
   printf '%s\n' ro.property_service.version=2 servicemanager.ready=true; } > $V/props0.txt
@@ -220,8 +105,132 @@ cd /
 PD="untrusted_app priv_app platform_app system_server"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
 env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
+# meanwhile, what nothing before the broker reads
+# the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
+. $B/render-server.sh; render_server_start $V/venus; ln -s $V/venus/vtest /dev/socket/venus
+# The socket families of an app's sandbox, natively as the Flatpak's seccomp filter has them (only AF_UNSPEC, AF_UNIX, AF_INET,
+# AF_INET6, AF_NETLINK: a device keeps the others from an app by SELinux, which the world has not). The BPF program as bwrap takes
+# it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
+if [ ! -f /.flatpak-info ]; then
+  ins() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)))"; }
+  LD=0x20 JEQ=0x15 JGE=0x35 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, BPF_JMP|BPF_JGE|BPF_K, BPF_RET|BPF_K; SECCOMP_RET_*
+  { ins $LD 0 0 4                       #  0 the architecture (seccomp_data.arch)
+    ins $JEQ 1 0 0xc000003e             #  1 AUDIT_ARCH_X86_64: 3
+    ins $JEQ 3 12 0xc00000b7            #  2 AUDIT_ARCH_AARCH64: 6; another: 15
+    ins $LD 0 0 0                       #  3 x86_64: the call's number
+    ins $JGE 10 0 0x40000000            #  4 an x32 call: 15
+    ins $JEQ 2 10 41                    #  5 socket: 8; another call: 16
+    ins $LD 0 0 0                       #  6 aarch64: the call's number
+    ins $JEQ 0 8 198                    #  7 socket: 8; another call: 16
+    ins $LD 0 0 16                      #  8 the family (args[0])
+    ins $JEQ 6 0 0; ins $JEQ 5 0 1; ins $JEQ 4 0 2; ins $JEQ 3 0 10; ins $JEQ 2 0 16   # 9-13 AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6, AF_NETLINK: 16
+    ins $RET 0 0 $((ERRNO | 97))        # 14 EAFNOSUPPORT
+    ins $RET 0 0 $((ERRNO | 38))        # 15 ENOSYS
+    ins $RET 0 0 $ALLOW                 # 16
+  } > $V/app-seccomp.bpf
+fi
+# init.rc's /data directories the services expect, and /data/local/tmp, where a test's shell command writes for a service's to read
+ahl_shared
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
+chmod 0751 $AHL_SYS/app-staging
+[ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
+# /data/resource-cache: idmap2d's idmaps, which every app reads
+mkdir -p $AHL_SYS/resource-cache
+# /data/user/0 is a relative link to /data/data as vold makes it, so that it resolves alike outside the sandbox; an older world's
+# user/0 directory becomes data
+[ -d $AHL_SYS/user/0 ] && [ ! -L $AHL_SYS/user/0 ] && [ ! -e $AHL_SYS/data ] && mv -T $AHL_SYS/user/0 $AHL_SYS/data
+mkdir -p $AHL_SYS/data $AHL_SYS/user; [ -L $AHL_SYS/user/0 ] || ln -s ../data $AHL_SYS/user/0
+# the global dalvik-cache of its ISA, where artd writes the code of read-only partitions; the broker is the system server without a zygote
+mkdir -p $AHL_SYS/dalvik-cache/x86_64; chmod 0711 $AHL_SYS/dalvik-cache/x86_64
+# the APEXes' data directories, which apexd and vold make on a device and modules assume (WifiConfigStore.createFile)
+for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
+  mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
+world_link $AHL_SYS /data
+# The shared storage, vold's emulated volume (StandIns.Vold): user N's at /data/media/N, storage/N of the data directory
+# (AHL_STORE), with a device's links /storage/self/primary and /sdcard; an older world's storage/ content moves to storage/0
+if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
+  for e in $AHL_STORE/* $AHL_STORE/.[!.]*; do [ -e "$e" ] && [ "$e" != $AHL_STORE/.0 ] && mv "$e" $AHL_STORE/.0/; done; mv $AHL_STORE/.0 $AHL_STORE/0; fi
+[ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
+  || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
+mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
+# The desktop's folders (XDG) are user 0's Download, Documents, Pictures, Music and Movies unless AHL Settings switched one off:
+# the folder is then a symlink to the desktop's, shown by box.sh to the system's packages alone (apps reach it through
+# MediaProvider and friends, as scoped storage). The world's own folder is kept aside in storage/.world/0; nothing is copied;
+# none where the desktop has no such folder. AHL_FOLDERS: shown (ANDROID=DESKTOP:...); AHL_DESKTOP_DIRS: all there are
+xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
+  local n=XDG_$1_DIR v; v=${!n}
+  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
+  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
+  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
+}
+AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
+for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents Pictures:PICTURES:pictures Music:MUSIC:music Movies:VIDEOS:videos; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
+  d=$(xdg_dir $k); [ -z "$d" ] || AHL_DESKTOP_DIRS+=${AHL_DESKTOP_DIRS:+:}$n=$d
+  ! grep -qxF "io.github.jimbambuli.ahl.settings $s off" $AHL_SYS/system/app-config 2> /dev/null || d=
+  if [ -n "$d" ] && [ ! -L $l ] && [ -e $l ] && [ -e $KW/$n ]; then log "folders: $n: $l and $KW/$n both there, the world's own"; d=; fi
+  if [ -n "$d" ]; then
+    [ -L $l ] || { [ ! -e $l ] || { mkdir -p $KW; mv -T $l $KW/$n; }; }
+    ln -sfn -- "$d" $l; AHL_FOLDERS+=${AHL_FOLDERS:+:}/storage/emulated/0/$n=$d; log "folders: $n is the desktop's"
+  elif [ -L $l ]; then unlink $l; if [ -d $KW/$n ]; then mv -T $KW/$n $l; else mkdir $l; fi
+  fi
+done
+export AHL_FOLDERS AHL_DESKTOP_DIRS; [ -z "$AHL_FOLDERS" ] || PATHS+=:$AHL_FOLDERS
+wait ${ASK[@]} || true   # (what the desktop has, above)
+# Sensors: those the desktop has now (native/sensors.c) are the world's sensors HAL list and hardware features, else none; later ones are dynamic sensors
+for n in light proximity magnetic_field:compass; do
+  if grep -qx ${n%:*} $V/sensors; then mkdir -p $WP/product/etc/permissions; n=${n#*:}
+    printf '<permissions>\n    <feature name="android.hardware.sensor.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.sensor.$n.xml; fi
+done
+# Bluetooth: the adapter is the desktop's (BlueZ); the features bluetooth and bluetooth_le are the product's on every desktop
+# (a named deviation as Wi-Fi's). V/bluetooth tells the broker whether an adapter exists and is powered; later ones need a restart
+# Location: the network provider is AHL Settings' (the desktop's location or a place set by hand, ahl.HostLocation: mode desktop,
+# manual, gps). The GPS feature only with mode gps and a place, or mode desktop on a satellite receiver (never with manual, so the
+# two places never differ); a change of the mode is there with the next start
+LF=$AHL_SYS/system/ahl-location
+if [ -f $LF ] && { { grep -qx 'mode gps' $LF && grep -q '^lat ' $LF && grep -q '^lon ' $LF; } || { ! grep -q '^mode ' $LF && grep -qx 'gnss 1' $LF; }; }; then
+  mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.location" />\n    <feature name="android.hardware.location.gps" />\n</permissions>\n' \
+    > $WP/product/etc/permissions/android.hardware.location.gps.xml; fi
+# Fingerprint: with a fprintd device now the world has android.hardware.fingerprint and AHL's fingerprint HAL, else none, as a
+# device without a reader; a reader that comes later is there with the next start
+if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.fingerprint" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.fingerprint.xml; fi
+# NFC: with a contactless smart card reader of pcscd's now the world has NFC, its app and AHL's NFC HAL, else none of it, as a device
+# without NFC; a reader that comes later is there with the next start. No card emulation: none of its features
+if grep -q '^nfc ' $V/nfc; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.nfc" />\n    <feature name="android.hardware.nfc.any" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.nfc.xml; fi
+# whether its app is persistent follows from the feature as the PackageManager parses it (persistentWhenFeatureAvailable): not from its cache of a world of the other kind
+n=$(grep -c '^nfc ' $V/nfc) || true; [ "$(cat $AHL_SYS/system/ahl_nfc 2> /dev/null)" = "${n/[1-9]*/1}" ] || { rm -f $AHL_SYS/system/package_cache/*/NfcNciApex*; echo "${n/[1-9]*/1}" > $AHL_SYS/system/ahl_nfc; }
+# Cameras: with a PipeWire camera now the world has camera and camera.front, else neither; camera.external and camera.any stay
+# (a later camera is listed at once, the two features need a restart)
+if grep -qx camera $V/camera; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.camera" />\n    <feature name="android.hardware.camera.front" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.camera.xml
+  # its recording profiles: the product's in a size the camera has (CamcorderProfile promises sizes the camera takes); MediaProfiles reads /product first
+  awk 'FNR == NR { if ($1 == "size") has[$2] = 1; next } /<EncoderProfile / { b = ""; inb = 1; keep = 0 }
+    inb && match($0, /width="[0-9]+" height="[0-9]+"/) { split(substr($0, RSTART, RLENGTH), a, "\""); keep = (a[2] "x" a[4]) in has }
+    inb { b = b $0 "\n"; if (/<\/EncoderProfile>/) { inb = 0; if (keep) { printf "%s", b; n++ } }; next } { print } END { exit !n }' \
+    $V/camera /vendor/etc/media_profiles_V1_0.xml > $V/profiles.xml && cp $V/profiles.xml $WP/product/etc/media_profiles_V1_0.xml \
+    || log "camera: no recording profile in its sizes, all of the product's stay"; fi
+# Telephony: with a ModemManager modem now the world has the telephony features and AHL's radio HAL (SIM, network, signal, SMS), else
+# none; no calls or mobile data (the data connection is NetworkManager's). A modem that comes later needs a restart. The device's
+# SMS/voice/data abilities are these features, its first API level being 35
+if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n    <feature name="android.hardware.telephony.messaging" />\n</permissions>\n' \
+    > $WP/product/etc/permissions/android.hardware.telephony.xml; fi
+# USB host: with a device of the desktop's USB portal now (a root hub counts) the world has android.hardware.usb.host and
+# UsbService, else neither; each device is opened only with the user's yes
+if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
+# Printing: with the desktop's Print portal the world has android.software.print and PrintManagerService (its dialog and printers are
+# the desktop's), else neither: PrintManager.print() gives no job, as on a device without printing
+if grep -q uint32 $V/print; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.software.print" />\n</permissions>\n' > $WP/product/etc/permissions/android.software.print.xml; fi
+# Touch screen: with touch on the desktop's seat now the world has android.hardware.touchscreen (faketouch stays), without a
+# multitouch level; Mutter reports touch only after the first one, so the next start may have it
+if grep -qx touch $V/seat; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.touchscreen" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.touchscreen.xml; fi
 # waits at most $2 s for a socket (the property service makes every domain's views first) and no longer than its server $3 lives
-await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt $2 ] && { [ -z "$3" ] || kill -0 $3 2> /dev/null; }; do sleep 0.1; done
+await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt $2 ] && { [ -z "$3" ] || kill -0 $3 2> /dev/null; }; do sleep 0.01; done
   [ $((SECONDS - t0)) -lt 2 ] || log "$1 after $((SECONDS - t0)) s (load $(cut -d' ' -f1 /proc/loadavg))"; [ -S $1 ]; }
 await_socket /dev/socket/property_service 60 $PS || { log "no property service ($(kill -0 $PS 2> /dev/null && echo "still starting after 60 s" || echo "ended"))"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system
@@ -233,13 +242,19 @@ await_socket /dev/socket/logdw 60 || log "no logd socket"
 # init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*)
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_sdk 2>> $AHL_LOG/device.log || log "derive_sdk: rc $?"
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
-# aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own
-mkdir -p $V/metadata/aconfig/flags $WP/aconfig/maps $WP/aconfig/boot; ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/
-world_link $V/metadata /metadata
+# aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own.
+# Made in this sandbox's tmpfs and copied: aconfigd syncs each of its files to the disk, which these, made anew at every start, need not be
+mkdir -p /metadata/aconfig/flags /metadata/aconfig/maps /metadata/aconfig/boot
 "${E0[@]}" /system/bin/aconfigd-system platform-init 2>> $AHL_LOG/device.log || log "aconfigd-system platform-init: rc $?"
 "${E0[@]}" /apex/com.android.configinfrastructure/bin/aconfigd-mainline init 2>> $AHL_LOG/device.log || log "aconfigd-mainline init: rc $?"
+mkdir $WP/aconfig; mv /metadata/aconfig/maps /metadata/aconfig/boot $WP/aconfig/; mv /metadata $V/metadata
+ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/; world_link $V/metadata /metadata
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
+# what Vulkan and OpenGL ES the world has (below), asked while the boot image is relocated
+render_server_ready $V/venus || exit 1
+( timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"
+  timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)" ) & GPU=$!
 # The boot image is relocated once per start at a random address (relocate_boot_image) into a view at the ART APEX data's place, and
 # the broker and every zygote load it without relocating (-Xnorelocate), so that all share its pages; else each would relocate its own
 BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
@@ -255,16 +270,13 @@ else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocate
 # (the bionic linker reads them too). Preloaded for it alone (AHL_PRELOAD_ONCE): thread priorities without rights (libahl_d_prio), /dev/uinput without the kernel (libahl_d_uinput) and
 # the world's symlinks as mount points (AHL_PATHS), so that canonical paths stay under them as on a device. Its SELinux decisions
 # (AHL_SELINUX_*) are not inherited by the processes it starts. PATH: its glibc helpers use the host's or runtime's /usr/bin.
-# the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
-. $B/render-server.sh; render_server $V/venus || exit 1; ln -s $V/venus/vtest /dev/socket/venus
 # Vulkan: the features of what Vulkan in the world has (Mesa's Venus over this render server), asked before the PackageManager reads them; none without a GPU device
-timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"
+wait $GPU || true   # (above)
 f=; for k in level version compute; do n=$(sed -n "s/^$k //p" $V/vulkan)
   [ -n "$n" ] && [ "$n" -ge 0 ] && f="$f    <feature name=\"android.hardware.vulkan.$k\" version=\"$n\" />\n"; done
 [ -n "$f" ] && { mkdir -p $WP/product/etc/permissions; printf "<permissions>\n$f</permissions>\n" > $WP/product/etc/permissions/android.hardware.vulkan.xml; }
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # OpenGL ES: ro.opengles.version and the aep feature of what GLES in the world has (ANGLE on Venus), asked before system_server reads them; none where no context can be made
-timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)"
 n=$(sed -n 's/^version \([0-9]*\)$/\1/p' $V/gles)
 [ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
@@ -283,12 +295,14 @@ PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:ods
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
-bp=$!; wait -n $bp $PS || true
+bp=$!; trap : TERM   # SIGTERM (to all at a session's end): the wait returns, the broker writes and ends as below
+wait -n $bp $PS || true
 # a reboot of the world (AHL Settings' «Restart»: sys.powerctl "reboot,REASON"): ahl starts it anew after this one
 case $("${E0[@]}" /system/bin/getprop sys.powerctl) in reboot,ahl-*) p=$("${E0[@]}" /system/bin/getprop sys.powerctl); echo "${p#reboot,ahl-}" > $AHL_RUN/restart; log "sys.powerctl: $p";; esac
 # init's shutdown: the broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
 log "the broker ended, ending the sandbox"
+kill $(jobs -p) 2> /dev/null || true   # the reader and the render server have a pid namespace of their own and no reason to end by themselves
 # a portal sub-sandbox with its own pid namespace inside this one ends by itself now, and its bwrap reports that to the bwrap outside;
 # killed from here it cannot, and the one outside would wait for ever, an orphan of the user's session. At most 5 s
 ns=$(readlink /proc/self/ns/pid)

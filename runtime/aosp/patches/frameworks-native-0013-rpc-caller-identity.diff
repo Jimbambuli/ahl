@@ -1,0 +1,245 @@
+libbinder: the caller of an RPC transaction
+
+getCallingUid(), getCallingPid() and getCallingSid() answer for the kernel's
+binder only; in an RPC transaction they abort the process, or give its own
+identity if it has not used the kernel's binder. In AHL RPC binder is the only
+binder, and every permission check asks them.
+
+A session knows its peer's pid and uid: a Unix domain server takes them from
+SO_PEERCRED, others set them with setCallerIdentity(). During a transaction
+they are the calling identity. The SELinux context is the one seapp_contexts
+gives the uid with seinfo "default". As with the kernel's binder, a oneway
+call has no calling pid, and death notices and released references run with
+the thread's own identity. A session without an identity behaves as before.
+
+diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
+--- a/libs/binder/IPCThreadState.cpp
++++ b/libs/binder/IPCThreadState.cpp
+@@ -26,6 +26,9 @@
+ #include <utils/SystemClock.h>
+ 
+ #include <atomic>
++#include <map>
++#include <mutex>
++#include <string>
+ #include <errno.h>
+ #include <inttypes.h>
+ #include <pthread.h>
+@@ -568,6 +571,50 @@ int64_t IPCThreadState::clearCallingIdentity()
+     return token;
+ }
+ 
++// An RPC session carries no SELinux context: the one seapp_contexts gives the uid with seinfo
++// "default". Interned, so that getCallingSid's pointer stays valid.
++static const char* rpcCallingSid(uid_t uid) {
++    constexpr uint32_t kUserOffset = 100000, kAppStart = 10000, kIsolatedStart = 99000, kIsolatedEnd = 99999;
++    static auto* lock = new std::mutex();
++    static auto* sids = new std::map<uid_t, std::string>();
++    std::lock_guard<std::mutex> guard(*lock);
++    if (auto it = sids->find(uid); it != sids->end()) return it->second.c_str();
++    const uint32_t userId = uid / kUserOffset, appId = uid % kUserOffset;
++    const uint32_t userLow = 512 + (userId & 0xff), userHigh = 768 + ((userId >> 8) & 0xff);
++    char sid[96];
++    if (appId < kAppStart) {
++        snprintf(sid, sizeof(sid), "u:r:system_server:s0");
++    } else if (appId >= kIsolatedStart && appId <= kIsolatedEnd) {
++        snprintf(sid, sizeof(sid), "u:r:isolated_app:s0:c%u,c%u", userLow, userHigh);
++    } else {
++        const uint32_t app = appId - kAppStart;
++        snprintf(sid, sizeof(sid), "u:r:untrusted_app:s0:c%u,c%u,c%u,c%u", app & 0xff, 256 + ((app >> 8) & 0xff),
++                 userLow, userHigh);
++    }
++    return sids->emplace(uid, sid).first->second.c_str();
++}
++
++int64_t IPCThreadState::setRpcCallingIdentity(uid_t uid, pid_t pid, const char** origSid) {
++    int64_t token = packCallingIdentity(mHasExplicitIdentity, mCallingUid, mCallingPid);
++    *origSid = mCallingSid;
++    mCallingUid = uid;
++    mCallingSid = rpcCallingSid(uid);
++    mCallingPid = pid;
++    mHasExplicitIdentity = false;
++    return token;
++}
++
++void IPCThreadState::restoreRpcCallingIdentity(int64_t token, const char* sid) {
++    restoreCallingIdentity(token);
++    mCallingSid = sid;
++}
++
++const void* IPCThreadState::setRpcServingStackPointer(const void* sp) {
++    const void* orig = mServingStackPointer;
++    mServingStackPointer = sp;
++    return orig;
++}
++
+ bool IPCThreadState::hasExplicitIdentity() {
+     return mHasExplicitIdentity;
+ }
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -439,6 +439,12 @@ void RpcServer::establishConnection(
+     status_t status = OK;
+ 
+     int clientFdForLog = clientFd.fd.get();
++#ifdef __linux__
++    ucred peerCred{};
++    socklen_t peerCredLen = sizeof(peerCred);
++    bool hasPeerCred = reinterpret_cast<const sockaddr*>(addr.data())->sa_family == AF_UNIX &&
++            getsockopt(clientFdForLog, SOL_SOCKET, SO_PEERCRED, &peerCred, &peerCredLen) == 0;
++#endif
+     auto client = server->mCtx->newTransport(std::move(clientFd), server->mShutdownTrigger.get());
+     if (client == nullptr) {
+         ALOGE("Dropping accept4()-ed socket because sslAccept fails");
+@@ -530,6 +536,12 @@ void RpcServer::establishConnection(
+         }
+     }
+     if (status == OK && session != nullptr) {
++#ifdef __linux__
++        if (hasPeerCred) {
++            session->setCallerIdentity(peerCred.pid, peerCred.uid);
++        }
++#endif
++
+         std::function<sp<IBinder>(wp<RpcSession>, const void*, size_t)> factory;
+         {
+             RpcMutexLockGuard _l(server->mLock);
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -370,6 +370,19 @@ void RpcSession::preJoinThreadOwnership(RpcMaybeThread thread) {
+     }
+ }
+ 
++void RpcSession::setCallerIdentity(pid_t pid, uid_t uid) {
++    mCaller.store(static_cast<uint64_t>(uid) << 32 | static_cast<uint32_t>(pid));
++    mHasCaller.store(true);
++}
++
++bool RpcSession::getCallerIdentity(pid_t* pid, uid_t* uid) {
++    if (!mHasCaller.load()) return false;
++    uint64_t c = mCaller.load();
++    *pid = static_cast<pid_t>(c & 0xffffffffu);
++    *uid = static_cast<uid_t>(c >> 32);
++    return true;
++}
++
+ RpcSession::PreJoinSetupResult RpcSession::preJoinSetup(
+         std::unique_ptr<RpcTransport> rpcTransport) {
+     // must be registered to allow arbitrary client code executing commands to
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -1125,12 +1125,31 @@ status_t RpcState::processCommand(
+                        "used to distinguish callers)",
+     };
+     const IPCThreadState::SpGuard* origGuard;
+-    if (kernelBinderState != nullptr) {
++    pid_t callerPid;
++    uid_t callerUid;
++    int64_t origIdentity = 0;
++    const char* origSid = nullptr;
++    const void* origServingSp = nullptr;
++    const bool hasCaller = session->getCallerIdentity(&callerPid, &callerUid);
++    // The peer is the caller of its transactions only, as with BR_DEAD_BINDER and BR_RELEASE.
++    const bool isCall = hasCaller && command.command == RPC_COMMAND_TRANSACT;
++    if (hasCaller) {
++        kernelBinderState = IPCThreadState::self();
++        origGuard = kernelBinderState->pushGetCallingSpGuard(nullptr);
++    } else if (kernelBinderState != nullptr) {
+         origGuard = kernelBinderState->pushGetCallingSpGuard(&spGuard);
+     }
++    if (isCall) {
++        origIdentity = kernelBinderState->setRpcCallingIdentity(callerUid, callerPid, &origSid);
++        origServingSp = kernelBinderState->setRpcServingStackPointer(__builtin_frame_address(0));
++    }
+ 
+     auto guardUnguard = make_scope_guard([&]() {
+         if (kernelBinderState != nullptr) {
++            if (isCall) {
++                kernelBinderState->restoreRpcCallingIdentity(origIdentity, origSid);
++                kernelBinderState->setRpcServingStackPointer(origServingSp);
++            }
+             kernelBinderState->restoreGetCallingSpGuard(origGuard);
+         }
+     });
+@@ -1368,7 +1387,25 @@ processTransactInternalTailCall:
+                 bool origAllowNested = connection->allowNested;
+                 connection->allowNested = !oneway;
+ 
++#ifdef BINDER_WITH_KERNEL_IPC
++                int64_t origIdentity = 0;
++                const char* origSid = nullptr;
++                pid_t callingPid = 0;
++                uid_t callingUid = 0;
++                bool setCaller = false;
++                if (oneway) {
++                    setCaller = session->getCallerIdentity(&callingPid, &callingUid);
++                }
++                // As the kernel's binder: a oneway call has no sender to reply to, so its receiver gets no pid.
++                if (oneway) callingPid = 0;
++                if (setCaller) {
++                    origIdentity = IPCThreadState::self()->setRpcCallingIdentity(callingUid, callingPid, &origSid);
++                }
++#endif // BINDER_WITH_KERNEL_IPC
+                 replyStatus = target->transact(transaction->code, data, &reply, transaction->flags);
++#ifdef BINDER_WITH_KERNEL_IPC
++                if (setCaller) IPCThreadState::self()->restoreRpcCallingIdentity(origIdentity, origSid);
++#endif // BINDER_WITH_KERNEL_IPC
+ 
+                 connection->allowNested = origAllowNested;
+             } else {
+diff --git a/libs/binder/include/binder/IPCThreadState.h b/libs/binder/include/binder/IPCThreadState.h
+--- a/libs/binder/include/binder/IPCThreadState.h
++++ b/libs/binder/include/binder/IPCThreadState.h
+@@ -150,6 +150,12 @@ public:
+     // Restores PID/UID (not SID)
+     LIBBINDER_EXPORTED void restoreCallingIdentity(int64_t token);
+     LIBBINDER_EXPORTED bool hasExplicitIdentity();
++    // Sets the caller identity of an RPC binder command, with the SELinux context of its uid;
++    // returns the token and in origSid the context before, for restoreRpcCallingIdentity.
++    int64_t setRpcCallingIdentity(uid_t uid, pid_t pid, const char** origSid);
++    void restoreRpcCallingIdentity(int64_t token, const char* sid);
++    // Marks this thread as serving an RPC binder command; returns the old value.
++    const void* setRpcServingStackPointer(const void* sp);
+ 
+     // For main functions - dangerous for libraries to use
+     LIBBINDER_EXPORTED status_t setupPolling(int* fd);
+diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
+--- a/libs/binder/include/binder/RpcSession.h
++++ b/libs/binder/include/binder/RpcSession.h
+@@ -23,6 +23,7 @@
+ #include <utils/Errors.h>
+ #include <utils/RefBase.h>
+ 
++#include <atomic>
+ #include <map>
+ #include <optional>
+ #include <type_traits>
+@@ -116,6 +117,15 @@ public:
+      * Set the transport for sending and receiving file descriptors.
+      */
+     LIBBINDER_EXPORTED void setFileDescriptorTransportMode(FileDescriptorTransportMode mode);
++
++    /**
++     * Identity of the peer process, returned by IPCThreadState::getCallingUid/getCallingPid
++     * while a command of this session is processed. Server sessions on Unix domain sockets
++     * start with the peer's SO_PEERCRED.
++     */
++    LIBBINDER_EXPORTED void setCallerIdentity(pid_t pid, uid_t uid);
++    LIBBINDER_EXPORTED bool getCallerIdentity(pid_t* pid, uid_t* uid);
++
+     LIBBINDER_EXPORTED FileDescriptorTransportMode getFileDescriptorTransportMode();
+ 
+     /**
+@@ -397,6 +407,9 @@ private:
+     size_t mMaxOutgoingConnections = kDefaultMaxOutgoingConnections;
+     std::optional<uint32_t> mProtocolVersion;
+     FileDescriptorTransportMode mFileDescriptorTransportMode = FileDescriptorTransportMode::NONE;
++    // uid << 32 | pid, read for every command without mMutex
++    std::atomic<uint64_t> mCaller = 0;
++    std::atomic<bool> mHasCaller = false;
+ 
+     RpcConditionVariable mAvailableConnectionCv; // for mWaitingThreads
+ 

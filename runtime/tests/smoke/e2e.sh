@@ -21,13 +21,8 @@ if [ $C = kwin ]; then
 else
   MUTTER_DEBUG=focus,startup mutter --headless --wayland --no-x11 --wayland-display ahle2e --virtual-monitor 1600x1400 > $O/kwin.log 2>&1 & KP=$!
 fi
-echo 'wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
-  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }' > $O/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
-pipewire > $O/pipewire.log 2>&1 & PW1=$!
-for i in $(seq 100); do [ -S $O/xdg/pipewire-0 ] && break; sleep 0.1; done
-wireplumber > $O/wireplumber.log 2>&1 & PW2=$!; pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PW3=$!
-for i in $(seq 100); do [ -S $O/xdg/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
-pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
+. $B/pwprivate.sh; pw_private $O pulse; PW1=$PW_D PW2=$PW_W PW3=$PW_U
+pw_null_sink out rate=48000 channels=2
 python3 -I $B/nmfake.py $H/nm.ctl host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)

@@ -11,6 +11,7 @@
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks)
 #   AHL_SHELL  shell/     the shell's /data (box.sh am)
 #   AHL_VIEW   run-NAME   the sandboxes' views (box.sh), made anew while the broker runs
+#   links/     a link to the menu entry of each app dragged to the desktop (ahl.DesktopEntries.link)
 #   dalvik-cache/, keychain/, resource-cache/, shared_relro/ (AHL_SHARED): the world's /data entries that sandboxes read beside the broker
 #   layout     the layout of the data directory (AHL_LAYOUT)
 # A portal sub-sandbox gets a directory directly in ~/.var/app/<id>/sandbox by name (no descriptor: the session bus takes 16 per message),

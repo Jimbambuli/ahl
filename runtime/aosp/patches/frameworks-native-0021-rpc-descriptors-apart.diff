@@ -1,0 +1,67 @@
+libbinder: an RPC session's descriptors at high numbers
+
+A session's socket and pipe take the lowest free descriptors, from 3 in a
+small program. A shell uses these numbers itself: mksh closes every
+close-on-exec descriptor below 32 at its end, which fdsan aborts, and "exec 3>
+FILE" replaces the socket. Duplicate the session's descriptors to 256 and
+above.
+
+diff --git a/libs/binder/FdTrigger.cpp b/libs/binder/FdTrigger.cpp
+--- a/libs/binder/FdTrigger.cpp
++++ b/libs/binder/FdTrigger.cpp
+@@ -40,6 +40,8 @@ std::unique_ptr<FdTrigger> FdTrigger::make() {
+         ALOGE("Could not create pipe %s", strerror(errno));
+         return nullptr;
+     }
++    ret->mRead = binder::apartFromProgram(std::move(ret->mRead));
++    ret->mWrite = binder::apartFromProgram(std::move(ret->mWrite));
+ #endif
+     return ret;
+ }
+diff --git a/libs/binder/FdUtils.h b/libs/binder/FdUtils.h
+--- a/libs/binder/FdUtils.h
++++ b/libs/binder/FdUtils.h
+@@ -97,3 +97,24 @@ inline bool Socketpair(int type, unique_fd* left, unique_fd* right) {
+ } // namespace android::binder
+ 
+ #endif // BINDER_NO_LIBBASE
++
++#if !defined(_WIN32) && !defined(__TRUSTY__)
++
++#include <fcntl.h>
++
++#include <utility>
++
++namespace android::binder {
++
++// The descriptor at a number a program does not take or close as its own (a shell's redirections: 0-31, bash 255).
++// Where that fails (the limit of open files) it stays.
++inline unique_fd apartFromProgram(unique_fd fd) {
++    constexpr int kFirst = 256;
++    const int apart = fd.get() < 0 || fd.get() >= kFirst ? -1
++                                                        : fcntl(fd.get(), F_DUPFD_CLOEXEC, kFirst);
++    return apart < 0 ? std::move(fd) : unique_fd(apart);
++}
++
++} // namespace android::binder
++
++#endif
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -40,6 +40,7 @@
+ 
+ #include "BuildFlags.h"
+ #include "FdTrigger.h"
++#include "FdUtils.h"
+ #if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
+ #include "JvmUtils.h"
+ #endif
+@@ -701,6 +702,7 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+                   strerror(savedErrno));
+             return -savedErrno;
+         }
++        serverFd = binder::apartFromProgram(std::move(serverFd));
+ 
+         if (addr.addr()->sa_family == AF_INET || addr.addr()->sa_family == AF_INET6) {
+             int noDelay = 1;

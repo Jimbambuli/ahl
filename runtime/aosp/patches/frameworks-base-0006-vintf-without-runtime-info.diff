@@ -1,0 +1,19 @@
+VintfObject: no check of the running kernel at boot
+
+The boot check compares the kernel's SELinux policy version with the
+framework's matrix. AHL runs on the desktop's kernel, which has no Android
+policy. Leave out the runtime info, as AOSP does with the kernel's version and
+configs. Manifests and matrices are checked as before.
+
+diff --git a/core/jni/android_os_VintfObject.cpp b/core/jni/android_os_VintfObject.cpp
+--- a/core/jni/android_os_VintfObject.cpp
++++ b/core/jni/android_os_VintfObject.cpp
+@@ -150,7 +150,7 @@ static jint android_os_VintfObject_verifyBuildAtBoot(JNIEnv*, jclass) {
+     int32_t status =
+             VintfObject::Builder()
+                     .build()
+-                    ->checkCompatibility(&error, ENABLE_ALL_CHECKS.disableAvb().disableKernel());
++                    ->checkCompatibility(&error, ENABLE_ALL_CHECKS.disableAvb().disableKernel().disableRuntimeInfo());
+     if (status)
+         LOG(WARNING) << "VintfObject.verifyBuildAtBoot() returns " << status << ": " << error;
+     return status;

@@ -1,0 +1,113 @@
+libbinder: an RPC peer that breaks the reference protocol ends its session
+
+A peer that calls a binder it has released, or releases one while oneway calls
+on it still wait, aborts the whole process. End that peer's session instead,
+as for any other malformed command. A command that meets state another thread
+has just terminated ends the session as well.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -239,13 +239,16 @@ status_t RpcState::flushExcessBinderRefs(const sp<RpcSession>& session, uint64_t
+ 
+     auto it = mNodeForAddress.find(address);
+ 
+-    LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(), "Can't be deleted while we hold sp<>");
++    // A far side that calls a binder it released breaks the protocol: that ends its session.
++    if (it == mNodeForAddress.end() || it->second.timesSent <= 0) {
++        ALOGE("Call on a binder the far side released, address %" PRIu64 ". Terminating!", address);
++        _l.unlock();
++        (void)session->shutdownAndWait(false);
++        return BAD_VALUE;
++    }
+     LOG_ALWAYS_FATAL_IF(it->second.binder != binder,
+                         "Caller of flushExcessBinderRefs using inconsistent arguments");
+ 
+-    LOG_ALWAYS_FATAL_IF(it->second.timesSent <= 0, "Local binder must have been sent %p",
+-                        binder.get());
+-
+     // For a local binder, we only need to know that we sent it. Now that we
+     // have an sp<> for this call, we don't need anything more. If the other
+     // process is done with this binder, it needs to know we received the
+@@ -885,6 +888,8 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+         RpcMutexUniqueLock _l(mNodeMutex);
+         if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
+         auto it = mNodeForAddress.find(addr);
++        // A local binder's counts, released meanwhile (flushExcessBinderRefs looked without the lock).
++        if (it == mNodeForAddress.end() && proxy == nullptr) return OK;
+         LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
+                             "Sending dec strong on unknown address %" PRIu64, addr);
+         // A replaced proxy: the refcounts are the new one's.
+@@ -1002,10 +1007,11 @@ status_t RpcState::processCommand(
+             return DEAD_OBJECT;
+     }
+ 
+-    if (result != OK) {
+-        LOG_ALWAYS_FATAL_IF(!session->mShutdownTrigger->isTriggered(),
+-                            "Error during processing command must trigger shutdown! %s",
+-                            statusToString(result).c_str());
++    if (result != OK && !session->mShutdownTrigger->isTriggered()) {
++        // State another thread has just terminated, a moment before it shuts the session down.
++        ALOGE("Error during processing command without shutdown: %s. Terminating!",
++              statusToString(result).c_str());
++        (void)session->shutdownAndWait(false);
+     }
+     return result;
+ }
+@@ -1101,13 +1107,19 @@ processTransactInternalTailCall:
+         } else if (oneway) {
+             RpcMutexUniqueLock _l(mNodeMutex);
+             auto it = mNodeForAddress.find(addr);
+-            if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
++            if (it == mNodeForAddress.end()) {
++                // released by the far side on another connection since onBinderEntering
++                ALOGE("Binder released during transaction. Bad client? %" PRIu64, addr);
++                replyStatus = BAD_VALUE;
++            } else if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
+                 // Number 0 again: the sender's node for it is a new one.
+                 ALOGW("Oneway numbering of %" PRIu64 " starts over at 0 (expected %" PRIu64 ", %zu pending)", addr,
+                       it->second.asyncNumber, it->second.asyncTodo.size());
+                 it->second.asyncNumber = 0;
+             }
+-            if (it->second.binder.promote() != target) {
++            if (replyStatus != OK) {
++                // nothing to count
++            } else if (it->second.binder.promote() != target) {
+                 ALOGE("Binder became invalid during transaction. Bad client? %" PRIu64, addr);
+                 replyStatus = BAD_VALUE;
+             } else if (transaction->asyncNumber != it->second.asyncNumber) {
+@@ -1444,7 +1456,8 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
+         return BAD_VALUE;
+     }
+ 
+-    if (it->second.timesSent < amount) {
++    // A far side never sends amount 0.
++    if (amount == 0 || it->second.timesSent < amount) {
+         ALOGE("Record of sending binder %zu times, but requested decStrong for %" PRIu64
+               " of %u. Terminating!",
+               it->second.timesSent, addr, amount);
+@@ -1516,13 +1529,20 @@ sp<IBinder> RpcState::tryEraseNode(const sp<RpcSession>& session, RpcMutexUnique
+     bool shouldShutdown = false;
+ 
+     sp<IBinder> ref;
++    // dropped after the unlock: they hold the binder
++    decltype(it->second.asyncTodo) droppedCalls;
+ 
+     if (it->second.timesSent == 0) {
+         ref = std::move(it->second.sentRef);
+ 
+         if (it->second.timesRecd == 0) {
+-            LOG_ALWAYS_FATAL_IF(!it->second.asyncTodo.empty(),
+-                                "Can't delete binder w/ pending async transactions");
++            if (!it->second.asyncTodo.empty()) {
++                ALOGE("Binder released by the far side with %zu oneway calls waiting for their "
++                      "turn. Terminating!",
++                      it->second.asyncTodo.size());
++                droppedCalls = std::move(it->second.asyncTodo);
++                shouldShutdown = true;
++            }
+             mNodeForAddress.erase(it);
+ 
+             if (mNodeForAddress.size() == 0) {

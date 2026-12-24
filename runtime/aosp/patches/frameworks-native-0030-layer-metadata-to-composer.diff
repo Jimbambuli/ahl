@@ -1,0 +1,303 @@
+SurfaceFlinger: a layer's task and window for the composer
+
+AHL's composer shows each task as a window of the desktop, and each window
+without a task as another. A layer reaches the composer without either.
+
+Send them as generic layer metadata: the task id and the task's bounds, the
+window (its type and the id of its layer), the owner's uid, and whether the
+window takes touches and focus. A layer without a value inherits its parent's.
+AIDL composer3 has no command for generic metadata, so AidlComposerHal sends
+them as per-frame metadata blobs with keys outside PerFrameMetadataKey, which
+other composers ignore.
+
+diff --git a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
+--- a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
++++ b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
+@@ -458,6 +458,10 @@ Error AidlComposer::createLayer(Display display, Layer* outLayer) {
+ 
+ Error AidlComposer::destroyLayer(Display display, Layer layer) {
+     Error error = Error::NONE;
++    {
++        std::scoped_lock lock(mLayerMetadataMutex);
++        mLayerMetadataBlobs.erase({display, layer});
++    }
+     if (!mEnableLayerCommandBatchingFlag) {
+         const auto status = mAidlComposerClient->destroyLayer(translate<int64_t>(display),
+                                                               translate<int64_t>(layer));
+@@ -1485,16 +1489,65 @@ V2_4::Error AidlComposer::setContentType(Display display,
+     return V2_4::Error::NONE;
+ }
+ 
+-V2_4::Error AidlComposer::setLayerGenericMetadata(Display, Layer, const std::string&, bool,
+-                                                  const std::vector<uint8_t>&) {
+-    // There are no users for this API. See b/209691612.
+-    return V2_4::Error::UNSUPPORTED;
++// AIDL composer3 has no command for generic layer metadata: these keys go to the composer as
++// per-frame metadata blobs with keys outside PerFrameMetadataKey's values.
++static constexpr const char* kTaskIdMetadataKey = "org.chromium.arc.V1_0.TaskId";
++static constexpr int32_t kTaskIdBlobKey = 0x41484c01;
++static constexpr const char* kWindowMetadataKey = "org.ahl.V1_0.Window";
++static constexpr int32_t kWindowBlobKey = 0x41484c02;
++static constexpr const char* kOwnerUidMetadataKey = "org.ahl.V1_0.OwnerUid";
++static constexpr int32_t kOwnerUidBlobKey = 0x41484c04;
++static constexpr const char* kTaskBoundsMetadataKey = "org.ahl.V1_0.TaskBounds";
++static constexpr int32_t kTaskBoundsBlobKey = 0x41484c03;
++static constexpr const char* kWindowInputMetadataKey = "org.ahl.V1_0.WindowInput";
++static constexpr int32_t kWindowInputBlobKey = 0x41484c05;
++
++V2_4::Error AidlComposer::setLayerGenericMetadata(Display display, Layer layer,
++                                                  const std::string& key, bool,
++                                                  const std::vector<uint8_t>& value) {
++    const int32_t blobKey = key == kTaskIdMetadataKey ? kTaskIdBlobKey
++            : key == kWindowMetadataKey                ? kWindowBlobKey
++            : key == kOwnerUidMetadataKey              ? kOwnerUidBlobKey
++            : key == kTaskBoundsMetadataKey            ? kTaskBoundsBlobKey
++            : key == kWindowInputMetadataKey           ? kWindowInputBlobKey
++                                                       : 0;
++    if (blobKey == 0) {
++        return V2_4::Error::UNSUPPORTED;
++    }
++    std::vector<AidlPerFrameMetadataBlob> blobs;
++    {
++        std::scoped_lock lock(mLayerMetadataMutex);
++        auto& known = mLayerMetadataBlobs[{display, layer}];
++        known[blobKey] = value;
++        for (const auto& [k, v] : known) {
++            AidlPerFrameMetadataBlob blob;
++            blob.key = static_cast<AidlPerFrameMetadataKey>(k);
++            blob.blob = v;
++            blobs.push_back(std::move(blob));
++        }
++    }
++    V2_4::Error error = V2_4::Error::NONE;
++    mMutex.lock_shared();
++    if (auto writer = getWriter(display)) {
++        writer->get().setLayerPerFrameMetadataBlobs(translate<int64_t>(display),
++                                                    translate<int64_t>(layer), blobs);
++    } else {
++        error = V2_4::Error::BAD_DISPLAY;
++    }
++    mMutex.unlock_shared();
++    return error;
+ }
+ 
+ V2_4::Error AidlComposer::getLayerGenericMetadataKeys(
+-        std::vector<IComposerClient::LayerGenericMetadataKey>*) {
+-    // There are no users for this API. See b/209691612.
+-    return V2_4::Error::UNSUPPORTED;
++        std::vector<IComposerClient::LayerGenericMetadataKey>* outKeys) {
++    for (const char* name : {kTaskIdMetadataKey, kWindowMetadataKey, kOwnerUidMetadataKey, kTaskBoundsMetadataKey,
++                             kWindowInputMetadataKey}) {
++        IComposerClient::LayerGenericMetadataKey key;
++        key.name = name;
++        key.mandatory = false;
++        outKeys->push_back(key);
++    }
++    return V2_4::Error::NONE;
+ }
+ 
+ Error AidlComposer::setBootDisplayConfig(Display display, Config config) {
+diff --git a/services/surfaceflinger/DisplayHardware/AidlComposerHal.h b/services/surfaceflinger/DisplayHardware/AidlComposerHal.h
+--- a/services/surfaceflinger/DisplayHardware/AidlComposerHal.h
++++ b/services/surfaceflinger/DisplayHardware/AidlComposerHal.h
+@@ -23,6 +23,8 @@
+ #include <ui/ScreenPartStatus.h>
+ 
+ #include <functional>
++#include <map>
++#include <mutex>
+ #include <optional>
+ #include <string>
+ #include <string_view>
+@@ -308,6 +310,10 @@ private:
+     // threading annotations.
+     ftl::SharedMutex mMutex;
+ 
++    // A layer's blobs are sent all at once: a later call replaces them.
++    std::mutex mLayerMetadataMutex;   // guards mLayerMetadataBlobs
++    std::map<std::pair<Display, Layer>, std::map<int32_t, std::vector<uint8_t>>> mLayerMetadataBlobs;
++
+     int32_t mComposerInterfaceVersion = 1;
+     bool mEnableLayerCommandBatchingFlag = false;
+     std::atomic<int64_t> mLayerID = 1;
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+@@ -284,7 +284,7 @@ void updateVisibility(LayerSnapshot& snapshot, bool visible) {
+ }
+ 
+ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requested,
+-                    const LayerSnapshotBuilder::Args& args) {
++                    const LayerSnapshotBuilder::Args& args, const LayerSnapshot& parentSnapshot) {
+     snapshot.metadata.clear();
+     for (const auto& [key, mandatory] : args.supportedLayerGenericMetadata) {
+         auto compatIter = args.genericLayerMetadataKeyMap.find(key);
+@@ -294,6 +294,26 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+         const uint32_t id = compatIter->second;
+         auto it = requested.metadata.mMap.find(id);
+         if (it == std::end(requested.metadata.mMap)) {
++            // A layer without the key has its parent's (a task's container layer is not composed).
++            auto inherited = parentSnapshot.metadata.find(key);
++            if (inherited != std::end(parentSnapshot.metadata)) {
++                snapshot.metadata.emplace(key, inherited->second);
++            }
++            continue;
++        }
++        if (id == gui::METADATA_WINDOW_TYPE) {
++            // The window: its type and the id of the outermost layer that carries it.
++            auto outer = parentSnapshot.metadata.find(key);
++            if (outer != std::end(parentSnapshot.metadata)) {
++                snapshot.metadata.emplace(key, outer->second);
++                continue;
++            }
++            std::vector<uint8_t> window = it->second;
++            const uint8_t* layer = reinterpret_cast<const uint8_t*>(&requested.id);
++            window.insert(window.end(), layer, layer + sizeof(requested.id));
++            snapshot.metadata.emplace(key,
++                                      compositionengine::GenericLayerMetadataEntry{mandatory,
++                                                                                   std::move(window)});
+             continue;
+         }
+ 
+@@ -303,12 +323,68 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+     }
+ }
+ 
++// The bounds of a layer's task as int32_t left, top, right, bottom on the display: those of the
++// layer that carries the task id, not of the task's layers in a frame. After the layer's geometry.
++void updateTaskBounds(LayerSnapshot& snapshot, const RequestedLayerState& requested,
++                      const LayerSnapshotBuilder::Args& args, const LayerSnapshot& parentSnapshot) {
++    static constexpr const char* kTaskBoundsKey = "org.ahl.V1_0.TaskBounds";
++    auto supported = args.supportedLayerGenericMetadata.find(kTaskBoundsKey);
++    if (supported == std::end(args.supportedLayerGenericMetadata)) {
++        return;
++    }
++    if (!requested.metadata.has(gui::METADATA_TASK_ID)) {
++        auto inherited = parentSnapshot.metadata.find(kTaskBoundsKey);
++        if (inherited != std::end(parentSnapshot.metadata)) {
++            snapshot.metadata.insert_or_assign(kTaskBoundsKey, inherited->second);
++        } else {
++            snapshot.metadata.erase(kTaskBoundsKey);
++        }
++        return;
++    }
++    const Rect bounds{snapshot.transformedBounds};
++    const int32_t ltrb[] = {bounds.left, bounds.top, bounds.right, bounds.bottom};
++    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(ltrb);
++    snapshot.metadata.insert_or_assign(kTaskBoundsKey,
++                                       compositionengine::GenericLayerMetadataEntry{
++                                               supported->second,
++                                               std::vector<uint8_t>(bytes, bytes + sizeof(ltrb))});
++}
++
++// The input flags of a layer's window as a uint32_t (1: not touchable, 2: not focusable): those of
++// the layer that carries the window's input, which its layers without input of their own take.
++void updateWindowInput(LayerSnapshot& snapshot, const RequestedLayerState& requested,
++                       const LayerSnapshotBuilder::Args& args, const LayerSnapshot& parentSnapshot) {
++    static constexpr const char* kWindowInputKey = "org.ahl.V1_0.WindowInput";
++    auto supported = args.supportedLayerGenericMetadata.find(kWindowInputKey);
++    if (supported == std::end(args.supportedLayerGenericMetadata)) {
++        return;
++    }
++    if (!requested.hasInputInfo()) {
++        auto inherited = parentSnapshot.metadata.find(kWindowInputKey);
++        if (inherited != std::end(parentSnapshot.metadata)) {
++            snapshot.metadata.insert_or_assign(kWindowInputKey, inherited->second);
++        } else {
++            snapshot.metadata.erase(kWindowInputKey);
++        }
++        return;
++    }
++    const auto& config = requested.getWindowInfo().inputConfig;
++    const uint32_t flags =
++            (config.test(gui::WindowInfo::InputConfig::NOT_TOUCHABLE) ? 1u : 0u) |
++            (config.test(gui::WindowInfo::InputConfig::NOT_FOCUSABLE) ? 2u : 0u);
++    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&flags);
++    snapshot.metadata.insert_or_assign(kWindowInputKey,
++                                       compositionengine::GenericLayerMetadataEntry{
++                                               supported->second,
++                                               std::vector<uint8_t>(bytes, bytes + sizeof(flags))});
++}
++
+ void updateMetadataAndGameMode(LayerSnapshot& snapshot, const RequestedLayerState& requested,
+                                const LayerSnapshotBuilder::Args& args,
+                                const LayerSnapshot& parentSnapshot) {
+     snapshot.gameMode = requested.metadata.has(gui::METADATA_GAME_MODE) ? requested.gameMode
+                                                                         : parentSnapshot.gameMode;
+-    updateMetadata(snapshot, requested, args);
++    updateMetadata(snapshot, requested, args, parentSnapshot);
+     if (args.includeMetadata) {
+         snapshot.layerMetadata = parentSnapshot.layerMetadata;
+         snapshot.layerMetadata.merge(requested.metadata);
+@@ -802,6 +878,13 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+              snapshot.changes.any(RequestedLayerState::Changes::Metadata |
+                                   RequestedLayerState::Changes::Geometry))) {
+             updateMetadataAndGameMode(snapshot, requested, args, parentSnapshot);
++            updateTaskBounds(snapshot, requested, args, parentSnapshot);
++        }
++        if (forceUpdate ||
++            snapshot.changes.any(RequestedLayerState::Changes::Metadata |
++                                 RequestedLayerState::Changes::Geometry |
++                                 RequestedLayerState::Changes::Input)) {
++            updateWindowInput(snapshot, requested, args, parentSnapshot);
+         }
+         return;
+     }
+@@ -963,6 +1046,20 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+         updateLayerBounds(snapshot, requested, parentSnapshot, primaryDisplayRotationFlags);
+     }
+ 
++    if (forceUpdate ||
++        snapshot.changes.any(RequestedLayerState::Changes::Geometry |
++                             RequestedLayerState::Changes::Metadata |
++                             RequestedLayerState::Changes::Hierarchy)) {
++        updateTaskBounds(snapshot, requested, args, parentSnapshot);
++    }
++
++    if (forceUpdate ||
++        snapshot.changes.any(RequestedLayerState::Changes::Metadata |
++                             RequestedLayerState::Changes::Hierarchy |
++                             RequestedLayerState::Changes::Input)) {
++        updateWindowInput(snapshot, requested, args, parentSnapshot);
++    }
++
+     if (snapshot.edgeExtensionEffect.hasEffect()) {
+         updateBoundsForEdgeExtension(snapshot);
+     }
+diff --git a/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp b/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
+--- a/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
++++ b/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
+@@ -164,6 +164,10 @@ void RequestedLayerState::merge(const ResolvedComposerState& resolvedComposerSta
+     const bool hadSideStream = sidebandStream != nullptr;
+     const layer_state_t& clientState = resolvedComposerState.state;
+     const bool hadSomethingToDraw = hasSomethingToDraw();
++    // the window's input flags the composer is told (LayerSnapshotBuilder updateWindowInput)
++    const ftl::Flags<gui::WindowInfo::InputConfig> kComposerInput{
++            gui::WindowInfo::InputConfig::NOT_TOUCHABLE, gui::WindowInfo::InputConfig::NOT_FOCUSABLE};
++    const auto oldComposerInput = getWindowInfo().inputConfig & kComposerInput;
+     uint64_t clientChanges = what | layer_state_t::diff(clientState);
+     layer_state_t::merge(clientState);
+     what = clientChanges;
+@@ -307,6 +311,10 @@ void RequestedLayerState::merge(const ResolvedComposerState& resolvedComposerSta
+     if (clientState.what & layer_state_t::eInputInfoChanged) {
+         touchCropId = resolvedComposerState.touchCropId;
+         editWindowInfo()->touchableRegionCropHandle.clear();
++        if ((getWindowInfo().inputConfig & kComposerInput) != oldComposerInput) {
++            // written to the composer with the layers' geometry
++            changes |= RequestedLayerState::Changes::VisibleRegion;
++        }
+     }
+     if (clientState.what & layer_state_t::eStretchChanged) {
+         stretchEffect.sanitize();
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -8811,6 +8811,8 @@ const std::unordered_map<std::string, uint32_t>& SurfaceFlinger::getGenericLayer
+     static const std::unordered_map<std::string, uint32_t> genericLayerMetadataKeyMap{
+             {"org.chromium.arc.V1_0.TaskId", gui::METADATA_TASK_ID},
+             {"org.chromium.arc.V1_0.CursorInfo", gui::METADATA_MOUSE_CURSOR},
++            {"org.ahl.V1_0.Window", gui::METADATA_WINDOW_TYPE},
++            {"org.ahl.V1_0.OwnerUid", gui::METADATA_OWNER_UID},
+     };
+     return genericLayerMetadataKeyMap;
+ }

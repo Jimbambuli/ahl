@@ -1,6 +1,6 @@
 # AHL
 
-Android apps on the Linux desktop. AHL is built on AOSP: the unchanged Android framework, each app in its own
+Android apps on the Linux desktop. AHL is built on AOSP: its own Android framework with a list of small patches, each app in its own
 sandbox and its own window. Flatpak app id `io.github.Jimbambuli.AHL`, command line `ahl`.
 
 ## Building from source
@@ -15,6 +15,8 @@ cd ahl
 runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply our AOSP patches, make AHL Settings' key
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
+runtime/make-ahl sources    # optional: the source archives that go beside a release
+runtime/make-ahl pages      # optional: the update repository of a release, for GitHub Pages
 runtime/make-ahl install    # optional: the bundle into your user installation (flatpak --user)
 runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
 flatpak run io.github.Jimbambuli.AHL
@@ -66,6 +68,11 @@ Our changes to AOSP are the patches of `aosp/patches/series` (applied by `make-a
 the tree always is "pinned commit + our series") and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
 its pinned source with the rest of the Android world (no prebuilt part).
 
+Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
+marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by its project and its name without the number
+(`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
+whether two series give the same tree.
+
 ### Where the build writes
 
 Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
@@ -76,12 +83,13 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
 - `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
 - `keys/`: AHL Settings' signing key (see below)
-- `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, for
-  `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`
+- `out/`: the results (`sources/`: see "Licences"): `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, or
+  `stable` for a release; for `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`; with `AHL_REPO_KEY` the repository is signed, and `ahl.flatpakrepo`,
+  `ahl.flatpakref` and `ahl-repo.gpg` (its public key) are there too
 
 Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
 Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
-default master); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
+default `stable` with `AHL_RELEASE=1`, else `master`: an update stays on its branch); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
 script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
 
 ### Cleaning up
@@ -103,7 +111,8 @@ Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpa
 
 The keys of the Android world itself (platform, APEX modules and so on) are described in [docs/signing.md](docs/signing.md).
 
-AHL Settings is the world's privileged app in `/product`; it is signed with a key of whoever builds it. `make-ahl setup`
+AHL Settings is the world's privileged app in `/product`, built as a release (`assembleRelease`: not debuggable, without R8); it
+is signed with a key of whoever builds it. `make-ahl setup`
 makes one, once: `keys/ahl-settings.p12` (PKCS12, alias `ahl-settings`, the password in `keys/ahl-settings.pass`, both only
 readable for you). Keep it for later builds. To use a key of your own instead:
 
@@ -126,7 +135,8 @@ What another key means:
   AHL Settings that world has, as every update on Android (another key: INSTALL_FAILED_UPDATE_INCOMPATIBLE).
 - No other app or part of AHL checks AHL Settings' certificate.
 - Your Flatpak has the same app id as the project's: installed in the same installation, one replaces the other (or use
-  another branch, `AHL_BRANCH`). Your bundle and repository are not GPG signed.
+  another branch, `AHL_BRANCH`). Your bundle and repository are GPG signed only with a key of yours
+  (`AHL_REPO_KEY`, [docs/signing.md](docs/signing.md), "The Flatpak repository").
 
 ### Troubleshooting
 
@@ -171,6 +181,50 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 
 The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,
 location, camera, screen cast, USB) need no right of their own.
+
+## A release
+
+From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set. The keys and what each
+variable means: [docs/signing.md](docs/signing.md).
+
+1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
+   (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
+2. `runtime/make-ahl build`
+3. `runtime/make-ahl package`: checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
+   names of the build machine (`tools/buildpaths.py`); a finding ends it
+4. `runtime/make-ahl sources`
+5. `runtime/make-ahl pages`: ends if the site is larger than 1 GB, the limit of GitHub Pages
+6. install `out/ahl-x86_64.flatpak` and start it
+7. a release on GitHub with the state's tag and, from `out/`: `ahl-x86_64.flatpak`, everything in `sources/`, `ahl-VERSION-pages.tar` and
+   `ahl-VERSION-pages.tar.sha256`
+8. start the workflow "Publish updates" with the tag: from then on `flatpak update` gets the release. Only now, so that nobody gets an update whose
+   sources are not there yet
+
+Once, before the first release: `tools/github-pages.yml` as `.github/workflows/pages.yml` in the repository on GitHub, and there Settings, Pages,
+Source: GitHub Actions. The first installation is the bundle from the release, the updates come from Pages. An installation of the bundle knows the
+address and the key; both have to stay the same.
+
+## Licences
+
+AHL is under the GNU General Public License, version 3 or later (`aosp/vendor/ahl/LICENSE`). The Flatpak has the licence texts of
+everything in it in `/app/share/licenses/io.github.Jimbambuli.AHL` (its `README` says what is where, and where the source code
+is); in AHL they are in Android's Settings and in AHL Settings, About AHL.
+
+The texts are collected by the build, `tools/licenses.py`, and it ends if a delivered file has no licence:
+
+- the Android world (`components/device.sh`): from AOSP's own licence metadata, the database `compliance-metadata.db` that Soong
+  makes of every module (its licence, what is linked into it, what it installs), and those of each APEX;
+- AHL Settings: Gradle takes each library's licence from its POM (`settings/app/build.gradle`) into the APK;
+- the rest of `/app`, when the Flatpak is finished: every file.
+
+`make-ahl sources` makes the archives that go beside a release, into `out/sources`: `ahl-VERSION-source-android.tar.xz` (the
+directories of AOSP in the world's `sources.tsv`, at their pinned commits with our patches applied), `...-virglrenderer.tar.xz`,
+`...-webview.tar.xz` (Blink, FFmpeg, NSPR and Eigen of the WebView's Chromium, `data/webview-sources.txt`: downloaded once from
+chromium.googlesource.com, checked against their git trees), `...-ahl.tar.xz` (this repository), `SOURCES.txt` (what is in which) and `SHA256SUMS`. The same state gives the same files (with the
+same version of xz). Upload all of them with every release, and keep them as long as the release is offered.
+
+`data/licenses.txt` has what the metadata lack: the files the recipe adds, the texts AOSP does not name, and the licences AOSP
+marks as by exception only, each with the reason why AHL may hand it on. A new one ends the build until it is read and named there.
 
 ## Icon
 

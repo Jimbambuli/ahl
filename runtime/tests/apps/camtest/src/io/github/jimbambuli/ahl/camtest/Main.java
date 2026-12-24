@@ -59,6 +59,8 @@ public class Main extends Activity {
         }, "camtest").start();
     }
 
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) { Modes.RESULTS.add(new Object[] {result, data}); }
+
     final CountDownLatch focused = new CountDownLatch(1);
     @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) focused.countDown(); }
 

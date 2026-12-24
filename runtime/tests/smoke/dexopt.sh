@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "dexopt": compiled code on the device-ART path as on a device, the broker started as ahl starts it (broker/device-world.sh).
-# Installs hello and work, checks ART Service/artd compile at install (odex/vdex), first-boot dexopt, ProfileSaver profiles and the background dexopt job.
+# Installs hello and work, checks ART Service/artd compile at install (odex/vdex), a first boot that compiles nothing, ProfileSaver profiles and the background dexopt job.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done $O/maps-*.txt   # of an earlier run in this OUTDIR (build keeps its log directory): the sandbox would end at once
@@ -70,10 +70,10 @@ chk "work: artd reads its profile by the world's path and merges it into the ref
 chk "work, used: the background dexopt compiles it speed-profile (reason bg-dexopt)" "grep -qE '\\[status=speed-profile\\] \\[reason=bg-dexopt' $O/status-bg-work.txt"
 chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
 chk "... in its domain artd (the label the ART APEX's image gives it)" "grep -q 'hals: started artd .* in u:r:artd:s0' $O/broker.log"
-# the world's first start: SystemServer's boot dexopt (first-boot) compiles the read-only partitions' apps into /data/dalvik-cache/x86_64
-chk "the boot dexopt of the world's first start (first-boot): the APEXes' apps into the global dalvik-cache" "grep -aq 'Starting boot dexopt for reason first-boot' $O/logcat.txt && find $AHL_SYS/dalvik-cache/x86_64 -name 'apex@*@classes.vdex' | grep -q ."
+# the world's first start: SystemServer's boot dexopt (first-boot) finds the code of every app of the read-only partitions beside it, made by the build
+chk "the boot dexopt of the world's first start (first-boot) checks the read-only partitions' apps and compiles none: the build's code is valid" "grep -aqE 'ArtService: Dexopting [1-9][0-9]* packages with reason=first-boot' $O/logcat.txt && [ \$(grep -aE 'artd *: Running dex2oat' $O/logcat.txt | grep -c -- '--compilation-reason=first-boot') = 0 ]"
 # the system sandbox's apps map that code (PermissionController's process as the probe)
-chk "... the system's apps run it: PermissionController's process maps its code from /data/dalvik-cache" "grep -qE '^ssioncontroller [0-9]+: /data/dalvik-cache/x86_64/apex@com.android.permission@priv-app@PermissionController@[^ ]*@classes.(odex|vdex)\$' $O/maps-hello.txt"
+chk "... the system's apps run it: PermissionController's process maps its code from /system/framework/oat" "grep -qE '^ssioncontroller [0-9]+: .*/system/framework/oat/x86_64/apex@com.android.permission@priv-app@PermissionController@[^ ]*@classes.(odex|vdex)\$' $O/maps-hello.txt"
 chk "an installed app runs the code of its install: hello's process maps its oat/x86_64/base.odex" "grep -qE '^mbuli.ahl.hello [0-9]+: /data/app/[^ ]*/io.github.jimbambuli.ahl.hello-[^ ]*/oat/x86_64/base.odex\$' $O/maps-hello.txt"
 chk "no dexopt failed" "! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt)' $O/logcat.txt"
 chk "the broker runs the device build's system server code" "grep -q '^broker [0-9]*: .*/oat/x86_64/services.odex$' $O/maps-broker.txt"

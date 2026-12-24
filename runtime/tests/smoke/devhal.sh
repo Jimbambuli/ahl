@@ -9,8 +9,7 @@ mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
 export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg PIPEWIRE_RUNTIME_DIR=$O/xdg
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
 unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
-pipewire > $O/pipewire.log 2>&1 & PW=$!
-for i in $(seq 100); do [ -S $O/xdg/pipewire-0 ] && break; sleep 0.1; done
+. $B/pwprivate.sh; pw_private $O nosession; PW=$PW_D
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H --setenv AHL_PIPEWIRE $O/xdg/pipewire-0)   # udmabuf, /dev/dri (the render servers), /sys: as ahl (world_sandbox)
@@ -20,7 +19,7 @@ setsid nice -n 19 "${SB[@]}" bash /app/ahl/broker/device-world.sh > $O/broker.lo
 exec 9> $H/run/cmd.lock; flock -s 9
 sleep 1; grep 'hals: started' $O/broker.log > $O/started-before.txt
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-NAMES="android.hardware.light.ILights/default android.hardware.power.IPower/default android.hardware.health.IHealth/default
+NAMES="android.hardware.power.IPower/default android.hardware.health.IHealth/default
   android.hardware.graphics.allocator.IAllocator/default android.hardware.audio.core.IModule/default android.hardware.audio.core.IModule/r_submix
   android.hardware.audio.core.IConfig/default android.media.audio.IHalAdapterVendorExtension/default"
 : > $O/lookup.txt
@@ -40,6 +39,8 @@ chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker
 awk 'function put() { if (n != "" && hal) print n > (off ? L : H); n = "" } FNR == 1 {put()} $1 == "service" {put(); n = $2; hal = off = 0} $1 == "class" && ($2 == "hal" || $2 == "early_hal") {hal = 1}
   $1 == "disabled" {off = 1} END {put()}' H=$O/hal-services.tmp L=$O/hal-lazy.tmp $(readlink -f $T/device)/vendor/etc/init/*.rc; sort $O/hal-services.tmp > $O/hal-services.txt
 grep -q 'hals: no GPS in this world' $O/broker.log && sed -i '/^vendor.gnss-ahl$/d' $O/hal-services.txt
+# the NFC HAL comes with a contactless reader (device-world.sh), so with the feature; this sandbox has no pcscd, the part nfc has worlds with a reader and without
+NFC=$(timeout 30 bash $B/box.sh am cmd cmd package has-feature android.hardware.nfc 2> /dev/null | tail -1); [ "$NFC" = true ] || sed -i '/^vendor.nfc-ahl$/d' $O/hal-services.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "native" {print $2}' | sort > $O/native-services.txt
 # init's lazy services not in the list: started when NAME is first asked for (ahl.Hals.startLazy); artd by the boot dexopt of the first start
 D=$(readlink -f $T/device)
@@ -48,14 +49,14 @@ awk '$1 == "service" {n = $2} $1 == "interface" && $2 == "aidl" && n != "" {prin
 sed 's/.*started \([^ ]*\) .*/\1/' $O/started-before.txt | sort > $O/started-names.txt
 chk "the list's native services started before its steps (beside them only init's lazy services asked for)" "[ -s $O/native-services.txt ] && [ \"\$(comm -23 $O/started-names.txt $O/hal-services.txt | comm -23 - $O/lazy-services.txt)\" = \"\$(cat $O/native-services.txt)\" ]"
 chk "the HALs started when the list's services first looked up an instance, before the shell's lookups" "[ \"\$(comm -12 $O/started-names.txt $O/hal-services.txt)\" = \"\$(cat $O/hal-services.txt)\" ]"
-chk "the world's HALs are declared (its VINTF fragments)" "grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.light.ILights/default' && grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.audio.core.IModule/default'"
-chk "lights: started on the lookup, its instance added as nobody" "added android.hardware.light.ILights/default 9999"
-chk "power: likewise" "added android.hardware.power.IPower/default 9999"
+chk "the NFC HAL started if and only if the world has NFC (feature: $NFC)" "case $NFC in true) grep -q 'hals: started vendor.nfc-ahl ' $O/broker.log;; false) ! grep -q 'hals: started vendor.nfc-ahl ' $O/broker.log;; *) false;; esac"
+chk "the world's HALs are declared (its VINTF fragments)" "grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.power.IPower/default' && grep 'hals: declared' $O/broker.log | grep -q 'android.hardware.audio.core.IModule/default'"
+chk "power: started on the lookup, its instance added as nobody" "added android.hardware.power.IPower/default 9999"
 chk "health: likewise, as system" "added android.hardware.health.IHealth/default 1000"
 chk "allocator (minigbm): likewise, as system" "added android.hardware.graphics.allocator.IAllocator/default 1000"
 chk "audio HAL: IModule/default, IModule/r_submix, IConfig/default, IHalAdapterVendorExtension/default added as audioserver" \
   "added android.hardware.audio.core.IModule/default 1041 && added android.hardware.audio.core.IModule/r_submix 1041 && added android.hardware.audio.core.IConfig/default 1041 && added android.media.audio.IHalAdapterVendorExtension/default 1041"
-chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 8 ]"
+chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 7 ]"
 chk "each HAL process started once (and each lazy service asked for)" "[ \$(grep -c 'hals: started' $O/broker.log) = \$(( \$(cat $O/hal-services.txt $O/native-services.txt | wc -l) + \$(sed -n 's/.*hals: started \\([^ ]*\\) .*/\\1/p' $O/broker.log | sort -u | comm -12 - $O/lazy-services.txt | wc -l) )) ]"
 chk "audio HAL: a glibc process of the world's host/ part (the runtime's libc, no bionic)" \
   "grep -q '/host/bin/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/libc.so.6' $O/audio-hal.maps && ! grep -q '/bionic/libc.so' $O/audio-hal.maps"
@@ -63,7 +64,7 @@ chk "... thread priorities through libahlprio.so, the launcher's PipeWire, nothi
   "grep -q '/libahlprio.so' $O/audio-hal.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-hal.env && ! grep -qE '^(ANDROID_|BOOTCLASSPATH|AHL_)' $O/audio-hal.env"
 # with a /dev of its own, without /dev/binder; results (stdout) apart from libbinder's log (stderr), whose unterminated line would hide the start of a result
 DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
-# a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks-native-0037): the test program serves with handlers that wait for the client
+# a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks/native rpc-protocol-break-ends-the-session): the test program serves with handlers that wait for the client
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
 LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
@@ -83,7 +84,7 @@ chk "RPC binder: a session shut down and a process forked while connections are 
   "grep -q '^rpcbinder on demand: 20 sessions shut down while they add connections: no abort; a process forked meanwhile: the child.s call refused, the parent.s session grows (yes), all 11 answered' $O/rpcbinder.txt"
 chk "RPC binder: while a server's factory is still making a session's root object, another client's session is set up at once (the server's lock is not held meanwhile)" \
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
-chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks-native-0044)" \
+chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks/native rpc-death-notices)" \
   "grep -q '^rpcbinder death: a call whose server.s process ends while it handles it (recipient linked; the client.s thread for the server.s calls busy meanwhile: yes): returned an error; the death recipient told on another thread than the caller.s, after the caller let go of its lock\$' $O/rpcbinder.txt"
 chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: the session ended when the second call's reference was settled, the server went on (the next session served)" \
   "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.err) -ge 25 ]"
@@ -104,7 +105,7 @@ chk "RPC binder: data appended into the bytes of an object of a Parcel (a file d
   "grep -q '^rpcbinder objects: .*: 5 of 5 refused; appended after a file descriptor: the descriptor and the data read back\$' $O/rpcbinder.txt"
 chk "RPC binder: a reply as large as the kernel's binder takes arrives (keystore2's list of long aliases), a larger one is refused, the session goes on" \
   "grep -q '^rpcbinder large: a reply of [0-9]* bytes: arrived; of [0-9]* bytes, .*: refused; the next call: answered\$' $O/rpcbinder.txt"
-chk "RPC binder: a Parcel is sent again as over the kernel's binder: twice to its session, to another one, oneway, received and handed on, filled anew (frameworks-native-0054)" \
+chk "RPC binder: a Parcel is sent again as over the kernel's binder: twice to its session, to another one, oneway, received and handed on, filled anew (frameworks/native rpc-parcels-as-kernel-parcels)" \
   "grep -q '^rpcbinder sent again: .*twice to its session: arrived; to another one: arrived; to the first again: arrived; oneway twice: arrived; handed on by the handler that received it: arrived; a received reply sent on twice: arrived; emptied, filled and sent twice: arrived\$' $O/rpcbinder.txt"
 chk "... a target that does not take it answers with an error; its binders and descriptors are released afterwards" \
   "grep -q '^rpcbinder sent again: .*: refused, then to its own session: arrived; afterwards its binder and descriptors: released\$' $O/rpcbinder.txt"

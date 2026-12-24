@@ -1,0 +1,2 @@
+# PrintSpoolerService.dump and the pooled lambdas name nothing by reflection; the app's components are kept by the manifest
+-dontwarn android.support.**

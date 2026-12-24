@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "window": apps' windows on the desktop through the Wayland bridge, private test session (KWin virtual or Mutter on a test bus).
-# Covers window per task, input/focus routing, activation tokens, resize/close/wheel/drag, dialogs and overlays, HOME, scale, time to first window.
+# Covers window per task, input/focus routing (also beside a system dialog), activation tokens, resize/close/wheel/drag, dialogs and overlays, HOME, scale, time to first window.
 # Both compositors default to focus-on-map; the test sets protecting policies that decide by token.
 # env AHL_TEST_SCALE=S (KWin only, default 1); AHL_TEST_REFRESH=HZ (Mutter only, default 60);
 #   AHL_TEST_COMPOSITOR=kwin (default) | mutter (seat via remote desktop + screen cast, mutterseat.py; keys via Mutter bindings)
@@ -59,12 +59,7 @@ F=$T/own/bin/fakein   # the desktop's seat: KWin's fake input
 wide() { awk -v w=$1 '$1 == "area" && $4 > w - 16 && $4 <= w + 8 {f = 1} END {exit !f}' $2; }   # an area about W wide (8x8 cells, a cell counts when most of it has the colour)
 if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a screen cast of its monitor (as KWin's fake input
   # and screenshot), over a PipeWire of the session; WirePlumber links the cast's stream and leaves the computer's devices alone
-  mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
-  printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
-    > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
-  pipewire > $O/pipewire.log 2>&1 & PWP=$!
-  for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+  . $B/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
   mkfifo $O/seat.in; AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & MS=$!; exec 7> $O/seat.in
   for i in $(seq 100); do grep -q '^ready' $O/seat.txt && break; sleep 0.1; done
 fi
@@ -326,8 +321,28 @@ sh activity broadcast -a io.github.jimbambuli.ahl.hello.CRASH -p $P > $O/start-c
 waitfor "hwc3-wayland: task -[0-9]+: a system dialog of no task" 20 $((NSD + 1))
 SW2=$(grep -oE "hwc3-wayland: task -[0-9]+: a system dialog of no task" $L | tail -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: task $SW2: first frame" 20; waitfor "hwc3-wayland: keyboard focus on task $SW2\$" 10; sleep 1
+# while it is open the user works in another app's window beside it, then the desktop activates the dialog again
+focused() { for i in $(seq 25); do timeout 60 bash $B/box.sh am cmd dumpsys window displays > $O/window-$1.txt 2>&1; grep -qE "mCurrentFocus=Window\{.* $2" $O/window-$1.txt && break; sleep 0.2; done; }
+T9=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $T9( |\$)" 20; sleep 1
+nf=$(grep -c "keyboard focus on task $T9\$" $L)
+if [ $C = kwin ]; then drive $E "tapxy:60,60" >> $O/drive.txt 2>&1; else combo 56 15 > /dev/null 2>&1; fi
+waitfor "keyboard focus on task $T9\$" 5 $((nf + 1)) || waitfor "keyboard focus on task $T9\$" 1; focused beside $E/
+# ... and where Android has the dialog over the app's window: the app's task on the dialog's place, clicks across it and on its buttons
+place() { grep -aoE "hwc3-wayland: task $1 at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | sed -E 's/.* (-?[0-9]+),(-?[0-9]+) ([0-9]+)x([0-9]+)/\1 \2 \3 \4/'; }
+if [ $C = kwin ]; then
+  read -r DX DY DW DH <<< "$(place $SW2)"
+  sh activity task resize $T9 $((DX - 40)) $((DY - 80)) $((DX + DW + 40)) $((DY + DH + 80)) > /dev/null 2>&1; sleep 1.5
+  read -r AX AY AW AH <<< "$(place $T9)"; NT=$(grep -c 'PAD touch down' $L)
+  for f in 20 50 80; do for g in 30 80; do drive $E "tapxy:$(lg $(( DX + DW * f / 100 - AX ))),$(lg $(( DY + DH * g / 100 - AY )))" >> $O/drive.txt 2>&1; sleep 0.3; done; done
+  sleep 1; sh window dump-visible-window-views > $O/views-over.zip 2> /dev/null
+  echo "dialog $DX,$DY ${DW}x$DH app $AX,$AY ${AW}x$AH touches $(( $(grep -c 'PAD touch down' $L) - NT )) of 6, dialog there $(python3 -I $B/viewdump.py $O/views-over.zip 'Application Error' 2> /dev/null | grep -c aerr_close)" > $O/over.txt
+fi
+nf=$(grep -c "keyboard focus on task $SW2\$" $L)
+if [ $C = kwin ]; then drive android "minimize:0" >> $O/drive.txt 2>&1; else combo 56 15 > /dev/null 2>&1; fi
+waitfor "keyboard focus on task $SW2\$" 5 $((nf + 1)); focused dialog 'Application Error'
 if [ $C = kwin ]; then drive android "close:" >> $O/drive.txt 2>&1; else combo 56 62 > /dev/null 2>&1; fi
 waitfor "hwc3-wayland: task $SW2: xdg_toplevel destroyed" 10
+sh ahl.desktop_tasks request $T9 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $T9( |\$)" 10
 # the display's rate is the test monitor's: ndktest's Choreographer parts (300 frames each)
 N=io.github.jimbambuli.ahl.ndktest
 sh package install -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk >> $O/install.txt 2>&1
@@ -576,9 +591,12 @@ chk "... activated over hello, the active window, with a token for the user's cl
 chk "... the user's click on its button Close app ($CB) closes it: hello's process ends, the dialog's window goes" "[ -n '$PC' ] && [ -n '$KL' ] && [ -n '$GONE' ] && [ '$PC' -lt '$KL' ] && [ '$KL' -lt '$GONE' ]"
 KL2=$(grep -cE "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \\(adj [0-9]+\\): crash" $L)
 chk "the desktop closes a system dialog's window (hello's crash dialog anew, $SW2): Back to it (the bridge's close, the broker's Back), the dialog cancelled closes the crashed app (Dialog.cancel), its window goes" "[ -n '$SW2' ] && grep -q 'hwc3-wayland: task $SW2: the desktop.s close of a system dialog: Back to it' $L && grep -q 'desktop tasks: dialog $SW2 closed on the desktop: Back to it' $O/broker.log && [ '$KL2' -gt '$NKL' ] && grep -q 'hwc3-wayland: task $SW2: xdg_toplevel destroyed' $L"
+chk "while a crash dialog is open Android's focus is where the desktop's is: with the other app's window ($T9), then with the dialog" "[ -n '$T9' ] && grep -q 'keyboard focus on task $T9\$' $L && grep -qE 'mCurrentFocus=Window\{.* $E/' $O/window-beside.txt && grep -qE 'mCurrentFocus=Window\{.* Application Error' $O/window-dialog.txt"
+chk "... a click into the other app's window is the app's: it neither closes the dialog nor is dropped" "! grep -q 'Dropping untrusted touch event' $L && [ \$(ln1 'keyboard focus on task $T9\$') -lt \$(ln1 'hwc3-wayland: task $SW2: xdg_toplevel destroyed') ] && grep -q 'the desktop.s close of a system dialog: Back to it' $L"
+[ $C = kwin ] && chk "... also where Android has the dialog over the app's window ($(cat $O/over.txt)): the window the desktop has the pointer on gets the click" "grep -q ' touches 6 of 6, dialog there 1\$' $O/over.txt"
 # an event for the window of a crashed app times out as on a device (no ANR)
 chk "no window timed out waiting for input but the crashed app's (no ANR: the system dialog did not hold the focus unseen)" \
-  "! grep -q 'ActivityManager: ANR in ' $L && [ \$(grep -c 'WindowManager: ANR in .*Input dispatching timed out' $L) = \$(grep -c 'ActivityManager: Crashing app skipping ANR: .*Input dispatching timed out' $L) ]"
+  "! grep -q 'ActivityManager: ANR in ' $L && [ \$(grep -c 'WindowManager: ANR in .*Input dispatching timed out' $L) = \$(grep -cE 'ActivityManager: (Crashing app|App already killed by AM) skipping ANR: .*Input dispatching timed out' $L) ]"
 :
 MHZ=$(grep -oE 'hwc3-wayland: connected; .* [0-9]+ mHz: display' $L | head -1 | awk '{print $(NF-2)}')
 HZ=$(awk -v m="$MHZ" 'BEGIN {printf "%.2f", m / 1000}')

@@ -71,6 +71,7 @@ VaapiControl::VaapiControl() {
 
 int32_t VaapiControl::open(uint32_t kind, bool encoder) {
     std::lock_guard<std::mutex> l(mLock);
+    if (mOpen[encoder] >= (encoder ? AHL_VAAPI_MAX_ENCODERS : AHL_VAAPI_MAX_DECODERS)) return -ENOSPC;
     ahl_vaapi_msg m = {};
     m.type = AHL_VAAPI_OPEN;
     m.status = static_cast<int32_t>(kind);
@@ -81,7 +82,13 @@ int32_t VaapiControl::open(uint32_t kind, bool encoder) {
     if (r == 0 && m.status < 0) r = m.status;
     if (r == 0 && fd < 0) r = -EPROTO;
     if (r != 0 && fd >= 0) close(fd);
+    if (r == 0) mOpen[encoder]++;
     return r != 0 ? r : fd;
+}
+
+void VaapiControl::closed(bool encoder) {
+    std::lock_guard<std::mutex> l(mLock);
+    mOpen[encoder]--;
 }
 
 bool VaapiControl::encoderLimits(uint32_t kind, Limits* out) {
@@ -103,16 +110,23 @@ bool VaapiControl::encoderLimits(uint32_t kind, Limits* out) {
     return out->maxWidth != 0u;
 }
 
-VaapiSession::VaapiSession(uint32_t kind, bool encoder) {
+VaapiSession::VaapiSession(uint32_t kind, bool encoder) : mEncoder(encoder) {
     const int32_t fd = VaapiControl::get().open(kind, encoder);
-    if (fd < 0) ALOGE("no VA-API %s session for kind %u: %s", encoder ? "encoder" : "decoder", kind, strerror(-fd));
-    else mSock = fd;
+    if (fd < 0) {
+        mError = fd;
+        ALOGE("no VA-API %s session for kind %u: %s", encoder ? "encoder" : "decoder", kind, strerror(-fd));
+    } else {
+        mSock = fd;
+    }
 }
 
 VaapiSession::~VaapiSession() {
     if (mInputMap != nullptr) munmap(mInputMap, mInputSize);
     if (mInput >= 0) close(mInput);
-    if (mSock >= 0) close(mSock);
+    if (mSock >= 0) {
+        close(mSock);
+        VaapiControl::get().closed(mEncoder);
+    }
 }
 
 int32_t VaapiSession::ensureInput(uint32_t size) {
@@ -212,6 +226,7 @@ int32_t VaapiSession::encode(const Input* in, uint64_t tag, uint32_t flags, std:
         m.rate_num = in->rateNum;
         m.rate_den = in->rateDen;
         m.profile = in->profile;
+        m.level = in->level;
         m.qp = in->qp;
         m.primaries = in->colour.primaries;
         m.transfer = in->colour.transfer;

@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=1
 order=390
-files="viewdump.py web.sh windowshot.py world.sh serving.sh"
+files="viewdump.py web.sh windowshot.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-web    # a WebView as a user meets it: the page on the desktop, input into the page, scrolling, a link
   open_part web || if guard $O env bash $TREE/broker/web.sh $TREE $O > $O.txt 2>&1; then echo "web      ok $(( $(date +%s)-T0 )) s ($O)"; else echo "web      FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed web; fi

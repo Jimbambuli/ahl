@@ -1,6 +1,6 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's PipeWire library, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper, the sensors HAL's sensors helper, the Bluetooth helper and the test tools.
+# camera helper, the sensors HAL's sensors helper, the Bluetooth helper, the MIDI helper and the test tools.
 
 cc = meson.get_compiler('c')
 wl = dependency('wayland-client')
@@ -54,6 +54,12 @@ if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
              dependencies: vaapi_deps, install: true)
 endif
 
+# the MIDI helper of the broker (ahl.DesktopMidi): the desktop's MIDI devices from PipeWire; testmidi: such a device of the tests
+if pipewire.found()
+  executable('ahl_midi', 'midi.c', dependencies: pipewire, install: true)
+  executable('testmidi', 'testmidi.c', dependencies: pipewire, install: true)
+endif
+
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,
 # the user's consent from the camera portal (GIO), raw frames as JPEG (libjpeg-turbo); not built without them
 camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency('libjpeg', required: false),
@@ -90,6 +96,11 @@ if camera_deps[1].found()
   executable('ahl_fprint', 'fprint.c', include_directories: include_directories('../aosp/vendor/ahl/hal/fingerprint'),
              dependencies: camera_deps[1], install: true)
 endif
+
+# the NFC helper of the NFC HAL (aosp/vendor/ahl/hal/nfc, protocol ahl_nfc.h): the desktop's contactless reader from pcscd; it loads
+# pcsc-lite's client library itself where there is one
+executable('ahl_nfc', 'nfc.c', include_directories: include_directories('../aosp/vendor/ahl/hal/nfc'),
+           dependencies: [dependency('threads'), cc.find_library('dl', required: false)], install: true)
 
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it

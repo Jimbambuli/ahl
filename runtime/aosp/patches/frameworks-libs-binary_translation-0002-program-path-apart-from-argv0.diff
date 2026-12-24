@@ -1,0 +1,67 @@
+Program runner: the program's path apart from argv[0]
+
+The program runner opens the guest program at argv[0], which is only the name
+it was called by. Pass the path separately. With its flag P, binfmt_misc gives
+the full path and then the caller's argv.
+
+A fault of AOSP's own with binfmt_misc, independent of AHL.
+
+diff --git a/program_runner/include/berberis/program_runner/program_runner.h b/program_runner/include/berberis/program_runner/program_runner.h
+--- a/program_runner/include/berberis/program_runner/program_runner.h
++++ b/program_runner/include/berberis/program_runner/program_runner.h
+@@ -21,8 +21,10 @@
+ 
+ namespace berberis {
+ 
++// argv[0] is the name the program was called by, which need not be a path to it.
+ bool Run(const char* vdso_path,
+          const char* loader_path,
++         const char* executable_path,
+          int argc,
+          const char* argv[],
+          char* envp[],
+diff --git a/program_runner/main.cc b/program_runner/main.cc
+--- a/program_runner/main.cc
++++ b/program_runner/main.cc
+@@ -126,6 +126,7 @@ int main(int argc, char* argv[], [[maybe_unused]] char* envp[]) {
+           // TODO(b/276787135): Make vdso and loader configurable via command line arguments.
+           /* vdso_path */ nullptr,
+           /* loader_path */ nullptr,
++          argv[optind],
+           argc - optind,
+           const_cast<const char**>(argv + optind),
+           envp,
+diff --git a/program_runner/main_binfmt_misc.cc b/program_runner/main_binfmt_misc.cc
+--- a/program_runner/main_binfmt_misc.cc
++++ b/program_runner/main_binfmt_misc.cc
+@@ -30,6 +30,8 @@ int main(int argc, const char* argv[], [[maybe_unused]] char* envp[]) {
+   if (!berberis::Run(
+           /* vdso_path */ nullptr,
+           /* loader_path */ nullptr,
++          // With the flag P the kernel passes the program's full path, then the caller's argv.
++          /* executable_path */ argv[1],
+           argc - 2,
+           &argv[2],
+           envp,
+diff --git a/program_runner/program_runner.cc b/program_runner/program_runner.cc
+--- a/program_runner/program_runner.cc
++++ b/program_runner/program_runner.cc
+@@ -24,6 +24,7 @@ namespace berberis {
+ 
+ bool Run(const char* vdso_path,
+          const char* loader_path,
++         const char* executable_path,
+          int argc,
+          const char* argv[],
+          char* envp[],
+@@ -31,8 +32,8 @@ bool Run(const char* vdso_path,
+   InitBerberis();
+ 
+   std::string executable_realpath;
+-  if (!Realpath(argv[0], &executable_realpath)) {
+-    *error_msg = std::string("Unable to get realpath of ") + argv[0];
++  if (!Realpath(executable_path, &executable_realpath)) {
++    *error_msg = std::string("Unable to get realpath of ") + executable_path;
+     return false;
+   }
+ 

@@ -1,0 +1,27 @@
+The host signal handler keeps errno
+
+HandleHostSignal() may change errno. The interrupted host code then reads the
+handler's value: AudioTrack gave up with EINVAL when a signal hit its futex
+wait. Restore errno on return.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
+--- a/guest_os_primitives/guest_signal_handling.cc
++++ b/guest_os_primitives/guest_signal_handling.cc
+@@ -31,6 +31,7 @@
+ #include "berberis/base/checks.h"
+ #include "berberis/base/config_globals.h"
+ #include "berberis/base/forever_alloc.h"
++#include "berberis/base/scoped_errno.h"
+ #include "berberis/base/tracing.h"
+ #include "berberis/guest_os_primitives/guest_signal.h"
+ #include "berberis/guest_os_primitives/guest_thread.h"
+@@ -148,6 +149,7 @@ static thread_local int g_handle_host_signal_depth = 0;
+ 
+ // Can be interrupted by another HandleHostSignal!
+ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
++  ScopedErrno scoped_errno;
+   ucontext_t* ucontext = bit_cast<ucontext_t*>(context);
+   // region digitalis
+   ++g_handle_host_signal_depth;

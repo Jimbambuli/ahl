@@ -162,7 +162,7 @@ static void hand_over_smaps(void) {
 
 // property areas of isolated_app: bionic drops areas the new domain cannot read after setcon; the zygote has mapped those its preload read
 #define PROPS "/dev/__properties__/"
-#define CHILD_SOCKETS "/dev/socket/zygote_child"   // where an app's child zygote binds its socket (frameworks-base-0017)
+#define CHILD_SOCKETS "/dev/socket/zygote_child"   // where an app's child zygote binds its socket (frameworks/base child-zygote-socket)
 #define ISOLATED_PROPS PROPS "isolated_app/"
 #define MAX_PROPS 512
 static char isolated_props[MAX_PROPS][96];   // the paths in ISOLATED_PROPS of its area files

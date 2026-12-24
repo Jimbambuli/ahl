@@ -5,13 +5,8 @@
 # usage: webcam.sh TREE OUTDIR    (TREE: an assembled tree of build); OUTDIR/summary.txt, still.jpg, clip.mp4, shot-preview.png
 . $(readlink -f $1)/broker/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.camtest
-mkdir -p $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d
-echo 'wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
-  monitor.bluez-midi = disabled, monitor.libcamera = disabled } }' > $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d/90-ahl.conf
 export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR; unset PIPEWIRE_REMOTE
-pipewire > $O/pipewire.log 2>&1 & PWS=$!
-for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/pw wireplumber > $O/wireplumber.log 2>&1 & PWS="$PWS $!"
+pw_private $O v4l2; PWS=$PW_PIDS
 for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'media.class = "Video/Source"' && break; sleep 0.1; done
 pw-cli ls Node > $O/nodes.txt 2>&1
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0

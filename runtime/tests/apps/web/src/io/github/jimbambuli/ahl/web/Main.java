@@ -35,6 +35,7 @@ public class Main extends Activity {
         if (url == null) url = "file:///android_asset/test.html";  // local page (smoke test); am: AHL_AM_URL
         dl = android.net.Uri.parse(url).getQueryParameter("dl");
         if (dl != null) url = "file:///android_asset/test.html";
+        WebView.setWebContentsDebuggingEnabled(true);   // Chromium serves its developer tools at an abstract socket
         long tw = SystemClock.uptimeMillis();
         wv = new WebView(this);
         log("new WebView ms=" + (SystemClock.uptimeMillis() - tw) + " provider " + WebView.getCurrentWebViewPackage().packageName

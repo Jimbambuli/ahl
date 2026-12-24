@@ -3,7 +3,7 @@
 group=3
 order=440
 limit=660
-files="microg.sh microgcheck.sh viewdump.py world.sh serving.sh"
+files="microg.sh microgcheck.sh viewdump.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-microg   # microG installed by the user: signature spoofing for its signer alone, what an app with Play Services gets, its self-check
   # microG's APKs are not in the tree: AHL_MICROG, a directory with them (microg.sh names versions and checksums)

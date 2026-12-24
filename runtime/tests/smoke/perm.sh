@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "perm": runtime permissions as on a device, on the device world in a test desktop session.
-# App permtest asks CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS: PermissionController's dialog is answered by resource id; decisions survive a world restart; a task resize relaunches the activity; permission groups of an app's page (Files group absent for an Android 16 app); st_groups installed/queried/removed 100 times must always list all 13 groups (needs packages-modules-Permission-0001).
+# App permtest asks CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS: PermissionController's dialog is answered by resource id; decisions survive a world restart; a task resize relaunches the activity; permission groups of an app's page (Files group absent for an Android 16 app); st_groups installed/queried/removed 100 times must always list all 13 groups (needs packages/modules/Permission live-data-initialized-first).
 # usage: perm.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.permtest; PC=com.android.permissioncontroller

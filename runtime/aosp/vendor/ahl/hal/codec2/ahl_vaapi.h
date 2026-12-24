@@ -25,7 +25,7 @@ enum ahl_vaapi_type {
                               (1 << (AHL_VAAPI_ENCODES + kind)) of those it encodes (8 bit) */
     AHL_VAAPI_OPEN = 2,    /* control: status = kind, flags OPEN_ENCODER for an encoder; reply DONE with the session socket
                               as fd (status 0), or status < 0 (an encoder: -ENOSPC with AHL_VAAPI_MAX_ENCODERS of them
-                              open). An encoder session encodes one stream: a picture after its end (or a flush) fails
+                              open; the HAL counts them too). An encoder session encodes one stream: a picture after its end (or a flush) fails
                               with -ESTALE; the next stream opens a new session */
     AHL_VAAPI_INPUT = 3,   /* session: a memfd (fd) of size bytes for the bitstream; no reply */
     AHL_VAAPI_DECODE = 4,  /* session: size bytes at the start of the input memfd, tag, flags; replies FRAME ..., then DONE */
@@ -37,7 +37,7 @@ enum ahl_vaapi_type {
     AHL_VAAPI_DONE = 8,    /* helper: status 0, or a negative errno */
     AHL_VAAPI_ENCODE = 9,  /* encoder session: the picture in the dma-buf (fd: fourcc, width, height, offset/pitch of each
                               plane) with tag, flags (EOS: the last; SYNC: a sync frame) and the encoder's settings (taken
-                              at the session's first picture); without fd only the end of the
+                              at the session's first picture, bit rate and frame rate with every one); without fd only the end of the
                               stream (flags EOS). Replies PACKET ..., then DONE */
     AHL_VAAPI_PACKET = 10, /* helper: size bytes of bitstream in a memfd (fd), the tag of its picture, flags (KEY, CONFIG:
                               the codec's headers, before the first picture's packet) */
@@ -46,6 +46,8 @@ enum ahl_vaapi_type {
                               attributes of the driver's encoder configuration), or status < 0 */
 };
 
+#define AHL_VAAPI_MAX_DECODERS 32u        /* decoder sessions at once, of all kinds: the HAL opens no more */
+#define AHL_VAAPI_MAX_ENCODERS 8u         /* encoder sessions at once, of both kinds (media_codecs.xml: concurrent-instances) */
 #define AHL_VAAPI_10BIT 4                 /* PROBE: the shift of the 10-bit kinds in the mask */
 #define AHL_VAAPI_FLAG_EOS 1u             /* DECODE: no more input; every picture comes out */
 #define AHL_VAAPI_FLAG_FRAME_10BIT 1u     /* FRAME: the picture has 10 bit per sample */
@@ -72,9 +74,9 @@ typedef struct ahl_vaapi_msg {
     uint32_t offset[3], pitch[3];   /* OUTPUT: Y and CbCr; ENCODE: each plane of the input */
     uint32_t fourcc;                /* ENCODE: the input's format (AHL_VAAPI_FOURCC_*) */
     /* ENCODE, the encoder's settings: bit rate (bit/s) and its mode (ahl_vaapi_rate), the pictures from one sync frame to
-     * the next (0: only the first), the frame rate rate_num/rate_den, the profile (FFmpeg's AV_PROFILE_*), the quantizer
-     * of mode CQP */
-    uint32_t bitrate, rate, gop, rate_num, rate_den, profile, qp;
+     * the next (0: only the first), the frame rate rate_num/rate_den, the profile (FFmpeg's AV_PROFILE_*), the level as
+     * the bitstream has it (0: FFmpeg's choice), the quantizer of mode CQP */
+    uint32_t bitrate, rate, gop, rate_num, rate_den, profile, level, qp;
     uint32_t max_width, max_height;   /* LIMITS' DONE: the largest picture */
     /* FRAME: the colour description of the bitstream (H.264/H.265 VUI, VP9 and AV1 colour config) as FFmpeg has it; ENCODE
      * (a setting): the one the stream's VUI says. The code points of ITU-T H.273 (2: unspecified), range 0 unknown,

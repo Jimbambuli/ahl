@@ -49,6 +49,14 @@ final class DesktopIdle {
     private static DesktopIdle instance;
     private static boolean bootCompleted;
 
+    /** The desktop is locked, idle or asleep: also while a wake lock (Telecom's for a call) has the display on. */
+    static boolean away() {
+        DesktopIdle d;
+        synchronized (DesktopIdle.class) { d = instance; }
+        if (d == null) return false;
+        synchronized (d) { return d.asleep; }
+    }
+
     static void beforeBoot(Context ctx) {
         ctx.registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, android.content.Intent i) {
@@ -116,7 +124,12 @@ final class DesktopIdle {
     /** PowerManagerService's screen timeout policy of the default display: called with the current one, then on each change */
     private void keepAwake() {
         if (sessionBus == null) return;
-        power.addScreenTimeoutPolicyListener(Display.DEFAULT_DISPLAY, inhibits, policy -> inhibit(policy == PowerManager.SCREEN_TIMEOUT_KEEP_DISPLAY_ON));
+        power.addScreenTimeoutPolicyListener(Display.DEFAULT_DISPLAY, inhibits, policy -> {
+            boolean on = policy == PowerManager.SCREEN_TIMEOUT_KEEP_DISPLAY_ON;
+            inhibit(on);
+            // the wake lock that woke the display on a locked desktop (a call's) has ended: there is no screen timeout
+            if (!on) synchronized (this) { if (asleep) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE); }
+        });
     }
 
     private void inhibit(boolean on) {

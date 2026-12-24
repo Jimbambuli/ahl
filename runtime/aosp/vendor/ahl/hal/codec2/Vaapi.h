@@ -17,7 +17,8 @@ public:
     static VaapiControl& get();
     uint32_t kinds() const { return mKinds; }   // bit mask (1 << ahl_vaapi_kind), 10 bit at AHL_VAAPI_10BIT, encoders at
                                                 // AHL_VAAPI_ENCODES
-    int32_t open(uint32_t kind, bool encoder);  // a session socket, or -errno
+    int32_t open(uint32_t kind, bool encoder);  // a session socket, or -errno (-ENOSPC: too many of them)
+    void closed(bool encoder);                  // a session's socket is closed
     // the picture sizes the GPU's encoder of the kind takes (asked once): false if the helper does not say
     struct Limits { uint32_t minWidth, minHeight, maxWidth, maxHeight; };
     bool encoderLimits(uint32_t kind, Limits* out);
@@ -26,6 +27,7 @@ private:
     VaapiControl();
     std::mutex mLock;
     uint32_t mKinds = 0;
+    uint32_t mOpen[2] = {};   // open decoder and encoder sessions
     Limits mLimits[AHL_VAAPI_KINDS] = {};
     bool mLimitsAsked[AHL_VAAPI_KINDS] = {};
 };
@@ -45,13 +47,14 @@ public:
         int32_t fd = -1;
         uint32_t fourcc = 0, width = 0, height = 0;
         uint32_t offset[3] = {}, pitch[3] = {};
-        uint32_t bitrate = 0, rate = AHL_VAAPI_RATE_VBR, gop = 0, rateNum = 30, rateDen = 1, profile = 0, qp = 0;
+        uint32_t bitrate = 0, rate = AHL_VAAPI_RATE_VBR, gop = 0, rateNum = 30, rateDen = 1, profile = 0, level = 0, qp = 0;
         Colour colour;   // what the stream's VUI says
     };
     struct Packet { std::vector<uint8_t> data; uint64_t tag; uint32_t flags; };
     VaapiSession(uint32_t kind, bool encoder);
     ~VaapiSession();
     bool ok() const { return mSock >= 0; }
+    int32_t error() const { return mError; }   // why it is not ok: -errno
     // size bytes of data (the end of the stream with eos); the pictures that came out, in output order
     int32_t decode(const uint8_t* data, uint32_t size, uint64_t tag, bool eos, std::vector<Picture>* out);
     // picture id into the dma-buf fd (NV12, or P010 with p010: offset and pitch of Y and CbCr)
@@ -64,7 +67,9 @@ public:
 
 private:
     int32_t ensureInput(uint32_t size);
+    const bool mEncoder;
     int32_t mSock = -1;
+    int32_t mError = 0;
     int32_t mInput = -1;
     uint8_t* mInputMap = nullptr;
     uint32_t mInputSize = 0;

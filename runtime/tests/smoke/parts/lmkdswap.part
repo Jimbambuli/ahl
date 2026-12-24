@@ -3,7 +3,7 @@
 group=2
 order=256
 limit=700
-files="lmkdswap.sh lmkclient.py lmkstall.py world.sh serving.sh"
+files="lmkdswap.sh lmkclient.py lmkstall.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-lmkdswap   # lmkd with the swap full: no app ended while the file pages could be freed, the same ones ended when they could not
   if guard $O env bash $TREE/broker/lmkdswap.sh $TREE $O > $O.txt 2>&1; then echo "lmkdswap ok $(( $(date +%s)-T0 )) s ($O)"; else echo "lmkdswap FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed lmkdswap; fi

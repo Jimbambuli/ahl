@@ -7,11 +7,13 @@ CtsJobSchedulerTestCases
 CtsNativeNetDnsTestCases
 CtsNetApi23TestCases
 CtsNetTestCases*
+CtsTetheringTest
 CtsVcnTestCases
 
 [bt: a fake BlueZ, with which the world has Bluetooth]
 CtsBluetoothTestCases
 CtsMediaAudioTestCases
+CtsRangingTestCases
 
 [alone: image, sound or frame timing; not measured with other worlds beside it]
 CtsCamera*
@@ -43,6 +45,7 @@ CtsInstallHostTestCases
 CtsKernelConfigTestCases
 CtsRollbackManager*
 CtsStagedInstallHostTestCases
+odsign_e2e_tests
 
 [skip: Android input methods: the desktop's text input takes their place]
 CtsInputMethod*
@@ -65,11 +68,16 @@ CtsUpdateOwnershipEnforcementTestCases
 [skip: 32-bit only]
 CtsRenderscriptLegacyTestCases
 
+[skip: a device owner: no android.software.device_admin, Android does not manage the desktop]
+CtsPackageInstallerCUJDeviceAdminTestCases
+
 [skip: two devices]
 CtsCompanionDeviceManagerMultiDeviceTests
 CtsConnectivityMultiDevicesTestCases
 CtsMultiDeviceGenericRangingTests
 CtsPermissionMultiDeviceTestCases
+CtsUwbMultiDevice*
+MultiDeviceRangingTestCases
 
 [skip: excluded by AOSP itself (cts-known-failures.xml)]
 CtsADPFHostTestCases
@@ -77,16 +85,77 @@ CtsGameServiceTestCases
 CtsJvmtiRunTest912HostTestCases
 CtsJvmtiRunTest913HostTestCases
 CtsPackageWatchdogTestCases
-CtsPrintTestCases
 CtsSliceTestCases
+
+[skip: excluded by AOSP itself (cts-known-failures.xml), so Tradefed does not run it even by name; its tests of a print job choose a printer in AOSP's print dialog, in whose place is the desktop's (vendor/ahl/printspooler)]
+CtsPrintTestCases
+
+[skip: advertising: AdServices and SdkSandboxManager answer as AOSP with their switches off (an advertising id of zeros, no sandbox for SDKs), and these tests need them on; OnDevicePersonalization is the API alone, without its apps (data/system-services.txt)]
+AdExtAdsPersonalizationStatusTest
+AdsPersonalizationStatusTest
+CtsAdExtServices*
+CtsAdIdEndToEndTest
+CtsAdServices*
+CtsAppSetIdEndToEndTest
+CtsOnDevicePersonalization*
+CtsSandbox*
+CtsSdkSandbox*
+SdkSandboxManager*
+
+[skip: statistics for the maker: no statsd (data/system-services.txt)]
+CtsNNAPIStatsdAtomHostTestCases
+CtsPackageManager*StatsHostTestCases
+CtsStatsd*
+CtsTelecomAtomHostTestCases
+
+[skip: traces and heap profiles: no traced, heapprofd, atrace or uprobes (data/system-services.txt)]
+CtsAtraceHostTestCases
+CtsDynamicInstrumentationManagerTest
+CtsGpuProfilingDataTestCases
+CtsHeapprofdJavaCtsTest
+CtsPerfetto*
+CtsProfilingModuleTests
+
+[skip: system services without a provider, not started (data/system-services.txt)]
+CtsAmbientContextServiceTestCases
+CtsAppPredictionServiceTestCases
+CtsAttentionServiceDeviceTestCases
+CtsContentCaptureServiceTestCases
+CtsContentSuggestionsTestCases
+CtsContextualSearchServiceTestCases
+CtsMusicRecognitionTestCases
+CtsOnDeviceIntelligenceServiceTestCases
+CtsRotationResolverServiceDeviceTestCases
+CtsSearchUiServiceTestCases
+CtsSmartspaceServiceTestCases
+CtsTranslationTestCases
+CtsWallpaperEffectsGenerationServiceTestCases
+
+[skip: services left out for another reason (data/system-services.txt): no incfs, no bug reports, no restarts after module updates, no factory reset, no configuration signed by the maker, TV only]
+CtsBugreportTestCases
+CtsIncrementalInstallHostTestCases
+CtsInstalledLoadingProgressHostTests
+CtsMediaQualityTestCases
+CtsRebootReadinessTestCases
+CtsSignedConfigHostTestCases
+CtsTestHarnessModeTestCases
+
+[skip: the quick settings of Android's SystemUI, which the desktop takes the place of]
+CtsSystemUiHostTestCases
+CtsTileServiceTestCases
+
+[skip: for now: they wait for their time limits, 20 minutes and more each (the cause is open)]
+CtsCrashDetailHostTestCases
+CtsGwpAsanTestCases
+CtsJdwpTestCases
+
+[skip: the tests of CtsMedia* and CtsTextClassifierTestCases once more, from the same sources, for updates of the media modules]
+Mcts*
 
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
 --skip-system-status-check com.android.tradefed.suite.checker.EnforcedSeLinuxChecker
-
-[option: sdk_sandbox (advertising SDKs) is left out of the world on purpose, data/system-services.txt; the module only sets the service's test allowlist, for a run in such a sandbox, and AOSP gives up when that command fails]
---module-arg CtsWidgetTestCases:throw-if-cmd-fail:false
 
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases

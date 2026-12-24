@@ -3,7 +3,7 @@
 group=3
 order=120
 limit=600   # s, guard's bound (default 300)
-files="media.sh mediabroken.py viewdump.py world.sh serving.sh"
+files="media.sh mediabroken.py viewdump.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-media    # a video app on the device world: decoders, encoders, extractor, muxer, MediaPlayer and MediaCodec on a SurfaceView, sound
   if guard $O env bash $TREE/broker/media.sh $TREE $O > $O.txt 2>&1; then echo "media    ok $(( $(date +%s)-T0 )) s ($O)"

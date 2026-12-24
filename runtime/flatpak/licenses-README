@@ -1,0 +1,26 @@
+Licences of AHL and of everything this Flatpak contains
+
+LICENSE                       GNU General Public License, version 3: the licence of AHL itself (or any later version)
+NOTICE.txt                    AHL's own parts, the render server (virglrenderer) and AHL Settings with its libraries
+android/NOTICE.txt            the Android world: each text once, with the projects of AOSP it belongs to
+android/files.tsv             the Android world file by file: where it comes from and the names of its licences in AOSP
+android/sources.tsv           the projects with parts under a licence that asks for the source code (GPL, LGPL, MPL, EPL ...),
+                              each with its repository and commit
+android/webview-credits.html.gz   the parts of the Chromium WebView
+
+In AHL the same texts are in Android's Settings (About > Legal information > Third-party licenses) and in AHL Settings (About AHL).
+The desktop's libraries (GTK, FFmpeg, PipeWire, Mesa's drivers of the desktop) are not in this Flatpak: they are those of the
+runtime org.freedesktop.Platform, which has their licences in its own share/licenses.
+
+The source code
+The source code of every part whose licence asks for it (GPL, LGPL, MPL, EPL, CPL) is beside the release this Flatpak is from,
+as archives with AHL's changes applied (ahl-VERSION-source-*.tar.xz, SOURCES.txt says what is in which):
+                              https://github.com/Jimbambuli/ahl/releases
+Where it all comes from:
+AHL:                          https://github.com/Jimbambuli/ahl, with everything the build needs and does (runtime/README.md);
+                              the commit is ro.ahl.build.runtime in /app/ahl/data/build.prop
+Android (AOSP 16):            every project at the commit in runtime/aosp/manifest.xml, from https://android.googlesource.com,
+                              with AHL's changes in runtime/aosp/patches
+The arm64 translation:        runtime/aosp/local_manifests/ahl.xml
+virglrenderer:                https://gitlab.freedesktop.org/virgl/virglrenderer, tag and changes in runtime/components/venus*
+Chromium WebView:             https://chromium.googlesource.com, version and commits in runtime/data/webview-sources.txt

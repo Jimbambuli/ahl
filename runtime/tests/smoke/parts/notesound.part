@@ -1,0 +1,11 @@
+# smoke part notesound: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=126
+limit=300
+files="notesound.sh world.sh serving.sh notifyd.py pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-notesound    # the sounds of notifications: the desktop's, Android's, Do Not Disturb
+  if guard $O env bash $TREE/broker/notesound.sh $TREE $O > $O.txt 2>&1; then echo "notesound ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "notesound FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed notesound; fi
+}
