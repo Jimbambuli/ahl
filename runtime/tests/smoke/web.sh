@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "web": a WebView in the app web as a user meets it, on the device world with a test desktop session (world.sh): page on the desktop, tap focuses the search field and typing arrives, swipe scrolls, link follows, renderer isolated, provider's job scheduled.
+# Smoke test "web": a WebView in the app web as a user meets it, on the device world with a test desktop session (world.sh): page on the desktop, tap focuses the search field and typing arrives, swipe scrolls, link follows, renderer isolated, no job of the provider.
 # Places come from the app's own log (TARGET NAME X Y) and the view dump.
 # usage: web.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -30,6 +30,6 @@ chk "a tap into the page's search field focuses it" "grep -q 'FOCUS INPUT' $O/ap
 chk "... typed text arrives in the page" "grep -q 'INPUT abc' $O/app.log"
 chk "a swipe scrolls the page" "grep -q 'WEB scroll y=[1-9]' $O/app.log"
 chk "a tap on the link follows it" "grep -q 'CLICK link' $O/app.log"
-chk "the renderer is an isolated process of the app" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of $P ' $O/broker.log"
-chk "the provider's job (AwComponentUpdateService) runs through JobSchedulerService" "grep -qE 'START: #u0a[0-9]+/[0-9]+ com.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService' $O/jobs.txt"
+chk "the renderer is an isolated process of the app" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of $P ' $O/broker.log"
+chk "the provider has no job (its field trials' list is not fetched: aosp/vendor/ahl/webview)" "[ -s $O/jobs.txt ] && ! grep -q 'JOB .* com.android.webview/' $O/jobs.txt"
 world_end

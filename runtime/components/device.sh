@@ -8,7 +8,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles tools/licenses.py tools/apex.sh tools/device-files.py data/aosp-test-keys.txt data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
+  hashfiles components/webview.sh data/webview-sources.txt tools/licenses.py tools/apex.sh tools/device-files.py data/aosp-test-keys.txt data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc broker/jni/hostname_device.c \
     aosp/vendor/ahl/appconfig tests/cts/adbd
 }
 build() {
@@ -137,7 +137,7 @@ for l in sys.stdin:
     done
   done
   local S=$X/out/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
-  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
+  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c,hostname_device.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c,hostname_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1

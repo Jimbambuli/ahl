@@ -51,6 +51,8 @@ final class DesktopOpen {
     private static void close(List<ParcelFileDescriptor> l) { for (ParcelFileDescriptor f : l) try { f.close(); } catch (java.io.IOException e) { } }
 
     private static void portal(String itf, String method, String sig, Object[] args, Map<String, Object> o, String what) throws Dbus.Error {
+        String token = DesktopTasks.activationToken();   // the program comes to the front, as the user asked for it
+        if (token != null) o.put("activation_token", token);
         Dbus b = Dbus.session();
         try {
             Portal.request(b, itf, method, sig, args, o, (r, m) -> {

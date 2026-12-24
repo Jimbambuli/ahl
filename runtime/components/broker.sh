@@ -269,7 +269,7 @@ build() {
   # the app sandbox' preload as on a kernel with an older Landlock (ABI 5) or none (0), for tests/smoke/isoprot.sh only
   local NS=$X/out/soong/ndk/sysroot NL=$X/out/soong/ndk/sysroot/usr/lib/x86_64-linux-android/35 CI=$X/out/soong/.intermediates/bionic/libc v
   for v in 0 5; do $CL --target=x86_64-linux-android35 --sysroot=$NS -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -DAHL_TEST_LANDLOCK_ABI=$v \
-    -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_appzygote.so -Wl,--no-undefined -o $W/appzygote-abi$v.so $R/broker/jni/appzygote_device.c \
+    -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_appzygote.so -Wl,--no-undefined -o $W/appzygote-abi$v.so $R/broker/jni/appzygote_device.c $R/broker/jni/hostname_device.c \
     $(ls $NL/crtbegin_so.o $CI/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) -L$NL -lc -ldl $(ls $NL/crtend_so.o $CI/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1; done
   # a process with the broker's pid in the app's pid namespace (io.github.jimbambuli.ahl.pidtest, tests/smoke/pid.sh): JNI library with vfork/execve
   mkdir -p $W/pcls $W/pdex $W/papk/lib/x86_64

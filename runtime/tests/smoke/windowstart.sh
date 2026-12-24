@@ -1,0 +1,131 @@
+#!/bin/bash
+# Smoke test "windowstart": which window has the focus after an app opened another one (KWin --virtual or Mutter --headless, own test session).
+# A click in fixtest's Opener opens gamepad, a second window of its own, a document, a chooser, a link, or gamepad after 1 s; Opener ends itself before or after the start; a click on a notification.
+# Each window comes to the front, as on a device. What an app in the background or the shell starts stays behind, but gets its window, also behind a fullscreen task.
+T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; FX=io.github.jimbambuli.ahl.fix; P=io.github.jimbambuli.ahl.hello; E=io.github.jimbambuli.ahl.gamepad
+C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowstart.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
+if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
+  rm -rf $O/xdg; mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
+  export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg XDG_CONFIG_HOME=$O/home/.config XDG_DATA_HOME=$O/home/.local/share XDG_CACHE_HOME=$O/home/.cache
+  export LANG=C.UTF-8 QT_QPA_PLATFORM=wayland DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus AHL_WINDOW_SESSION=1
+  export XDG_CURRENT_DESKTOP=$([ $C = kwin ] && echo KDE || echo GNOME)
+  unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
+  exec dbus-run-session --config-file=$T/data/bus.conf -- bash $0 "$@"
+fi
+[ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
+ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png $O/notify.log
+H=$(mktemp -d /tmp/ahl-wstart.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
+printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
+policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; [ $C = kwin ] || sleep 1.5; }   # Mutter: smart gives a new window the focus, strict only one with a token
+policy smart
+if [ $C = kwin ]; then
+  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1000 > $O/kwin.log 2>&1 & KP=$!
+else
+  GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1000 > $O/kwin.log 2>&1 & KP=$!
+fi
+for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
+export WAYLAND_DISPLAY=ahlwin
+python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!
+python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
+BUS=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; BUS=${BUS%%,*}
+SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
+  --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
+  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --bind $BUS $BUS --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh, with the session's bus
+for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
+setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+  for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
+  env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
+  for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
+  kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
+export AHL_B=$B; . $B/layout.sh; ahl_layout $H
+sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+L=$O/logcat.txt F=$T/own/bin/fakein
+waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
+if [ $C = mutter ]; then
+  . $B/pwprivate.sh; pw_private $O; PWP=$PW_D WPP=$PW_W
+  mkfifo $O/seat.in; AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & MSP=$!; exec 7> $O/seat.in
+  for i in $(seq 100); do grep -q '^ready' $O/seat.txt && break; sleep 0.1; done
+fi
+seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
+  for i in $(seq 300); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
+click() { if [ $C = kwin ]; then $F abs $1 $2 sleep 80 btn 272 1 sleep 50 btn 272 0 sleep 100
+  else seat "abs $1 $2" "sleep 80" "btn 272 1" "sleep 50" "btn 272 0" "sleep 100"; fi; }
+shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi; }
+clickon() {   # NAME RRGGBB [corner]: a click in the middle (the lower left corner) of the largest area of that colour (CX CY CW CH)
+  shot $1; read -r _ CX CY CW CH < <(python3 -I $B/windowshot.py $O/shot-$1.png $2 | grep '^area ' | sort -k4nr | head -1)
+  [ -z "$CH" ] || if [ -n "$3" ]; then click $((CX + 16)) $((CY + CH - 16)); else click $((CX + CW / 2)) $((CY + CH / 2)); fi > /dev/null 2>&1; }
+newtask() { local v; for i in $(seq ${3:-200}); do v=$(tail -n +$(($1 + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app ${2//./\\.} " | tail -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }   # LINES PACKAGE [TENTHS]
+focus() { grep -oE "hwc3-wayland: keyboard focus on task [0-9]+" $L | tail -1 | awk '{print $6}'; }
+open() { local n=$(wc -l < $L) t; sh activity start-activity -f 0x18000000 -n $1 >> $O/starts.txt 2>&1; t=$(newtask $n ${1%%/*})
+  waitfor "hwc3-wayland: -> broker: shown $t( |\$)" 20; echo $t; }   # by the shell, no token: a new task
+closeall() { local t; for t in $(grep -oE "hwc3-wayland: task [0-9]+: app " $L | awk '{print $3}' | tr -d : | sort -un); do
+    grep -qE "hwc3-wayland: -> broker: gone $t\$" $L || sh activity stack remove $t > /dev/null 2>&1; done; sleep 1; }
+how() { sh activity broadcast -n $FX/.Cmd --es cmd open --es how $1 > /dev/null 2>&1; }
+both() {   # Opener with the focus (A), hello beside it (HE)
+  closeall; sh activity force-stop $E > /dev/null 2>&1   # (gamepad starts cold, as an app the user has not used yet)
+  policy smart; A=$(open $FX/.Opener); waitfor "keyboard focus on task $A\$" 10; policy strict; HE=$(open $P/.Main); how $1; sleep 1; }
+# NAME PACKAGE: a click in Opener opens a window of PACKAGE: "NAME OPENER HELLO NEW FOCUS"
+opened() {
+  both $1; local a=$A p=$HE n t; n=$(wc -l < $L); clickon $1 bf3f8f; [ $1 = background ] && clickon $1-away 2a7f62 corner
+  [ $1 = share ] && { waitfor 'Displayed com.android.intentresolver/.ChooserActivity' 30; sleep 2; shot chooser; click $((CX + CW / 2)) $((CY + CH - 74)) > /dev/null 2>&1; }   # its third target, "Start test"
+  t=$(newtask $n $2); [ -n "$t" ] && waitfor "hwc3-wayland: -> broker: shown $t( |\$)" 20; sleep 2; shot $1-after
+  echo "$1 ${a:-?} ${p:-?} ${t:-?} $(focus)" >> $O/opened.txt
+}
+: > $O/opened.txt
+for a in fix hello gamepad st; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
+sh package grant $FX android.permission.POST_NOTIFICATIONS >> $O/install.txt 2>&1
+for a in $FX:500x400 $P:1000x800 $E:500x400; do timeout 120 bash $B/box.sh am cmd config put ${a%:*} size ${a#*:} >> $O/config.txt 2>&1; done
+# a link, in the desktop's browser: the portal gets a token that the compositor takes
+both link; TL=$A; clickon link bf3f8f; for i in $(seq 300); do grep -q '^OpenURI ' $O/portal.log && break; sleep 0.1; done
+for c in ${AHL_START_CASES:-other own document late finish finished share background}; do
+  case $c in own|document) opened $c $FX;; share) opened $c io.github.jimbambuli.ahl.st;; *) opened $c $E;; esac
+done
+# a click on a notification while hello is active: the notification service sends the token of its window (here testlaunch's) before the action
+both notify; for i in $(seq 100); do grep -q '|Open gamepad|' $O/notify.log && break; sleep 0.1; done
+policy smart
+$T/own/bin/testlaunch $E > $O/launch.txt 2> $O/launch.log & LP=$!; sleep 1
+[ $C = kwin ] && python3 -I $B/appdrive.py $O $L $O $F testlaunch minimize:0 > $O/drive.txt 2>&1
+for i in $(seq 100); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done; TOK=$(sed -n 's/^token //p' $O/launch.txt)
+policy strict
+n=$(wc -l < $L); NID=$(grep '|Open gamepad|' $O/notify.log | tail -1 | awk '{print $2}')
+dbus-send --session --print-reply --dest=org.freedesktop.Notifications /org/freedesktop/Notifications io.github.jimbambuli.ahl.TestNotify.ClickToken uint32:${NID:-0} "string:$TOK" >> $O/drive.txt 2>&1
+TG=$(newtask $n $E); waitfor "hwc3-wayland: -> broker: shown ${TG:-none}( |\$)" 20; sleep 2; shot notify-after; FG=$(focus); kill $LP; wait $LP 2>/dev/null
+# behind a task that covers the others: hello in the windowing mode fullscreen (freeform tasks cover none in AOSP, whatever their size), the shell starts gamepad
+policy smart; closeall; sh activity force-stop $E > /dev/null 2>&1; TM=$(open "$P/.Main --windowingMode 1"); waitfor "keyboard focus on task $TM\$" 10; policy strict
+clickon fullscreen 2a7f62 corner; sleep 1; : > $O/covered.txt
+for k in 1 2 3; do n=$(wc -l < $L); TC=$(open $E/.Main); echo "$k ${TC:-?} $(grep -cE "hwc3-wayland: -> broker: shown ${TC:-none}( |\$)" $L) $(focus)" >> $O/covered.txt; done
+timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt 2>&1
+# the desktop closes the only window, then the shell starts one: nothing is active that the focus could stay with
+policy smart
+closeall; TX=$(open $P/.Main); waitfor "keyboard focus on task $TX\$" 10; sh ahl.desktop_tasks request $TX close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $TX\$" 10; sleep 1
+TY=$(open $E/.Main); waitfor "keyboard focus on task $TY\$" 10; FY=$(focus)
+touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
+[ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
+kill $NP $PF $KP 2>/dev/null; wait $NP $PF $KP 2>/dev/null
+grep -E 'hwc3-wayland|FIX|desktop tasks' $L $O/broker.log | cut -c1-240 > $O/windowstart.txt
+chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+row() { grep "^$1 " $O/opened.txt; }
+front() { [ -z "${AHL_START_CASES:-}" ] || [[ " $AHL_START_CASES " == *" $1 "* ]] || return 0
+  chk "$2: its window is in front with the focus ($(row $1))" "row $1 | awk '{exit !(\$4 != \"?\" && \$5 == \$4)}'"; }
+echo "compositor $C" >> $O/summary.txt
+front other "a click opens another app"
+front own "a click opens a second window of the same app (NEW_TASK, MULTIPLE_TASK)"
+front document "a click opens a document (NEW_DOCUMENT)"
+front late "the app opens the other one 1 s after the click"
+front finish "the app opens the other one and ends itself"
+front finished "the app ends itself, then opens the other one"
+front share "a click opens the chooser, a target is chosen there"
+[ -n "${AHL_START_CASES:-}" ] || chk "the user went on to hello before the app opened another one: hello keeps the focus, the new window is there ($(row background))" "row background | awk '{exit !(\$4 != \"?\" && \$5 == \$3)}' && grep -qE \"hwc3-wayland: -> broker: shown \$(row background | awk '{print \$4}')( |\\\$)\" $L"
+chk "a click on a notification: its window is in front with the focus, with the token of the notification service (task ${TG:-?}, focus ${FG:-?})" "[ -n '$TG' ] && [ '$FG' = '$TG' ]"
+chk "a click on a link: the desktop's portal gets the link with an activation token of the compositor ($(grep '^OpenURI ' $O/portal.log))" "TK=\$(grep -oE 'broker: token $TL [^ ]{2,}' $L | awk '{print \$4}') && [ -n \"\$TK\" ] && grep '^OpenURI https://example.org/opened ' $O/portal.log | grep -qF \"'activation_token': '\$TK'\""
+chk "apps the shell starts behind a task in the windowing mode fullscreen start and get their windows, the focus stays ($(tr '\n' ';' < $O/covered.txt) task $TM)" "[ \$(awk -v m=$TM '\$3 > 0 && \$4 == m' $O/covered.txt | wc -l) = 3 ]"
+chk "a window opened after the active one was closed has the focus, none is given back to the closed one (closed $TX, new $TY, focus $FY)" "[ -n '$TY' ] && [ '$FY' = '$TY' ] && ! grep -q 'desktop tasks: task $TY started without the user' $O/broker.log"
+chk "placing a new window (within the start) leaves the start's action as it is: no wtf of ActionChain" "grep -q 'desktop tasks: task [0-9]* .* placed: ' $O/broker.log && ! grep -qE 'improperly balanced ActionChain|Improperly balanced ActionChain|double-close action-chain' $L"
+chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+cat $O/summary.txt
+exit $ok

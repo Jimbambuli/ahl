@@ -452,6 +452,17 @@ right below it: listing, reading and running a program of it are refused (EACCES
 `access` and `readlink` of a name in `/usr` are not covered (Landlock has no right for them); without Landlock ABI 2 an app
 reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as before.
 
+## The machine's name
+
+init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Natively every sandbox of
+the world has a UTS namespace with that name (`ahl`, `box.sh`). Flatpak has no such option and its seccomp filter allows no
+namespace, so libc's `uname`, `gethostname` and `getdomainname` answer as Android (`broker/jni/hostname_device.c`, in every
+process of the device world; also for translated arm64 code), and opening the file is refused (`storage_device.c`).
+
+- **Named deviation**, in a Flatpak only: the `uname` system call made without libc, and the file opened by one, give the desktop's name.
+- The desktop's name on purpose: the Bluetooth adapter's (BlueZ's alias, usually the machine's name, which nearby devices see
+  too; an app needs `BLUETOOTH_CONNECT`), and a recording's filter, which takes it out (`HOSTNAME`, `ahl.Recording`).
+
 ## A descriptor handed over read only: the reader (AHL 8.3 §15, round R78)
 
 | A device | Here |

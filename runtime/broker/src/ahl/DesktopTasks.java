@@ -47,6 +47,11 @@ final class DesktopTasks {
     /** the system's next start of pkg is a dialog for the app of uid: activated like that app's own start if it is the active one */
     static void systemStartFor(String pkg, int uid) { if (uid < 0) startsFor.remove(pkg); else startsFor.put(pkg, uid); }
 
+    // the activation token of the user's click on a notification while its PendingIntent is sent: the start runs on this thread
+    private static final ThreadLocal<String> clickToken = new ThreadLocal<>();
+
+    static void clickToken(String token) { if (token == null || token.isEmpty()) clickToken.remove(); else clickToken.set(token); }
+
     static void launcherToken(String pkg, String token) {
         if (token == null || token.isEmpty()) launcherTokens.remove(pkg); else launcherTokens.put(pkg, token);
     }
@@ -137,6 +142,7 @@ final class DesktopTasks {
                     icons.remove(id);
                     WindowBar.removed(id);
                     if (wanted == id) wanted = 0;
+                    if (active == id) active = 0;
                     if (told.remove(id) != null) send("removed " + id);
                 });
             }
@@ -146,11 +152,13 @@ final class DesktopTasks {
                 com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID, new com.android.server.wm.ActivityInterceptorCallback() {
             @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return null; }
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
-                final int id = task.taskId, caller = info.getRealCallingUid(), by = active;
-                final String pkg = a.packageName;
+                final int id = task.taskId, caller = info.getRealCallingUid();
+                final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
                 if (!home) placeFirst(atm, id);
-                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by); });
+                // now: the app may end the active task right after its start
+                final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
+                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked); });
             }
         });
         Thread t = new Thread(() -> {
@@ -202,6 +210,8 @@ final class DesktopTasks {
                     } else if (w[0].equals("dialog") && w.length > 3 && id < 0) {
                         dialogs.add(id);
                         WindowBar.dialog(id, Integer.parseInt(w[2]), w.length > 4 ? label(ctx, Integer.parseInt(w[4])) : systemLabel);
+                    } else if (w[0].equals("gone") && id > 0) {   // no "blur" for a window that ends while active
+                        if (active == id) active = 0;
                     } else if (w[0].equals("gone") && id < 0) {
                         dialogs.remove(id);
                         WindowBar.removed(id);
@@ -255,6 +265,9 @@ final class DesktopTasks {
                         DesktopInput.line(w);
                     } else if (w[0].equals("exported") && w.length > 2) {
                         java.util.concurrent.CompletableFuture<String> f = exports.remove(id);
+                        if (f != null) f.complete(w[2]);
+                    } else if (w[0].equals("token") && w.length > 2) {
+                        java.util.concurrent.CompletableFuture<String> f = tokens.remove(id);
                         if (f != null) f.complete(w[2]);
                     } else if (w[0].equals("outside")) {
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE);
@@ -578,29 +591,38 @@ final class DesktopTasks {
         });
     }
 
-    /** an activity of pkg started into task id by uid caller: from the launcher "activate ID TOKEN"; by the active task's app "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, int by) {
+    /** the desktop's active task (any thread, also under ATMS's lock); null: none, or Android has it no more and the desktop's word is under way */
+    private static ActivityManager.RunningTaskInfo activeTask(com.android.server.wm.ActivityTaskManagerService atm) {
+        final int id = active;
+        if (id == 0) return null;
+        long token = Binder.clearCallingIdentity();
+        try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
+    }
+
+    /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing */
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b, String clicked) {
         Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
         String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
         Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
         if (forApp != null) caller = forApp;
+        if (token == null) token = clicked;
         if (token != null) {
-            D.log("desktop tasks: task " + id + " started from the launcher (its activation token)");
+            D.log("desktop tasks: task " + id + " started from " + (clicked == null ? "the launcher" : "a notification") + " (its activation token)");
             send("activate " + id + " " + token);
             wanted = id;
             return;
         }
-        if (by == 0 || by == id) return;
+        if (b == null || b.taskId == id) return;
+        final int by = b.taskId;
         // the app goes on to its next activity before its window is active (PackageInstaller): still the wanted start
         if (id == wanted && caller == uid(ctx, pkg)) return;
-        ActivityManager.RunningTaskInfo b = info(atm, by);
-        ComponentName c = b != null ? b.topActivity : null;
-        int uid = c != null ? uid(ctx, c.getPackageName()) : -1;
+        // its last activity may be ending already (finish, then the start)
+        int uid = b.topActivityInfo != null ? b.topActivityInfo.applicationInfo.uid : b.effectiveUid;
         D.log("desktop tasks: task " + id + " (" + pkg + ") started by uid " + caller + ", the active task " + by + " is uid " + uid);
         // the shell's start the keyguard prompt held up: the user confirmed the credential there
-        boolean prompt = caller == android.os.Process.SHELL_UID && b != null && b.baseActivity != null
+        boolean prompt = caller == android.os.Process.SHELL_UID && b.baseActivity != null
                 && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
         if (uid == caller || prompt) { send("launched " + id + " " + by); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
@@ -735,15 +757,28 @@ final class DesktopTasks {
     private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> exports = new java.util.concurrent.ConcurrentHashMap<>();
     /** The task's window as a portal's parent_window (xdg-foreign); "" where it has none or the compositor lacks the protocol. Waits for the bridge */
     static String parentWindow(int id) {
-        java.util.concurrent.CompletableFuture<String> f = exports.computeIfAbsent(id, k -> new java.util.concurrent.CompletableFuture<>());
-        send("export " + id);
+        String h = ask("export", exports, id);
+        return h == null ? "" : "wayland:" + h;
+    }
+
+    private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> tokens = new java.util.concurrent.ConcurrentHashMap<>();
+    /** An activation token for a program of the desktop that the active task's app opens, for the user's last input there (xdg-activation-v1); null: none. Waits for the bridge */
+    static String activationToken() {
+        int id = active;
+        return id == 0 ? null : ask("token", tokens, id);
+    }
+
+    /** the bridge's answer to "WHAT ID", null for none */
+    private static String ask(String what, java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> asked, int id) {
+        java.util.concurrent.CompletableFuture<String> f = asked.computeIfAbsent(id, k -> new java.util.concurrent.CompletableFuture<>());
+        send(what + " " + id);
         try {
             String h = f.get(2, java.util.concurrent.TimeUnit.SECONDS);
-            return h.equals("-") ? "" : "wayland:" + h;
+            return h.equals("-") ? null : h;
         } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-            exports.remove(id, f);
-            D.warn("desktop tasks: export " + id + ": " + e);
-            return "";
+            asked.remove(id, f);
+            D.warn("desktop tasks: " + what + " " + id + ": " + e);
+            return null;
         }
     }
 

@@ -191,7 +191,8 @@ variable means: [docs/signing.md](docs/signing.md).
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
 2. `runtime/make-ahl build`
-3. `runtime/make-ahl package`: checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
+3. `runtime/make-ahl package`: asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
+   and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
 5. `runtime/make-ahl pages`: ends if the site is larger than 1 GB, the limit of GitHub Pages
@@ -220,7 +221,7 @@ The texts are collected by the build, `tools/licenses.py`, and it ends if a deli
 
 `make-ahl sources` makes the archives that go beside a release, into `out/sources`: `ahl-VERSION-source-android.tar.xz` (the
 directories of AOSP in the world's `sources.tsv`, at their pinned commits with our patches applied), `...-virglrenderer.tar.xz`,
-`...-webview.tar.xz` (Blink, FFmpeg, NSPR and Eigen of the WebView's Chromium, `data/webview-sources.txt`: downloaded once from
+`...-webview.tar.xz` (Blink, FFmpeg, NSPR, Eigen and Symphonia of the WebView's Chromium, `data/webview-sources.txt`: downloaded once from
 chromium.googlesource.com, checked against their git trees), `...-ahl.tar.xz` (this repository), `SOURCES.txt` (what is in which) and `SHA256SUMS`. The same state gives the same files (with the
 same version of xz). Upload all of them with every release, and keep them as long as the release is offered.
 

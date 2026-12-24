@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "webview": a WebView in an app on the device-ART path, broker started as ahl starts it.
-# Provider is AOSP's prebuilt Chromium WebView scanned by unchanged PMS; the app loads a local asset page (title, drawn background); the renderer is an isolated process forked by the app's zygote under Landlock; the WebView zygote's socket survives a GC of the system process.
+# Provider is Chromium's WebView (components/webview.sh) scanned by unchanged PMS; the app loads a local asset page (title, drawn background); the renderer is an isolated process forked by the app's zygote under Landlock; the WebView zygote's socket survives a GC of the system process.
 # usage: webview.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done   # of an earlier run in this OUTDIR: the sandbox would end at once
@@ -57,18 +57,18 @@ zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.s
 ZC1=$(zc); sleep 0.5; ZC2=$(zc); sleep 0.5; ZC3=$(zc)
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'system services: [0-9]* steps after' $O/broker.log && ! grep -q 'system services: step [a-z_]* FAILED' $O/broker.log"
-chk "the provider is AOSP's WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
+chk "the provider is the WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
 chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
 chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider com.android.webview' $O/web.txt"
 chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"
 chk "the page is drawn (its background colour)" "grep -q 'WEB pixels .* background #e0f2f1' $O/web.txt"
-chk "the renderer is an isolated process of the app, forked by its zygote (AOSP's) for the WebView zygote, under Landlock" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web (code com.android.webview) seq [0-9]* forked by AOSP.s zygote' $O/broker.log && grep -q 'ahl-appzygote: pid [0-9]*: isolated uid 99[0-9]*: its own broker socket, full: seccomp, landlock [0-9]*' $O/logcat.txt"
+chk "the renderer is an isolated process of the app, forked by its zygote (AOSP's) for the WebView zygote, under Landlock" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web (code com.android.webview) seq [0-9]* forked by AOSP.s zygote' $O/broker.log && grep -q 'ahl-appzygote: pid [0-9]*: isolated uid 99[0-9]*: its own broker socket, full: seccomp, landlock [0-9]*' $O/logcat.txt"
 chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child, the name ZygoteProcess gave), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && grep -qE 'system zygote: child zygote /dev/socket/zygote_child/[0-9a-f-]{36} served here' $O/broker.log && [ ! -s $O/abstract.txt ]"
 chk "the developer tools of a WebView with debugging on: no process outside the world gets an answer ($(cut -c1-60 $O/devtools-answer.txt | tr '\n' ' '))" "grep -q '^refused @webview_devtools_remote_' $O/devtools-answer.txt && ! grep -q '^answered' $O/devtools-answer.txt"
 chk "... after a garbage collection of the system process it takes connections, three in a row ($ZC1, $ZC2, $ZC3)" "grep -qE '^[0-9a-f-]{36}\$' <<< '$Z' && [ '$ZC1' = ok ] && [ '$ZC2' = ok ] && [ '$ZC3' = ok ]"
 chk "the system's WebViewLoader made the relro file once (/data/misc/shared_relro), the app and its renderer map it: $(tr '\n' ';' < $O/relro.txt)" \
   "[ \$(grep -c 'system zygote: WebViewLoader-x86_64 uid 1037 .* forked by AOSP.s zygote' $O/broker.log) = 1 ] && [ -s $H/shared_relro/libwebviewchromium64.relro ] && ! grep -q 'Failed to open relro file' $O/logcat.txt && [ \$(grep -c ' relro [1-9]' $O/relro.txt) = 2 ]"
-chk "the provider's own process runs (its services)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
+chk "the provider's service that fetches the list of field trials is off: the WebView asks for it, nothing starts" "grep -q 'Unable to start service .*VariationsSeedServer .*not found' $O/logcat.txt && ! grep -q 'system zygote: com.android.webview:webview_service' $O/broker.log"
 chk "the broker did not end on the way (no tombstone)" "! grep -q ' F DEBUG ' $O/logcat.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done

@@ -11,7 +11,10 @@ setDisplayHostFocus() tells WindowManager:
 - a window without a task, by its layer id: that window.
 
 A modal window without a task then takes touches only within itself and does
-not dim the display. If the host never calls it, the focus is as in AOSP.
+not dim the display. A task the user has not seen yet starts also behind a task
+that fills the display: the host may give the focus to that one while the new
+one starts, and AOSP would leave it unstarted, so without a window on the host.
+If the host never calls it, all this is as in AOSP.
 
 diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/services/core/java/com/android/server/wm/DisplayContent.java
 --- a/services/core/java/com/android/server/wm/DisplayContent.java
@@ -118,6 +121,36 @@ diff --git a/services/core/java/com/android/server/wm/InputMonitor.java b/servic
                  EventLog.writeEvent(LOGTAG_INPUT_FOCUS, "Requesting to set focus to null window",
                          "reason=UpdateInputWindows");
                  mInputTransaction.removeCurrentInputFocus(mDisplayId);
+diff --git a/services/core/java/com/android/server/wm/TaskFragment.java b/services/core/java/com/android/server/wm/TaskFragment.java
+--- a/services/core/java/com/android/server/wm/TaskFragment.java
++++ b/services/core/java/com/android/server/wm/TaskFragment.java
+@@ -1359,7 +1359,7 @@ class TaskFragment extends WindowContainer<WindowContainer> {
+             return TASK_FRAGMENT_VISIBILITY_INVISIBLE;
+         }
+ 
+-        if (isTopActivityLaunchedBehind()) {
++        if (isTopActivityLaunchedBehind() || isStartingOnHost()) {
+             return TASK_FRAGMENT_VISIBILITY_VISIBLE;
+         }
+         final WindowContainer<?> parent = getParent();
+@@ -1514,6 +1514,17 @@ class TaskFragment extends WindowContainer<WindowContainer> {
+         return top != null && top.mLaunchTaskBehind;
+     }
+ 
++    /**
++     * Whether this is a task the user has not seen yet on a display whose tasks a host shows as
++     * windows of its own: nothing of the display covers it there.
++     */
++    private boolean isStartingOnHost() {
++        final Task task = asTask();
++        return task != null && !task.getHasBeenVisible() && isActivityTypeStandardOrUndefined()
++                && topRunningActivity() != null && getDisplayContent() != null
++                && getDisplayContent().mHostFocus != WindowManagerInternal.HOST_FOCUS_UNKNOWN;
++    }
++
+     /**
+      * Checks if a task is allowed to run in the lock task mode.
+      *
 diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
 --- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
 +++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java

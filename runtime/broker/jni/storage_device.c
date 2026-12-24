@@ -607,7 +607,13 @@ static int32_t ret(int32_t r) { if (r < 0) { errno = -r; return -1; } return r; 
 
 static int32_t has_mode(int flags) { return (flags & O_CREAT) != 0 || (flags & O_TMPFILE) == O_TMPFILE; }
 
+/* the machine's names (jni/hostname_device.c), which SELinux closes to apps on a device (proc_hostname) */
+static int32_t machine_name(const char* p) {
+    return p != NULL && (strcmp(p, "/proc/sys/kernel/hostname") == 0 || strcmp(p, "/proc/sys/kernel/domainname") == 0);
+}
+
 static int32_t open_at(int d, const char* p, int flags, mode_t mode, int32_t two) {
+    if (machine_name(p)) { errno = EACCES; return -1; }
     char s[PATH_MAX], name[PATH_MAX];
     const int32_t v = route2(d, p, s, name);
     if (v == 1) return ret(do_open(s, name, flags, mode));
@@ -633,6 +639,7 @@ int creat(const char* p, mode_t m) { return open(p, O_CREAT | O_WRONLY | O_TRUNC
 int creat64(const char* p, mode_t m) { return open(p, O_CREAT | O_WRONLY | O_TRUNC, m); }
 
 FILE* fopen(const char* p, const char* m) {
+    if (machine_name(p)) { errno = EACCES; return NULL; }
     char s[PATH_MAX], name[PATH_MAX];
     const int32_t v = route2(AT_FDCWD, p, s, name);
     if (v == 0 || v == 2) return NEXT(fopen)(KP(p), m);
