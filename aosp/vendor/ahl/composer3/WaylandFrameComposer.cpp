@@ -500,12 +500,10 @@ struct WaylandFrameComposer::State {
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
     };
     // how a task's window may be activated (xdg-activation-v1), as the broker told it: a token of the desktop's launcher
-    // (ahl's XDG_ACTIVATION_TOKEN), or "by" the app of the task the desktop had active, whose window got the user's
-    // input (a token asked for with that input's serial); used when its window is configured
+    // (ahl's XDG_ACTIVATION_TOKEN, a notification's), or one for the user's input in the window of the app that started it
+    // (askToken; empty until the compositor gave it); used when its window is configured
     struct Asked {
         std::string token;
-        int32_t by = 0;
-        int64_t at = 0;   // when the start by the app of task by was told ("launched"; 0: a system dialog's, no grace period)
     };
 
     wl_display* dpy = nullptr;
@@ -1034,6 +1032,7 @@ struct WaylandFrameComposer::State {
     xdg_positioner* positioner(Task* t, const Task* parent);
     void destroyToplevel(Task* t);
     void activateWith(Task* t);
+    void askToken(int32_t id, int32_t by, bool grace);
     void refuse(int32_t id);
     void loop();
 };
@@ -2032,21 +2031,21 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
 void globalRemove(void*, wl_registry*, uint32_t) {}
 const wl_registry_listener kRegistry = {global, globalRemove};
 
-// a token the bridge asked for (the task's id): the task's window is activated with it, if it is still there
+// a token the bridge asked for (askToken): task id's window is activated with it, if it is still there
 struct TokenFor {
     State* st;
-    int32_t id;
+    int32_t id, by;
 };
 void activationDone(void* data, xdg_activation_token_v1* token, const char* value) {
     std::unique_ptr<TokenFor> f(static_cast<TokenFor*>(data));
     xdg_activation_token_v1_destroy(token);
     std::scoped_lock l(f->st->mu);
+    if (f->id == 0) { f->st->tell("token %d %s", f->by, value); return; }
+    auto a = f->st->asked.find(f->id);
+    if (a == f->st->asked.end() || !a->second.token.empty()) return;   // the task is gone, or the launcher's token came
+    a->second.token = value;
     auto it = f->st->tasks.find(f->id);
-    if (it == f->st->tasks.end() || it->second->surface == nullptr) return;
-    ALOGI("hwc3-wayland: task %d: activation with the compositor's token %s", f->id, value);
-    xdg_activation_v1_activate(f->st->activation, value, it->second->surface);
-    f->st->activateId = f->id;
-    f->st->activateDeadline = nowNs() + 1000000000;
+    if (it != f->st->tasks.end() && it->second->configured) f->st->activateWith(it->second.get());
 }
 const xdg_activation_token_v1_listener kActivationToken = {activationDone};
 
@@ -3018,7 +3017,7 @@ void State::leaveSession(Task* t) {
 void State::createSystemToplevel(Task* t) {
     if (systemAppId.empty()) return;   // until the broker told the system's app id
     for (auto& [id, other] : tasks)
-        if (id > 0 && other->activated) asked[t->id].by = id;
+        if (id > 0 && other->activated) askToken(t->id, id, false);
     tell("dialog %d %d %d", t->id, t->w, t->h);   // the broker's caption of it, where the compositor does not decorate it
     createToplevel(t, systemTitle, systemAppId);
 }
@@ -3195,33 +3194,40 @@ void State::outputDone(Output* o) {
 // stealing prevention; Mutter: focus-new-windows). Called with mu held, once the task's window is configured.
 void State::activateWith(Task* t) {
     auto a = asked.find(t->id);
-    if (a == asked.end() || activation == nullptr) return;
-    const Asked how = a->second;
+    if (a == asked.end() || a->second.token.empty() || activation == nullptr) return;
+    ALOGI("hwc3-wayland: task %d: activation with the token %s", t->id, a->second.token.c_str());
+    xdg_activation_v1_activate(activation, a->second.token.c_str(), t->surface);
     asked.erase(a);
-    if (!how.token.empty()) {
-        ALOGI("hwc3-wayland: task %d: activation with the launcher's token %s", t->id, how.token.c_str());
-        xdg_activation_v1_activate(activation, how.token.c_str(), t->surface);
-        activateId = t->id;
-        activateDeadline = nowNs() + 1000000000;
+    activateId = t->id;
+    activateDeadline = nowNs() + 1000000000;
+}
+
+// a token for the user's last input in the window of task by, whose app started task id: asked for at the start, as the app
+// may end that window before the new one is there. grace: only within AOSP's grace period after the input. id 0: for a
+// program of the desktop that the app opens, told to the broker ("token BY TOKEN", "-" for none). mu held
+void State::askToken(int32_t id, int32_t by, bool grace) {
+    auto it = tasks.find(by);
+    if (activation == nullptr || seat == nullptr || it == tasks.end() || it->second->surface == nullptr || it->second->inputSerial == 0) {
+        ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user there: no activation", id, by);
+        if (id == 0) tell("token %d -", by);
         return;
     }
-    auto by = tasks.find(how.by);
-    if (by == tasks.end() || by->second->surface == nullptr || by->second->inputSerial == 0 || seat == nullptr) {
-        ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user there: no activation", t->id, how.by);
-        return;
-    }
-    if (how.at != 0 && how.at - by->second->inputAt >= kStartGraceNs) {
+    const Task* from = it->second.get();
+    if (const int64_t since = nowNs() - from->inputAt; grace && since >= kStartGraceNs) {
         ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user within %" PRId64 " s (the last %.1f s before): no "
-              "activation", t->id, how.by, kStartGraceNs / 1000000000, static_cast<double>(how.at - by->second->inputAt) / 1e9);
+              "activation", id, by, kStartGraceNs / 1000000000, static_cast<double>(since) / 1e9);
+        if (id == 0) tell("token %d -", by);
         return;
     }
+    if (id != 0) asked.try_emplace(id);
     xdg_activation_token_v1* token = xdg_activation_v1_get_activation_token(activation);
-    xdg_activation_token_v1_add_listener(token, &kActivationToken, new TokenFor{this, t->id});
-    xdg_activation_token_v1_set_serial(token, by->second->inputSerial, seat);
-    xdg_activation_token_v1_set_surface(token, by->second->surface);
-    xdg_activation_token_v1_set_app_id(token, t->appId.c_str());
+    xdg_activation_token_v1_add_listener(token, &kActivationToken, new TokenFor{this, id, by});
+    xdg_activation_token_v1_set_serial(token, from->inputSerial, seat);
+    xdg_activation_token_v1_set_surface(token, from->surface);
+    if (auto app = told.find(id); app != told.end()) xdg_activation_token_v1_set_app_id(token, app->second.first.c_str());
     xdg_activation_token_v1_commit(token);
-    ALOGI("hwc3-wayland: task %d: started by task %d: a token for its input (serial %u)", t->id, how.by, by->second->inputSerial);
+    wl_display_flush(dpy);
+    ALOGI("hwc3-wayland: task %d: started by task %d: a token for its input (serial %u)", id, by, from->inputSerial);
 }
 
 // Android focused a task whose window the desktop did not activate: the active window keeps the focus (DesktopTasks)
@@ -3478,7 +3484,7 @@ void State::releaseHeld() {
 // TITLE", the task's window is made named as its app (again: a new title); "home ID", the home task is no window of the
 // desktop (draft 7.2 §8): it gets none, its layers make none; "removed ID", the task is gone (its window goes without
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
-// launcher with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
+// launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "kept ID", the broker left the task's size as it was after the desktop's
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch
@@ -3648,6 +3654,11 @@ void State::taskLine(const std::string& line) {
         }
         if (topTask == id) topTask = 0;
         tasks.erase(it);
+        return;
+    }
+    if (sscanf(line.c_str(), "token %d", &id) == 1) {   // the app of the task opens a program of the desktop
+        std::unique_lock l(mu);
+        askToken(0, id, true);
         return;
     }
     if (sscanf(line.c_str(), "export %d", &id) == 1) {   // answered "exported ID HANDLE", "-" for none
@@ -3824,8 +3835,11 @@ void State::taskLine(const std::string& line) {
     if (withToken || sscanf(line.c_str(), "launched %d %d", &id, &by) == 2) {
         std::unique_lock l(mu);
         if (removed.count(id) != 0) return;
-        Asked& a = asked[id];
-        if (withToken) a.token = token; else if (a.token.empty()) a.by = by, a.at = nowNs();   // the launcher's token is the stronger word
+        if (!withToken) {
+            if (asked.count(id) == 0) askToken(id, by, true);   // the launcher's token is the stronger word
+            return;
+        }
+        asked[id].token = token;
         auto it = tasks.find(id);
         if (it != tasks.end() && it->second->configured) activateWith(it->second.get());   // a task brought to the front
         return;

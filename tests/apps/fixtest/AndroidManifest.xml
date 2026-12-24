@@ -6,6 +6,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.fix"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:label="Fix Game" android:hasCode="true" android:appCategory="game" android:isGame="true">
         <activity android:name=".Game" android:exported="true" android:resizeableActivity="false"
             android:screenOrientation="sensorLandscape" android:launchMode="singleTask"
@@ -35,6 +36,7 @@
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <activity android:name=".Clip" android:exported="true" android:supportsPictureInPicture="true" android:taskAffinity=".clip"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
+        <activity android:name=".Opener" android:exported="true" android:taskAffinity=".opener" />
         <receiver android:name=".Cmd" android:exported="true" />
     </application>
 </manifest>

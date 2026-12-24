@@ -111,7 +111,7 @@ final class DesktopNotifications extends NotificationListenerService {
         if (s != null) { if (s.asked) return; s.asked = true; }
         if (!away && DesktopTasks.focused()) return;
         try {
-            send(sbn.getNotification().fullScreenIntent);
+            send(sbn.getNotification().fullScreenIntent, null);
             D.log("broker: full-screen intent of " + sbn.getKey() + (away ? " (the desktop is locked or idle)" : " (no window of Android has the focus)"));
         } catch (PendingIntent.CanceledException e) { D.warn("broker: full-screen intent of " + sbn.getKey() + ": " + e); }
     }
@@ -223,21 +223,30 @@ final class DesktopNotifications extends NotificationListenerService {
         D.log("broker: desktop notification " + s.id + " of " + key + " closed: " + why);
     }
 
-    private static void invoked(String id, String action) {
+    private static final Map<String, String> TOKENS = new HashMap<>();   // (handler) by notification: the desktop's activation token of the click under way
+
+    /** the activation token among an action's parameters of the portal (version 2: the target, then the platform's data) */
+    private static String token(Object params) {
+        if (params instanceof List) for (Object p : (List<?>) params)
+            if (p instanceof Map && ((Map<?, ?>) p).get("activation-token") instanceof String) return (String) ((Map<?, ?>) p).get("activation-token");
+        return null;
+    }
+
+    private static void invoked(String id, String action, String token) {
         Shown s = BY_ID.get(id);
         if (s == null) { D.warn("broker: desktop notification " + id + ": action " + action + " of none shown here, ignored"); return; }
         NotificationVisibility nv = NotificationVisibility.obtain(s.key, s.rank, s.count, true);
         try {
             if (action.equals("default")) {
                 if (s.content == null) return;
-                send(s.content);
+                send(s.content, token);
                 bar.onNotificationClick(s.key, nv);
                 D.log("broker: desktop notification " + id + " clicked: " + s.key);
                 return;
             }
             Integer i = s.actions.get(action);
             if (i == null) { D.warn("broker: desktop notification " + id + ": no action " + action + ", ignored"); return; }
-            send(s.all[i].actionIntent);
+            send(s.all[i].actionIntent, token);
             bar.onNotificationActionClick(s.key, i, s.all[i], nv, false);
             D.log("broker: desktop notification " + id + " action " + i + ": " + s.key);
         } catch (Exception e) { D.warn("broker: desktop notification " + id + " " + action + ": " + e); }
@@ -255,12 +264,13 @@ final class DesktopNotifications extends NotificationListenerService {
         } catch (Exception e) { D.warn("broker: desktop notification " + id + " dismissed: " + e); }
         finally { nv.recycle(); }
     }
-    private static void send(PendingIntent pi) throws PendingIntent.CanceledException {
+    private static void send(PendingIntent pi, String token) throws PendingIntent.CanceledException {
         ActivityOptions o = ActivityOptions.makeBasic();
         o.setSplashScreenStyle(android.window.SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR);
         o.setSourceInfo(ActivityOptions.SourceInfo.TYPE_NOTIFICATION, SystemClock.uptimeMillis());
         o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-        pi.send(ctx, 0, null, null, null, null, o.toBundle());
+        DesktopTasks.clickToken(token);
+        try { pi.send(ctx, 0, null, null, null, null, o.toBundle()); } finally { DesktopTasks.clickToken(null); }
     }
 
     /** Shows or replaces (replace: its id) one; returns its id, null without a desktop notification service. transientHint: not kept in the desktop's list (a toast); persistent: not dismissable; resident: an action does not remove it; sound: the file the desktop plays with it, null: it is silent. */
@@ -348,13 +358,18 @@ final class DesktopNotifications extends NotificationListenerService {
         Dbus b = Dbus.session();
         if (PORTAL) {
             b.subscribe(Portal.NAME, Portal.PATH, PORTAL_ITF, "ActionInvoked", (p, i, m, a) -> {
-                String id = (String) a[0], action = (String) a[1];
-                handler.post(() -> invoked(id, action));
+                String id = (String) a[0], action = (String) a[1], token = token(a[2]);
+                handler.post(() -> invoked(id, action, token));
             });
         } else {
             b.subscribe(SERVICE, PATH, SERVICE, "ActionInvoked", (p, i, m, a) -> {
                 String id = String.valueOf(((Number) a[0]).longValue()), action = (String) a[1];
-                handler.post(() -> invoked(id, action));
+                handler.post(() -> { String token = TOKENS.remove(id); invoked(id, action, token); });
+            });
+            // before the action (Desktop Notifications 1.2)
+            b.subscribe(SERVICE, PATH, SERVICE, "ActivationToken", (p, i, m, a) -> {
+                String id = String.valueOf(((Number) a[0]).longValue()), token = (String) a[1];
+                handler.post(() -> { if (BY_ID.containsKey(id)) TOKENS.put(id, token); });
             });
             b.subscribe(SERVICE, PATH, SERVICE, "NotificationClosed", (p, i, m, a) -> {
                 String id = String.valueOf(((Number) a[0]).longValue());
