@@ -18,6 +18,7 @@
 
 #include <cerrno>
 #include <memory>
+#include <optional>
 
 #include "Vaapi.h"
 
@@ -234,17 +235,16 @@ public:
 
 protected:
     c2_status_t onInit() override {
-        {
-            Intf::Lock lock = mIntf->lock();
-            mPixelFormatInfo = mIntf->getPixelFormat_l();
-        }
         mP010 = isHalPixelFormatSupported((AHardwareBuffer_Format)HAL_PIXEL_FORMAT_YCBCR_P010);
         mSession = std::make_unique<VaapiSession>(mKind.kind, false);
         // C2_NO_MEMORY with too many decoders: MediaCodec has one of a less important app reclaimed, or tells the app
         return mSession->ok() ? C2_OK : mSession->error() == -ENOSPC ? C2_NO_MEMORY : C2_CORRUPTED;
     }
-    c2_status_t onStop() override { return onFlush_sm(); }
-    void onReset() override { (void)onFlush_sm(); }
+    c2_status_t onStop() override {
+        forgetOutput();
+        return onFlush_sm();
+    }
+    void onReset() override { (void)onStop(); }
     void onRelease() override { mSession.reset(); }
     c2_status_t onFlush_sm() override {
         mSignalledError = false;
@@ -306,6 +306,29 @@ protected:
     }
 
 private:
+    // the next picture is the first of a client's configuration
+    void forgetOutput() {
+        mClientFormat.reset();
+        mWidth = mHeight = 0;
+        mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;
+        mColourKnown = false;
+    }
+
+    // what the client configured; the component itself changes it with the stream
+    void readClient() {
+        Intf::Lock lock = mIntf->lock();
+        mClientFormat = mIntf->getPixelFormat_l()->value;
+    }
+
+    // sets p of the interface; it goes to the client with the picture it is for
+    template <typename T>
+    bool update(T& p, std::vector<std::shared_ptr<C2Param>>* updates) {
+        std::vector<std::unique_ptr<C2SettingResult>> failures;
+        if (mIntf->config({&p}, C2_MAY_BLOCK, &failures) != C2_OK) return false;
+        updates->push_back(C2Param::Copy(p));
+        return true;
+    }
+
     void fail(const std::unique_ptr<C2Work>& work, c2_status_t err) {
         mSignalledError = true;
         work->workletsProcessed = 1u;
@@ -323,18 +346,18 @@ private:
     // picture p into a block of the pool, to the work of its input (the current one, or a pending one)
     bool output(const VaapiSession::Picture& p, const std::unique_ptr<C2Work>& work,
                 const std::shared_ptr<C2BlockPool>& pool) {
+        std::vector<std::shared_ptr<C2Param>> updates;
+        if (!mClientFormat) readClient();
         if (p.width != mWidth || p.height != mHeight) {
             mWidth = p.width;
             mHeight = p.height;
             C2StreamPictureSizeInfo::output size(0u, mWidth, mHeight);
-            std::vector<std::unique_ptr<C2SettingResult>> failures;
-            if (mIntf->config({&size}, C2_MAY_BLOCK, &failures) != C2_OK) {
+            if (!update(size, &updates)) {
                 ALOGE("cannot set the picture size %ux%u", mWidth, mHeight);
                 mSession->drop(p);
                 if (work) fail(work, C2_CORRUPTED);
                 return false;
             }
-            if (work) work->worklets.front()->output.configUpdate.push_back(C2Param::Copy(size));
         }
         // the bitstream's colour description, when it changes, as the coded aspects (C2SoftAvcDec does so from the VUI)
         if (!mColourKnown || !(p.colour == mColour)) {
@@ -354,18 +377,16 @@ private:
         }
         // a 10-bit picture as P010 if the client asked for it or for a surface and gralloc has it (C2SoftGav1Dec does so),
         // else rounded to 8 bit
-        const bool p010 = p.tenBit && mP010 && mPixelFormatInfo->value != HAL_PIXEL_FORMAT_YCBCR_420_888;
+        const bool p010 = p.tenBit && mP010 && *mClientFormat != HAL_PIXEL_FORMAT_YCBCR_420_888;
         const uint32_t format = p010 ? HAL_PIXEL_FORMAT_YCBCR_P010 : HAL_PIXEL_FORMAT_YCBCR_420_888;
         if (format != mHalPixelFormat) {
             C2StreamPixelFormatInfo::output pixelFormat(0u, format);
-            std::vector<std::unique_ptr<C2SettingResult>> failures;
-            if (mIntf->config({&pixelFormat}, C2_MAY_BLOCK, &failures) != C2_OK) {
+            if (!update(pixelFormat, &updates)) {
                 ALOGE("cannot set the pixel format 0x%x", format);
                 mSession->drop(p);
                 if (work) fail(work, C2_CORRUPTED);
                 return false;
             }
-            if (work) work->worklets.front()->output.configUpdate.push_back(C2Param::Copy(pixelFormat));
             mHalPixelFormat = format;
         }
         if (!mPoolLogged) {
@@ -401,7 +422,11 @@ private:
             Intf::Lock lock = mIntf->lock();
             buffer->setInfo(mIntf->getColorAspects_l());
         }
-        auto fill = [buffer](const std::unique_ptr<C2Work>& w) {
+        auto announce = [updates](const std::unique_ptr<C2Work>& w) {
+            for (const auto& u : updates) w->worklets.front()->output.configUpdate.push_back(C2Param::Copy(*u));
+        };
+        auto fill = [buffer, announce](const std::unique_ptr<C2Work>& w) {
+            announce(w);
             w->worklets.front()->output.flags = (C2FrameData::flags_t)0;
             w->worklets.front()->output.buffers.clear();
             w->worklets.front()->output.buffers.push_back(buffer);
@@ -412,7 +437,8 @@ private:
             if ((work->input.flags & C2FrameData::FLAG_END_OF_STREAM) != 0) {
                 // the picture of the last input: sent ahead, the work itself ends the stream (C2SoftAvcDec does so)
                 const C2WorkOrdinalStruct ordinal = work->input.ordinal;
-                cloneAndSend(p.tag, work, [buffer, ordinal](const std::unique_ptr<C2Work>& w) {
+                cloneAndSend(p.tag, work, [buffer, ordinal, announce](const std::unique_ptr<C2Work>& w) {
+                    announce(w);
                     w->worklets.front()->output.flags = C2FrameData::FLAG_INCOMPLETE;
                     w->worklets.front()->output.buffers.clear();
                     w->worklets.front()->output.buffers.push_back(buffer);
@@ -432,7 +458,7 @@ private:
     const DecoderKind& mKind;
     const std::shared_ptr<Intf> mIntf;
     std::unique_ptr<VaapiSession> mSession;
-    std::shared_ptr<C2StreamPixelFormatInfo::output> mPixelFormatInfo;
+    std::optional<uint32_t> mClientFormat;   // the pixel format the client configured; none: not read yet
     bool mP010 = false;
     bool mPoolLogged = false;
     uint32_t mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;
