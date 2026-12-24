@@ -17,6 +17,7 @@
 #include <ui/GraphicBufferMapper.h>
 
 #include <cerrno>
+#include <cstring>
 #include <memory>
 #include <optional>
 
@@ -31,6 +32,7 @@ namespace {
 
 constexpr size_t kMinInputBufferSize = 2 * 1024 * 1024;
 constexpr uint32_t kDefaultOutputDelay = 8;
+constexpr ahl_vaapi_hdr kNoHdr = {};
 constexpr uint32_t kMaxOutputDelay = 34;   // as c2.android.avc.decoder: 16 frames as 32 fields, and 2 more
 
 // whether the GPU decodes 10-bit streams of the kind (the helper's mask)
@@ -125,6 +127,25 @@ public:
                 .withFields(fields(mColorAspects))
                 .withSetter(ColorAspectsSetter, mDefaultColorAspects, mCodedColorAspects)
                 .build());
+        if (decodes10Bit(kind)) {   // the HDR10 metadata, as C2SoftDav1dDec has them
+            helper->addStructDescriptors<C2MasteringDisplayColorVolumeStruct, C2ColorXyStruct>();
+            addParameter(DefineParam(mHdrStaticInfo, C2_PARAMKEY_HDR_STATIC_INFO)
+                    .withDefault(new C2StreamHdrStaticInfo::output(0u, C2HdrStaticMetadataStruct{}))
+                    .withFields({C2F(mHdrStaticInfo, mastering.red.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.red.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.green.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.green.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.blue.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.blue.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.white.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.white.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.maxLuminance).inRange(0, 65535),
+                                 C2F(mHdrStaticInfo, mastering.minLuminance).inRange(0, 6.5535),
+                                 C2F(mHdrStaticInfo, maxCll).inRange(0, 0xffff),
+                                 C2F(mHdrStaticInfo, maxFall).inRange(0, 0xffff)})
+                    .withSetter(HdrStaticInfoSetter)
+                    .build());
+        }
         addParameter(DefineParam(mPixelFormat, C2_PARAMKEY_PIXEL_FORMAT)
                 .withDefault(new C2StreamPixelFormatInfo::output(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
                 .withFields({C2F(mPixelFormat, value).oneOf(pixelFormats)})
@@ -134,6 +155,7 @@ public:
 
     std::shared_ptr<C2StreamPixelFormatInfo::output> getPixelFormat_l() const { return mPixelFormat; }
     std::shared_ptr<C2StreamColorAspectsInfo::output> getColorAspects_l() const { return mColorAspects; }
+    std::shared_ptr<C2StreamHdrStaticInfo::output> getHdrStaticInfo_l() const { return mHdrStaticInfo; }   // none: no 10 bit
 
     template <typename T>
     static C2R AspectsSetter(bool, C2P<T>& me) {
@@ -150,6 +172,19 @@ public:
         me.set().primaries = coded.v.primaries == C2Color::PRIMARIES_UNSPECIFIED ? def.v.primaries : coded.v.primaries;
         me.set().transfer = coded.v.transfer == C2Color::TRANSFER_UNSPECIFIED ? def.v.transfer : coded.v.transfer;
         me.set().matrix = coded.v.matrix == C2Color::MATRIX_UNSPECIFIED ? def.v.matrix : coded.v.matrix;
+        return C2R::Ok();
+    }
+
+    static C2R HdrStaticInfoSetter(bool, C2P<C2StreamHdrStaticInfo::output>& me) {
+        auto& m = me.set().mastering;
+        for (C2ColorXyStruct* c : {&m.red, &m.green, &m.blue, &m.white}) {
+            c->x = c2_min(c->x, 1.f);
+            c->y = c2_min(c->y, 1.f);
+        }
+        m.maxLuminance = c2_min(m.maxLuminance, 65535.f);
+        m.minLuminance = c2_min(m.minLuminance, 6.5535f);
+        me.set().maxCll = c2_min(me.v.maxCll, 65535.f);
+        me.set().maxFall = c2_min(me.v.maxFall, 65535.f);
         return C2R::Ok();
     }
 
@@ -189,7 +224,23 @@ private:
     std::shared_ptr<C2StreamColorAspectsTuning::output> mDefaultColorAspects;
     std::shared_ptr<C2StreamColorAspectsInfo::input> mCodedColorAspects;
     std::shared_ptr<C2StreamColorAspectsInfo::output> mColorAspects;
+    std::shared_ptr<C2StreamHdrStaticInfo::output> mHdrStaticInfo;
 };
+
+// the HDR metadata of a picture as Codec2 has them
+C2HdrStaticMetadataStruct hdrInfo(const ahl_vaapi_hdr& h) {
+    C2HdrStaticMetadataStruct s{};
+    C2ColorXyStruct* const xy[4] = {&s.mastering.red, &s.mastering.green, &s.mastering.blue, &s.mastering.white};
+    for (uint32_t i = 0; i < 4u; i++) {
+        xy[i]->x = static_cast<float>(h.xy[i][0] / 50000.0);
+        xy[i]->y = static_cast<float>(h.xy[i][1] / 50000.0);
+    }
+    s.mastering.maxLuminance = static_cast<float>(h.max_luminance / 10000.0);
+    s.mastering.minLuminance = static_cast<float>(h.min_luminance / 10000.0);
+    s.maxCll = h.max_cll;
+    s.maxFall = h.max_fall;
+    return s;
+}
 
 // The dma-buf of a graphic block and the plane layout of its gralloc buffer, if it is linear NV12 or, with p010, P010 (what
 // the helper writes): Y in the first plane, Cb and Cr interleaved in the second
@@ -314,10 +365,13 @@ private:
         mColourKnown = false;
     }
 
-    // what the client configured; the component itself changes it with the stream
+    // what the client configured; the component itself changes both parameters with the stream
     void readClient() {
         Intf::Lock lock = mIntf->lock();
         mClientFormat = mIntf->getPixelFormat_l()->value;
+        const auto hdr = mIntf->getHdrStaticInfo_l();
+        mClientHdr = hdr ? static_cast<const C2HdrStaticMetadataStruct&>(*hdr) : C2HdrStaticMetadataStruct{};
+        mHdr = mClientHdr;
     }
 
     // sets p of the interface; it goes to the client with the picture it is for
@@ -374,6 +428,12 @@ private:
             if (!C2Mapper::map(sf.mTransfer, &coded.transfer)) coded.transfer = C2Color::TRANSFER_UNSPECIFIED;
             std::vector<std::unique_ptr<C2SettingResult>> failures;
             (void)mIntf->config({&coded}, C2_MAY_BLOCK, &failures);
+        }
+        // the bitstream's HDR metadata, or the client's (the container's) where it has none
+        const C2HdrStaticMetadataStruct hdr = memcmp(&p.hdr, &kNoHdr, sizeof kNoHdr) == 0 ? mClientHdr : hdrInfo(p.hdr);
+        if (decodes10Bit(mKind) && memcmp(&hdr, &mHdr, sizeof hdr) != 0) {
+            C2StreamHdrStaticInfo::output info(0u, hdr);
+            if (update(info, &updates)) mHdr = hdr;
         }
         // a 10-bit picture as P010 if the client asked for it or for a surface and gralloc has it (C2SoftGav1Dec does so),
         // else rounded to 8 bit
@@ -459,6 +519,7 @@ private:
     const std::shared_ptr<Intf> mIntf;
     std::unique_ptr<VaapiSession> mSession;
     std::optional<uint32_t> mClientFormat;   // the pixel format the client configured; none: not read yet
+    C2HdrStaticMetadataStruct mClientHdr{}, mHdr{};
     bool mP010 = false;
     bool mPoolLogged = false;
     uint32_t mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;

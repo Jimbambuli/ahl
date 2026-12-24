@@ -180,6 +180,10 @@ PRODUCT_VENDOR_PROPERTIES += \
 # transfer for its client target, which lifted the dark greys (16 -> 32, 32 -> 47; part media's bars)
 PRODUCT_VENDOR_PROPERTIES += \
     debug.sf.treat_170m_as_sRGB=1
+# the displays report no HDR types (HWComposer), so no codec lists an HDR10 profile (Codec2InfoBuilder takes an unset value for a
+# display that has them; CTS CodecInfoTest#testHDRDisplayCapabilities)
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.surface_flinger.has_HDR_display=false
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \

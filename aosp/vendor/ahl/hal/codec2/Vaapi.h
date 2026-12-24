@@ -36,12 +36,12 @@ private:
 // with C2_CORRUPTED; there is no other codec behind it).
 class VaapiSession {
 public:
-    // a decoded picture; its colour description as the bitstream has it (ahl_vaapi_msg's FRAME)
+    // a decoded picture; its colour description and HDR metadata as the bitstream has them (ahl_vaapi_msg's FRAME)
     struct Colour {
         uint8_t primaries = 2, transfer = 2, matrix = 2, range = 0;
         bool operator==(const Colour&) const = default;
     };
-    struct Picture { uint32_t id, width, height; uint64_t tag; bool tenBit; Colour colour; };
+    struct Picture { uint32_t id, width, height; uint64_t tag; bool tenBit; Colour colour; ahl_vaapi_hdr hdr; };
     // an encoder's input picture (the dma-buf fd, the caller's) and the encoder's settings (ahl_vaapi_msg's ENCODE fields)
     struct Input {
         int32_t fd = -1;

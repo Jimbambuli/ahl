@@ -45,6 +45,7 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 #include <libavutil/hwcontext_vaapi.h>
+#include <libavutil/mastering_display_metadata.h>
 #include <va/va.h>
 #include <va/va_drmcommon.h>
 #include <va/va_vpp.h>
@@ -246,6 +247,27 @@ static void drop_pictures(session* s) {
     for (uint32_t i = 0; i < MAX_PICTURES; i++) av_frame_free(&s->pictures[i]);
 }
 
+/* the frame's HDR metadata; FFmpeg gives a stream's to each picture they are for */
+static void hdr_metadata(const AVFrame* f, ahl_vaapi_hdr* h) {
+    const AVFrameSideData* d = av_frame_get_side_data(f, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
+    if (d != NULL) {
+        const AVMasteringDisplayMetadata* m = (const AVMasteringDisplayMetadata*)d->data;
+        for (uint32_t i = 0; m->has_primaries && i < 8; i++) {
+            const double v = av_q2d(i < 6 ? m->display_primaries[i / 2][i % 2] : m->white_point[i % 2]);
+            h->xy[i / 2][i % 2] = (uint16_t)((v < 1 ? v * 50000 : 50000) + 0.5);
+        }
+        if (m->has_luminance) {
+            h->max_luminance = (uint32_t)(av_q2d(m->max_luminance) * 10000 + 0.5);
+            h->min_luminance = (uint32_t)(av_q2d(m->min_luminance) * 10000 + 0.5);
+        }
+    }
+    if ((d = av_frame_get_side_data(f, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL)) != NULL) {
+        const AVContentLightMetadata* l = (const AVContentLightMetadata*)d->data;
+        h->max_cll = (uint16_t)l->MaxCLL;
+        h->max_fall = (uint16_t)l->MaxFALL;
+    }
+}
+
 static int32_t receive(session* s) {
     for (;;) {
         AVFrame* f = av_frame_alloc();
@@ -259,6 +281,7 @@ static int32_t receive(session* s) {
                            .flags = frames->sw_format == AV_PIX_FMT_P010 ? AHL_VAAPI_FLAG_FRAME_10BIT : 0u,
                            .primaries = (uint8_t)f->color_primaries, .transfer = (uint8_t)f->color_trc,
                            .matrix = (uint8_t)f->colorspace, .range = (uint8_t)f->color_range};
+        hdr_metadata(f, &m.hdr);
         if (send_msg(s->sock, &m, -1) != 0) return -EPIPE;
     }
 }
