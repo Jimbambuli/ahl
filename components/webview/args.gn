@@ -16,5 +16,5 @@ disable_fieldtrial_testing_config = true
 # no debug information (the delivered library has none in any case); a crash's stack still has the functions' names
 symbol_level = 0
 
-# no profiles of Chrome's users for the optimizer: they would be one more download
-chrome_pgo_phase = 0
+# as Chromium's own releases: optimized for where real use spends its time, the rest for size. The profile is the one the tag names for the architecture
+chrome_pgo_phase = 2

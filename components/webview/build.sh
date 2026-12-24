@@ -34,7 +34,7 @@ solutions = [{
   "url": "https://chromium.googlesource.com/chromium/src.git",
   "managed": False,
   "custom_deps": {},
-  "custom_vars": {"checkout_pgo_profiles": False},
+  "custom_vars": {"checkout_pgo_profiles": True},
 }]
 target_os = ["android"]
 EOF
@@ -49,6 +49,8 @@ EOF
   (cd $W && gclient sync --nohooks --no-history --shallow -D -j 4)
   say "the DEPS are there"
   (cd $W && gclient runhooks -j 2)
+  # the optimizer's profiles: the tag has their names, which have their checksums
+  (cd $S/chrome/build && for f in $(cat *.pgo.txt); do [ ! -f pgo_profiles/$f ] || echo "$(echo $f | sed 's/.*-\([0-9a-f]\{40\}\)-[0-9a-f]\{40\}\.profdata$/\1/')  pgo_profiles/$f"; done | sha1sum -c --quiet) || die "a profile is not the one the tag names"
   say "fetched $v, $(git -C $S rev-parse HEAD)"
 }
 
