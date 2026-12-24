@@ -468,13 +468,16 @@ final class SystemServices {
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
                         : com.android.server.SystemServerInitThreadPool.submit(webView::prepareWebViewInSystemServer, "WebViewFactoryPreparation");
+                java.util.concurrent.CountDownLatch np = null;
                 try {
-                    java.util.concurrent.CountDownLatch np = networkPolicy.networkScoreAndNetworkManagementServiceReady();
                     networkManagement.systemReady();
-                    networkPolicy.systemReady(np);
+                    np = networkPolicy.networkScoreAndNetworkManagementServiceReady();
+                    ctx.getSystemService(android.net.ConnectivityManager.class).systemReady();
                 } catch (Throwable e) { D.warn("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
                 try { if (vpnManager != null) vpnManager.systemReady(); }
                 catch (Throwable e) { D.warn("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
+                try { networkPolicy.systemReady(np); }
+                catch (Throwable e) { D.warn("system services: network policy ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
                 try {
