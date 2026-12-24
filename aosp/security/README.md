@@ -21,6 +21,18 @@ patches (`components/aosp.sh all_series`).
 Tests, `OWNERS` and `METADATA` files of the commits are left out, except tests a changed `Android.bp` names. sqlite is updated from 3.50.4 to 3.50.6 in its folder instead of
 taking the 3.44 sources AOSP 16 got.
 
+## Libraries beyond the bulletins
+
+`libraries/` has what an app or a server can reach with its data. Looked at in December 2026 (osv.dev) and left as they are:
+
+- giflib: the open fault is in `GifMakeSavedImage`, which only its command line tools call, not `android.graphics.Movie`.
+- libaom: in the encoder's layers (SVC), which the codec service does not set.
+- libjxl CVE-2026-1837: needs LCMS2, Android builds it with skcms.
+- sqlite 3.50.6: the open ones are in extensions Android leaves out (FTS5, R-Tree, session, zipfile), in the shell, or let an app
+  that opens a crafted database end itself.
+- libxml2, libexif: they read AHL's own files only. zlib, FLAC, ICU: in functions or tools nothing here calls.
+- Mesa: one fault, in WebGPU, which it does not serve here.
+
 ## The patch level
 
 `ro.build.version.security_patch` is the last month without an `OPEN` CVE, never later (`aosp/patches`, `build/release
