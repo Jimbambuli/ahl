@@ -164,8 +164,10 @@ final class DesktopNotifications extends NotificationListenerService {
         Context pc = packageContext(pkg, sbn.getUser());
         CharSequence label = label(pc, pkg);
         CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE), big = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
-        CharSequence text = big != null ? big : n.extras.getCharSequence(Notification.EXTRA_TEXT);
-        if (empty(title) && empty(text)) title = label;
+        CharSequence plain = big != null ? big : n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        boolean none = empty(title) && empty(plain);
+        CharSequence text = none ? layoutText(n.contentView != null ? n.contentView : n.bigContentView) : plain;
+        if (none) title = label;
         Drawable icon = null;
         try { icon = n.getLargeIcon() != null ? n.getLargeIcon().loadDrawable(pc) : pc.getPackageManager().getApplicationIcon(pkg); }
         catch (Exception e) { D.warn("broker: notification icon of " + pkg + ": " + e); }
@@ -365,6 +367,25 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     private static synchronized void closed(Dbus.Error e) {
         if (bus != null && (e.name.contains("Disconnected") || String.valueOf(e.getMessage()).contains("is closed"))) { bus.close(); bus = null; }
+    }
+
+    /** The texts an app sets in a layout of its own (DecoratedCustomViewStyle), read from its RemoteViews: nothing of the app is inflated here. */
+    private static CharSequence layoutText(android.widget.RemoteViews views) {
+        if (views == null) return null;
+        StringBuilder all = new StringBuilder();
+        try {
+            java.lang.reflect.Field actions = android.widget.RemoteViews.class.getDeclaredField("mActions");
+            actions.setAccessible(true);
+            List<?> list = (List<?>) actions.get(views);
+            if (list != null) for (Object a : list) {
+                if (!a.getClass().getSimpleName().equals("ReflectionAction")) continue;
+                java.lang.reflect.Field method = a.getClass().getSuperclass().getDeclaredField("mMethodName"), value = a.getClass().getDeclaredField("mValue");
+                method.setAccessible(true); value.setAccessible(true);
+                Object t = value.get(a);
+                if (method.get(a).equals("setText") && t instanceof CharSequence && !empty((CharSequence) t)) all.append(all.length() > 0 ? "\n" : "").append((CharSequence) t);
+            }
+        } catch (ReflectiveOperationException e) { D.warn("broker: texts of a notification's layout: " + e); }
+        return all;
     }
 
     static Context packageContext(String pkg, UserHandle user) {

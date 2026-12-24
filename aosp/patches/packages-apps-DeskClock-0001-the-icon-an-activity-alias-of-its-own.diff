@@ -1,0 +1,35 @@
+DeskClock: the icon an activity-alias of its own
+
+DeskClock is also the activity of SHOW_ALARMS and SHOW_TIMERS. With its icon
+apart, component-override (vendor/ahl/clock) can turn the icon off alone; the
+package still counts as one with an icon, which PackageManager leaves stopped,
+without BOOT_COMPLETED, until it is first used.
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 04a53e4..8ad0859 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -56,14 +56,21 @@
+             android:label="@string/app_label"
+             android:launchMode="singleTask"
+             android:exported="true"
+-            android:windowSoftInputMode="adjustPan">
++            android:windowSoftInputMode="adjustPan" />
++
++        <!-- the icon, apart from the activity that SHOW_ALARMS opens -->
++        <activity-alias
++            android:name=".DeskClockIcon"
++            android:exported="true"
++            android:label="@string/app_label"
++            android:targetActivity=".DeskClock">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+ 
+                 <category android:name="android.intent.category.DEFAULT" />
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
+-        </activity>
++        </activity-alias>
+ 
+         <activity
+             android:name=".ringtone.RingtonePickerActivity"

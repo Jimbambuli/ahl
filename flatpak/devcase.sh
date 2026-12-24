@@ -152,6 +152,8 @@
 #          its parent, the document through the sandbox to the portal, a job the user cancels
 #   calls  a messenger's calls through Telecom (tests/smoke/calls.sh) with the portal and the sound server: an incoming call reaches the
 #          portal as urgent with Decline and Answer, rings and opens the app's window; answered there: voice and microphone; hung up there
+#   clock  an alarm clock's timer an app asks for (tests/smoke/clock.sh): it keeps the world past 30 s without other work, rings although
+#          the desktop's notification sounds are muted, and ends with the button of its notification at the portal
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
 #          what was changed a moment before is there at the next start (natively the part persist)
@@ -269,7 +271,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest clocktest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -316,12 +318,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
     for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
-  if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ] || [ '$C' = calls ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
+  if [ '$C' = audio ] || [ '$C' = notify ] || [ '$C' = midi ] || [ '$C' = calls ] || [ '$C' = clock ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     # no device of the machine: the test plays to a null sink
     . '$S'/pwprivate.sh; pw_private '$O' pulse; pw_null_sink out rate=48000 channels=2
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0   # where the manifest right xdg-run/pipewire-0 shares it (a runtime dir other than /run/user/UID: at its own path)
-    if [ '$C' = notify ]; then export XDG_CURRENT_DESKTOP=KDE   # what mutes the notifications'"'"' streams; the null sink is recorded
+    if [ '$C' = notify ] || [ '$C' = clock ]; then export XDG_CURRENT_DESKTOP=KDE   # what mutes the notifications'"'"' streams; the null sink is recorded
       parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > '$O'/out.raw & date +%s%3N > '$O'/rec-start.txt
       ( for i in $(seq 1200); do [ -e '$O'/mute-now ] && break; sleep 0.25; done
         pw-metadata -n route-settings 0 restore.stream.Output/Audio.media.role:Notification "{\"mute\":true,\"volumes\":[1.0],\"channels\":[\"MONO\"]}" Spa:String:JSON > '$O'/mute.txt 2>&1 ) & fi
@@ -425,7 +427,7 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
     else printf "%s\n" "org.freedesktop.appearance color-scheme u 0" "org.gnome.desktop.interface font-name s Adwaita Sans 11"; fi > '$O'/look.txt
     AHL_FAKE_LOOK='$O'/look.txt python3 -I '$S'/portalfake.py '$O'/pf > '$O'/settings-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
-  if [ '$C' = notify ] || [ '$C' = calls ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
+  if [ '$C' = notify ] || [ '$C' = calls ] || [ '$C' = clock ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/notify-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = print ]; then   # the session'"'"'s Print portal: a fake one, the documents it gets in OUTDIR/pdf
@@ -982,6 +984,19 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     # isotest's isolated processes with arm64 code: the checks of tests/smoke/iso.sh's run arm64 (without its comparison
     # with a run of x86_64 code in the same world: case iso is that run)
     cp $O/broker.log $O/arm64-broker.log; cp $O/logcat.txt $O/arm64-logcat.txt; . $S/isocheck.sh; iso_check arm64 "";;
+  clock)
+    python3 -I - $O <<'PY' > $O/tones.txt
+import sys, numpy as np
+o = sys.argv[1]; a = np.fromfile(o + '/out.raw', dtype='<i2').astype(float) / 32768; t0 = int(open(o + '/rec-start.txt').read())
+for l in open(o + '/times-note.txt'):
+    n, s, e = l.split(); c = a[max(0, int(s) - t0) * 48:max(0, int(e) - t0) * 48]; print(n, '%.4f' % (np.abs(c).max() if len(c) else 0))
+PY
+    lvl() { awk -v n=$1 '$1 == n {print $2}' $O/tones.txt; }
+    chk "a timer of 45 s: its notification at the portal, with its label" "grep -q \"^AddNotification .*'body': 'Tea'.*'action': 'action0'\" $O/notify-portal.log"
+    chk "... it alone keeps the world" "grep -q 'broker: stays, alarm of com.android.deskclock' $O/broker.log && ! grep -q 'broker: nothing to do for' $O/broker.log"
+    chk "... it rings, with the desktop's notification sounds muted ($(lvl rings), before it $(lvl runs))" "awk -v a='$(lvl rings)' -v b='$(lvl runs)' 'BEGIN {exit !(a > 0.01 && b != \"\" && b < 0.001)}'"
+    chk "... until Stop at the portal ($(lvl stopped))" "[ \$(grep -c \"^AddNotification .*'body': 'Tea'\" $O/notify-portal.log) = 2 ] && awk -v a='$(lvl stopped)' 'BEGIN {exit !(a != \"\" && a < 0.001)}'"
+    chk "no command failed, no crash" "! grep -q 'CLOCK FAILED' $O/logcat.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
   notify)
     read NI NA < $O/notify-id
     chk "hello's notifications reach the session's Notification portal (AddNotification: title, body, icon; a click, a button)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'body': 'Click to open'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\" && grep '^AddNotification $NA ' $O/notify-portal.log | grep \"'priority': 'low'\" | grep -q \"'label': 'Ping'\""

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- its notifications, granted as a device's product grants them to its clock: another app sets an alarm without DeskClock's window,
+     where the user would be asked, and without them nothing tells or stops a ringing one -->
+<exceptions>
+    <exception package="com.android.deskclock">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false"/>
+    </exception>
+</exceptions>

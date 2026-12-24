@@ -59,6 +59,9 @@ Gallery2 sysconfig_ahl_mediapicker
 # "take a photo", "record a video" (IMAGE_CAPTURE, VIDEO_CAPTURE, STILL_IMAGE_CAMERA, VIDEO_CAMERA; handheld_product.mk): AOSP's
 # Camera2, for these calls of other apps alone (no icon); hidden in a world without a camera (ahl.SystemServices.hardwarePackages)
 Camera2 sysconfig_ahl_capture
+# "set an alarm", "set a timer" and showing them (android.provider.AlarmClock; handheld_product.mk): AOSP's DeskClock, without an
+# icon and stopped until first used; ahl.DeviceLife keeps the world for what it has pending
+DeskClock sysconfig_ahl_clock default_permissions_ahl_clock
 # the dialog an app lets the user choose a ringtone, notification or alarm sound with (RINGTONE_PICKER; base_system.mk): without
 # it such a call finds no activity (ActivityNotFoundException)
 SoundPicker
@@ -324,7 +327,7 @@ absent system/etc/compatconfig/*,system/etc/permissions/com.android.networkstack
 absent system/product/etc/permissions/*,system/system_ext/etc/permissions/*,system/product/etc/apns-conf.xml permissions of the packages named below; the access points are ModemManager's
 # --- apps: a program of the desktop or nothing takes their place
 absent system/system_ext/priv-app/SystemUI/*,system/system_ext/priv-app/Launcher3QuickStep/*,system/system_ext/app/AccessibilityMenu/*,system/system_ext/priv-app/ThemePicker/*,system/system_ext/priv-app/WallpaperCropper/*,system/app/WallpaperBackup/*,system/priv-app/LiveWallpapersPicker/*,system/app/BasicDreams/*,system/product/app/PhotoTable/*,system/system_ext/overlay/* the desktop's panel, windows, launcher, theme, wallpaper and screen saver (AHL 8.3 §7)
-absent system/product/app/Browser2/*,system/product/app/Calendar/*,system/product/app/DeskClock/*,system/product/app/Music/*,system/product/app/QuickSearchBox/*,system/product/app/messaging/*,system/product/app/LatinIME/*,system/app/EasterEgg/* apps of a phone the user has on the desktop or installs himself; the input method is AhlInputMethod
+absent system/product/app/Browser2/*,system/product/app/Calendar/*,system/product/app/Music/*,system/product/app/QuickSearchBox/*,system/product/app/messaging/*,system/product/app/LatinIME/*,system/app/EasterEgg/* apps of a phone the user has on the desktop or installs himself; the input method is AhlInputMethod
 absent system/product/priv-app/Dialer/*,system/priv-app/BlockedNumberProvider/*,system/priv-app/CallLogBackup/*,system/system_ext/priv-app/EmergencyInfo/*,system/priv-app/MmsService/*,system/priv-app/ONS/*,system/app/Stk/*,system/app/SimAppDialog/*,system/app/CarrierDefaultApp/*,system/priv-app/CellBroadcastLegacyApp/*,system/apex/com.android.cellbroadcast.*,system/product/priv-app/ImsServiceEntitlement/*,system/system_ext/framework/SatelliteClient.jar no dialer, no calls of a modem, no MMS, broadcasts and SIM menus yet (vendor/ahl/hal/README.md)
 absent system/priv-app/NetworkStack/*,system/app/CaptivePortalLogin/*,system/priv-app/VpnDialogs/* the desktop's network (ahl.NetworkStack), its browser signs in to a captive portal; no VPN apps (AHL 8.3 §9)
 absent system/app/SecureElement/*,system/priv-app/Tag/*,system/priv-app/MtpService/*,system/priv-app/DeviceAsWebcam/* features the world does not declare (secure element) or the desktop has (tags, USB as a device)

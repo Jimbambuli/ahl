@@ -1,0 +1,15 @@
+// AOSP's DeskClock for the alarms and timers of other apps: its widgets and screen saver off (SystemConfig's component-override)
+prebuilt_etc {
+    name: "sysconfig_ahl_clock",
+    src: "sysconfig-ahl-clock.xml",
+    filename_from_src: true,   // SystemConfig reads *.xml only
+    sub_dir: "sysconfig",
+}
+
+// its notifications, granted by default (DefaultPermissionGrantPolicy)
+prebuilt_etc {
+    name: "default_permissions_ahl_clock",
+    src: "default-permissions-ahl-clock.xml",
+    filename_from_src: true,   // *.xml only
+    sub_dir: "default-permissions",
+}
