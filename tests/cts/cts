@@ -92,7 +92,9 @@ def build(a):
     if missing: sys.exit(f'cts: not a test module: {" ".join(missing)}')
     # helper APKs that are modules of their own
     have = {f.name for f in built.rglob('*.apk')}
-    helpers = {Path(f).name for m in modules if m in configs for f in values(configs[m], 'test-file-name') if f.endswith('.apk')} - have
+    helpers = {Path(f).name for m in modules if m in configs for f in values(configs[m], 'test-file-name') if f.endswith('.apk')}
+    if any(p.get('class', '').endswith('.MediaPreparer') for m in modules if m in configs for p in configs[m].iter('target_preparer')): helpers.add('CtsMediaPreparerApp.apk')   # it asks for it by name
+    helpers -= have
     if helpers: make(*(f[:-4] for f in sorted(helpers)))
     new = CTS / 'android-cts.new'
     remove(new); (new / 'tools').mkdir(parents=True)
