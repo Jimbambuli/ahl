@@ -150,3 +150,4 @@ packages/modules/Connectivity packages-modules-Connectivity-0004-tethering-in-th
 frameworks/av frameworks-av-0007-bass-boost-and-virtualizer-on-a-bus.diff
 frameworks/base frameworks-base-0051-the-print-spooler-starts-with-the-first-print.diff
 packages/modules/Connectivity packages-modules-Connectivity-0005-tethering-asks-for-a-tethering-apn-with-telephony-data-only.diff
+frameworks/opt/telephony frameworks-opt-telephony-0001-the-phone-process-s-lock-is-a-file-of-its-own.diff
