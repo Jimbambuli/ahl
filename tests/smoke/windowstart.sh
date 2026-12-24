@@ -78,11 +78,32 @@ opened() {
 for a in fix hello gamepad st; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
 sh package grant $FX android.permission.POST_NOTIFICATIONS >> $O/install.txt 2>&1
 for a in $FX:500x400 $P:1000x800 $E:500x400; do timeout 120 bash $B/box.sh am cmd config put ${a%:*} size ${a#*:} >> $O/config.txt 2>&1; done
+if [ -z "$AHL_START_ONLY" ]; then   # (AHL_START_ONLY: only what an app goes on to in its own window, the cases of AHL_START_AGAIN)
 # a link, in the desktop's browser: the portal gets a token that the compositor takes
 both link; TL=$A; clickon link bf3f8f; for i in $(seq 300); do grep -q '^OpenURI ' $O/portal.log && break; sleep 0.1; done
 for c in ${AHL_START_CASES:-other own document late finish finished share background}; do
   case $c in own|document) opened $c $FX;; share) opened $c io.github.jimbambuli.ahl.st;; *) opened $c $E;; esac
 done
+fi
+# WINDOW BESIDE CASE: Opener goes on to Next in its own task, or is made again: "WINDOW BESIDE CASE TASK SHOWN FOCUS TOPLEVELS": SHOWN 1 when the window shows it, TOPLEVELS made since (0: the window stayed)
+#   WINDOW freeform (as the user has them) or fullscreen (the windowing mode); BESIDE alone, hello (its window beside, Opener active), away (hello active, nobody clicks) or home (the home key before, nobody clicks)
+again() {
+  local w=$1 b=$2 c=$3 a n nm col=3f9fbf m=; [ $w = fullscreen ] && m=" --windowingMode 1"
+  closeall; policy smart; a=$(open "$FX/.Opener$m"); waitfor "keyboard focus on task $a\$" 10; policy strict; how $c
+  case $b in hello) open $P/.Main > /dev/null;; away) policy smart; open $P/.Main > /dev/null; clickon $c-away 2a7f62 corner; policy strict;; home) sh input keyevent KEYCODE_HOME > /dev/null 2>&1;; esac
+  sleep 1; n=$(wc -l < $L)
+  case $c in recreate|locale|night) col=bf3f8f;; esac
+  case $c in locale) sh locale set-app-locales $FX --locales $([ "$LOC" = fr ] && LOC=de || LOC=fr; echo $LOC);; night) sh uimode night yes;;
+    *) if [ $b = away ] || [ $b = home ]; then sh activity broadcast -n $FX/.Cmd --es cmd go; else clickon $c-again bf3f8f; fi;; esac > /dev/null 2>&1
+  for i in $(seq 40); do tail -n +$((n + 1)) $L | grep -qE "Displayed ${FX//./\\.}/" && break; sleep 0.1; done; sleep 1.5; shot again-$w-$b-$c
+  nm=$(python3 -I $B/windowshot.py $O/shot-again-$w-$b-$c.png $col | awk '/^areas/ {print $2}')
+  echo "$w $b $c ${a:-?} $([ ${nm:-0} -gt 0 ] && echo 1 || echo 0) $(focus) $(tail -n +$((n + 1)) $L | grep -cE "hwc3-wayland: task [0-9]+: xdg_toplevel \".*app id ${FX//./\\.} ")" >> $O/again.txt
+  [ $c = night ] && sh uimode night no > /dev/null 2>&1
+}
+# (fullscreen first: Android keeps the bounds an activity had as a freeform task)
+: > $O/again.txt
+for x in ${AHL_START_AGAIN-fullscreen:alone:finish-next freeform:alone:finish-next freeform:hello:finish-next freeform:alone:affinity-next freeform:alone:next-finish freeform:alone:finish-100-next freeform:alone:recreate freeform:alone:locale freeform:alone:night freeform:home:finish-next}; do IFS=: read -r w b c <<< "$x"; again $w $b $c; done
+if [ -z "$AHL_START_ONLY" ]; then
 # a click on a notification while hello is active: the notification service sends the token of its window (here testlaunch's) before the action
 both notify; for i in $(seq 100); do grep -q '|Open gamepad|' $O/notify.log && break; sleep 0.1; done
 policy smart
@@ -102,6 +123,7 @@ timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt
 policy smart
 closeall; TX=$(open $P/.Main); waitfor "keyboard focus on task $TX\$" 10; sh ahl.desktop_tasks request $TX close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $TX\$" 10; sleep 1
 TY=$(open $E/.Main); waitfor "keyboard focus on task $TY\$" 10; FY=$(focus)
+fi
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
@@ -112,6 +134,7 @@ row() { grep "^$1 " $O/opened.txt; }
 front() { [ -z "${AHL_START_CASES:-}" ] || [[ " $AHL_START_CASES " == *" $1 "* ]] || return 0
   chk "$2: its window is in front with the focus ($(row $1))" "row $1 | awk '{exit !(\$4 != \"?\" && \$5 == \$4)}'"; }
 echo "compositor $C" >> $O/summary.txt
+if [ -z "$AHL_START_ONLY" ]; then
 front other "a click opens another app"
 front own "a click opens a second window of the same app (NEW_TASK, MULTIPLE_TASK)"
 front document "a click opens a document (NEW_DOCUMENT)"
@@ -125,6 +148,15 @@ chk "a click on a link: the desktop's portal gets the link with an activation to
 chk "apps the shell starts behind a task in the windowing mode fullscreen start and get their windows, the focus stays ($(tr '\n' ';' < $O/covered.txt) task $TM)" "[ \$(awk -v m=$TM '\$3 > 0 && \$4 == m' $O/covered.txt | wc -l) = 3 ]"
 chk "a window opened after the active one was closed has the focus, none is given back to the closed one (closed $TX, new $TY, focus $FY)" "[ -n '$TY' ] && [ '$FY' = '$TY' ] && ! grep -q 'desktop tasks: task $TY started without the user' $O/broker.log"
 chk "placing a new window (within the start) leaves the start's action as it is: no wtf of ActionChain" "grep -q 'desktop tasks: task [0-9]* .* placed: ' $O/broker.log && ! grep -qE 'improperly balanced ActionChain|Improperly balanced ActionChain|double-close action-chain' $L"
+fi
+while read -r w b c t shown f new; do   # an app goes on in its own window
+  case $b:$c in
+    home:*) chk "the app goes on to its next activity after the home key ($w, $c): its window stays minimized" "[ $shown = 0 ] && [ '$f' = $t ]";;
+    *:finish-*-next) chk "the app ends its last activity and starts the next one ${c//[^0-9]/} ms later ($w, $b): its window is there, a new one, as the task has ended (whether it has the focus is the compositor's: $f)" "[ $shown = 1 ] && [ $new = 1 ]";;
+    *) chk "the app goes on in its own window ($w, $b, $c): the window stays, shows it and has the focus (task $t, focus $f, new windows $new)" "[ $shown = 1 ] && [ '$f' = $t ] && [ $new = 0 ]";;
+  esac
+done < $O/again.txt
+[ $(wc -l < $O/again.txt) -gt 0 ] || [ -n "${AHL_START_CASES:-}" ] || chk "the cases of an app that goes on in its own window ran" false
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt
