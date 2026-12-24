@@ -1,0 +1,358 @@
+V2 Merge all permissions in a shared UID for every package in that UID
+
+No CVE: a security fix of the same Android security release.
+AOSP ad0244102357e8ef9ce08b397c78df0e4c558ec9 (android-security-16.0.0)
+  adapted to Android 16 QPR2
+
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/data/LightPackageInfoLiveData.kt b/PermissionController/src/com/android/permissioncontroller/permission/data/LightPackageInfoLiveData.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/data/LightPackageInfoLiveData.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/data/LightPackageInfoLiveData.kt
+@@ -21,6 +21,7 @@ import android.app.Application
+ import android.content.Context
+ import android.content.pm.PackageInfo
+ import android.content.pm.PackageManager
++import android.os.Parcel
+ import android.os.UserHandle
+ import android.os.UserManager
+ import android.util.Log
+@@ -109,7 +110,21 @@ private constructor(
+                 }
+ 
+                 val packageManager = Utils.getUserContext(app, user).packageManager
+-                val pI = packageManager.getPackageInfo(packageName, flags)
++                var pI = packageManager.getPackageInfo(packageName, flags)
++                if (pI.sharedUserId != null && pI.applicationInfo != null) {
++                    val sharedPackageNames =
++                        packageManager.getPackagesForUid(pI.applicationInfo!!.uid)
++                    val sharedPackages =
++                        sharedPackageNames?.mapNotNull { otherPackageName ->
++                            try {
++                                val otherPi = packageManager.getPackageInfo(otherPackageName, flags)
++                                otherPi
++                            } catch (_: PackageManager.NameNotFoundException) {
++                                null
++                            }
++                        }
++                    pI = mergePermissionsInSharedUid(pI, sharedPackages)
++                }
+ 
+                 // PackageInfo#requestedPermissionsFlags is not device aware. Hence for device aware
+                 // permissions if the deviceId is not the primary device we need to separately check
+@@ -272,5 +287,78 @@ private constructor(
+                 deviceId
+             )
+         }
++
++        @JvmStatic
++        fun mergePermissionsInSharedUid(
++            base: PackageInfo,
++            flags: Int,
++            packageManager: PackageManager,
++        ): PackageInfo {
++            if (base.sharedUserId != null && base.applicationInfo != null) {
++                val sharedPackageNames =
++                    packageManager.getPackagesForUid(base.applicationInfo!!.uid)
++                val sharedPackages =
++                    sharedPackageNames?.mapNotNull { otherPackageName ->
++                        try {
++                            val otherPi = packageManager.getPackageInfo(otherPackageName, flags)
++                            otherPi
++                        } catch (_: PackageManager.NameNotFoundException) {
++                            null
++                        }
++                    }
++                return mergePermissionsInSharedUid(base, sharedPackages)
++            }
++            return base
++        }
++
++        fun mergePermissionsInSharedUid(
++            base: PackageInfo,
++            otherPackages: List<PackageInfo>?,
++        ): PackageInfo {
++            if (
++                otherPackages == null || base.applicationInfo == null || base.sharedUserId == null
++            ) {
++                return base
++            }
++
++            val allPackages =
++                if (base in otherPackages) otherPackages
++                else otherPackages.toMutableList().apply { add(base) }
++            val permissionStates = mutableMapOf<String, Int>()
++            allPackages.forEach { packageInfo ->
++                if (
++                    packageInfo.applicationInfo?.uid != base.applicationInfo?.uid ||
++                        packageInfo.requestedPermissions == null
++                ) {
++                    return@forEach
++                }
++                packageInfo.requestedPermissions!!.forEachIndexed { index, permission ->
++                    val existingFlags = permissionStates.getOrDefault(permission, 0)
++                    permissionStates[permission] =
++                        existingFlags or packageInfo.requestedPermissionsFlags!![index]
++                }
++            }
++            val requestedPermissions = permissionStates.keys.toTypedArray()
++            val requestedPermissionsFlags = IntArray(requestedPermissions.size)
++            requestedPermissions.forEachIndexed { index, permission ->
++                requestedPermissionsFlags[index] = permissionStates[permission]!!
++            }
++            val packageCopy = copyPackageInfo(base)
++            packageCopy.requestedPermissions = requestedPermissions
++            packageCopy.requestedPermissionsFlags = requestedPermissionsFlags
++            return packageCopy
++        }
++
++        fun copyPackageInfo(original: PackageInfo): PackageInfo {
++            val parcel = Parcel.obtain()
++            try {
++                original.writeToParcel(parcel, 0)
++                parcel.setDataPosition(0)
++                val copy = PackageInfo.CREATOR.createFromParcel(parcel)
++                return copy
++            } finally {
++                parcel.recycle()
++            }
++        }
+     }
+ }
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/data/PermStateLiveData.kt b/PermissionController/src/com/android/permissioncontroller/permission/data/PermStateLiveData.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/data/PermStateLiveData.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/data/PermStateLiveData.kt
+@@ -81,7 +81,13 @@ private constructor(
+ 
+         val packageInfo = packageInfoLiveData.value
+         val permissionGroup = groupLiveData.value
+-        if (packageInfo == null || permissionGroup == null) {
++        if (
++            packageInfo == null ||
++                permissionGroup == null ||
++                !packageInfo.requestedPermissions.any { it in permissionGroup.permissionInfos }
++        ) {
++            // package is invalid, permission group is invalid, or the package requests no
++            // permissions in the given group
+             invalidateSingle(KotlinUtils.Quadruple(packageName, permGroupName, user, deviceId))
+             postValue(null)
+             return
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/data/UserPackageInfosLiveData.kt b/PermissionController/src/com/android/permissioncontroller/permission/data/UserPackageInfosLiveData.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/data/UserPackageInfosLiveData.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/data/UserPackageInfosLiveData.kt
+@@ -95,7 +95,22 @@ private constructor(private val app: Application, private val user: UserHandle)
+                 )
+             }
+ 
+-        postValue(packageInfos.map { packageInfo -> LightPackageInfo(packageInfo) })
++        postValue(
++            packageInfos.map { packageInfo ->
++                val mergedPackageInfo =
++                    if (packageInfo.sharedUserId != null) {
++                        val otherPackages =
++                            packageInfos.filter { it.sharedUserId == packageInfo.sharedUserId }
++                        LightPackageInfoLiveData.mergePermissionsInSharedUid(
++                            packageInfo,
++                            otherPackages,
++                        )
++                    } else {
++                        packageInfo
++                    }
++                LightPackageInfo(mergedPackageInfo)
++            }
++        )
+     }
+ 
+     override fun onActive() {
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissionGroup.java b/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissionGroup.java
+--- a/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissionGroup.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissionGroup.java
+@@ -57,6 +57,7 @@ import androidx.annotation.StringRes;
+ import com.android.modules.utils.build.SdkLevel;
+ import com.android.permissioncontroller.PermissionControllerApplication;
+ import com.android.permissioncontroller.R;
++import com.android.permissioncontroller.permission.data.LightPackageInfoLiveData;
+ import com.android.permissioncontroller.permission.service.LocationAccessCheck;
+ import com.android.permissioncontroller.permission.utils.ArrayUtils;
+ import com.android.permissioncontroller.permission.utils.ContextCompat;
+@@ -225,8 +226,11 @@ public final class AppPermissionGroup implements Comparable<AppPermissionGroup>
+     public static AppPermissionGroup create(Application app, String packageName,
+             String permissionGroupName, UserHandle user, boolean delayChanges) {
+         try {
+-            PackageInfo packageInfo = Utils.getUserContext(app, user).getPackageManager()
+-                    .getPackageInfo(packageName, PackageManager.GET_PERMISSIONS);
++            PackageManager pm = Utils.getUserContext(app, user).getPackageManager();
++            int flags = PackageManager.GET_PERMISSIONS;
++            PackageInfo packageInfo = pm.getPackageInfo(packageName, flags);
++            PackageInfo mergedPackageInfo = LightPackageInfoLiveData.mergePermissionsInSharedUid(
++                    packageInfo, flags, pm);
+             PackageItemInfo groupInfo = Utils.getGroupInfo(permissionGroupName, app);
+             if (groupInfo == null) {
+                 return null;
+@@ -237,7 +241,7 @@ public final class AppPermissionGroup implements Comparable<AppPermissionGroup>
+                 permissionInfos = Utils.getPermissionInfosForGroup(app.getPackageManager(),
+                             groupInfo.name);
+             }
+-            return create(app, packageInfo, groupInfo, permissionInfos, delayChanges);
++            return create(app, mergedPackageInfo, groupInfo, permissionInfos, delayChanges);
+         } catch (PackageManager.NameNotFoundException e) {
+             return null;
+         }
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissions.java b/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissions.java
+--- a/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissions.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/model/AppPermissions.java
+@@ -22,6 +22,7 @@ import android.content.pm.PackageManager;
+ import android.os.UserHandle;
+ import android.util.ArrayMap;
+ 
++import com.android.permissioncontroller.permission.data.LightPackageInfoLiveData;
+ import com.android.permissioncontroller.permission.utils.Utils;
+ 
+ import java.util.ArrayList;
+@@ -110,10 +111,12 @@ public final class AppPermissions {
+ 
+     private void loadPackageInfo() {
+         try {
+-            mPackageInfo = mContext.createPackageContextAsUser(mPackageInfo.packageName, 0,
++            PackageManager pm = mContext.createPackageContextAsUser(mPackageInfo.packageName, 0,
+                     UserHandle.getUserHandleForUid(mPackageInfo.applicationInfo.uid))
+-                    .getPackageManager().getPackageInfo(mPackageInfo.packageName,
+-                            PackageManager.GET_PERMISSIONS);
++                    .getPackageManager();
++            int flags = PackageManager.GET_PERMISSIONS;
++            PackageInfo pI = pm.getPackageInfo(mPackageInfo.packageName, flags);
++            mPackageInfo = LightPackageInfoLiveData.mergePermissionsInSharedUid(pI, flags, pm);
+         } catch (PackageManager.NameNotFoundException e) {
+             if (mOnErrorCallback != null) {
+                 mOnErrorCallback.run();
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/auto/AutoPermissionsUtils.java b/PermissionController/src/com/android/permissioncontroller/permission/ui/auto/AutoPermissionsUtils.java
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/auto/AutoPermissionsUtils.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/auto/AutoPermissionsUtils.java
+@@ -28,6 +28,7 @@ import android.util.Log;
+ import androidx.annotation.NonNull;
+ import androidx.preference.Preference;
+ 
++import com.android.permissioncontroller.permission.data.LightPackageInfoLiveData;
+ import com.android.permissioncontroller.permission.utils.Utils;
+ 
+ /** Common utilities shared between permissions settings. */
+@@ -41,9 +42,12 @@ public final class AutoPermissionsUtils {
+     public static PackageInfo getPackageInfo(Activity activity, @NonNull String packageName,
+             @NonNull UserHandle userHandle) {
+         try {
+-            return activity.createPackageContextAsUser(packageName, 0, userHandle)
+-                    .getPackageManager()
+-                    .getPackageInfo(packageName, PackageManager.GET_PERMISSIONS);
++            PackageManager pm = activity.createPackageContextAsUser(packageName, 0, userHandle)
++                    .getPackageManager();
++            int flags = PackageManager.GET_PERMISSIONS;
++
++            return LightPackageInfoLiveData.mergePermissionsInSharedUid(
++                    pm.getPackageInfo(packageName, flags), flags, pm);
+         } catch (PackageManager.NameNotFoundException e) {
+             Log.i(LOG_TAG, "No package:" + activity.getCallingPackage(), e);
+             return null;
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/model/AppPermissionViewModel.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/model/AppPermissionViewModel.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/model/AppPermissionViewModel.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/model/AppPermissionViewModel.kt
+@@ -414,14 +414,19 @@ class AppPermissionViewModel(
+             }
+ 
+             private fun onMediaPermGroupUpdate(
+-                permGroupName: String,
++                mediaPermGroupName: String,
+                 permGroup: LightAppPermGroup?
+             ) {
+                 if (permGroup == null) {
+-                    mediaStorageSupergroupPermGroups.remove(permGroupName)
+-                    value = null
++                    mediaStorageSupergroupPermGroups.remove(mediaPermGroupName)
++                    if (permGroupName == Manifest.permission_group.STORAGE) {
++                        // Only invalidate this setting if this is the legacy storage group. It is
++                        // valid, for example, for T+ apps to not request any of the legacy
++                        // STORAGE permissions.
++                        value = null
++                    }
+                 } else {
+-                    mediaStorageSupergroupPermGroups[permGroupName] = permGroup
++                    mediaStorageSupergroupPermGroups[mediaPermGroupName] = permGroup
+                     update()
+                 }
+             }
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/ui/wear/WearAppPermissionGroupsFragment.kt b/PermissionController/src/com/android/permissioncontroller/permission/ui/wear/WearAppPermissionGroupsFragment.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/ui/wear/WearAppPermissionGroupsFragment.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/ui/wear/WearAppPermissionGroupsFragment.kt
+@@ -36,6 +36,7 @@ import androidx.lifecycle.ViewModelProvider
+ import com.android.modules.utils.build.SdkLevel
+ import com.android.permissioncontroller.Constants.EXTRA_SESSION_ID
+ import com.android.permissioncontroller.R
++import com.android.permissioncontroller.permission.data.LightPackageInfoLiveData
+ import com.android.permissioncontroller.permission.model.AppPermissions
+ import com.android.permissioncontroller.permission.model.v31.AppPermissionUsage
+ import com.android.permissioncontroller.permission.model.v31.PermissionUsages
+@@ -75,7 +76,13 @@ class WearAppPermissionGroupsFragment : Fragment(), PermissionsUsagesChangeCallb
+         val packageManager = activity.packageManager
+         val packageInfo: PackageInfo? =
+             try {
+-                packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
++                val flags = PackageManager.GET_PERMISSIONS
++                val pI = packageManager.getPackageInfo(packageName, flags)
++                LightPackageInfoLiveData.mergePermissionsInSharedUid(
++                    pI,
++                    flags,
++                    activity.packageManager
++                )
+             } catch (e: PackageManager.NameNotFoundException) {
+                 Log.i(LOG_TAG, "No package:" + activity.callingPackage, e)
+                 null
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/utils/v31/SubattributionUtils.java b/PermissionController/src/com/android/permissioncontroller/permission/utils/v31/SubattributionUtils.java
+--- a/PermissionController/src/com/android/permissioncontroller/permission/utils/v31/SubattributionUtils.java
++++ b/PermissionController/src/com/android/permissioncontroller/permission/utils/v31/SubattributionUtils.java
+@@ -29,6 +29,8 @@ import androidx.annotation.Nullable;
+ import androidx.annotation.RequiresApi;
+ 
+ import com.android.modules.utils.build.SdkLevel;
++import com.android.permissioncontroller.permission.data.LightAppPermGroupLiveData;
++import com.android.permissioncontroller.permission.data.LightPackageInfoLiveData;
+ import com.android.permissioncontroller.permission.model.livedatatypes.LightPackageInfo;
+ 
+ import java.util.HashMap;
+@@ -81,8 +83,10 @@ public class SubattributionUtils {
+ 
+         PackageInfo packageInfo;
+         try {
+-            packageInfo = context.getPackageManager().getPackageInfo(appInfo.packageName,
+-                    PackageManager.GET_PERMISSIONS | PackageManager.GET_ATTRIBUTIONS);
++            int flags = PackageManager.GET_PERMISSIONS | PackageManager.GET_ATTRIBUTIONS;
++            packageInfo = context.getPackageManager().getPackageInfo(appInfo.packageName, flags);
++            packageInfo = LightPackageInfoLiveData.mergePermissionsInSharedUid(packageInfo, flags,
++                    context.getPackageManager());
+         } catch (PackageManager.NameNotFoundException e) {
+             return null;
+         }
+diff --git a/PermissionController/src/com/android/permissioncontroller/pm/data/repository/v31/PackageRepository.kt b/PermissionController/src/com/android/permissioncontroller/pm/data/repository/v31/PackageRepository.kt
+--- a/PermissionController/src/com/android/permissioncontroller/pm/data/repository/v31/PackageRepository.kt
++++ b/PermissionController/src/com/android/permissioncontroller/pm/data/repository/v31/PackageRepository.kt
+@@ -25,6 +25,7 @@ import android.provider.Settings
+ import android.util.Log
+ import com.android.modules.utils.build.SdkLevel
+ import com.android.permissioncontroller.permission.utils.KotlinUtils
++import com.android.permissioncontroller.permission.data.LightPackageInfoLiveData
+ import com.android.permissioncontroller.permission.utils.Utils
+ import com.android.permissioncontroller.pm.data.model.v31.PackageAttributionModel
+ import com.android.permissioncontroller.pm.data.model.v31.PackageInfoModel
+@@ -111,10 +112,13 @@ class PackageRepositoryImpl(
+     ): PackageInfoModel? =
+         withContext(dispatcher) {
+             try {
++                val pm = Utils.getUserContext(app, user).packageManager
+                 val packageInfo =
+-                    Utils.getUserContext(app, user)
+-                        .packageManager
+-                        .getPackageInfo(packageName, flags)
++                    LightPackageInfoLiveData.mergePermissionsInSharedUid(
++                        pm.getPackageInfo(packageName, flags),
++                        flags,
++                        pm,
++                    )
+                 PackageInfoModel(packageInfo)
+             } catch (e: PackageManager.NameNotFoundException) {
+                 Log.w(LOG_TAG, "package $packageName not found for user ${user.identifier}")

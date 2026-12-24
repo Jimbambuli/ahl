@@ -1,0 +1,25 @@
+Hide non system overlay window immediately if it is animating exit
+
+CVE-2026-0048 (high)
+AOSP 36a774d7239923d0ef16ae5f51b87fb132e2bbb9 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -3067,6 +3067,16 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+             if (!mToken.okToAnimate()) {
+                 doAnimation = false;
+             }
++            if (mForceHideNonSystemOverlayWindow || mHiddenWhileSuspended
++                    || !mAppOpVisibility || mPermanentlyHidden) {
++                if (isAnimating()) {
++                    if (mAnimatingExit) {
++                        // Hide immediately if the window is playing an exit animation.
++                        doAnimation = false;
++                    }
++                    cancelAnimation();
++                }
++            }
+         }
+         boolean current =
+                 doAnimation ? mLegacyPolicyVisibilityAfterAnim : isLegacyPolicyVisibility();

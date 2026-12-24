@@ -1,0 +1,17 @@
+Update RuntimePermissionsUpgradeController to accept null PermGroups
+
+No CVE: a security fix of the same Android security release.
+AOSP 9bcd460fc3fd43abfd65ce57d8b62dc0a76c7bf0 (android-security-16.0.0)
+
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/service/RuntimePermissionsUpgradeController.kt b/PermissionController/src/com/android/permissioncontroller/permission/service/RuntimePermissionsUpgradeController.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/service/RuntimePermissionsUpgradeController.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/service/RuntimePermissionsUpgradeController.kt
+@@ -315,7 +315,7 @@ object RuntimePermissionsUpgradeController {
+                         // Wait until groups are loaded and then trigger third step
+                         for (permGroupProvider in permGroupProviders!!) {
+                             addSource(permGroupProvider) { group ->
+-                                if (group != null) {
++                                if (group != null || !permGroupProvider.isStale) {
+                                     permGroupProvidersDone.add(permGroupProvider)
+                                     removeSource(permGroupProvider)
+ 

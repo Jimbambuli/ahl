@@ -1,0 +1,28 @@
+Fix default payment app selection
+
+CVE-2025-48612 (high)
+AOSP 94c4cecfe4aff8e558bfc25054b60ee7cd9b11c4 (android-security-16.0.0)
+AOSP f2babe193c762ee4ee1b03a77e55d4a4acb1f3b0 (android-security-16.0.0)
+AOSP 46ddb9d440cad942163700985242d2206f29cc40 (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/nfc/DefaultPaymentSettings.java b/src/com/android/settings/nfc/DefaultPaymentSettings.java
+--- a/src/com/android/settings/nfc/DefaultPaymentSettings.java
++++ b/src/com/android/settings/nfc/DefaultPaymentSettings.java
+@@ -156,7 +156,7 @@ public class DefaultPaymentSettings extends DefaultAppPickerFragment {
+             CharSequence label;
+             label = appInfo.label;
+             candidates.add(new NfcPaymentCandidateInfo(
+-                    appInfo.componentName.flattenToString(),
++                    appInfo.getKey(),
+                     label,
+                     appInfo.icon,
+                     appInfo.userHandle.getIdentifier(),
+@@ -196,7 +196,7 @@ public class DefaultPaymentSettings extends DefaultAppPickerFragment {
+ 
+         @Override
+         public String getKey() {
+-            return mKey + " " + mUserId;
++            return mKey;
+         }
+ 
+         public boolean isManagedProfile() {

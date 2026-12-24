@@ -1,0 +1,70 @@
+Add onNullBinding and onBindingDied implemention to HostApduService
+
+CVE-2026-0099 (high)
+AOSP 127162a9e7645b4ac8bfc5ece80e0dabb9ddf61f (android-security-16.0.0)
+
+diff --git a/NfcNci/proto/event.proto b/NfcNci/proto/event.proto
+--- a/NfcNci/proto/event.proto
++++ b/NfcNci/proto/event.proto
+@@ -160,6 +160,7 @@ enum BindState {
+   SERVICE_CONNECTED = 0;
+   SERVICE_DISCONNECTED = 1;
+   SERVICE_BINDING_DIED = 2;
++  SERVICE_NULL_BINDING = 3;
+ }
+ 
+ message NfcPaymentServiceBindState {
+diff --git a/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java b/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
+--- a/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
++++ b/NfcNci/src/com/android/nfc/cardemulation/HostEmulationManager.java
+@@ -1711,6 +1711,29 @@ public class HostEmulationManager {
+                                     .build())
+                             .build());
+         }
++
++        @Override
++        public void onNullBinding(ComponentName name) {
++            Log.i(TAG, "onNullBinding: " + name);
++            synchronized (mLock) {
++                mContext.unbindService(this);
++            }
++
++            NfcInjector.getInstance().getNfcEventLog().logEvent(
++                    NfcEventProto.EventType.newBuilder()
++                            .setPaymentServiceBindState(
++                                NfcEventProto.NfcPaymentServiceBindState.newBuilder()
++                                    .setBindState(NfcEventProto.BindState.SERVICE_NULL_BINDING)
++                                    .setComponentInfo(
++                                        NfcEventProto.NfcComponentInfo.newBuilder()
++                                            .setPackageName(
++                                                name.getPackageName())
++                                            .setClassName(
++                                                name.getClassName())
++                                            .build())
++                                    .build())
++                            .build());
++        }
+     };
+ 
+     class HostEmulationServiceConnection implements ServiceConnection {
+@@ -1801,6 +1824,20 @@ public class HostEmulationManager {
+                 }
+             }
+         }
++
++        @Override
++        public void onBindingDied(ComponentName name) {
++            Log.i(TAG, "onBindingDied: " + name);
++            unbindServiceIfNeededLocked();
++        }
++
++        @Override
++        public void onNullBinding(ComponentName name) {
++            Log.i(TAG, "onNullBinding: " + name);
++            synchronized (mLock) {
++                mContext.unbindService(this);
++            }
++        }
+     };
+ 
+     private ServiceConnection mConnection =

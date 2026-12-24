@@ -1,0 +1,17 @@
+Preventing deleting file that does not belong to parts directory.
+
+CVE-2025-48609 (high)
+AOSP 37babc702849821595634b6ecfda6f04404e2cf1 (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/telephony/MmsProvider.java b/src/com/android/providers/telephony/MmsProvider.java
+--- a/src/com/android/providers/telephony/MmsProvider.java
++++ b/src/com/android/providers/telephony/MmsProvider.java
+@@ -812,6 +812,8 @@ public class MmsProvider extends ContentProvider {
+         }
+         int deletedRows = 0;
+ 
++        Context context = getContext();
++
+         final long token = Binder.clearCallingIdentity();
+         String selectionBySubIds;
+         Context context = getContext();

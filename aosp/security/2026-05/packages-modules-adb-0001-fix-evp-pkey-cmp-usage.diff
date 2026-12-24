@@ -1,0 +1,24 @@
+Fix EVP_PKEY_cmp usage.
+
+CVE-2026-0073 (critical)
+AOSP 842d331f9e5fb10770a09379e19240daea057dba (android-security-16.0.0)
+
+diff --git a/daemon/auth.cpp b/daemon/auth.cpp
+--- a/daemon/auth.cpp
++++ b/daemon/auth.cpp
+@@ -362,11 +362,13 @@ int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {
+         bool verified = false;
+         bssl::UniquePtr<EVP_PKEY> known_evp(EVP_PKEY_new());
+         EVP_PKEY_set1_RSA(known_evp.get(), key);
+-        if (EVP_PKEY_cmp(known_evp.get(), evp_pkey.get())) {
++        int cmp_result = EVP_PKEY_cmp(known_evp.get(), evp_pkey.get());
++        if (cmp_result == 1) {
+             VLOG(AUTH) << "Matched auth_key=" << public_key;
+             verified = true;
+         } else {
+-            VLOG(AUTH) << "auth_key doesn't match [" << public_key << "]";
++            VLOG(AUTH) << "auth_key doesn't match [" << public_key << "] EVP_PKEY_cmp returned "
++                       << cmp_result;
+         }
+         RSA_free(key);
+         if (verified) {

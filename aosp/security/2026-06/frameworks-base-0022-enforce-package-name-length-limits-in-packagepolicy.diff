@@ -1,0 +1,54 @@
+Enforce package name length limits in PackagePolicy setters.
+
+CVE-2026-28578 (high)
+AOSP 48c17df8bdc45e4175a33978791957d460388b72 (android-security-16.0.0)
+
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+@@ -14691,6 +14691,9 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         if (!mHasFeature) {
+             return;
+         }
++        if (policy != null) {
++            enforcePackagePolicyPackageNamesLength(policy);
++        }
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization((isProfileOwner(caller)
+                 && isManagedProfile(caller.getUserId())));
+@@ -14741,6 +14744,9 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         if (!mHasFeature) {
+             return;
+         }
++        if (policy != null) {
++            enforcePackagePolicyPackageNamesLength(policy);
++        }
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization((isProfileOwner(caller)
+                 && isManagedProfile(caller.getUserId())));
+@@ -17026,6 +17032,9 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+         if (!mHasFeature) {
+             return;
+         }
++        if (policy != null) {
++            enforcePackagePolicyPackageNamesLength(policy);
++        }
+         final CallerIdentity caller = getCallerIdentity();
+         Preconditions.checkCallAuthorization(canWriteCredentialManagerPolicy(caller));
+ 
+@@ -17046,6 +17055,15 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+                         || hasCallingOrSelfPermission(MANAGE_PROFILE_AND_DEVICE_OWNERS);
+     }
+ 
++    private void enforcePackagePolicyPackageNamesLength(@NonNull PackagePolicy policy) {
++        for (String pkg : policy.getPackageNames()) {
++            if (pkg == null) {
++                continue;
++            }
++            PolicySizeVerifier.enforceMaxPackageNameLength(pkg);
++        }
++    }
++
+     @Override
+     public PackagePolicy getCredentialManagerPolicy(int userId) {
+         if (!mHasFeature) {

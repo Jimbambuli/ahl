@@ -1,0 +1,170 @@
+Fixed "Unlock your phone" unexpectedlly turned ON after OTA
+
+CVE-2026-0017 (high)
+AOSP 7d8fbee887fc9577337c2a80513ae4399bf60111 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 c56a925678e3d0030a5a8b0417451a684374abfa
+
+diff --git a/src/com/android/settings/biometrics/face/FaceSettingsAppsPreferenceController.java b/src/com/android/settings/biometrics/face/FaceSettingsAppsPreferenceController.java
+--- a/src/com/android/settings/biometrics/face/FaceSettingsAppsPreferenceController.java
++++ b/src/com/android/settings/biometrics/face/FaceSettingsAppsPreferenceController.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settings.biometrics.face;
+ 
++import static android.provider.Settings.Secure.BIOMETRIC_APP_ENABLED;
+ import static android.provider.Settings.Secure.FACE_APP_ENABLED;
+ 
+ import android.app.settings.SettingsEnums;
+@@ -33,6 +34,7 @@ import com.android.settings.biometrics.activeunlock.ActiveUnlockStatusUtils;
+ 
+ public class FaceSettingsAppsPreferenceController extends
+         FaceSettingsPreferenceController {
++    private static final int NOT_SET = -1;
+     private static final int ON = 1;
+     private static final int OFF = 0;
+     private static final int DEFAULT = ON;
+@@ -53,12 +55,23 @@ public class FaceSettingsAppsPreferenceController extends
+                 }
+             }
+         }
++
++        // For OTA case: if FACE_APP_ENABLED is not set and BIOMETRIC_APP_ENABLED is set, set the
++        // default value of the former to that of the latter.
++        final int defValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                FACE_APP_ENABLED, NOT_SET, getUserId());
++        final int oldDefValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                BIOMETRIC_APP_ENABLED, NOT_SET, getUserId());
++        if (defValue == NOT_SET && oldDefValue != NOT_SET) {
++            Settings.Secure.putIntForUser(mContext.getContentResolver(),
++                    FACE_APP_ENABLED, oldDefValue, getUserId());
++        }
+     }
+ 
+     @Override
+     public boolean isChecked() {
+-        return Settings.Secure.getIntForUser(mContext.getContentResolver(), FACE_APP_ENABLED,
+-                DEFAULT, getUserId()) == ON;
++        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                FACE_APP_ENABLED, DEFAULT, getUserId()) == ON;
+     }
+ 
+     @Override
+diff --git a/src/com/android/settings/biometrics/face/FaceSettingsKeyguardUnlockPreferenceController.java b/src/com/android/settings/biometrics/face/FaceSettingsKeyguardUnlockPreferenceController.java
+--- a/src/com/android/settings/biometrics/face/FaceSettingsKeyguardUnlockPreferenceController.java
++++ b/src/com/android/settings/biometrics/face/FaceSettingsKeyguardUnlockPreferenceController.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settings.biometrics.face;
+ 
++import static android.provider.Settings.Secure.BIOMETRIC_KEYGUARD_ENABLED;
+ import static android.provider.Settings.Secure.FACE_KEYGUARD_ENABLED;
+ 
+ import android.app.settings.SettingsEnums;
+@@ -32,6 +33,7 @@ import com.android.settings.biometrics.activeunlock.ActiveUnlockStatusUtils;
+ 
+ public class FaceSettingsKeyguardUnlockPreferenceController extends
+         FaceSettingsPreferenceController {
++    private static final int NOT_SET = -1;
+     private static final int ON = 1;
+     private static final int OFF = 0;
+     private static final int DEFAULT = ON;
+@@ -44,6 +46,17 @@ public class FaceSettingsKeyguardUnlockPreferenceController extends
+         super(context, key);
+         mFaceManager = Utils.getFaceManagerOrNull(context);
+         mUserManager = context.getSystemService(UserManager.class);
++
++        // For OTA case: if FACE_KEYGUARD_ENABLED is not set and BIOMETRIC_KEYGUARD_ENABLED is set,
++        // set the default value of the former to that of the latter.
++        final int defValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                FACE_KEYGUARD_ENABLED, NOT_SET, getUserId());
++        final int oldDefValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                BIOMETRIC_KEYGUARD_ENABLED, NOT_SET, getUserId());
++        if (defValue == NOT_SET && oldDefValue != NOT_SET) {
++            Settings.Secure.putIntForUser(mContext.getContentResolver(),
++                    FACE_KEYGUARD_ENABLED, oldDefValue, getUserId());
++        }
+     }
+ 
+     @Override
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsAppsPreferenceController.java b/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsAppsPreferenceController.java
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsAppsPreferenceController.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsAppsPreferenceController.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settings.biometrics.fingerprint;
+ 
++import static android.provider.Settings.Secure.BIOMETRIC_APP_ENABLED;
+ import static android.provider.Settings.Secure.FINGERPRINT_APP_ENABLED;
+ 
+ import android.app.settings.SettingsEnums;
+@@ -31,6 +32,7 @@ import com.android.settings.biometrics.activeunlock.ActiveUnlockStatusUtils;
+ 
+ public class FingerprintSettingsAppsPreferenceController
+         extends FingerprintSettingsPreferenceController {
++    private static final int NOT_SET = -1;
+     private static final int ON = 1;
+     private static final int OFF = 0;
+     private static final int DEFAULT = ON;
+@@ -41,12 +43,23 @@ public class FingerprintSettingsAppsPreferenceController
+             @NonNull Context context, @NonNull String key) {
+         super(context, key);
+         mFingerprintManager = Utils.getFingerprintManagerOrNull(context);
++
++        // For OTA case: if FINGERPRINT_APP_ENABLED is not set and BIOMETRIC_APP_ENABLED is set,
++        // set the default value of the former to that of the latter.
++        final int defValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                FINGERPRINT_APP_ENABLED, NOT_SET, getUserId());
++        final int oldDefValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                BIOMETRIC_APP_ENABLED, NOT_SET, getUserId());
++        if (defValue == NOT_SET && oldDefValue != NOT_SET) {
++            Settings.Secure.putIntForUser(mContext.getContentResolver(),
++                    FINGERPRINT_APP_ENABLED, oldDefValue, getUserId());
++        }
+     }
+ 
+     @Override
+     public boolean isChecked() {
+-        return Settings.Secure.getIntForUser(mContext.getContentResolver(), FINGERPRINT_APP_ENABLED,
+-                DEFAULT, getUserId()) == ON;
++        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                FINGERPRINT_APP_ENABLED, DEFAULT, getUserId()) == ON;
+     }
+ 
+     @Override
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java b/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintSettingsKeyguardUnlockPreferenceController.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settings.biometrics.fingerprint;
+ 
++import static android.provider.Settings.Secure.BIOMETRIC_KEYGUARD_ENABLED;
+ import static android.provider.Settings.Secure.FINGERPRINT_KEYGUARD_ENABLED;
+ 
+ import android.app.settings.SettingsEnums;
+@@ -33,6 +34,7 @@ import com.android.settings.biometrics.activeunlock.ActiveUnlockStatusUtils;
+ public class FingerprintSettingsKeyguardUnlockPreferenceController
+         extends FingerprintSettingsPreferenceController {
+ 
++    private static final int NOT_SET = -1;
+     private static final int ON = 1;
+     private static final int OFF = 0;
+     private static final int DEFAULT = ON;
+@@ -45,6 +47,17 @@ public class FingerprintSettingsKeyguardUnlockPreferenceController
+         super(context, key);
+         mFingerprintManager = Utils.getFingerprintManagerOrNull(context);
+         mUserManager = context.getSystemService(UserManager.class);
++
++        // For OTA case: if FINGERPRINT_KEYGUARD_ENABLED is not set and BIOMETRIC_KEYGUARD_ENABLED
++        // is set, set the default value of the former to that of the latter.
++        final int defValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                FINGERPRINT_KEYGUARD_ENABLED, NOT_SET, getUserId());
++        final int oldDefValue = Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                BIOMETRIC_KEYGUARD_ENABLED, NOT_SET, getUserId());
++        if (defValue == NOT_SET && oldDefValue != NOT_SET) {
++            Settings.Secure.putIntForUser(mContext.getContentResolver(),
++                    FINGERPRINT_KEYGUARD_ENABLED, oldDefValue, getUserId());
++        }
+     }
+ 
+     @Override

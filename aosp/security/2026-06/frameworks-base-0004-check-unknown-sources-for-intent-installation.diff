@@ -1,0 +1,98 @@
+Check unknown sources for intent installation
+
+CVE-2025-48652 (high)
+AOSP 4dc009cd724cc1cac5202737a36fd99a36817fef (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 63997105017e21872120b5ca75ed65da5a24510a
+AOSP a37dfe713785cf6668e37b2db51ddd0117d000fd (android-security-16.0.0)
+
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/InstallStart.java b/packages/PackageInstaller/src/com/android/packageinstaller/InstallStart.java
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/InstallStart.java
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/InstallStart.java
+@@ -131,7 +131,7 @@ public class InstallStart extends Activity {
+         boolean isDocumentsManager = checkPermission(Manifest.permission.MANAGE_DOCUMENTS,
+                 -1, callingUid) == PackageManager.PERMISSION_GRANTED;
+         boolean isSystemDownloadsProvider = PackageUtil.getSystemDownloadsProviderInfo(
+-                                                mPackageManager, callingUid) != null;
++                mPackageManager, callingUid) != null;
+ 
+         // By default, the originatingUid is callingUid. If the caller is the system download
+         // provider or the documents manager, we parse the originatingUid from the
+@@ -151,7 +151,18 @@ public class InstallStart extends Activity {
+                 && checkPermission(Manifest.permission.INSTALL_PACKAGES, /* pid= */ -1,
+                 originatingUid) == PackageManager.PERMISSION_GRANTED;
+ 
+-        boolean isTrustedSource = isPrivilegedAndKnown || isInstallPkgPermissionGranted;
++        // Bypass the unknown source user restrictions check when either of the following
++        // two conditions is met:
++        // 1. An installer with the INSTALL_PACKAGES permission initiated the
++        // installation via the PackageInstaller APIs and not via an
++        // ACTION_VIEW or ACTION_INSTALL_PACKAGE intent.
++        // 2. An installer is a privileged app and it has set the
++        // EXTRA_NOT_UNKNOWN_SOURCE flag to be true in the intent.
++        final boolean isIntentInstall =
++                Intent.ACTION_VIEW.equals(intentAction)
++                        || Intent.ACTION_INSTALL_PACKAGE.equals(intentAction);
++        final boolean isTrustedSource =
++                (!isIntentInstall && isInstallPkgPermissionGranted) || isPrivilegedAndKnown;
+ 
+         // In general case, the originatingUid is callingUid. If callingUid is INVALID_UID, return
+         // InstallAborted in the check above. When the originatingUid is INVALID_UID here, it means
+@@ -346,7 +357,7 @@ public class InstallStart extends Activity {
+ 
+     private void checkDevicePolicyRestrictions(boolean isTrustedSource) {
+         String[] restrictions;
+-        if(isTrustedSource) {
++        if (isTrustedSource) {
+             restrictions = new String[] { UserManager.DISALLOW_INSTALL_APPS };
+         } else {
+             restrictions =  new String[] {
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/model/InstallRepository.kt
+@@ -253,7 +253,25 @@ class InstallRepository(private val context: Context) : EventResultPersister.Eve
+             return InstallAborted(ABORT_REASON_INTERNAL_ERROR)
+         }
+ 
+-        isTrustedSource = isInstallRequestFromTrustedSource(sourceInfo, this.intent, originatingUid)
++        val isPrivilegedAndKnown = sourceInfo != null && sourceInfo.isPrivilegedApp &&
++                intent.getBooleanExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, false)
++        val isInstallPkgPermissionGranted = originatingUid != Process.INVALID_UID &&
++                isPermissionGranted(context, Manifest.permission.INSTALL_PACKAGES, originatingUid)
++
++        // Bypass the unknown source user restrictions check when either of the following
++        // two conditions is met:
++        // 1. An installer with the INSTALL_PACKAGES permission initiated the
++        // installation via the PackageInstaller APIs and not via an
++        // ACTION_VIEW or ACTION_INSTALL_PACKAGE intent.
++        // 2. An installer is a privileged app and it has set the
++        // EXTRA_NOT_UNKNOWN_SOURCE flag to be true in the intent.
++        val isIntentInstall =
++            Intent.ACTION_VIEW == intent.action
++                    || Intent.ACTION_INSTALL_PACKAGE == intent.action
++
++        isTrustedSource =
++            (!isIntentInstall && isInstallPkgPermissionGranted) || isPrivilegedAndKnown
++
+         // In general case, the originatingUid is callingUid. If callingUid is INVALID_UID, return
+         // InstallAborted in the check above. When the originatingUid is INVALID_UID here, it means
+         // the originatingUid is from the system download manager or the system documents manager,
+@@ -290,19 +308,6 @@ class InstallRepository(private val context: Context) : EventResultPersister.Eve
+         }
+     }
+ 
+-    private fun isInstallRequestFromTrustedSource(
+-        sourceInfo: ApplicationInfo?,
+-        intent: Intent,
+-        callingUid: Int,
+-    ): Boolean {
+-        val isPrivilegedAndKnown = sourceInfo != null && sourceInfo.isPrivilegedApp &&
+-            intent.getBooleanExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, false)
+-        val isInstallPkgPermissionGranted = callingUid != Process.INVALID_UID
+-                && isPermissionGranted(context, Manifest.permission.INSTALL_PACKAGES, callingUid)
+-
+-        return isPrivilegedAndKnown || isInstallPkgPermissionGranted
+-    }
+-
+     private fun getDevicePolicyRestrictions(isTrustedSource: Boolean): String? {
+         val restrictions: Array<String> = if (isTrustedSource) {
+             arrayOf(UserManager.DISALLOW_INSTALL_APPS)

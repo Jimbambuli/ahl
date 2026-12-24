@@ -1,0 +1,18 @@
+Ensure sandboxed UIDs are treated as untrusted in Appops
+
+CVE-2026-0014 (high)
+AOSP b51a58ecec96558e1c6b1d47728f45a8795dc7ab (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/appop/AppOpsService.java b/services/core/java/com/android/server/appop/AppOpsService.java
+--- a/services/core/java/com/android/server/appop/AppOpsService.java
++++ b/services/core/java/com/android/server/appop/AppOpsService.java
+@@ -5041,6 +5041,9 @@ public class AppOpsService extends IAppOpsService.Stub {
+         if (packageName == null) {
+             return true;
+         }
++        if (Process.isSdkSandboxUid(uid)) {
++            return false;
++        }
+         int appId = UserHandle.getAppId(uid);
+         if (appId > 0 && appId < Process.FIRST_APPLICATION_UID) {
+             return true;
