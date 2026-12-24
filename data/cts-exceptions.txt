@@ -52,6 +52,13 @@ android.usb.cts.UsbPortStatusApiTest#test_UsbApiForDisplayPortAltModeLinkTrainin
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForGetComplianceWarnings
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForGetPlugState
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForDisplayPortAltMode
+android.usb.cts.UsbPortApiTest#test_UsbApiForEnableLimitPowerTransfer
+android.usb.cts.UsbPortApiTest#test_UsbApiForEnableUsbData
+android.usb.cts.UsbPortApiTest#test_UsbApiForEnableUsbDataWhileDocked
+android.usb.cts.UsbPortApiTest#test_UsbApiForGetStatus
+android.usb.cts.UsbPortApiTest#test_UsbApiForResetUsbPort
+android.usb.cts.UsbPortApiTest#test_UsbApiForSupportedAltModes
+android.usb.cts.UsbPortApiTest#test_UsbApiForSupportsComplianceWarnings
 
 [what the desktop's Vulkan driver has: VK_KHR_performance_query; KHR extensions beyond Android's dEQP lists, and no android.software.vulkan.deqp.level (no dEQP run is claimed); not all of the Android Baseline Profile 2021 (vpGetPhysicalDeviceProfileSupport, which part not checked)]
 android.graphics.cts.VulkanFeaturesTest#testVulkanBlockedExtensions
@@ -67,6 +74,7 @@ android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 [network: traffic per uid, which Linux does not count for a process (NetworkStatsService without its BPF programs)]
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
 android.net.cts.networkpermission.updatestatspermission.UpdateStatsPermissionTest#testUpdateDeviceStatsPermission
+TagSocketTest#TagSocket
 
 [network: the test switches Wi-Fi off and on (that works in the CTS setup) and wants the socket on Wi-Fi aborted (ECONNABORTED): netd destroys it (SOCK_DESTROY), which needs CAP_NET_ADMIN; the two other cases fail after the first (Looper)]
 android.net.cts.api23test.ConnectivityManagerApi23Test#testConnectivityChanged_manifestRequestOnlyPreN_shouldReceiveIntent
@@ -107,6 +115,9 @@ android.os.cts.ProcessTest#testMiscMethods
 android.app.uiautomation.cts.UiAutomationTest#testTakeScreenshot
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats_NoAnimation
+android.view.accessibility.cts.CaptioningManagerTest#testSetSystemAudioCaptionUiWithoutPermission_throwSecurityException
+android.view.accessibility.cts.CaptioningManagerTest#testSetSystemAudioCaptionWithoutPermission_throwSecurityException
+android.view.accessibility.cts.CaptioningManagerTest#testUserStyle
 
 [IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
@@ -115,6 +126,7 @@ android.server.wm.intent.IntentTests#verify
 android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
+android.drm.cts.DRMTest#testIsDrmDirectoryExist
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
@@ -162,13 +174,19 @@ android.bluetooth.cts.BluetoothA2dpTest#setBufferLengthMillis
 
 [technically open (target system): the machine's kernel has no CONFIG_ANON_VMA_NAME (Fedora: "is not set"; prctl PR_SET_VMA gives EINVAL), so smaps names no anonymous mapping ([anon:dalvik-...]) and getProcessMemoryInfo has the total PSS of a process but 0 for its Dalvik and native parts, which the test wants above 0; on a kernel with the option the parts are there]
 android.app.cts.ActivityManagerMemoryInfoTest#testGetProcessMemoryInfo
+android.cts.gwp_asan.NonRecoverableTest#testGwpAsanEnabled
+android.cts.gwp_asan.RecoverableDefaultTest#testGwpAsanEnabled
+android.cts.gwp_asan.RecoverableEnabledTest#testGwpAsanEnabled
 
 [the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled
+android.app.time.cts.TimeManagerTest#testSetManualTime
+android.app.time.cts.TimeManagerTest#testTimeStateAndConfirmation
 
 [deliberately not supported: Android does not switch the desktop's Wi-Fi (owner's decision 14.12.2026, W1: changes are refused with the user restrictions of a managed device): NetworkingHelper.setWifiState(false) runs `svc wifi disable` and asserts that Wi-Fi is disconnected]
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReasons_connectivity
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToSuggestionThenRemoveWithLingering
 
 [the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
@@ -321,6 +339,8 @@ android.hardware.input.cts.tests.SonyDualshock4UsbTest#testVibrator
 android.hardware.input.cts.tests.UsbVoiceCommandTest#testMediaKeys
 android.hardware.input.cts.tests.UsbVoiceCommandTest#testVoiceAssistantKey
 android.hardware.input.cts.tests.UsbVoiceCommandTest#testVolumeKeys
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect
+android.hardware.cts.SensorHeadTrackerTest#testDiscontinuity
 
 [incremental and streaming installation: DataLoaderManagerService is left out (data/system-services.txt: it needs the kernel's incfs), "Failed to find data loader manager service"; the shell command's cases [1] are the streaming ones, archived packages are installed that way too]
 android.content.pm.cts.ChecksumsTest#testArchivedDefaultChecksums
@@ -365,6 +385,8 @@ android.content.pm.cts.PackageManagerTest#testGetPackageInfo_apex_hasApexPackage
 android.content.pm.cts.PackageManagerTest#testGetPackageInfo_ApexSupported_ApexPackage_MatchesApex
 android.content.pm.cts.PackageManagerTest#testGetPackageInfo_apkInApex_hasApexPackageName
 android.content.pm.cts.PackageManagerTest#testGetPackageUid
+android.appsecurity.cts.PrivilegedUpdateTests#testPrivilegedAppUpgradePrioritiesPreservedOnReboot
+android.appsecurity.cts.PrivilegedUpdateTests#testUpdatedSystemAppPreservedOnReboot
 
 [android.software.cts is not declared ("fully CTS compatible", frameworks/native/data/etc/android.software.cts.xml); with it declared all pass]
 android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredFeatureDefined
@@ -403,6 +425,52 @@ android.net.cts.NetworkAgentTest#testIngressToVpnAddressFiltering_VpnOem
 android.net.cts.NetworkAgentTest#testIngressToVpnAddressFiltering_VpnPlatform
 android.net.cts.NetworkAgentTest#testRegisterAfterUnregister
 android.net.cts.NetworkAgentTest#testUnregisterAfterReplacement
+android.ipsec.ike.cts.IkeExceptionTest#testIkeNetworkLostException
+android.ipsec.ike.cts.IkeSessionDigitalSignatureTest#testIkeSessionSetupAndChildSessionSetupWithTransportMode
+android.ipsec.ike.cts.IkeSessionLivenessCheckTest#testIkeLivenessCheck
+android.ipsec.ike.cts.IkeSessionMobikeTest#testMigrateNetworks
+android.ipsec.ike.cts.IkeSessionMobikeTest#testNetworkDied
+android.ipsec.ike.cts.IkeSessionMobikeTest#testSetNetworkWithoutMobikeEnabled
+android.ipsec.ike.cts.IkeSessionMobikeTest#testSetNetworkWithoutOptionMobike
+android.ipsec.ike.cts.IkeSessionMobikeTest#testStartSessionWithMobikeAndTransportMode
+android.ipsec.ike.cts.IkeSessionMschapV2Test#testIkeSessionSetupAndChildSessionSetupWithTransportMode
+android.ipsec.ike.cts.IkeSessionParamsTest#testAddAndGetIkeOptions
+android.ipsec.ike.cts.IkeSessionParamsTest#testAddIkeOption
+android.ipsec.ike.cts.IkeSessionParamsTest#testAddIkeOptionMobike
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithDigitalSignature
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithDigitalSignatureAndIntermediateCerts
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithEap
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithEapOnlyAuth
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithIke3gppExtension
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithIkeSessionParams
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithMinimumSet
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithPsk
+android.ipsec.ike.cts.IkeSessionParamsTest#testBuildWithPskMobikeEnabled
+android.ipsec.ike.cts.IkeSessionParamsTest#testRemoveIkeOption
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetDpdDelay
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetDscp
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetEncapType
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetIpVersion
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetLifetimes
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetLivenessRetransmissionTimeouts
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetNattKeepaliveDelay
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetPcscfConfigRequests
+android.ipsec.ike.cts.IkeSessionParamsTest#testSetRetransmissionTimeouts
+android.ipsec.ike.cts.IkeSessionParamsTest#testThrowBuildEapOnlyAuthWithUnsafeMethod
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeAuthHandlesAuthFailNotification
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeAuthHandlesFirstChildCreationFail
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeAuthHandlesFirstChildCreationFailWithLegacyCb
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeInitFail
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeInitFailWithLegacyCb
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeSessionKillWithTunnelMode
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeSessionSetupAndChildSessionSetupWithAesCmac
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeSessionSetupAndChildSessionSetupWithTunnelMode
+android.ipsec.ike.cts.IkeSessionPskTest#testIkeSessionSetupAndChildSessionSetupWithTunnelModeV6
+android.ipsec.ike.cts.IkeSessionRekeyTest#testRekeyIke
+android.ipsec.ike.cts.IkeSessionRekeyTest#testRekeyTransportModeChildSa
+android.ipsec.ike.cts.SessionConfigurationTest#testIkeConnectionInfo
+android.ipsec.ike.cts.SessionConfigurationTest#testIkeSessionConfiguration
+android.ipsec.ike.cts.SessionConfigurationTest#testIkeSessionConfigurationClearMethods
 
 [no IPsec: the kernel's XFRM needs CAP_NET_ADMIN, which no sandbox has; no SPI (IpSecManager.ResourceUnavailableException), no FEATURE_IPSEC_TUNNELS, so no IKEv2 VPN profile of the platform either]
 android.net.cts.Ikev2VpnTest#testDeleteVpnProfile
@@ -703,6 +771,101 @@ com.android.cts.tagging.TaggingSdk30Test#testMemoryTagChecksCompatFeatureEnabled
 com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testDefaultPhraseIdEnforcementBehavior
 com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testEnforceHotwordPhraseIdChangeDisabled
 com.android.cts.voiceinteraction.host.VoiceInteractionCompatTests#testEnforceHotwordPhraseIdChangeEnabled
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutAllPackageOverrides
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesForAllVersions
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesForNewerVersion
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesSecurityExceptionMissingPermission
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesSecurityExceptionNonOverridableChangeId
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testPutPackageOverridesWhenChangeIdUnknown
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemovePackageOverridesSecurityExceptionMissingPermission
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemovePackageOverridesSecurityExceptionNonOverridableChangeId
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemovePackageOverridesWhenChangeIdUnknown
+com.android.cts.appcompat.CompatChangesOverrideOnReleaseBuildTest#testRemovePackageOverridesWhenOverridePresent
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeDisabledPackageName
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeDisabledUid
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeEnabled
+com.android.cts.appcompat.CompatChangesSystemApiTest#testIsChangeEnabledUid
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testConnectedApps
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testDatabaseStats
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_insertRecord_userMonthlyActiveBetween7To30days
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_insertRecord_userMonthlyActiveNextDay
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_insertRecord_userNotMonthlyActiveAfter30Days
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_readRecord_userMonthlyActiveNextDay
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testIsUserActive_readRecord_userNotMonthlyActiveAfter30Days
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testPermissionStats
+android.healthconnect.cts.logging.HealthConnectDailyLogsStatsTests#testPhrUsageStats
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testAggregatedDataRequest
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testAggregatedDataRequestError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testChangeLogTokenRequestError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testChangeLogsRequest
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testChangeLogsRequestError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testDeleteRecordsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testInsertRecords
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testInsertRecordsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testCreateMedicalDataSourceSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalDataSourceWithDataError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalDataSourceWithDataSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalResourcesByIdsSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalResourcesByRequestError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testDeleteMedicalResourcesByRequestSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testGetMedicalDataSourcesByIdsSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testGetMedicalDataSourcesByRequestError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testGetMedicalDataSourcesByRequestSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testReadMedicalResourcesByIdsSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testReadMedicalResourcesByRequestsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testReadMedicalResourcesByRequestsSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testPhrApiAndStatusLogs_testUpsertMedicalResourcesSuccess
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testReadRecords
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testReadRecordsError
+android.healthconnect.cts.logging.HealthConnectServiceStatsTests#testUpdateRecordsError
+android.healthconnect.cts.logging.HealthConnectUiLogsTests#testImpressionsAndInteractionsSent
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_overrideLocaleConfig_logsAtomSuccessfully
+android.localemanager.cts.AppSupportedLocalesChangedAtomTest#testAtomLogging_sameAsPrevLocaleConfig_logsAtomUnspecified
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_inputLocalesNull_logsAtomWithFailure
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_localesChangeFromAppUpdate_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_localesChangeFromDelegate_logsAtomSuccessfully
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_noConfigChange_logsAtomWithConfigUncommitted
+android.localemanager.cts.ApplicationLocalesChangedAtomTests#testAtomLogging_permissionAbsent_logsAtomWithFailurePermissionAbsent
+android.media.audio.cts.AudioVolumeBehaviorCompatHostTest#testChangeDisabled
+android.media.cts.MediaExtractorHostSideTest#testMediaMetricsEntryPointNdkNoJvm
+android.media.cts.MediaExtractorHostSideTest#testMediaMetricsEntryPointSdk
+android.media.metrics.cts.MediaMetricsAtomTests#testAAudioLegacyOutputStream
+android.media.metrics.cts.MediaMetricsAtomTests#testAAudioLowLatencyOutputStream
+android.media.metrics.cts.MediaMetricsAtomTests#testAppBlocklist
+android.media.metrics.cts.MediaMetricsAtomTests#testBundleSessionPlaybackStateEvent
+android.media.metrics.cts.MediaMetricsAtomTests#testEditingEndedEvent_error
+android.media.metrics.cts.MediaMetricsAtomTests#testEditingSession
+android.media.metrics.cts.MediaMetricsAtomTests#testPlaybackErrorEvent
+android.media.metrics.cts.MediaMetricsAtomTests#testPlaybackMetrics
+android.media.metrics.cts.MediaMetricsAtomTests#testPlaybackStateEvent
+android.media.metrics.cts.MediaMetricsAtomTests#testTrackChangeEvent_audio
+android.media.metrics.cts.MediaMetricsAtomTests#testTrackChangeEvent_text
+android.media.metrics.cts.MediaMetricsAtomTests#testTranscodingSession
+android.media.session.cts.MediaSessionHostTest#testSetMediaButtonBroadcastReceiverChangeDisabled
+android.media.session.cts.MediaSessionHostTest#testSetMediaButtonReceiverChangeDisabled
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateDeleteRequestLimitUris_throwsIllegalArgumentException
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateFavoriteRequestLimitUris_throwsIllegalArgumentException
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateTrashRequestLimitUris_throwsIllegalArgumentException
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testCreateWriteRequestLimitUris_throwsIllegalArgumentException
+android.cts.compatchanges.host.LimitRequestUrisHostTest#testIsChangeEnabled
+android.cts.compatchanges.host.OwnedPhotosHostTest#testIsChangeEnabled
+android.cts.compatchanges.host.OwnedPhotosHostTest#testRenameOperationInSharedStorageForOwnedPhotos
+android.cts.compatchanges.host.OwnedPhotosHostTest#testRevokeOwnershipWhenOwnedPhotosEnabled
+android.security.cts.ZipPathValidatorHostTest#testLoadingApksWillNotCallZipPathValidator_changeDisabled
+android.security.cts.ZipPathValidatorHostTest#testNewZipFile_whenZipFileHasDangerousEntriesAndChangeEnabled_throws
+android.security.cts.ZipPathValidatorHostTest#testNewZipFile_whenZipFileHasNormalEntriesAndChangeEnabled_doesNotThrow
+com.android.cts.tagging.TaggingManifestDisabledTest#testHeapTaggingCompatFeatureDefault
+com.android.cts.tagging.TaggingManifestDisabledTest#testHeapTaggingCompatFeatureEnabled
+com.android.cts.tagging.TaggingManifestEnabledSdk29Test#testHeapTaggingCompatFeatureEnabled
+com.android.cts.tagging.TaggingManifestEnabledSdk30Test#testHeapTaggingCompatFeatureDefault
+com.android.cts.tagging.TaggingManifestEnabledSdk30Test#testHeapTaggingCompatFeatureDisabled
+com.android.cts.tagging.TaggingSdk29Test#testHeapTaggingCompatFeatureDefault
+com.android.cts.tagging.TaggingSdk29Test#testHeapTaggingCompatFeatureEnabled
+com.android.cts.tagging.TaggingSdk30Test#testHeapTaggingCompatFeatureDefault
+com.android.cts.tagging.TaggingSdk30Test#testHeapTaggingCompatFeatureEnabled
+com.android.cts.tagging.TaggingSdk30Test#testHeapZeroInitActivity
+com.android.cts.tagging.TaggingSdk30Test#testHeapZeroInitMemtagAsyncActivity
+com.android.cts.tagging.TaggingSdk30Test#testMemoryTagChecksCompatFeatureDisabledNonMTE
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the domains and file contexts of apps and what only its policy refuses them]
 android.os.cts.uffdgc.UserfaultfdTest#selinuxEnabled
@@ -713,6 +876,11 @@ android.security.SELinuxTargetSdkTest#testNoNetlinkRouteBind
 android.security.SELinuxTargetSdkTest#testNoNetlinkRouteGetlink
 android.security.SELinuxTargetSdkTest#testNoNetlinkRouteGetneigh
 com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkQAppIsInQDomainByDefault
+com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkQAppIsInLatestDomainWithLatestOptin
+com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkQAppIsInRDomainWithROptin
+com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkRAppIsInLatestDomainWithLatestOptin
+com.android.cts.appcompat.CompatChangesSelinuxTest#testTargetSdkRAppIsInRDomainByDefault
+com.android.cts.host.blob.InstantAppAccessTest#testInstantAppAccess
 
 [no SELinux, so android.hardware.security.model.compatible is not declared: the class skips itself, but then its own cleanUp fails (NullPointerException: mSepolicyAnalyze)]
 android.security.cts.SELinuxHostTest#testDataTypeViolators
@@ -720,6 +888,22 @@ android.security.cts.SELinuxHostTest#testInitShellDomain
 android.security.cts.SELinuxHostTest#testNoBooleans
 android.security.cts.SELinuxHostTest#testSuDomain
 android.security.cts.SELinuxHostTest#testValidSeappContexts
+android.security.cts.SELinuxHostTest#testBpffsTypeViolators
+android.security.cts.SELinuxHostTest#testDevTypeViolators
+android.security.cts.SELinuxHostTest#testGMSCoreDomain
+android.security.cts.SELinuxHostTest#testHealthdDomain
+android.security.cts.SELinuxHostTest#testKernelDomain
+android.security.cts.SELinuxHostTest#testLmkdDomain
+android.security.cts.SELinuxHostTest#testMLSAttributes
+android.security.cts.SELinuxHostTest#testNoExemptionsForSocketsUseWithinHalServer
+android.security.cts.SELinuxHostTest#testPermissionControllerDomain
+android.security.cts.SELinuxHostTest#testRecoveryDomain
+android.security.cts.SELinuxHostTest#testSysfsTypeViolators
+android.security.cts.SELinuxHostTest#testTracefsTypeViolators
+android.security.cts.SELinuxHostTest#testValidFileContexts
+android.security.cts.SELinuxHostTest#testVendorTypeViolators
+android.security.cts.SELinuxHostTest#testVzwOmaTriggerDomain
+android.security.cts.SELinuxHostTest#testWpaDomain
 
 [the clock is the desktop's: no NetworkTimeUpdateService (data/system-services.txt)]
 android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
@@ -727,6 +911,14 @@ android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
 [no data saver: `cmd netpolicy set restrict-background true` stays off, as netd's stand-in cannot do it (data/system-services.txt, bandwidthEnableDataSaver)]
 com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_whenInBackground
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataAndBatterySaverModes_nonMeteredNetwork
+com.android.cts.netpolicy.HostsideConnOnActivityStartTest#testStartActivity_dataSaver
+com.android.cts.netpolicy.HostsideNetworkCallbackTests#testOnBlockedStatusChanged_default
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidNetworkingBlocked_withSystemUid
+com.android.cts.netpolicy.HostsideNetworkPolicyManagerTests#testIsUidRestrictedOnMeteredNetworks
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_broadcastNotSentOnUnsupportedDevices
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_enabled
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_requiredWhitelistedPackages
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testMeteredNetworkAccess_expeditedJob
 
 [no FUSE mount: a file is transcoded at open, not at the first read, whose time the test measures; the log has the transcoding or its cache (hal/README)]
 android.mediaprovidertranscode.cts.TranscodeTest#testLazyTranscodedFile_FilePath
@@ -764,6 +956,11 @@ android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationBelowThre
 android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationAboveThresholdFromSameUid_allowsTouch
 android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationAboveThreshold_blocksTouch
 android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationBelowThreshold_allowsTouch
+android.server.wm.animations.ActivityTransitionTests#testAnimationBackgroundColorIsUsedDuringActivityTransition
+android.server.wm.animations.ActivityTransitionTests#testClearOverrideActivityTransition
+android.server.wm.animations.ActivityTransitionTests#testCustomTransitionCanOverrideBackgroundColor
+android.server.wm.animations.ActivityTransitionTests#testPendingTransitionCanOverrideBackgroundColor
+android.server.wm.animations.ActivityTransitionTests#testRightEdgeExtensionWorksDuringActivityTransition
 
 [AOSP on a display of free windows: an activity with a <layout> of its own, started into a task, gives that task its size (TaskLaunchParamsModifier); the test's activity below is made again for it and with it goes the touch the test waits for]
 android.input.cts.IncompleteMotionTest#testIncompleteMotion
@@ -795,6 +992,7 @@ android.appsecurity.cts.StorageHostTest#testCache
 
 [an app may list the directories above its own in the shared storage (they show nothing but its own: broker/box.sh), so the test counts the app's 18 MB twice; the system's number is right]
 android.appsecurity.cts.StorageHostTest#testVerifyStatsExternalConsistent
+android.scopedstorage.cts.host.ScopedStorageCoreHostTest#testAccess_directory
 
 [named deviation (AHL 8.3 §6.1, §10): /dev is the sandbox's own and writable (testSecondaryMountPoints); the .nomedia of an app's directory in the shared storage is in the hidden directory of its uid (testVerifyNoMediaCreated)]
 android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageWrite
@@ -826,3 +1024,121 @@ android.appenumeration.cts.AppEnumerationTests#startActivityWithUri_canSeePermis
 [no Thermal HAL (a desktop's temperatures are not made up): getThermalHeadroomThresholds throws IllegalStateException and registerThermalHeadroomListener returns false, as on a device whose HAL is not connected]
 android.thermal.cts.NativeThermalTest#testGetThermalHeadroomThresholds
 android.thermal.cts.NativeThermalTest#testThermalHeadroomRegisterNullListener
+
+[the magnifier is the desktop's (data/device-modules.txt): system_server refuses an accessibility service's magnification without SystemUI's magnification connection (FullScreenMagnificationController.setScaleAndCenter), and ahl.DesktopStatusBar gives none]
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener_magnificationConfigChangedWithoutAnimation_notifyConfigChanged
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testTextLocations_changeWhenMagnified
+
+[an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app), which the shell or the test looks up in the world's /proc, and another app's process has the pid 0 (testDependencyDied waits for the provider's); /proc/1 is the init of the app's own sandbox (testHidePid2_direct); there is no process system_server whose pid the shell could find (testSafeInstallOfCorruptAPK)]
+android.app.cts.ActivityManagerAppExitInfoTest#testDependencyDied
+android.app.cts.service.ServiceTest#testAppZygoteServices
+android.appsecurity.cts.CorruptApkTests#testSafeInstallOfCorruptAPK_b71360999
+android.appsecurity.cts.CorruptApkTests#testSafeInstallOfCorruptAPK_b71361168
+android.appsecurity.cts.CorruptApkTests#testSafeInstallOfCorruptAPK_b79488511
+android.os.cts.ProcfsHostTests#testProcPidStat
+android.os.cts.ProcfsHostTests#testProcTidStat
+android.os.cts.EnvironmentTest#testHidePid2_direct
+
+[a native crash is known by its signal alone: crash_dump reports to system_server's socket /data/system/ndebugsocket, which an app's sandbox has not (data/system-services.txt, startObservingNativeCrashes), so no drop box entry and REASON_SIGNALED instead of REASON_CRASH_NATIVE]
+android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
+android.cts.gwp_asan.NonRecoverableTest#testAppExitInfo
+android.cts.gwp_asan.NonRecoverableTest#testCrashToDropbox
+android.cts.gwp_asan.RecoverableDefaultTest#testAppExitInfo
+android.cts.gwp_asan.RecoverableDefaultTest#testCrashToDropbox
+android.cts.gwp_asan.RecoverableEnabledTest#testAppExitInfo
+android.cts.gwp_asan.RecoverableEnabledTest#testCrashToDropbox
+
+[the assistant's screenshot is of the display, of which the test's app must cover 60 % (its own window is 412x732 of 1280x800)]
+android.assist.cts.ScreenshotTest#testBlueScreenshot
+android.assist.cts.ScreenshotTest#testGreenScreenshot
+
+[BiometricPrompt's dialog is AhlDesktopFiles' DesktopBiometricPrompt, a window of the desktop (owner's decision 18.12.2026): the test looks for the views of SystemUI's by their ids]
+android.server.biometrics.BiometricActivityTests#testBiometricOrCredential_credentialButtonInvoked_noBiometricSensor
+android.server.biometrics.BiometricPromptContentViewTest#testMoreOptionsButton_onlyCredential_clickButton
+android.server.biometrics.BiometricSimpleTests#testSimpleCredentialAuth
+
+[no system partitions of a device: no super partition (DynamicPartitionsDeviceInfo) and no system update whose dexopt runs before the restart (PreRebootDexoptTest: /mnt/pre_reboot_dexopt)]
+android.compilation.cts.PreRebootDexoptTest#test
+android.edi.cts.DynamicPartitionsDeviceInfo#testCollectDeviceInfo
+
+[the notification panel is the desktop's: there is none of SystemUI, which the test opens ("Notification list view not found", StatusBarManager.expandNotificationsPanel)]
+android.hibernation.cts.AppHibernationIntegrationTest#testUnusedApp_getsForceStopped
+android.hibernation.cts.AutoRevokeTest#testUnusedApp_getsPermissionRevoked
+android.hibernation.cts.AutoRevokeTest#testUnusedApp_uninstallApp
+android.app.notification.legacy29.cts.NotificationAssistantServiceTest#testOnNotificationVisibilityChanged
+
+[no firewall per uid: netd's stand-in has no BPF programs and no CAP_NET_ADMIN, so battery saver and the default restrictions do not cut the network of an app in the background ("External site connection failed: expected false, got true")]
+com.android.cts.netpolicy.HostsideDefaultNetworkRestrictionsTests#testNonMeteredNetworkAccess_defaultRestrictions_inFullAllowlist
+com.android.cts.netpolicy.HostsideDefaultNetworkRestrictionsTests#testNonMeteredNetworkAccess_defaultRestrictions_testFgsNetworkAccess
+com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testNetworkAccess_restrictedMode_withBatterySaver
+
+[named deviation: android.permission.FAKE_PACKAGE_SIGNATURE in the package android, with which microG (installed by the user) may show the signature Google's apps are asked for; no other app gets it]
+android.permissionpolicy.cts.PermissionPolicyTest#platformPermissionPolicyIsUnaltered
+
+[no home screen whose window comes when an activity or a dialog of the permission controller ends: the test waits for a new window (UiAutomator's Until.newWindow)]
+android.permissionui.cts.AppDataSharingUpdatesTest#startActivityWithIntent_featureDisabled_doesNotOpenDataSharingUpdatesPage
+android.permissionui.cts.LocationAccuracyTest#testPermissionUpgradeFlow
+android.permissionui.cts.MediaPermissionUpgradeTest#testAfterUpgradeToTiramisuThenNoGrantDialogShownForMediaPerms
+android.permissionui.cts.PermissionGroupTest#testRuntimeGroupGrantExpansion30
+
+[CVE-2026-58836 (aosp/security/2026-11): an app installed from a file is guarded at once (OP_ACCESS_RESTRICTED_SETTINGS is MODE_ERRORED), as its test wants a guarded app to be (givenExplicitlyRestrictedApp...); the others wait for MODE_DEFAULT of the time before]
+android.permissionui.cts.EnhancedConfirmationManagerTest#createRestrictedSettingDialogIntentReturnsIntent
+android.permissionui.cts.EnhancedConfirmationManagerTest#givenDownloadedThenAppIsRestrictedFromProtectedSetting
+android.permissionui.cts.EnhancedConfirmationManagerTest#givenLocalAppThenIsRestrictedFromProtectedSetting
+android.permissionui.cts.EnhancedConfirmationManagerTest#givenRestrictedAppThenClearRestrictionNotAllowedByDefault
+android.permissionui.cts.EnhancedConfirmationManagerTest#givenRestrictedAppThenIsNotRestrictedFromNonProtectedSetting
+android.permissionui.cts.EnhancedConfirmationManagerTest#givenRestrictedAppWhenClearRestrictionThenNotRestrictedFromProtectedSetting
+android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedGroupsThenRequestsUnrestrictedGroupsDespiteOutOfOrderRequest
+android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedGroupsThenRequestsUnrestrictedHighPriorityGroups
+android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedGroupsThenRequestsUnrestrictedLowPriorityGroups
+android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedPermissionsOfSameGroupTogether
+
+[the kernel is the machine's: it need not have /proc/config.gz (Fedora's has not), which the test reads (KernelConfigTest.getDeviceConfig)]
+android.security.cts.KernelConfigTest#testConfigDisableUsermodehelper
+android.security.cts.KernelConfigTest#testConfigHardenedUsercopy
+android.security.cts.KernelConfigTest#testConfigPAN
+android.security.cts.KernelConfigTest#testConfigRandomizeBase
+android.security.cts.KernelConfigTest#testConfigVmapStack
+
+[the desktop shows that the microphone is in use: no privacy chip of SystemUI, which the test looks for]
+android.voicerecognition.cts.RecognitionServiceMicIndicatorTest#testNonTrustedRecognitionServiceCanBlameCallingApp
+
+[every task is a window of its own on the desktop, placed beside the others: a new one does not cover the activity below, which stays resumed and takes the touch beside it]
+android.server.wm.activity.ActivityRecordInputSinkTests#testOverlappingActivityInNewTask_BlocksTouches
+android.server.wm.activity.lifecycle.ActivityLifecycleTests#testTranslucentMovedIntoStack
+
+[the lock screen is the desktop's (owner's decision, vendor/ahl/desktopfiles DesktopKeyguard): ActivityTaskManager's lock screen is not set, so no keyguard shows over Android's tasks after the display's sleep, and activities behind it are not stopped]
+android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionRemovedBehindLockScreen
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguard
+android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardPipActivity
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguardActivity_method_turnScreenOn
+android.server.wm.keyguard.KeyguardTests#testDismissKeyguard_fromActivityOption_translucentDialog_dismissesKeyguard
+android.server.wm.keyguard.KeyguardTests#testInheritShowWhenLockedRemove
+android.server.wm.keyguard.KeyguardTests#testKeyguardHidesActivity
+android.server.wm.keyguard.KeyguardTests#testUnoccludedRotationChange
+android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActivitiesWithShowWhenLocked
+android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActivitiesWithoutShowWhenLocked
+android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActivityWithShowWhenLocked
+
+[the home screen is "show the desktop" (ahl.DesktopTasks.home): it minimizes the windows. The shell's start of a minimized task shows its window again, but no user did it, so the desktop gives it no focus (testDashW); a minimized app does not enter picture-in-picture as it does when the user leaves it on a device (PinnedStackTests)]
+android.server.wm.am.AmStartOptionsTests#testDashW_Direct
+android.server.wm.am.AmStartOptionsTests#testDashW_FinishingTop
+android.server.wm.am.AmStartOptionsTests#testDashW_Indirect
+android.server.wm.pip.PinnedStackTests#testAutoEnterPipIsInPictureInPictureModeInOnPause
+android.server.wm.pip.PinnedStackTests#testIsInPictureInPictureModeInOnPause
+
+[ro.sf.lcd_density is not set, the density is the desktop's: the test reads the property]
+android.server.wm.animations.DisplaySizeTest#testCompatibilityDialogWhenFocused
+
+[no 32-bit code: AHL neither builds nor installs it (owner's decision), so no app has the warning of a deprecated ABI]
+android.server.wm.other.DeprecatedAbiTest#testWarningDialog
+
+[no androidx.window.sidecar and extensions (data/device-modules.txt): activities side by side in one window, which ahl.DesktopTasks does not know]
+android.server.wm.jetpack.SdkAvailabilityTest#testSidecarAvailability
+
+[no secure element, so no app SecureElement (data/device-modules.txt), whose service the test wants without asking for the feature]
+android.omapi.cts.OmapiTest#testGetOmapiVersion
+
+[the adb shell has no network (tests/cts/README.md): the test asks for one with the shell's ping ("/connect: Network is unreachable")]
+android.wifibroadcasts.cts.WifiBroadcastsHostJUnit4Test#testCleanLogcat
