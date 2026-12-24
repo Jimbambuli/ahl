@@ -1,0 +1,54 @@
+Connectivity: no abort without the network BPF filesystem
+
+Without bpfloader the pinned maps and programs of the network do not exist.
+The system server aborts when ClatCoordinator verifies their permissions, and
+DnsBpfHelper fails to initialize. Without the filesystem clatd is never
+started, so verify nothing, and block no uid's DNS. With it nothing changes.
+
+diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
+--- a/bpf/dns_helper/DnsBpfHelper.cpp
++++ b/bpf/dns_helper/DnsBpfHelper.cpp
+@@ -32,6 +32,10 @@ namespace net {
+     }                                                                                              \
+   } while (0)
+ 
++static bool bpfFilesystem() {
++  return !access("/sys/fs/bpf/netd_shared", F_OK);
++}
++
+ // copied from BpfHandler.cpp
+ static bool mainlineNetBpfLoadDone() {
+   return !access("/sys/fs/bpf/netd_shared/mainline_done", F_OK);
+@@ -76,6 +80,11 @@ base::Result<void> DnsBpfHelper::init() {
+     return {};
+   }
+ 
++  if (!bpfFilesystem()) {
++    LOG(WARNING) << __func__ << ": no network BPF filesystem, DNS is not blocked per uid";
++    return {};
++  }
++
+   RETURN_IF_RESULT_NOT_OK(mConfigurationMap.init(CONFIGURATION_MAP_PATH));
+   RETURN_IF_RESULT_NOT_OK(mUidOwnerMap.init(UID_OWNER_MAP_PATH));
+   RETURN_IF_RESULT_NOT_OK(mDataSaverEnabledMap.init(DATA_SAVER_ENABLED_MAP_PATH));
+@@ -84,6 +93,7 @@ base::Result<void> DnsBpfHelper::init() {
+ 
+ base::Result<bool> DnsBpfHelper::isUidNetworkingBlocked(uid_t uid, bool metered) {
+   if (is_system_uid(uid)) return false;
++  if (!mConfigurationMap.isValid() && !bpfFilesystem()) return false;
+   if (!mConfigurationMap.isValid() || !mUidOwnerMap.isValid()) {
+     LOG(ERROR) << __func__
+                << ": BPF maps are not ready. Forgot to call ADnsHelper_init?";
+diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+--- a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
++++ b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+@@ -101,6 +101,9 @@ static void verifyClatPerms() {
+     // We might run as part of tests instead of as part of system server
+     if (getuid() != AID_SYSTEM) return;
+ 
++    // Without the network BPF filesystem clatd is never started.
++    if (access("/sys/fs/bpf/net_shared", F_OK) != 0) return;
++
+     // First verify the clatd directory and binary,
+     // since this is built into the apex file system image,
+     // failures here are 99% likely to be build problems.

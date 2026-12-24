@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Not microG: a package with GmsCore's name, permission request and fake-signature meta-data (Google's certificate),
      signed with the test key. The package manager must report it with its own certificate: signature spoofing is bound
-     to microG's signer, not to a package name or to the request (frameworks-base-0028; tests/smoke/microg.sh). -->
+     to microG's signer, not to a package name or to the request (frameworks/base signature-spoofing; tests/smoke/microg.sh). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.google.android.gms"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />

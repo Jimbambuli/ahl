@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- DeskClock answers android.provider.AlarmClock's calls and rings; the icon (an alias of its own: packages-apps-DeskClock-0001),
+<!-- DeskClock answers android.provider.AlarmClock's calls and rings; the icon (an alias of its own: packages/apps/DeskClock launcher-icon-alias),
      clock widgets and the screen saver are off -->
 <config>
     <component-override package="com.android.deskclock">

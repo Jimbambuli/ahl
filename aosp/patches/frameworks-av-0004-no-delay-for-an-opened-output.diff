@@ -1,0 +1,32 @@
+AudioPolicyManager: no wait for a mute on an output just opened
+
+setOutputDevices() delays a routing by half the output's latency, so that a
+mute takes effect before. onNewAudioModulesAvailable() does so for every
+output it has just opened, where nothing plays yet. With 33 outputs
+media.audio_policy came 0.7 s later. Route them without the delay; the volumes
+are applied as before.
+
+A weakness of AOSP's own, noticeable with many outputs.
+
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+@@ -7066,11 +7066,17 @@ void AudioPolicyManager::onNewAudioModulesAvailableInt(DeviceVector *newDevices)
+                 outputDesc->close();
+             } else {
+                 addOutput(output, outputDesc);
++                // Nothing plays on an output just opened: no half latency to wait for its mute
++                // (one after another for each output of the module).
+                 setOutputDevices(__func__, outputDesc,
+                                  DeviceVector(routableDevice),
+                                  true,
+                                  0,
+-                                 NULL);
++                                 NULL,
++                                 true /*requiresMuteCheck*/,
++                                 false /*requiresVolumeCheck*/,
++                                 true /*skipMuteDelay*/);
++                applyStreamVolumes(outputDesc, outputDesc->devices().types(), 0 /*delayMs*/);
+             }
+         }
+         // open input streams needed to access attached devices to validate

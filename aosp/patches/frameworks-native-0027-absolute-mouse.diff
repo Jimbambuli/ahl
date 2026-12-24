@@ -1,0 +1,165 @@
+inputflinger: a touch screen with a mouse tool is an absolute mouse
+
+A desktop's pointer comes as a touch screen whose tool is BTN_TOOL_MOUSE, with
+a wheel. TouchInputMapper reports its events as a touch screen's, without a
+cursor position, and ignores the wheel. Report the mouse tool's events as a
+mouse's with the cursor where the tool is, and send ACTION_SCROLL for
+REL_WHEEL and REL_HWHEEL at that place. Touch screens without the tool are
+unchanged.
+
+diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
+--- a/services/inputflinger/reader/mapper/TouchInputMapper.cpp
++++ b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
+@@ -160,12 +160,16 @@ uint32_t TouchInputMapper::getSources() const {
+     // The SOURCE_BLUETOOTH_STYLUS is added to events dynamically if the current stream is modified
+     // by the external stylus state. That's why we don't add it directly to mSource during
+     // configuration.
+-    return mSource |
++    return mSource | (hasAbsoluteMouse() ? AINPUT_SOURCE_MOUSE : 0) |
+             (mExternalStylusPresence == ExternalStylusPresence::TOUCH_FUSION
+                      ? AINPUT_SOURCE_BLUETOOTH_STYLUS
+                      : 0);
+ }
+ 
++bool TouchInputMapper::hasAbsoluteMouse() const {
++    return mDeviceMode == DeviceMode::DIRECT && getDeviceContext().hasScanCode(BTN_TOOL_MOUSE);
++}
++
+ void TouchInputMapper::populateDeviceInfo(InputDeviceInfo& info) {
+     InputMapper::populateDeviceInfo(info);
+ 
+@@ -176,6 +180,12 @@ void TouchInputMapper::populateDeviceInfo(InputDeviceInfo& info) {
+     info.addMotionRange(mOrientedRanges.x);
+     info.addMotionRange(mOrientedRanges.y);
+     info.addMotionRange(mOrientedRanges.pressure);
++    if (hasAbsoluteMouse()) {
++        for (InputDeviceInfo::MotionRange range : {mOrientedRanges.x, mOrientedRanges.y}) {
++            range.source = AINPUT_SOURCE_MOUSE;
++            info.addMotionRange(range);
++        }
++    }
+ 
+     if (mOrientedRanges.size) {
+         info.addMotionRange(*mOrientedRanges.size);
+@@ -1272,6 +1282,8 @@ std::list<NotifyArgs> TouchInputMapper::reset(nsecs_t when) {
+     std::list<NotifyArgs> out = cancelTouch(when, when);
+ 
+     mCursorButtonAccumulator.reset(getDeviceContext());
++    mCursorScrollAccumulator.configure(getDeviceContext());
++    mCursorScrollAccumulator.reset(getDeviceContext());
+     mTouchButtonAccumulator.reset();
+ 
+     mRawStatesPending.clear();
+@@ -1306,6 +1318,7 @@ void TouchInputMapper::clearStylusDataPendingFlags() {
+ 
+ std::list<NotifyArgs> TouchInputMapper::process(const RawEvent& rawEvent) {
+     mCursorButtonAccumulator.process(rawEvent);
++    mCursorScrollAccumulator.process(rawEvent);
+     mTouchButtonAccumulator.process(rawEvent);
+ 
+     std::list<NotifyArgs> out;
+@@ -1334,6 +1347,10 @@ std::list<NotifyArgs> TouchInputMapper::sync(nsecs_t when, nsecs_t readTime) {
+                                          mTouchButtonAccumulator.getButtonState() |
+                                                  mCursorButtonAccumulator.getButtonState());
+ 
++    next.rawVScroll = mCursorScrollAccumulator.getRelativeVWheel();
++    next.rawHScroll = mCursorScrollAccumulator.getRelativeHWheel();
++    mCursorScrollAccumulator.finishSync();
++
+     // Sync touch
+     syncTouch(when, &next);
+ 
+@@ -1488,6 +1505,7 @@ std::list<NotifyArgs> TouchInputMapper::cookAndDispatch(nsecs_t when, nsecs_t re
+         out += dispatchHoverExit(when, readTime, policyFlags);
+         out += dispatchTouches(when, readTime, policyFlags);
+         out += dispatchHoverEnterAndMove(when, readTime, policyFlags);
++        out += dispatchScroll(when, readTime, policyFlags);
+         out += dispatchButtonPress(when, readTime, policyFlags);
+     }
+ 
+@@ -2002,6 +2020,25 @@ std::list<NotifyArgs> TouchInputMapper::dispatchButtonRelease(nsecs_t when, nsec
+     return out;
+ }
+ 
++std::list<NotifyArgs> TouchInputMapper::dispatchScroll(nsecs_t when, nsecs_t readTime,
++                                                       uint32_t policyFlags) {
++    // At the position of the device's one pointer, as a mouse's wheel at the cursor.
++    std::list<NotifyArgs> out;
++    const float vscroll = mCurrentRawState.rawVScroll, hscroll = mCurrentRawState.rawHScroll;
++    const CookedPointerData& cooked = mCurrentCookedState.cookedPointerData;
++    if ((vscroll == 0 && hscroll == 0) || cooked.pointerCount != 1) return out;
++    BitSet32 idBits = cooked.touchingIdBits.isEmpty() ? cooked.hoveringIdBits : cooked.touchingIdBits;
++    if (idBits.isEmpty()) return out;
++    CoordsArray coords = cooked.pointerCoords;
++    coords[cooked.idToIndex[idBits.firstMarkedBit()]].setAxisValue(AMOTION_EVENT_AXIS_VSCROLL, vscroll);
++    coords[cooked.idToIndex[idBits.firstMarkedBit()]].setAxisValue(AMOTION_EVENT_AXIS_HSCROLL, hscroll);
++    out.push_back(dispatchMotion(when, readTime, policyFlags, resolveDisplayId(),
++                                 AMOTION_EVENT_ACTION_SCROLL, 0, 0, getContext()->getGlobalMetaState(),
++                                 mCurrentRawState.buttonState, cooked.pointerProperties, coords,
++                                 cooked.idToIndex, idBits, -1));
++    return out;
++}
++
+ std::list<NotifyArgs> TouchInputMapper::dispatchButtonPress(nsecs_t when, nsecs_t readTime,
+                                                             uint32_t policyFlags) {
+     std::list<NotifyArgs> out;
+@@ -2313,6 +2350,12 @@ NotifyMotionArgs TouchInputMapper::dispatchMotion(
+                  "Only single pointer events are fully supported in POINTER mode");
+         xCursorPosition = pointerCoords[0].getX();
+         yCursorPosition = pointerCoords[0].getY();
++    } else if (hasAbsoluteMouse() && pointerCount == 1 &&
++               pointerProperties[0].toolType == ToolType::MOUSE) {
++        // An absolute mouse: the cursor is where the tool is.
++        source = AINPUT_SOURCE_MOUSE;
++        xCursorPosition = pointerCoords[0].getX();
++        yCursorPosition = pointerCoords[0].getY();
+     }
+     const DeviceId deviceId = getDeviceId();
+     std::vector<TouchVideoFrame> frames = getDeviceContext().getVideoFrames();
+diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.h b/services/inputflinger/reader/mapper/TouchInputMapper.h
+--- a/services/inputflinger/reader/mapper/TouchInputMapper.h
++++ b/services/inputflinger/reader/mapper/TouchInputMapper.h
+@@ -37,6 +37,7 @@
+ #include <utils/Timers.h>
+ 
+ #include "CursorButtonAccumulator.h"
++#include "CursorScrollAccumulator.h"
+ #include "EventHub.h"
+ #include "InputMapper.h"
+ #include "InputReaderBase.h"
+@@ -162,6 +163,7 @@ public:
+     ~TouchInputMapper() override;
+ 
+     uint32_t getSources() const override;
++    bool hasAbsoluteMouse() const;
+     void populateDeviceInfo(InputDeviceInfo& deviceInfo) override;
+     void dump(std::string& dump) override;
+     [[nodiscard]] std::list<NotifyArgs> reconfigure(nsecs_t when,
+@@ -183,6 +185,7 @@ public:
+ 
+ protected:
+     CursorButtonAccumulator mCursorButtonAccumulator;
++    CursorScrollAccumulator mCursorScrollAccumulator;
+     TouchButtonAccumulator mTouchButtonAccumulator;
+ 
+     struct VirtualKey {
+@@ -324,6 +327,10 @@ protected:
+ 
+         int32_t buttonState{};
+ 
++        // The wheel's motion since the last sample (REL_WHEEL, REL_HWHEEL), in detents.
++        float rawVScroll{};
++        float rawHScroll{};
++
+         inline void clear() { *this = RawState(); }
+     };
+ 
+@@ -520,6 +527,8 @@ private:
+                                                                   uint32_t policyFlags);
+     [[nodiscard]] std::list<NotifyArgs> dispatchButtonRelease(nsecs_t when, nsecs_t readTime,
+                                                               uint32_t policyFlags);
++    [[nodiscard]] std::list<NotifyArgs> dispatchScroll(nsecs_t when, nsecs_t readTime,
++                                                       uint32_t policyFlags);
+     [[nodiscard]] std::list<NotifyArgs> dispatchButtonPress(nsecs_t when, nsecs_t readTime,
+                                                             uint32_t policyFlags);
+     const BitSet32& findActiveIdBits(const CookedPointerData& cookedPointerData);

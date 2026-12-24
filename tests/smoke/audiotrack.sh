@@ -1,7 +1,7 @@
 #!/bin/bash
 # Smoke test "audiotrack": sound output of an app's native code as x86_64 and as arm64 code (through the native bridge), in a desktop session with a private PipeWire (world_pipewire).
 # audtest plays 440 Hz for AUD_SECONDS (default 3) through AAudio (callback and blocking), OpenSL ES and AudioTrack, each idle, with a busy thread per CPU, and with a GC's stop-the-world signals (Boehm's SIGPWR/SIGXCPU) every 2 ms.
-# Per case: at least 90 % of frames in time with no 500 ms pause, no failed call, the tone in the null sink, and no "obtainBuffer unexpected error" (Angry Birds 2 on arm64: the host signal handler lost errno, frameworks-libs-binary_translation-0004).
+# Per case: at least 90 % of frames in time with no 500 ms pause, no failed call, the tone in the null sink, and no "obtainBuffer unexpected error" (Angry Birds 2 on arm64: the host signal handler lost errno, frameworks/libs/binary_translation signal-handler-keeps-errno).
 # The product's system sounds (/product/media/audio) are loaded by AudioService, the key click and the default alarm sound reach the null sink, the default ringtone and notification sound exist.
 # usage: audiotrack.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"

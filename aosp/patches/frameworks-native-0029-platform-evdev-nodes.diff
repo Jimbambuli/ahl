@@ -1,0 +1,94 @@
+inputflinger: evdev nodes that the platform provides itself
+
+VirtualDeviceManager and the uinput command make input devices with the
+kernel's uinput, for the whole machine: a desktop beside Android would receive
+their events too. EventHub can now take a device that is no file in
+/dev/input: the platform announces it with openNode() and answers open() and
+the evdev ioctls through setNodeOps(). Everything else about the device stays
+EventHub's. Without NodeOps nothing changes.
+
+diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
+--- a/services/inputflinger/reader/EventHub.cpp
++++ b/services/inputflinger/reader/EventHub.cpp
+@@ -80,6 +80,25 @@ namespace vd_flags = android::companion::virtualdevice::flags;
+ using namespace ftl::flag_operators;
+ 
+ static const char* DEVICE_INPUT_PATH = "/dev/input";
++
++static EventHub::NodeOps gNodeOps;
++
++void EventHub::setNodeOps(const NodeOps& ops) {
++    gNodeOps = ops;
++}
++
++// This file's open() and ioctl() of a device: the platform's own nodes first, then the kernel's.
++static int open(const char* path, int flags) {
++    const int fd = gNodeOps.open != nullptr ? gNodeOps.open(path) : -1;
++    return fd >= 0 ? fd : ::open(path, flags);
++}
++
++static int ioctl(int fd, unsigned int request, void* arg) {
++    int result;
++    if (gNodeOps.ioctl != nullptr && gNodeOps.ioctl(fd, request, arg, &result)) return result;
++    return ::ioctl(fd, request, arg);
++}
++
+ // Closing a node waits until no processor uses it (the kernel's synchronize_rcu, about 20 ms for each):
+ // not under mLock, where every caller of the reader would wait for a desktop's two dozen devices.
+ static void closeNodeLater(int fd) {
+@@ -2687,6 +2706,32 @@ void EventHub::openDeviceLocked(const std::string& devicePath) {
+     addDeviceLocked(std::move(device));
+ }
+ 
++std::optional<RawDeviceId> EventHub::openNode(const std::string& path) {
++    std::optional<RawDeviceId> id;
++    {
++        std::scoped_lock _l(mLock);
++        openDeviceLocked(path);
++        if (!mOpeningDevices.empty() && mOpeningDevices.back()->path == path) {
++            id = mOpeningDevices.back()->id;
++        }
++    }
++    wake();
++    return id;
++}
++
++void EventHub::closeNode(const std::string& path) {
++    {
++        std::scoped_lock _l(mLock);
++        for (const auto& [id, device] : mDevices) {
++            if (device->path == path && !device->enabled) {
++                closeDeviceLocked(*device);
++                break;
++            }
++        }
++    }
++    wake();
++}
++
+ void EventHub::openVideoDeviceLocked(const std::string& devicePath) {
+     std::unique_ptr<TouchVideoDevice> videoDevice = TouchVideoDevice::create(devicePath);
+     if (!videoDevice) {
+diff --git a/services/inputflinger/reader/include/EventHub.h b/services/inputflinger/reader/include/EventHub.h
+--- a/services/inputflinger/reader/include/EventHub.h
++++ b/services/inputflinger/reader/include/EventHub.h
+@@ -510,6 +510,19 @@ class EventHub : public EventHubInterface {
+ public:
+     EventHub();
+ 
++    // Evdev nodes of the platform's own, which are no files in /dev/input.
++    struct NodeOps {
++        // Opens the node of this path; -1: not one of these.
++        int (*open)(const char* path) = nullptr;
++        // An evdev request; false: the descriptor is not one of these.
++        bool (*ioctl)(int fd, unsigned int request, void* arg, int* outResult) = nullptr;
++    };
++    static void setNodeOps(const NodeOps& ops);
++    // Such a node came: opens it as if it came to /dev/input. Its device's id, if it is one.
++    std::optional<RawDeviceId> openNode(const std::string& path);
++    // Such a node goes: closes its device if that is disabled (else its descriptor's end tells).
++    void closeNode(const std::string& path);
++
+     void setTracer(std::shared_ptr<InputReaderTracer> tracer) override final { mTracer = tracer; }
+ 
+     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId deviceId) const override final;

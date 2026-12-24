@@ -1,0 +1,527 @@
+libbinder: RPC Parcels usable like kernel Parcels
+
+An RPC Parcel belongs to one session from the start, can be sent once, and
+cannot be appended to one of another session. AIDL code keeps to that;
+handwritten proxies and stubs, and services that hand on a Parcel, do not. In
+a process without the kernel's binder all of them meet RPC Parcels.
+
+- A process without the kernel's binder makes RPC Parcels from the start: of
+  its default session (setDefaultRpcSession), else of no session. They hold
+  the binders written to them.
+- What a session sends is written again for it if it was made for another
+  session, for none, or was sent before (RpcState::craftParcel).
+- appendFrom() copies between sessions by writing the objects again. Data
+  without objects can be appended across all formats.
+- A synchronous call may omit the reply Parcel, and hasBinders() answers.
+
+Objects keep their size, so lengths written into a Parcel stay right. A
+process with the kernel's binder and no default session is unchanged.
+
+diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
+--- a/libs/binder/Parcel.cpp
++++ b/libs/binder/Parcel.cpp
+@@ -30,6 +30,8 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ #include <algorithm>
++#include <atomic>
++#include <mutex>
+ 
+ #include <binder/Binder.h>
+ #include <binder/BpBinder.h>
+@@ -217,9 +219,7 @@ static int toRawFd(const std::variant<unique_fd, borrowed_fd>& v) {
+     return std::visit([](const auto& fd) { return fd.get(); }, v);
+ }
+ 
+-Parcel::RpcFields::RpcFields(const sp<RpcSession>& session) : mSession(session) {
+-    LOG_ALWAYS_FATAL_IF(mSession == nullptr);
+-}
++Parcel::RpcFields::RpcFields(const sp<RpcSession>& session) : mSession(session) {}
+ 
+ status_t Parcel::finishFlattenBinder(const sp<IBinder>& binder)
+ {
+@@ -254,6 +254,25 @@ status_t Parcel::flattenBinder(const sp<IBinder>& binder) {
+     if (binder) local = binder->localBinder();
+     if (local) local->setParceled();
+ 
++    if (auto* rpcFields = maybeRpcFields(); rpcFields != nullptr && rpcFields->mSession == nullptr) {
++        // No session: the Parcel holds the binder, the session that sends it writes its own address.
++        const size_t dataPos = mDataPos;
++        if (binder == nullptr) {
++            if (status_t status = writeInt32(RpcFields::TYPE_BINDER_NULL); status != OK) return status;
++            return finishFlattenBinder(nullptr);
++        }
++        if (dataPos > UINT32_MAX) return NO_MEMORY;
++        if (status_t status = writeInt32(RpcFields::TYPE_BINDER); status != OK) return status;
++        if (status_t status = writeUint64(reinterpret_cast<uintptr_t>(binder.get())); status != OK) {
++            return status;
++        }
++        rpcFields->mObjectPositions.insert(std::upper_bound(rpcFields->mObjectPositions.begin(),
++                                                            rpcFields->mObjectPositions.end(), dataPos),
++                                           dataPos);
++        rpcFields->maybeMakeImpl().mAcquiredEnteringBinders[dataPos] = binder;
++        return finishFlattenBinder(binder);
++    }
++
+     if (auto* rpcFields = maybeRpcFields()) {
+         if (binder) {
+             size_t dataPos = mDataPos;
+@@ -262,6 +281,11 @@ status_t Parcel::flattenBinder(const sp<IBinder>& binder) {
+             uint64_t address;
+             status = rpcFields->mSession->state()->onBinderLeaving(rpcFields->mSession, binder,
+                                                                    &address);
++            if (status == DEAD_OBJECT) { // the call fails, not the writing
++                setDataPosition(dataPos);
++                status = writeInt32(RpcFields::TYPE_BINDER_NULL);
++                return status != OK ? status : finishFlattenBinder(nullptr);
++            }
+             if (status != OK) return status;
+             status = writeUint64(address);
+             if (status != OK) return status;
+@@ -272,6 +296,7 @@ status_t Parcel::flattenBinder(const sp<IBinder>& binder) {
+                         .insert(std::upper_bound(rpcFields->mObjectPositions.begin(),
+                                                  rpcFields->mObjectPositions.end(), dataPos),
+                                 dataPos);
++                rpcFields->maybeMakeImpl().mAcquiredEnteringBinders[dataPos] = binder;
+             }
+         } else {
+             status_t status = writeInt32(RpcFields::TYPE_BINDER_NULL); // null
+@@ -397,8 +422,9 @@ status_t Parcel::unflattenBinder(sp<IBinder>* out) const
+         sp<IBinder> binder;
+ 
+         if (isPresent & 1) {
+-            const bool bindersInObjectPositions = rpcFields->mSession->getProtocolVersion() >=
+-                    RPC_WIRE_PROTOCOL_VERSION_RPC_HEADER_INCLUDES_BINDER_POSITIONS;
++            const bool bindersInObjectPositions = rpcFields->mSession == nullptr ||
++                    rpcFields->mSession->getProtocolVersion() >=
++                            RPC_WIRE_PROTOCOL_VERSION_RPC_HEADER_INCLUDES_BINDER_POSITIONS;
+             if (bindersInObjectPositions &&
+                 !std::binary_search(rpcFields->mObjectPositions.begin(),
+                                     rpcFields->mObjectPositions.end(), objectPos)) {
+@@ -417,6 +443,10 @@ status_t Parcel::unflattenBinder(sp<IBinder>* out) const
+             uint64_t addr = 0;
+             if (status_t status = readRpcBinderAddress(&addr); status != OK) return status;
+ 
++            if (binder == nullptr && rpcFields->mSession == nullptr) {
++                ALOGE("No binder held for position %zu of a Parcel without session", objectPos);
++                return BAD_VALUE;
++            }
+             if (binder == nullptr) {
+                 if (rpcFields->mSendState == RpcFields::RpcSendState::RECEIVED) {
+                     if (status_t status =
+@@ -595,15 +625,56 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+     // writeStrongBinder. Consider re-implementing this in terms of copying data, except
+     // at object offsets, where we write the object again.
+ 
+-    if (isForRpc() != parcel->isForRpc()) {
++    // Data without binder objects or fds has the same format in all contexts and sessions.
++    bool dataOnly = true;
++    if (const auto* rpcFields = parcel->maybeRpcFields()) {
++        for (uint32_t pos : rpcFields->mObjectPositions) {
++            if (pos >= offset && pos < offset + len) dataOnly = false;
++        }
++    } else if (const auto* kernelFields = parcel->maybeKernelFields()) {
++        for (size_t i = 0; i < kernelFields->mObjectsSize; i++) {
++            if (kernelFields->mObjects[i] >= offset && kernelFields->mObjects[i] < offset + len) dataOnly = false;
++        }
++    }
++    if (isForRpc() != parcel->isForRpc() && !dataOnly) {
+         ALOGE("Cannot append Parcel from one context to another. They may be different formats, "
+               "and objects are specific to a context.");
+         return BAD_TYPE;
+     }
+     if (isForRpc()) {
+-        if (maybeRpcFields()->mSession != parcel->maybeRpcFields()->mSession) {
+-            ALOGE("Cannot append Parcels from different sessions");
+-            return BAD_TYPE;
++        if (!dataOnly && (maybeRpcFields()->mSession != parcel->maybeRpcFields()->mSession ||
++                          maybeRpcFields()->mSession == nullptr)) {
++            // Another session's parcel, or one without session: objects are written again.
++            if (maybeRpcFields()->mSendState != RpcFields::RpcSendState::NOT_SENT) return BAD_TYPE;
++            if (len > INT32_MAX || offset > parcel->mDataSize || len > parcel->mDataSize - offset) {
++                return BAD_VALUE;
++            }
++            const size_t savedPos = parcel->mDataPos;
++            auto restorePos = make_scope_guard([&]() { parcel->mDataPos = savedPos; });
++            size_t at = offset;
++            for (uint32_t pos : parcel->maybeRpcFields()->mObjectPositions) {
++                if (pos < at || pos >= offset + len) continue;
++                if (pos > at) {
++                    if (status_t st = appendFrom(parcel, at, pos - at); st != OK) return st;
++                }
++                parcel->mDataPos = pos;
++                int32_t type = 0;
++                if (status_t st = parcel->readRpcObjectType(&type); st != OK) return st;
++                parcel->mDataPos = pos;
++                if (type == RpcFields::TYPE_BINDER) {
++                    sp<IBinder> b;
++                    if (status_t st = parcel->unflattenBinder(&b); st != OK) return st;
++                    if (status_t st = flattenBinder(b); st != OK) return st;
++                } else if (type == RpcFields::TYPE_NATIVE_FILE_DESCRIPTOR) {
++                    int fd = parcel->readFileDescriptor();
++                    if (fd < 0) return BAD_VALUE;
++                    if (status_t st = writeDupFileDescriptor(fd); st != OK) return st;
++                } else {
++                    return BAD_TYPE;
++                }
++                at = parcel->mDataPos;
++            }
++            return at < offset + len ? appendFrom(parcel, at, offset + len - at) : OK;
+         }
+         if (maybeRpcFields()->mSendState != RpcFields::RpcSendState::NOT_SENT) {
+             ALOGE("Can only build a Parcel when preparing to send it.");
+@@ -651,6 +722,7 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+     if (mDataPos > mDataSize) mDataSize = mDataPos;
+ 
+     err = NO_ERROR;
++    if (dataOnly) return err;
+ 
+     if (auto* kernelFields = maybeKernelFields()) {
+ #ifdef BINDER_WITH_KERNEL_IPC
+@@ -776,7 +848,17 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+                 if (objectType == RpcFields::TYPE_BINDER) {
+                     uint64_t addr = 0;
+                     if (status_t status = readRpcBinderAddress(&addr); status != OK) return status;
+-                    sp<IBinder> binder = rpcFields->mSession->state()->lookupAddress(addr);
++                    sp<IBinder> binder;
++                    if (otherRpcFields->mSendState == RpcFields::RpcSendState::RECEIVED) {
++                        // lookupAddress only knows binders this process sent.
++                        const size_t savedOtherPos = parcel->mDataPos;
++                        parcel->mDataPos = objPos;
++                        status_t status = parcel->unflattenBinder(&binder);
++                        parcel->mDataPos = savedOtherPos;
++                        if (status != OK) return status;
++                    } else {
++                        binder = rpcFields->mSession->state()->lookupAddress(addr);
++                    }
+                     if (binder == nullptr) {
+                         ALOGE("Invalid state could not find address: %" PRIu64
+                               ". Terminating!" PRIu64,
+@@ -800,6 +882,7 @@ status_t Parcel::appendFrom(const Parcel* parcel, size_t offset, size_t len) {
+                         (void)rpcFields->mSession->shutdownAndWait(false);
+                         return BAD_VALUE;
+                     }
++                    rpcFields->maybeMakeImpl().mAcquiredEnteringBinders[newDataPos] = binder;
+ 
+                     continue;
+                 }
+@@ -1000,8 +1083,16 @@ status_t Parcel::hasBindersInRange(size_t offset, size_t len, bool* result) cons
+         (void)kernelFields;
+         return INVALID_OPERATION;
+ #endif // BINDER_WITH_KERNEL_IPC
+-    } else if (maybeRpcFields()) {
+-        return INVALID_OPERATION;
++    } else if (const auto* rpcFields = maybeRpcFields()) {
++        for (uint32_t pos : rpcFields->mObjectPositions) {
++            if (offset <= pos && pos + getRpcObjectSize(RpcFields::TYPE_BINDER) <= limit) {
++                const auto* type = reinterpret_cast<const RpcFields::ObjectType*>(mData + pos);
++                if (*type == RpcFields::TYPE_BINDER) {
++                    *result = true;
++                    break;
++                }
++            }
++        }
+     }
+     return NO_ERROR;
+ }
+@@ -1043,7 +1134,7 @@ status_t Parcel::hasFileDescriptorsInRange(size_t offset, size_t len, bool* resu
+ #endif // BINDER_WITH_KERNEL_IPC
+     } else if (const auto* rpcFields = maybeRpcFields()) {
+         for (uint32_t pos : rpcFields->mObjectPositions) {
+-            if (offset <= pos && pos < limit) {
++            if (offset <= pos && pos + 2 * sizeof(int32_t) <= limit) {
+                 const auto* type = reinterpret_cast<const RpcFields::ObjectType*>(mData + pos);
+                 if (*type == RpcFields::TYPE_NATIVE_FILE_DESCRIPTOR) {
+                     *result = true;
+@@ -1068,6 +1159,27 @@ void Parcel::markForBinder(const sp<IBinder>& binder) {
+     }
+ }
+ 
++// Never destroyed: no exit-time destructors in libbinder.
++static std::mutex& defaultRpcSessionMutex() {
++    static std::mutex* m = new std::mutex;
++    return *m;
++}
++static sp<RpcSession>& defaultRpcSession() {
++    static sp<RpcSession>* s = new sp<RpcSession>;
++    return *s;
++}
++
++static std::atomic<bool> gKernelBinderAbsent = false;
++
++void Parcel::kernelBinderAbsent() {
++    gKernelBinderAbsent.store(true, std::memory_order_relaxed);
++}
++
++void Parcel::setDefaultRpcSession(const sp<RpcSession>& session) {
++    std::lock_guard<std::mutex> _l(defaultRpcSessionMutex());
++    defaultRpcSession() = session;
++}
++
+ void Parcel::markForRpc(const sp<RpcSession>& session) {
+     LOG_ALWAYS_FATAL_IF(mData != nullptr && mOwner == nullptr,
+                         "format must be set before data is written OR on IPC data");
+@@ -1732,7 +1844,9 @@ status_t Parcel::writeFileDescriptor(int fd, bool takeOwnership) {
+                   "the FileDescriptorTransportMode and agree on the support.");
+             return FDS_NOT_ALLOWED;
+         }
+-        switch (rpcFields->mSession->getFileDescriptorTransportMode()) {
++        // Without session: whether fds can go is known when a session sends the Parcel.
++        switch (rpcFields->mSession != nullptr ? rpcFields->mSession->getFileDescriptorTransportMode()
++                                               : RpcSession::FileDescriptorTransportMode::UNIX) {
+             case RpcSession::FileDescriptorTransportMode::NONE: {
+                 ALOGE("FDs are not allowed in this RpcSession. Both the service and the client "
+                       "must set "
+@@ -2985,6 +3099,22 @@ void Parcel::makeDangerousViewOf(Parcel* p) {
+                 fds.push_back(binder::borrowed_fd(toRawFd(fd)));
+             }
+         }
++        if (rf->mSession == nullptr) {
++            // Without session the view holds the binders of p, as p does.
++            freeData();
++            auto& view = mVariantFields.emplace<RpcFields>(nullptr);
++            mData = p->mData;
++            mDataSize = mDataCapacity = p->mDataSize;
++            mOwner = do_nothing_release_func;
++            view.mSendState = RpcFields::RpcSendState::RECEIVED;
++            view.mObjectPositions = rf->mObjectPositions;
++            if (rf->mImpl != nullptr) {
++                view.maybeMakeImpl();
++                view.mImpl->mFds = std::move(fds);
++                view.mImpl->mAcquiredEnteringBinders = rf->mImpl->mAcquiredEnteringBinders;
++            }
++            return;
++        }
+         status_t result =
+                 rpcSetDataReference(rf->mSession, p->mData, p->mDataSize,
+                                     rf->mObjectPositions.data(), rf->mObjectPositions.size(),
+@@ -3077,13 +3207,16 @@ void Parcel::ipcSetDataReference(const uint8_t* data, size_t dataSize, const bin
+ 
+ void Parcel::rpcSend() const {
+     auto* rpcFields = maybeRpcFields();
+-    // To support this, onBinderEntering needs to be re-run each time the Parcel is sent.
+-    // Without this, objects would be freed too early, and it would cause the transaction to
+-    // terminate. We are confident this is not needed though because hand-written interfaces
+-    // won't typically work with RPC binder, and AIDL will never do this.
+     LOG_ALWAYS_FATAL_IF(rpcFields->mSendState != RpcFields::RpcSendState::NOT_SENT,
+-                        "RPC Binder transactions can't be sent twice.");
+-    rpcFields->mSendState = RpcFields::RpcSendState::SENT;
++                        "An RPC Parcel sent before must be written again (RpcState::craftParcel).");
++    if (rpcFields->mSession->getProtocolVersion() <
++        RPC_WIRE_PROTOCOL_VERSION_RPC_HEADER_INCLUDES_BINDER_POSITIONS) {
++        rpcFields->mSendState = RpcFields::RpcSendState::SENT; // its binders are not known: once only
++        return;
++    }
++    // The references written for the session are the receiver's now. The Parcel goes on as one of no
++    // session, with the binders and fds it holds: sent again, it is written again.
++    rpcFields->mSession = nullptr;
+ }
+ 
+ status_t Parcel::rpcSetDataReference(
+@@ -3628,6 +3761,10 @@ status_t Parcel::truncateRpcObjects(size_t newObjectsSize) {
+     switch (rpcFields->mSendState) {
+         case RpcFields::RpcSendState::NOT_SENT: {
+             for (size_t i = newObjectsSize; i < rpcFields->mObjectPositions.size(); i++) {
++                if (rpcFields->mImpl != nullptr) {
++                    rpcFields->mImpl->mAcquiredEnteringBinders.erase(rpcFields->mObjectPositions[i]);
++                }
++                if (rpcFields->mSession == nullptr) continue; // only this Parcel held the binder
+                 // this is only called during shutdown, position will be cleared
+                 mDataPos = rpcFields->mObjectPositions[i];
+ 
+@@ -3698,7 +3835,16 @@ void Parcel::initState()
+     mDataPos = 0;
+     ALOGV("initState Setting data size of %p to %zu", this, mDataSize);
+     ALOGV("initState Setting data pos of %p to %zu", this, mDataPos);
+-    mVariantFields.emplace<KernelFields>();
++    {
++        std::lock_guard<std::mutex> _l(defaultRpcSessionMutex());
++        if (defaultRpcSession() != nullptr) {
++            mVariantFields.emplace<RpcFields>(defaultRpcSession());
++        } else if (gKernelBinderAbsent.load(std::memory_order_relaxed)) {
++            mVariantFields.emplace<RpcFields>(nullptr);
++        } else {
++            mVariantFields.emplace<KernelFields>();
++        }
++    }
+     mAllowFds = true;
+     mDeallocZero = false;
+     mOwner = nullptr;
+diff --git a/libs/binder/ProcessState.cpp b/libs/binder/ProcessState.cpp
+--- a/libs/binder/ProcessState.cpp
++++ b/libs/binder/ProcessState.cpp
+@@ -23,6 +23,7 @@
+ #include <binder/Functional.h>
+ #include <binder/IPCThreadState.h>
+ #include <binder/IServiceManager.h>
++#include <binder/Parcel.h>
+ #include <binder/Stability.h>
+ #include <utils/AndroidThreads.h>
+ #include <utils/String8.h>
+@@ -636,6 +637,8 @@ ProcessState::ProcessState(const char* driver)
+ 
+     if (opened.ok()) {
+         mDriverFD = opened.release();
++    } else {
++        Parcel::kernelBinderAbsent();
+     }
+ #ifdef BINDER_WITH_OBSERVERS
+     mBinderObserver = std::make_unique<BinderObserver>();
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -297,6 +297,13 @@ bool RpcSession::shutdownAndWait(bool wait) {
+ 
+ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Parcel& data,
+                               Parcel* reply, uint32_t flags) {
++    // Before a connection is taken.
++    Parcel crafted;
++    const Parcel* sent;
++    if (status_t st = RpcState::craftParcel(sp<RpcSession>::fromExisting(this), data, &crafted, &sent);
++        st != OK) {
++        return st;
++    }
+     ExclusiveConnection connection;
+     status_t status =
+             ExclusiveConnection::find(sp<RpcSession>::fromExisting(this),
+@@ -304,7 +311,7 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
+                                                                      : ConnectionUse::CLIENT,
+                                       &connection);
+     if (status != OK) return status;
+-    return state()->transact(connection.get(), binder, code, data,
++    return state()->transact(connection.get(), binder, code, *sent,
+                              sp<RpcSession>::fromExisting(this), reply, flags);
+ }
+ 
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -798,9 +798,9 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+         }
+     });
+ 
++    Parcel unwanted; // as the kernel's binder: a reply nobody wants
+     if (!(flags & IBinder::FLAG_ONEWAY)) {
+-        LOG_ALWAYS_FATAL_IF(reply == nullptr,
+-                            "Reply parcel must be used for synchronous transaction.");
++        if (reply == nullptr) reply = &unwanted;
+     }
+ 
+     uint64_t asyncNumber = 0;
+@@ -1534,6 +1534,25 @@ processTransactInternalTailCall:
+         }
+     }
+ 
++    // The target passed its reply Parcel on to a call of its own: what that call returned is written
++    // again for this session.
++    {
++        Parcel crafted;
++        const Parcel* sent;
++        status_t status = craftParcel(session, reply, &crafted, &sent);
++        if (sent != &reply) {
++            reply.freeData();
++            reply.markForRpc(session);
++            if (crafted.mDeallocZero) reply.markSensitive();
++            if (status == OK) status = reply.appendFrom(&crafted, 0, crafted.dataSize());
++        }
++        if (status != OK) {
++            reply.freeData();
++            reply.markForRpc(session);
++            if (replyStatus == OK) replyStatus = status;
++        }
++    }
++
+     std::string errorMsg;
+     if (status_t status = validateParcel(session, reply, &errorMsg); status != OK) {
+         ALOGE("Reply Parcel failed validation: %s", errorMsg.c_str());
+@@ -1688,6 +1707,26 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
+     return OK;
+ }
+ 
++status_t RpcState::craftParcel(const sp<RpcSession>& session, const Parcel& data, Parcel* crafted,
++                               const Parcel** sent) {
++    *sent = &data;
++    if (const auto* rpcFields = data.maybeRpcFields(); rpcFields != nullptr) {
++        if (rpcFields->mSendState == Parcel::RpcFields::RpcSendState::SENT) return INVALID_OPERATION;
++        if (rpcFields->mSession == session &&
++            rpcFields->mSendState == Parcel::RpcFields::RpcSendState::NOT_SENT) {
++            return OK;
++        }
++    }
++    // Kernel objects have another size: lengths written before them would not fit.
++    if (const auto* kernelFields = data.maybeKernelFields(); kernelFields != nullptr && kernelFields->mObjectsSize != 0) {
++        return OK;
++    }
++    crafted->markForRpc(session);
++    if (data.mDeallocZero) crafted->markSensitive();
++    *sent = crafted;
++    return crafted->appendFrom(&data, 0, data.dataSize());
++}
++
+ status_t RpcState::validateParcel(const sp<RpcSession>& session, const Parcel& parcel,
+                                   std::string* errorMsg) {
+     auto* rpcFields = parcel.maybeRpcFields();
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -135,6 +135,13 @@ public:
+ 
+     [[nodiscard]] sp<IBinder> lookupAddress(uint64_t address);
+ 
++    /**
++     * The Parcel to send on session for data: data itself if it was made for the session, else
++     * crafted, data written again for the session.
++     */
++    [[nodiscard]] static status_t craftParcel(const sp<RpcSession>& session, const Parcel& data,
++                                              Parcel* crafted, const Parcel** sent);
++
+     /**
+      * Called by Parcel for outgoing binders. This implies one refcount of
+      * ownership to the outgoing binder.
+diff --git a/libs/binder/include/binder/Parcel.h b/libs/binder/include/binder/Parcel.h
+--- a/libs/binder/include/binder/Parcel.h
++++ b/libs/binder/include/binder/Parcel.h
+@@ -134,6 +134,14 @@ public:
+     // markForBinder or markForRpc).
+     LIBBINDER_EXPORTED bool isForRpc() const;
+ 
++    // Parcels created or recycled afterwards are for this session, as after markForRpc.
++    // nullptr: no default session again.
++    LIBBINDER_EXPORTED static void setDefaultRpcSession(const sp<RpcSession>& session);
++
++    // This process has no kernel binder: its Parcels are in the RPC format from now on, without
++    // session where there is no default one.
++    static void kernelBinderAbsent();
++
+     // Writes the IPC/RPC header.
+     LIBBINDER_EXPORTED status_t writeInterfaceToken(const String16& interface);
+     LIBBINDER_EXPORTED status_t writeInterfaceToken(const char16_t* str, size_t len);
+@@ -1392,8 +1400,8 @@ private:
+     struct RpcFields {
+         RpcFields(const sp<RpcSession>& session);
+ 
+-        // Should always be non-null.
+-        sp<RpcSession> mSession;
++        // Null: the Parcel belongs to no session (any more, once it was sent) and is never sent itself.
++        mutable sp<RpcSession> mSession;
+ 
+         enum ObjectType : int32_t {
+             TYPE_BINDER_NULL = 0,
+@@ -1422,6 +1430,8 @@ private:
+             // In either case, the first time a binder object is read, it is acquired
+             // into this list, and after that point, it is pulled from this list.
+             //
++            // The binders written to a Parcel are held here too, as a kernel Parcel holds its own.
++            //
+             // object position -> binder
+             mutable std::map<uint32_t, sp<IBinder>> mAcquiredEnteringBinders;
+         };
+@@ -1434,7 +1444,7 @@ private:
+ 
+         enum class RpcSendState {
+             NOT_SENT, // this is a Parcel that is just constructed.
+-            SENT,     // this Parcel has been sent over RPC binder.
++            SENT,     // this Parcel has been sent over RPC binder (protocol before V2 only).
+             RECEIVED, // this Parcel has been received over RPC binder.
+         };
+ 

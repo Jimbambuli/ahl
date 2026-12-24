@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** The desktop's USB devices for UsbService (AHL 8.3 §8: USB portal): UsbHostManager's Portal (frameworks-base-0038) on xdg-desktop-portal's org.freedesktop.portal.Usb over the desktop bridge. UsbService runs with FEATURE_USB_HOST only, which device-world.sh declares when the portal had a device at the start. */
+/** The desktop's USB devices for UsbService (AHL 8.3 §8: USB portal): UsbHostManager's Portal (frameworks/base usb-devices-of-a-portal) on xdg-desktop-portal's org.freedesktop.portal.Usb over the desktop bridge. UsbService runs with FEATURE_USB_HOST only, which device-world.sh declares when the portal had a device at the start. */
 final class HostUsb implements UsbHostManager.Portal {
     private static final String USB = "org.freedesktop.portal.Usb";
     private Dbus bus;

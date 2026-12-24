@@ -1,0 +1,43 @@
+Process: the uid of a pid as the system started it
+
+getUidForPid() reads the uid from /proc. In AHL that is the uid of the
+process' sandbox, not the Android uid. The system server can now set a record
+of the uids it started processes for, which is asked first. Without a record,
+or for an unknown pid, the kernel's answer stands.
+
+diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.java
+--- a/core/java/android/os/Process.java
++++ b/core/java/android/os/Process.java
+@@ -1056,6 +1056,14 @@ public class Process {
+      */
+     @UnsupportedAppUsage
+     public static final int getUidForPid(int pid) {
++        // The kernel's uid is the sandbox's, not the one the process was started for.
++        final java.util.function.IntUnaryOperator recorded = sRecordedUidOfPid;
++        if (recorded != null) {
++            final int uid = recorded.applyAsInt(pid);
++            if (uid >= 0) {
++                return uid;
++            }
++        }
+         String[] procStatusLabels = { "Uid:" };
+         long[] procStatusValues = new long[1];
+         procStatusValues[0] = -1;
+@@ -1063,6 +1071,17 @@ public class Process {
+         return (int) procStatusValues[0];
+     }
+ 
++    private static volatile java.util.function.IntUnaryOperator sRecordedUidOfPid;
++
++    /**
++     * Sets the record that {@link #getUidForPid} asks first: the uid a pid was started for, or -1.
++     *
++     * @hide
++     */
++    public static void setRecordedUidOfPid(@Nullable java.util.function.IntUnaryOperator record) {
++        sRecordedUidOfPid = record;
++    }
++
+     /**
+      * Returns the parent process id for a currently running process.
+      * @param pid the process id

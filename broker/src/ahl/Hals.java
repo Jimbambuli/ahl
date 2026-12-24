@@ -394,7 +394,7 @@ final class Hals {
         D.log("hals: started " + s.name + " (" + String.join(" ", s.argv) + ") as uid " + s.uid + (domain != null ? " in " + domain : ", no domain"));
     }
 
-    /** The SELinux domain init gives the service: its seclabel, else the transition from init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the host/ part and where AOSP's policy has none: the service's SELinux checks then run without the policy (external-selinux-0001). */
+    /** The SELinux domain init gives the service: its seclabel, else the transition from init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the host/ part and where AOSP's policy has none: the service's SELinux checks then run without the policy (external/selinux userspace-policy). */
     private static String domain(Rc s) {
         if (s.seclabel != null) return s.seclabel;
         String exe = s.argv.get(0);

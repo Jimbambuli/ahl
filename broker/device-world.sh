@@ -11,7 +11,7 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # no core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-# the WebView library's reservation in every zygote (frameworks-base-0043): one address for all as on a device, below the libraries
+# the WebView library's reservation in every zygote (frameworks/base webview-address-of-the-world): one address for all as on a device, below the libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of earlier versions (box.sh appzygote), which keep removed versions' files
 rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app

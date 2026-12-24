@@ -1,0 +1,40 @@
+libbinder: connect again while a Unix listener's queue is full
+
+For a Unix socket, connect() with EAGAIN means that the listener's queue is
+full and the socket stays unconnected (unix(7)). libbinder took it for a
+connection in progress, and the first write failed with ENOTCONN. Connect
+again on a new socket after 10 ms, for up to 10 s. Other sockets are handled
+as before.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -614,7 +614,8 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+     LOG_ALWAYS_FATAL_IF(shutdownTrigger == nullptr,
+                         "FdTrigger argument is required so we don't get stuck in the connect call "
+                         "if the server process shuts down.");
+-    for (size_t tries = 0; tries < 5; tries++) {
++    size_t queueFullTries = 0;
++    for (size_t tries = 0; tries < 5 + queueFullTries; tries++) {
+         if (tries > 0) usleep(10000);
+ 
+         unique_fd serverFd(TEMP_FAILURE_RETRY(
+@@ -642,6 +643,16 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+ 
+         if (0 != TEMP_FAILURE_RETRY(connect(transportFd.fd.get(), addr.addr(), addr.addrSize()))) {
+             int connErrno = errno;
++            if (connErrno == EAGAIN && addr.addr()->sa_family == AF_UNIX) {
++                // The listener's queue is full and this socket stays unconnected (unix(7)).
++                if (shutdownTrigger->isTriggered()) return DEAD_OBJECT;
++                if (++queueFullTries > 1000) {
++                    ALOGE("Could not connect socket at %s: its listener's queue stayed full",
++                          addr.toString().c_str());
++                    return -EAGAIN;
++                }
++                continue;
++            }
+             if (connErrno == EAGAIN || connErrno == EINPROGRESS) {
+                 // For non-blocking sockets, connect() may return EAGAIN (for unix domain socket) or
+                 // EINPROGRESS (for others). Call poll() and getsockopt() to get the error.

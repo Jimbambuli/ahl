@@ -1,0 +1,121 @@
+dexpreopt: compile the apps of an APEX at build time
+
+Soong compiles the apps of the system image and the system server jars of an
+APEX, but not an APEX's apps: each device does that at its first start. ART
+already looks for their code on the system partition
+(GetSystemOdexFilenameForApex), where the build puts that of the jars. Compile
+the apps by the same rule and let the APEX install the result there.
+
+diff --git a/apex/apex.go b/apex/apex.go
+--- a/apex/apex.go
++++ b/apex/apex.go
+@@ -1570,6 +1570,9 @@ func apexFilesForAndroidApp(ctx android.BaseModuleContext, module android.Module
+ 		af.lintInfo = lintInfo
+ 	}
+ 	af.certificate = aapp.Certificate
++	if javaInfo, ok := android.OtherModuleProvider(ctx, module, java.JavaInfoProvider); ok && javaInfo.DexpreopterInfo != nil {
++		af.systemServerDexpreoptInstalls = javaInfo.DexpreopterInfo.ApexSystemServerDexpreoptInstalls
++	}
+ 
+ 	if aapp.OverriddenManifestPackageName != nil {
+ 		af.overriddenPackageName = *aapp.OverriddenManifestPackageName
+diff --git a/apex/builder.go b/apex/builder.go
+--- a/apex/builder.go
++++ b/apex/builder.go
+@@ -590,6 +590,10 @@ func (a *apexBundle) installApexSystemServerFiles(ctx android.ModuleContext) {
+ 	}
+ 
+ 	for _, fi := range a.filesInfo {
++		if fi.class == app && !performInstalls {
++			// The paths of an app's artifacts have this APEX's name: no other module installs them.
++			continue
++		}
+ 		for _, install := range fi.systemServerDexpreoptInstalls {
+ 			var installedFile android.InstallPath
+ 			if performInstalls {
+diff --git a/java/app.go b/java/app.go
+--- a/java/app.go
++++ b/java/app.go
+@@ -800,8 +800,22 @@ func (a *AndroidApp) installPath(ctx android.ModuleContext) android.InstallPath
+ 	return android.PathForModuleInstall(ctx, installDir, a.installApkName+".apk")
+ }
+ 
++// The dexpreopt artifacts of an app in an APEX have the APEX's name in their path.
++func (a *AndroidApp) UniqueApexVariations() bool {
++	return true
++}
++
+ func (a *AndroidApp) dexBuildActions(ctx android.ModuleContext) (android.Path, android.Path, *JavaInfo) {
+ 	a.dexpreopter.installPath = a.installPath(ctx)
++	if isApexApp(ctx) {
++		apexInfo, _ := android.ModuleProvider(ctx, android.ApexInfoProvider)
++		appDir := "app"
++		if a.Privileged() {
++			appDir = "priv-app"
++		}
++		a.dexpreopter.installPath = android.PathForModuleInPartitionInstall(ctx, "apex", apexInfo.BaseApexName,
++			appDir, a.installApkName+"@"+ctx.Config().BuildId(), a.installApkName+".apk") // as apexFilesForAndroidApp names it
++	}
+ 	a.dexpreopter.isApp = true
+ 	if a.dexProperties.Uncompress_dex == nil {
+ 		// If the value was not force-set by the user, use reasonable default based on the module.
+diff --git a/java/dexpreopt.go b/java/dexpreopt.go
+--- a/java/dexpreopt.go
++++ b/java/dexpreopt.go
+@@ -154,6 +154,13 @@ func isApexVariant(ctx android.BaseModuleContext) bool {
+ 	return !apexInfo.IsForPlatform()
+ }
+ 
++// Whether the module is an app in an APEX: its dexpreopt artifacts go to the system partition, as those of the APEX system
++// server jars, where ART looks for them (GetSystemOdexFilenameForApex).
++func isApexApp(ctx android.BaseModuleContext) bool {
++	_, isApp := ctx.Module().(*AndroidApp)
++	return isApp && isApexVariant(ctx)
++}
++
+ func forPrebuiltApex(ctx android.BaseModuleContext) bool {
+ 	apexInfo, _ := android.ModuleProvider(ctx, android.ApexInfoProvider)
+ 	return apexInfo.ForPrebuiltApex
+@@ -236,7 +243,7 @@ func (d *dexpreopter) dexpreoptDisabled(ctx android.BaseModuleContext, libName s
+ 
+ 	if _, isApex := android.ModuleProvider(ctx, android.ApexBundleInfoProvider); isApex || isApexVariant(ctx) {
+ 		// dexpreopt rules for system server jars can be generated in the ModuleCtx of prebuilt apexes
+-		if !isApexSystemServerJar {
++		if !isApexSystemServerJar && !isApexApp(ctx) {
+ 			return true
+ 		}
+ 	} else {
+@@ -501,13 +508,14 @@ func (d *dexpreopter) dexpreopt(ctx android.ModuleContext, libName string, dexJa
+ 	// The current ctx might be of a deapexer module created by a prebuilt apex
+ 	// Use the path of the dex file to determine the library name
+ 	isApexSystemServerJar := global.AllApexSystemServerJars(ctx).ContainsJar(dexJarStem)
++	installedByApex := isApexSystemServerJar || isApexApp(ctx)
+ 
+ 	dexpreoptPartition := d.installPath.Partition()
+ 	// dexpreoptPartition is set to empty for dexpreopts of system APEX and system_other.
+ 	// In case of system APEX, however, we can set it to "system" manually.
+ 	// TODO(b/346662300): Let dexpreopter generate the installPath for dexpreopt files instead of
+ 	// using the dex location to generate the installPath.
+-	if isApexSystemServerJar {
++	if installedByApex {
+ 		dexpreoptPartition = dexpreoptConfig.ApexPartition
+ 	}
+ 	for _, install := range dexpreoptRule.Installs() {
+@@ -530,7 +538,7 @@ func (d *dexpreopter) dexpreopt(ctx android.ModuleContext, libName string, dexJa
+ 			d.outputProfilePathOnHost = install.From
+ 		}
+ 
+-		if isApexSystemServerJar {
++		if installedByApex {
+ 			// Profiles are handled separately because they are installed into the APEX.
+ 			if !isProfile {
+ 				// APEX variants of java libraries are hidden from Make, so their dexpreopt
+@@ -562,7 +570,7 @@ func (d *dexpreopter) dexpreopt(ctx android.ModuleContext, libName string, dexJa
+ 		android.CopyFileRule(ctx, dexJarFile, android.PathForOutput(ctx, dexpreopt.SystemServerDexjarsDir, dexJarFile.Base()))
+ 	}
+ 
+-	if !isApexSystemServerJar {
++	if !installedByApex {
+ 		d.builtInstalled = dexpreoptRule.Installs().String()
+ 	}
+ 

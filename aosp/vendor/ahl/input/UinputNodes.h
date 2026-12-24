@@ -1,7 +1,7 @@
 // Input devices that processes of the world make (/dev/uinput: VirtualDeviceManager, accessibility's mouse keys, a test world's shell).
 // The kernel's would be devices of the whole machine, and the desktop would take their events. They are kept here instead: this is the
 // kernel's part (uinput and the input core), in user space. A process reaches it through libahl_d_uinput (broker/jni/uinput_device.c), one
-// connection a device; AOSP's EventHub opens the other end as an evdev node (frameworks-native-0055).
+// connection a device; AOSP's EventHub opens the other end as an evdev node (frameworks/native platform-evdev-nodes).
 #pragma once
 
 #include <android-base/unique_fd.h>

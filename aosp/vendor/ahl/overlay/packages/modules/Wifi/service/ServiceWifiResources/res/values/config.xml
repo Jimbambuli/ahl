@@ -4,6 +4,6 @@
     <!-- The desktop's NetworkManager runs the Wi-Fi radio (AHL 8.3 §8, §9): WifiService has no interface of its own and
          reports the desktop's Wi-Fi state, connection and scan results, which the broker gives it (ahl.HostWifi); a scan
          request of an app goes to NetworkManager (RequestScan). Changes are refused with the user restrictions the broker
-         sets, as on a managed device (packages-modules-Wifi-0001). -->
+         sets, as on a managed device (packages/modules/Wifi wifi-run-by-another-system). -->
     <bool name="config_wifiExternallyManaged">true</bool>
 </resources>

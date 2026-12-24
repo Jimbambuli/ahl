@@ -1,0 +1,26 @@
+libbinder: RPC oneway numbering starts over for a new sender node
+
+The sender numbers the oneway calls on a binder per node, the receiver runs
+them in that order. If the sender drops its last reference while the receiver
+sends the binder again, the sender's node is a new one that counts from 0 and
+the receiver's node lives on: its calls then wait for a number that never
+comes. Number 0 again now restarts the receiver's count.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -1092,6 +1092,12 @@ processTransactInternalTailCall:
+         } else if (oneway) {
+             RpcMutexUniqueLock _l(mNodeMutex);
+             auto it = mNodeForAddress.find(addr);
++            if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
++                // Number 0 again: the sender's node for it is a new one.
++                ALOGW("Oneway numbering of %" PRIu64 " starts over at 0 (expected %" PRIu64 ", %zu pending)", addr,
++                      it->second.asyncNumber, it->second.asyncTodo.size());
++                it->second.asyncNumber = 0;
++            }
+             if (it->second.binder.promote() != target) {
+                 ALOGE("Binder became invalid during transaction. Bad client? %" PRIu64, addr);
+                 replyStatus = BAD_VALUE;

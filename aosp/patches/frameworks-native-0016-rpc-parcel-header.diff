@@ -1,0 +1,77 @@
+libbinder: RPC Parcels carry the kernel Parcel's header
+
+An interface token in an RPC Parcel is the interface's name alone, without the
+caller's StrictMode policy and work source. Android's services use both.
+
+Where kernel IPC is built in, RPC Parcels carry the same header, and a
+transaction restores the thread's StrictMode policy and work source
+afterwards, as IPCThreadState::executeCommand does. The host build writes
+'SYST' instead of 'UNKN', since it talks to device processes here.
+
+diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
+--- a/libs/binder/Parcel.cpp
++++ b/libs/binder/Parcel.cpp
+@@ -1107,13 +1107,19 @@ constexpr int32_t kHeader = B_PACK_CHARS('S', 'Y', 'S', 'T');
+ 
+ #else // ANDROID not defined
+ 
+-// If kernel binder is used in new environments, we need to make sure it's separated
+-// out and has a separate header.
+-constexpr int32_t kHeader = B_PACK_CHARS('U', 'N', 'K', 'N');
++// The host build serves as the system's libbinder.
++constexpr int32_t kHeader = B_PACK_CHARS('S', 'Y', 'S', 'T');
+ #endif
+ 
+ #endif // BINDER_WITH_KERNEL_IPC
+ 
++// With kernel IPC built in, RPC parcels carry the same header as kernel ones.
++#ifdef BINDER_WITH_KERNEL_IPC
++constexpr bool kRpcHeader = true;
++#else
++constexpr bool kRpcHeader = false;
++#endif
++
+ // Write RPC headers.  (previously just the interface token)
+ status_t Parcel::writeInterfaceToken(const String16& interface)
+ {
+@@ -1121,7 +1127,7 @@ status_t Parcel::writeInterfaceToken(const String16& interface)
+ }
+ 
+ status_t Parcel::writeInterfaceToken(const char16_t* str, size_t len) {
+-    if (auto* kernelFields = maybeKernelFields()) {
++    if (auto* kernelFields = maybeKernelFields(); kernelFields != nullptr || kRpcHeader) {
+ #ifdef BINDER_WITH_KERNEL_IPC
+         const IPCThreadState* threadState = IPCThreadState::self();
+         writeInt32(threadState->getStrictModePolicy() | STRICT_MODE_PENALTY_GATHER);
+@@ -1189,7 +1195,7 @@ bool Parcel::enforceInterface(const char16_t* interface,
+                               size_t len,
+                               IPCThreadState* threadState) const
+ {
+-    if (auto* kernelFields = maybeKernelFields()) {
++    if (auto* kernelFields = maybeKernelFields(); kernelFields != nullptr || kRpcHeader) {
+ #ifdef BINDER_WITH_KERNEL_IPC
+         // StrictModePolicy.
+         int32_t strictPolicy = readInt32();
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -1405,10 +1405,19 @@ processTransactInternalTailCall:
+                 if (setCaller) {
+                     origIdentity = IPCThreadState::self()->setRpcCallingIdentity(callingUid, callingPid, &origSid);
+                 }
++                // As IPCThreadState::executeCommand: StrictMode policy and WorkSource for this call only.
++                IPCThreadState* ipc = IPCThreadState::self();
++                const int32_t origStrictModePolicy = ipc->getStrictModePolicy();
++                const int32_t origTransactionBinderFlags = ipc->getLastTransactionBinderFlags();
++                const int64_t origWorkSource = ipc->clearCallingWorkSource();
++                ipc->setLastTransactionBinderFlags(static_cast<int32_t>(transaction->flags));
+ #endif // BINDER_WITH_KERNEL_IPC
+                 replyStatus = target->transact(transaction->code, data, &reply, transaction->flags);
+ #ifdef BINDER_WITH_KERNEL_IPC
+                 if (setCaller) IPCThreadState::self()->restoreRpcCallingIdentity(origIdentity, origSid);
++                ipc->setStrictModePolicy(origStrictModePolicy);
++                ipc->setLastTransactionBinderFlags(origTransactionBinderFlags);
++                ipc->restoreCallingWorkSource(origWorkSource);
+ #endif // BINDER_WITH_KERNEL_IPC
+ 
+                 connection->allowNested = origAllowNested;

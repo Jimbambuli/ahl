@@ -1,0 +1,144 @@
+Guest code gets its ids from the host's libc
+
+getuid(), geteuid(), getgid() and getegid() of guest code are raw system
+calls. In AHL a library in front of libc answers with the Android uid, which
+the kernel does not know, so guest and host code of one app got different ids.
+Call the libc functions, which on a device are the system calls.
+
+diff --git a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h b/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
+--- a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
++++ b/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
+@@ -173,11 +173,11 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 61:  // __NR_getdents64
+       return syscall(217, arg_1, arg_2, arg_3);
+     case 177:  // __NR_getegid
+-      return syscall(108);
++      return RunGuestSyscall___NR_getegid();
+     case 175:  // __NR_geteuid
+-      return syscall(107);
++      return RunGuestSyscall___NR_geteuid();
+     case 176:  // __NR_getgid
+-      return syscall(104);
++      return RunGuestSyscall___NR_getgid();
+     case 158:  // __NR_getgroups
+       return syscall(115, arg_1, arg_2);
+     case 102:  // __NR_getitimer
+@@ -213,7 +213,7 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 169:  // __NR_gettimeofday
+       return syscall(96, arg_1, arg_2);
+     case 174:  // __NR_getuid
+-      return syscall(102);
++      return RunGuestSyscall___NR_getuid();
+     case 8:  // __NR_getxattr
+       return syscall(191, arg_1, arg_2, arg_3, arg_4);
+     case 105:  // __NR_init_module
+diff --git a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h b/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
+--- a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
++++ b/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
+@@ -183,6 +183,23 @@ inline long RunGuestSyscall___NR_execve(long arg_1, long arg_2, long arg_3) {
+                                           bit_cast<char* const*>(arg_3)));  // envp
+ }
+ 
++// The ids as the host's libc reports them, which may differ from the system calls'.
++inline long RunGuestSyscall___NR_getegid() {
++  return static_cast<long>(getegid());
++}
++
++inline long RunGuestSyscall___NR_geteuid() {
++  return static_cast<long>(geteuid());
++}
++
++inline long RunGuestSyscall___NR_getgid() {
++  return static_cast<long>(getgid());
++}
++
++inline long RunGuestSyscall___NR_getuid() {
++  return static_cast<long>(getuid());
++}
++
+ inline long RunGuestSyscall___NR_faccessat(long arg_1, long arg_2, long arg_3) {
+   // TODO(b/128614662): translate!
+   TRACE("unimplemented syscall __NR_faccessat, running host syscall as is");
+diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
+--- a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
++++ b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
+@@ -166,11 +166,11 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 61:  // __NR_getdents64
+       return syscall(61, arg_1, arg_2, arg_3);
+     case 177:  // __NR_getegid
+-      return syscall(177);
++      return RunGuestSyscall___NR_getegid();
+     case 175:  // __NR_geteuid
+-      return syscall(175);
++      return RunGuestSyscall___NR_geteuid();
+     case 176:  // __NR_getgid
+-      return syscall(176);
++      return RunGuestSyscall___NR_getgid();
+     case 158:  // __NR_getgroups
+       return syscall(158, arg_1, arg_2);
+     case 102:  // __NR_getitimer
+@@ -206,7 +206,7 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 169:  // __NR_gettimeofday
+       return syscall(169, arg_1, arg_2);
+     case 174:  // __NR_getuid
+-      return syscall(174);
++      return RunGuestSyscall___NR_getuid();
+     case 8:  // __NR_getxattr
+       return syscall(8, arg_1, arg_2, arg_3, arg_4);
+     case 105:  // __NR_init_module
+diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
+--- a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
++++ b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
+@@ -171,11 +171,11 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 61:  // __NR_getdents64
+       return syscall(217, arg_1, arg_2, arg_3);
+     case 177:  // __NR_getegid
+-      return syscall(108);
++      return RunGuestSyscall___NR_getegid();
+     case 175:  // __NR_geteuid
+-      return syscall(107);
++      return RunGuestSyscall___NR_geteuid();
+     case 176:  // __NR_getgid
+-      return syscall(104);
++      return RunGuestSyscall___NR_getgid();
+     case 158:  // __NR_getgroups
+       return syscall(115, arg_1, arg_2);
+     case 102:  // __NR_getitimer
+@@ -211,7 +211,7 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 169:  // __NR_gettimeofday
+       return syscall(96, arg_1, arg_2);
+     case 174:  // __NR_getuid
+-      return syscall(102);
++      return RunGuestSyscall___NR_getuid();
+     case 8:  // __NR_getxattr
+       return syscall(191, arg_1, arg_2, arg_3, arg_4);
+     case 105:  // __NR_init_module
+diff --git a/kernel_api/tools/custom_syscalls.json b/kernel_api/tools/custom_syscalls.json
+--- a/kernel_api/tools/custom_syscalls.json
++++ b/kernel_api/tools/custom_syscalls.json
+@@ -101,6 +101,15 @@
+       "custom_reason": "statfs64 size mismatch"
+     }
+   },
++  "__NR_getegid": {
++    "custom_reason": "the id as the host's libc reports it"
++  },
++  "__NR_geteuid": {
++    "custom_reason": "the id as the host's libc reports it"
++  },
++  "__NR_getgid": {
++    "custom_reason": "the id as the host's libc reports it"
++  },
+   "__NR_getpeername": {
+     "x86": {
+       "custom_reason": "socketcall",
+@@ -119,6 +128,9 @@
+       "socketcall": "15"
+     }
+   },
++  "__NR_getuid": {
++    "custom_reason": "the id as the host's libc reports it"
++  },
+   "__NR_ioctl": {
+     "custom_reason": "custom syscall"
+   },

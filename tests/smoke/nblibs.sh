@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "nblibs": native libraries of an app run through the native bridge with extractNativeLibs=false: PackageManager extracts them into the native library directory (frameworks-base-0027, a named deviation); host-ABI libraries stay in the APK as in AOSP.
+# Smoke test "nblibs": native libraries of an app run through the native bridge with extractNativeLibs=false: PackageManager extracts them into the native library directory (frameworks/base libraries-of-a-translated-abi, a named deviation); host-ABI libraries stay in the APK as in AOSP.
 # libdirtest logs LIBDIR (flag, ABI list, directory files, loaded build/file), LIBLOAD (absolute-path loads from APK, lib directory, files directory), DATADIR, OTHER (dynamite-style createPackageContext).
 # Cases: x86_64-only library stays in the APK; base + arm64 split extracts; version 2 replaces; removal deletes the code directories.
 # usage: nblibs.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)

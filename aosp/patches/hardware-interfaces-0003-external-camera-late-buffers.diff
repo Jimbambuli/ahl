@@ -1,0 +1,167 @@
+External camera: buffers that come after a timeout are returned
+
+If cameraservice delivers a request's buffers after the wait for them has
+timed out, the next request takes them, or nobody returns them and
+waitUntilDrained() times out. Such buffers now go back with an error status,
+and the next request waits until the thread is done with the one before, for
+at most kReqProcTimeoutMs.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/device/default/ExternalCameraDeviceSession.cpp
+--- a/camera/device/default/ExternalCameraDeviceSession.cpp
++++ b/camera/device/default/ExternalCameraDeviceSession.cpp
+@@ -1971,15 +1971,23 @@ int ExternalCameraDeviceSession::BufferRequestThread::requestBufferStart(
+     }
+ 
+     {
+-        std::lock_guard<std::mutex> lk(mLock);
++        std::unique_lock<std::mutex> lk(mLock);
+         if (mRequestingBuffer) {
+             ALOGE("%s: BufferRequestThread does not support more than one concurrent request!",
+                   __FUNCTION__);
+             return -1;
+         }
++        // A request whose waiter gave up may still be with the framework.
++        if (!mRequestDoneCond.wait_for(lk, std::chrono::milliseconds(kReqProcTimeoutMs),
++                                       [this] { return !mInFlight || exitPending(); }) ||
++            exitPending()) {
++            ALOGE("%s: the request before is still with the framework", __FUNCTION__);
++            return -ETIMEDOUT;
++        }
+ 
+         mBufferReqs = bufReqs;
+         mRequestingBuffer = true;
++        mInFlight = true;
+     }
+     mRequestCond.notify_one();
+     return 0;
+@@ -1993,22 +2001,20 @@ int ExternalCameraDeviceSession::BufferRequestThread::waitForBufferRequestDone(
+         return -1;
+     }
+ 
+-    if (mPendingReturnBufferReqs.empty()) {
+-        std::chrono::milliseconds timeout = std::chrono::milliseconds(kReqProcTimeoutMs);
+-        auto st = mRequestDoneCond.wait_for(lk, timeout);
+-        if (st == std::cv_status::timeout) {
+-            mRequestingBuffer = false;
+-            ALOGE("%s: wait for buffer request finish timeout!", __FUNCTION__);
+-            return -1;
+-        }
++    std::chrono::milliseconds timeout = std::chrono::milliseconds(kReqProcTimeoutMs);
++    const bool done = mRequestDoneCond.wait_for(lk, timeout, [this] { return !mInFlight; });
++    mRequestingBuffer = false;
++    if (!done) {
++        // buffers the framework still gives for it go back (threadLoop)
++        mAbandoned = true;
++        ALOGE("%s: wait for buffer request finish timeout!", __FUNCTION__);
++        return -1;
++    }
+ 
+-        if (mPendingReturnBufferReqs.empty()) {
+-            mRequestingBuffer = false;
+-            ALOGE("%s: cameraservice did not return any buffers!", __FUNCTION__);
+-            return -1;
+-        }
++    if (mPendingReturnBufferReqs.empty()) {
++        ALOGE("%s: cameraservice did not return any buffers!", __FUNCTION__);
++        return -1;
+     }
+-    mRequestingBuffer = false;
+     *outBufReqs = std::move(mPendingReturnBufferReqs);
+     mPendingReturnBufferReqs.clear();
+     return 0;
+@@ -2044,6 +2050,55 @@ void ExternalCameraDeviceSession::BufferRequestThread::waitForNextRequest() {
+ }
+ 
+ bool ExternalCameraDeviceSession::BufferRequestThread::threadLoop() {
++    const bool more = processRequest();
++    std::vector<HalStreamBuffer> late;
++    {
++        std::lock_guard<std::mutex> lk(mLock);
++        mInFlight = false;
++        if (mAbandoned) {
++            mAbandoned = false;
++            late = std::move(mPendingReturnBufferReqs);
++            mPendingReturnBufferReqs.clear();
++        }
++    }
++    returnBuffers(&late);
++    mRequestDoneCond.notify_all();
++    return more;
++}
++
++void ExternalCameraDeviceSession::BufferRequestThread::returnBuffers(
++        std::vector<HalStreamBuffer>* bufs) {
++    std::vector<StreamBuffer> ret;
++    for (auto& b : *bufs) {
++        if (b.bufPtr == nullptr) {
++            continue;
++        }
++        StreamBuffer sb;
++        sb.streamId = b.streamId;
++        sb.bufferId = b.bufferId;
++        sb.status = BufferStatus::ERROR;
++        if (b.acquireFence >= 0) {
++            // free once its acquire fence signals
++            native_handle_t* h = native_handle_create(/*numFds*/ 1, /*numInts*/ 0);
++            h->data[0] = b.acquireFence;
++            sb.releaseFence = android::dupToAidl(h);
++            native_handle_close(h);
++            native_handle_delete(h);
++        }
++        ret.push_back(std::move(sb));
++    }
++    if (ret.empty()) {
++        return;
++    }
++    ALOGW("%s: %zu buffers that came after their request timed out go back to cameraservice",
++          __FUNCTION__, ret.size());
++    ScopedAStatus st = mCallbacks->returnStreamBuffers(ret);
++    if (!st.isOk()) {
++        ALOGE("%s: returnStreamBuffers failed: %d", __FUNCTION__, st.getExceptionCode());
++    }
++}
++
++bool ExternalCameraDeviceSession::BufferRequestThread::processRequest() {
+     waitForNextRequest();
+     if (exitPending()) {
+         mBufferReqs.clear();
+@@ -2786,6 +2841,15 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
+     }
+ 
+     int res = requestBufferStart(req->buffers);
++    if (res == -ETIMEDOUT) {
++        // as after waitForBufferRequestDone below
++        Status st = parent->processCaptureRequestError(req);
++        if (st != Status::OK) {
++            return onDeviceError("%s: failed to process capture request error!", __FUNCTION__);
++        }
++        signalRequestDone();
++        return true;
++    }
+     if (res != 0) {
+         ALOGE("%s: send BufferRequest failed! res %d", __FUNCTION__, res);
+         return onDeviceError("%s: failed to send buffer request!", __FUNCTION__);
+diff --git a/camera/device/default/ExternalCameraDeviceSession.h b/camera/device/default/ExternalCameraDeviceSession.h
+--- a/camera/device/default/ExternalCameraDeviceSession.h
++++ b/camera/device/default/ExternalCameraDeviceSession.h
+@@ -137,12 +137,18 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
+ 
+       private:
+         void waitForNextRequest();
++        bool processRequest();
++        void returnBuffers(std::vector<HalStreamBuffer>* bufs);
+ 
+         const std::weak_ptr<OutputThreadInterface> mParent;
+         const std::shared_ptr<ICameraDeviceCallback> mCallbacks;
+ 
+         std::mutex mLock;
+         bool mRequestingBuffer = false;
++        // from requestBufferStart until the thread is done with the request
++        bool mInFlight = false;
++        // its waiter gave up on it: its buffers go back to the framework
++        bool mAbandoned = false;
+ 
+         std::vector<HalStreamBuffer> mBufferReqs;
+         std::vector<HalStreamBuffer> mPendingReturnBufferReqs;

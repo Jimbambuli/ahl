@@ -1,0 +1,63 @@
+Debug: a process' memory from the smaps it handed over
+
+Debug reads /proc/PID/smaps of other processes. For an app in a user namespace
+of its own the kernel refuses that to the system server. Such a process hands
+its starter a descriptor of its own smaps; a source set with
+setHandedOverSmaps() gives it for a pid, and the statistics come from there.
+Without one, the path is read as before.
+
+diff --git a/core/jni/android_os_Debug.cpp b/core/jni/android_os_Debug.cpp
+--- a/core/jni/android_os_Debug.cpp
++++ b/core/jni/android_os_Debug.cpp
+@@ -52,6 +52,7 @@
+ #include <vintf/KernelConfigs.h>
+ 
+ 
++#include <atomic>
+ #include <iomanip>
+ #include <string>
+ #include <vector>
+@@ -64,6 +65,18 @@ namespace android
+ 
+ using namespace android::meminfo;
+ 
++// A descriptor of the smaps a process handed over (the caller closes it), or -1.
++static std::atomic<int (*)(pid_t)> gHandedOverSmaps{nullptr};
++
++void setHandedOverSmaps(int (*source)(pid_t pid)) {
++    gHandedOverSmaps = source;
++}
++
++static android::base::unique_fd handedOverSmaps(pid_t pid) {
++    int (*source)(pid_t) = gHandedOverSmaps;
++    return android::base::unique_fd(source != nullptr ? source(pid) : -1);
++}
++
+ struct stat_fields {
+     jfieldID pss_field;
+     jfieldID pssSwappable_field;
+@@ -191,8 +204,12 @@ static jboolean android_os_Debug_getDirtyPagesPid(JNIEnv *env, jobject clazz,
+     AndroidHeapStats stats[_NUM_HEAP];
+     memset(&stats, 0, sizeof(stats));
+ 
+-    if (!ExtractAndroidHeapStats(pid, stats, &foundSwapPss)) {
+-        return JNI_FALSE;
++    android::base::unique_fd smaps = handedOverSmaps(pid);
++    if (!smaps.ok() || !ExtractAndroidHeapStatsFromFd(smaps.get(), stats, &foundSwapPss)) {
++        memset(&stats, 0, sizeof(stats));
++        if (!ExtractAndroidHeapStats(pid, stats, &foundSwapPss)) {
++            return JNI_FALSE;
++        }
+     }
+ 
+     struct graphics_memory_pss graphics_mem;
+@@ -279,7 +296,8 @@ static jlong android_os_Debug_getPssPid(JNIEnv *env, jobject clazz, jint pid,
+ 
+     ::android::meminfo::ProcMemInfo proc_mem(pid);
+     ::android::meminfo::MemUsage stats;
+-    if (proc_mem.SmapsOrRollup(&stats)) {
++    android::base::unique_fd smaps = handedOverSmaps(pid);
++    if ((smaps.ok() && SmapsOrRollupFromFd(smaps.get(), &stats)) || proc_mem.SmapsOrRollup(&stats)) {
+         pss += stats.pss;
+         uss += stats.uss;
+         rss += stats.rss;

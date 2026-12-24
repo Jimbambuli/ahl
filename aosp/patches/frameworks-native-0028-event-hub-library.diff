@@ -1,0 +1,201 @@
+inputflinger: input events and pointer from a library of the product
+
+EventHub reads /dev/input, and the framework draws the mouse pointer. Where
+Android's windows are shown on a desktop, the desktop delivers the events,
+draws the pointer and grants pointer capture.
+
+The library named by ro.input.event_hub_library supplies these parts:
+- createEventHub: the reader's EventHubInterface.
+- createPointerController: the pointer controllers whose icon the desktop
+  shows; the others stay the policy's.
+- createReaderListener: a listener behind the reader, which sees pointer
+  capture begin and may end it.
+
+Beside such a library EventHub does without CAP_BLOCK_SUSPEND, since the host
+decides about suspend, and also opens a node when its permissions change,
+since udev sets them after its creation. Without the property the parts are
+AOSP's.
+
+diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/InputManager.cpp
+--- a/services/inputflinger/InputManager.cpp
++++ b/services/inputflinger/InputManager.cpp
+@@ -32,6 +32,7 @@
+ #include <android/sysprop/InputProperties.sysprop.h>
+ #include <binder/IPCThreadState.h>
+ #include <com_android_input_flags.h>
++#include <dlfcn.h>
+ #include <inputflinger_bootstrap.rs.h>
+ #include <log/log.h>
+ #include <private/android_filesystem_config.h>
+@@ -114,6 +115,81 @@ std::shared_ptr<IInputFlingerRust> createInputFlingerRust() {
+     return service;
+ }
+ 
++// A platform without evdev devices of its own names a library that makes the EventHub.
++std::unique_ptr<EventHubInterface> createEventHub() {
++    const std::string library = base::GetProperty("ro.input.event_hub_library", "");
++    if (library.empty()) return std::make_unique<EventHub>();
++    void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
++    auto create = handle != nullptr
++            ? reinterpret_cast<EventHubInterface* (*)()>(dlsym(handle, "createEventHub"))
++            : nullptr;
++    LOG_ALWAYS_FATAL_IF(create == nullptr, "%s: %s", library.c_str(), dlerror());
++    return std::unique_ptr<EventHubInterface>(create());
++}
++
++// Pointer controllers of the event hub library, where the window system draws the pointer.
++class PointerPolicyOfEventHubLibrary : public PointerChoreographerPolicyInterface {
++public:
++    // out stays null for a type left to the policy
++    using Create = void (*)(PointerControllerInterface::ControllerType,
++                            std::shared_ptr<PointerControllerInterface>* out);
++    PointerPolicyOfEventHubLibrary(PointerChoreographerPolicyInterface& policy, Create create)
++          : mPolicy(policy), mCreate(create) {}
++    std::shared_ptr<PointerControllerInterface> createPointerController(
++            PointerControllerInterface::ControllerType type) override {
++        std::shared_ptr<PointerControllerInterface> controller;
++        mCreate(type, &controller);
++        return controller != nullptr ? controller : mPolicy.createPointerController(type);
++    }
++    void notifyPointerDisplayIdChanged(ui::LogicalDisplayId displayId,
++                                       const vec2& position) override {
++        mPolicy.notifyPointerDisplayIdChanged(displayId, position);
++    }
++    bool isInputMethodConnectionActive() override {
++        return mPolicy.isInputMethodConnectionActive();
++    }
++    void notifyMouseCursorFadedOnTyping() override { mPolicy.notifyMouseCursorFadedOnTyping(); }
++    std::optional<vec2> filterPointerMotionForAccessibility(
++            const vec2& current, const vec2& delta,
++            const ui::LogicalDisplayId& displayId) override {
++        return mPolicy.filterPointerMotionForAccessibility(current, delta, displayId);
++    }
++
++private:
++    PointerChoreographerPolicyInterface& mPolicy;
++    const Create mCreate;
++};
++
++std::unique_ptr<PointerChoreographerPolicyInterface> pointerPolicyOfEventHubLibrary(
++        PointerChoreographerPolicyInterface& policy) {
++    const std::string library = base::GetProperty("ro.input.event_hub_library", "");
++    if (library.empty()) return nullptr;
++    void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
++    auto create = handle != nullptr ? reinterpret_cast<PointerPolicyOfEventHubLibrary::Create>(
++                                              dlsym(handle, "createPointerController"))
++                                    : nullptr;
++    if (create == nullptr) return nullptr;
++    return std::make_unique<PointerPolicyOfEventHubLibrary>(policy, create);
++}
++
++// The listener of the reader that the event hub library puts between the reader and the next
++// stage, where the window system takes part in Pointer Capture: it holds the pointer while the
++// reader captures it, and may end a capture itself (the user took the pointer back) as the
++// reader ends one. Null where the library has none.
++std::unique_ptr<InputListenerInterface> readerListenerOfEventHubLibrary(
++        InputListenerInterface& next) {
++    const std::string library = base::GetProperty("ro.input.event_hub_library", "");
++    if (library.empty()) return nullptr;
++    void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
++    using Create = void (*)(InputListenerInterface&, std::unique_ptr<InputListenerInterface>*);
++    auto create = handle != nullptr
++            ? reinterpret_cast<Create>(dlsym(handle, "createReaderListener"))
++            : nullptr;
++    std::unique_ptr<InputListenerInterface> listener;
++    if (create != nullptr) create(next, &listener);
++    return listener;
++}
++
+ } // namespace
+ 
+ /**
+@@ -153,8 +229,11 @@ InputManager::InputManager(const sp<InputReaderPolicyInterface>& readerPolicy,
+     mTracingStages.emplace_back(
+             std::make_unique<TracedInputListener>("InputProcessor", *mProcessor));
+ 
++    mPointerPolicy = pointerPolicyOfEventHubLibrary(choreographerPolicy);
+     mChoreographer =
+-            std::make_unique<PointerChoreographer>(*mTracingStages.back(), choreographerPolicy);
++            std::make_unique<PointerChoreographer>(*mTracingStages.back(),
++                                                   mPointerPolicy ? *mPointerPolicy
++                                                                  : choreographerPolicy);
+     mTracingStages.emplace_back(
+             std::make_unique<TracedInputListener>("PointerChoreographer", *mChoreographer));
+ 
+@@ -162,8 +241,12 @@ InputManager::InputManager(const sp<InputReaderPolicyInterface>& readerPolicy,
+     mTracingStages.emplace_back(
+             std::make_unique<TracedInputListener>("UnwantedInteractionBlocker", *mBlocker));
+ 
+-    mReader = std::make_unique<InputReader>(std::make_unique<EventHub>(), readerPolicy,
+-                                            *mTracingStages.back(), env, tracingBackend);
++    std::unique_ptr<EventHubInterface> eventHub = createEventHub();
++    mReaderListener = readerListenerOfEventHubLibrary(*mTracingStages.back());
++    mReader = std::make_unique<InputReader>(std::move(eventHub), readerPolicy,
++                                            mReaderListener ? *mReaderListener
++                                                            : *mTracingStages.back(),
++                                            env, tracingBackend);
+ }
+ 
+ InputManager::~InputManager() {
+diff --git a/services/inputflinger/InputManager.h b/services/inputflinger/InputManager.h
+--- a/services/inputflinger/InputManager.h
++++ b/services/inputflinger/InputManager.h
+@@ -142,12 +142,14 @@ public:
+     binder::Status setFocusedWindow(const gui::FocusRequest&) override;
+ 
+ private:
++    std::unique_ptr<InputListenerInterface> mReaderListener;
+     std::unique_ptr<InputReaderInterface> mReader;
+ 
+     std::unique_ptr<UnwantedInteractionBlockerInterface> mBlocker;
+ 
+     std::unique_ptr<InputFilterInterface> mInputFilter;
+ 
++    std::unique_ptr<PointerChoreographerPolicyInterface> mPointerPolicy;
+     std::unique_ptr<PointerChoreographerInterface> mChoreographer;
+ 
+     std::unique_ptr<InputProcessorInterface> mProcessor;
+diff --git a/services/inputflinger/reader/EventHub.cpp b/services/inputflinger/reader/EventHub.cpp
+--- a/services/inputflinger/reader/EventHub.cpp
++++ b/services/inputflinger/reader/EventHub.cpp
+@@ -918,10 +918,16 @@ private:
+     cap_t mCaps;
+ };
+ 
++// Beside the event hub library the host decides about suspend: the kernel ignores EPOLLWAKEUP then.
+ static void ensureProcessCanBlockSuspend() {
+     Capabilities capabilities;
+     const bool canBlockSuspend =
+             capabilities.checkEffectiveCapability(CAP_BLOCK_SUSPEND) == CAP_SET;
++    char library[PROPERTY_VALUE_MAX];
++    if (!canBlockSuspend && property_get("ro.input.event_hub_library", library, "") > 0) {
++        ALOGI("EventHub: no CAP_BLOCK_SUSPEND: input events do not keep the machine awake");
++        return;
++    }
+     LOG_ALWAYS_FATAL_IF(!canBlockSuspend,
+                         "Input must be able to block suspend to properly process events");
+ }
+@@ -1008,7 +1014,9 @@ EventHub::~EventHub(void) {
+  * Add watch for contents of /dev/input only when /dev/input appears.
+  */
+ void EventHub::addDeviceInputInotify() {
+-    mDeviceInputWd = inotify_add_watch(mINotifyFd, DEVICE_INPUT_PATH, IN_DELETE | IN_CREATE);
++    // IN_ATTRIB: where udev makes the nodes, their permissions come after their creation.
++    mDeviceInputWd = inotify_add_watch(mINotifyFd, DEVICE_INPUT_PATH,
++                                       IN_DELETE | IN_CREATE | IN_ATTRIB);
+     LOG_ALWAYS_FATAL_IF(mDeviceInputWd < 0, "Could not register INotify for %s: %s",
+                         DEVICE_INPUT_PATH, strerror(errno));
+ }
+@@ -2985,8 +2993,11 @@ base::Result<void> EventHub::readNotifyLocked() {
+ 
+ void EventHub::handleNotifyEventLocked(const inotify_event& event) {
+     if (event.wd == mDeviceInputWd) {
++        if (event.len == 0) {
++            return; // the directory's own attributes
++        }
+         std::string filename = std::string(DEVICE_INPUT_PATH) + "/" + event.name;
+-        if (event.mask & IN_CREATE) {
++        if (event.mask & (IN_CREATE | IN_ATTRIB)) {
+             openDeviceLocked(filename);
+         } else {
+             ALOGI("Removing device '%s' due to inotify event\n", filename.c_str());

@@ -1,0 +1,159 @@
+libbinder: the RPC service manager serves a process without kernel binder
+
+libbinder can reach a service manager over a Unix socket, but only to look up
+services: the process still aborts without /dev/binder and cannot offer any.
+
+Where that socket exists and the driver does not, the session to that service
+manager now takes the place of the kernel's binder. It carries the calls in
+both directions, gives the context object, is the default session of new
+Parcels and trusts the forwarded callers of the service manager.
+joinThreadPool() waits without work, and stopProcess() ends the session, whose
+threads the Java VM would otherwise wait for. Without the socket nothing
+changes.
+
+diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendUnifiedServiceManager.cpp
+--- a/libs/binder/BackendUnifiedServiceManager.cpp
++++ b/libs/binder/BackendUnifiedServiceManager.cpp
+@@ -18,8 +18,10 @@
+ #include "BackendUnifiedServiceManager.h"
+ 
+ #include <android-base/strings.h>
++#include <atomic>
+ #include <android/os/IAccessor.h>
+ #include <android/os/IServiceManager.h>
++#include <binder/Parcel.h>
+ #include <binder/RpcSession.h>
+ #include <cutils/sockets.h>
+ #include <sys/socket.h>
+@@ -527,16 +529,47 @@ static bool hasOutOfProcessServiceManager() {
+ #endif
+ }
+ 
++static constexpr uid_t kUdsServiceManagerUid = 1000;
++static std::atomic<bool> gHasUdsServiceManagerSession = false;
++// Set once before gHasUdsServiceManagerSession.
++[[clang::no_destroy]] static sp<RpcSession> gUdsServiceManagerSession;
++[[clang::no_destroy]] static sp<IBinder> gUdsServiceManagerRoot;
++
++bool hasUdsServiceManagerSession() {
++    return gHasUdsServiceManagerSession;
++}
++
+ static sp<AidlServiceManager> getUdsServiceManager() {
+     auto session = RpcSession::make();
+     session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
++    session->setMaxIncomingThreads(RpcSession::kConnections);
++    session->setMaxOutgoingConnections(RpcSession::kConnections);
+     auto status = session->setupUnixDomainClient(kUdsServiceManagerName);
+     if (status == OK) {
+-        return interface_cast<AidlServiceManager>(session->getRootObject());
++        // The service manager forwards other processes' calls with their caller's identity.
++        session->setCallerIdentity(0, kUdsServiceManagerUid);
++        session->setTrustForwardedCaller(true);
++        gUdsServiceManagerSession = session;
++        // Every remote binder of this process comes over this session.
++        Parcel::setDefaultRpcSession(session);
++        gUdsServiceManagerRoot = session->getRootObject();
++        gHasUdsServiceManagerSession = true;
++        return interface_cast<AidlServiceManager>(gUdsServiceManagerRoot);
+     }
+     return nullptr;
+ }
+ 
++sp<IBinder> getUdsContextObject() {
++    if (!hasOutOfProcessServiceManager()) return nullptr;
++    getBackendUnifiedServiceManager();
++    if (!hasUdsServiceManagerSession()) return nullptr;
++    return gUdsServiceManagerRoot;
++}
++
++void shutdownUdsServiceManagerSession() {
++    if (hasUdsServiceManagerSession()) (void)gUdsServiceManagerSession->shutdownAndWait(false);
++}
++
+ sp<BackendUnifiedServiceManager> getBackendUnifiedServiceManager() {
+     std::call_once(gUSmOnce, []() {
+ #if defined(__BIONIC__) && !defined(__ANDROID_VNDK__)
+diff --git a/libs/binder/BackendUnifiedServiceManager.h b/libs/binder/BackendUnifiedServiceManager.h
+--- a/libs/binder/BackendUnifiedServiceManager.h
++++ b/libs/binder/BackendUnifiedServiceManager.h
+@@ -176,6 +176,12 @@ private:
+ };
+ 
+ sp<BackendUnifiedServiceManager> getBackendUnifiedServiceManager();
++// Whether this process reached its service manager over the UDS socket and serves calls there.
++bool hasUdsServiceManagerSession();
++// The root object of that session, or null.
++sp<IBinder> getUdsContextObject();
++// Ends that session: its threads leave, as kernel binder's when the driver is closed.
++void shutdownUdsServiceManagerSession();
+ 
+ android::binder::Status getInjectedAccessor(const std::string& name, android::os::Service* service);
+ void appendInjectedAccessorServices(std::vector<std::string>* list);
+diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
+--- a/libs/binder/IPCThreadState.cpp
++++ b/libs/binder/IPCThreadState.cpp
+@@ -39,6 +39,7 @@
+ #include <sys/resource.h>
+ #include <unistd.h>
+ 
++#include "BackendUnifiedServiceManager.h"
+ #include "BinderObserver.h"
+ #include "Utils.h"
+ #include "binder_module.h"
+@@ -885,6 +886,10 @@ void IPCThreadState::processPostWriteDerefs()
+ 
+ void IPCThreadState::joinThreadPool(bool isMain)
+ {
++    if (mProcess->mDriverFD < 0 && hasUdsServiceManagerSession()) {
++        // Calls arrive on the threads of the UDS service manager session.
++        for (;;) pause();
++    }
+     LOG_THREADPOOL("**** THREAD %p (PID %d) IS JOINING THE THREAD POOL\n", (void*)pthread_self(),
+                    getpid());
+     mProcess->checkExpectingThreadPoolStart();
+@@ -957,6 +962,8 @@ void IPCThreadState::stopProcess(bool /*immediate*/)
+ {
+     //ALOGI("**** STOPPING PROCESS");
+     (void)flushCommands();
++    // Its incoming threads are the Java VM's: the VM's end waits for them.
++    if (mProcess->mDriverFD < 0) shutdownUdsServiceManagerSession();
+     int fd = mProcess->mDriverFD;
+     mProcess->mDriverFD = -1;
+     close(fd);
+diff --git a/libs/binder/ProcessState.cpp b/libs/binder/ProcessState.cpp
+--- a/libs/binder/ProcessState.cpp
++++ b/libs/binder/ProcessState.cpp
+@@ -25,10 +25,12 @@
+ #include <binder/IServiceManager.h>
+ #include <binder/Parcel.h>
+ #include <binder/Stability.h>
++#include <cutils/sockets.h>
+ #include <utils/AndroidThreads.h>
+ #include <utils/String8.h>
+ #include <utils/Thread.h>
+ 
++#include "BackendUnifiedServiceManager.h"
+ #include "BinderObserver.h"
+ #include "Static.h"
+ #include "Utils.h"
+@@ -183,6 +185,10 @@ sp<ProcessState> ProcessState::init(const char* driver, bool requireDefault) {
+ 
+ sp<IBinder> ProcessState::getContextObject(const sp<IBinder>& /*caller*/)
+ {
++    if (mDriverFD < 0) {
++        if (sp<IBinder> context = getUdsContextObject()) return context;
++    }
++
+     sp<IBinder> context = getStrongProxyForHandle(0);
+ 
+     if (context) {
+@@ -625,7 +631,7 @@ ProcessState::ProcessState(const char* driver)
+     }
+ 
+ #if defined(EXPECT_BINDER_OPEN_SUCCESS)
+-    LOG_ALWAYS_FATAL_IF(!opened.ok(),
++    LOG_ALWAYS_FATAL_IF(!opened.ok() && access(ANDROID_SOCKET_DIR "/rpc_servicemanager", F_OK) != 0,
+                         "Binder driver '%s' could not be opened. Error: %s. Terminating.",
+                         driver, error.c_str());
+ #else

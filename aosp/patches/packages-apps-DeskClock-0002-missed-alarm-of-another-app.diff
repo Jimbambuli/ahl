@@ -1,0 +1,26 @@
+DeskClock: a missed alarm is shown although its alarm is deleted
+
+An alarm set by another app without the UI is deleted once it was missed.
+LOCKED_BOOT_COMPLETED shows it as missed; BOOT_COMPLETED, right after it,
+finds no alarm for it and takes the notification away. Keep a missed instance
+until its time is up.
+
+A fault of DeskClock's own, independent of AHL.
+
+diff --git a/src/com/android/deskclock/alarms/AlarmStateManager.kt b/src/com/android/deskclock/alarms/AlarmStateManager.kt
+--- a/src/com/android/deskclock/alarms/AlarmStateManager.kt
++++ b/src/com/android/deskclock/alarms/AlarmStateManager.kt
+@@ -867,6 +867,13 @@ class AlarmStateManager : BroadcastReceiver() {
+             for (instance in instances) {
+                 val alarm = Alarm.getAlarm(contentResolver, instance.mAlarmId!!)
+                 if (alarm == null) {
++                    if (instance.mAlarmState == InstancesColumns.MISSED_STATE &&
++                            currentTime.after(instance.alarmTime) &&
++                            currentTime.before(instance.missedTimeToLive)) {
++                        // Missing it deleted its parent (deleteAfterUse); it is still to be told.
++                        registerInstance(context, instance, false /* updateNextAlarm */)
++                        continue
++                    }
+                     unregisterInstance(context, instance)
+                     AlarmInstance.deleteInstance(contentResolver, instance.mId)
+                     LogUtils.e("Found instance without matching alarm; deleting instance %s",

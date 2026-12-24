@@ -101,7 +101,7 @@ with ThreadPoolExecutor(min(8, os.cpu_count())) as ex: uids = [u for u in ex.map
 for uid in sorted({u for u, _, _ in uids}):
     s = {d for u, d, _ in uids if u == uid}
     row(len(s) != 1, s.pop() if len(s) == 1 else None, uid, 'shared user', '%d packages' % sum(u == uid for u, _, _ in uids))
-# whose packages may be reported with another certificate (microG's, frameworks-base-0028)
+# whose packages may be reported with another certificate (microG's, frameworks/base signature-spoofing)
 o = run(TOOLS + '/bin/aapt2', 'dump', 'resources', T + '/device/system/framework/framework-res.apk').stdout
 m = re.search(r'array/config_fakePackageSignatureKnownSigners\b.*?\n.*?\n?\s*\[([^\]]*)\]', o)
 if not m: row(True, None, 'not found', 'spoofing signer', 'framework-res.apk')

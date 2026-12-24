@@ -1,0 +1,24 @@
+OnDevicePersonalization APEX: without its apps
+
+The apps get their switches from the maker's server and are off in AOSP. An
+app that calls the API gets an IllegalStateException with them as well as
+without. Leave out the two apps and their libraries. The API's classes stay.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -89,14 +89,12 @@ apex {
+     name: "com.android.ondevicepersonalization",
+     androidManifest: ":com.android.ondevicepersonalization-androidManifest",
+     manifest: "manifest.json",
+-    apps: ["OnDevicePersonalization", "FederatedCompute"],
+     file_contexts: ":com.android.ondevicepersonalization-file_contexts",
+     key: "com.android.ondevicepersonalization.key",
+     bootclasspath_fragments: ["com.android.ondevicepersonalization-bootclasspath-fragment"],
+     systemserverclasspath_fragments: ["com.android.ondevicepersonalization-systemserverclasspath-fragment"],
+     defaults: ["t-launched-apex-module"],
+     prebuilts: ["current_sdkinfo"],
+-    jni_libs: ["libfcp_cpp_dep_jni", "libfcp_hpke_jni"],
+     visibility: ["//packages/modules/common/build"],
+     licenses: [
+         "Android-Apache-2.0",

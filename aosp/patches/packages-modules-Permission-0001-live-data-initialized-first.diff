@@ -1,0 +1,35 @@
+PermissionController: read whether the sources are initialized first
+
+AppPermGroupUiInfoLiveData reads the values of its sources and then whether
+they are initialized. A source that is set in between on the main thread
+counts as initialized with its old value, null, and the group appears to have
+no data. Read the state first.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt b/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
+@@ -81,16 +81,17 @@ private constructor(
+         if (job.isCancelled) {
+             return
+         }
++        // Before the values: a source set in between would count as initialized with null
++        val initialized =
++            packageInfoLiveData.isInitialized &&
++                permGroupLiveData.isInitialized &&
++                permissionStateLiveData.isInitialized
+         val packageInfo = packageInfoLiveData.value
+         val permissionGroup = permGroupLiveData.value
+         val permissionState = permissionStateLiveData.value
+ 
+         if (packageInfo == null || permissionGroup == null || permissionState == null) {
+-            if (
+-                packageInfoLiveData.isInitialized &&
+-                    permGroupLiveData.isInitialized &&
+-                    permissionStateLiveData.isInitialized
+-            ) {
++            if (initialized) {
+                 invalidateSingle(Triple(packageName, permGroupName, user))
+                 postValue(null)
+             }

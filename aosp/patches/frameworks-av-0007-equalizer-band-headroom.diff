@@ -1,0 +1,22 @@
+libbundleaidl: a changed equalizer band counts for the headroom
+
+The effect bundle lowers its volume by what its effects add, so that the sound
+stays within full scale. For the bands it does so when the equalizer is
+enabled and at the next change of volume, but not when a level is set: the
+sound was up to 7 dB louder than with the same setting in the next session.
+Adjust it there too, as the library before AIDL does.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp b/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
+--- a/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
++++ b/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
+@@ -521,7 +521,7 @@ RetCode BundleContext::updateControlParameter(const std::vector<Equalizer::BandL
+                     RetCode::ERROR_EFFECT_LIB_ERROR, " setControlParamFailed");
+ 
+     mBandGainmB = tempLevel;
+-    return RetCode::SUCCESS;
++    return limitLevel();
+ }
+ 
+ RetCode BundleContext::setBassBoostStrength(int strength) {

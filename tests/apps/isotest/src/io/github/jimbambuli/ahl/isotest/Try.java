@@ -76,7 +76,7 @@ final class Try {
         // device-world sockets in the app's sandbox (box.sh appzygote); at its broker socket a new RPC session is refused to a process not forked for the app's uid
         unix("app-broker", "/dev/socket/rpc_servicemanager", 0); unix("zygote-socket", "/dev/socket/zygote", 0); unix("dnsproxyd", "/dev/socket/dnsproxyd", 0);
         unix("venus", "/dev/socket/venus", 0);
-        // the sockets of the app's child zygotes (android:useAppZygote, frameworks-base-0017): their directory, one of them
+        // the sockets of the app's child zygotes (android:useAppZygote, frameworks/base child-zygote-socket): their directory, one of them
         open("child-zygote-dir", "/dev/socket/zygote_child", DIR);
         String[] cz = new java.io.File("/dev/socket/zygote_child").list();
         unix("child-zygote-socket", "/dev/socket/zygote_child/" + (cz != null && cz.length > 0 ? cz[0] : "none"), 0);

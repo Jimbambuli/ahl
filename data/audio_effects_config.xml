@@ -5,7 +5,7 @@
      canceller of libpreprocessingaidl would take the recording itself as its far end), and no noise suppressor or gain
      control, which AudioFlinger hands to the audio HAL's input stream (addEffect), which runs none. AcousticEchoCanceler,
      NoiseSuppressor and AutomaticGainControl are not available, as on a device without them.
-     No eraser: no API names it, and its flag is off in this release (aosp/patches/hardware-interfaces-0006). -->
+     No eraser: no API names it, and its flag is off in this release (patch hardware/interfaces audio-apex-without-eraser). -->
 <audio_effects_conf version="2.0" xmlns="http://schemas.android.com/audio/audio_effects_conf/v2_0">
     <libraries>
         <library name="bassboostsw" path="libbassboostsw.so"/>

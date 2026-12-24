@@ -1,0 +1,20 @@
+NFC: a reader without host card emulation
+
+Without the features android.hardware.nfc.hce and hcef there is no
+CardEmulationManager, but enabling NFC calls it: a NullPointerException at
+each start. Check mIsHceCapable first, as elsewhere in the file.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -1888,7 +1888,7 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+             WatchDogThread watchDog = new WatchDogThread("enableInternal", INIT_WATCHDOG_MS);
+             watchDog.start();
+ 
+-            mCardEmulationManager.updateForDefaultSwpToEuicc();
++            if (mIsHceCapable) mCardEmulationManager.updateForDefaultSwpToEuicc();
+             try {
+                 mRoutingWakeLock.acquire();
+                 try {

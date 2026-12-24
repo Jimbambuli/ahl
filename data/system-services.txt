@@ -34,8 +34,8 @@ native cameraserver    cameraserver (init class main): the service "media.camera
 native dnsresolver     ConnectivityService's constructor takes IDnsResolver (ConnectivityService.java getDnsResolver, requireNonNull):
 #                       the DnsResolver module unchanged in ahl_resolv (netd's part, data/ahl_resolv.rc), which also serves
 #                       bionic's resolver at /dev/socket/dnsproxyd; its uid check (the tethering APEX's dns_helper) without
-#                       BPF maps with packages-modules-Connectivity-0002
-native lmkd            AOSP's low memory killer daemon (init class core), unchanged but for one patch (system-memory-lmkd-0001): ProcessList's
+#                       BPF maps with packages/modules/Connectivity without-the-bpf-filesystem
+native lmkd            AOSP's low memory killer daemon (init class core), unchanged but for one patch (system/memory/lmkd oom-scores-without-privileges): ProcessList's
 #                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
 #                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, and reports
 #                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
@@ -79,7 +79,7 @@ step keyattestation     :1596-1598 KeyAttestationApplicationIdProviderService (k
 step keychain           :1601 KeyChainSystemService (tells the KeyChain app of removed packages, whose key grants end)
 step schedulingpolicy   :1609-1610 SchedulingPolicyService ("scheduling_policy"): audioserver asks it for SCHED_FIFO of its fast
 #                       mixer and capture threads and of an app's audio callback thread (requestPriority, which waits for the
-#                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks-base-0023).
+#                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks/base pids-as-the-caller-names-them).
 #                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio, AHL 8.3 §10)
 step telecom            :1616-1622 TelecomLoaderService: at "ready" it binds TelecomService (the app Telecom, in this process): the calls of
 #                       apps with a self-managed account; no dialer and no calls of a modem
@@ -104,7 +104,7 @@ step cameraproxy        :1716-1720 CameraServiceProxy (not with config.disable_c
 #                       reports to (the device's state, the cameras' use)
 step wms                :1724-1764 WindowManagerService, input start, windowManagerAndInputReady; AHL: the desktop's close and focus of a
 #                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
-#                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks-base-0024)
+#                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks/base navigation-bar-of-a-floating-task)
 step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of the APEX com.android.bt: bluetooth_manager) with
 #                       FEATURE_BLUETOOTH, which the product declares on every desktop (a named deviation as Wi-Fi's, round
 #                       R27). Its stack is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3
@@ -159,12 +159,12 @@ step wifi               :2203-2213 WifiService and WifiScanningService (service-
 #                       the Wi-Fi state); the desktop's NetworkManager runs the device, the world has no wificond, supplicant or
 #                       Wi-Fi HAL, so WifiService has no interface of its own; the network NetworkManager
 #                       has on the device is the agent of step network, with its WifiInfo; WifiService reports NetworkManager's state,
-#                       connection and scans as externally managed Wi-Fi (packages-modules-Wifi-0001, ahl.HostWifi of step network)
+#                       connection and scans as externally managed Wi-Fi (packages/modules/Wifi wifi-run-by-another-system, ahl.HostWifi of step network)
 step pacproxy           :2254-2260 PacProxyService ("pac_proxy"; PacProxyManager): a PAC script's proxy, evaluated by AOSP's
 #                       PacProcessor app with the WebView's PacProcessor, served by its ProxyHandler app on a local port
 #                       (com.android.pacprocessor, com.android.proxyhandler: data/device-modules.txt)
 step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar, libservice-connectivity with
-#                       packages-modules-Connectivity-0001), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
+#                       packages/modules/Connectivity without-the-bpf-filesystem), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
 step securitystate      :2272-2275 SecurityStateManagerService ("security_state"; SecurityStateManager: the patch levels of system, kernel, WebView)
 step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnService.prepare, VpnManager); its systemReady at
 #                       "ready" (:3445-3452). No VPN app runs here (AHL 8.3 §9): its consent dialog (VpnDialogs) is not in the
@@ -193,7 +193,7 @@ step adb                :2496-2501 AdbService (IAdbManager, "adb"): Android's de
 #                       DebuggingPreferenceController); the world has no adbd, so debugging over USB or Wi-Fi stays off
 step usb                :2504-2512 UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the
 #                       desktop's USB portal has a device at the world's start; without it no service, as a device without a USB
-#                       host port. Its devices are the portal's (frameworks-base-0038, ahl.HostUsb): the portal's dialog is the
+#                       host port. Its devices are the portal's (frameworks/base usb-devices-of-a-portal, ahl.HostUsb): the portal's dialog is the
 #                       app's permission, openDevice hands out the portal's descriptor; no USB accessory mode, no USB port HAL
 step hardwareproperties :2527-2533 HardwarePropertiesManagerService (HardwarePropertiesManager: a device owner's temperatures)
 step twilight           :2538 TwilightService (UiModeManagerService's automatic night, ColorDisplayService: sunrise and sunset at the location)
@@ -259,7 +259,7 @@ step ready              :3107-3474 lock settings ready, boot phases 480-600, Per
 #                       GameManagerService (:3246-3248, "game": an app's GameManager), after it AppSearch (:3282-3283, "app_search")
 #                       before phase 520 RangingService (:3260-3272; the feature bluetooth_le), after it AppCompatOverridesService
 #                       (:3297) and HealthConnectManagerService (:3301; its app HealthConnectController is in its APEX);
-#                       after phase 600 TetheringManager's service (:3496-3509), in this process (packages-modules-Connectivity-0004): it
+#                       after phase 600 TetheringManager's service (:3496-3509), in this process (packages/modules/Connectivity tethering-in-the-system-process): it
 #                       answers "not supported" (ro.tether.denied), sharing the network is the desktop's
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
@@ -282,7 +282,7 @@ step desktopclipboard   AHL: the desktop's clipboard as one more participant in 
 #                       the system, an app's clip as the bridge's selection; text and HTML: ahl.DesktopClipboard
 step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
 #                       desktop's drag as WindowManager's external drag, an app's drag that leaves its window as the desktop's
-#                       (frameworks-base-0036); text, links, the desktop's files: ahl.DesktopDrag
+#                       (frameworks/base drags-with-the-host); text, links, the desktop's files: ahl.DesktopDrag
 step desktopfolders     AHL: the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's (device-world.sh, switches of AHL
 #                       Settings): what the desktop changes in them scanned by MediaProvider, as its FUSE daemon learns of changes on
 #                       a device, and all scanned after the boot: ahl.DesktopFolders

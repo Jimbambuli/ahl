@@ -338,7 +338,7 @@ final class SystemServices {
         });
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
-            // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks-base-0038)
+            // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 D.log("broker: no USB service (the desktop's USB portal had no device at the world's start)");
                 return;
@@ -483,7 +483,7 @@ final class SystemServices {
                     }
                 }
                 catch (Throwable e) { D.warn("system services: country detector running: " + android.util.Log.getStackTraceString(e)); }
-                // :3496-3509: TetheringManager's service, in this process (packages-modules-Connectivity-0004); init: :2141
+                // :3496-3509: TetheringManager's service, in this process (packages/modules/Connectivity tethering-in-the-system-process); init: :2141
                 try {
                     android.net.ConnectivityModuleConnector.getInstance().init(ctx);
                     android.net.ConnectivityModuleConnector.getInstance().startModuleService("android.net.ITetheringConnector",

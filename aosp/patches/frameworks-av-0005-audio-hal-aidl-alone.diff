@@ -1,0 +1,19 @@
+libaudiohal: only the AIDL implementation
+
+libaudiohal comes with an implementation for each version of the HIDL audio
+HAL. FactoryHal loads the one the VINTF manifest declares: AIDL. Leave out the
+others, which AHL cannot use without hwservicemanager.
+
+diff --git a/media/libaudiohal/Android.bp b/media/libaudiohal/Android.bp
+--- a/media/libaudiohal/Android.bp
++++ b/media/libaudiohal/Android.bp
+@@ -23,9 +23,6 @@ cc_library_shared {
+     ],
+ 
+     required: [
+-        "libaudiohal@6.0",
+-        "libaudiohal@7.0",
+-        "libaudiohal@7.1",
+         "libaudiohal@aidl",
+     ],
+ 

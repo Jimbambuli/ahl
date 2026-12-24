@@ -1,0 +1,19 @@
+HTMLViewer: behind the desktop's programs
+
+HTMLViewer shows the licence pages of Settings and WebView, which name its
+package. For every other VIEW the desktop's programs answer
+(vendor/ahl/desktopfiles). Give its filter a lower priority, so that no
+chooser appears between the two.
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -28,7 +28,7 @@
+              android:label="@string/app_label"
+              android:theme="@android:style/Theme.DeviceDefault.Settings"
+              android:exported="true">
+-            <intent-filter>
++            <intent-filter android:priority="-1">
+                 <category android:name="android.intent.category.DEFAULT"/>
+                 <action android:name="android.intent.action.VIEW"/>
+                 <data android:scheme="content"/>

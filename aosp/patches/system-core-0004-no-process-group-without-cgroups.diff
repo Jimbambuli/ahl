@@ -1,0 +1,22 @@
+libprocessgroup: no process group without cgroup v2
+
+Creating a process group fails if init has set up no cgroup v2 hierarchy, and
+ActivityManager then aborts the start of a WebView or app zygote's process.
+AHL runs Android's services without cgroups of their own. Report success in
+that case: there is no group to create.
+
+diff --git a/libprocessgroup/processgroup.cpp b/libprocessgroup/processgroup.cpp
+--- a/libprocessgroup/processgroup.cpp
++++ b/libprocessgroup/processgroup.cpp
+@@ -755,7 +755,10 @@ int createProcessGroup(uid_t uid, pid_t initialPid, bool memControl) {
+     }
+ 
+     std::string cgroup;
+-    CgroupGetControllerPath(CGROUPV2_HIERARCHY_NAME, &cgroup);
++    if (!CgroupGetControllerPath(CGROUPV2_HIERARCHY_NAME, &cgroup)) {
++        // No cgroup v2 hierarchy was set up: there is no process group to create.
++        return 0;
++    }
+     return createProcessGroupInternal(uid, initialPid, cgroup, true);
+ }
+ 

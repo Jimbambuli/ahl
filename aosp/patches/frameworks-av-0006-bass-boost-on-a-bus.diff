@@ -1,0 +1,25 @@
+libbundleaidl: bass boost and virtualizer on an output bus
+
+Both effects turn themselves off on devices they are not meant for, but not on
+a submix, whose device is unknown. The same holds for an output bus, on which
+each app of AHL plays: treat it as the submix.
+
+diff --git a/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp b/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
+--- a/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
++++ b/media/libeffects/lvm/wrapper/Aidl/BundleContext.cpp
+@@ -300,6 +300,7 @@ bool BundleContext::isDeviceSupportedBassBoost(
+                                              AudioDeviceDescription::CONNECTION_BT_SCO} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_SPEAKER,
+                                              AudioDeviceDescription::CONNECTION_BT_A2DP} &&
++            device != AudioDeviceDescription{AudioDeviceType::OUT_BUS, ""} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_SUBMIX,
+                                              AudioDeviceDescription::CONNECTION_VIRTUAL}) {
+             return false;
+@@ -319,6 +320,7 @@ bool BundleContext::isDeviceSupportedVirtualizer(
+                                              AudioDeviceDescription::CONNECTION_BT_A2DP} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_HEADSET,
+                                              AudioDeviceDescription::CONNECTION_USB} &&
++            device != AudioDeviceDescription{AudioDeviceType::OUT_BUS, ""} &&
+             device != AudioDeviceDescription{AudioDeviceType::OUT_SUBMIX,
+                                              AudioDeviceDescription::CONNECTION_VIRTUAL}) {
+             return false;

@@ -22,7 +22,7 @@
          width of 600 dp, else such an app takes the whole display). WindowManager keeps the app's own size and scales it
          into the window the user sizes, letterboxed (size compatibility mode), as on a large screen or in desktop windowing. -->
     <integer name="config_supportsNonResizableMultiWindow">1</integer>
-    <!-- Signature spoofing (frameworks-base-0028) for microG alone: the SHA-256 digest of the certificate microG signs
+    <!-- Signature spoofing (frameworks/base signature-spoofing) for microG alone: the SHA-256 digest of the certificate microG signs
          its packages with (GmsCore com.google.android.gms and its companion com.android.vending, from
          microg.org/fdroid/repo). Only a package of this signer obtains android.permission.FAKE_PACKAGE_SIGNATURE and is
          reported with the certificate its manifest names (Google's), so that apps built with Google Play Services
@@ -43,7 +43,7 @@
          KeyguardService): AHL's DesktopKeyguard in AhlDesktopFiles. A secured user is locked from the world's start until
          its credential is confirmed in Android's prompt (Settings' ConfirmDeviceCredentialActivity); round R61. -->
     <string name="config_keyguardComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopKeyguard</string>
-    <!-- The fingerprint HAL's enrollments are the user's (frameworks-base-0041): the fingers the user enrolled at the
+    <!-- The fingerprint HAL's enrollments are the user's (frameworks/base fingerprints-enrolled-by-the-host): the fingers the user enrolled at the
          desktop (fprintd), which AHL's fingerprint HAL lists (owner's decision F1 of 18.12.2026); Android takes them and
          never removes them from the HAL -->
     <bool name="config_fingerprintHalOwnsEnrollments">true</bool>

@@ -1,0 +1,25 @@
+AppCompat: a fixed-size app fills a freeform window
+
+An app in size compatibility mode is scaled down into a smaller window, but up
+into a larger one only in desktop mode. On a device with freeform window
+management the user sizes the windows as well: scale up there too, at the
+app's aspect ratio. Other devices are unchanged.
+
+diff --git a/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java b/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java
+--- a/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java
++++ b/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java
+@@ -580,8 +580,13 @@ class AppCompatSizeCompatModePolicy {
+         // Allow an application to be up-scaled if its window is smaller than its
+         // original container, if it's a freeform window in desktop mode, or if display or windowing
+         // mode has changed in some special conditions.
++        // a freeform window of a device with freeform window management (a PC: the windows of
++        // its display are a desktop's) is sized by the user as one of desktop mode
++        final boolean pcWindow = newParentConfig.windowConfiguration.getWindowingMode()
++                == android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
++                && mActivityRecord.mAtmService.mSupportsFreeformWindowManagement;
+         final boolean shouldAllowUpscaling = !(contentW <= viewportW && contentH <= viewportH)
+-                || isInDesktopMode
++                || isInDesktopMode || pcWindow
+                 || shouldAllowUpscalingForDisplayOrWindowingModeChange(isInDesktopMode);
+         return shouldAllowUpscaling ? Math.min(
+                 (float) viewportW / contentW, (float) viewportH / contentH) : 1f;

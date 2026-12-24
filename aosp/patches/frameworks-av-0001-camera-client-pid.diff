@@ -1,0 +1,20 @@
+CameraService: an untrusted client's pid is the calling pid
+
+CameraService refuses a client that names another pid than the binder
+caller's. An app of AHL has a pid namespace of its own and names itself by its
+number there. Use the calling pid for untrusted callers, whatever they name.
+Trusted callers may still connect for others.
+
+diff --git a/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp b/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp
+--- a/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp
++++ b/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp
+@@ -422,6 +422,9 @@ bool AttributionAndPermissionUtils::resolveClientPid(/*inout*/ int& clientPid) {
+     bool validPid = true;
+     if (clientPid == hardware::ICameraService::USE_CALLING_PID) {
+         clientPid = callingPid;
++    } else if (!isTrustedCallingUid(callingUid)) {
++        // The pid an app names may be one of its own pid namespace.
++        clientPid = callingPid;
+     } else {
+         validPid = isTrustedCallingUid(callingUid) || (clientPid == callingPid);
+     }

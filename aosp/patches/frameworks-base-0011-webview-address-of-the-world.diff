@@ -1,0 +1,27 @@
+WebView loader: the library's address space at one address in all zygotes
+
+On a device all apps come from one zygote, which reserves the address space of
+the WebView library once, so they share its relocated pages. In AHL each app
+has its own zygote. They all reserve the address named by AHL_WEBVIEW_ADDRESS,
+which is chosen anew at each start. If it is taken, or without the variable,
+the kernel chooses as before and the pages are not shared.
+
+diff --git a/native/webview/loader/loader.cpp b/native/webview/loader/loader.cpp
+--- a/native/webview/loader/loader.cpp
++++ b/native/webview/loader/loader.cpp
+@@ -52,7 +52,14 @@ jint LIBLOAD_FAILED_TO_FIND_NAMESPACE;
+ jboolean DoReserveAddressSpace(jlong size) {
+   size_t vsize = static_cast<size_t>(size);
+ 
+-  void* addr = mmap(NULL, vsize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++  // AHL: a zygote per app; at the address the world chose for all of them the relro file is shared as on a device
++  void* addr = MAP_FAILED;
++  if (const char* world = getenv("AHL_WEBVIEW_ADDRESS")) {
++    void* want = reinterpret_cast<void*>(strtoull(world, NULL, 16));
++    addr = mmap(want, vsize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
++    if (addr == MAP_FAILED) ALOGW("Address %p for libwebviewchromium.so taken: %s", want, strerror(errno));
++  }
++  if (addr == MAP_FAILED) addr = mmap(NULL, vsize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+   if (addr == MAP_FAILED) {
+     ALOGE("Failed to reserve %zd bytes of address space for future load of "
+           "libwebviewchromium.so: %s",
