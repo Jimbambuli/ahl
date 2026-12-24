@@ -11,4 +11,9 @@
     <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"លំនាំមិនត្រឹមត្រូវ"</string>
     <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"ពាក្យសម្ងាត់មិនត្រឹមត្រូវ"</string>
     <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"ការព្យាយាម​ចូលខុស​ច្រើនដងពេក។\nសូមព្យាយាម​ម្តងទៀត​ក្នុងរយៈពេល <xliff:g id="NUMBER">%d</xliff:g> វិនាទី។"</string>
+    <string name="accessibility_back" msgid="6530104400086152611">"ថយក្រោយ"</string>
+    <string name="biometric_dialog_logo" msgid="7681107853070774595">"និមិត្តសញ្ញាកម្មវិធី"</string>
+    <string name="biometric_dialog_content_view_more_options_button" msgid="2663810393874865475">"ជម្រើស​ច្រើន​ទៀត"</string>
+    <string name="biometric_dialog_fallback_title" msgid="2337887849267443214">"ផ្ទៀងផ្ទាត់តាមវិធីផ្សេងទៀត"</string>
+    <string name="biometric_dialog_fallback_button" msgid="7808939083554391449">"ផ្ទៀងផ្ទាត់តាមវិធីផ្សេងទៀត"</string>
 </resources>

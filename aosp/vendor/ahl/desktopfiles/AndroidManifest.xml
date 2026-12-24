@@ -16,6 +16,8 @@
     <!-- DesktopBiometricPrompt: the desktop's key confirmed by the desktop's fingerprint reader (FingerprintManager) -->
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- ... its app's icon and label -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- DesktopOpen: media an app names by its path (VIEW of a file: Uri), as a device's gallery reads them; AudioPicker: a
          sound's read grant for the app that picks; granted by default -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

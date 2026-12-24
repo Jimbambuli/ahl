@@ -11,4 +11,9 @@
     <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"غلط پیٹرن"</string>
     <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"غلط پاس ورڈ"</string>
     <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"کافی زیادہ غلط کوششیں کی گئیں۔\n <xliff:g id="NUMBER">%d</xliff:g> سیکنڈ بعد دوبارہ کوشش کریں۔"</string>
+    <string name="accessibility_back" msgid="6530104400086152611">"واپس جائیں"</string>
+    <string name="biometric_dialog_logo" msgid="7681107853070774595">"ایپ لوگو"</string>
+    <string name="biometric_dialog_content_view_more_options_button" msgid="2663810393874865475">"مزید اختیارات"</string>
+    <string name="biometric_dialog_fallback_title" msgid="2337887849267443214">"دوسرے طریقے سے توثیق کریں"</string>
+    <string name="biometric_dialog_fallback_button" msgid="7808939083554391449">"دوسرے طریقے کی توثیق کریں"</string>
 </resources>
