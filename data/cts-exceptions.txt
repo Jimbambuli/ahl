@@ -1148,3 +1148,27 @@ android.app.cts.fgstest.ActivityManagerFgsBgStartTest#testVisibleActivityGracePe
 
 [no WearableSensingManagerService (another form factor, as CtsWearableSensingServiceTestCases): WearableSensingManager is null]
 android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_closePipeInWearableHotwordResult_notifiesWearable
+
+[the adb shell has no network (tests/cts/README.md): the test hears the app over `adb reverse localabstract:...`, whose socket is in the shell's network namespace, not in the app's]
+android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAgentAppExternal
+android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAgentAppInternal
+android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAgentStartupAgents
+android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAttachDuringBind
+android.jvmti.cts.JvmtiAttachingHostTest#testJvmtiAttachEarly
+
+[profiles are left out (data/device-modules.txt: simpleperf*), and the adb shell has no /sys/devices/system/cpu ("can't open online cpu information")]
+cmd_api#java_app
+record_cmd#no_options
+record_cmd#sample_period_option
+record_cmd#freq_option
+record_cmd#output_file_option
+record_cmd#dump_build_id_feature
+record_cmd#event_modifier
+record_cmd#dwarf_callchain_sampling
+record_cmd#no_unwind_option
+record_cmd#existing_processes
+record_cmd#mmap_page_option
+record_cmd#no_dump_symbols
+record_cmd#group_option
+record_cmd#duration_option
+record_cmd#handle_SIGHUP
