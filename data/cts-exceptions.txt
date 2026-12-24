@@ -749,6 +749,23 @@ android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testSc
 android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyBeforeAppLaunch_withToast
 android.sensitivecontentprotection.cts.ViewSensitiveContentTest#testToastIsShown
 
+[a text toast is the desktop's notification (ahl.DesktopStatusBar), the test looks for a toast window over the app; such a notification takes no touch of the app]
+android.server.wm.input.WindowUntrustedTouchTest#testWhenSelfTextToastWindow_allowsTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenTextToastWindow_allowsTouch
+
+[no animation between activities (AOSP's fallback transition player ends a transition at once, there is no WM Shell; the desktop animates its windows), so a new activity is there or gone at once; the tests wait for a running one]
+android.server.wm.input.WindowUntrustedTouchTest#testLongEnterAnimations_areLimited
+android.server.wm.input.WindowUntrustedTouchTest#testLongExitAnimations_areLimited
+android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationAboveThresholdAndNewActivityNotTouchable_blocksTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationBelowThresholdAndNewActivityNotTouchable_allowsTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenEnterAnimationBelowThresholdAndNewActivityTouchable_blocksTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationAboveThresholdFromSameUid_allowsTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationAboveThreshold_blocksTouch
+android.server.wm.input.WindowUntrustedTouchTest#testWhenExitAnimationBelowThreshold_allowsTouch
+
+[AOSP on a display of free windows: an activity with a <layout> of its own, started into a task, gives that task its size (TaskLaunchParamsModifier); the test's activity below is made again for it and with it goes the touch the test waits for]
+android.input.cts.IncompleteMotionTest#testIncompleteMotion
+
 [the consent to a screen capture is AhlDesktopFiles' DesktopScreenCast, the test reads the texts of SystemUI's (which app or screen to choose)]
 android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_defaultDisplayConfig
 android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_overrideDefaultDisplayConfig
