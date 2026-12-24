@@ -1,7 +1,7 @@
 # The WebView: Chromium's own, unchanged, built with components/webview/build.sh (docs/webview.md). AHL's build takes the finished APK of the architecture,
 # checked, from $C/src/webview, or once from the release it hangs at. Sourced by components/aosp.sh (sync_vendor puts it into the tree) and device.sh (its key).
 WV_VERSION=$(awk '$1 == "version" {print $2}' $R/data/webview-sources.txt)
-WV_SHA256_x86_64=0
+WV_SHA256_x86_64=5c3ac5e19552b0e5914e895653614857147e89f03eccf75d7116f90a9c7a6ae3
 webview_apk() {   # ARCH (x86_64, arm64)
   local a=${1:-x86_64} n=WV_SHA256_${1:-x86_64} f to=$X/vendor/ahl/webview/webview.apk url
   [ -n "${!n:-}" ] || { echo "webview: no APK for $a"; return 1; }
