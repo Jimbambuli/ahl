@@ -17,6 +17,8 @@ public class Rcv extends BroadcastReceiver {
         if ("io.github.jimbambuli.ahl.OVERLAY".equals(in.getAction())) overlay(c, in.getBooleanExtra("remove", false), in.getStringExtra("kind"));
         if ("io.github.jimbambuli.ahl.LOGCAT".equals(in.getAction())) logcat(c, goAsync(), in.getBooleanExtra("mark", false));
         if ("io.github.jimbambuli.ahl.LOGBURST".equals(in.getAction())) burst(c, goAsync(), in.getIntExtra("threads", 8), in.getIntExtra("lines", 500));
+        if ("io.github.jimbambuli.ahl.HANG".equals(in.getAction())) android.os.SystemClock.sleep(in.getIntExtra("ms", 0));
+        if ("io.github.jimbambuli.ahl.EXITS".equals(in.getAction())) exits(c);
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
@@ -50,6 +52,23 @@ public class Rcv extends BroadcastReceiver {
         } catch (RuntimeException e) {
             System.err.println("RCV " + c.getPackageName() + " overlay: " + e);
         }
+    }
+
+    /** EXITS: why the app's processes ended, and what the report of one that did not respond says of its main thread; the download cache's directory */
+    private static void exits(Context c) {
+        String pkg = c.getPackageName();
+        for (android.app.ApplicationExitInfo i : c.getSystemService(android.app.ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 0)) {
+            String t = "none";
+            try (java.io.InputStream in = i.getTraceInputStream()) {
+                if (in != null) {
+                    String s = new String(in.readAllBytes());
+                    t = s.length() + " own " + s.contains("Cmd line: " + pkg) + " other " + s.replace("Cmd line: " + pkg, "").contains("Cmd line: ") + " main " + s.contains("Rcv.onReceive");
+                }
+            } catch (java.io.IOException e) { t = e.toString(); }
+            System.err.println("RCV " + pkg + " exit reason " + i.getReason() + " trace " + t);
+        }
+        java.io.File d = android.os.Environment.getDownloadCacheDirectory();
+        System.err.println("RCV " + pkg + " exits done, cache " + d + " directory " + d.isDirectory() + " writable " + d.canWrite());
     }
 
     /** LOGBURST: THREADS threads log LINES lines each at once (tag BURST). */
