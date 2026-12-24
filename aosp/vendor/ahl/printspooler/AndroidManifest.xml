@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP's PrintSpooler (its manifest is merged from PrintSpoolerLib) without its dialog: the desktop has the printers and the dialog (the Print portal). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="com.android.printspooler">
+    <!-- AOSP's finds printers by Wi-Fi -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <application android:name=".desktop.SpoolerApplication" android:label="@string/app_label">
+        <activity android:name=".ui.PrintActivity" tools:node="remove" />
+        <activity android:name=".ui.SelectPrinterActivity" tools:node="remove" />
+        <activity android:name=".ui.AddPrinterActivity" tools:node="remove" />
+        <!-- in the app's task, as PrintActivity: the app's window stays, the desktop's dialog belongs to it -->
+        <activity android:name=".desktop.PrintDialog" android:exported="true" android:permission="android.permission.BIND_PRINT_SPOOLER_SERVICE"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
+            <intent-filter>
+                <action android:name="android.print.PRINT_DIALOG" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="printjob" android:pathPattern="*" />
+            </intent-filter>
+        </activity>
+        <service android:name=".desktop.DesktopPrintService" android:label="@string/desktop_printers" android:exported="true"
+            android:permission="android.permission.BIND_PRINT_SERVICE">
+            <intent-filter>
+                <action android:name="android.printservice.PrintService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

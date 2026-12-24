@@ -359,6 +359,11 @@ final class SystemServices {
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
         steps.put("dream", () -> ssm.startService("com.android.server.dreams.DreamManagerService"));
+        // SystemServer :2660-2664: with FEATURE_PRINTING, which device-world.sh declares when the desktop has the Print portal
+        steps.put("print", () -> {
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING))
+                ssm.startService(com.android.server.print.PrintManagerService.class);
+        });
         steps.put("attestation", () -> ssm.startService("com.android.server.security.AttestationVerificationManagerService"));
         steps.put("restrictions", () -> ssm.startService(com.android.server.restrictions.RestrictionsManagerService.class));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));

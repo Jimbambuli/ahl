@@ -148,6 +148,8 @@
 #          auto-cancel removes it at the portal (RemoveNotification); an action of an id the world did not add is refused
 #   midi   the desktop's MIDI devices (tests/smoke/midi.sh) through the manifest right xdg-run/pipewire-0, as audio: listed, notes and
 #          system exclusive messages both ways, the NDK
+#   print  printtest prints on the session's Print portal (a fake one, tests/smoke/printfake.py): the dialog with the app's window as
+#          its parent, the document through the sandbox to the portal, a job the user cancels
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
 #          what was changed a moment before is there at the next start (natively the part persist)
@@ -261,7 +263,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest printtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -353,7 +355,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( while :; do if [ -s '$O'/shot-want ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-$(cat '$O'/shot-want).png > /dev/null 2>&1; rm -f '$O'/shot-want; fi; sleep 0.2; done ) & fi
-  if [ '$C' = splash ] || [ '$C' = quit ]; then   # the desktop: KWin of this session
+  if [ '$C' = splash ] || [ '$C' = quit ] || [ '$C' = print ]; then   # the desktop: KWin of this session
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin; fi
   if [ '$C' = splash ]; then   # the splash screens as the desktop has them (until in.sh ends): first seen and gone (ms, pid), their status, a screenshot
@@ -414,6 +416,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = notify ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/notify-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+  if [ '$C' = print ]; then   # the session'"'"'s Print portal: a fake one, the documents it gets in OUTDIR/pdf
+    mkdir -p '$O'/pdf; rm -f '$O'/pdf/*; python3 -I '$S'/printfake.py '$O'/pdf > '$O'/print-portal.log 2>&1 &
+    for i in $(seq 100); do grep -qs ready '$O'/print-portal.log && break; sleep 0.1; done; fi
   if [ '$C' = entries ] || [ '$C' = open ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
@@ -972,6 +977,11 @@ PY
     chk "a system exclusive message there and back" "grep -q 'exclusive 700 back 700 same true' $M"
     chk "the NDK: $(grep -o 'native .*' $M | head -1)" "grep -qE 'native type 1 in 1 out 2 got 91 41 50 ' $M"
     chk "no command failed, no crash" "! grep -q 'MUSIC FAILED' $M && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt";;
+  print)
+    X=$O/log/io.github.jimbambuli.ahl.print.log P=$O/print-portal.log
+    chk "the desktop's print dialog, the app's window its parent" "grep -qE '^PreparePrint a5 parent=wayland:[^ ]+ ' $P"
+    chk "the document as the dialog answered (A5 across, pages 2, 3 and 5), the job completed" "[ \"\$(pdftotext $O/pdf/a5.pdf - | grep -o 'Page number [0-9]*' | grep -o '[0-9]*\$' | tr '\n' ' ')\" = '2 3 5 ' ] && pdfinfo $O/pdf/a5.pdf | grep -qE 'Page size: +59[0-9](\.[0-9]+)? x (419|420)' && grep -q 'PR a5 state 5 completed' $X"
+    chk "cancelled in the dialog: the job cancelled" "grep -q 'PR no state 7 cancelled' $X";;
   home)
     chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
     chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"

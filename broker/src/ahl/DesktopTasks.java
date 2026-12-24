@@ -253,6 +253,9 @@ final class DesktopTasks {
                         DesktopDrag.line(w);
                     } else if (w[0].equals("ime") && w.length > 1) {
                         DesktopInput.line(w);
+                    } else if (w[0].equals("exported") && w.length > 2) {
+                        java.util.concurrent.CompletableFuture<String> f = exports.remove(id);
+                        if (f != null) f.complete(w[2]);
                     } else if (w[0].equals("outside")) {
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE);
                     } else if (w[0].equals("blur")) {
@@ -722,6 +725,21 @@ final class DesktopTasks {
     static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
     private static synchronized void send(String line) { send(line, null); }
+
+    private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> exports = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The task's window as a portal's parent_window (xdg-foreign); "" where it has none or the compositor lacks the protocol. Waits for the bridge */
+    static String parentWindow(int id) {
+        java.util.concurrent.CompletableFuture<String> f = exports.computeIfAbsent(id, k -> new java.util.concurrent.CompletableFuture<>());
+        send("export " + id);
+        try {
+            String h = f.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            return h.equals("-") ? "" : "wayland:" + h;
+        } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            exports.remove(id, f);
+            D.warn("desktop tasks: export " + id + ": " + e);
+            return "";
+        }
+    }
 
     static void frames(int id, boolean on) { send("frames " + id + (on ? " on" : " off")); }
 

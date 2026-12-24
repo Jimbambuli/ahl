@@ -208,6 +208,8 @@ step certblocklister    :2625-2627 CertBlocklister: the certificate blocklists o
 step blobstore          :2641 BlobStoreManagerService ("blob_store"; an app's BlobStoreManager: blobs shared between apps)
 step dream              :2646 DreamManagerService (UiModeManagerService asks it in every scheduled change of the night mode); the screen saver is
 #                       the desktop's: the overlay's config_dreamsSupported false
+step print              :2660 PrintManagerService (PrintManager) with FEATURE_PRINTING, which device-world.sh declares when the desktop has the
+#                       Print portal; the spooler is AOSP's with the desktop's print dialog (AhlPrintSpooler, ahl.DesktopPrint)
 step attestation        :2667 AttestationVerificationManagerService (CompanionDeviceManagerService's secure channel)
 step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPANION_DEVICE_SETUP: the product's
 #                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
@@ -324,7 +326,7 @@ absent IntrusionDetectionService sends security logs to a server
 absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising: sends data out; without on-device personalization's apps (its APEX's patch)
 absent OnDeviceIntelligenceManagerService,WearableSensingManagerService no provider configured
 absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,AttentionManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
-absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,PrintManagerService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService feature not declared: SystemServer does not start them either
+absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService feature not declared: SystemServer does not start them either
 absent ThemeManagerService,TaskContinuityManagerService,UniversalClipboardService,AnomalyDetectorService,UprobeStatsService,UserRecoveryManagerService,WatchRangingService flag off: SystemServer does not start them either
 absent BitmapOffloadService its only client, NotificationManagerService, has the flag for it off
 absent DynamicCodeLoggingService,SelinuxAuditLogsService daily jobs that log for the maker
