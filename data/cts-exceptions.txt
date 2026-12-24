@@ -1148,3 +1148,6 @@ android.app.cts.fgstest.ActivityManagerFgsBgStartTest#testVisibleActivityGracePe
 
 [no WearableSensingManagerService (another form factor, as CtsWearableSensingServiceTestCases): WearableSensingManager is null]
 android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_closePipeInWearableHotwordResult_notifiesWearable
+
+[the displays have no HDR types, so no codec lists HDR10 profiles (CodecInfoTest#testHDRDisplayCapabilities), but the AV1 case wants every clip supported, an HDR10 one among them; the other cases pass]
+android.mediav2.cts.AdaptivePlaybackTest#testAdaptivePlayback

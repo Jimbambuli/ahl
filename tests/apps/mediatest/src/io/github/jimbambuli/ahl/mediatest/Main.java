@@ -54,6 +54,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
     void run() {
         String[] steps = {"list", "extract", "bytes", "async", "remux", "encode", "rates", "insurface", "noeos", "broken", "surface", "bars", "player", "http", "avplayer", "recorder", "perf"};
+        if (getIntent().hasExtra("steps")) steps = getIntent().getStringExtra("steps").split(",");
         for (String s : steps) {
             try {
                 switch (s) {
@@ -101,6 +102,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                     case "player": waitSurface(); player(DIR + "quad.mp4"); break;
                     case "http": http(); break;
                     case "avplayer": waitSurface(); avplayer(DIR + "tone2.mp4"); break;
+                    case "switch": waitSurface(); new Switch(DIR + "switch/", surface).run(); break;
                     case "recorder": recorder(DIR + "rec.mp4"); break;
                     case "perf": if (waitSurface()) { log("perf start"); perf(); } break;
                 }
