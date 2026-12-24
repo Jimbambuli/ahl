@@ -150,7 +150,37 @@ def spread(names, n):
     names = sorted(set(names)); return names[::step(len(names), n)]
 
 
-def output(*cmd): return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+DUMPS = set()   # the running programs of lines()
+
+
+def lines(*cmd):
+    """A program's output line by line: the dump of a module's classes can be gigabytes"""
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as p:
+        DUMPS.add(p)
+        try: yield from p.stdout
+        finally: DUMPS.discard(p)
+
+
+def dex_tests(dump):
+    """The number of tests in dexdump's lines: JUnit 4 by its annotation, JUnit 3 by a public void test...()"""
+    junit4 = junit3 = 0; name = kind = ''
+    for l in dump:
+        junit4 += l.count(' Lorg/junit/Test;')
+        junit3 += bool(re.match(r" +access +: 0x0001 ", l) and re.match(r" +type +: '\(\)V'$", kind) and re.match(r" +name +: 'test\w+'$", name))
+        name, kind = kind, l
+    return max(junit4, junit3)
+
+
+def class_tests(dump):
+    """CLASS#METHOD of the tests in javap's lines"""
+    name = method = None
+    for l in dump:
+        if l.startswith('Classfile '): name = method = None
+        elif name is None and (m := re.match(r'(public .*?)class ([\w.$]+)', l)): name = '' if 'abstract' in m[1] else m[2]
+        elif re.match(r'  \w', l):
+            m = re.match(r'  public (?:final )?void (\w+)\(\)', l); method = m and m[1]
+            if name and method and method.startswith('test'): yield f'{name}#{method}'
+        elif name and method and l.endswith('org.junit.Test\n'): yield f'{name}#{method}'
 
 
 def sample(module, n):
@@ -160,8 +190,7 @@ def sample(module, n):
     if kinds & {'AndroidJUnitTest', 'LibcoreTest'}:
         count = 0
         for apk in d.rglob('*.apk'):
-            dump = output(AOSP / 'prebuilts/sdk/tools/linux/bin/dexdump', '-a', apk)
-            count = max(count, dump.count(b' Lorg/junit/Test;'), len(re.findall(rb"\n +name +: 'test\w+'\n +type +: '\(\)V'\n +access +: 0x0001 ", dump)))   # JUnit 4, JUnit 3
+            count = max(count, dex_tests(lines(AOSP / 'prebuilts/sdk/tools/linux/bin/dexdump', '-a', apk)))
         shard = ['instrumentation-arg:numShards:=%d', 'instrumentation-arg:shardIndex:=0']
     elif 'GTest' in kinds:
         count = max((len(set(re.findall(rb'\d\w+_Test\0', f.read_bytes()))) for f in d.rglob('*') if f.is_file()), default=0) or 100   # built without type names: not known
@@ -173,20 +202,19 @@ def sample(module, n):
         for jar in {j for t in tests for j in values(t, 'jar')} if 'JarHostTest' in kinds else ():
             path = next(d.rglob(jar), None)
             if not path: continue
-            with zipfile.ZipFile(path) as z: classes = [c[:-6].replace('/', '.') for c in z.namelist() if c.startswith(('android', 'com/android')) and c.endswith('.class')]
+            with zipfile.ZipFile(path) as z:   # by their constants: most classes are those of libraries, whose dump would take minutes
+                classes = [c[:-6].replace('/', '.') for c in z.namelist() if c.startswith(('android', 'com/android')) and c.endswith('.class')
+                           and re.search(rb'Lorg/junit/Test;|\x01\0.test', z.read(c), re.S)]
             if not classes: continue
-            for text in output(suite / 'jdk/bin/javap', '-v', '-cp', path, *classes).decode(errors='replace').split('\nClassfile '):
-                head = re.search(r'^(public .*?)class ([\w.$]+)', text, re.M)
-                if head and 'abstract' not in head[1]:
-                    found += [f'{head[2]}#{m[1]}' for m in re.finditer(r'^  public (?:final )?void (\w+)\(\)(.*?)(?=^  \w|\Z)', text, re.M | re.S) if 'org.junit.Test\n' in m[2] or m[1].startswith('test')]
+            found += class_tests(lines(suite / 'jdk/bin/javap', '-J-Xmx1g', '-v', '-cp', path, *classes))
         if step(len(set(found)), n) > 1: filters = spread(found, n)
         return [a for f in filters for a in ('--include-filter', f'{module} {f}')]
     return [a for s in shard for a in ('--module-arg', f'{module}:' + (s % step(count, n) if '%' in s else s))] if step(count, n) > 1 else []
 
 
-def sample_args(modules, n):
+def sample_args(modules, n, ended):
     """{module: arguments}; a module with a class or method named is left as it is"""
-    with ThreadPoolExecutor(8) as pool: return dict(zip(modules, pool.map(lambda m: [] if ':' in m else sample(m, n), modules)))
+    with ThreadPoolExecutor(4) as pool: return dict(zip(modules, pool.map(lambda m: [] if ':' in m or ended.is_set() else sample(m, n), modules)))
 
 
 def results(stage):
@@ -195,6 +223,23 @@ def results(stage):
 
 
 def finished(d): return (d / 'test_result.xml').exists()
+
+
+def available():
+    """The machine's available memory in GB"""
+    return int(re.search(r'MemAvailable: +(\d+)', Path('/proc/meminfo').read_text())[1]) / 2 ** 20
+
+
+def guard(limit, stages, end):
+    """Ends the run, in order as ^C does, before the machine has less than limit GB available: others work on it. At half the limit its processes are killed; --resume goes on after both."""
+    while available() >= limit: time.sleep(1)
+    print(f'cts: less than {limit:g} GB of memory available: the run ends (cts run --resume goes on)', flush=True); end()
+    for p in list(DUMPS): p.kill()
+    while True:
+        if available() < limit / 2:
+            for s in list(stages.values()):
+                if s.process and s.process.poll() is None: os.killpg(s.process.pid, signal.SIGKILL)
+        time.sleep(1)
 
 
 class Stage:
@@ -248,6 +293,13 @@ def run(a):
     lists = module_list(); resume = a.resume is not None; lock(fcntl.LOCK_SH)
     if a.tree: TREE = a.tree.resolve()
     os.environ['AHL_TREE'] = str(TREE)   # broker/ahl in the worlds takes it before its own place
+    stages = {}; ended = threading.Event()
+
+    def end(*_):
+        ended.set()
+        for s in list(stages.values()):
+            if s.process and s.process.poll() is None: s.process.terminate()
+    threading.Thread(target=guard, args=(a.min_free, stages, end), daemon=True).start()
     if resume:
         out = a.resume.resolve(); plan = json.loads((out / 'run.json').read_text())
     else:
@@ -255,16 +307,14 @@ def run(a):
         if (out / 'run.json').exists(): sys.exit(f'cts: {out} has a run (--resume)')
         if len(os.fsencode(out / f'{max(KINDS, key=len)}/w{a.worlds}/run/ahl')) > 78: sys.exit(f'cts: {out}: too long a path for the sockets of its worlds, name a shorter one (--out)')
         for n in names: plan.setdefault(next((k for k in KINDS[1:] if match(n.split(':')[0], lists.get(k, []))), 'plain'), []).append(n)
-        out.mkdir(parents=True, exist_ok=True); (out / 'run.json').write_text(json.dumps(plan, indent=1))
-        if a.sample: (out / 'sample.json').write_text(json.dumps(sample_args(names, a.sample), indent=1))
-    stages = {k: Stage(out, k, plan[k], lists, a.tradefed) for k in KINDS if k in plan}
-    if resume: stages = {k: s for k, s in stages.items() if s.retry(a.failed)}
-    ended = threading.Event()
+        out.mkdir(parents=True, exist_ok=True); picked = sample_args(names, a.sample, ended) if a.sample else None
+        if ended.is_set(): sys.exit(1)   # the selection is not whole
+        if picked is not None: (out / 'sample.json').write_text(json.dumps(picked, indent=1))
+        (out / 'run.json').write_text(json.dumps(plan, indent=1))
+    stages.update({k: Stage(out, k, plan[k], lists, a.tradefed) for k in KINDS if k in plan})
+    if resume:
+        for k in [k for k, s in stages.items() if not s.retry(a.failed)]: del stages[k]
 
-    def end(*_):
-        ended.set()
-        for s in stages.values():
-            if s.process and s.process.poll() is None: s.process.terminate()
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP): signal.signal(s, end)
 
     def lane(kinds, worlds):
@@ -396,6 +446,7 @@ def main():
     r.add_argument('--tree', type=Path, help=f'the assembled tree (default {TREE})')
     r.add_argument('--out', type=Path, metavar='RUN', help='directory of the run (default: a new one in work/cts/runs)')
     r.add_argument('--resume', type=Path, metavar='RUN', help='go on with a run that was ended')
+    r.add_argument('--min-free', type=float, default=os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') / 2 ** 32, metavar='GB', help='end the run when the machine has less memory available (default: a quarter of its memory, %(default).0f GB)')
     r.add_argument('--failed', action='store_true', help='with --resume: the failed tests again too')
     r.add_argument('modules', nargs='*', metavar='MODULE[:CLASS[#METHOD]]'); r.set_defaults(f=run)
     x = s.add_parser('result', help='each module against data/cts-exceptions.txt'); x.add_argument('run', nargs='?', type=Path); x.set_defaults(f=result)

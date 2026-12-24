@@ -82,6 +82,8 @@ configurations name it (`art`, `framework`, `media`, `security` and so on). Pref
 ./cts run --resume RUN --failed   # the failed tests too
 ```
 
+The run ends itself in the same way when the machine has less than a quarter of its memory available (`--min-free GB`).
+
 This is Tradefed's own `retry`. It goes on behind the last finished module (a module that was running starts again), and its
 result contains the earlier ones. The tree must be the same: Tradefed compares the build fingerprint.
 
