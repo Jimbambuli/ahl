@@ -12,6 +12,7 @@ external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-and-fences.diff
 external/mesa3d external-mesa3d-0002-gralloc-cros-colour-of-a-buffer.diff
 external/mesa3d external-mesa3d-0003-venus-descriptor-pools-for-ycbcr.diff
 external/mesa3d external-mesa3d-0004-hardware-buffers-of-p010-and-rgbx.diff
+external/mesa3d external-mesa3d-0005-venus-fence-before-its-data.diff
 external/minigbm external-minigbm-0001-udmabuf-backend.diff
 external/minigbm external-minigbm-0002-udmabuf-layout-of-the-gpu.diff
 external/minigbm external-minigbm-0003-dataspace-of-a-buffer.diff

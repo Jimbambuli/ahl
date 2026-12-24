@@ -1,0 +1,69 @@
+venus: a signaled fence shows what its batch wrote
+
+Venus reads a fence's and a timeline semaphore's state from memory the GPU
+writes behind the batch. With RADV that write can be seen before the batch's
+own writes to host visible memory: an app that maps a buffer after its fence
+read the content of the frame before, or half of the new one. When the slot
+says signaled, wait for the renderer's fence, which follows at once.
+
+A fault of Mesa's own, independent of AHL.
+
+diff --git a/src/virtio/vulkan/vn_queue.c b/src/virtio/vulkan/vn_queue.c
+--- a/src/virtio/vulkan/vn_queue.c
++++ b/src/virtio/vulkan/vn_queue.c
+@@ -1623,9 +1623,12 @@
+              * synchronization validation errors, because the layer no
+              * longer sees any fence status checks and falsely believes the
+              * caller does not sync.
++             *
++             * Wait for its answer: the slot can be seen before what the batch
++             * wrote to host visible memory, only the fence makes that visible.
+              */
+-            vn_async_vkWaitForFences(dev->primary_ring, device, 1, &_fence,
+-                                     VK_TRUE, UINT64_MAX);
++            result = vn_call_vkWaitForFences(dev->primary_ring, device, 1,
++                                             &_fence, VK_TRUE, UINT64_MAX);
+          }
+       } else {
+          result = vn_call_vkGetFenceStatus(dev->primary_ring, device, _fence);
+@@ -2085,17 +2088,19 @@
+          /* When the timeline semaphore feedback slot gets signaled, the real
+           * semaphore signal operation follows after but the signaling isr can
+           * be deferred or preempted. To avoid racing, we let the renderer
+-          * wait for the semaphore by sending an asynchronous wait call for
+-          * the feedback value.
+-          * We also cache the counter value to only send the async call once
+-          * per counter value to prevent spamming redundant async wait calls.
++          * wait for the semaphore by sending a wait call for the feedback
++          * value.
++          * We also cache the counter value to only send the call once per
++          * counter value to prevent spamming redundant wait calls.
+           * The cached counter value requires a lock to ensure multiple
+-          * threads querying for the same value are guaranteed to encode after
+-          * the async wait call.
++          * threads querying for the same value are guaranteed to return after
++          * the wait call.
+           *
+           * This also helps resolve synchronization validation errors, because
+           * the layer no longer sees any semaphore status checks and falsely
+           * believes the caller does not sync.
++          *
++          * The answer is waited for as in vn_GetFenceStatus.
+           */
+          VkSemaphoreWaitInfo wait_info = {
+             .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+@@ -2106,8 +2111,12 @@
+             .pValues = &counter,
+          };
+ 
+-         vn_async_vkWaitSemaphores(dev->primary_ring, device, &wait_info,
+-                                   UINT64_MAX);
++         const VkResult result = vn_call_vkWaitSemaphores(
++            dev->primary_ring, device, &wait_info, UINT64_MAX);
++         if (result != VK_SUCCESS) {
++            simple_mtx_unlock(&sem->feedback.async_wait_mtx);
++            return vn_error(dev->instance, result);
++         }
+ 
+          /* search pending cmds for already signaled values */
+          simple_mtx_lock(&sem->feedback.cmd_mtx);
