@@ -27,7 +27,7 @@ sh package list packages -f com.android.webview > $O/provider.txt 2>&1
 sh package dump com.android.webview 2>&1 | grep -a -m3 'codePath=\|legacyNativeLibraryDir=\|primaryCpuAbi=' >> $O/provider.txt 2>&1
 timeout 60 bash $B/box.sh am cmd dumpsys webviewupdate > $O/update.txt 2>&1
 sh package install -S $(stat -c %s $B/web.apk) < $B/web.apk > $O/install.txt 2>&1
-sh activity start-activity -W -n io.github.jimbambuli.ahl.web/.Main > $O/start.txt 2>&1
+sh activity start-activity -W -n io.github.jimbambuli.ahl.web/.Main --ez debug true > $O/start.txt 2>&1
 # the app's lines: System.err of a device-ART app goes to logd
 for i in $(seq 600); do grep -rqs 'WEB pixels' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhos 'WEB .*' $H/log $O/logcat.txt > $O/web.txt

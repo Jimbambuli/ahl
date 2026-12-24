@@ -1,15 +1,27 @@
 # The WebView: Chromium's own, unchanged, built with components/webview/build.sh (docs/webview.md). AHL's build takes the finished APK of the architecture,
-# checked, from $C/src/webview, or once from the release it hangs at. Sourced by components/aosp.sh (sync_vendor puts it into the tree) and device.sh (its key).
+# checked, from $C/src/webview, or once from the release it hangs at; or the user's own build of it, if chosen with make-ahl webview: $C/src/webview/own-ARCH.apk,
+# beside it own-ARCH with "VERSION SHA256". Sourced by build, components/aosp.sh (sync_vendor puts it into the tree), device.sh (its key) and make-ahl.
 WV_VERSION=$(awk '$1 == "version" {print $2}' $R/data/webview-sources.txt)
 WV_SHA256_x86_64=d6343ad765000f72bf4d2bb71e68c402b17e8f3f60d8ef59a9fb717a29850ef5
-webview_apk() {   # ARCH (x86_64, arm64)
-  local a=${1:-x86_64} n=WV_SHA256_${1:-x86_64} f to=$X/vendor/ahl/webview/webview.apk url
-  [ -n "${!n:-}" ] || { echo "webview: no APK for $a"; return 1; }
-  url=https://github.com/Jimbambuli/ahl/releases/download/webview-$WV_VERSION/ahl-webview-$WV_VERSION-$a.apk f=$C/src/webview/${url##*/}
-  is() { echo "${!n}  $1" | sha256sum -c --status 2> /dev/null; }
-  if ! is $f; then
-    mkdir -p ${f%/*}; echo "webview: download $url"
-    curl -sSfL --retry 3 -o $f.part $url && is $f.part && mv $f.part $f || { echo "webview: no $f with the checksum ${!n}"; return 1; }
+# webview_pick ARCH (x86_64, arm64): which APK this build takes: WV_APK, WV_SUM, WV_WHAT, and WV_URL (none for the user's own)
+webview_pick() {
+  local a=$1 n=WV_SHA256_$1 own=$C/src/webview/own-$1 v
+  [ -n "${!n:-}" ] || { echo "webview: no APK for $a" >&2; return 1; }
+  WV_URL=https://github.com/Jimbambuli/ahl/releases/download/webview-$WV_VERSION/ahl-webview-$WV_VERSION-$a.apk
+  WV_APK=$C/src/webview/${WV_URL##*/} WV_SUM=${!n} WV_WHAT="the finished APK"
+  [ -f $own ] || return 0
+  read -r v WV_SUM < $own; WV_APK=$own.apk WV_URL= WV_WHAT="YOUR OWN BUILD (make-ahl webview)"
+  [ "${AHL_RELEASE:-}" != 1 ] || [ "$WV_SUM" = "${!n}" ] || { echo "webview: a release (AHL_RELEASE=1) takes the finished APK, chosen is your own build: make-ahl webview --finished" >&2; return 1; }
+  [ "$v" = "$WV_VERSION" ] || { echo "webview: your own build is $v, AHL has $WV_VERSION now: make-ahl webview builds it, make-ahl webview --finished takes the finished APK" >&2; return 1; }
+}
+webview_apk() {   # ARCH
+  local to=$X/vendor/ahl/webview/webview.apk WV_APK WV_SUM WV_WHAT WV_URL
+  webview_pick ${1:-x86_64} || return 1
+  is() { echo "$WV_SUM  $1" | sha256sum -c --status 2> /dev/null; }
+  if ! is $WV_APK; then
+    [ -n "$WV_URL" ] || { echo "webview: $WV_APK has not the checksum noted for it, $WV_SUM: make-ahl webview again, or make-ahl webview --finished"; return 1; }
+    mkdir -p ${WV_APK%/*}; echo "webview: download $WV_URL"
+    curl -sSfL --retry 3 -o $WV_APK.part $WV_URL && is $WV_APK.part && mv $WV_APK.part $WV_APK || { echo "webview: no $WV_APK with the checksum $WV_SUM"; return 1; }
   fi
-  is $to || cp --reflink=auto $f $to   # the same file keeps its time: nothing to build again
+  is $to || cp --reflink=auto $WV_APK $to   # the same file keeps its time: nothing to build again
 }

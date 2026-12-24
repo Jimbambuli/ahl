@@ -2,8 +2,8 @@
 """Fake Print portal (xdg-desktop-portal) on the test session's bus for print.sh. PreparePrint answers by the title: ANSWERS
 has the settings and the page setup a desktop's dialog returns (GTK's and KDE's words for yes, KDE's numbers of paper), "no" is
 cancelled, a title that begins with "open" is left without an answer (its dialog stays open until the request is closed).
-Print keeps the document it gets as DIR/TITLE.pdf; "error" is a D-Bus error, "kde" answers 2 as KDE's backend does. Each call
-a line on stdout. usage: printfake.py DIR"""
+Print keeps the document it gets as DIR/TITLE.pdf; "error" is a D-Bus error, "kde" answers 2 as KDE's backend does, "a4" is
+answered after a second. Each call a line on stdout. usage: printfake.py DIR"""
 import json, os, sys
 from gi.repository import Gio, GLib
 XML = '''<node><interface name="org.freedesktop.portal.Print"><property name="version" type="u" access="read"/>
@@ -43,7 +43,7 @@ def call(c, sender, path, itf, m, p, inv):
     a = p.unpack()
     parent, title, o = a[0], a[1], a[-1]
     req = '/org/freedesktop/portal/desktop/request/%s/%s' % (sender[1:].replace('.', '_'), o['handle_token'])
-    code, r = 0, {}
+    code, r, wait = 0, {}, 0
     if m == 'PreparePrint':
         print(m, title, 'parent=' + parent, json.dumps(a[2], sort_keys=True), json.dumps(a[3], sort_keys=True),
               json.dumps({k: v for k, v in o.items() if k != 'handle_token'}), flush=True)
@@ -66,8 +66,11 @@ def call(c, sender, path, itf, m, p, inv):
         with open(os.path.join(sys.argv[1], title + '.pdf'), 'wb') as f: f.write(data)
         print(m, title, 'token=' + str(tokens.pop(o.get('token'), None)), len(data), flush=True)
         if title == 'kde': code = 2
+        if title == 'a4': wait = 1000   # as a slow desktop: the test app, which asks every 20 ms, sees the job started
     inv.return_value(GLib.Variant('(o)', (req,)))
-    c.emit_signal(sender, req, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (code, r)))
+    answer = lambda: c.emit_signal(sender, req, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (code, r))) and False
+    if wait: GLib.timeout_add(wait, answer)
+    else: answer()
 
 
 def acquired(c, name): c.register_object('/org/freedesktop/portal/desktop', NODE.interfaces[0], call, lambda *a: GLib.Variant('u', 4), None)
