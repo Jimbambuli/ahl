@@ -16,7 +16,4 @@ android_app {
         obfuscate: false,
         proguard_flags_files: ["proguard.flags"],
     },
-    dex_preopt: {
-        enabled: false,
-    },
 }
