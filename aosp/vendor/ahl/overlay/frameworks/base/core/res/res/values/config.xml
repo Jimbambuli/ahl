@@ -67,4 +67,6 @@
     <!-- No safe volume for headsets (SoundDoseHelper): it held a USB headset's media volume at -37 dB, and the volume dialog
          that lets the user go on is SystemUI's; the loudness is the desktop's mixer's -->
     <bool name="config_safe_media_volume_enabled">false</bool>
+    <!-- No bubbles (BubbleExtractor): SystemUI shows them; a messenger's notification stays one of the desktop -->
+    <bool name="config_supportsBubble">false</bool>
 </resources>
