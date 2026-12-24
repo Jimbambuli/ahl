@@ -6,6 +6,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <queries><package android:name="io.github.jimbambuli.ahl.isoapp2" /></queries>
     <application android:label="IsoA" android:hasCode="true" android:usesCleartextTraffic="true">
+        <processes>
+            <process />
+            <process android:process=":iso" />
+            <process android:process=":nonet"><deny-permission android:name="android.permission.INTERNET" /></process>
+        </processes>
+        <!-- NsProbe in a process without the app's INTERNET (its step net) -->
+        <activity android:name="io.github.jimbambuli.ahl.isotest.NoNet" android:process=":nonet" android:exported="true" />
         <activity android:name="io.github.jimbambuli.ahl.isotest.AppMain" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

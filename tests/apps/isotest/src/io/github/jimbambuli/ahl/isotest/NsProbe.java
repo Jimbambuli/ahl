@@ -13,7 +13,7 @@ import java.nio.file.Files;
 
 /**
  * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
- * mark, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, links (tests/smoke/links.sh; extras per step in the code).
+ * mark, net, netof, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, links (tests/smoke/links.sh; extras per step in the code).
  * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -41,6 +41,8 @@ public class NsProbe extends Activity {
         try {
             if ("mark".equals(step)) mark();
             else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
+            else if ("net".equals(step)) net(i.getIntExtra("port", 0));
+            else if ("netof".equals(step)) netOf();
             else if ("listen".equals(step)) listen();
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
@@ -144,6 +146,21 @@ public class NsProbe extends Activity {
             try { c.getOutputStream().write(0); return true; }
             catch (java.io.IOException e) { return false; }
         }
+    }
+
+    /** INTERNET per process (&lt;deny-permission&gt; of a &lt;process&gt;): what this process may. */
+    void net(int port) {
+        String me = getApplication().getProcessName(), p = android.Manifest.permission.INTERNET, inet;
+        try { android.system.Os.close(android.system.Os.socket(android.system.OsConstants.AF_INET, android.system.OsConstants.SOCK_STREAM, 0)); inet = "OPEN"; }
+        catch (android.system.ErrnoException e) { inet = android.system.OsConstants.errnoName(e.errno); }
+        long raw = loopback(port);   // the system calls without libc, to the host's service
+        log("net " + me + " self " + checkSelfPermission(p) + " own " + checkPermission(p, Process.myPid(), Process.myUid()) + " socket " + inet + " syscall " + (raw >= 0 ? "OPEN" : "e" + -raw));
+    }
+
+    /** ... what it hears of the app's process ":nonet" by its pid, asked first in this process (PermissionManager keeps an answer per uid, not per pid). */
+    void netOf() {
+        for (ActivityManager.RunningAppProcessInfo i : getSystemService(ActivityManager.class).getRunningAppProcesses())
+            if (i.processName.endsWith(":nonet")) log("net " + getApplication().getProcessName() + " of " + i.processName + " " + checkPermission(android.Manifest.permission.INTERNET, i.pid, i.uid));
     }
 
     void smaps() throws Exception {
@@ -475,6 +492,17 @@ public class NsProbe extends Activity {
         Try.call(3, s);
     }
 
+    /** connect() to the host's TCP service at PORT: 0 or -errno. */
+    static long loopback(int port) {
+        long s = Try.call(41, 2, 1, 0);
+        if (s < 0) return s;
+        byte[] a = new byte[16];
+        a[0] = 2; a[2] = (byte) (port >> 8); a[3] = (byte) port; a[4] = 127; a[7] = 1;
+        long r = Try.call(42, s, a, 16);
+        Try.call(3, s);
+        return r;
+    }
+
     /** Paths beyond the other app's, the host's loopback (TCP to PORT) and abstract sockets: "NSP t reach:OWNER OP TARGET =..." and "NSP t net OP TARGET =...". */
     void reach(String paths, int port, String names) {
         for (String p : paths.split(",")) {
@@ -482,11 +510,7 @@ public class NsProbe extends Activity {
             open("reach:" + p.substring(0, c), "read", p.substring(c + 1), RD);
             open("reach:" + p.substring(0, c), "list", p.substring(c + 1), DIR);
         }
-        long s = Try.call(41, 2, 1, 0);
-        byte[] a = new byte[16];
-        a[0] = 2; a[2] = (byte) (port >> 8); a[3] = (byte) port; a[4] = 127; a[7] = 1;
-        t("net", "tcp-loopback", "127.0.0.1:" + port, s >= 0 ? Try.call(42, s, a, 16) : s, null);
-        if (s >= 0) Try.call(3, s);
+        t("net", "tcp-loopback", "127.0.0.1:" + port, loopback(port), null);
         for (String n : names.split(",")) {
             long u = Try.call(41, 1, 1, 0);
             byte[] x = abstractName(n);
