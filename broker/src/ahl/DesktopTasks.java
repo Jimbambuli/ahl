@@ -137,6 +137,7 @@ final class DesktopTasks {
                     icons.remove(id);
                     WindowBar.removed(id);
                     if (wanted == id) wanted = 0;
+                    if (active == id) active = 0;
                     if (told.remove(id) != null) send("removed " + id);
                 });
             }
@@ -146,10 +147,12 @@ final class DesktopTasks {
                 com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID, new com.android.server.wm.ActivityInterceptorCallback() {
             @Override public ActivityInterceptResult onInterceptActivityLaunch(ActivityInterceptorInfo info) { return null; }
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
-                final int id = task.taskId, caller = info.getRealCallingUid(), by = active;
+                final int id = task.taskId, caller = info.getRealCallingUid();
                 final String pkg = a.packageName;
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
                 if (!home) placeFirst(atm, id);
+                // now: the app may end the active task right after its start
+                final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by); });
             }
         });
@@ -202,6 +205,8 @@ final class DesktopTasks {
                     } else if (w[0].equals("dialog") && w.length > 3 && id < 0) {
                         dialogs.add(id);
                         WindowBar.dialog(id, Integer.parseInt(w[2]), w.length > 4 ? label(ctx, Integer.parseInt(w[4])) : systemLabel);
+                    } else if (w[0].equals("gone") && id > 0) {   // no "blur" for a window that ends while active
+                        if (active == id) active = 0;
                     } else if (w[0].equals("gone") && id < 0) {
                         dialogs.remove(id);
                         WindowBar.removed(id);
@@ -578,8 +583,16 @@ final class DesktopTasks {
         });
     }
 
-    /** an activity of pkg started into task id by uid caller: from the launcher "activate ID TOKEN"; by the active task's app "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, int by) {
+    /** the desktop's active task (any thread, also under ATMS's lock); null: none, or Android has it no more and the desktop's word is under way */
+    private static ActivityManager.RunningTaskInfo activeTask(com.android.server.wm.ActivityTaskManagerService atm) {
+        final int id = active;
+        if (id == 0) return null;
+        long token = Binder.clearCallingIdentity();
+        try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
+    }
+
+    /** an activity of pkg started into task id by uid caller: from the launcher "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing */
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b) {
         Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
@@ -592,15 +605,15 @@ final class DesktopTasks {
             wanted = id;
             return;
         }
-        if (by == 0 || by == id) return;
+        if (b == null || b.taskId == id) return;
+        final int by = b.taskId;
         // the app goes on to its next activity before its window is active (PackageInstaller): still the wanted start
         if (id == wanted && caller == uid(ctx, pkg)) return;
-        ActivityManager.RunningTaskInfo b = info(atm, by);
-        ComponentName c = b != null ? b.topActivity : null;
-        int uid = c != null ? uid(ctx, c.getPackageName()) : -1;
+        // its last activity may be ending already (finish, then the start)
+        int uid = b.topActivityInfo != null ? b.topActivityInfo.applicationInfo.uid : b.effectiveUid;
         D.log("desktop tasks: task " + id + " (" + pkg + ") started by uid " + caller + ", the active task " + by + " is uid " + uid);
         // the shell's start the keyguard prompt held up: the user confirmed the credential there
-        boolean prompt = caller == android.os.Process.SHELL_UID && b != null && b.baseActivity != null
+        boolean prompt = caller == android.os.Process.SHELL_UID && b.baseActivity != null
                 && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
         if (uid == caller || prompt) { send("launched " + id + " " + by); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
