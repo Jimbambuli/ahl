@@ -1,0 +1,27 @@
+vulkan/android: hardware buffers of P010 and of IMPLEMENTATION_DEFINED
+
+vkGetAndroidHardwareBufferPropertiesANDROID() knows only NV12 and YV12 among
+the buffers without a Vulkan format. It refuses 10-bit video (P010) and
+IMPLEMENTATION_DEFINED, for which gralloc takes RGBX; SurfaceFlinger then ends
+with "Failed to create a valid texture". Answer for both.
+
+A gap of Mesa's own, independent of AHL.
+
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -727,6 +727,14 @@ get_ahb_buffer_format_properties2(
+    case DRM_FORMAT_NV12:
+       external_format = VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
+       break;
++   case DRM_FORMAT_P010:
++      external_format = VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16;
++      break;
++   case DRM_FORMAT_ABGR8888:
++   case DRM_FORMAT_XBGR8888:
++      /* IMPLEMENTATION_DEFINED as RGB: no YCbCr conversion takes it */
++      p->format = external_format = VK_FORMAT_R8G8B8A8_UNORM;
++      goto finish;
+    default:
+       mesa_loge("Unsupported external DRM format: %d", info.drm_fourcc);
+       return VK_ERROR_INVALID_EXTERNAL_HANDLE;

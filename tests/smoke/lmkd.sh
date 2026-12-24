@@ -40,7 +40,7 @@ if [ "$mode" = in ]; then
     timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/setprop keystore.crash_count 77 ) > $O/setprop-${d//:/_}.txt 2>&1; done
   echo "propcheck: keystore ${KC:-none} after ${KC:+$(kc)}" >> $O/lmkd.txt
   grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
-  # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth (frameworks-base-0031)
+  # LowMemDetector's level after a process ended that it did not end itself: four system processes killed 3 s apart, level 0.6 s after each (0: normal) against the machine's stall growth (frameworks/base low-memory-detector-unprivileged)
   tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
   for k in 1 2 3 4; do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1)
     [ -n "$p" ] && kill -KILL $p; sleep 0.6
@@ -87,7 +87,7 @@ if [ "$mode" = check ]; then
   chk "ActivityManagerService has lmkd's kill counts" "grep -q 'Total number of kills: [0-9]' $O/lmk-1.txt && [ -n '$(f quiet counted)' ] && [ '$(f quiet counted)' = '$(f quiet logged)' ]"
   chk "every process of the system is registered: lmkd holds its pidfd (hello's among them)" "grep -q '^registered first: processes [1-9][0-9]* missing none' $O/lmkd.txt && [ '$(f hello held)' = 1 ]"
   chk "lmkd refused no registration (an app's oom_score_adj is not its to open)" "! grep -aqE 'lowmemorykiller: (Failed to open /proc|pidfd_open for pid)' $L"
-  chk "what lmkd has no right to is told once, not as an error: the kernel keeps the system's oom_score_adj (AHL 8.3 §6.4; aosp/patches system-memory-lmkd-0003)" \
+  chk "what lmkd has no right to is told once, not as an error: the kernel keeps the system's oom_score_adj (AHL 8.3 §6.4; patch system/memory/lmkd oom-scores-without-privileges)" \
     "! grep -aq 'lowmemorykiller: Error writing /proc/[0-9]*/oom_score_adj' \$L && [ \$(grep -ac 'lowmemorykiller: No right to write /proc/[0-9]*/oom_score_adj' \$L) -ge 1 ]"
   chk "lmkd ends nothing unless the machine is short of memory" "! grep -avE 'reason: .*(watermark is breached|low on swap|thrashing|direct reclaim|filecache is low)' $O/kills.txt | grep -q . && { [ -s $O/kills.txt ] || [ '$(f quiet hello) $(f quiet isoapp)' = 'alive alive' ]; }"
   chk "an app reaches lmkd's socket by none of its paths: ENOENT" "[ \$(grep -c . $O/reach.txt) = 6 ] && ! grep -qv '=e2\$' $O/reach.txt"

@@ -81,7 +81,7 @@ PRODUCT_COPY_FILES += \
 
 # Wi-Fi (android.hardware.wifi), on every desktop: a named deviation of AHL 8.3 §8 (owner's decision F-R24 of 19.12.2026).
 # The desktop's NetworkManager runs the radio (no wificond, supplicant or Wi-Fi HAL in the world); WifiService reports its
-# Wi-Fi as externally managed (packages-modules-Wifi-0001, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose
+# Wi-Fi as externally managed (packages/modules/Wifi wifi-run-by-another-system, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose
 # Wi-Fi is off: WifiManager there, disabled, no scan results, no saved networks, and Android cannot switch it on. Apps that
 # take Wi-Fi for granted (Google Play implies the feature from ACCESS_WIFI_STATE and CHANGE_WIFI_STATE) are offered and run
 # as on a device with Wi-Fi switched off (vendor/ahl/hal/README.md)
@@ -213,7 +213,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # the kernel's OOM killer or systemd-oomd end the whole world: AOSP's rules for that, with their defaults: free swap
 # below 10 % (swap_free_low_percentage) with the watermarks breached, down to the foreground at the min watermark;
 # that swap counts as low only if the free pages and the file pages (not dirty) together do not reach the high watermark
-# either (system-memory-lmkd-0004, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
+# either (system/memory/lmkd full-swap-with-free-file-pages, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
 # thrashing above 3 times the limit (thrashing_limit_critical); and AOSP's switch for a stalled machine
 # (stall_limit_critical): the full stall above 70 % (avg10), AOSP's complete stall share (700 ms of 1 s), below
 # systemd-oomd's limit for a desktop's app.slice (Fedora: 80 % for 20 s). The free swap counted as it is
@@ -248,7 +248,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.tether.denied=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
-# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages-providers-MediaProvider-0001);
+# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages/providers/MediaProvider fuse-over-a-socket);
 # the broker's FUSE client offers it in its INIT as the kernel does (ahl.Fuse)
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.fuse.passthrough.enable=true

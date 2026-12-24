@@ -1,0 +1,42 @@
+venus: room for all planes of a YCbCr buffer in descriptor pools
+
+Venus tells an app that a YCbCr hardware buffer needs one combined image
+sampler descriptor. The driver of the render server may count one per plane
+(RADV: two for NV12), so allocating the set fails there and the next command
+that uses it ends the app. Ask the server for three times as many combined
+image samplers in a pool, if the device uses hardware buffers.
+
+A fault of Mesa's own, independent of AHL.
+
+diff --git a/src/virtio/vulkan/vn_descriptor_set.c b/src/virtio/vulkan/vn_descriptor_set.c
+--- a/src/virtio/vulkan/vn_descriptor_set.c
++++ b/src/virtio/vulkan/vn_descriptor_set.c
+@@ -387,9 +387,27 @@ vn_CreateDescriptorPool(VkDevice device,
+    pool->mutable_states_count = next_mutable_state;
+    list_inithead(&pool->descriptor_sets);
+ 
++   /* vn_get_ahb_image_props promises one combined image sampler descriptor
++    * for a YCbCr image, the renderer's driver may take one per plane.
++    */
++   const bool ahb = dev->base.vk.enabled_extensions
++                       .ANDROID_external_memory_android_hardware_buffer;
++   VkDescriptorPoolCreateInfo local_info = *pCreateInfo;
++   STACK_ARRAY(VkDescriptorPoolSize, pool_sizes, pCreateInfo->poolSizeCount);
++   if (ahb) {
++      for (uint32_t i = 0; i < pCreateInfo->poolSizeCount; i++) {
++         pool_sizes[i] = pCreateInfo->pPoolSizes[i];
++         if (pool_sizes[i].type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
++            pool_sizes[i].descriptorCount =
++               MIN2(pool_sizes[i].descriptorCount, UINT32_MAX / 3) * 3;
++      }
++      local_info.pPoolSizes = pool_sizes;
++   }
++
+    VkDescriptorPool pool_handle = vn_descriptor_pool_to_handle(pool);
+-   vn_async_vkCreateDescriptorPool(dev->primary_ring, device, pCreateInfo,
++   vn_async_vkCreateDescriptorPool(dev->primary_ring, device, &local_info,
+                                    NULL, &pool_handle);
++   STACK_ARRAY_FINISH(pool_sizes);
+ 
+    vn_tls_set_async_pipeline_create();
+ 

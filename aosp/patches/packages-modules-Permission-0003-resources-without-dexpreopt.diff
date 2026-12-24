@@ -1,0 +1,20 @@
+SafetyCenterResources: no dexpreopt
+
+The app has resources alone, and dex2oat fails on its empty dex jar. AOSP does
+not compile the apps of an APEX at build time; AHL does (build/soong
+dexpreopt-apps-of-an-apex). Leave this one out.
+
+diff --git a/SafetyCenter/Resources/Android.bp b/SafetyCenter/Resources/Android.bp
+--- a/SafetyCenter/Resources/Android.bp
++++ b/SafetyCenter/Resources/Android.bp
+@@ -50,6 +50,10 @@ android_app {
+         "SafetyCenterResourcesShared",
+     ],
+     updatable: true,
++    // Resources alone: its dex jar is empty.
++    dex_preopt: {
++        enabled: false,
++    },
+ }
+ 
+ android_app_certificate {

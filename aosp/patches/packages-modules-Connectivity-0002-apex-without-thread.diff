@@ -1,0 +1,25 @@
+Tethering APEX: without the Thread daemon
+
+Only ThreadNetworkService starts ot-daemon, and it exists only with the
+feature android.hardware.thread_network, which AHL does not have. Leave the
+daemon out.
+
+diff --git a/Tethering/apex/Android.bp b/Tethering/apex/Android.bp
+--- a/Tethering/apex/Android.bp
++++ b/Tethering/apex/Android.bp
+@@ -86,7 +86,6 @@ apex {
+         "clatd",
+         "ethtool",
+         "netbpfload",
+-        "ot-daemon",
+     ],
+     canned_fs_config: "canned_fs_config",
+     bpfs: [
+@@ -104,7 +103,6 @@ apex {
+         "netbpfload.31rc",
+         "netbpfload.33rc",
+         "netbpfload.35rc",
+-        "ot-daemon.34rc",
+     ],
+     manifest: "manifest.json",
+     key: "com.android.tethering.key",

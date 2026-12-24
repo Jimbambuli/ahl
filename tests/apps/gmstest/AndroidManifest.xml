@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- not microG: asks for signature spoofing as microG does (the permission and, below, Google's certificate as the one
-         to be reported with) and must get nothing: the permission goes to microG's signer alone (frameworks-base-0028) -->
+         to be reported with) and must get nothing: the permission goes to microG's signer alone (frameworks/base signature-spoofing) -->
     <uses-permission android:name="android.permission.FAKE_PACKAGE_SIGNATURE" />
     <!-- what an app built with Google Play Services sees of microG (GoogleApiAvailability, AccountManager, FCM, licensing, location) -->
     <queries>

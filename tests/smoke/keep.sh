@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "keep": an app's files and process-exit records are kept over a restart of the world, started as sysserv starts it.
-# systest writes a media file into filesDir and the shared getExternalFilesDir(DIRECTORY_MOVIES) and opens each; after a restart on the same data it finds both. isoapp ends its process by signal, and the next world reads the same exit record with the app's own pid, not the system's (frameworks-base-0030).
+# systest writes a media file into filesDir and the shared getExternalFilesDir(DIRECTORY_MOVIES) and opens each; after a restart on the same data it finds both. isoapp ends its process by signal, and the next world reads the same exit record with the app's own pid, not the system's (frameworks/base pids-in-exit-records).
 # usage: keep.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done

@@ -1,0 +1,24 @@
+hwui: a parcelled bitmap must fit its shared memory
+
+Reading a Bitmap from a Parcel maps the size the Parcel names. ashmem refuses
+a mapping beyond the region, a memfd does not, and a read past its end kills
+the receiver with SIGBUS. Compare the size with the region first (CTS
+BitmapTest test_ashmem_213169612).
+
+A fault of AOSP's own on devices with memfd, independent of AHL.
+
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -943,6 +943,11 @@ static jobject Bitmap_createFromParcel(JNIEnv* env, jobject, jobject parcel) {
+                     android_errorWriteLog(0x534e4554, "213169612");
+                     return STATUS_BAD_VALUE;
+                 }
++                const int32_t regionSize = ashmem_get_size_region(fd.get());
++                if (regionSize < 0 || size > regionSize) {
++                    android_errorWriteLog(0x534e4554, "213169612");
++                    return STATUS_BAD_VALUE;
++                }
+                 int flags = PROT_READ;
+                 if (isMutable) {
+                     flags |= PROT_WRITE;

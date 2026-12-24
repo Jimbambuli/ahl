@@ -1,0 +1,91 @@
+External camera: the facing of a camera, and its devices that conflict
+
+The HAL reports every camera as external and every video node as a camera of
+its own. A laptop's camera tells in V4L2_CID_CAMERA_ORIENTATION where it is
+mounted: report front or back then. The capture nodes of one camera (the same
+bus_info) are named as conflicting devices, so that they are not opened at
+once. A camera without the control stays external.
+
+diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/default/ExternalCameraDevice.cpp
+--- a/camera/device/default/ExternalCameraDevice.cpp
++++ b/camera/device/default/ExternalCameraDevice.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include <aidl/android/hardware/camera/common/Status.h>
+ #include <convert.h>
++#include <dirent.h>
+ #include <linux/videodev2.h>
+ #include <regex>
+ #include <set>
+@@ -46,6 +47,43 @@ constexpr int MAX_RETRY = 5;                  // Allow retry v4l2 open failures
+ constexpr int OPEN_RETRY_SLEEP_US = 100'000;  // 100ms * MAX_RETRY = 0.5 seconds
+ 
+ const std::regex kDevicePathRE("/dev/video([0-9]+)");
++
++// The other capture devices of the hardware that devicePath is a device of (the same
++// bus_info), by their camera device names: one camera with several devices, which conflict.
++std::vector<std::string> devicesOfSameHardware(const std::string& devicePath,
++                                               uint32_t cameraIdOffset) {
++    std::vector<std::string> names;
++    struct v4l2_capability self;
++    unique_fd fd(::open(devicePath.c_str(), O_RDWR));
++    if (fd.get() < 0 || TEMP_FAILURE_RETRY(ioctl(fd.get(), VIDIOC_QUERYCAP, &self)) < 0) {
++        return names;
++    }
++    DIR* dir = opendir("/dev");
++    if (dir == nullptr) {
++        return names;
++    }
++    struct dirent* de;
++    while ((de = readdir(dir)) != nullptr) {
++        const std::string path = std::string("/dev/") + de->d_name;
++        std::smatch sm;
++        if (path == devicePath || !std::regex_match(path, sm, kDevicePathRE)) {
++            continue;
++        }
++        struct v4l2_capability other;
++        unique_fd otherFd(::open(path.c_str(), O_RDWR));
++        if (otherFd.get() < 0 ||
++            TEMP_FAILURE_RETRY(ioctl(otherFd.get(), VIDIOC_QUERYCAP, &other)) < 0 ||
++            !(other.device_caps & V4L2_CAP_VIDEO_CAPTURE) ||
++            strncmp(reinterpret_cast<const char*>(self.bus_info),
++                    reinterpret_cast<const char*>(other.bus_info), sizeof(self.bus_info)) != 0) {
++            continue;
++        }
++        names.push_back(std::string("device@") + ExternalCameraDevice::kDeviceVersion +
++                        "/external/" + std::to_string(cameraIdOffset + std::stoi(sm[1])));
++    }
++    closedir(dir);
++    return names;
++}
+ }  // namespace
+ 
+ std::string ExternalCameraDevice::kDeviceVersion = "1.1";
+@@ -91,6 +129,7 @@ ndk::ScopedAStatus ExternalCameraDevice::getResourceCost(CameraResourceCost* _ai
+     }
+ 
+     _aidl_return->resourceCost = 100;
++    _aidl_return->conflictingDevices = devicesOfSameHardware(mDevicePath, mCfg.cameraIdOffset);
+     return fromStatus(Status::OK);
+ }
+ 
+@@ -583,7 +622,18 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
+ }
+ 
+ status_t ExternalCameraDevice::initCameraControlsCharsKeys(
+-        int, ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
++        int fd, ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
++    // android.lens.facing: a built-in camera's driver tells it; one without the control is external.
++    struct v4l2_control location = {.id = V4L2_CID_CAMERA_ORIENTATION};
++    if (TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_G_CTRL, &location)) == 0 &&
++        (location.value == V4L2_CAMERA_ORIENTATION_FRONT ||
++         location.value == V4L2_CAMERA_ORIENTATION_BACK)) {
++        const uint8_t facing = location.value == V4L2_CAMERA_ORIENTATION_FRONT
++                                       ? ANDROID_LENS_FACING_FRONT
++                                       : ANDROID_LENS_FACING_BACK;
++        UPDATE(ANDROID_LENS_FACING, &facing, 1);
++    }
++
+     // android.sensor.info.sensitivityRange   -> V4L2_CID_ISO_SENSITIVITY
+     // android.sensor.info.exposureTimeRange  -> V4L2_CID_EXPOSURE_ABSOLUTE
+     // android.sensor.info.maxFrameDuration   -> TBD

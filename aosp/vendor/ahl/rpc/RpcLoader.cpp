@@ -50,7 +50,7 @@ extern jobject javaObjectForIBinder(JNIEnv* env, const sp<IBinder>& val);
 extern sp<IBinder> ibinderForJavaObject(JNIEnv* env, jobject obj);
 // libs/binder/IServiceManager.cpp: the C++ service manager API on an AIDL one
 extern sp<IServiceManager> getServiceManagerShimFromAidlServiceManagerForTests(const sp<os::IServiceManager>& sm);
-// core/jni/android_os_Debug.cpp (frameworks-base-0026): where Debug reads the memory of a process this one may not open
+// core/jni/android_os_Debug.cpp (frameworks/base memory-of-a-sandboxed-process): where Debug reads the memory of a process this one may not open
 extern void setHandedOverSmaps(int (*source)(pid_t pid));
 } // namespace android
 

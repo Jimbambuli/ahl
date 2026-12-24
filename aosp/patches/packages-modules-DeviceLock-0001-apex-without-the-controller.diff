@@ -1,0 +1,21 @@
+DeviceLock APEX: without the controller app
+
+The controller locks a device until its buyer has paid. AHL has no use for
+that. Without the app, whose files declare the feature
+android.software.device_lock, DeviceLockService is not started and
+DeviceLockManager is null, as on a device without the feature. The API's
+classes stay.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -89,9 +89,6 @@ apex {
+     file_contexts: ":com.android.devicelock-file_contexts",
+     key: "com.android.devicelock.key",
+     certificate: ":com.android.devicelock.certificate",
+-    apps: [
+-        "DeviceLockController",
+-    ],
+     updatable: false,
+     future_updatable: true,
+ }

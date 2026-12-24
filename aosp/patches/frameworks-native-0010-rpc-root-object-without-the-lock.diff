@@ -1,0 +1,82 @@
+libbinder: an RPC server makes a session's root object without its lock
+
+establishConnection() calls the root object factory with the server's lock
+held, so a factory that waits keeps every other client waiting. Make the new
+session and its root object before the lock is taken, on the connection's own
+thread, which the server waits for at its end. What the server keeps of the
+session is entered under the lock as before.
+
+A weakness of AOSP's own, independent of AHL.
+
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -508,6 +508,39 @@ void RpcServer::establishConnection(
+ 
+     RpcMaybeThread thisThread;
+     sp<RpcSession> session;
++    // if null, falls back to server root
++    sp<IBinder> sessionSpecificRoot;
++    bool hasRootObjectFactory = false;
++    if (status == OK && requestingNewSession && !incoming) {
++        // Without the server's lock: the factory may wait. The server waits for this thread.
++        session = sp<RpcSession>::make(nullptr);
++        if (!session->setProtocolVersion(protocolVersion)) {
++            status = BAD_VALUE;
++        } else if (header.fileDescriptorTransportMode <
++                           server->mSupportedFileDescriptorTransportModes.size() &&
++                   server->mSupportedFileDescriptorTransportModes.test(
++                           header.fileDescriptorTransportMode)) {
++            session->setFileDescriptorTransportMode(
++                    static_cast<RpcSession::FileDescriptorTransportMode>(
++                            header.fileDescriptorTransportMode));
++        } else {
++            ALOGE("Rejecting connection: FileDescriptorTransportMode is not supported: %hhu",
++                  header.fileDescriptorTransportMode);
++            status = BAD_VALUE;
++        }
++    }
++    if (status == OK && session != nullptr) {
++        std::function<sp<IBinder>(wp<RpcSession>, const void*, size_t)> factory;
++        {
++            RpcMutexLockGuard _l(server->mLock);
++            factory = server->mRootObjectFactory;
++        }
++        if (factory != nullptr) {
++            hasRootObjectFactory = true;
++            sessionSpecificRoot = factory(wp<RpcSession>(session), addr.data(), addrLen);
++        }
++    }
++
+     {
+         RpcMutexUniqueLock _l(server->mLock);
+ 
+@@ -553,27 +586,7 @@ void RpcServer::establishConnection(
+                 }
+             } while (server->mSessions.end() != server->mSessions.find(sessionId));
+ 
+-            session = sp<RpcSession>::make(nullptr);
+-            if (!session->setProtocolVersion(protocolVersion)) return;
+-
+-            if (header.fileDescriptorTransportMode <
+-                        server->mSupportedFileDescriptorTransportModes.size() &&
+-                server->mSupportedFileDescriptorTransportModes.test(
+-                        header.fileDescriptorTransportMode)) {
+-                session->setFileDescriptorTransportMode(
+-                        static_cast<RpcSession::FileDescriptorTransportMode>(
+-                                header.fileDescriptorTransportMode));
+-            } else {
+-                ALOGE("Rejecting connection: FileDescriptorTransportMode is not supported: %hhu",
+-                      header.fileDescriptorTransportMode);
+-                return;
+-            }
+-
+-            // if null, falls back to server root
+-            sp<IBinder> sessionSpecificRoot;
+-            if (server->mRootObjectFactory != nullptr) {
+-                sessionSpecificRoot =
+-                        server->mRootObjectFactory(wp<RpcSession>(session), addr.data(), addrLen);
++            if (hasRootObjectFactory) {
+                 if (sessionSpecificRoot == nullptr) {
+                     ALOGE("Warning: server returned null from root object factory");
+                 } else {

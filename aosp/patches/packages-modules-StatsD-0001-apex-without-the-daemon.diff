@@ -1,12 +1,13 @@
-statsd APEX: without the daemon
+StatsD APEX: without the daemon
 
-Statistics for the maker: nothing starts statsd. The API, its libraries and
-StatsCompanion stay, which take a missing statsd as one that is not up.
+statsd collects statistics for the device's maker; nothing starts it in AHL.
+Leave out the program. The API, its libraries and StatsCompanion stay, and
+treat it as not running.
 
 diff --git a/apex/Android.bp b/apex/Android.bp
 --- a/apex/Android.bp
 +++ b/apex/Android.bp
-@@ -36,10 +36,8 @@
+@@ -36,10 +36,8 @@ apex_defaults {
          "libstatspull",
          "libstatssocket",
      ],

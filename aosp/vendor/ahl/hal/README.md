@@ -19,9 +19,9 @@ PipeWire ...), that is a HAL implementation of its own; the services above it do
 | servicemanager on `/dev/binder` | the broker's service manager (`Broker.Sm`) on a socket of its own per HAL process, at `/dev/socket/rpc_servicemanager` in its sandbox (libbinder's UDS service manager, RPC binder); every call carries the HAL's uid |
 | SELinux `add` check of servicemanager | only declared instances, only from a HAL process with that uid (`Hals.add`) |
 | init's property area | `ahl_property_area` (this directory) makes it once from the device build's build.prop files: `box.sh properties` |
-| property files owned by root (init) | patches `bionic-0001`, `system-core-0004`: the property area and `property_info` may also belong to the reading process's own uid (an unprivileged user namespace maps one uid, nobody is root; in a Flatpak every process has the user's uid) |
-| one libbinder of the system partition on both ends | patch `frameworks-native-0008`: the host build's Parcel header is the system's (`SYST`), as the device build's processes write it (`UNKN` before: every call of a HAL was refused as "Mixing copies of libbinder") |
-| kernel binder thread pool | patch `frameworks-native-0007`: the UDS service manager session takes incoming calls, `joinThreadPool` waits, `ProcessState` goes on without `/dev/binder` when the UDS socket is there |
+| property files owned by root (init) | patches `bionic properties-owned-by-the-own-uid`, `system/core property-info-of-the-own-uid`: the property area and `property_info` may also belong to the reading process's own uid (an unprivileged user namespace maps one uid, nobody is root; in a Flatpak every process has the user's uid) |
+| one libbinder of the system partition on both ends | patch `frameworks/native rpc-parcel-header`: the host build's Parcel header is the system's (`SYST`), as the device build's processes write it (`UNKN` before: every call of a HAL was refused as "Mixing copies of libbinder") |
+| kernel binder thread pool | patch `frameworks/native rpc-service-manager-as-context`: the UDS service manager session takes incoming calls, `joinThreadPool` waits, `ProcessState` goes on without `/dev/binder` when the UDS socket is there |
 
 The device build's files come from `components/device.sh`: the modules of `data/device-modules.txt` with everything their
 installation brings along (programs, rc and manifest files, libraries, APEX packages), as `/system`, `/vendor` and `/apex`
@@ -47,7 +47,7 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 |---|---|
 | the kernel's driver of a USB camera: `/dev/videoN`, the V4L2 calls, Motion-JPEG frames in memory-mapped buffers | `libahl_v4l2` in the HAL's process (`LD_PRELOAD`, `box.sh hal`): a file `/dev/videoN` per camera in the HAL's own `/dev`, `ioctl()` on it answered as a capture driver does, the buffers parts of that file |
 | the camera itself | the camera helper `ahl_camera` (glibc, `native/camera.c`) outside the HAL's sandbox, which starts the HAL with a socket (as the Codec2 HAL's VA-API helper): the desktop's PipeWire nodes with `media.role` Camera (WirePlumber makes them of the cameras of V4L2 and of libcamera alike; a camera's raw frames are encoded here), their frames as Motion-JPEG; in a Flatpak a stream starts with the user's consent through the camera portal |
-| where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware-interfaces-0004`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
+| where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware/interfaces external-camera-facing`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
 | a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera; when the desktop's PipeWire restarts, its cameras go and come again as the helper connects anew |
 
 Named limits of the camera (decisions of 17.12.2026):
@@ -160,7 +160,7 @@ Named deviations and limits (decision of 18.12.2026: SIM and messages first, cal
 - The SMS role (owner's decision P3 of 18.12.2026): no app holds it unless the user chooses it (`RoleManager`'s request
   dialog, Settings' default apps); AOSP makes the first app that qualifies the holder when there is no SMS app of the
   system's (`SmsRoleBehavior`), whose role then reads the device's identifiers and number without a permission
-  (`packages-modules-Permission-0002`). The role is there only with a modem (`isSmsCapable`): a world started without one
+  (`packages/modules/Permission sms-role-without-fallback`). The role is there only with a modem (`isSmsCapable`): a world started without one
   ends the role and with it the user's choice, as AOSP ends a role that is no longer available (`RoleUserState.setRoleNames`).
 - No mobile data of Android's own: the modem's data connection is the desktop's NetworkManager's, which reaches the world as a
   network of NetworkManager's (AHL 8.3 §9); no `IRadioData`, no feature `telephony.data`.
@@ -178,7 +178,7 @@ of the interface (`hal/fingerprint`, bionic, a sandbox of its own), decisions of
 |---|---|
 | the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, WEAK, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
 | the sensor itself | the fingerprint helper `ahl_fprint` (glibc, `native/fprint.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_fprint.h`): fprintd's default device, its fingers of the desktop's user (fprintd's finger number is the enrollment id), a verification of any enrolled finger with the device claimed (`Device.Claim`, `VerifyStart any`) until a match, a cancel or the lockout, then released |
-| the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop (F1): the framework takes the HAL's enrollments (frameworks-base-0041, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
+| the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop (F1): the framework takes the HAL's enrollments (frameworks/base fingerprints-enrolled-by-the-host, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
 | a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, a device or (Flatpak) the right `--system-talk-name=net.reactivated.Fprint` none, and FingerprintService does not start |
 
 Named deviations and limits:
@@ -359,7 +359,7 @@ echo-cancel module, if the user loads one) works below the world. Part `sys` che
 ## No HAL at all: Wi-Fi (a named deviation of AHL 8.3 §8, decision F-R24 of 19.12.2026)
 
 AOSP's Wi-Fi stack runs the radio itself (wificond, wpa_supplicant, the Wi-Fi HAL). On a desktop NetworkManager runs it, so
-there is no HAL: `WifiService` is AOSP's with one patch (`packages-modules-Wifi-0001`, externally managed Wi-Fi), which the
+there is no HAL: `WifiService` is AOSP's with one patch (`packages/modules/Wifi wifi-run-by-another-system`, externally managed Wi-Fi), which the
 broker's `ahl.HostWifi` tells NetworkManager's state, connection, scans and saved networks.
 
 | A device | Here |
@@ -378,7 +378,7 @@ open" otherwise. Tests: parts `wifi` (a desktop without a Wi-Fi device: off), `s
 ## NFC: the desktop's contactless smart card reader (AHL 8.3 §8: NFC/pcscd, decision of 23.12.2026)
 
 AOSP's NFC app (`NfcNciApex` in the APEX com.android.nfcservices, with its NCI stack) runs unchanged but for one line
-(packages-modules-Nfc-0001: enabling NFC on a device without card emulation). Below it is AHL's own NFC HAL (`hal/nfc`, `INfc/default` V2):
+(packages/modules/Nfc no-card-emulation: enabling NFC on a device without card emulation). Below it is AHL's own NFC HAL (`hal/nfc`, `INfc/default` V2):
 the interface carries NCI packets, so the HAL is the controller's side of NCI 2.0 as far as a reader needs it (reset, polling, one tag at
 a time, data, deactivation). The other seam of AOSP, the app's `DeviceHost`, would have meant to write NDEF detection, reading, writing and
 formatting of every tag type anew, which AOSP's stack does over a HAL.
@@ -401,7 +401,7 @@ does not tell), one reader at a time. Test: the part `nfc` (virtual readers, too
 AOSP's `UsbHostManager` finds devices itself in `/dev/bus/usb` (libusbhost) and opens them in the system process; AOSP's USB
 HAL (`IUsb`) is about the device's own ports, not about devices on them. In the Flatpak the world has no `/dev/bus/usb`: the
 desktop gives USB devices through its USB portal (`org.freedesktop.portal.Usb`), each device only after its user's yes in the
-desktop's dialog. So there is no HAL; `UsbService` is AOSP's with one patch (`frameworks-base-0038`): its `UsbHostManager`
+desktop's dialog. So there is no HAL; `UsbService` is AOSP's with one patch (`frameworks/base usb-devices-of-a-portal`): its `UsbHostManager`
 has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on the portal (over the desktop bridge).
 
 | A device | Here |
@@ -458,7 +458,7 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
 |---|---|
 | a read-only descriptor of another app's file (MediaStore `"r"`, a FileProvider, SAF) cannot be opened again for writing by `/proc/self/fd/N`, nor its mode, times or xattrs changed: the file is another uid's (DAC, SELinux), or FUSE asks MediaProvider again | every process of the world has the desktop user's uid, so the file is the receiver's own to the kernel. The broker hands such a descriptor to an app of another uid group only as the **reader's** descriptor of the same file (`box.sh reader`, `broker/jni/reader.c`: a sub-sandbox whose views of the shared storage, the desktop's folders in it, the apps' data, the registry and the device world are read only; no network, no app code), whose mount refuses every change (EROFS); or, where the reader has no view (a file of the broker's `/data`, a deleted file), as a private copy sealed for writing (a memfd up to 64 MiB, above a file of the copies' directory the reader opens). Never the original: where neither works, the transaction or reply fails |
 
-The rule is at the one place where the broker writes descriptors for a session (`frameworks-native-0051`, the filter in
+The rule is at the one place where the broker writes descriptors for a session (`frameworks/native rpc-descriptor-filter`, the filter in
 `aosp/vendor/ahl/rpc/RpcLoader.cpp`): a regular file opened read only (or `O_PATH`) for a process of an app sandbox, whose sender
 is not of its uid group (the caller of a forwarded call, the target of its reply; the broker's own descriptors count as
 another's). Unchanged: descriptors opened for writing, those whose mount is read only already, memfds sealed for writing
@@ -476,7 +476,7 @@ descriptor two apps with INTERNET pass each other over an abstract socket, a des
 
 | A device | Here |
 |---|---|
-| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages-providers-MediaProvider-0001`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (natively a bind, in a Flatpak a link that `libahl_d_path` names as a mount point), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
+| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (natively a bind, in a Flatpak a link that `libahl_d_path` names as a mount point), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
 
 Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
 the volume once it is mounted, as on a device (pendenz 3ab). Since R82 the broker's INIT offers Android's passthrough and the
@@ -558,14 +558,14 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (owner's decision of
   20.12.2026; a choice made before stays).
 - Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
-  opaque layers of its own task only (frameworks-native-0050, owner's decision of 20.12.2026). A window under another one
+  opaque layers of its own task only (frameworks/native layers-covered-by-their-own-task, owner's decision of 20.12.2026). A window under another one
   keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
   that lies behind larger windows on the display gets its window at once. Only a task Android itself hides (moved to the
   back, the home screen) keeps its last frame.
-- An app that is not resizable scales up into a larger window too (frameworks-base-0045: AOSP does it in desktop mode only;
+- An app that is not resizable scales up into a larger window too (frameworks/base size-compat-fills-a-freeform-window: AOSP does it in desktop mode only;
   AOSP's desktop mode itself changed the windows' first sizes and focus).
 - Picture-in-picture (`android.software.picture_in_picture`; with PiP2 of the release the entry is the shell's:
-  frameworks-base-0044 lets the fallback transition player move the activity to a pinned task): the pinned task at the display's bottom right as WMShell
+  frameworks/base picture-in-picture-without-a-shell lets the fallback transition player move the activity to a pinned task): the pinned task at the display's bottom right as WMShell
   places it; under KWin a layer of the desktop above the windows (zwlr_layer_shell_v1), Android's controls drawn by
   `ahl.WindowBar` (the app's actions, close, the full window). **Named limit:** GNOME (Mutter) has no layers: there the
   window is a toplevel, above the others only with the user's "Always on Top" of its window menu.

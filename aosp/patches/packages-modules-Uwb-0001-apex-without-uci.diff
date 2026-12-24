@@ -1,0 +1,22 @@
+UWB APEX: without the native UCI library
+
+Only UwbService loads the library, and SystemServer starts it only with the
+feature android.hardware.uwb, which AHL does not have. Leave it out.
+
+diff --git a/apex/Android.bp b/apex/Android.bp
+--- a/apex/Android.bp
++++ b/apex/Android.bp
+@@ -23,13 +23,6 @@ apex_defaults {
+     name: "com.android.uwb-defaults",
+     bootclasspath_fragments: ["com.android.uwb-bootclasspath-fragment"],
+     systemserverclasspath_fragments: ["com.android.uwb-systemserverclasspath-fragment"],
+-    multilib: {
+-        both: {
+-            jni_libs: [
+-                "libuwb_uci_jni_rust",
+-            ],
+-        },
+-    },
+     apps: [
+         "ServiceUwbResources",
+     ],

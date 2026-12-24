@@ -1,0 +1,32 @@
+Tethering: no question for a tethering APN without telephony.data
+
+isTetheringApnRequired() throws on a device without the feature
+android.hardware.telephony.data if its vendor API level is 35 or higher.
+Tethering calls it at every change of the configuration on any device with a
+phone process. Ask only with the feature.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java b/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
+--- a/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
++++ b/Tethering/src/com/android/networkstack/tethering/TetheringConfiguration.java
+@@ -17,6 +17,7 @@
+ package com.android.networkstack.tethering;
+ 
+ import static android.content.Context.TELEPHONY_SERVICE;
++import static android.content.pm.PackageManager.FEATURE_TELEPHONY_DATA;
+ import static android.net.ConnectivityManager.TYPE_ETHERNET;
+ import static android.net.ConnectivityManager.TYPE_MOBILE;
+ import static android.net.ConnectivityManager.TYPE_MOBILE_DUN;
+@@ -479,6 +480,11 @@ public class TetheringConfiguration {
+ 
+     /** Check whether dun is required. */
+     public static boolean checkDunRequired(Context ctx) {
++        // Since V isTetheringApnRequired throws UnsupportedOperationException without this feature.
++        if (SdkLevel.isAtLeastV()
++                && !ctx.getPackageManager().hasSystemFeature(FEATURE_TELEPHONY_DATA)) {
++            return false;
++        }
+         final TelephonyManager tm = (TelephonyManager) ctx.getSystemService(TELEPHONY_SERVICE);
+         // TelephonyManager would uses the active data subscription, which should be the one used
+         // by tethering.

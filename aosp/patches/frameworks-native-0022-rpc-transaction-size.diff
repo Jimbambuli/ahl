@@ -1,0 +1,17 @@
+libbinder: RPC transactions as large as the kernel's binder takes
+
+Services size their replies for the kernel's binder, up to 1 MB less two
+pages; keystore2 lists up to 700 KB of aliases at once. RPC binder refuses
+more than 600 KB. Take the kernel's limit (BINDER_VM_SIZE with 4 KB pages).
+
+diff --git a/libs/binder/Constants.h b/libs/binder/Constants.h
+--- a/libs/binder/Constants.h
++++ b/libs/binder/Constants.h
+@@ -34,6 +34,6 @@ constexpr size_t kLogTransactionsOverBytes = 300 * 1024;
+  * expensive to make multiple copies over binder or sockets, and they should be avoided if at all
+  * possible and transition to shared memory.
+  */
+-constexpr size_t kRpcTransactionLimitBytes = 600 * 1024;
++constexpr size_t kRpcTransactionLimitBytes = 1024 * 1024 - 2 * 4096;
+ 
+ } // namespace android::binder

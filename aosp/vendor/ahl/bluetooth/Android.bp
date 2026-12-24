@@ -1,5 +1,5 @@
 // AHL's Bluetooth stack (AHL 8.3 §8, named exception Bluetooth): the app BluetoothManagerService binds in the place of
-// AOSP's Bluetooth app (packages-modules-Bluetooth-0001 takes that out of the APEX com.android.bt). Linux has the adapter;
+// AOSP's Bluetooth app (packages/modules/Bluetooth stack-of-the-product takes that out of the APEX com.android.bt). Linux has the adapter;
 // the desktop's BlueZ runs it, and this app is Android's view of it through the service ahl.bluetooth and the Bluetooth
 // helper (vendor/ahl/hal/bluetooth, native/bluetooth.c).
 

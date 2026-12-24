@@ -1,0 +1,126 @@
+Fingerprint: a HAL that owns the enrollments
+
+At its cleanups the framework deletes templates of the HAL it does not know.
+AHL's HAL lists the prints the user enrolled on the desktop, and these must
+stay. With config_fingerprintHalOwnsEnrollments the cleanups take such
+templates as enrolled, name them, and one cleanup runs when the sensor is
+registered, so that they are known from the start. The default is false.
+
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -4286,6 +4286,9 @@
+     <!-- Specify if the fingerprint hardware support gestures-->
+     <bool name="config_fingerprintSupportsGestures">false</bool>
+ 
++    <!-- Whether the fingerprint HAL owns the enrollments, which are enrolled outside Android. -->
++    <bool name="config_fingerprintHalOwnsEnrollments">false</bool>
++
+     <!-- The time (in millis) to wait for a power button before sending
+          a successful auth in biometric prompt(for side fingerprint) -->
+     <integer name="config_sidefpsBpPowerPressWindow">300</integer>
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -2875,6 +2875,7 @@
+ 
+   <!-- Fingerprint config -->
+   <java-symbol type="integer" name="config_fingerprintMaxTemplatesPerUser"/>
++  <java-symbol type="bool" name="config_fingerprintHalOwnsEnrollments" />
+   <java-symbol type="bool" name="config_fingerprintSupportsGestures"/>
+   <java-symbol type="integer" name="config_sidefpsBpPowerPressWindow"/>
+   <java-symbol type="integer" name="config_sidefpsKeyguardPowerPressWindow"/>
+diff --git a/services/core/java/com/android/server/biometrics/sensors/InternalCleanupClient.java b/services/core/java/com/android/server/biometrics/sensors/InternalCleanupClient.java
+--- a/services/core/java/com/android/server/biometrics/sensors/InternalCleanupClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/InternalCleanupClient.java
+@@ -68,6 +68,7 @@ public abstract class InternalCleanupClient<S extends BiometricAuthenticator.Ide
+     private final boolean mHasEnrollmentsBeforeStarting;
+     private BaseClientMonitor mCurrentTask;
+     private boolean mFavorHalEnrollments = false;
++    private boolean mHalOwnsEnrollments = false;
+ 
+     private final ClientMonitorCallback mEnumerateCallback = new ClientMonitorCallback() {
+         @Override
+@@ -90,9 +91,9 @@ public abstract class InternalCleanupClient<S extends BiometricAuthenticator.Ide
+                 // InternalEnumerateClient. Finish this client.
+                 mCallback.onClientFinished(InternalCleanupClient.this, success);
+             } else {
+-                if (mFavorHalEnrollments && Build.isDebuggable()) {
++                if (mHalOwnsEnrollments || (mFavorHalEnrollments && Build.isDebuggable())) {
+                     // on debug builds, optionally allow the HAL be the source of
+-                    // truth for enrollments
++                    // truth for enrollments; always where the HAL owns them
+                     try {
+                         for (UserTemplate template : mUnknownHALTemplates) {
+                             Slog.i(TAG, "Adding unknown HAL template: "
+@@ -236,6 +237,11 @@ public abstract class InternalCleanupClient<S extends BiometricAuthenticator.Ide
+         mFavorHalEnrollments = true;
+     }
+ 
++    /** Unknown templates in the HAL are added instead of deleted, on every build. */
++    public void setHalOwnsEnrollments() {
++        mHalOwnsEnrollments = true;
++    }
++
+     /** Called when an unknown template is found and setFavorHalEnrollments was requested. */
+     protected void onAddUnknownTemplate(int userId,
+             @NonNull BiometricAuthenticator.Identifier identifier) {}
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintInternalCleanupClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintInternalCleanupClient.java
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintInternalCleanupClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintInternalCleanupClient.java
+@@ -81,8 +81,13 @@ public class FingerprintInternalCleanupClient
+     @Override
+     protected void onAddUnknownTemplate(int userId,
+             @NonNull BiometricAuthenticator.Identifier identifier) {
+-        mBiometricUtils.addBiometricForUser(
+-                getContext(), getTargetUserId(), (Fingerprint) identifier);
++        Fingerprint fp = (Fingerprint) identifier;
++        if (fp.getName() == null || fp.getName().length() == 0) {
++            // The HAL names none.
++            fp = new Fingerprint(mBiometricUtils.getUniqueName(getContext(), getTargetUserId()),
++                    getTargetUserId(), fp.getBiometricId(), fp.getDeviceId());
++        }
++        mBiometricUtils.addBiometricForUser(getContext(), getTargetUserId(), fp);
+     }
+ 
+     @Override
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
+@@ -135,6 +135,7 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+     @Nullable private AuthenticationStatsCollector mAuthenticationStatsCollector;
+     @Nullable private IVirtualHal mVhal;
+     @Nullable private String mHalInstanceNameCurrent;
++    private final boolean mHalOwnsEnrollments;
+ 
+     private final class BiometricTaskStackListener extends TaskStackListener {
+         @Override
+@@ -206,6 +207,8 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+         mGetIFingerprint = getIFingerprint;
+         mTestHalEnabled = testHalEnabled;
+         mBiometricHandlerProvider = biometricHandlerProvider;
++        mHalOwnsEnrollments = context.getResources().getBoolean(
++                com.android.internal.R.bool.config_fingerprintHalOwnsEnrollments);
+ 
+         initAuthenticationBroadcastReceiver();
+         initFingerprintDanglingBroadcastReceiver();
+@@ -284,6 +287,9 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+                     }
+                 });
+         Slog.d(getTag(), "Added: " + mFingerprintSensors.get(sensorId).toString());
++        if (mHalOwnsEnrollments) {
++            scheduleInternalCleanup(sensorId, ActivityManager.getCurrentUser(), null /* callback */);
++        }
+     }
+ 
+     private String getTag() {
+@@ -693,6 +699,9 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+             if (favorHalEnrollments) {
+                 client.setFavorHalEnrollments();
+             }
++            if (mHalOwnsEnrollments) {
++                client.setHalOwnsEnrollments();
++            }
+             scheduleForSensor(sensorId, client, new ClientMonitorCompositeCallback(callback,
+                     mBiometricStateCallback));
+         });

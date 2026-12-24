@@ -1,0 +1,77 @@
+u_gralloc/cros: a buffer's colour space from its dataspace
+
+For CrOS gralloc Mesa does not know a YUV buffer's colour space and takes
+BT.601 in narrow range. Ask gralloc for the buffer's dataspace (GET_DATASPACE,
+added by external/minigbm dataspace-of-a-buffer), as the mapper backends do.
+Without the operation or a dataspace the answer stays BT.601.
+
+diff --git a/src/util/u_gralloc/u_gralloc_cros_api.c b/src/util/u_gralloc/u_gralloc_cros_api.c
+--- a/src/util/u_gralloc/u_gralloc_cros_api.c
++++ b/src/util/u_gralloc/u_gralloc_cros_api.c
+@@ -35,6 +35,7 @@ static const char cros_gralloc_module_name[] = "CrOS Gralloc";
+ #define CROS_GRALLOC_DRM_GET_BUFFER_INFO               4
+ #define CROS_GRALLOC_DRM_GET_USAGE                     5
+ #define CROS_GRALLOC_DRM_GET_USAGE_FRONT_RENDERING_BIT 0x1
++#define CROS_GRALLOC_DRM_GET_DATASPACE                 6
+ 
+ struct cros_gralloc0_buffer_info {
+    uint32_t drm_fourcc;
+@@ -71,6 +72,50 @@ cros_get_buffer_info(struct u_gralloc *gralloc,
+    return -EINVAL;
+ }
+ 
++/* As u_gralloc_imapper5_api.c; without a dataspace BT.601, narrow range. */
++static int
++cros_get_buffer_color_info(struct u_gralloc *gralloc,
++                           struct u_gralloc_buffer_handle *hnd,
++                           struct u_gralloc_buffer_color_info *out)
++{
++   struct cros_gralloc *gr = (struct cros_gralloc *)gralloc;
++   int32_t dataspace = 0;
++
++   if (!hnd->handle)
++      return -EINVAL;
++
++   if (gr->gralloc_module->perform(gr->gralloc_module,
++                                   CROS_GRALLOC_DRM_GET_DATASPACE, hnd->handle,
++                                   &dataspace) != 0)
++      dataspace = 0;
++
++   switch (dataspace & HAL_DATASPACE_STANDARD_MASK) {
++   case HAL_DATASPACE_STANDARD_BT709:
++   /* what a stream with BT.709's matrix and no primaries decodes to (ColorUtils) */
++   case HAL_DATASPACE_STANDARD_BT601_625_UNADJUSTED:
++   case HAL_DATASPACE_STANDARD_BT601_525_UNADJUSTED:
++      out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC709;
++      break;
++   case HAL_DATASPACE_STANDARD_BT2020:
++   case HAL_DATASPACE_STANDARD_BT2020_CONSTANT_LUMINANCE:
++      out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC2020;
++      break;
++   default:
++      out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC601;
++      break;
++   }
++
++   out->sample_range = (dataspace & HAL_DATASPACE_RANGE_MASK) == HAL_DATASPACE_RANGE_FULL
++                          ? __DRI_YUV_FULL_RANGE
++                          : __DRI_YUV_NARROW_RANGE;
++
++   /* the dataspace has no chroma siting */
++   out->horizontal_siting = __DRI_YUV_CHROMA_SITING_0_5;
++   out->vertical_siting = __DRI_YUV_CHROMA_SITING_0_5;
++
++   return 0;
++}
++
+ static int
+ cros_get_front_rendering_usage(struct u_gralloc *gralloc, uint64_t *out_usage)
+ {
+@@ -121,6 +166,7 @@ u_gralloc_cros_api_create()
+    }
+ 
+    gr->base.ops.get_buffer_basic_info = cros_get_buffer_info;
++   gr->base.ops.get_buffer_color_info = cros_get_buffer_color_info;
+    gr->base.ops.get_front_rendering_usage = cros_get_front_rendering_usage;
+    gr->base.ops.destroy = destroy;
+ 

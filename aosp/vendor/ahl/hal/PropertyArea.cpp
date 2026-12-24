@@ -6,7 +6,7 @@
 // The property contexts are the device's (property_contexts of each partition, as init's CreateSerializedPropertyInfo):
 // one area file per context. An app reads the areas its SELinux domain may read on a device, its sandbox (box.sh
 // appzygote) shows it a view: with "serve VIEWDIR DOMAIN...", VIEWDIR/DOMAIN holds hard links of the files that AOSP's
-// compiled policy lets a process of DOMAIN open, read and map (AHL_SELINUX_POLICY, external-selinux-0001), the files the
+// compiled policy lets a process of DOMAIN open, read and map (AHL_SELINUX_POLICY, external/selinux userspace-policy), the files the
 // kernel lets it read on a device; the property service updates them in place, so a view shows every later value too.
 // Each view holds in VIEWDIR/DOMAIN/isolated_app those of its files that an isolated process (isolated_app) reads.
 // With the argument "serve" it then stays and is init's property service: it sets properties at run time for the
@@ -16,7 +16,7 @@
 // a sender AOSP's policy lets send them (init's CheckControlPropertyPerms). Every other property a process outside the
 // world's own sandbox sets (a native service, box.sh hal) is checked as init checks it (CheckMacPerms): the policy's
 // property_service set of the sender's context on the property's context of the property contexts. The sender's context
-// is the one its starter gave it (AHL_SELINUX_CONTEXT, which external-selinux-0001's getcon answers in that process; the
+// is the one its starter gave it (AHL_SELINUX_CONTEXT, which external/selinux userspace-policy's getcon answers in that process; the
 // kernel has no SELinux here, so no getpeercon): a named deviation from init, which asks the kernel. The processes of the
 // world's own sandbox (its mount namespace: init's role in device-world.sh, the broker as system_server and as init's
 // service manager ahl.Hals, which sets init.svc.*) set the others unchecked, as before: a named deviation. The world's own

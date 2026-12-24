@@ -1,0 +1,34 @@
+inputflinger: a joystick's reset tells that its axes are centred
+
+JoystickInputMapper::reset() centres the axes without an event, so an app
+keeps the last position while the events in between were dropped. Send the
+centred axes, as KeyboardInputMapper::reset releases the held keys.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/services/inputflinger/reader/mapper/JoystickInputMapper.cpp b/services/inputflinger/reader/mapper/JoystickInputMapper.cpp
+--- a/services/inputflinger/reader/mapper/JoystickInputMapper.cpp
++++ b/services/inputflinger/reader/mapper/JoystickInputMapper.cpp
+@@ -249,13 +249,20 @@ bool JoystickInputMapper::isCenteredAxis(int32_t axis) {
+ }
+ 
+ std::list<NotifyArgs> JoystickInputMapper::reset(nsecs_t when) {
+-    // Recenter all axes.
++    // Recenter all axes, and tell so, as KeyboardInputMapper::reset lets go of the keys held.
++    for (std::pair<const int32_t, Axis>& pair : mAxes) {
++        Axis& axis = pair.second;
++        axis.newValue = 0;
++        axis.highNewValue = 0;
++    }
++    std::list<NotifyArgs> out = sync(when, /*readTime=*/when, /*force=*/false);
+     for (std::pair<const int32_t, Axis>& pair : mAxes) {
+         Axis& axis = pair.second;
+         axis.resetValue();
+     }
+ 
+-    return InputMapper::reset(when);
++    out += InputMapper::reset(when);
++    return out;
+ }
+ 
+ std::list<NotifyArgs> JoystickInputMapper::process(const RawEvent& rawEvent) {

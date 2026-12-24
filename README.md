@@ -68,6 +68,11 @@ Our changes to AOSP are the patches of `aosp/patches/series` (applied by `make-a
 the tree always is "pinned commit + our series") and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
 its pinned source with the rest of the Android world (no prebuilt part).
 
+Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
+marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by its project and its name without the number
+(`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
+whether two series give the same tree.
+
 ### Where the build writes
 
 Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):

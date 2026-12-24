@@ -1,14 +1,16 @@
-libselinux: SELinux decisions in user space from AOSP's compiled policy
+libselinux: decisions from AOSP's compiled policy in user space
 
-On a Linux kernel that does not carry AOSP's policy, with AHL_SELINUX_POLICY
-naming the compiled policy, selinux_check_access, string_to_security_class
-and security_compute_create follow it through libsepol (loaded on first use),
-and getcon answers the context the starter set in AHL_SELINUX_CONTEXT. A
-configured policy that cannot be loaded denies every access; restorecon
-leaves the files, which carry no labels of it.
+libselinux asks the kernel. A desktop's kernel does not have Android's policy,
+so every check of a service would be refused or would mean nothing.
+
+If AHL_SELINUX_POLICY names a compiled policy, selinux_check_access(),
+string_to_security_class() and security_compute_create() decide by it, through
+libsepol, which is loaded on first use. getcon() gives the context that the
+process' starter set in AHL_SELINUX_CONTEXT, and restorecon leaves files
+alone. A policy that cannot be loaded denies everything. Without the variable
+the kernel is asked as before.
 
 diff --git a/libselinux/Android.bp b/libselinux/Android.bp
-index cc63b56..778cb32 100644
 --- a/libselinux/Android.bp
 +++ b/libselinux/Android.bp
 @@ -125,12 +125,22 @@ cc_defaults {
@@ -37,7 +39,6 @@ index cc63b56..778cb32 100644
  
 diff --git a/libselinux/src/android/android_ahl_policy.c b/libselinux/src/android/android_ahl_policy.c
 new file mode 100644
-index 0000000..73fe7cd
 --- /dev/null
 +++ b/libselinux/src/android/android_ahl_policy.c
 @@ -0,0 +1,162 @@
@@ -205,7 +206,6 @@ index 0000000..73fe7cd
 +}
 diff --git a/libselinux/src/android/android_ahl_policy.h b/libselinux/src/android/android_ahl_policy.h
 new file mode 100644
-index 0000000..95c769c
 --- /dev/null
 +++ b/libselinux/src/android/android_ahl_policy.h
 @@ -0,0 +1,16 @@
@@ -226,7 +226,6 @@ index 0000000..95c769c
 +/* security_compute_create by the policy (its type transitions, no name-based ones): 0 and the new context, else -1 */
 +int ahl_policy_compute_create(const char *scon, const char *tcon, uint16_t tclass, char **newcon);
 diff --git a/libselinux/src/android/android_device.c b/libselinux/src/android/android_device.c
-index 9339e8a..5b6c6ca 100644
 --- a/libselinux/src/android/android_device.c
 +++ b/libselinux/src/android/android_device.c
 @@ -25,6 +25,9 @@
@@ -263,7 +262,6 @@ index 9339e8a..5b6c6ca 100644
  }
  
 diff --git a/libselinux/src/checkAccess.c b/libselinux/src/checkAccess.c
-index 022cd6b..cb0058a 100644
 --- a/libselinux/src/checkAccess.c
 +++ b/libselinux/src/checkAccess.c
 @@ -6,6 +6,9 @@
@@ -288,7 +286,6 @@ index 022cd6b..cb0058a 100644
  
  	if (selinux_enabled != 1)
 diff --git a/libselinux/src/compute_create.c b/libselinux/src/compute_create.c
-index d19baa0..e670aad 100644
 --- a/libselinux/src/compute_create.c
 +++ b/libselinux/src/compute_create.c
 @@ -10,6 +10,9 @@
@@ -318,7 +315,6 @@ index d19baa0..e670aad 100644
  		errno = ENOENT;
  		return -1;
 diff --git a/libselinux/src/procattr.c b/libselinux/src/procattr.c
-index b7a93a2..a28a416 100644
 --- a/libselinux/src/procattr.c
 +++ b/libselinux/src/procattr.c
 @@ -8,6 +8,9 @@
@@ -343,7 +339,6 @@ index b7a93a2..a28a416 100644
  	init_thread_destructor();
  
 diff --git a/libselinux/src/stringrep.c b/libselinux/src/stringrep.c
-index 1b46022..de5af3f 100644
 --- a/libselinux/src/stringrep.c
 +++ b/libselinux/src/stringrep.c
 @@ -16,6 +16,9 @@

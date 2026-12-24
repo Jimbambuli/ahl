@@ -29,7 +29,7 @@ iso_check() {   # MODE ABI
   chk "$m: the app zygote's isolated process reaches what the app's other isolated process reaches, no more$(sed 's/^/ /' $O/$m-try-differ.txt | head -6 | tr -d '\n' | sed 's/^/; other\/app zygote:/')" \
     "[ \$(wc -l < $O/$m-try-z.txt) -ge 100 ] && [ ! -s $O/$m-try-differ.txt ]"
   [ "$abi" != 0 ] && chk "$m: ... and holds no descriptor of the app's data" "grep -q '^ISO tryz fds ' $f && ! grep '^ISO tryz fds ' $f | grep -q 'secret\|/data/data/\|/data/user/'"
-  # a peer the zygotes refuse is dropped, neither zygote ends (aosp/patches frameworks-base-0032)
+  # a peer the zygotes refuse is dropped, neither zygote ends (patch frameworks/base zygote-drops-a-refused-peer)
   chk "$m: no zygote of the app ended by a peer it refused" "! grep -aq 'zygote died with fatal exception' $O/$m-logcat.txt"
   chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
   chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"

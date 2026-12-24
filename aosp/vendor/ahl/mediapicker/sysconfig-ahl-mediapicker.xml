@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gallery2 picks (GalleryActivity, and CropActivity for a pick with "crop"); viewing, editing, the camera, the wallpaper,
-     widgets and importing are not its part here (the filters of GalleryActivity itself: packages-apps-Gallery2-0001) -->
+     widgets and importing are not its part here (the filters of GalleryActivity itself: packages/apps/Gallery2 only-a-picker) -->
 <config>
     <component-override package="com.android.gallery3d">
         <component class="com.android.gallery3d.app.MovieActivity" enabled="false" />

@@ -61,7 +61,7 @@ chk "... thread priorities through libahlprio.so, the launcher's PipeWire, nothi
   "grep -q '/libahlprio.so' $O/audio-hal.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-hal.env && ! grep -qE '^(ANDROID_|BOOTCLASSPATH|AHL_)' $O/audio-hal.env"
 # with a /dev of its own, without /dev/binder; results (stdout) apart from libbinder's log (stderr), whose unterminated line would hide the start of a result
 DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
-# a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks-native-0037): the test program serves with handlers that wait for the client
+# a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks/native rpc-protocol-break-ends-the-session): the test program serves with handlers that wait for the client
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
 LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
@@ -81,7 +81,7 @@ chk "RPC binder: a session shut down and a process forked while connections are 
   "grep -q '^rpcbinder on demand: 20 sessions shut down while they add connections: no abort; a process forked meanwhile: the child.s call refused, the parent.s session grows (yes), all 11 answered' $O/rpcbinder.txt"
 chk "RPC binder: while a server's factory is still making a session's root object, another client's session is set up at once (the server's lock is not held meanwhile)" \
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
-chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks-native-0044)" \
+chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks/native rpc-death-notices)" \
   "grep -q '^rpcbinder death: a call whose server.s process ends while it handles it (recipient linked; the client.s thread for the server.s calls busy meanwhile: yes): returned an error; the death recipient told on another thread than the caller.s, after the caller let go of its lock\$' $O/rpcbinder.txt"
 chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: the session ended when the second call's reference was settled, the server went on (the next session served)" \
   "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.err) -ge 25 ]"
@@ -102,7 +102,7 @@ chk "RPC binder: data appended into the bytes of an object of a Parcel (a file d
   "grep -q '^rpcbinder objects: .*: 5 of 5 refused; appended after a file descriptor: the descriptor and the data read back\$' $O/rpcbinder.txt"
 chk "RPC binder: a reply as large as the kernel's binder takes arrives (keystore2's list of long aliases), a larger one is refused, the session goes on" \
   "grep -q '^rpcbinder large: a reply of [0-9]* bytes: arrived; of [0-9]* bytes, .*: refused; the next call: answered\$' $O/rpcbinder.txt"
-chk "RPC binder: a Parcel is sent again as over the kernel's binder: twice to its session, to another one, oneway, received and handed on, filled anew (frameworks-native-0054)" \
+chk "RPC binder: a Parcel is sent again as over the kernel's binder: twice to its session, to another one, oneway, received and handed on, filled anew (frameworks/native rpc-parcels-as-kernel-parcels)" \
   "grep -q '^rpcbinder sent again: .*twice to its session: arrived; to another one: arrived; to the first again: arrived; oneway twice: arrived; handed on by the handler that received it: arrived; a received reply sent on twice: arrived; emptied, filled and sent twice: arrived\$' $O/rpcbinder.txt"
 chk "... a target that does not take it answers with an error; its binders and descriptors are released afterwards" \
   "grep -q '^rpcbinder sent again: .*: refused, then to its own session: arrived; afterwards its binder and descriptors: released\$' $O/rpcbinder.txt"

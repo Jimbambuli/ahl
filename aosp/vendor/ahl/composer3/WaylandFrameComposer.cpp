@@ -74,7 +74,7 @@ namespace {
 
 // a task without layers for this long is hidden, not between two of its frames: Android hides a living task (moved to the
 // back, the home screen in front), or removes it ("removed" comes then). Other tasks above it on the display do not hide it:
-// SurfaceFlinger covers a layer by its own task's only (frameworks-native-0050, owner's decision 20.12.2026)
+// SurfaceFlinger covers a layer by its own task's only (frameworks/native layers-covered-by-their-own-task, owner's decision 20.12.2026)
 constexpr int64_t kGoneAfterNs = 500000000;
 // a task with layers waits for the broker's word on it (ahl.DesktopTasks tells "app" or "home" as soon as Android knows the
 // task's kind, and every task when the bridge connects); none in this time is an error in the log, the task stays without a
@@ -129,7 +129,7 @@ constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind t
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
 // own toast view) are windows of the desktop of their app
 bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
-// a window's input flags (frameworks-native-0049, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
+// a window's input flags (frameworks/native layer-metadata-to-composer, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
 constexpr uint32_t kNotTouchable = 1, kNotFocusable = 2;
 const char* inputText(uint32_t input) {
     switch (input & (kNotTouchable | kNotFocusable)) {
@@ -157,10 +157,10 @@ constexpr int32_t kCornerRadius = 15, kBand = 12;
 constexpr int32_t kMargin = 26;   // the shadow's margin around the window: as far as a shadow reaches (1.5 blur + spread), >= the band
 
 // the window of the desktop a layer belongs to: its task's (the task id, > 0), a window of no task of its own (minus the id
-// of the outermost layer that carries the window's type, WindowManager's window surface, < 0; frameworks-native-0022,
-// frameworks-base-0035): a system dialog's, or an app's (its owner's uid an app's: an overlay, a toast view of its own), or
+// of the outermost layer that carries the window's type, WindowManager's window surface, < 0; frameworks/native layer-metadata-to-composer,
+// frameworks/base overlay-of-a-window-without-task): a system dialog's, or an app's (its owner's uid an app's: an overlay, a toast view of its own), or
 // none (0: a layer of the display). appWindows: the windows of no task that have a layer of an app's uid in this frame; a
-// layer of another uid on such a window (the system's overlay on it, the broker's caption: frameworks-base-0035) is its too
+// layer of another uid on such a window (the system's overlay on it, the broker's caption: frameworks/base overlay-of-a-window-without-task) is its too
 int32_t windowOfLayer(const Layer* layer, const std::set<int32_t>& appWindows) {
     if (layer->getTaskId() != 0) return layer->getTaskId();
     const int32_t window = -static_cast<int32_t>(layer->getWindowId() & 0x7fffffff);
@@ -187,7 +187,7 @@ struct WireEvent {   // as EventHubSource.cpp reads it
     int32_t device;
     int32_t type, code, value;
 };
-// the pointer Android's window under it chose, from EventHubSource.cpp (its pointer controller, frameworks-native-0032): a
+// the pointer Android's window under it chose, from EventHubSource.cpp (its pointer controller, frameworks/native event-hub-library): a
 // shape of cursor-shape-v1, kPointerHidden, or kPointerOwnBitmap, an app's own bitmap (PointerIcon.create) whose pixels come
 // as a memfd with the message (premultiplied ARGB8888, width * 4 bytes a row, display pixels)
 struct WirePointer {
@@ -918,7 +918,7 @@ struct WaylandFrameComposer::State {
         pending.clear();
     }
     // the desktop's focus is with a window that is not Android's (none of Android's windows active): the broker takes Android's
-    // focus from the display ("outside": the app's window loses it, frameworks-base-0033), until one is active again ("focus").
+    // focus from the display ("outside": the app's window loses it, frameworks/base display-focus-of-the-host), until one is active again ("focus").
     // Told after the compositor's events of a round (loop): the activation of one of Android's windows after another
     // (deactivated, then activated) is no "outside"
     void tellOutside() {
@@ -979,7 +979,7 @@ struct WaylandFrameComposer::State {
     int32_t displayX(const Task* t, double lx) const { return t->x + static_cast<int32_t>(std::lround((lx - t->margin) * scale)); }
     int32_t displayY(const Task* t, double ly) const { return t->y + static_cast<int32_t>(std::lround((ly - t->margin) * scale)); }
     int32_t logical(int32_t pixels) const { return std::max(1, static_cast<int32_t>(std::lround(pixels / scale))); }
-    // the window the device's next events are on, to the EventHub source ahead of them (frameworks-native-0060)
+    // the window the device's next events are on, to the EventHub source ahead of them (frameworks/native events-to-the-host-window)
     void on(int32_t device, int32_t window) {
         if (int32_t& told = windowTold[device]; told != window) input(kSeatDevice, kSeatWindow, device, told = window);
     }
@@ -3854,8 +3854,8 @@ void State::taskLine(const std::string& line) {
     }
 }
 
-// which task is where: SurfaceFlinger's layers carry their task's id (frameworks-native-0022, Layer::getTaskId), a system
-// dialog's layers their window (windowOf). A task is its bounds from SurfaceFlinger (WindowManager's, frameworks-native-0045,
+// which task is where: SurfaceFlinger's layers carry their task's id (frameworks/native layer-metadata-to-composer, Layer::getTaskId), a system
+// dialog's layers their window (windowOf). A task is its bounds from SurfaceFlinger (WindowManager's, frameworks/native layer-metadata-to-composer,
 // Layer::getTaskBounds), whichever of its layers a frame has (an activity made again has no layer for a frame: its window
 // keeps its size); a system dialog the bounds of its layers' display frames. On the display: left, top, right, bottom, and
 // the highest z of its layers
@@ -3882,7 +3882,7 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 // before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
-    std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks-native-0022)
+    std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks/native layer-metadata-to-composer)
     std::map<int32_t, uint32_t> inputs;          // a window of no task: the input flags all of its app's layers have
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);

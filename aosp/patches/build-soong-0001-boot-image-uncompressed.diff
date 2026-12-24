@@ -1,0 +1,30 @@
+dexpreopt: an uncompressed boot image for the device
+
+Every process that loads a compressed boot image unpacks it into memory of its
+own. In AHL each app has a zygote of its own, so that is paid per app. An
+uncompressed image is mapped from its file, and its clean pages are shared.
+The host's boot image stays compressed.
+
+diff --git a/java/dexpreopt_bootjars.go b/java/dexpreopt_bootjars.go
+--- a/java/dexpreopt_bootjars.go
++++ b/java/dexpreopt_bootjars.go
+@@ -1325,12 +1325,18 @@ func buildBootImageVariant(ctx android.ModuleContext, image *bootImageVariant, p
+ 		}
+ 	}
+ 
++	// mapped from its file, an uncompressed image's clean pages are shared by every app's zygote
++	imageFormat := "lz4hc"
++	if image.target.Os == android.Android {
++		imageFormat = "uncompressed"
++	}
++
+ 	cmd.
+ 		FlagForEachInput("--dex-file=", image.dexPaths.Paths()).
+ 		FlagForEachArg("--dex-location=", image.dexLocations).
+ 		Flag("--generate-debug-info").
+ 		Flag("--generate-build-id").
+-		Flag("--image-format=lz4hc").
++		FlagWithArg("--image-format=", imageFormat).
+ 		FlagWithArg("--oat-symbols=", symbolsFile.String()).
+ 		FlagWithArg("--oat-file=", outputPath.String()).
+ 		FlagWithArg("--oat-location=", oatLocation).

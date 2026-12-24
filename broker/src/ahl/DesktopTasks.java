@@ -631,7 +631,7 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps minimized");
     }
 
-    /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks-base-0033) */
+    /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks/base display-focus-of-the-host) */
     private static void hostFocus(int focus) {
         hostFocus = focus;
         com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class)

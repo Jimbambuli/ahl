@@ -1,0 +1,27 @@
+InsetsPolicy: a floating window keeps its task's own navigation bar
+
+A floating window does not see the display's bars, so InsetsPolicy removes
+every navigation bar from its insets. That also removes one that belongs to
+the task itself (WindowContainerTransaction.addInsetsSource), as AHL gives
+each window. Keep the navigation bars and tappable elements of the task's
+local sources, as its caption is kept.
+
+diff --git a/services/core/java/com/android/server/wm/InsetsPolicy.java b/services/core/java/com/android/server/wm/InsetsPolicy.java
+--- a/services/core/java/com/android/server/wm/InsetsPolicy.java
++++ b/services/core/java/com/android/server/wm/InsetsPolicy.java
+@@ -452,6 +452,15 @@ class InsetsPolicy {
+             }
+             final InsetsState newState = new InsetsState();
+             newState.set(state, types);
++            // The task's own navigation bar stays, as its caption does.
++            final SparseArray<InsetsSource> local = target.mMergedLocalInsetsSources;
++            for (int i = local != null ? local.size() - 1 : -1; i >= 0; i--) {
++                final InsetsSource source = state.peekSource(local.keyAt(i));
++                if (source != null && (source.getType() & (WindowInsets.Type.navigationBars()
++                        | WindowInsets.Type.tappableElement())) != 0) {
++                    newState.addSource(source);
++                }
++            }
+             state = newState;
+         }
+ 

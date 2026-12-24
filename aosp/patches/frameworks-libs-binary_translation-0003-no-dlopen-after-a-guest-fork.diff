@@ -1,0 +1,22 @@
+No dlopen in the child of a guest fork
+
+After a fork the child renews the code pools. The function wrappers' pool is
+backed by an ELF file on bionic, so that calls dlopen. If another thread of
+the parent was in dlopen at the fork, the linker's lock stays held in the
+child, and it hangs. Leave that pool alone; its first use in the child gives
+it a fresh region.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/runtime_primitives/code_pool.cc b/runtime_primitives/code_pool.cc
+--- a/runtime_primitives/code_pool.cc
++++ b/runtime_primitives/code_pool.cc
+@@ -42,7 +42,7 @@ void* DataPool::AddRaw(const void* ptr, uint32_t size) {
+ void ResetAllExecRegions() {
+   GetDefaultCodePoolInstance()->ResetExecRegion();
+   GetColdCodePoolInstance()->ResetExecRegion();
+-  GetFunctionWrapperCodePoolInstance()->ResetExecRegion();
++  // Not the function wrappers' pool: its region is ELF-backed, and dlopen may hang after fork.
+ }
+ 
+ CodePool<ExecRegionAnonymousFactory>* GetDefaultCodePoolInstance() {
