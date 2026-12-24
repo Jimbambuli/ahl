@@ -109,7 +109,7 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
 Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
 default `stable` with `AHL_RELEASE=1`, else `master`: an update stays on its branch); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
-script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
+script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job and 8 GB for ninja; `AHL_KEEP_GB` leaves more to the rest of the machine).
 
 ### Cleaning up
 

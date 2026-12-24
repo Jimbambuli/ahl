@@ -12,9 +12,10 @@ CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t
 WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
 STORAGE_CLASSES=out/soong/.intermediates/vendor/ahl/storage/ahl.storage-V2-java/android_common/javac/ahl.storage-V2-java.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES $STORAGE_CLASSES"
-# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job), so the kernel's OOM killer does not end the m
+# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 8 GB for ninja itself, and AHL_KEEP_GB for the rest of the
+# machine, default 0), so the kernel's OOM killer does not end the m
 aosp_jobs() {
-  local a; a=$(awk '/^MemAvailable:/ {print int($2 / 3145728)}' /proc/meminfo)
+  local a; a=$(awk -v k=${AHL_KEEP_GB:-0} '/^MemAvailable:/ {print int(($2 / 1048576 - 8 - k) / 3)}' /proc/meminfo)
   [ "${a:-0}" -lt 2 ] && a=2; [ "$a" -gt "$(nproc)" ] && a=$(nproc); echo $a
 }
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if present)
