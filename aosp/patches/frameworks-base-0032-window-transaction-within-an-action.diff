@@ -1,0 +1,23 @@
+A window container transaction within another action
+
+applyTransaction() ends its action with ActionChain.Tracker.end(), which is for
+a top-level action: it clears the whole stack. AHL places a new task's window
+from an ActivityInterceptorCallback (onActivityLaunched), which runs within the
+start's action: the start lost its own ("Improperly balanced ActionChain:
+[startAct, applyTransactLegacy]", then "Trying to double-close action-chain").
+Use endPartial(), which takes only this action off, as the other entry points
+that can be nested do.
+
+diff --git a/services/core/java/com/android/server/wm/WindowOrganizerController.java b/services/core/java/com/android/server/wm/WindowOrganizerController.java
+--- a/services/core/java/com/android/server/wm/WindowOrganizerController.java
++++ b/services/core/java/com/android/server/wm/WindowOrganizerController.java
+@@ -250,7 +250,8 @@ class WindowOrganizerController extends IWindowOrganizerController.Stub
+             synchronized (mGlobalLock) {
+                 final ActionChain chain = mService.mChainTracker.startLegacy("applyTransactLegacy");
+                 applyTransaction(t, -1 /*syncId*/, chain, caller);
+-                mService.mChainTracker.end();
++                // Within the system this can be nested: a start's ActivityInterceptorCallback.
++                mService.mChainTracker.endPartial();
+             }
+         } finally {
+             Binder.restoreCallingIdentity(ident);

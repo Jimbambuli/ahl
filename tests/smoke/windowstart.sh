@@ -124,6 +124,7 @@ chk "a click on a notification: its window is in front with the focus, with the 
 chk "a click on a link: the desktop's portal gets the link with an activation token of the compositor ($(grep '^OpenURI ' $O/portal.log))" "TK=\$(grep -oE 'broker: token $TL [^ ]{2,}' $L | awk '{print \$4}') && [ -n \"\$TK\" ] && grep '^OpenURI https://example.org/opened ' $O/portal.log | grep -qF \"'activation_token': '\$TK'\""
 chk "apps the shell starts behind a task in the windowing mode fullscreen start and get their windows, the focus stays ($(tr '\n' ';' < $O/covered.txt) task $TM)" "[ \$(awk -v m=$TM '\$3 > 0 && \$4 == m' $O/covered.txt | wc -l) = 3 ]"
 chk "a window opened after the active one was closed has the focus, none is given back to the closed one (closed $TX, new $TY, focus $FY)" "[ -n '$TY' ] && [ '$FY' = '$TY' ] && ! grep -q 'desktop tasks: task $TY started without the user' $O/broker.log"
+chk "placing a new window (within the start) leaves the start's action as it is: no wtf of ActionChain" "grep -q 'desktop tasks: task [0-9]* .* placed: ' $O/broker.log && ! grep -qE 'improperly balanced ActionChain|Improperly balanced ActionChain|double-close action-chain' $L"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt
