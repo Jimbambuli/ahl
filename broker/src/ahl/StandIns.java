@@ -491,7 +491,9 @@ final class StandIns {
                         }
                         for (boolean ce : new boolean[] {true, false}) {
                             if ((fl & (ce ? 2 : 1)) == 0) continue;
-                            deleteContents(user == 0 ? shared(pkg, ce) : dir(user, pkg, ce), sub);
+                            java.nio.file.Path d = user == 0 ? shared(pkg, ce) : dir(user, pkg, ce);
+                            deleteContents(d, sub);
+                            if (sub == null) caches(d);   // an app cleared has them again at once
                         }
                         D.log("stand-in: installd clearAppData " + pkg + " user " + user + " flags " + fl);
                         reply.writeNoException();
@@ -712,9 +714,10 @@ final class StandIns {
         /** the app's data directory; for user 0 the one its sandbox sees, with a link to it at dir */
         private static long make(int user, String pkg, boolean ce) throws java.io.IOException {
             java.nio.file.Path d = dir(user, pkg, ce);
-            if (user != 0) { java.nio.file.Files.createDirectories(d); return inode(d); }
+            if (user != 0) { java.nio.file.Files.createDirectories(d); caches(d); return inode(d); }
             java.nio.file.Path real = shared(pkg, ce);
             directory(real);
+            caches(real);
             if (!java.nio.file.Files.isSymbolicLink(d)) {
                 if (java.nio.file.Files.isDirectory(d)) HeldDir.deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
                 // /data/user/0 is a link to /data/data, which createDirectories takes for a file
@@ -722,6 +725,13 @@ final class StandIns {
                 java.nio.file.Files.createSymbolicLink(d, real);
             }
             return inode(real);
+        }
+        /** its cache directories, as installd's createAppDataDirs (02771; their group has no counterpart: the world's processes are one user's) */
+        private static void caches(java.nio.file.Path d) throws java.io.IOException {
+            if (java.nio.file.Files.isDirectory(d.resolve("cache")) && java.nio.file.Files.isDirectory(d.resolve("code_cache"))) return;
+            try (HeldDir h = HeldDir.at(d)) {
+                if (h != null) for (String n : new String[] {"cache", "code_cache"}) try (HeldDir c = h.make(n)) { if (c != null) c.chmod(02771); }
+            }
         }
         private static long inode(java.nio.file.Path p) throws java.io.IOException {
             try { return android.system.Os.stat(p.toString()).st_ino; } catch (android.system.ErrnoException e) { throw new java.io.IOException(p + ": " + e); }
