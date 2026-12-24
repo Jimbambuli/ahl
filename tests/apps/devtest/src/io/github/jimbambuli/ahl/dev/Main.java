@@ -25,7 +25,7 @@ public class Main extends Activity {
                     else if (c.startsWith("tc")) tc.run(c.substring(2));
                     else if (c.startsWith("key")) keys.run(c.substring(3));
                     else if (c.equals("finish")) runOnUiThread(this::finish);
-                    else if (c.equals("reach")) for (String f : new String[] {"/run/ahl/system_bus_socket", "/run/dbus/system_bus_socket"}) log("reach " + f + " " + new java.io.File(f).exists());
+                    else if (c.equals("reach")) for (String f : new String[] {"/run/ahl/system_bus_socket", "/run/dbus/system_bus_socket", "/run/pcscd/pcscd.comm"}) log("reach " + f + " " + new java.io.File(f).exists());
                     else if (c.equals("kill")) Process.killProcess(Process.myPid());
                     else Thread.sleep(Integer.parseInt(c));
                 } catch (Throwable e) { log(c + " FAILED " + android.util.Log.getStackTraceString(e)); }

@@ -1,0 +1,29 @@
+// AHL's NFC HAL (AHL 8.3 §8 Hardware: NFC/pcscd): AOSP's NFC HAL interface, INfc/default, whose controller is the desktop's
+// contactless smart card reader, from the NFC helper (native/nfc.c, glibc: PC/SC), which starts it with its socket (ahl_nfc.h).
+// A process in a sandbox of its own, no way to pcscd.
+
+cc_binary {
+    name: "android.hardware.nfc-service.ahl",
+    relative_install_path: "hw",
+    vendor: true,
+    init_rc: ["ahl_nfc.rc"],
+    vintf_fragments: ["ahl_nfc.xml"],
+    srcs: ["Nfc.cpp"],
+    shared_libs: [
+        "android.hardware.nfc-V2-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+}
+
+prebuilt_etc {
+    name: "ahl_libnfc-nci.conf",
+    vendor: true,
+    src: "libnfc-nci.conf",
+    filename: "libnfc-nci.conf",
+}

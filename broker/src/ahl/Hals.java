@@ -37,6 +37,7 @@ final class Hals {
         boolean location;
         boolean modem;
         boolean fprint;
+        boolean nfc;
         String seclabel;
         Process process;
         long started;
@@ -56,8 +57,10 @@ final class Hals {
     private static final String GNSS = "vendor.gnss-ahl";
     private static final String RADIO = "vendor.radio-ahl";
     private static final String FINGERPRINT = "vendor.fingerprint-ahl";
+    private static final String NFC = "vendor.nfc-ahl";
+    private static final String NFC_HAL = "android.hardware.nfc.INfc/default";
     private static Set<String> declared;
-    /** instances of the device's manifest this world does not declare (the GNSS HAL without GPS): their HALs never start, their addService would be refused */
+    /** instances of the device's manifest this world does not declare (the GNSS HAL without GPS, the NFC HAL without a reader): their HALs never start, their addService would be refused */
     private static final Set<String> undeclared = new HashSet<>();
     private static Set<String> frameworkDeclared;
     private static List<Rc> services;
@@ -71,6 +74,8 @@ final class Hals {
                 for (String d : declared) if (d.startsWith("android.hardware.gnss.")) undeclared.add(d);
                 if (declared.removeAll(undeclared)) D.log("hals: no GPS in this world: the GNSS HAL is not declared");
             }
+            // AHL's NFC HAL likewise: declared only in a world with a contactless reader (device-world.sh)
+            if (!new File("/product/etc/permissions/android.hardware.nfc.xml").exists() && declared.remove(NFC_HAL)) undeclared.add(NFC_HAL);
         }
         return declared.contains(name);
     }
@@ -310,7 +315,7 @@ final class Hals {
         t.start();
     }
 
-    /** The property service's question for a sender in the system packages' sandbox ("ahl.context_of=PID"): "UID CONTEXT", the uid the system zygote forked the process for and the SELinux context seapp_contexts gives it: radio for uid radio, system_app for uid system; AOSP's policy decides each property. "-" for every other uid, "-1 -" without a record. */
+    /** The property service's question for a sender in the system packages' sandbox ("ahl.context_of=PID"): "UID CONTEXT", the uid the system zygote forked the process for and the SELinux context seapp_contexts gives it: radio for uid radio, nfc for uid nfc, system_app for uid system; AOSP's policy decides each property. "-" for every other uid, "-1 -" without a record. */
     static final String CONTEXT_OF = "ahl.context_of";
 
     static String contextOf(String pid) {
@@ -319,6 +324,7 @@ final class Hals {
         if (uid < 0) return uid + " -";
         switch (android.os.UserHandle.getAppId(uid)) {
             case android.os.Process.PHONE_UID: return uid + " " + Broker.Sm.RADIO_CONTEXT;
+            case android.os.Process.NFC_UID: return uid + " " + Broker.Sm.NFC_CONTEXT;
             case android.os.Process.SYSTEM_UID: return uid + " " + Broker.Sm.SYSTEM_APP_CONTEXT;
             default: return uid + " -";
         }
@@ -376,6 +382,7 @@ final class Hals {
         if (s.location) pb.environment().put("AHL_HAL_LOCATION", "1");
         if (s.modem) pb.environment().put("AHL_HAL_MODEM", "1");
         if (s.fprint) pb.environment().put("AHL_HAL_FPRINT", "1");
+        if (s.nfc) pb.environment().put("AHL_HAL_NFC", "1");
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);
         Process p = s.process = pb.start();
@@ -466,7 +473,7 @@ final class Hals {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.oneshot = oneshot; s.disabled = disabled; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.nfc = name.equals(NFC); s.oneshot = oneshot; s.disabled = disabled; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.warn("hals: " + name + " not started: its user " + user + " has no uid here");

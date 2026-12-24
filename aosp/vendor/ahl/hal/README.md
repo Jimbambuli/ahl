@@ -375,15 +375,26 @@ there or are skipped by their own checks (`assumeTrue` of a connected Wi-Fi); no
 They are "deliberately not supported" where they switch Wi-Fi (as `data/cts-exceptions.txt` names it for W1), "technically
 open" otherwise. Tests: parts `wifi` (a desktop without a Wi-Fi device: off), `sysnet`, `net2` (with one), `contract` (the feature).
 
-## NFC: none (a named limit)
+## NFC: the desktop's contactless smart card reader (AHL 8.3 §8: NFC/pcscd, decision of 23.12.2026)
 
-Android's NFC HAL (`android.hardware.nfc`, `INfc`) is at the controller: it carries NCI packets between the NFC service and
-the chip, and the NFC stack above it (`NfcService` with its native NCI library) runs the protocol. On a Linux desktop the
-kernel's NFC subsystem and neard (`org.neard` on the system bus) are a level higher: adapters, tags and their NDEF records,
-peer-to-peer; smart cards through a reader are pcscd's (PC/SC). An NCI HAL on neard would have to make up the controller's
-side of NCI from what neard gives, a re-implementation of NCI rather than a HAL (AHL 8.3 §8: no hardware feature made up). So
-the world has no NFC: no `android.hardware.nfc*` feature, no NFC service (`NfcAdapter.getDefaultAdapter` is null), as on a
-device without NFC (decision of 18.12.2026).
+AOSP's NFC app (`NfcNciApex` in the APEX com.android.nfcservices, with its NCI stack) runs unchanged but for one line
+(packages-modules-Nfc-0001: enabling NFC on a device without card emulation). Below it is AHL's own NFC HAL (`hal/nfc`, `INfc/default` V2):
+the interface carries NCI packets, so the HAL is the controller's side of NCI 2.0 as far as a reader needs it (reset, polling, one tag at
+a time, data, deactivation). The other seam of AOSP, the app's `DeviceHost`, would have meant to write NDEF detection, reading, writing and
+formatting of every tag type anew, which AOSP's stack does over a HAL.
+
+| On a device | In AHL |
+|---|---|
+| the features `android.hardware.nfc` and `nfc.any`, the persistent NFC app | with a contactless reader of pcscd's at the world's start (`ahl_nfc` without arguments, `device-world.sh`); without one neither (the app hidden, the HAL not declared, `NfcAdapter` null). A reader that comes later is there with the next start; one that was there may go and come |
+| the NFC controller | the NFC HAL and its helper `ahl_nfc` (glibc, `native/nfc.c`: PC/SC through pcsc-lite's client library) outside the HAL's sandbox, the only process that talks to pcscd. Flatpak right: `--socket=pcsc`; no app's sandbox has the socket |
+| the controller polls while the screen is on and unlocked | also only while an app's window is shown (`ahl.HostNfc`, property `ahl.nfc.poll`): the reader is the desktop's too. Otherwise no connection to pcscd at all; with one, cards are shared (`SCARD_SHARE_SHARED`), and one another program holds alone is tried again |
+| which readers are NFC | PC/SC does not tell. By the card on it (the ATR's form for contactless cards, PC/SC part 3), else by the reader's name; a reader with another card in it is none (security keys) |
+| type A and B ISO-DEP | APDUs (short ones); commands of the class FF, which are the reader's, are answered 6E00 and never sent |
+| type 2, MIFARE Classic, ISO 15693 | PC/SC part 3's commands for storage cards (read, write, load key, authenticate); any other command as a transparent exchange (PC/SC part 3 amendment 1, or a PN532's on an ACR122U), a timeout where the reader has none |
+
+Limits: no card emulation, secure element or payment (none of their features), no FeliCa and type 1 tags, no extended APDUs, no raw frames
+below ISO-DEP (NfcA/NfcB on such a card), no value blocks of MIFARE Classic, ATQA and SAK of an ISO-DEP card as such cards have them (PC/SC
+does not tell), one reader at a time. Test: the part `nfc` (virtual readers, tools/test-pcscd.sh).
 
 ## No HAL at all: USB host devices (decisions of 18.12.2026)
 
@@ -656,4 +667,3 @@ Named deviations and limits:
   the lock (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`): it asks for the current lock, which nobody can type there.
 - The desktop's password needs the action on the host (`ahl --setup-auth`, sudo, once); polkit's agent shows the action's
   message, not the app's name.
-

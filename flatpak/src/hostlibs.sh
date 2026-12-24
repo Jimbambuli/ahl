@@ -1,7 +1,7 @@
 # hostlibs.sh AHL: our glibc code that links libraries of the desktop's side, built against the Flatpak runtime (SDK) instead of the build machine's (other sonames), replacing it in AHL (/app/ahl):
 #   - libahl_dbusbridge (GIO) from broker/flatpak-src (components/broker.sh)
 #   - ahl_vaapi and ahl_vaapi_codec (FFmpeg, libva; decoders/encoders from the Platform extension org.freedesktop.Platform.codecs-extra) from own/flatpak-src (components/native.sh, native/meson.build)
-#   - the HAL helpers ahl_camera (PipeWire, GIO, libjpeg), ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint (GIO), ahl_splash (GTK 3), ahl_seat (wayland-client), the broker's ahl_midi (PipeWire), all from own/flatpak-src
+#   - the HAL helpers ahl_camera (PipeWire, GIO, libjpeg), ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint (GIO), ahl_nfc (loads pcsc-lite's client library, the manifest's module pcsc-lite), ahl_splash (GTK 3), ahl_seat (wayland-client), the broker's ahl_midi (PipeWire), all from own/flatpak-src
 set -e
 A=$1
 cc -O2 -shared -fPIC -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/broker/libahl_dbusbridge.so $A/broker/flatpak-src/jni/dbus_bridge.c $(pkg-config --libs gio-unix-2.0)
@@ -13,6 +13,7 @@ cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_location $A/own/flatpak-src/location.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_modem $A/own/flatpak-src/modem.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_fprint $A/own/flatpak-src/fprint.c $(pkg-config --libs gio-unix-2.0)
+cc -O2 -Wall -pthread -I$A/own/flatpak-src -o $A/own/bin/ahl_nfc $A/own/flatpak-src/nfc.c
 cc -O2 -Wall $(pkg-config --cflags gtk+-3.0) -o $A/own/bin/ahl_splash $A/own/flatpak-src/splash.c $(pkg-config --libs gtk+-3.0)
 cc -O2 -Wall $(pkg-config --cflags wayland-client) -o $A/own/bin/ahl_seat $A/own/flatpak-src/seat.c $(pkg-config --libs wayland-client)
 cc -O2 -Wall $(pkg-config --cflags libpipewire-0.3) -o $A/own/bin/ahl_midi $A/own/flatpak-src/midi.c $(pkg-config --libs libpipewire-0.3)

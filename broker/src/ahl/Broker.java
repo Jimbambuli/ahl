@@ -63,6 +63,7 @@ final class Broker {
         /** AHL's service ahl.bluetooth, the way to the desktop's BlueZ: for the Bluetooth stack app alone (the Bluetooth uid); the service checks its callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
         static final String RADIO_CONTEXT = "u:r:radio:s0";
+        static final String NFC_CONTEXT = "u:r:nfc:s0";
         static final String SYSTEM_APP_CONTEXT = "u:r:system_app:s0";
         /** servicemanager's Access::canFind for the caller. The system's uids find every service (a named deviation: no domain per native service); an app's process is checked by its SELinux context (appContext) against the service's in service_contexts. */
         static boolean canFind(String n) {
@@ -108,8 +109,9 @@ final class Broker {
                 else if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
-            // the phone process (uid radio) adds the telephony services, as servicemanager lets the domain radio add them: AOSP's policy decides
-            if (UserHandle.getAppId(callerUid()) == Process.PHONE_UID && Rpc.mayAdd(RADIO_CONTEXT, n)) {
+            // the phone process (uid radio) adds the telephony services, the NFC app (uid nfc) the service nfc, as servicemanager lets their domains add them: AOSP's policy decides
+            int app = UserHandle.getAppId(callerUid());
+            if (app == Process.PHONE_UID && Rpc.mayAdd(RADIO_CONTEXT, n) || app == Process.NFC_UID && Rpc.mayAdd(NFC_CONTEXT, n)) {
                 if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }

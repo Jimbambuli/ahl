@@ -48,6 +48,10 @@ finish-args:
   # talks to it; no app reaches the bus): the fingers enrolled at the desktop, the device claimed while Android verifies
   # (decision of 17./18.12.2026)
   - --system-talk-name=net.reactivated.Fprint
+  # the desktop's contactless smart card readers, which pcscd runs (the NFC HAL's helper, native/nfc.c: the only process that talks to
+  # it; no app reaches its socket): NFC for Android, the reader shared with the desktop's programs and used only while an app is
+  # shown (owner's decision of 23.12.2026)
+  - --socket=pcsc
   # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
   # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
   - --system-talk-name=org.bluez
@@ -62,6 +66,18 @@ finish-args:
   # action file on the host: ahl --setup-auth). Owner's decision of 21.12.2026; without the action nothing is granted
   - --system-talk-name=org.freedesktop.PolicyKit1
 modules:
+  # pcsc-lite's client library, which the runtime lacks (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on
+  # the protocol. Its daemon and tools are left out
+  - name: pcsc-lite
+    buildsystem: simple
+    build-options: {strip: true, no-debuginfo: true}
+    build-commands:
+      - meson setup b --prefix=/app --libdir=lib -Dlibsystemd=false -Dlibudev=false -Dusb=false -Dserial=false -Dpolkit=false
+      - ninja -C b libpcsclite.so.1 libpcsclite_real.so.1
+      - install -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1
+      - install -Dm644 -t /app/share/doc/pcsc-lite COPYING
+    sources:
+      - {type: archive, url: 'https://pcsclite.apdu.fr/files/pcsc-lite-2.5.5.tar.xz', sha256: 388142b5908763afacbe8fff25f50f025c30a45697e1314e0a113f2e7e6eee4d}
   - name: tree
     buildsystem: simple
     build-commands:

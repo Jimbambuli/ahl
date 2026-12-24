@@ -32,7 +32,7 @@ final class SystemServices {
     interface Step { void run() throws Throwable; }
 
     /** The steps of the list in its order on SystemServer's main thread; a failing step is logged and the next ones go on. The native services start before the steps, as init starts them before system_server. */
-    /** Packages of hardware the world does not have are hidden (not installed for the user, their data stays) and shown again in a world that has it: those of the uid radio (TeleService, TelephonyProvider; a modem) and the camera app. Runs before ActivityManagerService starts the persistent apps. */
+    /** Packages of hardware the world does not have are hidden (not installed for the user, their data stays) and shown again in a world that has it: those of the uid radio (TeleService, TelephonyProvider; a modem), the camera app and the NFC app (a contactless reader). Runs before ActivityManagerService starts the persistent apps. */
     static void hardwarePackages() throws android.os.RemoteException {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
         boolean modem = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY);
@@ -41,6 +41,7 @@ final class SystemServices {
             if (ai.uid == android.os.Process.PHONE_UID) show(ai.packageName, modem, "modem");
         show("com.android.camera2", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA)
                 || pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FRONT), "camera");
+        show("com.android.nfc", pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC), "contactless reader");
     }
 
     private static void show(String pkg, boolean there, String hardware) throws android.os.RemoteException {
@@ -530,6 +531,8 @@ final class SystemServices {
         // MediaProvider learns of the desktop's changes in Download, Documents, Pictures, Music and Movies
         steps.put("desktopfolders", () -> DesktopFolders.start(ctx));
         steps.put("desktopinput", DesktopInput::start);
+        // whether AHL's NFC HAL looks for tags: only while an app's window is shown
+        steps.put("hostnfc", () -> HostNfc.start(ctx));
         // the world ends with the desktop session (logind's PrepareForShutdown, the end of the portal's session): AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
         steps.put("desktopapp", () -> DesktopApp.start(ctx));

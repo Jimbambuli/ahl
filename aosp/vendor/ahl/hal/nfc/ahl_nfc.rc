@@ -1,0 +1,7 @@
+# AHL's NFC HAL (Android.bp): started by the broker on the first lookup of INfc/default (ahl.Hals, as servicemanager's lazy start),
+# through the NFC helper (box.sh hal: ahl_nfc, the side of the desktop's reader). As the fingerprint HAL: user nobody, no group
+service vendor.nfc-ahl /vendor/bin/hw/android.hardware.nfc-service.ahl
+    interface aidl android.hardware.nfc.INfc/default
+    class hal
+    user nobody
+    group nobody

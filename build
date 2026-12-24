@@ -289,6 +289,7 @@ mine() {
 }
 if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
   exec 3>&1   # guard: hang messages to build's output
+  export PCSCLITE_CSOCK_NAME=/nonexistent/pcscd.comm   # never the machine's pcscd and its readers: the part nfc brings its own
   export AHL_LOGS=verbose   # every line in the worlds' logs (the starter's «Verbose logs», device-world.sh): the parts read them
   SGROUPS=${AHL_SMOKE_GROUPS:-3}; [ $SGROUPS -ge 1 ] && [ $SGROUPS -le 3 ] || { echo "AHL_SMOKE_GROUPS: 1 to 3"; exit 2; }
   : > $LOGD/failed-parts

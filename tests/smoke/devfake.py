@@ -1,16 +1,15 @@
 #!/usr/bin/python3 -I
-"""Fake fprintd, polkit, neard and ModemManager for the devices smoke test (dev.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
-printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, polkit, neard, mm, mmnosim (no SIM), mmnone (no modem). Commands on stdin:
+"""Fake fprintd, polkit and ModemManager for the devices smoke test (dev.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
+printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, polkit, mm, mmnosim (no SIM), mmnone (no modem). Commands on stdin:
 polkit: "pkanswer wait|yes|no|unregistered" (CheckAuthorization's answer from now: wait holds it, as an agent asking the
 password, until "pkreply yes|no"; unregistered: AHL's action not on the host);
 fprint: "finger STATUS" (verify-match, verify-no-match ...: while a client verifies), "enrolled 0|1|-|NAME,NAME...", "reader 0|1", "other 0|1"
 (another program claims the device), "reset" (nothing claimed), "state";
-neard: "tag JSON" (type, uid, records: comes into the field, if polled), "untag", "power 0|1", "nfcstate";
 mm: "sms NUMBER TEXT" (received), "smsparts NUMBER TEXT" (received, its parts coming in over a second: State receiving, then
 received), "smsdata NUMBER HEX" (data received), "smsclass0 NUMBER TEXT" (a flash SMS), "messages" (the Messaging's SMS objects), "modem PROP N", "rsrp DBM" (Modem.Signal's LTE value), "gpp PROP N|TEXT", "fail 0|1" (sending), "ring NUMBER" (an incoming call),
 "far answer|hangup|busy" (the other end of the calls), "calls" (their states);
 "die NAME" (a service's bus name goes), back likewise"""
-import json, subprocess, sys, threading
+import subprocess, sys, threading
 from gi.repository import Gio, GLib
 
 bus = subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1', '--address=unix:path=' + sys.argv[1]], stdout=subprocess.PIPE, text=True)
@@ -93,7 +92,7 @@ def polkit():
     COMMANDS.update(pkanswer=lambda a: st.update(answer=a[0].strip()), pkreply=reply)
     own(P)
 
-# ---- neard (doc/adapter-api.txt, doc/tag-api.txt, src/ndef.c record_properties); a found tag ends the poll loop
+# ---- objects below an ObjectManager (ModemManager)
 OM, PROPS = 'org.freedesktop.DBus.ObjectManager', 'org.freedesktop.DBus.Properties'
 def managed(root, objs, xml, hook):
     """GetManagedObjects, Properties and the methods of objs (path -> interface -> properties); xml: interface -> methods"""
@@ -117,34 +116,6 @@ def managed(root, objs, xml, hook):
         emit(root, OM, 'InterfacesRemoved', V('(oas)', (path, list(objs.pop(path)))))
     def changed(path, itf, d): objs[path][itf].update(d); emit(path, PROPS, 'PropertiesChanged', V('(sa{sv}as)', (itf, d, [])))
     return add, remove, changed
-def neard():
-    N, A = 'org.neard', '/org/neard/nfc0'
-    objs, n, field = {}, [0], []
-    def hook(sender, path, itf, method, a, inv):
-        ad = objs[A][N + '.Adapter']
-        if method == 'Set Powered': changed(A, N + '.Adapter', {'Powered': V('b', a[0])})
-        elif method == 'StartPollLoop':
-            if ad['Polling'].unpack(): return inv.return_dbus_error(N + '.Error.Failed', 'Already polling')
-            if field: return inv.return_dbus_error(N + '.Error.Failed', 'Tag present')
-            changed(A, N + '.Adapter', {'Polling': V('b', True)})
-        elif method == 'StopPollLoop': changed(A, N + '.Adapter', {'Polling': V('b', False)})
-        inv.return_value(None)
-    add, remove, changed = managed('/', objs, {N + '.Adapter': m('StartPollLoop', 's') + m('StopPollLoop')}, hook)
-    add(A, {N + '.Adapter': {'Mode': V('s', 'Idle'), 'Powered': V('b', True), 'Polling': V('b', False), 'Protocols': V('as', ['MIFARE', 'ISO-DEP'])}}, False)
-    def tag(a):
-        if not objs[A][N + '.Adapter']['Polling'].unpack(): return out('tag not seen: no poll loop')
-        t = json.loads(' '.join(a)); p = A + '/tag%d' % n[0]; n[0] += 1
-        changed(A, N + '.Adapter', {'Polling': V('b', False)})
-        add(p, {N + '.Tag': {'Type': V('s', t.get('type', 'Type 2')), 'Protocol': V('s', 'MIFARE'), 'ReadOnly': V('b', True), 'Adapter': V('o', A), 'Uid': V('ay', bytes.fromhex(t.get('uid', '04a1b2c3')))}})
-        field.append(p)
-        for i, r in enumerate(t.get('records', [])):
-            add(p + '/record%d' % i, {N + '.Record': {k: V('ay', bytes.fromhex(v)) if k == 'MIMEPayload' else V('s', v) for k, v in r.items()}}); field.append(p + '/record%d' % i)
-        out('tag', p)
-    def untag(a):
-        while field: remove(field.pop())
-    COMMANDS.update(tag=tag, untag=untag, power=lambda a: changed(A, N + '.Adapter', {'Powered': V('b', a[0] == '1')}), nfcstate=lambda a: out('state polling', objs[A][N + '.Adapter']['Polling'].unpack()))
-    own(N)
-
 # ---- ModemManager (1.24): one modem, SIM, SMS, voice calls
 # MMCallState 1 dialing 2 ringing-out 3 ringing-in 4 active 5 held 6 waiting 7 terminated; MMCallDirection 1 in 2 out
 def mm(sim=True, modem=True):

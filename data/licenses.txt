@@ -46,9 +46,12 @@ file ahl/venus/*                    virglrenderer
 file ahl/starter/ahl-settings.apk   apk
 file bin/*                          ahl
 file share/icons/*                  ahl android-robot
+file lib/libpcsclite*.so*           pcsc-lite
+file share/doc/pcsc-lite/*          pcsc-lite
 file share/*                        ahl
 text virglrenderer   ahl/venus/licenses/COPYING
 text android-robot   ahl/data/android-robot.txt
+text pcsc-lite       share/doc/pcsc-lite/COPYING
 
 # directories of AOSP without a licence in their Android.bp: their own text, or the Apache License 2.0 their files' headers name
 package build/release                                          build/soong/licenses/LICENSE
