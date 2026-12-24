@@ -1142,3 +1142,9 @@ android.omapi.cts.OmapiTest#testGetOmapiVersion
 
 [the adb shell has no network (tests/cts/README.md): the test asks for one with the shell's ping ("/connect: Network is unreachable")]
 android.wifibroadcasts.cts.WifiBroadcastsHostJUnit4Test#testCleanLogcat
+
+[an activity another app starts while the desktop has the focus elsewhere gets none (ahl.DesktopTasks: nothing shows that the user wants it), so the shell's key BACK finds no focused window and InputDispatcher reports the app as not responding; the test's part with HOME passes]
+android.app.cts.fgstest.ActivityManagerFgsBgStartTest#testVisibleActivityGracePeriod
+
+[no WearableSensingManagerService (another form factor, as CtsWearableSensingServiceTestCases): WearableSensingManager is null]
+android.voiceinteraction.cts.HotwordDetectionServiceBasicTest#testHotwordDetectionService_closePipeInWearableHotwordResult_notifiesWearable
