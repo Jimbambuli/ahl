@@ -149,3 +149,4 @@ frameworks/av frameworks-av-0005-a-just-opened-output-has-no-mute-to-wait-for.di
 packages/modules/Connectivity packages-modules-Connectivity-0004-tethering-in-the-system-s-process.diff
 frameworks/av frameworks-av-0007-bass-boost-and-virtualizer-on-a-bus.diff
 frameworks/base frameworks-base-0051-the-print-spooler-starts-with-the-first-print.diff
+packages/modules/Connectivity packages-modules-Connectivity-0005-tethering-asks-for-a-tethering-apn-with-telephony-data-only.diff
