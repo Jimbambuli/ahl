@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "webview": a WebView in an app on the device-ART path, broker started as ahl starts it.
-# Provider is AOSP's prebuilt Chromium WebView scanned by unchanged PMS; the app loads a local asset page (title, drawn background); the renderer is an isolated process forked by the app's zygote under Landlock; the WebView zygote's socket survives a GC of the system process.
+# Provider is Chromium's WebView (components/webview.sh) scanned by unchanged PMS; the app loads a local asset page (title, drawn background); the renderer is an isolated process forked by the app's zygote under Landlock; the WebView zygote's socket survives a GC of the system process.
 # usage: webview.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done   # of an earlier run in this OUTDIR: the sandbox would end at once
@@ -57,7 +57,7 @@ zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.s
 ZC1=$(zc); sleep 0.5; ZC2=$(zc); sleep 0.5; ZC3=$(zc)
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'system services: [0-9]* steps after' $O/broker.log && ! grep -q 'system services: step [a-z_]* FAILED' $O/broker.log"
-chk "the provider is AOSP's WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
+chk "the provider is the WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Current WebView package (name, version): (com.android.webview, ' $O/update.txt && grep -qE 'Number of relros finished: [1-9]' $O/update.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
 chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
 chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider com.android.webview' $O/web.txt"
 chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"

@@ -21,7 +21,7 @@
 #   media  MediaCodec's first H.264 encoder and decoder are the GPU's: the Codec2 HAL's VA-API helper with the runtime's
 #          FFmpeg and libva, its control socket at fd 9 into the HAL's portal sub-sandbox (systest's step codec; natively the
 #          part sys)
-#   web    the WebView test app: AOSP's WebView provider, its renderer an isolated process of the app
+#   web    the WebView test app: the WebView provider, its renderer an isolated process of the app
 #   dex    hello's install dexopt by artd (dex2oat), its odex/vdex
 #   audio  audioserver, AudioService and the audio HAL on a private PipeWire (through the manifest right xdg-run/pipewire-0, named to the
 #          broker as AHL_PIPEWIRE), an app's bus, its AudioTrack plays (systest's step audio) through its own node of the
@@ -676,7 +676,7 @@ case $C in
     chk "MediaDrm: AOSP's ClearKey plugin, started for the app, opens a session" "grep -qE 'SYS clearkey supported true session [1-9][0-9]*$' $O/app.txt"
     chk "a P010 picture (BT.2020 HLG) on the screen, read back by the app: its darker and its lighter half, grey; SurfaceFlinger goes on" "grep -oE 'SYS tenbit copy 0 left ff[0-9a-f]{6} right ff[0-9a-f]{6}' $O/app.txt | python3 -I -c 'import sys; w = sys.stdin.read().split(); l, r = (list(bytes.fromhex(w[i][2:])) for i in (5, 7)); sys.exit(not (max(l) - min(l) < 12 and max(r) - min(r) < 12 and l[1] + 40 < r[1]))' && ! grep -q 'hals: surfaceflinger exited' $O/broker.log";;
   web)
-    chk "the provider is AOSP's WebView of /product" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt"
+    chk "the provider is the WebView of /product" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt"
     chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
     chk "the app's WebView uses the provider" "grep -q 'WEB new WebView .* provider com.android.webview' $O/web.txt"
     chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finished file:///android_asset/test.html title=WebView test page' $O/web.txt"
