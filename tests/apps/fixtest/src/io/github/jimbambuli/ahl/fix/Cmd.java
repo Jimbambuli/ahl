@@ -16,7 +16,7 @@ public class Cmd extends BroadcastReceiver {
         if (cmd == null) return;
         switch (cmd) {
             case "action": Log.i(Game.TAG, "pip action"); if (Video.now != null) Video.now.setPictureInPictureParams(Video.now.params(4, 3, "Play")); break;
-            case "clip": Video.now.startActivity(new Intent(Video.now, Clip.class).putExtra("pip", true)); break;
+            case "clip": Video.now.startActivity(new Intent(Video.now, Clip.class).putExtra("pip", true).putExtra("color", 0xffc04f8f)); break;
             case "pip": Video.now.pip(); break;
             case "back": Video.now.startActivity(new Intent(Video.now, Clip.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); break;
             case "tone": tone(i.getIntExtra("hz", 660), i.getIntExtra("seconds", 6)); break;
