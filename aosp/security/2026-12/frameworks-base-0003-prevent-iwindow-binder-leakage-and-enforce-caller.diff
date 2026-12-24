@@ -1,0 +1,50 @@
+Prevent IWindow binder leakage and enforce caller UIDs
+
+CVE-2026-59056 (high)
+AOSP 880f7375aebf898f1325cf9444b27f09d1bad9af (android-security-16.0.0)
+
+diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
+--- a/core/java/android/view/ViewRootImpl.java
++++ b/core/java/android/view/ViewRootImpl.java
+@@ -12083,6 +12083,10 @@ public final class ViewRootImpl implements ViewParent,
+ 
+         @Override
+         public void requestScrollCapture(IScrollCaptureResponseListener listener) {
++            final int callingUid = Binder.getCallingUid();
++            if (callingUid != Process.SYSTEM_UID && callingUid != Process.myUid()) {
++                return;
++            }
+             final ViewRootImpl viewAncestor = mViewAncestor.get();
+             if (viewAncestor != null) {
+                 viewAncestor.dispatchScrollCaptureRequest(listener);
+@@ -12091,8 +12095,14 @@ public final class ViewRootImpl implements ViewParent,
+ 
+         @Override
+         public void dumpWindow(ParcelFileDescriptor pfd) {
++            final int callingUid = Binder.getCallingUid();
++            if (callingUid != Process.SYSTEM_UID && callingUid != Process.myUid()) {
++                IoUtils.closeQuietly(pfd);
++                return;
++            }
+             final ViewRootImpl viewAncestor = mViewAncestor.get();
+             if (viewAncestor == null) {
++                IoUtils.closeQuietly(pfd);
+                 return;
+             }
+             viewAncestor.mHandler.postAtFrontOfQueue(() -> {
+diff --git a/core/java/android/view/WindowlessWindowManager.java b/core/java/android/view/WindowlessWindowManager.java
+--- a/core/java/android/view/WindowlessWindowManager.java
++++ b/core/java/android/view/WindowlessWindowManager.java
+@@ -747,7 +747,11 @@ public class WindowlessWindowManager implements IWindowSession {
+         for (State windowInfo : mStateForWindow.values()) {
+             int changes = windowInfo.mLastReportedParams.copyFrom(windowInfo.mParams);
+             hasChanges |= (changes != 0);
+-            params[index++] = windowInfo.mParams;
++            WindowManager.LayoutParams p = new WindowManager.LayoutParams();
++            p.copyFrom(windowInfo.mParams);
++            p.token = null;
++            p.mWindowContextToken = null;
++            params[index++] = p;
+         }
+ 
+         if (hasChanges) {

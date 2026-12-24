@@ -1,0 +1,20 @@
+Fix a heap buffer overflow in `png_write_image_8bit`
+
+CVE-2025-64505 (critical)
+CVE-2025-64720 (critical)
+CVE-2025-65018 (critical)
+AOSP 2ccc385b188d5f4856c1ea441db21a06eb420534 (android-security-16.0.0)
+
+diff --git a/pngwrite.c b/pngwrite.c
+--- a/pngwrite.c
++++ b/pngwrite.c
+@@ -2173,8 +2173,7 @@ png_image_write_main(png_voidp argument)
+     * before it is written.  This only applies when the input is 16-bit and
+     * either there is an alpha channel or it is converted to 8-bit.
+     */
+-   if ((linear != 0 && alpha != 0 ) ||
+-       (colormap == 0 && display->convert_to_8bit != 0))
++   if (linear != 0 && (alpha != 0 || display->convert_to_8bit != 0))
+    {
+       png_bytep row = png_voidcast(png_bytep, png_malloc(png_ptr,
+           png_get_rowbytes(png_ptr, info_ptr)));

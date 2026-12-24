@@ -1,0 +1,26 @@
+2026-03 CVE-2024-43766 high contained: packages/modules/Bluetooth the flag is gone
+2026-03 CVE-2025-32313 high contained: frameworks/base has the change of 283bef4b2546; frameworks/base has the change of 59c15187e7ee
+2026-03 CVE-2025-48544 high contained: MediaProvider no longer reads INCLUDED_DEFAULT_DIRECTORIES from the extras
+2026-03 CVE-2025-48567 high contained: packages/providers/MediaProvider the flag and the sanitization are there
+2026-03 CVE-2025-48574 high contained: frameworks/base has the change of 1cfd8237b5a8
+2026-03 CVE-2025-48577 high contained: frameworks/base KeyguardViewMediator already checks the user
+2026-03 CVE-2025-48578 high contained: packages/providers/MediaProvider has the change of 7ea0a039ec32
+2026-03 CVE-2025-48579 high contained: packages/providers/MediaProvider has the change of 7ea0a039ec32
+2026-03 CVE-2025-48582 high contained: packages/providers/MediaProvider has the change of 1b7d4ce446d1
+2026-03 CVE-2025-48585 high contained: packages/modules/Profiling enforceCallerMatchesPackageName is there
+2026-03 CVE-2025-48587 high contained: packages/modules/Profiling the trigger type is checked
+2026-03 CVE-2025-48602 high contained: frameworks/base has the change of c69e16c3efda
+2026-03 CVE-2025-48609 high contained: packages/providers/TelephonyProvider the path is checked already
+2026-03 CVE-2025-48619 high contained: frameworks/base has the change of 31e77d73c5e6
+2026-03 CVE-2025-48631 critical contained: frameworks/base has the change of d6df825fda3a
+2026-03 CVE-2025-48634 high contained: frameworks/base has the change of d550a457e65c
+2026-03 CVE-2026-0006 critical contained: external/libopenapv libopenapv is 0.2.0.1
+2026-03 CVE-2026-0012 high contained: frameworks/base the same line is there
+2026-06 CVE-2025-48581 high contained: system/apex has the change of 117f34be6322
+2026-06 CVE-2025-48616 high contained: frameworks/base mUpdateMonitor.isUserInLockdown is used
+2026-06 CVE-2025-48648 high contained: frameworks/base has the change of 3bbdaf62767b; frameworks/base has the change of b88956f3198d; frameworks/base has the change of fd6f923dc9c2
+2026-06 CVE-2026-0045 high contained: packages/modules/Bluetooth the flag is there and enabled in bp4a
+2026-06 CVE-2026-0050 high contained: packages/modules/Bluetooth reboke_permission_on_unbond is there and enabled in bp4a
+2026-09 CVE-2026-28609 high covered: the bulletin names no commit, so this is a conclusion: frameworks/av f3bd2850bafd (its patch is here), the only change of the media extractors in that release without a CVE and not needed by Android 17. LineageOS counts the CVE as fixed and took no security change of frameworks/av that is not here
+2026-09 CVE-2026-28636 high covered: the bulletin names no commit, so this is a conclusion: android-security-16.0.0_r11 changes DocumentsUI in two places, both are here (9f2d3f09f8fd, 0c8b7870ece9). LineageOS counts the CVE as fixed before September and has the same two and no other
+2026-11 CVE-2026-28621 high contained: packages/services/Telecomm has the change of a87be58dc77a

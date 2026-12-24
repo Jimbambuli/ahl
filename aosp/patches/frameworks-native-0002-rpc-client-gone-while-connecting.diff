@@ -9,18 +9,20 @@ A fault of AOSP's own, independent of AHL.
 diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 --- a/libs/binder/RpcServer.cpp
 +++ b/libs/binder/RpcServer.cpp
-@@ -599,8 +599,12 @@ void RpcServer::establishConnection(
-         }
- 
-         if (incoming) {
--            LOG_ALWAYS_FATAL_IF(OK != session->addOutgoingConnection(std::move(client), true),
--                                "server state must already be initialized");
-+            // Fails for a client gone while connecting; that ends the session, not the server.
-+            if (status_t addStatus = session->addOutgoingConnection(std::move(client), true);
-+                addStatus != OK) {
+@@ -604,12 +604,12 @@ void RpcServer::establishConnection(
+             sp<RpcSession::RpcConnection> connection;
+             status_t incomingStatus =
+                     session->addOutgoingConnection(std::move(client), true, &connection);
+-            if (incomingStatus == DEAD_OBJECT) {
+-                ALOGE("Connection request to a dead session. Rejecting connection.");
++            // Any failure ends the session, not the server: a client gone while connecting, too.
++            if (incomingStatus != OK) {
 +                ALOGE("Could not add a connection for calls to the client of a session: %s",
-+                      statusToString(addStatus).c_str());
-+            }
-             return;
-         }
- 
++                      statusToString(incomingStatus).c_str());
+                 return;
+             }
+-            LOG_ALWAYS_FATAL_IF(OK != incomingStatus, "Adding outgoing connection failed with %s",
+-                                statusToString(incomingStatus).c_str());
+             if (incomingSetupFn) {
+                 incomingSetupFn(std::move(session),
+                                 RpcSession::PreJoinSetupResult{

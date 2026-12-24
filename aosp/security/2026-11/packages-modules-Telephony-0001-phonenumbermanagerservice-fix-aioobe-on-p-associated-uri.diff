@@ -1,0 +1,17 @@
+PhoneNumberManagerService: Fix AIOOBE on P-Associated-URI
+
+CVE-2026-58883 (high)
+AOSP 1aa2aae8215be60e3e746d61c546bcb4b384c381 (android-security-17.0.0)
+
+diff --git a/framework/java/com/android/internal/telephony/PhoneNumberManagerService.java b/framework/java/com/android/internal/telephony/PhoneNumberManagerService.java
+--- a/framework/java/com/android/internal/telephony/PhoneNumberManagerService.java
++++ b/framework/java/com/android/internal/telephony/PhoneNumberManagerService.java
+@@ -109,7 +109,7 @@ public final class PhoneNumberManagerService extends IPhoneNumber.Stub {
+ 
+         for (Uri uri : associatedUris) {
+             if (uri != null && uri.isOpaque()) {
+-                String phoneNumberCandidate = uri.getSchemeSpecificPart().split("@")[0];
++                String phoneNumberCandidate = uri.getSchemeSpecificPart().split("@", 2)[0];
+                 try {
+                     // Converts countryIso to uppercase as required by libphonenumber.
+                     PhoneNumber phoneNumber = util.parse(phoneNumberCandidate,

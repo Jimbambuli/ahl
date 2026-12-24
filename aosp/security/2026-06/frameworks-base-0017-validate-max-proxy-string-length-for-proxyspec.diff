@@ -1,0 +1,20 @@
+Validate max proxy string length for proxySpec and
+
+CVE-2026-0078 (high)
+AOSP 50cbf4422ac8e930c522642f5dce0724581a6aa9 (android-security-16.0.0)
+
+diff --git a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+--- a/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
++++ b/services/devicepolicy/java/com/android/server/devicepolicy/DevicePolicyManagerService.java
+@@ -8807,7 +8807,10 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub {
+                 admin.globalProxySpec = null;
+                 admin.globalProxyExclusionList = null;
+             } else {
+-
++                PolicySizeVerifier.enforceMaxStringLength(proxySpec, "proxySpec");
++                if (exclusionList != null) {
++                    PolicySizeVerifier.enforceMaxStringLength(exclusionList, "exclusionList");
++                }
+                 admin.specifiesGlobalProxy = true;
+                 admin.globalProxySpec = proxySpec;
+                 admin.globalProxyExclusionList = exclusionList;

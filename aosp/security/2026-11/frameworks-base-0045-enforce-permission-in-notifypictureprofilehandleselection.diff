@@ -1,0 +1,46 @@
+Enforce permission in notifyPictureProfileHandleSelection
+
+CVE-2026-58986 (high)
+AOSP 4d9170e117b17f37d69ba19f7b808a647c6d3a3f (android-security-16.0.0)
+  as in android-security-17.0.0, ed7053111ca5140539af6617ff86641fea267965
+
+diff --git a/services/core/java/com/android/server/media/quality/MediaQualityService.java b/services/core/java/com/android/server/media/quality/MediaQualityService.java
+--- a/services/core/java/com/android/server/media/quality/MediaQualityService.java
++++ b/services/core/java/com/android/server/media/quality/MediaQualityService.java
+@@ -826,17 +826,28 @@ public class MediaQualityService extends SystemService {
+         @GuardedBy("mPictureProfileLock")
+         @Override
+         public void notifyPictureProfileHandleSelection(long handle, int userId) {
+-            if (DEBUG) {
+-                Slog.d(TAG, "notifyPictureProfileHandleSelection with handle " + handle);
++            int callingUid = Binder.getCallingUid();
++            int callingPid = Binder.getCallingPid();
++            if (!hasGlobalPictureQualityServicePermission(callingUid, callingPid)) {
++                mMqManagerNotifier.notifyOnPictureProfileError(
++                        null, PictureProfile.ERROR_NO_PERMISSION, callingUid, callingPid);
++                Slog.e(TAG, "notifyPictureProfileHandleSelection: no permission");
++                return;
+             }
+-            PictureProfile profile = mMqDatabaseUtils.getPictureProfile(handle, true);
+-            if (profile != null) {
++
++            synchronized (mPictureProfileLock) {
+                 if (DEBUG) {
+-                    Slog.d(TAG, "the picture profile got from this handle is "
+-                            + profile.getName());
++                    Slog.d(TAG, "notifyPictureProfileHandleSelection with handle " + handle);
++                }
++                PictureProfile profile = mMqDatabaseUtils.getPictureProfile(handle, true);
++                if (profile != null) {
++                    if (DEBUG) {
++                        Slog.d(TAG, "the picture profile got from this handle is "
++                                + profile.getName());
++                    }
++                    mPictureProfileForHal.add(handle);
++                    mHalNotifier.notifyHalOnPictureProfileChange(handle, profile.getParameters());
+                 }
+-                mPictureProfileForHal.add(handle);
+-                mHalNotifier.notifyHalOnPictureProfileChange(handle, profile.getParameters());
+             }
+         }
+ 

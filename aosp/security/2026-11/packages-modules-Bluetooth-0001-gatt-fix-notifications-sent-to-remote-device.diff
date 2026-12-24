@@ -1,0 +1,585 @@
+GATT: Fix notifications sent to remote device without security checks
+
+CVE-2026-58945 (high)
+AOSP cec4b7bfe86db3769ec28dae48bdca0ba2e10be2 (android-security-16.0.0)
+
+diff --git a/system/btif/src/btif_gatt_server.cc b/system/btif/src/btif_gatt_server.cc
+--- a/system/btif/src/btif_gatt_server.cc
++++ b/system/btif/src/btif_gatt_server.cc
+@@ -242,8 +242,10 @@ static void btapp_gatts_handle_cback(uint16_t event, char* p_param) {
+     }
+ 
+     case BTA_GATTS_CONF_EVT:
+-      HAL_CBACK(callbacks, server->indication_sent_cb, static_cast<int>(p_data->req_data.conn_id),
+-                p_data->req_data.status);
++      if (p_data->req_data.status != GATT_PENDING) {
++        HAL_CBACK(callbacks, server->indication_sent_cb, static_cast<int>(p_data->req_data.conn_id),
++                  p_data->req_data.status);
++      }
+       break;
+ 
+     case BTA_GATTS_CONGEST_EVT:
+diff --git a/system/stack/gatt/gatt_api.cc b/system/stack/gatt/gatt_api.cc
+--- a/system/stack/gatt/gatt_api.cc
++++ b/system/stack/gatt/gatt_api.cc
+@@ -33,6 +33,7 @@
+ #include <bluetooth/types/bt_transport.h>
+ #include <bluetooth/types/uuid.h>
+ #include <com_android_bluetooth_flags.h>
++#include <log/log.h>
+ 
+ #include <string>
+ 
+@@ -47,6 +48,8 @@
+ #include "stack/gatt/gatt_int.h"
+ #include "stack/include/ais_api.h"
+ #include "stack/include/bt_hdr.h"
++#include "stack/include/bt_psm_types.h"
++#include "stack/include/bt_types.h"
+ #include "stack/include/bt_uuid16.h"
+ #include "stack/include/btm_client_interface.h"
+ #include "stack/include/l2cap_acl_interface.h"
+@@ -408,6 +411,49 @@ bool GATTS_DeleteService(tGATT_IF gatt_if, Uuid* p_svc_uuid, uint16_t svc_inst)
+     GATTS_StopService(it->asgn_range.s_handle);
+   }
+ 
++  /* Prune any pending notifications/indications for this service */
++  for (int i = 0; i < GATT_MAX_PHY_CHANNEL; ++i) {
++    tGATT_TCB& tcb = gatt_cb.tcb[i];
++    if (!tcb.in_use) {
++      continue;
++    }
++
++    tcb.pending_ind_q.remove_if([&](const tGATT_VALUE& value) {
++      if (value.handle >= it->asgn_range.s_handle && value.handle <= it->asgn_range.e_handle) {
++        log::info("Pruning pending indication for handle: 0x{:04x}", value.handle);
++        return true;
++      }
++      return false;
++    });
++
++    auto it_notif = tcb.pending_notif_q.begin();
++    while (it_notif != tcb.pending_notif_q.end()) {
++      bool remove = false;
++      if (std::holds_alternative<tGATT_VALUE>(*it_notif)) {
++        tGATT_VALUE& notif = std::get<tGATT_VALUE>(*it_notif);
++        if (notif.handle >= it->asgn_range.s_handle && notif.handle <= it->asgn_range.e_handle) {
++          remove = true;
++        }
++      } else {
++        std::vector<tGATT_VALUE>& multi_notif = std::get<std::vector<tGATT_VALUE>>(*it_notif);
++        std::erase_if(multi_notif, [&](const tGATT_VALUE& notif) {
++          if (notif.handle >= it->asgn_range.s_handle && notif.handle <= it->asgn_range.e_handle) {
++            log::info("Pruning pending multiple notification for handle: 0x{:04x}", notif.handle);
++            return true;
++          }
++          return false;
++        });
++        remove = multi_notif.empty();
++      }
++
++      if (remove) {
++        it_notif = tcb.pending_notif_q.erase(it_notif);
++      } else {
++        ++it_notif;
++      }
++    }
++  }
++
+   gatt_update_for_database_change();
+   gatt_proc_srv_chg();
+ 
+@@ -452,6 +498,41 @@ void GATTS_StopService(uint16_t service_handle) {
+   gatt_cb.srv_list_info->erase(it);
+   gatt_update_last_srv_info();
+ }
++
++/* returns false if security requirements are not met, and operation should be queued */
++static bool check_notification_perm(const tGATT_TCB* p_tcb, uint16_t attr_handle) {
++  tGATT_SEC_FLAG sec_flag;
++  uint8_t key_size;
++  gatt_sr_get_sec_info(p_tcb->peer_bda, p_tcb->transport, &sec_flag, &key_size);
++
++  auto it = gatt_sr_find_i_rcb_by_handle(attr_handle);
++  if (it == gatt_cb.srv_list_info->end()) {
++    log::error("Can't find attribute 0x{:x} to check read permissions", attr_handle);
++    return true;
++  }
++
++  tGATT_STATUS perm_check = gatts_notify_attr_perm_check(it->p_db, attr_handle, sec_flag, key_size);
++
++  if (perm_check == GATT_INSUF_AUTHENTICATION || perm_check == GATT_INSUF_ENCRYPTION) {
++    log::warn("Sending notification/indication, handle: 0x{:04x} bda: {} without proper security",
++              attr_handle, p_tcb->peer_bda);
++
++    tBTM_BLE_SEC_ACT btm_ble_sec_act = (perm_check == GATT_INSUF_AUTHENTICATION)
++                                               ? BTM_BLE_SEC_ENCRYPT_MITM
++                                               : BTM_BLE_SEC_ENCRYPT;
++    tBTM_STATUS btm_status = get_btm_client_interface().security.BTM_SetEncryption(
++            p_tcb->peer_bda, p_tcb->transport, nullptr, NULL, btm_ble_sec_act);
++    if (btm_status != tBTM_STATUS::BTM_SUCCESS && btm_status != tBTM_STATUS::BTM_CMD_STARTED) {
++      log::error("BTM_SetEncryption failed btm_status={}", btm_status);
++      return true;
++    }
++
++    return false;
++  }
++
++  return true;
++}
++
+ /*******************************************************************************
+  *
+  * Function         GATTs_HandleValueIndication
+@@ -492,6 +573,11 @@ tGATT_STATUS GATTS_HandleValueIndication(tCONN_ID conn_id, uint16_t attr_handle,
+   memcpy(indication.value, p_val, val_len);
+   indication.auth_req = GATT_AUTH_REQ_NONE;
+ 
++  if (!check_notification_perm(p_tcb, attr_handle)) {
++    gatt_add_pending_ind(p_tcb, &indication);
++    return GATT_PENDING;
++  }
++
+   uint16_t* indicate_handle_p = NULL;
+   uint16_t cid;
+ 
+@@ -519,14 +605,40 @@ tGATT_STATUS GATTS_HandleValueIndication(tCONN_ID conn_id, uint16_t attr_handle,
+   return cmd_status;
+ }
+ 
+-#if (GATT_UPPER_TESTER_MULT_VARIABLE_LENGTH_NOTIF == TRUE)
+-static tGATT_STATUS GATTS_HandleMultipleValueNotification(
+-        tGATT_TCB* p_tcb, std::vector<tGATT_VALUE> gatt_notif_vector) {
+-  log::info("");
++tGATT_STATUS GATTS_HandleMultipleValueNotification(tCONN_ID conn_id,
++                                                   std::vector<tGATT_VALUE> gatt_notif_vector) {
++  tGATT_IF app_id = gatt_get_gatt_if(conn_id);
++  uint8_t tcb_idx = gatt_get_tcb_idx(conn_id);
++  tGATT_REG* p_reg = gatt_get_regcb(app_id);
++  tGATT_TCB* p_tcb = gatt_get_tcb_by_idx(tcb_idx);
++
++  log::verbose("");
++  if ((p_reg == NULL) || (p_tcb == NULL)) {
++    log::error("Unknown  conn_id=0x{:x}", conn_id);
++    return GATT_ERROR;
++  }
++
++  if (gatt_notif_vector.empty()) {
++    return GATT_ILLEGAL_PARAMETER;
++  }
++
++  for (auto& notif : gatt_notif_vector) {
++    if (!GATT_HANDLE_IS_VALID(notif.handle)) {
++      return GATT_ILLEGAL_PARAMETER;
++    }
++    notif.conn_id = conn_id;
++  }
+ 
+   uint16_t cid = gatt_tcb_get_att_cid(*p_tcb, true /* eatt support */);
+   uint16_t payload_size = gatt_tcb_get_payload_size(*p_tcb, cid);
+ 
++  for (const auto& notif : gatt_notif_vector) {
++    if (!check_notification_perm(p_tcb, notif.handle)) {
++      gatt_add_pending_multi_notif(p_tcb, &gatt_notif_vector);
++      return GATT_PENDING;
++    }
++  }
++
+   /* TODO Handle too big packet size here. Not needed now for testing. */
+   /* Just build the message. */
+   BT_HDR* p_buf = (BT_HDR*)osi_malloc(sizeof(BT_HDR) + payload_size + L2CAP_MIN_OFFSET);
+@@ -549,7 +661,6 @@ static tGATT_STATUS GATTS_HandleMultipleValueNotification(
+ 
+   return attp_send_sr_msg(*p_tcb, cid, p_buf);
+ }
+-#endif
+ /*******************************************************************************
+  *
+  * Function         GATTS_HandleValueNotification
+@@ -626,11 +737,17 @@ tGATT_STATUS GATTS_HandleValueNotification(tCONN_ID conn_id, uint16_t attr_handl
+ #endif
+ 
+   memset(&notif, 0, sizeof(notif));
++  notif.conn_id = conn_id;
+   notif.handle = attr_handle;
+   notif.len = val_len;
+   memcpy(notif.value, p_val, val_len);
+   notif.auth_req = GATT_AUTH_REQ_NONE;
+ 
++  if (!check_notification_perm(p_tcb, attr_handle)) {
++    gatt_add_pending_notif(p_tcb, &notif);
++    return GATT_PENDING;
++  }
++
+   tGATT_STATUS cmd_sent;
+   tGATT_SR_MSG gatt_sr_msg;
+   gatt_sr_msg.attr_value = notif;
+diff --git a/system/stack/gatt/gatt_auth.cc b/system/stack/gatt/gatt_auth.cc
+--- a/system/stack/gatt/gatt_auth.cc
++++ b/system/stack/gatt/gatt_auth.cc
+@@ -165,6 +165,39 @@ static void gatt_enc_cmpl_cback(RawAddress bd_addr, tBT_TRANSPORT transport, voi
+     return;
+   }
+ 
++  if (result == tBTM_STATUS::BTM_SUCCESS) {
++    gatts_chk_pending_ind(*p_tcb);
++    gatts_chk_pending_notif(*p_tcb);
++  } else {
++    while (!p_tcb->pending_ind_q.empty()) {
++      tGATT_VALUE buf = p_tcb->pending_ind_q.front();
++      p_tcb->pending_ind_q.pop_front();
++      tGATTS_DATA gatts_data;
++      gatts_data.handle = buf.handle;
++      gatt_sr_send_req_callback(buf.conn_id, GATT_INSUF_ENCRYPTION, GATTS_REQ_TYPE_CONF,
++                                &gatts_data);
++    }
++    while (!p_tcb->pending_notif_q.empty()) {
++      tGATT_PENDING_NOTIF notif = p_tcb->pending_notif_q.front();
++      p_tcb->pending_notif_q.pop_front();
++      uint16_t conn_id;
++      if (std::holds_alternative<tGATT_VALUE>(notif)) {
++        conn_id = std::get<tGATT_VALUE>(notif).conn_id;
++      } else {
++        conn_id = std::get<std::vector<tGATT_VALUE>>(notif).front().conn_id;
++      }
++      uint16_t handle;
++      if (std::holds_alternative<tGATT_VALUE>(notif)) {
++        handle = std::get<tGATT_VALUE>(notif).handle;
++      } else {
++        handle = std::get<std::vector<tGATT_VALUE>>(notif).front().handle;
++      }
++      tGATTS_DATA gatts_data;
++      gatts_data.handle = handle;
++      gatt_sr_send_req_callback(conn_id, GATT_INSUF_ENCRYPTION, GATTS_REQ_TYPE_CONF, &gatts_data);
++    }
++  }
++
+   if (p_tcb->pending_enc_clcb.empty()) {
+     log::error("no operation waiting for encrypting");
+     return;
+@@ -234,6 +267,9 @@ void gatt_notify_enc_cmpl(const RawAddress& bd_addr) {
+     }
+     p_tcb->pending_enc_clcb = new_pending_clcbs;
+   }
++
++  gatts_chk_pending_ind(*p_tcb);
++  gatts_chk_pending_notif(*p_tcb);
+ }
+ /*******************************************************************************
+  *
+diff --git a/system/stack/gatt/gatt_db.cc b/system/stack/gatt/gatt_db.cc
+--- a/system/stack/gatt/gatt_db.cc
++++ b/system/stack/gatt/gatt_db.cc
+@@ -142,6 +142,53 @@ static tGATT_STATUS gatts_check_attr_readability(const tGATT_ATTR& attr, uint16_
+   return GATT_SUCCESS;
+ }
+ 
++/** Check attribute notifiability. Returns status of operation. */
++static tGATT_STATUS gatts_check_attr_notifiability(const tGATT_ATTR& attr, uint16_t /* offset */,
++                                                   tGATT_SEC_FLAG sec_flag, uint8_t key_size) {
++  uint16_t min_key_size;
++  tGATT_PERM perm = attr.permission;
++
++  min_key_size = ((perm & GATT_ENCRYPT_KEY_SIZE_MASK) >> 12);
++  if (min_key_size != 0) {
++    min_key_size += 6;
++  }
++
++  if ((perm & GATT_READ_AUTH_REQUIRED) && !sec_flag.is_link_key_known && !sec_flag.is_encrypted) {
++    log::error("GATT_INSUF_AUTHENTICATION");
++    return GATT_INSUF_AUTHENTICATION;
++  }
++
++  if ((perm & GATT_READ_MITM_REQUIRED) && !sec_flag.is_link_key_authed) {
++    log::error("GATT_INSUF_AUTHENTICATION: MITM Required");
++    return GATT_INSUF_AUTHENTICATION;
++  }
++
++  if ((perm & GATT_READ_ENCRYPTED_REQUIRED) && !sec_flag.is_encrypted) {
++    log::error("GATT_INSUF_ENCRYPTION");
++    return GATT_INSUF_ENCRYPTION;
++  }
++
++  if ((perm & GATT_READ_ENCRYPTED_REQUIRED) && sec_flag.is_encrypted && (key_size < min_key_size)) {
++    log::error("GATT_INSUF_KEY_SIZE");
++    return GATT_INSUF_KEY_SIZE;
++  }
++
++  if (perm & GATT_PERM_READ_IF_ENCRYPTED_OR_DISCOVERABLE) {
++    if (sec_flag.can_read_discoverable_characteristics) {
++      // no checks here
++    } else {
++      if (!sec_flag.is_link_key_known || !sec_flag.is_encrypted) {
++        return GATT_INSUF_AUTHENTICATION;
++      }
++      if (key_size < min_key_size) {
++        return GATT_INSUF_KEY_SIZE;
++      }
++    }
++  }
++
++  return GATT_SUCCESS;
++}
++
+ /*******************************************************************************
+  *
+  * Function         read_attr_value
+@@ -525,6 +572,17 @@ tGATT_STATUS gatts_read_attr_perm_check(tGATT_SVC_DB* p_db, bool is_long, uint16
+   return gatts_check_attr_readability(*p_attr, 0, is_long, sec_flag, key_size);
+ }
+ 
++/* check if attribute can be notified. All parameters as in gatts_read_attr_perm_check */
++tGATT_STATUS gatts_notify_attr_perm_check(tGATT_SVC_DB* p_db, uint16_t handle,
++                                          tGATT_SEC_FLAG sec_flag, uint8_t key_size) {
++  tGATT_ATTR* p_attr = find_attr_by_handle(p_db, handle);
++  if (!p_attr) {
++    return GATT_NOT_FOUND;
++  }
++
++  return gatts_check_attr_notifiability(*p_attr, 0, sec_flag, key_size);
++}
++
+ /*******************************************************************************
+  *
+  * Function         gatts_write_attr_perm_check
+diff --git a/system/stack/gatt/gatt_int.h b/system/stack/gatt/gatt_int.h
+--- a/system/stack/gatt/gatt_int.h
++++ b/system/stack/gatt/gatt_int.h
+@@ -24,10 +24,12 @@
+ #include <bluetooth/types/address.h>
+ #include <bluetooth/types/uuid.h>
+ 
++#include <cstdint>
+ #include <deque>
+ #include <list>
+ #include <map>
+ #include <unordered_set>
++#include <variant>
+ #include <vector>
+ 
+ #include "common/circular_buffer.h"
+@@ -38,6 +40,9 @@
+ #include "osi/include/fixed_queue.h"
+ #include "stack/include/bt_hdr.h"
+ 
++using tGATT_PENDING_NOTIF = std::variant<tGATT_VALUE, std::vector<tGATT_VALUE>>;
++
++#define GATT_TRANS_ID_INVALID 0x0
+ #define GATT_TRANS_ID_MAX 0x0fffffff /* 4 MSB is reserved */
+ #define GATT_CL_RCB_MAX 255          /* Maximum number of cl_rcb */
+ 
+@@ -310,7 +315,8 @@ typedef struct {
+   /* server response data */
+   tGATT_SR_CMD sr_cmd;
+   uint16_t indicate_handle;
+-  fixed_queue_t* pending_ind_q;
++  std::list<tGATT_VALUE> pending_ind_q;
++  std::list<tGATT_PENDING_NOTIF> pending_notif_q;
+ 
+   alarm_t* conf_timer; /* peer confirm to indication timer */
+ 
+@@ -565,6 +571,8 @@ bool gatt_find_the_connected_bda(uint8_t start_idx, RawAddress& bda, uint8_t* p_
+ void gatt_set_srv_chg(void);
+ void gatt_delete_dev_from_srv_chg_clt_list(const RawAddress& bd_addr);
+ void gatt_add_pending_ind(tGATT_TCB* p_tcb, tGATT_VALUE* p_ind);
++void gatt_add_pending_notif(tGATT_TCB* p_tcb, tGATT_VALUE* p_notif);
++void gatt_add_pending_multi_notif(tGATT_TCB* p_tcb, std::vector<tGATT_VALUE>* p_notif);
+ void gatt_free_srvc_db_buffer_app_id(const bluetooth::Uuid& app_id);
+ bool gatt_cl_send_next_cmd_inq(tGATT_TCB& tcb);
+ tCONN_ID gatt_create_conn_id(tTCB_IDX tcb_idx, tGATT_IF gatt_if);
+@@ -684,8 +692,12 @@ tGATT_STATUS gatts_write_attr_perm_check(tGATT_SVC_DB* p_db, uint8_t op_code, ui
+                                          tGATT_SEC_FLAG sec_flag, uint8_t key_size);
+ tGATT_STATUS gatts_read_attr_perm_check(tGATT_SVC_DB* p_db, bool is_long, uint16_t handle,
+                                         tGATT_SEC_FLAG sec_flag, uint8_t key_size);
++tGATT_STATUS gatts_notify_attr_perm_check(tGATT_SVC_DB* p_db, uint16_t handle,
++                                          tGATT_SEC_FLAG sec_flag, uint8_t key_size);
+ bluetooth::Uuid* gatts_get_service_uuid(tGATT_SVC_DB* p_db);
+ void gatts_proc_srv_chg_ind_ack(tGATT_TCB tcb);
++void gatts_chk_pending_ind(tGATT_TCB& tcb);
++void gatts_chk_pending_notif(tGATT_TCB& tcb);
+ 
+ /* gatt_sr_hash.cc */
+ Octet16 gatts_calculate_database_hash(std::shared_ptr<std::list<tGATT_SRV_LIST_ELEM>> lst_ptr);
+diff --git a/system/stack/gatt/gatt_main.cc b/system/stack/gatt/gatt_main.cc
+--- a/system/stack/gatt/gatt_main.cc
++++ b/system/stack/gatt/gatt_main.cc
+@@ -179,8 +179,8 @@ void gatt_free(void) {
+   for (i = 0; i < GATT_MAX_PHY_CHANNEL; i++) {
+     gatt_cb.tcb[i].pending_enc_clcb = std::deque<tGATT_CLCB*>();
+ 
+-    fixed_queue_free(gatt_cb.tcb[i].pending_ind_q, NULL);
+-    gatt_cb.tcb[i].pending_ind_q = NULL;
++    gatt_cb.tcb[i].pending_ind_q.clear();
++    gatt_cb.tcb[i].pending_notif_q.clear();
+ 
+     alarm_free(gatt_cb.tcb[i].conf_timer);
+     gatt_cb.tcb[i].conf_timer = NULL;
+@@ -491,7 +491,7 @@ bool gatt_act_connect(tGATT_REG* p_reg, const RawAddress& bd_addr, tBLE_ADDR_TYP
+ 
+   if (!gatt_connect(bd_addr, addr_type, p_tcb, transport, initiating_phys, p_reg->gatt_if)) {
+     log::error("gatt_connect failed");
+-    fixed_queue_free(p_tcb->pending_ind_q, NULL);
++    p_tcb->pending_ind_q.clear();
+     *p_tcb = tGATT_TCB();
+     return false;
+   }
+diff --git a/system/stack/gatt/gatt_sr.cc b/system/stack/gatt/gatt_sr.cc
+--- a/system/stack/gatt/gatt_sr.cc
++++ b/system/stack/gatt/gatt_sr.cc
+@@ -1277,16 +1277,56 @@ void gatts_proc_srv_chg_ind_ack(tGATT_TCB tcb) {
+  * Returns          void
+  *
+  ******************************************************************************/
+-static void gatts_chk_pending_ind(tGATT_TCB& tcb) {
++void gatts_chk_pending_ind(tGATT_TCB& tcb) {
+   log::verbose("");
++  if (tcb.pending_ind_q.empty()) {
++    return;
++  }
++  tGATT_VALUE buf = tcb.pending_ind_q.front();
++  tcb.pending_ind_q.pop_front();
++  tGATT_STATUS status = GATTS_HandleValueIndication(buf.conn_id, buf.handle, buf.len, buf.value);
++  if (status != GATT_SUCCESS && status != GATT_PENDING) {
++    log::warn("Unable to send GATT server handle value conn_id:{}", buf.conn_id);
++  }
++}
+ 
+-  tGATT_VALUE* p_buf = (tGATT_VALUE*)fixed_queue_try_peek_first(tcb.pending_ind_q);
+-  if (p_buf != NULL) {
+-    if (GATTS_HandleValueIndication(p_buf->conn_id, p_buf->handle, p_buf->len, p_buf->value) !=
+-        GATT_SUCCESS) {
+-      log::warn("Unable to send GATT server handle value conn_id:{}", p_buf->conn_id);
++void gatts_chk_pending_notif(tGATT_TCB& tcb) {
++  log::verbose("");
++
++  size_t count = tcb.pending_notif_q.size();
++  while (count > 0) {
++    count--;
++    tGATT_PENDING_NOTIF buf = tcb.pending_notif_q.front();
++    tcb.pending_notif_q.pop_front();
++
++    if (std::holds_alternative<tGATT_VALUE>(buf)) {
++      tGATT_VALUE& notif = std::get<tGATT_VALUE>(buf);
++      tGATT_STATUS status =
++              GATTS_HandleValueNotification(notif.conn_id, notif.handle, notif.len, notif.value);
++      if (status != GATT_SUCCESS && status != GATT_PENDING) {
++        log::warn("Unable to send GATT server handle value conn_id:{} status: {}", notif.conn_id,
++                  status);
++      }
++      if (status != GATT_PENDING) {
++        tGATTS_DATA gatts_data;
++        gatts_data.handle = notif.handle;
++        gatt_sr_send_req_callback(notif.conn_id, status, GATTS_REQ_TYPE_CONF, &gatts_data);
++      }
++    } else {
++      std::vector<tGATT_VALUE>& multi_notif = std::get<std::vector<tGATT_VALUE>>(buf);
++      tGATT_STATUS status =
++              GATTS_HandleMultipleValueNotification(multi_notif.front().conn_id, multi_notif);
++      if (status != GATT_SUCCESS && status != GATT_PENDING) {
++        log::warn("Unable to send GATT server handle multiple value notif conn_id:{} status: {}",
++                  multi_notif.front().conn_id, status);
++      }
++      if (status != GATT_PENDING) {
++        tGATTS_DATA gatts_data;
++        gatts_data.handle = multi_notif.front().handle;
++        gatt_sr_send_req_callback(multi_notif.front().conn_id, status, GATTS_REQ_TYPE_CONF,
++                                  &gatts_data);
++      }
+     }
+-    osi_free(fixed_queue_try_remove_from_queue(tcb.pending_ind_q, p_buf));
+   }
+ }
+ 
+diff --git a/system/stack/gatt/gatt_utils.cc b/system/stack/gatt/gatt_utils.cc
+--- a/system/stack/gatt/gatt_utils.cc
++++ b/system/stack/gatt/gatt_utils.cc
+@@ -125,16 +125,8 @@ static uint16_t gatt_get_max_phy_channel() {
+ static void gatt_free_pending_ind(tGATT_TCB* p_tcb) {
+   log::verbose("");
+ 
+-  if (p_tcb->pending_ind_q == NULL) {
+-    return;
+-  }
+-
+-  /* release all queued indications */
+-  while (!fixed_queue_is_empty(p_tcb->pending_ind_q)) {
+-    osi_free(fixed_queue_try_dequeue(p_tcb->pending_ind_q));
+-  }
+-  fixed_queue_free(p_tcb->pending_ind_q, NULL);
+-  p_tcb->pending_ind_q = NULL;
++  p_tcb->pending_ind_q.clear();
++  p_tcb->pending_notif_q.clear();
+ }
+ 
+ /*******************************************************************************
+@@ -197,10 +189,17 @@ void gatt_set_srv_chg(void) {
+ /** Add a pending indication */
+ void gatt_add_pending_ind(tGATT_TCB* p_tcb, tGATT_VALUE* p_ind) {
+   log::verbose("enqueue a pending indication");
++  p_tcb->pending_ind_q.push_back(*p_ind);
++}
++
++void gatt_add_pending_notif(tGATT_TCB* p_tcb, tGATT_VALUE* p_notif) {
++  log::verbose("enqueue a pending notification");
++  p_tcb->pending_notif_q.push_back(tGATT_PENDING_NOTIF(*p_notif));
++}
+ 
+-  tGATT_VALUE* p_buf = (tGATT_VALUE*)osi_malloc(sizeof(tGATT_VALUE));
+-  memcpy(p_buf, p_ind, sizeof(tGATT_VALUE));
+-  fixed_queue_enqueue(p_tcb->pending_ind_q, p_buf);
++void gatt_add_pending_multi_notif(tGATT_TCB* p_tcb, std::vector<tGATT_VALUE>* p_notif) {
++  log::verbose("enqueue a pending multiple notification");
++  p_tcb->pending_notif_q.push_back(tGATT_PENDING_NOTIF(*p_notif));
+ }
+ 
+ /*******************************************************************************
+@@ -316,7 +315,7 @@ bool gatt_find_the_connected_bda(uint8_t start_idx, RawAddress& bda, uint8_t* p_
+  *
+  ******************************************************************************/
+ bool gatt_is_srv_chg_ind_pending(tGATT_TCB* p_tcb) {
+-  log::verbose("is_queue_empty={}", fixed_queue_is_empty(p_tcb->pending_ind_q));
++  log::verbose("is_queue_empty={}", p_tcb->pending_ind_q.empty());
+ 
+   if (p_tcb->indicate_handle == gatt_cb.handle_of_h_r) {
+     return true;
+@@ -327,14 +326,12 @@ bool gatt_is_srv_chg_ind_pending(tGATT_TCB* p_tcb) {
+     return true;
+   }
+ 
+-  if (fixed_queue_is_empty(p_tcb->pending_ind_q)) {
++  if (p_tcb->pending_ind_q.empty()) {
+     return false;
+   }
+ 
+-  list_t* list = fixed_queue_get_list(p_tcb->pending_ind_q);
+-  for (const list_node_t* node = list_begin(list); node != list_end(list); node = list_next(node)) {
+-    tGATT_VALUE* p_buf = (tGATT_VALUE*)list_node(node);
+-    if (p_buf->handle == gatt_cb.handle_of_h_r) {
++  for (const tGATT_VALUE& buf : p_tcb->pending_ind_q) {
++    if (buf.handle == gatt_cb.handle_of_h_r) {
+       return true;
+     }
+   }
+@@ -520,7 +517,8 @@ tGATT_TCB* gatt_allocate_tcb_by_bdaddr(const RawAddress& bda, tBT_TRANSPORT tran
+ 
+     *p_tcb = tGATT_TCB();
+ 
+-    p_tcb->pending_ind_q = fixed_queue_new(SIZE_MAX);
++    p_tcb->pending_ind_q = std::list<tGATT_VALUE>();
++    p_tcb->pending_notif_q = std::list<tGATT_PENDING_NOTIF>();
+     p_tcb->conf_timer = alarm_new("gatt.conf_timer");
+     p_tcb->ind_ack_timer = alarm_new("gatt.ind_ack_timer");
+     p_tcb->in_use = true;
+diff --git a/system/stack/include/gatt_api.h b/system/stack/include/gatt_api.h
+--- a/system/stack/include/gatt_api.h
++++ b/system/stack/include/gatt_api.h
+@@ -912,6 +912,9 @@ void GATTS_StopService(uint16_t service_handle);
+ [[nodiscard]] tGATT_STATUS GATTS_HandleValueNotification(tCONN_ID conn_id, uint16_t attr_handle,
+                                                          uint16_t val_len, uint8_t* p_val);
+ 
++[[nodiscard]] tGATT_STATUS GATTS_HandleMultipleValueNotification(
++        tCONN_ID conn_id, std::vector<tGATT_VALUE> gatt_notif_vector);
++
+ /*******************************************************************************
+  *
+  * Function         GATTS_SendRsp

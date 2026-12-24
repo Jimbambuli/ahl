@@ -1,0 +1,21 @@
+Restrict USSD requests to the subscription's associated user.
+
+CVE-2026-28634 (high)
+AOSP 03cc6ee76027e902d411deca7f994b70e487c7e3 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 921be89b13d407506a0cd3a25cc934adcd2bb97b
+
+diff --git a/src/com/android/phone/PhoneInterfaceManager.java b/src/com/android/phone/PhoneInterfaceManager.java
+--- a/src/com/android/phone/PhoneInterfaceManager.java
++++ b/src/com/android/phone/PhoneInterfaceManager.java
+@@ -3093,6 +3093,11 @@ public class PhoneInterfaceManager extends ITelephony.Stub {
+         enforceTelephonyFeatureWithException(getCurrentPackageName(),
+                 PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS, "handleUssdRequest");
+ 
++        if (!TelephonyPermissions.checkSubscriptionAssociatedWithUser(
++                mApp, subId, Binder.getCallingUserHandle())) {
++            throw new SecurityException(
++                    "The subscription " + subId + " is not associated " + "with the calling user");
++        }
+         final long identity = Binder.clearCallingIdentity();
+         try {
+             if (!SubscriptionManager.isValidSubscriptionId(subId)) {

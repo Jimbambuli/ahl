@@ -1,0 +1,102 @@
+Fix confused deputy in Bluetooth settings dashboard
+
+No CVE: a security fix of the same Android security release.
+AOSP afbec373ef100a4638f6a645ab87c70d58086988 (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/bluetooth/DevicePickerFragment.java b/src/com/android/settings/bluetooth/DevicePickerFragment.java
+--- a/src/com/android/settings/bluetooth/DevicePickerFragment.java
++++ b/src/com/android/settings/bluetooth/DevicePickerFragment.java
+@@ -19,6 +19,7 @@ package com.android.settings.bluetooth;
+ import static android.os.UserManager.DISALLOW_CONFIG_BLUETOOTH;
+ 
+ import android.Manifest;
++import android.app.Activity;
+ import android.app.settings.SettingsEnums;
+ import android.bluetooth.BluetoothAdapter;
+ import android.bluetooth.BluetoothDevice;
+@@ -33,10 +34,12 @@ import android.view.Menu;
+ import android.view.MenuInflater;
+ 
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import androidx.annotation.VisibleForTesting;
+ 
+ import com.android.settings.R;
+ import com.android.settings.flags.Flags;
++import com.android.settings.SettingsActivity;
+ import com.android.settings.password.PasswordUtils;
+ import com.android.settingslib.bluetooth.CachedBluetoothDevice;
+ import com.android.settingslib.core.AbstractPreferenceController;
+@@ -98,8 +101,7 @@ public final class DevicePickerFragment extends DeviceListPreferenceFragment {
+         getActivity().setTitle(getString(R.string.device_picker));
+         UserManager um = (UserManager) getSystemService(Context.USER_SERVICE);
+         mScanAllowed = !um.hasUserRestriction(DISALLOW_CONFIG_BLUETOOTH);
+-        mCallingAppPackageName = PasswordUtils.getCallingAppPackageName(
+-                getActivity().getActivityToken());
++        mCallingAppPackageName = resolveInitialCallingPackage();
+         if (!TextUtils.equals(mCallingAppPackageName, mLaunchPackage)) {
+             Log.w(TAG, "sendDevicePickedIntent() launch package name is not equivalent to"
+                     + " calling package name!");
+@@ -108,6 +110,19 @@ public final class DevicePickerFragment extends DeviceListPreferenceFragment {
+         setHasOptionsMenu(true);
+     }
+ 
++    @Nullable
++    private String resolveInitialCallingPackage() {
++        Activity activity = getActivity();
++        if (activity instanceof SettingsActivity) {
++            return ((SettingsActivity) activity).getInitialCallingPackage();
++        }
++
++        if (activity != null) {
++            return PasswordUtils.getCallingAppPackageName(activity.getActivityToken());
++        }
++        return null;
++    }
++
+     @Override
+     public void onAttach(@NonNull Context context) {
+         super.onAttach(context);
+diff --git a/src/com/android/settings/connecteddevice/BluetoothDashboardFragment.java b/src/com/android/settings/connecteddevice/BluetoothDashboardFragment.java
+--- a/src/com/android/settings/connecteddevice/BluetoothDashboardFragment.java
++++ b/src/com/android/settings/connecteddevice/BluetoothDashboardFragment.java
+@@ -106,8 +106,7 @@ public class BluetoothDashboardFragment extends DashboardFragment {
+         if (isCatalystEnabled()) {
+             return;
+         }
+-        String callingAppPackageName = PasswordUtils.getCallingAppPackageName(
+-                getActivity().getActivityToken());
++        String callingAppPackageName = resolveInitialCallingPackage();
+         String action = getIntent() != null ? getIntent().getAction() : "";
+         if (DEBUG) {
+             Log.d(TAG, "onActivityCreated() calling package name is : " + callingAppPackageName
+@@ -132,8 +131,7 @@ public class BluetoothDashboardFragment extends DashboardFragment {
+         super.onStart();
+         if (isCatalystEnabled()) {
+             Activity activity = requireActivity();
+-            String callingAppPackageName = PasswordUtils.getCallingAppPackageName(
+-                    activity.getActivityToken());
++            String callingAppPackageName = resolveInitialCallingPackage();
+             Intent intent = activity.getIntent();
+             String action = intent != null ? intent.getAction() : "";
+             if (DEBUG) {
+@@ -156,6 +154,19 @@ public class BluetoothDashboardFragment extends DashboardFragment {
+         }
+     }
+ 
++    @Nullable
++    private String resolveInitialCallingPackage() {
++        Activity activity = getActivity();
++        if (activity instanceof SettingsActivity) {
++            return ((SettingsActivity) activity).getInitialCallingPackage();
++        }
++
++        if (activity != null) {
++            return PasswordUtils.getCallingAppPackageName(activity.getActivityToken());
++        }
++        return null;
++    }
++
+     @VisibleForTesting
+     boolean isAlwaysDiscoverable(@Nullable String callingAppPackageName, @Nullable String action) {
+         return TextUtils.equals(SLICE_ACTION, action) ? false

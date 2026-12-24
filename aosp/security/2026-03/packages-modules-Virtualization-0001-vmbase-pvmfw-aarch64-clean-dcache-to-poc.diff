@@ -1,0 +1,47 @@
+vmbase,pvmfw: aarch64: Clean dcache to PoC not PoU
+
+CVE-2025-48642 (high)
+AOSP f0271f36388ec9630d89ff8b3ee4cb22e2ca3eaf (android-security-16.0.0)
+
+diff --git a/guest/pvmfw/src/arch/aarch64/payload.rs b/guest/pvmfw/src/arch/aarch64/payload.rs
+--- a/guest/pvmfw/src/arch/aarch64/payload.rs
++++ b/guest/pvmfw/src/arch/aarch64/payload.rs
+@@ -91,7 +91,7 @@ pub fn jump_to_payload(entrypoint: usize, slices: &MemorySlices) -> ! {
+             "b.lo 0b",
+ 
+             // Flush d-cache over .data & .bss (including skipped region).
+-            "0: dc cvau, {cache_line}",
++            "0: dc cvac, {cache_line}",
+             "add {cache_line}, {cache_line}, {dcache_line_size}",
+             "cmp {cache_line}, {scratch_end}",
+             "b.lo 0b",
+@@ -103,7 +103,7 @@ pub fn jump_to_payload(entrypoint: usize, slices: &MemorySlices) -> ! {
+             "b.lo 0b",
+ 
+             // Flush d-cache over stack region.
+-            "0: dc cvau, {cache_line}",
++            "0: dc cvac, {cache_line}",
+             "add {cache_line}, {cache_line}, {dcache_line_size}",
+             "cmp {cache_line}, {stack_end}",
+             "b.lo 0b",
+@@ -115,7 +115,7 @@ pub fn jump_to_payload(entrypoint: usize, slices: &MemorySlices) -> ! {
+             "b.lo 0b",
+ 
+             // Flush d-cache over EH stack region.
+-            "0: dc cvau, {cache_line}",
++            "0: dc cvac, {cache_line}",
+             "add {cache_line}, {cache_line}, {dcache_line_size}",
+             "cmp {cache_line}, {eh_stack_end}",
+             "b.lo 0b",
+diff --git a/libs/libvmbase/src/arch.rs b/libs/libvmbase/src/arch.rs
+--- a/libs/libvmbase/src/arch.rs
++++ b/libs/libvmbase/src/arch.rs
+@@ -59,7 +59,7 @@ pub(crate) fn flush_region(start: usize, size: usize) {
+             let end = start + size;
+             let start = crate::util::unchecked_align_down(start, line_size);
+             for line in (start..end).step_by(line_size) {
+-                crate::dc!("cvau", line);
++                crate::dc!("cvac", line);
+             }
+         } else if #[cfg(target_arch = "x86_64")] {
+             // TODO(b/362733888): implement for x86

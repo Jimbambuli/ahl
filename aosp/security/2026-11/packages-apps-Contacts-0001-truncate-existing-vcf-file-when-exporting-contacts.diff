@@ -1,0 +1,26 @@
+Truncate existing vcf file when exporting contacts
+
+No CVE: a security fix of the same Android security release.
+AOSP 6525dde2df1274ce554ff85d0ba85eaa8c9be9dc (android-security-16.0.0)
+
+diff --git a/src/com/android/contacts/vcard/ExportProcessor.java b/src/com/android/contacts/vcard/ExportProcessor.java
+--- a/src/com/android/contacts/vcard/ExportProcessor.java
++++ b/src/com/android/contacts/vcard/ExportProcessor.java
+@@ -127,7 +127,16 @@ public class ExportProcessor extends ProcessorBase {
+             final Uri uri = request.destUri;
+             final OutputStream outputStream;
+             try {
+-                outputStream = mResolver.openOutputStream(uri);
++                outputStream = mResolver.openOutputStream(uri, "wt");
++            } catch (IllegalArgumentException e) {
++                Log.w(LOG_TAG, "Failed to open with 'wt'", e);
++                // Need concise title.
++
++                final String errorReason =
++                    mService.getString(R.string.fail_reason_could_not_open_file,
++                            uri, e.getMessage());
++                doFinishNotification(errorReason, null);
++                return;
+             } catch (FileNotFoundException e) {
+                 Log.w(LOG_TAG, "FileNotFoundException thrown", e);
+                 // Need concise title.

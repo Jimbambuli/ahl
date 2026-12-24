@@ -1,0 +1,92 @@
+Add subscription-user association check.
+
+CVE-2026-58874 (high)
+AOSP b77a21c161132834a4b8f900dc42d82fb091ca6a (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 2eb457d88a2384b6b7620c3f7f9e5ecd877a455b
+
+diff --git a/src/java/com/android/internal/telephony/IccSmsInterfaceManager.java b/src/java/com/android/internal/telephony/IccSmsInterfaceManager.java
+--- a/src/java/com/android/internal/telephony/IccSmsInterfaceManager.java
++++ b/src/java/com/android/internal/telephony/IccSmsInterfaceManager.java
+@@ -1472,7 +1472,7 @@ public class IccSmsInterfaceManager {
+     }
+ 
+     // Return an array including both the SMS text (0) and address (1)
+-    private String[] loadTextAndAddress(ContentResolver resolver, Uri messageUri) {
++    public String[] loadTextAndAddress(ContentResolver resolver, Uri messageUri) {
+         // Clear the calling identity and query the database using the phone user id
+         // Otherwise the AppOps check in TelephonyProvider would complain about mismatch
+         // between the calling uid and the package uid
+diff --git a/src/java/com/android/internal/telephony/SmsController.java b/src/java/com/android/internal/telephony/SmsController.java
+--- a/src/java/com/android/internal/telephony/SmsController.java
++++ b/src/java/com/android/internal/telephony/SmsController.java
+@@ -31,6 +31,7 @@ import android.app.AppOpsManager;
+ import android.app.PendingIntent;
+ import android.app.compat.CompatChanges;
+ import android.compat.annotation.UnsupportedAppUsage;
++import android.content.ContentResolver;
+ import android.content.Context;
+ import android.content.pm.PackageManager;
+ import android.net.Uri;
+@@ -748,6 +749,18 @@ public class SmsController extends ISmsImplBase {
+         }
+         Rlog.d(LOG_TAG, "sendStoredText caller=" + callingPkg);
+ 
++        String destAddr = getDestAddress(iccSmsIntMgr, messageUri);
++        // Check if user is associated with the subscription
++        if (!TelephonyPermissions.checkSubscriptionAssociatedWithUser(mContext, subId,
++            callingUser, destAddr)) {
++            TelephonyUtils.showSwitchToManagedProfileDialogIfAppropriate(mContext, subId,
++                uid, callingPkg);
++            Rlog.d(LOG_TAG, "sendStoredText: user is not associated with subscription subId="
++                + subId + " callingUser=" + callingUser);
++            sendErrorInPendingIntent(sentIntent, SmsManager.RESULT_USER_NOT_ALLOWED);
++            return;
++        }
++
+         if (iccSmsIntMgr != null) {
+             iccSmsIntMgr.sendStoredText(callingPkg, callingUser.getIdentifier(),
+                     callingAttributionTag, messageUri, scAddress, sentIntent, deliveryIntent, uid);
+@@ -771,6 +784,18 @@ public class SmsController extends ISmsImplBase {
+         }
+         Rlog.d(LOG_TAG, "sendStoredMultipartText caller=" + callingPkg);
+ 
++        String destAddr = getDestAddress(iccSmsIntMgr, messageUri);
++        // Check if user is associated with the subscription
++        if (!TelephonyPermissions.checkSubscriptionAssociatedWithUser(mContext, subId,
++            callingUser, destAddr)) {
++            TelephonyUtils.showSwitchToManagedProfileDialogIfAppropriate(mContext, subId,
++                uid, callingPkg);
++            Rlog.d(LOG_TAG, "sendStoredMultipartText: user is not associated with subscription"
++                + " subId=" + subId + " callingUser=" + callingUser);
++            sendErrorInPendingIntents(sentIntents, SmsManager.RESULT_USER_NOT_ALLOWED);
++            return;
++        }
++
+         if (iccSmsIntMgr != null) {
+             iccSmsIntMgr.sendStoredMultipartText(callingPkg, callingUser.getIdentifier(),
+                     callingAttributionTag, messageUri, scAddress, sentIntents, deliveryIntents,
+@@ -782,6 +807,24 @@ public class SmsController extends ISmsImplBase {
+         }
+     }
+ 
++    @Nullable
++    private String getDestAddress(IccSmsInterfaceManager iccSmsIntMgr, Uri messageUri) {
++        if (iccSmsIntMgr == null) {
++            Rlog.d(LOG_TAG, "getDestAddress - iccSmsIntMgr is null");
++            return null;
++        }
++
++        ContentResolver resolver = mContext.getContentResolver();
++        String[] textAndAddress = iccSmsIntMgr.loadTextAndAddress(resolver, messageUri);
++
++        if (textAndAddress == null) {
++            Rlog.d(LOG_TAG, "getDestAddress - textAndAddress is null");
++            return null;
++        }
++
++        return textAndAddress[1];
++    }
++
+     @Override
+     public Bundle getCarrierConfigValuesForSubscriber(int subId) {
+         enforceTelephonyFeatureWithException(getCallingPackage(),

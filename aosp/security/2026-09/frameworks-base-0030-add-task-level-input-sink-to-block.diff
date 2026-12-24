@@ -1,0 +1,193 @@
+Add Task-level input sink to block cross-task tap pass-through
+
+No CVE: a security fix of the same Android security release.
+AOSP b159c903dc1d67c43c914cd2d821cd3f5b8b9884 (android-security-16.0.0)
+  as in android-security-17.0.0, 9277b3da7bea38b409e73adc9dc030f4402f8e2a
+
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -422,6 +422,12 @@ class Task extends TaskFragment {
+     @Nullable
+     DecorSurfaceContainer mDecorSurfaceContainer;
+ 
++    // A surface that could intercept touches to avoid cross-Task passthrough. This is applied to
++    // non-organizer-created Task only and created when the first TaskFragment is added to the
++    // children of this Task.
++    @Nullable
++    TaskInputSink mTaskInputSink = null;
++
+     static final int LAYER_RANK_INVISIBLE = -1;
+     // Ranking (from top) of this task among all visible tasks. (-1 means it's not visible)
+     // This number will be assigned when we evaluate OOM scores for all visible tasks.
+@@ -1544,6 +1550,11 @@ class Task extends TaskFragment {
+         // passed from Task constructor.
+         final TaskFragment childTaskFrag = child.asTaskFragment();
+         if (childTaskFrag != null && childTaskFrag.asTask() == null) {
++            if (!mCreatedByOrganizer && mTaskInputSink == null) {
++                // The TaskInputSink is created for the Task when the first TaskFragment is added
++                // to the Task's children and the Task is not created by an organizer.
++                mTaskInputSink = new TaskInputSink(this);
++            }
+             if (childTaskFrag.mTaskFragmentOrganizerProcessName != null
+                     && mTaskFragmentHostProcessName == null) {
+                 mTaskFragmentHostUid = childTaskFrag.mTaskFragmentOrganizerUid;
+@@ -2873,6 +2884,9 @@ class Task extends TaskFragment {
+         if (mDecorSurfaceContainer != null) {
+             mDecorSurfaceContainer.release();
+         }
++        if (mTaskInputSink != null) {
++            mTaskInputSink.releaseSurfaceControl();
++        }
+ 
+         super.removeImmediately();
+         mDisplayContent = null;
+@@ -3374,6 +3388,16 @@ class Task extends TaskFragment {
+         t.setVisibility(mSurfaceControl, isVisible());
+     }
+ 
++    @Override
++    void prepareSurfaces() {
++        // Input sink surface is not a part of animation, so apply in a steady state
++        // (non-sync) with pending transaction.
++        if (mTaskInputSink != null && isVisible() && mSyncState == SYNC_STATE_NONE) {
++            mTaskInputSink.applyChangesToSurfaceIfChanged(getPendingTransaction());
++        }
++        super.prepareSurfaces();
++    }
++
+     /**
+      * Fills in a {@link TaskInfo} with information from this task. Note that the base intent in the
+      * task info will not include any extras or clip data.
+diff --git a/services/core/java/com/android/server/wm/TaskInputSink.java b/services/core/java/com/android/server/wm/TaskInputSink.java
+new file mode 100644
+--- /dev/null
++++ b/services/core/java/com/android/server/wm/TaskInputSink.java
+@@ -0,0 +1,99 @@
++/*
++ * Copyright (C) 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.wm;
++
++import android.os.InputConfig;
++import android.view.InputWindowHandle;
++import android.view.SurfaceControl;
++import android.view.WindowManager;
++
++/**
++ * Creates a InputWindowHandle that catches all touches that would otherwise pass through a
++ * Task.
++ */
++class TaskInputSink {
++
++    private final Task mTask;
++    private final String mName;
++
++    private InputWindowHandleWrapper mInputWindowHandleWrapper;
++    private SurfaceControl mSurfaceControl;
++
++    TaskInputSink(Task task) {
++        mTask = task;
++        mName = Integer.toHexString(System.identityHashCode(this)) + " TaskInputSink "
++                + mTask.mTaskId;
++    }
++
++    void applyChangesToSurfaceIfChanged(SurfaceControl.Transaction transaction) {
++        InputWindowHandleWrapper inputWindowHandleWrapper = getInputWindowHandleWrapper();
++        if (mSurfaceControl == null) {
++            mSurfaceControl = createSurface(transaction);
++        }
++        if (inputWindowHandleWrapper.isChanged()) {
++            inputWindowHandleWrapper.applyChangesToSurface(transaction, mSurfaceControl);
++        }
++    }
++
++    private SurfaceControl createSurface(SurfaceControl.Transaction t) {
++        SurfaceControl surfaceControl = mTask.makeChildSurface(null)
++                .setName(mName)
++                .setHidden(false)
++                .setCallsite("TaskInputSink.createSurface")
++                .build();
++        // Put layer below all siblings (and the parent surface too)
++        t.setLayer(surfaceControl, Integer.MIN_VALUE);
++        return surfaceControl;
++    }
++
++    private InputWindowHandleWrapper getInputWindowHandleWrapper() {
++        if (mInputWindowHandleWrapper == null) {
++            mInputWindowHandleWrapper = new InputWindowHandleWrapper(createInputWindowHandle());
++        }
++        if (mTask.inTransition() || !mTask.isLeafTask()) {
++            // Set to non-touchable, so the touch events can pass through.
++            mInputWindowHandleWrapper.setInputConfigMasked(
++                    InputConfig.NOT_TOUCHABLE, InputConfig.NOT_TOUCHABLE);
++        } else {
++            // Set to touchable, so it can block by intercepting the touch events.
++            mInputWindowHandleWrapper.setInputConfigMasked(
++                    InputConfig.DEFAULT, InputConfig.NOT_TOUCHABLE);
++        }
++        mInputWindowHandleWrapper.setDisplayId(mTask.getDisplayId());
++        return mInputWindowHandleWrapper;
++    }
++
++    private InputWindowHandle createInputWindowHandle() {
++        InputWindowHandle inputWindowHandle = new InputWindowHandle(null,
++                mTask.getDisplayId());
++        inputWindowHandle.replaceTouchableRegionWithCrop = true;
++        inputWindowHandle.name = mName;
++        inputWindowHandle.layoutParamsType = WindowManager.LayoutParams.TYPE_INPUT_CONSUMER;
++        inputWindowHandle.ownerPid = WindowManagerService.MY_PID;
++        inputWindowHandle.ownerUid = WindowManagerService.MY_UID;
++        inputWindowHandle.inputConfig = InputConfig.NOT_FOCUSABLE | InputConfig.NO_INPUT_CHANNEL;
++        return inputWindowHandle;
++    }
++
++    void releaseSurfaceControl() {
++        if (mSurfaceControl != null) {
++            mSurfaceControl.release();
++            mSurfaceControl = null;
++        }
++    }
++
++}
+diff --git a/services/core/java/com/android/server/wm/Transition.java b/services/core/java/com/android/server/wm/Transition.java
+--- a/services/core/java/com/android/server/wm/Transition.java
++++ b/services/core/java/com/android/server/wm/Transition.java
+@@ -1620,10 +1620,20 @@ class Transition implements BLASTSyncEngine.TransactionReadyListener {
+         // Update the input-sink (touch-blocking) state now that the animation is finished.
+         boolean scheduleAnimation = false;
+         for (int i = 0; i < mParticipants.size(); ++i) {
+-            final ActivityRecord ar = mParticipants.valueAt(i).asActivityRecord();
+-            if (ar == null || !ar.isVisible() || ar.getParent() == null) continue;
+-            scheduleAnimation = true;
+-            ar.mActivityRecordInputSink.applyChangesToSurfaceIfChanged(ar.getPendingTransaction());
++            final WindowContainer wc = mParticipants.valueAt(i);
++            final ActivityRecord ar = wc.asActivityRecord();
++            if (ar != null && ar.isVisible() && ar.getParent() != null) {
++                scheduleAnimation = true;
++                ar.mActivityRecordInputSink.applyChangesToSurfaceIfChanged(
++                        ar.getPendingTransaction());
++            }
++            final Task task = wc.asTask();
++            if (task != null && task.isVisible() && task.getParent() != null
++                    && task.mTaskInputSink != null) {
++                scheduleAnimation = true;
++                task.mTaskInputSink.applyChangesToSurfaceIfChanged(
++                        task.getPendingTransaction());
++            }
+         }
+         // To apply pending transactions.
+         if (scheduleAnimation) mWmService.scheduleAnimationLocked();

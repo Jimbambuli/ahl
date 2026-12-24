@@ -1,0 +1,28 @@
+Sanitize package labels in SettingsApplication
+
+CVE-2026-28665 (high)
+CVE-2026-55257 (high)
+CVE-2026-55263 (high)
+AOSP 5db0f9425d8289934bb1e5a3063ee7d21e3f72af (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/SettingsApplication.java b/src/com/android/settings/SettingsApplication.java
+--- a/src/com/android/settings/SettingsApplication.java
++++ b/src/com/android/settings/SettingsApplication.java
+@@ -18,6 +18,7 @@ package com.android.settings;
+ 
+ import android.app.Application;
+ import android.content.Context;
++import android.content.pm.PackageItemInfo;
+ import android.content.pm.PackageManager;
+ import android.database.ContentObserver;
+ import android.hardware.fingerprint.FingerprintManager;
+@@ -76,6 +77,9 @@ public class SettingsApplication extends Application {
+     public void onCreate() {
+         super.onCreate();
+ 
++        // Force all loadLabel() calls to sanitize package labels
++        PackageItemInfo.forceSafeLabels();
++
+         if (Flags.catalyst()) {
+             PreferenceScreenRegistry.INSTANCE.setPreferenceScreenMetadataFactories(
+                     preferenceScreenFactories());

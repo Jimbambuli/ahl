@@ -4,8 +4,8 @@ package ahl;
 final class Rpc {
     /** Connects to the broker socket; returns the broker's root object (its IServiceManager). Calls from the broker (IApplicationThread) arrive with Binder.getCallingUid() == peerUid; the session has the connections of the kernel's binder in both directions. */
     static native android.os.IBinder connect(String socketPath, int peerUid, boolean threadPool);
-    /** Serves root on the socket, each session with the connections its client makes; listens when it returns (false: it cannot). Every caller has Binder.getCallingUid() == uid and getCallingPid() == its pid as seen here (SO_PEERCRED). */
-    static native boolean serve(String socketPath, android.os.IBinder root, int uid, int sandbox);
+    /** Serves root on the socket, each session with the connections its client makes; listens when it returns (false: it cannot). Every caller has Binder.getCallingUid() == uid and getCallingPid() == its pid as seen here (SO_PEERCRED); services that ask for the caller's SELinux context get context (null: none). */
+    static native boolean serve(String socketPath, android.os.IBinder root, int uid, int sandbox, String context);
     /** The sockets of sandbox serve only a process forked for their uid (forked) and its descendants (the shared sandbox holds several uids). Before its first socket. */
     static native void checked(int sandbox);
     /** The system zygote asks an app's zygote for a fork: until forkEnded, a process without a record that connects to a checked sandbox's socket waits, as it may be that fork; else it is refused at once. */

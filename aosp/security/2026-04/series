@@ -1,0 +1,2 @@
+external/dng_sdk external-dng_sdk-0001-handle-underflows-in-dng-opcode-maptable.diff
+frameworks/base frameworks-base-0001-add-mimetype-filter-to-localimageresolver.diff

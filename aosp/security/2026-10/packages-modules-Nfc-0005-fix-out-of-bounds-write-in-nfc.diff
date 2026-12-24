@@ -1,0 +1,52 @@
+Fix out-of-bounds write in NFC activation handling
+
+CVE-2026-55280 (critical)
+AOSP d6cb6aefb12713d2d470e680c01cd1688d75efa2 (android-security-16.0.0)
+
+diff --git a/libnfc-nci/src/nfa/dm/nfa_dm_act.cc b/libnfc-nci/src/nfa/dm/nfa_dm_act.cc
+--- a/libnfc-nci/src/nfa/dm/nfa_dm_act.cc
++++ b/libnfc-nci/src/nfa/dm/nfa_dm_act.cc
+@@ -24,6 +24,7 @@
+  ******************************************************************************/
+ #include <android-base/logging.h>
+ #include <android-base/stringprintf.h>
++#include <log/log.h>
+ #include <string.h>
+ 
+ #include "nci_hmsgs.h"
+@@ -1712,6 +1713,11 @@ void nfa_dm_notify_activation_status(tNFA_STATUS status,
+                p_nfcid, nfcid_len);
+       } else {
+         nfcid_len = p_tech_params->param.pa.nfcid1_len;
++        if (nfcid_len > NCI_NFCID1_MAX_LEN) {
++          android_errorWriteLog(0x534e4554, "522373576");
++          nfcid_len = NCI_NFCID1_MAX_LEN;
++          p_tech_params->param.pa.nfcid1_len = nfcid_len;
++        }
+         p_nfcid = p_tech_params->param.pa.nfcid1;
+       }
+     } else if (p_tech_params->mode == NFC_DISCOVERY_TYPE_POLL_B) {
+@@ -1725,6 +1731,11 @@ void nfa_dm_notify_activation_status(tNFA_STATUS status,
+       p_nfcid = p_tech_params->param.pi93.uid;
+     } else if (p_tech_params->mode == NFC_DISCOVERY_TYPE_POLL_KOVIO) {
+       nfcid_len = p_tech_params->param.pk.uid_len;
++      if (nfcid_len > NFC_KOVIO_MAX_LEN) {
++          android_errorWriteLog(0x534e4554, "522373576");
++          nfcid_len = NFC_KOVIO_MAX_LEN;
++          p_tech_params->param.pk.uid_len = nfcid_len;
++      }
+       p_nfcid = p_tech_params->param.pk.uid;
+     } else {
+       nfcid_len = 0;
+diff --git a/libnfc-nci/src/nfc/nfc/nfc_ncif.cc b/libnfc-nci/src/nfc/nfc/nfc_ncif.cc
+--- a/libnfc-nci/src/nfc/nfc/nfc_ncif.cc
++++ b/libnfc-nci/src/nfc/nfc/nfc_ncif.cc
+@@ -964,7 +964,7 @@ void nfc_ncif_proc_activate(uint8_t* p, uint8_t len) {
+ 
+   nfc_set_state(NFC_STATE_OPEN);
+ 
+-  memset(p_intf, 0, sizeof(tNFC_INTF_PARAMS));
++  memset(&evt_data.activate, 0, sizeof(evt_data.activate));
+   // validate packet length should be larger than (rf_disc_id + type +
+   // protocol + mode + buff_size + num_buff + length of rf parameters).
+   if (plen < 7) {

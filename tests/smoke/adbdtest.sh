@@ -5,8 +5,9 @@ rm -f $O/summary.txt
 P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg BL=$AHL_HOME/log/broker.log
 . $T/broker/layout.sh; ahl_layout $AHL_HOME
 box() { local t=$1; shift; AHL_TREE=$t AHL_B=$t/broker bash $t/broker/box.sh "$@"; }
-# this test's processes of a program (its sandboxes show this directory's files)
-mine() { local p; for p in $(pgrep -u $(id -u) -f "$1"); do grep -qF "${O#/home}/run/ahl/" /proc/$p/mountinfo /proc/$p/environ 2> /dev/null && echo $p; done; }
+# this test's processes of a program (its sandboxes show this directory's files, in mountinfo by their path in the file system)
+read -r FSR FST < <(findmnt -nro FSROOT,TARGET -T $O); FSR=${FSR%/}/${O#${FST%/}/}
+mine() { local p; for p in $(pgrep -u $(id -u) -f "$1"); do grep -qF -e "$FSR/run/ahl/" -e "$O/run/ahl/" /proc/$p/mountinfo /proc/$p/environ 2> /dev/null && echo $p; done; }
 prop() { local p; p=$(mine '^/system/bin/app_process64 .*ahl\.D broker' | head -1); nsenter -t $p -U -m --preserve-credentials env -i /system/bin/getprop $1; }
 stopworld() { $CLI stop > /dev/null 2>&1; for i in $(seq 100); do flock -n $AHL_HOME/broker.lock true && return; sleep 0.1; done; }
 apps() { $1/broker/ahl --install $T/broker/st.apk; $1/broker/ahl --install $T/broker/st_dbg.apk; $1/broker/ahl start $P; $1/broker/ahl start $DP; }

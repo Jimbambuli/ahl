@@ -1,0 +1,30 @@
+Fix app label injection in ForgetDeviceDialogFragment
+
+CVE-2026-0096 (high)
+AOSP 24b35b078f392dc4d649338ec123dd3f8928440b (android-security-16.0.0)
+
+diff --git a/src/com/android/settings/bluetooth/ForgetDeviceDialogFragment.java b/src/com/android/settings/bluetooth/ForgetDeviceDialogFragment.java
+--- a/src/com/android/settings/bluetooth/ForgetDeviceDialogFragment.java
++++ b/src/com/android/settings/bluetooth/ForgetDeviceDialogFragment.java
+@@ -26,6 +26,7 @@ import android.companion.AssociationInfo;
+ import android.companion.CompanionDeviceManager;
+ import android.content.Context;
+ import android.content.DialogInterface;
++import android.content.pm.PackageItemInfo;
+ import android.content.pm.PackageManager;
+ import android.icu.text.ListFormatter;
+ import android.os.Bundle;
+@@ -166,8 +167,11 @@ public class ForgetDeviceDialogFragment extends InstrumentedDialogFragment {
+ 
+     private CharSequence getAppLabel(String packageName) {
+         try {
+-            return mPackageManager.getApplicationLabel(
+-                    mPackageManager.getApplicationInfo(packageName, 0));
++            return mPackageManager.getApplicationInfo(packageName, 0).loadSafeLabel(
++                    mPackageManager,
++                    PackageItemInfo.MAX_SAFE_LABEL_LENGTH,
++                    TextUtils.SAFE_STRING_FLAG_TRIM
++                            | TextUtils.SAFE_STRING_FLAG_FIRST_LINE);
+         } catch (PackageManager.NameNotFoundException e) {
+             Log.e(TAG, "Package Not Found", e);
+             return "";

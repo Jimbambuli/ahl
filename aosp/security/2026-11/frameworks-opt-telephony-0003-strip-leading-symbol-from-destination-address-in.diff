@@ -1,0 +1,18 @@
+Strip leading '+' symbol from destination address in SmsUsageMonitor.checkDestination
+
+CVE-2026-58964 (high)
+AOSP 1ccbef162075a1623bc97f91ef3835e49155a2d6 (android-security-16.0.0)
+
+diff --git a/src/java/com/android/internal/telephony/SmsUsageMonitor.java b/src/java/com/android/internal/telephony/SmsUsageMonitor.java
+--- a/src/java/com/android/internal/telephony/SmsUsageMonitor.java
++++ b/src/java/com/android/internal/telephony/SmsUsageMonitor.java
+@@ -406,6 +406,9 @@ public class SmsUsageMonitor {
+      */
+     public int checkDestination(String destAddress, String countryIso) {
+         synchronized (mSettingsObserverHandler) {
++            if (destAddress != null && destAddress.startsWith("+")) {
++                destAddress = destAddress.substring(1);
++            }
+             TelephonyManager tm = mContext.getSystemService(TelephonyManager.class);
+             // always allow emergency numbers
+             if (TelephonyCapabilities.supportsTelephonyCalling(mFeatureFlags, mContext)

@@ -1,0 +1,18 @@
+Add creator tokens to intents in ActivityClientController
+
+CVE-2026-58946 (high)
+AOSP c196e86747b08872c85c75af8f062d6bc04de070 (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/wm/ActivityClientController.java b/services/core/java/com/android/server/wm/ActivityClientController.java
+--- a/services/core/java/com/android/server/wm/ActivityClientController.java
++++ b/services/core/java/com/android/server/wm/ActivityClientController.java
+@@ -465,6 +465,9 @@ class ActivityClientController extends IActivityClientController.Stub {
+         final NeededUriGrants destGrants = mService.collectGrants(destIntent, r);
+         final NeededUriGrants resultGrants = mService.collectGrants(resultData, r.resultTo);
+ 
++        mService.mAmInternal.addCreatorToken(destIntent, r.packageName);
++        mService.mAmInternal.addCreatorToken(resultData, r.packageName);
++
+         synchronized (mGlobalLock) {
+             return r.getRootTask().navigateUpTo(
+                     r, destIntent, resolvedType, destGrants, resultCode, resultData, resultGrants);

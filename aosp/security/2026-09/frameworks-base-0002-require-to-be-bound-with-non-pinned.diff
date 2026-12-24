@@ -1,0 +1,87 @@
+Require to be bound with non-pinned visible window
+
+CVE-2026-0065 (high)
+AOSP 66c209d1f65f07c06907b33b352c5409520b61c5 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 3ab099d21f516d34627459746e33b2c1349fe56a
+
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -6179,6 +6179,15 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+         return mActiveUids.hasNonAppVisibleWindow(uid);
+     }
+ 
++    /** Similar to {@link #hasActiveVisibleWindow(int)}, but only considers non pinned app
++     * windows */
++    boolean hasActiveVisibleNotPinnedWindow(int uid) {
++        if (mVisibleActivityProcessTracker.hasVisibleNotPinnedActivity(uid)) {
++            return true;
++        }
++        return mActiveUids.hasNonAppVisibleWindow(uid);
++    }
++
+     boolean isDeviceOwner(int uid) {
+         return uid >= 0 && mDeviceOwnerUid == uid;
+     }
+diff --git a/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java b/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+--- a/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
++++ b/services/core/java/com/android/server/wm/BackgroundLaunchProcessController.java
+@@ -74,6 +74,9 @@ class BackgroundLaunchProcessController {
+     /** It is {@link ActivityTaskManagerService#hasActiveVisibleWindow(int)}. */
+     private final IntPredicate mUidHasActiveVisibleWindowPredicate;
+ 
++    /** It is {@link ActivityTaskManagerService#hasActiveVisibleNotPinnedWindow(int)}. */
++    private final IntPredicate mUidHasActiveVisibleNotPinnedWindowPredicate;
++
+     private final @Nullable BackgroundActivityStartCallback mBackgroundActivityStartCallback;
+ 
+     /**
+@@ -91,8 +94,10 @@ class BackgroundLaunchProcessController {
+     private @Nullable IntArray mBalOptInBoundClientUids;
+ 
+     BackgroundLaunchProcessController(@NonNull IntPredicate uidHasActiveVisibleWindowPredicate,
++            @NonNull IntPredicate uidHasActiveVisibleNotPinnedWindowPredicate,
+             @Nullable BackgroundActivityStartCallback callback) {
+         mUidHasActiveVisibleWindowPredicate = uidHasActiveVisibleWindowPredicate;
++        mUidHasActiveVisibleNotPinnedWindowPredicate = uidHasActiveVisibleNotPinnedWindowPredicate;
+         mBackgroundActivityStartCallback = callback;
+     }
+ 
+@@ -140,7 +145,9 @@ class BackgroundLaunchProcessController {
+         // Allow if the caller is bound by a UID that's currently foreground.
+         // But still respect the appSwitchState.
+         if (checkConfiguration.checkVisibility && appSwitchState != APP_SWITCH_DISALLOW
+-                && isBoundByForegroundUid()) {
++                && isBoundByForegroundUid(checkConfiguration.isCheckingForFgsStart
++                ? mUidHasActiveVisibleWindowPredicate
++                : mUidHasActiveVisibleNotPinnedWindowPredicate)) {
+             return new BalVerdict(BAL_ALLOW_BOUND_BY_FOREGROUND, "process bound by foreground uid")
+                     .allowNewTask().setVisibleOrForeground();
+         }
+@@ -240,11 +247,11 @@ class BackgroundLaunchProcessController {
+         return originatingTokens;
+     }
+ 
+-    private boolean isBoundByForegroundUid() {
++    private boolean isBoundByForegroundUid(IntPredicate uidVisibilityPredicate) {
+         synchronized (this) {
+             if (mBalOptInBoundClientUids != null) {
+                 for (int i = mBalOptInBoundClientUids.size() - 1; i >= 0; i--) {
+-                    if (mUidHasActiveVisibleWindowPredicate.test(mBalOptInBoundClientUids.get(i))) {
++                    if (uidVisibilityPredicate.test(mBalOptInBoundClientUids.get(i))) {
+                         return true;
+                     }
+                 }
+diff --git a/services/core/java/com/android/server/wm/WindowProcessController.java b/services/core/java/com/android/server/wm/WindowProcessController.java
+--- a/services/core/java/com/android/server/wm/WindowProcessController.java
++++ b/services/core/java/com/android/server/wm/WindowProcessController.java
+@@ -375,7 +375,8 @@ public class WindowProcessController extends ConfigurationContainer<Configuratio
+         mListener = listener;
+         mAtm = atm;
+         mBgLaunchController = new BackgroundLaunchProcessController(
+-                atm::hasActiveVisibleWindow, atm.getBackgroundActivityStartCallback());
++                atm::hasActiveVisibleWindow, atm::hasActiveVisibleNotPinnedWindow,
++                atm.getBackgroundActivityStartCallback());
+ 
+         boolean isSysUiPackage = info.packageName.equals(
+                 mAtm.getSysUiServiceComponentLocked().getPackageName());

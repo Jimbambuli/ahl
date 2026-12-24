@@ -1,0 +1,27 @@
+nfc: Modify Secure NFC restoration to use the corresponding userId
+
+CVE-2026-0053 (high)
+AOSP 8e1d8fa6b90a42cc29ad182fb6b9b80b070f7d3d (android-security-16.0.0)
+
+diff --git a/NfcNci/src/com/android/nfc/NfcBackupAgent.java b/NfcNci/src/com/android/nfc/NfcBackupAgent.java
+--- a/NfcNci/src/com/android/nfc/NfcBackupAgent.java
++++ b/NfcNci/src/com/android/nfc/NfcBackupAgent.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.nfc;
+ 
++import android.app.ActivityManager;
+ import android.app.backup.BackupAgentHelper;
+ import android.app.backup.SharedPreferencesBackupHelper;
+ import android.content.Context;
+@@ -57,7 +58,9 @@ public class NfcBackupAgent extends BackupAgentHelper {
+                 nfcAdapter.enableReaderOption(false);
+             }
+ 
+-            if (prefs.getBoolean(NfcService.PREF_SECURE_NFC_ON, deviceConfigFacade.getDefaultSecureNfcState())
++            int userId = ActivityManager.getCurrentUser();
++            if (prefs.getBoolean(NfcService.PREF_SECURE_NFC_ON + "_" + userId,
++                    deviceConfigFacade.getDefaultSecureNfcState())
+                     && nfcAdapter.isSecureNfcSupported()) {
+                 nfcAdapter.enableSecureNfc(true);
+             } else {

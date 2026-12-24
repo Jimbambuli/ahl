@@ -1,0 +1,25 @@
+Dedup SessionParams.whitelistedRestrictedPermissions
+
+CVE-2026-28584 (high)
+AOSP 89e9c4b37577b5c87ba148d7f9ce7bcf45745a70 (android-security-17.0.0)
+
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerService.java b/services/core/java/com/android/server/pm/PackageInstallerService.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerService.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerService.java
+@@ -152,6 +152,7 @@ import java.security.SecureRandom;
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.Comparator;
++import java.util.HashSet;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Objects;
+@@ -1071,6 +1072,8 @@ public class PackageInstallerService extends IPackageInstaller.Stub implements
+         }
+ 
+         if (params.whitelistedRestrictedPermissions != null) {
++            params.whitelistedRestrictedPermissions =
++                    new ArrayList<>(new HashSet<>(params.whitelistedRestrictedPermissions));
+             params.whitelistedRestrictedPermissions.retainAll(
+                     mPm.getAllPlatformRestrictedPermissions());
+         }

@@ -163,7 +163,7 @@ def callerpid(name, own):
             if command != TRANSACT: continue
             address, code, flags, number, length, magic, cuid, cpid = struct.unpack_from("<QIIQI3I", b)
             if address == mine:
-                print(f"callerpid: own {own} caller {cpid} uid {cuid} oneway {flags & ONEWAY}{'' if magic == 0x63676577 else ' not forwarded'}", flush=True); os._exit(0)
+                print(f"callerpid: own {own} caller {cpid} uid {cuid} oneway {flags & ONEWAY}{'' if magic >> 16 == 0x6367 else ' not forwarded'}", flush=True); os._exit(0)
     print("callerpid: no call came", flush=True); os._exit(1)
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []
