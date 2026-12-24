@@ -2,6 +2,7 @@ Document and harden async transport flow.
 
 CVE-2026-28604 (critical)
 AOSP 1c97946b5ca6ddf4c1eb756ed82a92dde8934901 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 49f05e0d2cd2e0e690cdb575155828d3f32977dc
 
 diff --git a/daemon/auth.cpp b/daemon/auth.cpp
 --- a/daemon/auth.cpp
@@ -38,7 +39,7 @@ diff --git a/daemon/auth.cpp b/daemon/auth.cpp
 +// nullptr if the transport has been destroyed in the meantime.
 +// This function must be called on the fdevent thread.
  static void* transport_to_callback_arg(atransport* transport) {
-+    fdevent_check_looper();
++    CHECK_LOOPER_THREAD();
      uint32_t id = transport_auth_id++;
      (*transports)[id] = transport->weak();
      return reinterpret_cast<void*>(id);
@@ -49,7 +50,7 @@ diff --git a/daemon/auth.cpp b/daemon/auth.cpp
 +// Returns the transport if it is still alive, or nullptr if it has been destroyed.
 +// The entry is removed from the global map upon retrieval.
  static atransport* transport_from_callback_arg(void* id) {
-+    fdevent_check_looper();
++    CHECK_LOOPER_THREAD();
      uint64_t id_u64 = reinterpret_cast<uint64_t>(id);
      if (id_u64 > std::numeric_limits<uint32_t>::max()) {
          LOG(FATAL) << "transport_from_callback_arg called on out of range value: " << id_u64;

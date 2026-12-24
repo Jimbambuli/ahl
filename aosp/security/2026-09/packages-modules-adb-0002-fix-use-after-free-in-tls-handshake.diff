@@ -2,6 +2,7 @@ Fix Use-After-Free in TLS handshake.
 
 CVE-2026-28604 (critical)
 AOSP f487f473c82d5bfd90f26e7d7ee9cea0cafde353 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 e7ed41a85f5a0a8c9db0ed7ba21c6ebd277b5db6
 
 diff --git a/daemon/auth.cpp b/daemon/auth.cpp
 --- a/daemon/auth.cpp
@@ -58,7 +59,7 @@ diff --git a/daemon/auth.cpp b/daemon/auth.cpp
 diff --git a/transport.cpp b/transport.cpp
 --- a/transport.cpp
 +++ b/transport.cpp
-@@ -511,7 +511,10 @@ bool FdConnection::Write(apacket* packet) {
+@@ -511,7 +511,11 @@ bool FdConnection::Write(apacket* packet) {
      return true;
  }
  
@@ -66,11 +67,12 @@ diff --git a/transport.cpp b/transport.cpp
 +#if ADB_HOST
 +bool FdConnection::DoTlsHandshake(RSA* key, std::string*) {
 +    // DoTlsHandshake can be a long operation, and should not block the fdevent thread.
++    CHECK_NOT_LOOPER_THREAD();
 +
      bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
      if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
          LOG(ERROR) << "EVP_PKEY_set1_RSA failed";
-@@ -522,13 +525,9 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+@@ -522,13 +526,9 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
      auto evp_str = Key::ToPEMString(evp_pkey.get());
  
      int osh = cast_handle_to_int(adb_get_os_handle(fd_));
@@ -85,7 +87,7 @@ diff --git a/transport.cpp b/transport.cpp
      // TLS 1.3 gives the client no message if the server rejected the
      // certificate. This will enable a check in the tls connection to check
      // whether the client certificate got rejected. Note that this assumes
-@@ -539,16 +538,59 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+@@ -539,16 +539,60 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
      tls_->SetCertificateCallback(adb_tls_set_certificate);
      // Allow any server certificate
      tls_->SetCertVerifyCallback([](X509_STORE_CTX*) { return 1; });
@@ -101,6 +103,7 @@ diff --git a/transport.cpp b/transport.cpp
  #else
 +bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
 +    // DoTlsHandshake can be a long operation, and should not block the fdevent thread.
++    CHECK_NOT_LOOPER_THREAD();
 +
 +    bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
 +    if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
@@ -146,7 +149,7 @@ diff --git a/transport.cpp b/transport.cpp
      if (err == TlsError::Success) {
          return true;
      }
-@@ -556,6 +598,7 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+@@ -556,6 +600,7 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
      tls_.reset();
      return false;
  }
