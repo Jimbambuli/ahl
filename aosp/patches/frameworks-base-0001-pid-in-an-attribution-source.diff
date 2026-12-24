@@ -4,12 +4,12 @@ AttributionSource refuses a pid that is not the binder caller's. In AHL an app
 runs in a pid namespace of its own and names itself by its number there
 (Process.myPid()). Accept that number if /proc/PID/status (NSpid) shows it as
 the calling process, and use the calling pid. Any other pid is refused as
-before.
+before. Process.getNamespacePids() reads it, for the other users too.
 
 diff --git a/core/java/android/content/AttributionSource.java b/core/java/android/content/AttributionSource.java
 --- a/core/java/android/content/AttributionSource.java
 +++ b/core/java/android/content/AttributionSource.java
-@@ -203,11 +203,33 @@ public final class AttributionSource implements Parcelable {
+@@ -203,11 +203,21 @@ public final class AttributionSource implements Parcelable {
          final int callingPid = Binder.getCallingPid();
          if (callingPid == 0) {
              mAttributionSourceState.pid = Process.INVALID_PID;
@@ -24,22 +24,55 @@ diff --git a/core/java/android/content/AttributionSource.java b/core/java/androi
  
 +    // The pid of process pid in its innermost pid namespace, INVALID_PID if unknown.
 +    private static int pidInOwnNamespace(int pid) {
-+        final android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.allowThreadDiskReads();
-+        try (java.io.BufferedReader r = new java.io.BufferedReader(
-+                new java.io.FileReader("/proc/" + pid + "/status"))) {
-+            for (String l = r.readLine(); l != null; l = r.readLine()) {
-+                if (!l.startsWith("NSpid:")) continue;
-+                final String[] f = l.substring(6).trim().split("\\s+");
-+                return Integer.parseInt(f[f.length - 1]);
-+            }
-+        } catch (java.io.IOException | NumberFormatException e) {
-+            // Gone, or not in a pid namespace this process sees.
-+        } finally {
-+            android.os.StrictMode.setThreadPolicy(policy);
-+        }
-+        return Process.INVALID_PID;
++        final int[] pids = Process.getNamespacePids(pid);
++        return pids != null ? pids[pids.length - 1] : Process.INVALID_PID;
 +    }
 +
      /** @hide */
      public AttributionSource(@NonNull AttributionSourceState attributionSourceState) {
          mAttributionSourceState = attributionSourceState;
+diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.java
+--- a/core/java/android/os/Process.java
++++ b/core/java/android/os/Process.java
+@@ -51,7 +51,9 @@ import dalvik.system.VMRuntime;
+ 
+ import libcore.io.IoUtils;
+ 
++import java.io.BufferedReader;
+ import java.io.FileDescriptor;
++import java.io.FileReader;
+ import java.io.IOException;
+ import java.util.Map;
+ import java.util.NoSuchElementException;
+@@ -1078,6 +1080,31 @@ public class Process {
+         return (int) procStatusValues[0];
+     }
+ 
++    /**
++     * Returns the ids of a process or thread in its pid namespaces, from this process' one inwards.
++     * @param tid the process or thread id here
++     * @return the ids, or null if there is no such process or thread
++     * @hide
++     */
++    @Nullable
++    public static final int[] getNamespacePids(int tid) {
++        final StrictMode.ThreadPolicy policy = StrictMode.allowThreadDiskReads();
++        try (BufferedReader r = new BufferedReader(new FileReader("/proc/" + tid + "/status"))) {
++            for (String l = r.readLine(); l != null; l = r.readLine()) {
++                if (!l.startsWith("NSpid:")) continue;
++                final String[] ids = l.substring(6).trim().split("\\s+");
++                final int[] pids = new int[ids.length];
++                for (int i = 0; i < ids.length; i++) pids[i] = Integer.parseInt(ids[i]);
++                return pids;
++            }
++        } catch (IOException | NumberFormatException e) {
++            // Gone.
++        } finally {
++            StrictMode.setThreadPolicy(policy);
++        }
++        return null;
++    }
++
+     /**
+      * Returns the thread group leader id for a currently running thread.
+      * @param tid the thread id

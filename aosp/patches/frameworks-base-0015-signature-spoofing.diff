@@ -70,13 +70,13 @@ diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/serv
  import java.util.ArrayList;
  import java.util.Arrays;
  import java.util.Collections;
-@@ -1476,6 +1478,40 @@ public class ComputerEngine implements Computer {
+@@ -1476,6 +1478,36 @@ public class ComputerEngine implements Computer {
          return result;
      }
  
 +    /**
 +     * Reports the certificate of the "fake-signature" meta-data for a holder of
-+     * FAKE_PACKAGE_SIGNATURE that a known signer signed. Signature checks keep the real one.
++     * FAKE_PACKAGE_SIGNATURE. Signature checks keep the real one.
 +     */
 +    private void applyFakeSignature(AndroidPackage p, PackageInfo packageInfo, int userId) {
 +        final Bundle metaData = p.getMetaData();
@@ -84,13 +84,9 @@ diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/serv
 +        if (fakeSignature == null) {
 +            return;
 +        }
-+        final Set<String> knownSigners = new ArraySet<>(mContext.getResources().getStringArray(
-+                com.android.internal.R.array.config_fakePackageSignatureKnownSigners));
-+        if (!p.getSigningDetails().hasAncestorOrSelfWithDigest(knownSigners)
-+                || mPermissionManager.checkPermission(p.getPackageName(),
-+                        "android.permission.FAKE_PACKAGE_SIGNATURE",
-+                        VirtualDeviceManager.PERSISTENT_DEVICE_ID_DEFAULT, userId)
-+                        != PERMISSION_GRANTED) {
++        if (mPermissionManager.checkPermission(p.getPackageName(),
++                "android.permission.FAKE_PACKAGE_SIGNATURE",
++                VirtualDeviceManager.PERSISTENT_DEVICE_ID_DEFAULT, userId) != PERMISSION_GRANTED) {
 +            return;
 +        }
 +        try {
@@ -111,7 +107,7 @@ diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/serv
      public final PackageInfo generatePackageInfo(PackageStateInternal ps,
              @PackageManager.PackageInfoFlagsBits long flags, int userId) {
          if (!mUserManager.exists(userId)) return null;
-@@ -1523,6 +1559,9 @@ public class ComputerEngine implements Computer {
+@@ -1523,6 +1555,9 @@ public class ComputerEngine implements Computer {
  
              packageInfo.packageName = packageInfo.applicationInfo.packageName =
                      resolveExternalPackageName(p);

@@ -72,7 +72,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  
  #define UDMABUF_PATH "/dev/udmabuf"
  
-+/* The layouts asked last: a buffer queue allocates the same buffer several times. */
++/* The layouts asked last: asking opens the Vulkan device, and window sizes come back. */
 +struct udmabuf_layout {
 +	uint32_t format, width, height;
 +	struct udmabuf_vk_layout planes;
@@ -80,7 +80,7 @@ diff --git a/udmabuf.c b/udmabuf.c
 +
 +static struct {
 +	pthread_mutex_t lock;
-+	struct udmabuf_layout layouts[16];
++	struct udmabuf_layout layouts[64];
 +	uint32_t next;
 +} udmabuf_cache = { .lock = PTHREAD_MUTEX_INITIALIZER };
 +
@@ -179,7 +179,7 @@ diff --git a/udmabuf.c b/udmabuf.c
 +			udmabuf_layout_by_format(bo, width, height, format);
 +			udmabuf_layout_from_bo(bo, &planes);
 +		} else {
-+			drv_logi("%.4s %ux%u in %s: strides %u %u %u, offsets %u %u %u, size %llu\n",
++			drv_logd("%.4s %ux%u in %s: strides %u %u %u, offsets %u %u %u, size %llu\n",
 +				 (const char *)&format, width, height, udmabuf_vk_device_name(),
 +				 planes.strides[0], planes.strides[1], planes.strides[2],
 +				 planes.offsets[0], planes.offsets[1], planes.offsets[2],
@@ -249,7 +249,7 @@ new file mode 100644
 +++ b/udmabuf_vk.c
 @@ -0,0 +1,422 @@
 +/*
-+ * Copyright 2026 The Chromium OS Authors. All rights reserved.
++ * Copyright 2026 Jimbambuli
 + * Use of this source code is governed by a BSD-style license that can be
 + * found in the LICENSE file.
 + */
@@ -396,7 +396,7 @@ new file mode 100644
 +		if (vk.state != VK_FOUND)
 +			memcpy(vk.name, properties.deviceName, sizeof(vk.name));
 +		clock_gettime(CLOCK_MONOTONIC, &end);
-+		drv_logi("linear layouts from %s, opened in %lld ms\n", properties.deviceName,
++		drv_logd("linear layouts from %s, opened in %lld ms\n", properties.deviceName,
 +			 (long long)(end.tv_sec - start.tv_sec) * 1000 +
 +			     (end.tv_nsec - start.tv_nsec) / 1000000);
 +		return true;
@@ -442,7 +442,7 @@ new file mode 100644
 +	vk.device = VK_NULL_HANDLE;
 +	vk.instance = VK_NULL_HANDLE;
 +	vk.closing = false;
-+	drv_logi("%s closed: no layout asked for %d ms\n", vk.name, VK_IDLE_MS);
++	drv_logd("%s closed: no layout asked for %d ms\n", vk.name, VK_IDLE_MS);
 +	pthread_mutex_unlock(&vk.lock);
 +	return NULL;
 +}
@@ -676,7 +676,7 @@ new file mode 100644
 +++ b/udmabuf_vk.h
 @@ -0,0 +1,38 @@
 +/*
-+ * Copyright 2026 The Chromium OS Authors. All rights reserved.
++ * Copyright 2026 Jimbambuli
 + * Use of this source code is governed by a BSD-style license that can be
 + * found in the LICENSE file.
 + */
