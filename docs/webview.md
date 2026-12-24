@@ -20,7 +20,7 @@ came out are in `data/webview-sources.txt` and nowhere else.
 The newest is the highest stable version for the WebView; `make-ahl package` ends if ours is lower. A new milestone starts with a small share of users
 ("early stable"), while the one before it still gets the security fixes first. If such an older one came out after ours, `make-ahl package` warns and goes on.
 Then compare: the bug numbers of the newest "Stable Channel Update for Desktop", whose fixes Android's version has as well, in the log of our branch. If
-nothing is missing, add that version at the end of the line `version` in `data/webview-sources.txt`; else take the next version of our branch soon.
+nothing is missing, or only what is not in the WebView (`gn path out/ARCH //android_webview:system_webview_64_apk TARGET`), add that version at the end of the line `version` in `data/webview-sources.txt`; else take the next version of our branch soon.
 
 ## A new version
 

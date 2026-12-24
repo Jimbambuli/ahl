@@ -5,8 +5,9 @@
 # The commits are those of the release's tag and of its DEPS. TREE is git's name of the directory's content (git rev-parse COMMIT:PATH), the
 # checksum of what is downloaded. A new WebView needs new lines: make-ahl sources ends if the version is another.
 # VERSION and the day Chrome for Android got it (chromereleases.googleblog.com): the one place of both, for the build and tools/security.py.
-# Then the later versions of other milestones, if any, whose security fixes it was found to have as well.
-version 160.0.8195.60 2026-12-16
+# Then the later versions of other milestones, if any, whose security fixes it was found to have as well, as far as they are
+# in the WebView (159.0.8154.112: CVE-2026-155244, -155246, -155251 and -155255 are not there: Background Fetch is off, the rest is Chrome's own code).
+version 160.0.8195.60 2026-12-16 159.0.8154.109 159.0.8154.112
 # DIRECTORY REPOSITORY COMMIT LICENCE PATH TREE
 chromium/third_party/blink/common  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  LGPL-2.1-or-later  third_party/blink/common  2d09a902419aad1e209326654c16f41ed88200a9
 chromium/third_party/blink/public  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  LGPL-2.1-or-later  third_party/blink/public  b50aa0463713f2d29b14fbfb33bf7c885b9c9125
