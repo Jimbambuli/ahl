@@ -79,6 +79,8 @@ frameworks/base frameworks-base-0060-check-settings-client-package-for-cdca.diff
 frameworks/base frameworks-base-0061-limit-dpc-app-restrictions-to-a-global.diff
 frameworks/native frameworks-native-0001-add-validation-checks-for-displayluts.diff
 frameworks/native frameworks-native-0002-fix-oob-read-and-uaf-in-inputdispatcher.diff
+frameworks/native frameworks-native-0003-libbinder-trusty-disconnect-tipc-on-server.diff
+frameworks/native frameworks-native-0004-monitor-and-clean-up-outgoing-connections-in.diff
 frameworks/opt/telephony frameworks-opt-telephony-0001-fix-arrayindexoutofboundsexception-in-simrecords-due-to-invalid.diff
 frameworks/opt/telephony frameworks-opt-telephony-0002-fix-remote-dos-in-decodewappdu.diff
 frameworks/opt/telephony frameworks-opt-telephony-0003-strip-leading-symbol-from-destination-address-in.diff

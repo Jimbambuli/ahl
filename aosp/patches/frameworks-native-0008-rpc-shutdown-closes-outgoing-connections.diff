@@ -19,7 +19,16 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  
      if (wait) {
          LOG_ALWAYS_FATAL_IF(mShutdownListener == nullptr, "Shutdown listener not installed");
-@@ -916,6 +919,11 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -818,6 +821,8 @@ status_t RpcSession::addOutgoingConnection(std::unique_ptr<RpcTransport> rpcTran
+ 
+     {
+         RpcMutexLockGuard _l(mMutex);
++        // Shut down since the init was sent: nothing would close this connection any more.
++        if (mShutdownTrigger != nullptr && mShutdownTrigger->isTriggered()) return DEAD_OBJECT;
+         mConnections.mOutgoing.push_back(connection);
+     }
+ 
+@@ -928,6 +933,11 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
  
      session->mConnections.mWaitingThreads++;
      while (true) {

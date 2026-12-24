@@ -23,5 +23,3 @@
 2026-09 CVE-2026-28609 high covered: the bulletin names no commit, so this is a conclusion: frameworks/av f3bd2850bafd (its patch is here), the only change of the media extractors in that release without a CVE and not needed by Android 17. LineageOS counts the CVE as fixed and took no security change of frameworks/av that is not here
 2026-09 CVE-2026-28636 high covered: the bulletin names no commit, so this is a conclusion: android-security-16.0.0_r11 changes DocumentsUI in two places, both are here (9f2d3f09f8fd, 0c8b7870ece9). LineageOS counts the CVE as fixed before September and has the same two and no other
 2026-11 CVE-2026-28621 high contained: packages/services/Telecomm has the change of a87be58dc77a
-2026-11 CVE-2026-58984 critical OPEN: held back, frameworks/native 0dc8a256a159
-2026-11 CVE-2026-58985 high OPEN: held back, frameworks/native 96516983e021

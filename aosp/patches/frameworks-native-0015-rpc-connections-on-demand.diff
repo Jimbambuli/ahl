@@ -30,7 +30,7 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
  namespace android {
  
  constexpr size_t kSessionIdBytes = 32;
-@@ -539,6 +543,12 @@ void RpcServer::establishConnection(
+@@ -541,6 +545,12 @@ void RpcServer::establishConnection(
  #ifdef __linux__
          if (hasPeerCred) {
              session->setCallerIdentity(peerCred.pid, peerCred.uid);
@@ -43,7 +43,7 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
          }
  #endif
  
-@@ -621,9 +631,40 @@ void RpcServer::establishConnection(
+@@ -623,9 +633,40 @@ void RpcServer::establishConnection(
                  return;
              }
              session = it->second;
@@ -81,9 +81,9 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 +                }
 +            }
 +#endif
-             // Fails for a client gone while connecting; that ends the session, not the server.
-             if (status_t addStatus = session->addOutgoingConnection(std::move(client), true);
-                 addStatus != OK) {
+             sp<RpcSession::RpcConnection> connection;
+             status_t incomingStatus =
+                     session->addOutgoingConnection(std::move(client), true, &connection);
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
@@ -165,7 +165,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
      return OK;
  }
  
-@@ -913,6 +938,8 @@ sp<RpcSession::RpcConnection> RpcSession::assignIncomingConnectionToThisThread(
+@@ -925,6 +950,8 @@ sp<RpcSession::RpcConnection> RpcSession::assignIncomingConnectionToThisThread(
      sp<RpcConnection> session = sp<RpcConnection>::make();
      session->rpcTransport = std::move(rpcTransport);
      session->exclusiveTid = binder::os::GetThreadId();
@@ -174,7 +174,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  
      mConnections.mIncoming.push_back(session);
      mConnections.mMaxIncoming = mConnections.mIncoming.size();
-@@ -943,7 +970,7 @@ void RpcSession::clearConnectionTid(const sp<RpcConnection>& connection) {
+@@ -955,7 +982,7 @@ void RpcSession::clearConnectionTid(const sp<RpcConnection>& connection) {
      connection->exclusiveTid = std::nullopt;
      if (mConnections.mWaitingThreads > 0) {
          _l.unlock();
@@ -183,7 +183,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
      }
  }
  
-@@ -951,6 +978,109 @@ std::vector<uint8_t> RpcSession::getCertificate(RpcCertificateFormat format) {
+@@ -963,6 +990,109 @@ std::vector<uint8_t> RpcSession::getCertificate(RpcCertificateFormat format) {
      return mCtx->getCertificate(format);
  }
  
@@ -293,7 +293,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, ConnectionUse use,
                                                 ExclusiveConnection* connection) {
      connection->mSession = session;
-@@ -979,8 +1109,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -991,8 +1121,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
          // CHECK FOR DEDICATED CLIENT SOCKET
          //
          // A server/looper should always use a dedicated connection if available
@@ -305,7 +305,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  
          // WARNING: this assumes a server cannot request its client to send
          // a transaction, as mIncoming is excluded below.
-@@ -992,9 +1124,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -1004,9 +1136,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
          // thread on the far side might be busy processing the asynchronous
          // command. So, we move to considering the second available thread
          // for subsequent calls.
@@ -319,7 +319,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
          }
  
          // USE SERVING SOCKET (e.g. nested transaction)
-@@ -1049,6 +1182,7 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -1061,6 +1194,7 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
          LOG_RPC_DETAIL("No available connections (have %zu clients and %zu servers). Waiting...",
                         session->mConnections.mOutgoing.size(),
                         session->mConnections.mIncoming.size());
@@ -327,7 +327,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
          session->mAvailableConnectionCv.wait(_l);
      }
      session->mConnections.mWaitingThreads--;
-@@ -1059,18 +1193,27 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -1071,18 +1205,27 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
  void RpcSession::ExclusiveConnection::findConnection(uint64_t tid, sp<RpcConnection>* exclusive,
                                                       sp<RpcConnection>* available,
                                                       std::vector<sp<RpcConnection>>& sockets,
@@ -438,7 +438,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      [[nodiscard]] status_t setupSocketClient(const RpcSocketAddress& address);
      [[nodiscard]] status_t setupOneSocketConnection(const RpcSocketAddress& address,
                                                      const std::vector<uint8_t>& sessionId,
-@@ -353,10 +383,14 @@ private:
+@@ -354,10 +384,14 @@ private:
          const sp<RpcConnection>& get() { return mConnection; }
  
      private:
@@ -454,7 +454,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
  
          sp<RpcSession> mSession; // avoid deallocation
          sp<RpcConnection> mConnection;
-@@ -418,14 +452,28 @@ private:
+@@ -419,14 +453,28 @@ private:
  
      struct ThreadState {
          size_t mWaitingThreads = 0;
