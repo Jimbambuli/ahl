@@ -99,6 +99,7 @@
     <string name="menu_remove">从菜单中移除</string>
     <string name="menu_updating">正在更新菜单项…</string>
     <string name="menu_failed">无法更改 %1$s 的菜单项</string>
+    <string name="drag_no_entry">%1$s 没有菜单项</string>
     <string name="preparing">正在准备…</string>
     <string name="install_q">安装 %1$s？</string>
     <string name="update_q">更新 %1$s？</string>
@@ -314,6 +315,7 @@
     <string name="about_runtime">运行时</string>
     <string name="about_licence">许可</string>
     <string name="about_licence_text">AHL 是自由软件，采用 GNU 通用公共许可证第 3 版或更高版本 (GPL-3.0-or-later)。不提供任何担保。</string>
+    <string name="about_licences">第三方许可</string>
     <string name="about_source">源代码</string>
     <string name="about_credits">来源</string>
     <string name="about_natural_earth">世界地图</string>

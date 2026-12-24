@@ -101,6 +101,7 @@
     <string name="menu_remove">Uit menu verwijderen</string>
     <string name="menu_updating">Menu-item bijwerken…</string>
     <string name="menu_failed">Kan het menu-item van %1$s niet wijzigen</string>
+    <string name="drag_no_entry">%1$s heeft geen menu-item</string>
     <string name="preparing">Voorbereiden…</string>
     <string name="install_q">%1$s installeren?</string>
     <string name="update_q">%1$s bijwerken?</string>
@@ -316,6 +317,7 @@
     <string name="about_runtime">Runtime</string>
     <string name="about_licence">Licentie</string>
     <string name="about_licence_text">AHL is vrije software onder de GNU General Public License, versie 3 of later (GPL-3.0-or-later). Er wordt absoluut geen garantie gegeven.</string>
+    <string name="about_licences">Licenties van derden</string>
     <string name="about_source">Broncode</string>
     <string name="about_credits">Bronnen</string>
     <string name="about_natural_earth">Wereldkaart</string>

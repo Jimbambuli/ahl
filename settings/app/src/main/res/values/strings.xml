@@ -101,6 +101,7 @@
     <string name="menu_remove">Remove from menu</string>
     <string name="menu_updating">Updating the menu entry…</string>
     <string name="menu_failed">Cannot change the menu entry of %1$s</string>
+    <string name="drag_no_entry">%1$s has no menu entry</string>
     <string name="preparing">Preparing…</string>
     <string name="install_q">Install %1$s?</string>
     <string name="update_q">Update %1$s?</string>
@@ -320,6 +321,7 @@
     <string name="about_runtime">Runtime</string>
     <string name="about_licence">License</string>
     <string name="about_licence_text">AHL is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). It comes with absolutely no warranty.</string>
+    <string name="about_licences">Third-party licenses</string>
     <string name="about_source">Source code</string>
     <string name="about_credits">Sources</string>
     <string name="about_natural_earth">World map</string>

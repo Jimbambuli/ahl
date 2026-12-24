@@ -105,6 +105,7 @@
     <string name="menu_remove">Odebrat z nabídky</string>
     <string name="menu_updating">Aktualizace položky nabídky…</string>
     <string name="menu_failed">Položku v nabídce pro %1$s nelze změnit</string>
+    <string name="drag_no_entry">%1$s nemá položku v nabídce</string>
     <string name="preparing">Příprava…</string>
     <string name="install_q">Nainstalovat %1$s?</string>
     <string name="update_q">Aktualizovat %1$s?</string>
@@ -320,6 +321,7 @@
     <string name="about_runtime">Běhové prostředí</string>
     <string name="about_licence">Licence</string>
     <string name="about_licence_text">AHL je svobodný software pod licencí GNU General Public License, verze 3 nebo novější (GPL-3.0-or-later). Je poskytován zcela bez záruky.</string>
+    <string name="about_licences">Licence třetích stran</string>
     <string name="about_source">Zdrojový kód</string>
     <string name="about_credits">Zdroje</string>
     <string name="about_natural_earth">Mapa světa</string>

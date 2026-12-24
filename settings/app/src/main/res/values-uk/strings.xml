@@ -105,6 +105,7 @@
     <string name="menu_remove">Прибрати з меню</string>
     <string name="menu_updating">Оновлення пункту меню…</string>
     <string name="menu_failed">Не вдається змінити пункт меню %1$s</string>
+    <string name="drag_no_entry">%1$s не має пункту меню</string>
     <string name="preparing">Підготовка…</string>
     <string name="install_q">Встановити %1$s?</string>
     <string name="update_q">Оновити %1$s?</string>
@@ -320,6 +321,7 @@
     <string name="about_runtime">Середовище виконання</string>
     <string name="about_licence">Ліцензія</string>
     <string name="about_licence_text">AHL – вільне програмне забезпечення за ліцензією GNU General Public License версії 3 або новішої (GPL-3.0-or-later). Жодних гарантій не надається.</string>
+    <string name="about_licences">Ліцензії сторонніх розробників</string>
     <string name="about_source">Вихідний код</string>
     <string name="about_credits">Джерела</string>
     <string name="about_natural_earth">Мапа світу</string>

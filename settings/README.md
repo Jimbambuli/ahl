@@ -18,6 +18,11 @@ Language and region are the desktop's: the runtime takes them from the desktop's
 and temperature unit from LC_TIME and LC_MEASUREMENT) when AHL starts, and the page Display only shows them. A number format of a
 region other than LC_TIME's and the paper size (LC_PAPER) have no place in Android's locale.
 
+An app can be dragged to the desktop from the list and from the head of its page: with a mouse by moving it pressed, with a
+finger after a long press. The drag is that of AOSP's launchers (`ClipDescription.MIMETYPE_APPLICATION_ACTIVITY`); the broker
+gives the desktop a link to the app's menu entry for it, for AHL Settings alone. An app without a menu entry has nothing to
+drag: a message says so and offers the entry.
+
 ## Storage and backup, Updates
 
 Storage shows the space the installed apps take (`StorageStats`, as Android's app info shows it: app, data without cache, cache),
@@ -59,10 +64,10 @@ keytool -genkeypair -keystore ~/ahl-settings.p12 -storetype PKCS12 -alias ahl-se
 export AHL_SETTINGS_KEYSTORE=~/ahl-settings.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=~/ahl-settings.pass
 # AHL's version: the runtime tree's (its build writes data/version from runtime/VERSION)
 export AHL_VERSION=$(cat /path/to/tree/data/version)
-gradle --no-daemon :app:assembleDebug
+gradle --no-daemon :app:assembleRelease
 ```
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk`. Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
+The APK is `app/build/outputs/apk/release/app-release.apk`: not debuggable, without R8 (for work on the app: `assembleDebug`). Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
 (`~/.android/debug.keystore`). What another key means for a world: `runtime/README.md`, "AHL Settings and its key".
 
 ## Location
@@ -83,6 +88,12 @@ The world map is made from [Natural Earth](https://www.naturalearthdata.com/) 1:
 `tools/natural-earth-map.py`. Place search: [Nominatim](https://nominatim.org/), data © [OpenStreetMap
 contributors](https://www.openstreetmap.org/copyright) (ODbL); map tiles: OpenStreetMap's standard tile layer, © OpenStreetMap
 contributors.
+
+## Licences
+
+AHL Settings is under the GNU General Public License, version 3 or later (`licences/GPL-3.0.txt`). The build writes the licence
+of every library it packs into the APK (`assets/licenses`, `app/build.gradle`: from the libraries' POMs) and ends if one is not
+known. About AHL opens Android's page with the texts of everything in the world, these among them (`runtime/tools/licenses.py`).
 
 ## Icon
 

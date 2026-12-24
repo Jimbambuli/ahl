@@ -105,6 +105,7 @@
     <string name="menu_remove">Usuń z menu</string>
     <string name="menu_updating">Aktualizowanie pozycji menu…</string>
     <string name="menu_failed">Nie można zmienić pozycji w menu dla %1$s</string>
+    <string name="drag_no_entry">%1$s nie ma pozycji w menu</string>
     <string name="preparing">Przygotowywanie…</string>
     <string name="install_q">Zainstalować %1$s?</string>
     <string name="update_q">Zaktualizować %1$s?</string>
@@ -320,6 +321,7 @@
     <string name="about_runtime">Środowisko uruchomieniowe</string>
     <string name="about_licence">Licencja</string>
     <string name="about_licence_text">AHL jest wolnym oprogramowaniem na licencji GNU General Public License w wersji 3 lub nowszej (GPL-3.0-or-later). Program nie jest objęty żadną gwarancją.</string>
+    <string name="about_licences">Licencje innych firm</string>
     <string name="about_source">Kod źródłowy</string>
     <string name="about_credits">Źródła</string>
     <string name="about_natural_earth">Mapa świata</string>

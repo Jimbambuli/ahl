@@ -103,6 +103,7 @@
     <string name="menu_remove">Remover do menu</string>
     <string name="menu_updating">Atualizando o item do menu…</string>
     <string name="menu_failed">Não é possível alterar o item do menu de %1$s</string>
+    <string name="drag_no_entry">%1$s não tem item do menu</string>
     <string name="preparing">Preparando…</string>
     <string name="install_q">Instalar %1$s?</string>
     <string name="update_q">Atualizar %1$s?</string>
@@ -318,6 +319,7 @@
     <string name="about_runtime">Ambiente de execução</string>
     <string name="about_licence">Licença</string>
     <string name="about_licence_text">O AHL é software livre sob a Licença Pública Geral GNU, versão 3 ou posterior (GPL-3.0-or-later). Ele não vem com absolutamente nenhuma garantia.</string>
+    <string name="about_licences">Licenças de terceiros</string>
     <string name="about_source">Código-fonte</string>
     <string name="about_credits">Fontes</string>
     <string name="about_natural_earth">Mapa-múndi</string>

@@ -99,6 +99,7 @@
     <string name="menu_remove">メニューから削除</string>
     <string name="menu_updating">メニュー項目を更新中…</string>
     <string name="menu_failed">%1$s のメニュー項目を変更できません</string>
+    <string name="drag_no_entry">%1$s にはメニュー項目がありません</string>
     <string name="preparing">準備中…</string>
     <string name="install_q">%1$s をインストールしますか?</string>
     <string name="update_q">%1$s を更新しますか?</string>
@@ -314,6 +315,7 @@
     <string name="about_runtime">ランタイム</string>
     <string name="about_licence">ライセンス</string>
     <string name="about_licence_text">AHL は GNU General Public License バージョン 3 以降 (GPL-3.0-or-later) の下で公開されているフリーソフトウェアです。いかなる保証もありません。</string>
+    <string name="about_licences">サードパーティ ライセンス</string>
     <string name="about_source">ソースコード</string>
     <string name="about_credits">出典</string>
     <string name="about_natural_earth">世界地図</string>
