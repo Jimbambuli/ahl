@@ -1,0 +1,32 @@
+Block overriding satellite carrier config keys on user builds
+
+No CVE: a security fix of the same Android security release.
+AOSP d17f6214cd67705baf1f15089adcba382df1abda (android-security-16.0.0)
+
+diff --git a/telephony/java/android/telephony/TelephonyManager.java b/telephony/java/android/telephony/TelephonyManager.java
+--- a/telephony/java/android/telephony/TelephonyManager.java
++++ b/telephony/java/android/telephony/TelephonyManager.java
+@@ -18220,6 +18220,23 @@ public class TelephonyManager {
+         }
+     }
+ 
++    /**
++     * Get the modem service name.
++     * @return the service name of the modem service which bind to.
++     * @hide
++     */
++    public String getModemService() {
++        try {
++            ITelephony telephony = getITelephony();
++            if (telephony != null) {
++                return telephony.getModemService();
++            }
++        } catch (RemoteException ex) {
++            Rlog.e(TAG, "getModemService RemoteException", ex);
++        }
++        return null;
++    }
++
+     /**
+      * The unattended reboot was prepared successfully.
+      * @hide

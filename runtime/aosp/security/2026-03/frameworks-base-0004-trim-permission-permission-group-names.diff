@@ -1,0 +1,36 @@
+Trim permission, permission group names
+
+CVE-2026-0020 (high)
+AOSP e770e9f0234158f4631c7147b64a1d70e0843d0b (android-security-16.0.0)
+
+diff --git a/core/java/com/android/internal/pm/pkg/component/ParsedPermissionUtils.java b/core/java/com/android/internal/pm/pkg/component/ParsedPermissionUtils.java
+--- a/core/java/com/android/internal/pm/pkg/component/ParsedPermissionUtils.java
++++ b/core/java/com/android/internal/pm/pkg/component/ParsedPermissionUtils.java
+@@ -172,6 +172,8 @@ public class ParsedPermissionUtils {
+             }
+         }
+ 
++        permission.setName(permission.getName().trim());
++
+         permission.setProtectionLevel(
+                 PermissionInfo.fixProtectionLevel(permission.getProtectionLevel()));
+ 
+@@ -236,6 +238,8 @@ public class ParsedPermissionUtils {
+             sa.recycle();
+         }
+ 
++        permission.setName(permission.getName().trim());
++
+         int index = permission.getName().indexOf('.');
+         if (index > 0) {
+             index = permission.getName().indexOf('.', index + 1);
+@@ -285,7 +289,8 @@ public class ParsedPermissionUtils {
+                     .setBackgroundRequestDetailRes(sa.getResourceId(R.styleable.AndroidManifestPermissionGroup_backgroundRequestDetail, 0))
+                     .setRequestRes(sa.getResourceId(R.styleable.AndroidManifestPermissionGroup_request, 0))
+                     .setPriority(sa.getInt(R.styleable.AndroidManifestPermissionGroup_priority, 0))
+-                    .setFlags(sa.getInt(R.styleable.AndroidManifestPermissionGroup_permissionGroupFlags,0));
++                    .setFlags(sa.getInt(R.styleable.AndroidManifestPermissionGroup_permissionGroupFlags,0))
++                    .setName(permissionGroup.getName().trim());
+             // @formatter:on
+         } finally {
+             sa.recycle();

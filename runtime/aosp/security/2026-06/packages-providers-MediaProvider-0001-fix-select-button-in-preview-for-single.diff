@@ -1,0 +1,374 @@
+Fix select button in preview for single-select
+
+CVE-2026-0009 (high)
+AOSP 61808742c17acb107221fa5f0ce998532dbc0bed (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 1affeb0efe480f7fd1dee0e20fe2f2475763bfb6
+AOSP 8a710e8508880a2af058ad93b58b4fe5e770be57 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 bc818d702e8d5294f5e067ca263d9e935b521587
+
+diff --git a/photopicker/src/com/android/photopicker/MainActivity.kt b/photopicker/src/com/android/photopicker/MainActivity.kt
+--- a/photopicker/src/com/android/photopicker/MainActivity.kt
++++ b/photopicker/src/com/android/photopicker/MainActivity.kt
+@@ -205,17 +205,6 @@ class MainActivity : Hilt_MainActivity() {
+         photopickerEventLogger = PhotopickerEventLogger(dataService)
+         photopickerEventLogger.start(lifecycleScope, background, events.get())
+ 
+-        /*
+-         * In single select sessions, the activity needs to end after a media object is selected,
+-         * so register a listener to the selection so the activity can handle calling
+-         * [onMediaSelectionConfirmed] itself.
+-         *
+-         * For multi-select, the activity has to wait for onMediaSelectionConfirmed to be called
+-         * by the selection bar click handler, or for the [Event.MediaSelectionConfirmed], in
+-         * the event the user ends the session from the [PreviewFeature]
+-         */
+-        listenForSelectionIfSingleSelect()
+-
+         setContent {
+             val photopickerConfiguration by
+                 configurationManager.configuration.collectAsStateWithLifecycle()
+@@ -298,25 +287,6 @@ class MainActivity : Hilt_MainActivity() {
+         )
+     }
+ 
+-    /**
+-     * A collector that starts when Photopicker is running in single-select mode. This collector
+-     * will trigger [onMediaSelectionConfirmed] when the first (and only) item is selected.
+-     */
+-    private fun listenForSelectionIfSingleSelect() {
+-
+-        // Only set up a collector if the selection limit is 1, otherwise the [SelectionBarFeature]
+-        // will be enabled for the user to confirm the selection.
+-        if (configurationManager.configuration.value.selectionLimit == 1) {
+-            lifecycleScope.launch {
+-                selection.get().flow.flowWithLifecycle(lifecycle, Lifecycle.State.STARTED).collect {
+-                    if (it.size == 1) {
+-                        launch { onMediaSelectionConfirmed() }
+-                    }
+-                }
+-            }
+-        }
+-    }
+-
+     /** Setup an [Event] listener for the [MainActivity] to monitor the event bus. */
+     private fun listenForEvents() {
+         lifecycleScope.launch {
+@@ -324,6 +294,7 @@ class MainActivity : Hilt_MainActivity() {
+                 ->
+                 when (event) {
+                     is Event.BrowseToDocumentsUi -> referToDocumentsUi(userRequested = true)
++                    is Event.MediaSelectionConfirmed -> launch { onMediaSelectionConfirmed() }
+                     else -> {}
+                 }
+             }
+diff --git a/photopicker/src/com/android/photopicker/core/components/mediagrid/MediaGrid.kt b/photopicker/src/com/android/photopicker/core/components/mediagrid/MediaGrid.kt
+--- a/photopicker/src/com/android/photopicker/core/components/mediagrid/MediaGrid.kt
++++ b/photopicker/src/com/android/photopicker/core/components/mediagrid/MediaGrid.kt
+@@ -851,16 +851,9 @@ fun defaultBuildMediaItem(
+             // Padding is animated based on the selected state of the item. When the item is
+             // selected, it should shrink in the cell and provide a surface background.
+ 
+-            val isEmbedded =
+-                LocalPhotopickerConfiguration.current.runtimeEnv == PhotopickerRuntimeEnv.EMBEDDED
+-
+-            val shouldIndicateSelected =
+-                if (isEmbedded) isSelected
+-                else isSelected && LocalPhotopickerConfiguration.current.selectionLimit > 1
+-
+             val padding by
+                 animateDpAsState(
+-                    if (shouldIndicateSelected) {
++                    if (isSelected) {
+                         MEASUREMENT_SELECTED_INTERNAL_PADDING
+                     } else {
+                         MEASUREMENT_NOT_SELECTED_INTERNAL_PADDING
+@@ -958,7 +951,7 @@ fun defaultBuildMediaItem(
+                         // selected or not.
+                         modifier =
+                             boxModifier.applyChoice(
+-                                condition = shouldIndicateSelected,
++                                condition = isSelected,
+                                 trueBlock = { selectedModifier },
+                                 falseBlock = {
+                                     applyChoice(
+@@ -1090,72 +1083,66 @@ private fun SelectedIconOverlay(
+             exit = scaleOut(animationSpec = emphasizedAccelerateFloat),
+         ) {
+             val configuration = LocalPhotopickerConfiguration.current
+-            val isEmbedded =
+-                LocalPhotopickerConfiguration.current.runtimeEnv == PhotopickerRuntimeEnv.EMBEDDED
+-            val shouldIndicateSelected = isEmbedded || configuration.selectionLimit > 1
+-            if (shouldIndicateSelected) {
+-                when (configuration.pickImagesInOrder) {
+-                    true -> {
+-                        val numberFormatter = remember { NumberFormat.getInstance() }
+-                        var rememberedIndex by remember { mutableStateOf(selectedIndex) }
+-
+-                        LaunchedEffect(isSelected, selectedIndex) {
+-                            if (isSelected) {
+-                                rememberedIndex = selectedIndex
+-                            }
++            when (configuration.pickImagesInOrder) {
++                true -> {
++                    val numberFormatter = remember { NumberFormat.getInstance() }
++                    var rememberedIndex by remember { mutableStateOf(selectedIndex) }
++
++                    LaunchedEffect(isSelected, selectedIndex) {
++                        if (isSelected) {
++                            rememberedIndex = selectedIndex
+                         }
+-                        Text(
+-                            // Since this is a 0-based index, increment it by 1 for displaying
+-                            // to the user.
+-                            text = numberFormatter.format(rememberedIndex + 1),
+-                            textAlign = TextAlign.Center,
+-                            modifier =
+-                                Modifier.circleBackground(
+-                                    color =
+-                                        CustomAccentColorScheme.current
+-                                            .getAccentColorIfDefinedOrElse(
+-                                                /* fallback */ MaterialTheme.colorScheme.primary
+-                                            ),
+-                                    padding = 1.dp,
+-                                    borderColor = MaterialTheme.colorScheme.surfaceVariant,
+-                                    borderWidth = MEASUREMENT_SELECTED_ICON_BORDER,
+-                                ),
+-                            style =
+-                                LocalTextStyle.current.copy(
+-                                    fontSize = MEASUREMENT_SELECTED_POSITION_FONT_SIZE
+-                                ),
+-                            color =
+-                                CustomAccentColorScheme.current
+-                                    .getTextColorForAccentComponentsIfDefinedOrElse(
+-                                        MaterialTheme.colorScheme.onPrimary
+-                                    ),
+-                            maxLines = 1,
+-                            softWrap = false,
+-                        )
+                     }
+-
+-                    false ->
+-                        Icon(
+-                            ImageVector.vectorResource(R.drawable.photopicker_selected_media),
+-                            modifier =
+-                                Modifier
+-                                    // Background is necessary because the icon has negative
+-                                    // space.
+-                                    .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
+-                                    // Border color should match the surface that is behind
+-                                    // the image.
+-                                    .border(
+-                                        MEASUREMENT_SELECTED_ICON_BORDER,
+-                                        MaterialTheme.colorScheme.surfaceContainerHighest,
+-                                        CircleShape,
++                    Text(
++                        // Since this is a 0-based index, increment it by 1 for displaying
++                        // to the user.
++                        text = numberFormatter.format(rememberedIndex + 1),
++                        textAlign = TextAlign.Center,
++                        modifier =
++                            Modifier.circleBackground(
++                                color =
++                                    CustomAccentColorScheme.current.getAccentColorIfDefinedOrElse(
++                                        /* fallback */ MaterialTheme.colorScheme.primary
+                                     ),
+-                            contentDescription = stringResource(R.string.photopicker_item_selected),
+-                            tint =
+-                                CustomAccentColorScheme.current.getAccentColorIfDefinedOrElse(
+-                                    /* fallback */ MaterialTheme.colorScheme.primary
++                                padding = 1.dp,
++                                borderColor = MaterialTheme.colorScheme.surfaceVariant,
++                                borderWidth = MEASUREMENT_SELECTED_ICON_BORDER,
++                            ),
++                        style =
++                            LocalTextStyle.current.copy(
++                                fontSize = MEASUREMENT_SELECTED_POSITION_FONT_SIZE
++                            ),
++                        color =
++                            CustomAccentColorScheme.current
++                                .getTextColorForAccentComponentsIfDefinedOrElse(
++                                    MaterialTheme.colorScheme.onPrimary
+                                 ),
+-                        )
++                        maxLines = 1,
++                        softWrap = false,
++                    )
+                 }
++
++                false ->
++                    Icon(
++                        ImageVector.vectorResource(R.drawable.photopicker_selected_media),
++                        modifier =
++                            Modifier
++                                // Background is necessary because the icon has negative
++                                // space.
++                                .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
++                                // Border color should match the surface that is behind
++                                // the image.
++                                .border(
++                                    MEASUREMENT_SELECTED_ICON_BORDER,
++                                    MaterialTheme.colorScheme.surfaceContainerHighest,
++                                    CircleShape,
++                                ),
++                        contentDescription = stringResource(R.string.photopicker_item_selected),
++                        tint =
++                            CustomAccentColorScheme.current.getAccentColorIfDefinedOrElse(
++                                /* fallback */ MaterialTheme.colorScheme.primary
++                            ),
++                    )
+             }
+         } // Image + Icon Container
+     }
+diff --git a/photopicker/src/com/android/photopicker/core/events/Event.kt b/photopicker/src/com/android/photopicker/core/events/Event.kt
+--- a/photopicker/src/com/android/photopicker/core/events/Event.kt
++++ b/photopicker/src/com/android/photopicker/core/events/Event.kt
+@@ -51,6 +51,12 @@ interface Event {
+      */
+     data class BrowseToDocumentsUi(override val dispatcherToken: String) : Event
+ 
++    /**
++     * Fired when the user confirms their media selection from the preview screen. This is used in
++     * single-select mode to finish the activity.
++     */
++    data class MediaSelectionConfirmed(override val dispatcherToken: String) : Event
++
+     /**
+      * For showing a message to the user in a snackbar.
+      *
+diff --git a/photopicker/src/com/android/photopicker/core/selection/SelectionImpl.kt b/photopicker/src/com/android/photopicker/core/selection/SelectionImpl.kt
+--- a/photopicker/src/com/android/photopicker/core/selection/SelectionImpl.kt
++++ b/photopicker/src/com/android/photopicker/core/selection/SelectionImpl.kt
+@@ -231,8 +231,9 @@ class SelectionImpl<T>(
+     /**
+      * Toggles the requested item in the selection.
+      *
+-     * If the item is already in the selection, it is removed. If the item is not in the selection,
+-     * it is added. Afterwards, will emit the new selection into the exposed flow.
++     * If the item is already in the selection, it is removed. If the selection limit is 1, the new
++     * item is added in place of the existing item. If the item is not in the selection, it is
++     * added. Afterwards, will emit the new selection into the exposed flow.
+      *
+      * @param item the item to add
+      * @param onSelectionLimitExceeded optional error handler if the item cannot fit into the
+@@ -242,14 +243,19 @@ class SelectionImpl<T>(
+     @GuardedBy("mutex")
+     override suspend fun toggle(item: T): SelectionModifiedResult {
+         mutex.withLock {
+-            if (_selection.contains(item)) {
+-                _selection.remove(item)
+-            } else {
+-                val itemCanFit = ensureSelectionLimitLocked(/* size= */ 1)
+-                if (itemCanFit) {
++            when {
++                _selection.contains(item) -> _selection.remove(item)
++                configuration.value.selectionLimit == 1 -> {
++                    _selection.clear()
+                     _selection.add(item)
+-                } else {
+-                    return FAILURE_SELECTION_LIMIT_EXCEEDED
++                }
++                else -> {
++                    val itemCanFit = ensureSelectionLimitLocked(/* size= */ 1)
++                    if (itemCanFit) {
++                        _selection.add(item)
++                    } else {
++                        return FAILURE_SELECTION_LIMIT_EXCEEDED
++                    }
+                 }
+             }
+             updateFlow()
+diff --git a/photopicker/src/com/android/photopicker/features/preview/Preview.kt b/photopicker/src/com/android/photopicker/features/preview/Preview.kt
+--- a/photopicker/src/com/android/photopicker/features/preview/Preview.kt
++++ b/photopicker/src/com/android/photopicker/features/preview/Preview.kt
+@@ -321,12 +321,19 @@ fun PreviewSelection(
+                     } else {
+                         SelectionButton(currentSelection = currentSelection)
+                     }
++                    val scope = rememberCoroutineScope()
++                    val events = LocalEvents.current
+ 
+                     FilledTonalButton(
+                         onClick = {
+                             if (config.selectionLimit == 1) {
+                                 val media = selection.get(state.currentPage)
+                                 media?.let { viewModel.toggleInSelection(it, {}) }
++                                scope.launch {
++                                    events.dispatch(
++                                        Event.MediaSelectionConfirmed(FeatureToken.PREVIEW.token)
++                                    )
++                                }
+                             } else {
+                                 navController.popBackStack()
+                             }
+diff --git a/photopicker/src/com/android/photopicker/features/preview/PreviewFeature.kt b/photopicker/src/com/android/photopicker/features/preview/PreviewFeature.kt
+--- a/photopicker/src/com/android/photopicker/features/preview/PreviewFeature.kt
++++ b/photopicker/src/com/android/photopicker/features/preview/PreviewFeature.kt
+@@ -69,6 +69,7 @@ class PreviewFeature : PhotopickerUiFeature {
+         setOf<RegisteredEventClass>(
+             Event.LogPhotopickerUIEvent::class.java,
+             Event.LogPhotopickerPreviewInfo::class.java,
++            Event.MediaSelectionConfirmed::class.java,
+         )
+ 
+     override fun registerLocations(): List<Pair<Location, Int>> {
+diff --git a/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBar.kt b/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBar.kt
+--- a/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBar.kt
++++ b/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBar.kt
+@@ -54,7 +54,6 @@ import com.android.photopicker.core.animations.emphasizedAccelerate
+ import com.android.photopicker.core.animations.emphasizedDecelerate
+ import com.android.photopicker.core.components.ElevationTokens
+ import com.android.photopicker.core.configuration.LocalPhotopickerConfiguration
+-import com.android.photopicker.core.configuration.PhotopickerRuntimeEnv
+ import com.android.photopicker.core.events.Event
+ import com.android.photopicker.core.events.LocalEvents
+ import com.android.photopicker.core.events.Telemetry
+@@ -97,13 +96,6 @@ fun SelectionBar(modifier: Modifier = Modifier, params: LocationParams) {
+             MediaStore.ACTION_USER_SELECT_IMAGES_FOR_APP.equals(
+                 LocalPhotopickerConfiguration.current.action
+             )
+-    val visible =
+-        if (configuration.runtimeEnv == PhotopickerRuntimeEnv.EMBEDDED) {
+-            // For embedded picker do not show selection bar when limit is 1
+-            configuration.selectionLimit > 1 && showSelectionBar
+-        } else {
+-            showSelectionBar
+-        }
+     val disableClearAllButton =
+         MediaStore.ACTION_USER_SELECT_IMAGES_FOR_APP.equals(
+             LocalPhotopickerConfiguration.current.action
+@@ -117,7 +109,7 @@ fun SelectionBar(modifier: Modifier = Modifier, params: LocationParams) {
+     AnimatedVisibility(
+         // Pass through the modifier that is received for positioning offsets.
+         modifier = modifier,
+-        visible = visible,
++        visible = showSelectionBar,
+         enter =
+             slideInVertically(animationSpec = emphasizedDecelerate, initialOffsetY = { it * 2 }),
+         exit = slideOutVertically(animationSpec = emphasizedAccelerate, targetOffsetY = { it * 2 }),
+diff --git a/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBarFeature.kt b/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBarFeature.kt
+--- a/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBarFeature.kt
++++ b/photopicker/src/com/android/photopicker/features/selectionbar/SelectionBarFeature.kt
+@@ -19,7 +19,6 @@ package com.android.photopicker.features.selectionbar
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+ import com.android.photopicker.core.configuration.PhotopickerConfiguration
+-import com.android.photopicker.core.configuration.PhotopickerRuntimeEnv
+ import com.android.photopicker.core.events.Event
+ import com.android.photopicker.core.events.RegisteredEventClass
+ import com.android.photopicker.core.features.FeatureManager
+@@ -45,14 +44,7 @@ class SelectionBarFeature : PhotopickerUiFeature {
+         override fun isEnabled(
+             config: PhotopickerConfiguration,
+             deferredPrefetchResultsMap: Map<PrefetchResultKey, Deferred<Any?>>,
+-        ): Boolean {
+-            if (config.runtimeEnv == PhotopickerRuntimeEnv.ACTIVITY) {
+-                return config.selectionLimit > 1
+-            }
+-            // This is static enablement of feature. It will be hidden in collapsed
+-            // mode for embedded at runtime.
+-            return config.runtimeEnv == PhotopickerRuntimeEnv.EMBEDDED
+-        }
++        ): Boolean = true
+ 
+         override fun build(featureManager: FeatureManager) = SelectionBarFeature()
+     }

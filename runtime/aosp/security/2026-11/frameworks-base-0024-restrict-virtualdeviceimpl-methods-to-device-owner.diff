@@ -1,0 +1,65 @@
+Restrict VirtualDeviceImpl methods to device owner.
+
+CVE-2026-28643 (high)
+AOSP 5e717959bef10e606ae0f0bd09a9c12e49795f27 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 901527c952b48194cb3e8eb40bfbd681f8e2ce75
+AOSP 1afa874f867f1b6a353173712026676b8e0af2aa (android-security-16.0.0)
+AOSP fdd64be390215bd643f5e984e3ffd7f86b5f1a98 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 b18e99879d5d3b15b9b49122161198a44e570ba2
+
+diff --git a/services/companion/java/com/android/server/companion/virtual/VirtualDeviceImpl.java b/services/companion/java/com/android/server/companion/virtual/VirtualDeviceImpl.java
+--- a/services/companion/java/com/android/server/companion/virtual/VirtualDeviceImpl.java
++++ b/services/companion/java/com/android/server/companion/virtual/VirtualDeviceImpl.java
+@@ -633,6 +633,7 @@ final class VirtualDeviceImpl extends IVirtualDevice.Stub implements IBinder.Dea
+     @Override // Binder call
+     public void setListeners(@NonNull IVirtualDeviceActivityListener activityListener,
+             @NonNull IVirtualDeviceSoundEffectListener soundEffectListener) {
++        checkCallerIsDeviceOwner();
+         mActivityListener = Objects.requireNonNull(activityListener);
+         mSoundEffectListener = Objects.requireNonNull(soundEffectListener);
+     }
+@@ -854,6 +855,7 @@ final class VirtualDeviceImpl extends IVirtualDevice.Stub implements IBinder.Dea
+ 
+     @Override // Binder call
+     public void close() {
++        checkCallerIsDeviceOwner();
+         // Remove about-to-be-closed virtual device from the service before butchering it.
+         if (!mService.removeVirtualDevice(mDeviceId)) {
+             // Device is already closed.
+@@ -1257,6 +1259,7 @@ final class VirtualDeviceImpl extends IVirtualDevice.Stub implements IBinder.Dea
+     @Override // Binder call
+     public String getVirtualCameraId(@NonNull VirtualCameraConfig cameraConfig)
+             throws RemoteException {
++        checkCallerIsDeviceOwner();
+         Objects.requireNonNull(cameraConfig);
+         if (mVirtualCameraController == null) {
+             throw new UnsupportedOperationException("Virtual camera controller is not available");
+@@ -1581,9 +1584,13 @@ final class VirtualDeviceImpl extends IVirtualDevice.Stub implements IBinder.Dea
+ 
+     private void checkCallerIsDeviceOwner() {
+         final int callingUid = Binder.getCallingUid();
+-        if (callingUid != mOwnerUid && callingUid != Process.SYSTEM_UID) {
++        checkUidIsDeviceOwner(callingUid);
++    }
++
++    private void checkUidIsDeviceOwner(int uid) {
++        if (uid != mOwnerUid && uid != Process.SYSTEM_UID) {
+             throw new SecurityException(
+-                "Caller is not the owner of this virtual device");
++                    "Caller is not the owner of this virtual device");
+         }
+     }
+ 
+@@ -1745,8 +1752,10 @@ final class VirtualDeviceImpl extends IVirtualDevice.Stub implements IBinder.Dea
+     }
+ 
+     void playSoundEffect(int effectType) {
+-        if (mSoundEffectListener == null) {
+-            return;
++        final int callingUid = Binder.getCallingUid();
++        // Allow virtual device owner and apps running on the virtual device to play sound effects.
++        if (!isAppRunningOnVirtualDevice(callingUid)) {
++            checkUidIsDeviceOwner(callingUid);
+         }
+         try {
+             mSoundEffectListener.onPlaySoundEffect(effectType);

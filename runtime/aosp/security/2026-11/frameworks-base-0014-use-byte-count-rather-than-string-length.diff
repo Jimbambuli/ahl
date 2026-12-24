@@ -1,0 +1,17 @@
+Use byte count rather than string length for NMS component name check
+
+CVE-2026-55262 (high)
+AOSP c47530a0f8f4dfae097af773651ccf069a23156b (android-security-16.0.0)
+
+diff --git a/services/core/java/com/android/server/notification/NotificationManagerService.java b/services/core/java/com/android/server/notification/NotificationManagerService.java
+--- a/services/core/java/com/android/server/notification/NotificationManagerService.java
++++ b/services/core/java/com/android/server/notification/NotificationManagerService.java
+@@ -7260,7 +7260,7 @@ public class NotificationManagerService extends SystemService {
+                 return;
+             }
+             checkNotificationListenerAccess();
+-            if (granted && listener.flattenToString().length()
++            if (granted && listener.flattenToString().getBytes().length
+                     > NotificationManager.MAX_SERVICE_COMPONENT_NAME_LENGTH) {
+                 throw new IllegalArgumentException(
+                         "Component name too long: " + listener.flattenToString());

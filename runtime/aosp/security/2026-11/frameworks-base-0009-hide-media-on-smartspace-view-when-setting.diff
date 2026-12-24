@@ -1,0 +1,101 @@
+Hide media on smartspace view when setting is disabled
+
+CVE-2026-49912 (high)
+AOSP 2e7f56e02d86189b3e90d25e03d47cb2bf315d26 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 272724faafc610d360744496372cf7cf6217ebef
+
+diff --git a/packages/SystemUI/plugin/bcsmartspace/src/com/android/systemui/plugins/BcSmartspaceDataPlugin.java b/packages/SystemUI/plugin/bcsmartspace/src/com/android/systemui/plugins/BcSmartspaceDataPlugin.java
+--- a/packages/SystemUI/plugin/bcsmartspace/src/com/android/systemui/plugins/BcSmartspaceDataPlugin.java
++++ b/packages/SystemUI/plugin/bcsmartspace/src/com/android/systemui/plugins/BcSmartspaceDataPlugin.java
+@@ -191,7 +191,7 @@ public interface BcSmartspaceDataPlugin extends Plugin {
+          * Set or clear device media playing
+          */
+         default void setMediaTarget(@Nullable SmartspaceTarget target) {
+-            throw new UnsupportedOperationException("Not implemented by " + getClass());
++            // No-op by default for most view implementations
+         }
+ 
+         /**
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/lockscreen/LockscreenSmartspaceController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/lockscreen/LockscreenSmartspaceController.kt
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/lockscreen/LockscreenSmartspaceController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/lockscreen/LockscreenSmartspaceController.kt
+@@ -34,6 +34,7 @@ import android.os.UserHandle
+ import android.provider.Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS
+ import android.provider.Settings.Secure.LOCK_SCREEN_SHOW_NOTIFICATIONS
+ import android.provider.Settings.Secure.LOCK_SCREEN_WEATHER_ENABLED
++import android.provider.Settings.Secure.MEDIA_CONTROLS_LOCK_SCREEN
+ import android.util.Log
+ import android.view.ContextThemeWrapper
+ import android.view.View
+@@ -134,10 +135,13 @@ constructor(
+ 
+     private val regionSamplingEnabled = featureFlags.isEnabled(Flags.REGION_SAMPLING)
+     private var showNotifications = false
++    private var showMediaControls = false
+     private var showSensitiveContentForCurrentUser = false
+     private var showSensitiveContentForManagedUser = false
+     private var managedUserHandle: UserHandle? = null
+     private var mSplitShadeEnabled = false
++    private var storedMediaTarget: SmartspaceTarget? = null
++    private var mediaTarget: SmartspaceTarget? = null
+ 
+     private val refreshInvoker: () -> Unit = { session?.requestSmartspaceUpdate() }
+ 
+@@ -155,6 +159,7 @@ constructor(
+         object : View.OnAttachStateChangeListener {
+             override fun onViewAttachedToWindow(v: View) {
+                 (v as SmartspaceView).setSplitShadeEnabled(mSplitShadeEnabled)
++                (v as SmartspaceView).setMediaTarget(mediaTarget)
+                 smartspaceViews.add(v as SmartspaceView)
+ 
+                 connectSession()
+@@ -503,6 +508,12 @@ constructor(
+             settingsObserver,
+             UserHandle.USER_ALL,
+         )
++        contentResolver.registerContentObserver(
++                secureSettings.getUriFor(MEDIA_CONTROLS_LOCK_SCREEN),
++                true,
++                settingsObserver,
++                UserHandle.USER_ALL,
++        )
+         configurationController.addCallback(configChangeListener)
+         statusBarStateController.addCallback(statusBarStateListener)
+         bypassController.registerOnBypassStateChangedListener(bypassStateChangedListener)
+@@ -526,6 +537,17 @@ constructor(
+         session?.requestSmartspaceUpdate()
+     }
+ 
++    fun setMediaTarget(target: SmartspaceTarget?) {
++        storedMediaTarget = target
++        updateMediaTarget()
++    }
++
++    private fun updateMediaTarget() {
++        val filteredTarget = if (showMediaControls) storedMediaTarget else null
++        mediaTarget = filteredTarget
++        smartspaceViews.forEach { it.setMediaTarget(filteredTarget) }
++    }
++
+     /** Disconnects the smartspace view from the smartspace service and cleans up any resources. */
+     fun disconnect() {
+         if (!smartspaceViews.isEmpty()) return
+@@ -643,6 +665,9 @@ constructor(
+         showNotifications =
+             secureSettings.getIntForUser(LOCK_SCREEN_SHOW_NOTIFICATIONS, 0, userTracker.userId) == 1
+ 
++        showMediaControls =
++            secureSettings.getBoolForUser(MEDIA_CONTROLS_LOCK_SCREEN, true, userTracker.userId)
++
+         showSensitiveContentForCurrentUser =
+             secureSettings.getIntForUser(
+                 LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS,
+@@ -661,6 +686,8 @@ constructor(
+                 ) == 1
+         }
+ 
++        // Update the media target in case media controls setting changes.
++        updateMediaTarget()
+         session?.requestSmartspaceUpdate()
+     }
+ 

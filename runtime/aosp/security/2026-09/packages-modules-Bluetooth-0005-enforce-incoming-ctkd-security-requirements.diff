@@ -1,0 +1,174 @@
+Enforce incoming CTKD security requirements
+
+No CVE: a security fix of the same Android security release.
+AOSP a74f9439828323590680d7a7810fe6a9e11ef0b0 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 1881685374a64f27bb35d515e397ea9dec6cc8fe
+
+diff --git a/system/bta/dm/bta_dm_sec.cc b/system/bta/dm/bta_dm_sec.cc
+--- a/system/bta/dm/bta_dm_sec.cc
++++ b/system/bta/dm/bta_dm_sec.cc
+@@ -766,6 +766,8 @@ static tBTM_STATUS bta_dm_ble_smp_cback(tBTM_LE_EVT event, const RawAddress& bda
+       bd_name_from_char_pointer(sec_event.auth_cmpl.bd_name,
+                                 get_btm_client_interface().security.BTM_SecReadDevName(bda));
+ 
++      sec_event.auth_cmpl.is_ctkd = p_data->complt.smp_over_br;
++
+       if (p_data->complt.reason != SMP_SUCCESS) {
+         // TODO This is not a proper use of this type
+         sec_event.auth_cmpl.fail_reason = static_cast<tHCI_STATUS>(
+diff --git a/system/stack/btm/btm_sec.cc b/system/stack/btm/btm_sec.cc
+--- a/system/stack/btm/btm_sec.cc
++++ b/system/stack/btm/btm_sec.cc
+@@ -3500,6 +3500,12 @@ void btm_sec_encryption_change_evt(uint16_t handle, tHCI_STATUS status, uint8_t
+                 bluetooth::hci::OpCode::READ_ENCRYPTION_KEY_SIZE)) {
+       btsnd_hcic_read_encryption_key_size(
+               handle, base::Bind(&read_encryption_key_size_complete_after_encryption_change));
++      // CTKD request from the remote central device will get rejected if the link is "not"
++      // encrypted. So we should mark the link as encrypted immediately.
++      tBTM_SEC_DEV_REC* p_dev_rec = btm_find_dev_by_handle(handle);
++      if (p_dev_rec != nullptr) {
++        p_dev_rec->sec_rec.set_device_encrypted();
++      }
+       return;
+     }
+   }
+diff --git a/system/stack/btm/security_device_record.h b/system/stack/btm/security_device_record.h
+--- a/system/stack/btm/security_device_record.h
++++ b/system/stack/btm/security_device_record.h
+@@ -330,6 +330,22 @@ public:
+     return HostSupportsSecureConnections() && ControllerSupportsSecureConnections();
+   }
+ 
++  bool is_bonded(tBT_TRANSPORT transport = BT_TRANSPORT_AUTO) const {
++    bool bonded = false;
++
++    // Check BR/EDR bond status if requested transport is BT_TRANSPORT_BR_EDR or BT_TRANSPORT_AUTO
++    if (transport != BT_TRANSPORT_LE) {
++      bonded = sec_rec.is_bond_type_persistent() && sec_rec.is_link_key_known();
++    }
++
++    // Check LE bond status if requested transport is BT_TRANSPORT_LE or BT_TRANSPORT_AUTO
++    if (transport != BT_TRANSPORT_BR_EDR) {
++      bonded |= (sec_rec.ble_keys.key_type != BTM_LE_KEY_NONE && sec_rec.is_le_link_key_known());
++    }
++
++    return bonded;
++  }
++
+   std::string ToString() const {
+     return std::format(
+             "{} {:6s} cod:{} remote_info:{:<14s} sm4:0x{:02x} SecureConn:{:c} "
+diff --git a/system/stack/smp/smp_act.cc b/system/stack/smp/smp_act.cc
+--- a/system/stack/smp/smp_act.cc
++++ b/system/stack/smp/smp_act.cc
+@@ -832,24 +832,43 @@ void smp_br_process_pairing_command(tSMP_CB* p_cb, tSMP_INT_DATA* p_data) {
+   tBTM_SEC_DEV_REC* p_dev_rec = btm_find_dev(p_cb->pairing_bda);
+ 
+   log::verbose("addr:{}", p_cb->pairing_bda);
+-  /* rejecting BR pairing request over non-SC BR link */
+-  if (!p_dev_rec->sec_rec.new_encryption_key_is_p256 && p_cb->role == HCI_ROLE_PERIPHERAL) {
+-    tSMP_INT_DATA smp_int_data;
+-    smp_int_data.status = SMP_XTRANS_DERIVE_NOT_ALLOW;
++
++  if (smp_command_has_invalid_length(p_cb)) {
++    tSMP_INT_DATA smp_int_data{};
++    smp_int_data.status = SMP_INVALID_PARAMETERS;
+     smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
+     return;
+   }
+ 
+-  /* erase all keys if it is peripheral proc pairing req*/
+-  if (p_dev_rec && (p_cb->role == HCI_ROLE_PERIPHERAL)) {
+-    btm_sec_clear_ble_keys(p_dev_rec);
++  if (p_dev_rec == nullptr) {
++    log::error("Device not found for {}", p_cb->pairing_bda);
++    return;
+   }
+ 
+-  p_cb->flags |= SMP_PAIR_FLAG_ENC_AFTER_PAIR;
++  if (!p_dev_rec->is_bonded(BT_TRANSPORT_BR_EDR) ||
++      (p_dev_rec->sec_rec.link_key_type != BTM_LKEY_TYPE_UNAUTH_COMB_P_256 &&
++       p_dev_rec->sec_rec.link_key_type != BTM_LKEY_TYPE_AUTH_COMB_P_256)) {
++    log::warn("Not bonded over BR/EDR transport with SC {}", p_dev_rec->bd_addr);
++    tSMP_INT_DATA smp_int_data{};
++    smp_int_data.status = SMP_XTRANS_DERIVE_NOT_ALLOW;
++    smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
++    return;
++  }
+ 
+-  if (smp_command_has_invalid_length(p_cb)) {
+-    tSMP_INT_DATA smp_int_data;
+-    smp_int_data.status = SMP_INVALID_PARAMETERS;
++  if (!p_dev_rec->sec_rec.is_device_encrypted()) {
++    log::warn("CKTD not allowed over unencrypted link {}", p_dev_rec->bd_addr);
++    tSMP_INT_DATA smp_int_data{};
++    smp_int_data.status = SMP_XTRANS_DERIVE_NOT_ALLOW;
++    smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
++    return;
++  }
++
++  if (p_dev_rec->is_bonded(BT_TRANSPORT_LE) &&
++      ((p_dev_rec->sec_rec.sec_flags & BTM_SEC_LE_LINK_KEY_AUTHED) &&
++       !(p_dev_rec->sec_rec.sec_flags & BTM_SEC_LINK_KEY_AUTHED))) {
++    log::warn("Already bonded over LE with higher security {}", p_dev_rec->bd_addr);
++    tSMP_INT_DATA smp_int_data{};
++    smp_int_data.status = SMP_XTRANS_DERIVE_NOT_ALLOW;
+     smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
+     return;
+   }
+@@ -865,27 +884,28 @@ void smp_br_process_pairing_command(tSMP_CB* p_cb, tSMP_INT_DATA* p_data) {
+   if (p_cb->peer_enc_size < min_key_size) {
+     log::warn("Encryption key size {} smaller than the minimum {}", p_cb->peer_enc_size,
+               min_key_size);
+-    tSMP_INT_DATA smp_int_data;
++    tSMP_INT_DATA smp_int_data{};
+     smp_int_data.status = SMP_ENC_KEY_SIZE;
+     smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
+     return;
+   }
+ 
+   if (smp_command_has_invalid_parameters(p_cb)) {
+-    tSMP_INT_DATA smp_int_data;
++    tSMP_INT_DATA smp_int_data{};
+     smp_int_data.status = SMP_INVALID_PARAMETERS;
+     smp_br_state_machine_event(p_cb, SMP_BR_AUTH_CMPL_EVT, &smp_int_data);
+     return;
+   }
+ 
+-  /* peer (central) started pairing sending Pairing Request */
+-  /* or being central device always use received i/r key as keys to distribute
+-   */
+-  p_cb->local_i_key = p_cb->peer_i_key;
+-  p_cb->local_r_key = p_cb->peer_r_key;
++  log::debug(
++          "pairing_bda:{} peer_io_caps: {} peer_oob_flag: {} peer_auth_req: {} peer_enc_size: {} "
++          "peer_i_key: {} peer_r_key: {}",
++          p_cb->pairing_bda, p_cb->peer_io_caps,
++          p_cb->peer_oob_flag, p_cb->peer_auth_req,
++          p_cb->peer_enc_size, p_cb->peer_i_key, p_cb->peer_r_key);
+ 
+   if (p_cb->role == HCI_ROLE_PERIPHERAL) {
+-    p_dev_rec->sec_rec.new_encryption_key_is_p256 = false;
++    btm_sec_clear_ble_keys(p_dev_rec);   /* Erase all prior LE keys */
+     /* shortcut to skip Security Grant step */
+     p_cb->cb_evt = SMP_BR_KEYS_REQ_EVT;
+   } else {
+@@ -894,10 +914,14 @@ void smp_br_process_pairing_command(tSMP_CB* p_cb, tSMP_INT_DATA* p_data) {
+             "central rcvs valid PAIRING RESPONSE. Supposed to move to key distribution phase.");
+   }
+ 
+-  /* auth_req received via BR/EDR SM channel is set to 0,
+-     but everything derived/exchanged has to be saved */
+-  p_cb->peer_auth_req |= SMP_AUTH_BOND;
+-  p_cb->loc_auth_req |= SMP_AUTH_BOND;
++  p_cb->flags |= SMP_PAIR_FLAG_ENC_AFTER_PAIR;
++  p_cb->local_i_key = p_cb->peer_i_key;  /* Distribute same keys as requested by peer */
++  p_cb->local_r_key = p_cb->peer_r_key;  /* Distribute same keys as requested by peer */
++  p_cb->peer_auth_req |= SMP_AUTH_BOND;  /* CTKD keys have to be persisted */
++  p_cb->loc_auth_req |= SMP_AUTH_BOND;   /* CTKD keys have to be persisted */
++
++  /* Block CTKD on reconnect */
++  p_dev_rec->sec_rec.new_encryption_key_is_p256 = false;
+ }
+ 
+ /*******************************************************************************

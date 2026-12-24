@@ -1,0 +1,68 @@
+Limit the number of services (NLSes, etc) that can be approved per user
+
+CVE-2026-0034 (high)
+AOSP e363f82104566378b4b9936d6caf27c3ee631d80 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 dc8121842868bd90e04176ed42feab3f7e47956b
+
+diff --git a/services/core/java/com/android/server/notification/ManagedServices.java b/services/core/java/com/android/server/notification/ManagedServices.java
+--- a/services/core/java/com/android/server/notification/ManagedServices.java
++++ b/services/core/java/com/android/server/notification/ManagedServices.java
+@@ -978,8 +978,7 @@ abstract public class ManagedServices {
+             if (approvedItem != null) {
+                 int uid = getUidForPackageOrComponent(pkgOrComponent, userId);
+                 if (enabled) {
+-                    if (!Flags.limitManagedServicesCount()
+-                            || approved.size() < MAX_SERVICE_ENTRIES) {
++                    if (approved.size() < MAX_SERVICE_ENTRIES) {
+                         approved.add(approvedItem);
+                         if (uid != Process.INVALID_UID) {
+                             approvedUids.add(uid);
+@@ -1006,8 +1005,7 @@ abstract public class ManagedServices {
+                     mUserSetServices.put(userId, userSetServices);
+                 }
+                 if (userSet) {
+-                    if (!Flags.limitManagedServicesCount()
+-                            || userSetServices.size() < MAX_SERVICE_ENTRIES) {
++                    if (userSetServices.size() < MAX_SERVICE_ENTRIES) {
+                         userSetServices.add(pkgOrComponent);
+                     }
+                 } else {
+@@ -1016,7 +1014,7 @@ abstract public class ManagedServices {
+             }
+         }
+ 
+-        if (!Flags.limitManagedServicesCount() || changed) {
++        if (changed) {
+             rebindServices(false, userId);
+         }
+ 
+diff --git a/services/core/java/com/android/server/notification/NotificationManagerService.java b/services/core/java/com/android/server/notification/NotificationManagerService.java
+--- a/services/core/java/com/android/server/notification/NotificationManagerService.java
++++ b/services/core/java/com/android/server/notification/NotificationManagerService.java
+@@ -7006,7 +7006,7 @@ public class NotificationManagerService extends SystemService {
+                         pkg, userId, mConditionProviders.getRequiredPermission())) {
+                     boolean changed = mConditionProviders.setPackageOrComponentEnabled(pkg, userId,
+                             /* isPrimary= */ true, granted);
+-                    if (Flags.limitManagedServicesCount() && !changed) {
++                    if (!changed) {
+                         return;
+                     }
+ 
+@@ -7276,7 +7276,7 @@ public class NotificationManagerService extends SystemService {
+                     boolean changed = mListeners.setPackageOrComponentEnabled(
+                             listener.flattenToString(), userId, /* isPrimary= */ true, granted,
+                             userSet);
+-                    if (Flags.limitManagedServicesCount() && !changed) {
++                    if (!changed) {
+                         return;
+                     }
+ 
+@@ -13809,7 +13809,7 @@ public class NotificationManagerService extends SystemService {
+                 boolean isPrimary, boolean enabled, boolean userSet) {
+             boolean changed = super.setPackageOrComponentEnabled(pkgOrComponent, userId, isPrimary,
+                     enabled, userSet);
+-            if (Flags.limitManagedServicesCount() && !changed) {
++            if (!changed) {
+                 return false;
+             }
+ 

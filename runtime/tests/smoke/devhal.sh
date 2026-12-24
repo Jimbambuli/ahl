@@ -72,6 +72,8 @@ timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 25 late window > $O/rpcpeer.
 exec 8>&-; wait $RP; echo "rc $?" >> $O/rpcserve.txt; rm -f $O/rpcserve.in
 chk "RPC binder: calls with a reply are answered while a oneway call is handled, the oneway calls arrive in order" "grep -q '^rpcbinder oneway: .* (held throughout: yes); 64 of 64 notes, in order' $O/rpcbinder.txt"
 chk "RPC binder: ... the same while the session adds connections" "grep -q '^rpcbinder oneway while the session grows: .* (held throughout: yes); 64 of 64 notes, in order' $O/rpcbinder.txt"
+chk "RPC binder: a service gets its caller's SELinux context, over a forwarding process the original caller's; none for a caller without one" \
+  "grep -qF \"rpcbinder callers: direct '1000 u:r:middle:s0'; over a forwarding process '1001 u:r:far:s0:c1,c2', oneway '1001 u:r:far:s0:c1,c2', without a context '1001 -', not trusted '1000 u:r:middle:s0'\" $O/rpcbinder.txt"
 chk "RPC binder: a oneway call to another binder beside a held oneway call is handled at once" "grep -q '^rpcbinder oneway to another binder beside a held oneway call, in a session at its start: handled at once' $O/rpcbinder.txt"
 chk "RPC binder: a session starts with two steps of connections for the client's calls (8 for calls with a reply, 2 for oneway calls) and one for the server's (4, 1); calls nested deeper than that add none" \
   "grep -q '^rpcbinder on demand: a session of at most 20 connections in each direction starts with 10 for the client.s calls and 5 for the server.s: yes' $O/rpcbinder.txt && grep -q '^rpcbinder on demand: 12 calls nested in each other to and fro: 12 handlers ran, no connection added' $O/rpcbinder.txt"

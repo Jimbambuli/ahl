@@ -1,25 +1,26 @@
 #!/bin/bash
 # aosp-same.sh X OLD NEW [PROJECT...]: do two patch series give the same AOSP tree? OLD and NEW are directories with a series file (aosp/patches of two checkouts), X is the repo checkout; all projects or those named.
 # Each project of either series: a bare clone that shares X's objects, "HEAD + OLD" and "HEAD + NEW" as git trees (X itself is only read). For work on the patches that must not change what is built.
+# Before OLD and NEW come the security fixes beside each (../security/YYYY-MM/series), as in the build.
 # NEW's patches must also apply one by one, each changing something. Output: a line per project, "same"/"DIFF"/"FAIL", with the tree's hash and the number of patches; rc 1 if any is not "same".
 set -u
 X=$(cd "$1" && pwd -P) OLD=$(cd "$2" && pwd -P) NEW=$(cd "$3" && pwd -P); shift 3
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 BAD=0
-patches() { awk -v p=$2 '$1 == p {print $2}' $1/series; }
+patches() { local s; for s in $1/../security/*/series $1/series; do [ ! -f $s ] || awk -v p=$2 -v d=${s%/series} '$1 == p {print d "/" $2}' $s; done; }
 # the tree of HEAD + the series DIR on stdout
 tree() {   # DIR PROJECT
   local f prev now
   $G read-tree HEAD && prev=$($G write-tree) || return 1
   for f in $(patches $1 $2); do
-    $G apply --cached $1/$f 2> $T/err || { echo "$f does not apply: $(head -1 $T/err)" >&2; return 1; }
+    $G apply --cached $f 2> $T/err || { echo "$f does not apply: $(head -1 $T/err)" >&2; return 1; }
     now=$($G write-tree) || return 1
     [ "$now" != "$prev" ] || { echo "$f changes nothing" >&2; return 1; }
     prev=$now
   done
   echo $prev; }
 
-for d in $OLD $NEW; do   # every file is in its series, once
+for d in $OLD $NEW $(ls -d $NEW/../security/*/ 2> /dev/null); do   # every file is in its series, once
   diff <(awk '{print $2}' $d/series | sort) <(cd $d && ls | grep -v -x series | sort) > $T/files \
     || { echo "FAIL $d: series and files differ:"; cat $T/files; BAD=1; }
 done

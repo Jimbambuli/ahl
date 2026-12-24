@@ -1,0 +1,17 @@
+Prevent a malicious selector from launching an arbitrary activity.
+
+CVE-2026-0013 (high)
+AOSP 9f2d3f09f8fdc099d5a2d4c8bf3e8ec460bb9233 (android-security-16.0.0)
+
+diff --git a/src/com/android/documentsui/picker/PickActivity.java b/src/com/android/documentsui/picker/PickActivity.java
+--- a/src/com/android/documentsui/picker/PickActivity.java
++++ b/src/com/android/documentsui/picker/PickActivity.java
+@@ -278,6 +278,8 @@ public class PickActivity extends BaseActivity implements ActionHandler.Addons {
+         final Intent moreApps = new Intent(intent);
+         moreApps.setComponent(null);
+         moreApps.setPackage(null);
++        // Clear the selector to prevent a malicious selector from launching an arbitrary activity.
++        moreApps.setSelector(null);
+         if (mState.supportsCrossProfile) {
+             if (mConfigStore.isPrivateSpaceInDocsUIEnabled() && SdkLevel.isAtLeastS()) {
+                 mState.canForwardToProfileIdMap =

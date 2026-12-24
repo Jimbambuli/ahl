@@ -1,0 +1,136 @@
+Stay in app pinned mode upon SystemUI crash
+
+CVE-2026-0005 (high)
+AOSP 92b109b6041452f6e713dcce512fa8de18556360 (android-security-16.0.0)
+
+diff --git a/core/java/android/app/IActivityTaskManager.aidl b/core/java/android/app/IActivityTaskManager.aidl
+--- a/core/java/android/app/IActivityTaskManager.aidl
++++ b/core/java/android/app/IActivityTaskManager.aidl
+@@ -182,6 +182,7 @@ interface IActivityTaskManager {
+     List<IBinder> getAppTasks(in String callingPackage);
+     void startSystemLockTaskMode(int taskId);
+     void stopSystemLockTaskMode();
++    void rebuildSystemLockTaskPinnedMode();
+     void finishVoiceTask(in IVoiceInteractionSession session);
+     int addAppTask(in IBinder activityToken, in Intent intent,
+             in ActivityManager.TaskDescription description, in Bitmap thumbnail);
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardViewMediator.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.systemui.keyguard;
+ 
++import static android.app.ActivityManager.LOCK_TASK_MODE_PINNED;
+ import static android.app.KeyguardManager.LOCK_ON_USER_SWITCH_CALLBACK;
+ import static android.app.StatusBarManager.SESSION_KEYGUARD;
+ import static android.provider.Settings.Secure.LOCK_SCREEN_LOCK_AFTER_TIMEOUT;
+@@ -48,6 +49,7 @@ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.ValueAnimator;
+ import android.annotation.SuppressLint;
++import android.app.ActivityTaskManager;
+ import android.app.AlarmManager;
+ import android.app.BroadcastOptions;
+ import android.app.IActivityTaskManager;
+@@ -4014,6 +4016,17 @@ public class KeyguardViewMediator implements CoreStartable,
+             if (mBootSendUserPresent) {
+                 sendUserPresentBroadcast();
+             }
++
++            mHandler.post(() -> {
++                try {
++                    if (mActivityTaskManagerService.getLockTaskModeState()
++                            == LOCK_TASK_MODE_PINNED) {
++                        mActivityTaskManagerService.rebuildSystemLockTaskPinnedMode();
++                    }
++                } catch (RemoteException e) {
++                    Log.e(TAG, "Failed to rebuild lock task pinned mode", e);
++                }
++            });
+         }
+     }
+ 
+diff --git a/services/core/java/com/android/server/policy/keyguard/KeyguardServiceDelegate.java b/services/core/java/com/android/server/policy/keyguard/KeyguardServiceDelegate.java
+--- a/services/core/java/com/android/server/policy/keyguard/KeyguardServiceDelegate.java
++++ b/services/core/java/com/android/server/policy/keyguard/KeyguardServiceDelegate.java
+@@ -240,7 +240,10 @@ public class KeyguardServiceDelegate {
+         public void onServiceDisconnected(ComponentName name) {
+             if (DEBUG) Log.v(TAG, "*** Keyguard disconnected (boo!)");
+             mKeyguardService = null;
++            // Remember the keyguard enabled state when the service is disconnected.
++            boolean wasEnabled = mKeyguardState.enabled;
+             mKeyguardState.reset();
++            mKeyguardState.enabled = wasEnabled;
+             mHandler.post(() -> {
+                 try {
+                     ActivityTaskManager.getService().setLockScreenShown(true /* keyguardShowing */,
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -2743,6 +2743,20 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+         stopLockTaskModeInternal(null, true /* isSystemCaller */);
+     }
+ 
++    @Override
++    public void rebuildSystemLockTaskPinnedMode() {
++        enforceTaskPermission("rebuildSystemLockTaskPinnedMode");
++        // This makes inner call to look as if it was initiated by system.
++        final long ident = Binder.clearCallingIdentity();
++        try {
++            synchronized (mGlobalLock) {
++                getLockTaskController().rebuildSystemLockTaskPinnedMode();
++            }
++        } finally {
++            Binder.restoreCallingIdentity(ident);
++        }
++    }
++
+     void startLockTaskMode(@Nullable Task task, boolean isSystemCaller) {
+         ProtoLog.w(WM_DEBUG_LOCKTASK, "startLockTaskMode: %s", task);
+         if (task == null || task.mLockTaskAuth == LOCK_TASK_AUTH_DONT_LOCK) {
+diff --git a/services/core/java/com/android/server/wm/LockTaskController.java b/services/core/java/com/android/server/wm/LockTaskController.java
+--- a/services/core/java/com/android/server/wm/LockTaskController.java
++++ b/services/core/java/com/android/server/wm/LockTaskController.java
+@@ -688,6 +688,41 @@ public class LockTaskController {
+                 "startLockTask", true);
+     }
+ 
++    /**
++     * Method to rebuild Lock Task Pinned Mode. This uses the existing locked tasks.
++     */
++    void rebuildSystemLockTaskPinnedMode() {
++        int lockTaskModeState = mLockTaskModeState;
++        if (lockTaskModeState != LOCK_TASK_MODE_PINNED) {
++            Slog.e(TAG_LOCKTASK,
++                    "rebuildSystemLockTaskPinnedMode: Attempt to rebuild pinned mode but not in "
++                            + "pinned mode.");
++            return;
++        }
++        if (mLockTaskModeTasks.isEmpty()) {
++            Slog.i(TAG_LOCKTASK,
++                    "rebuildSystemLockTaskPinnedMode: mLockTaskModeTasks empty, nothing to "
++                            + "rebuild.");
++            return;
++        }
++        Task task = mLockTaskModeTasks.getFirst();
++        mSupervisor.mRecentTasks.onLockTaskModeStateChanged(LOCK_TASK_MODE_PINNED, task.mUserId);
++        // rebuild pinned mode on the handler thread
++        mHandler.post(() -> {
++            try {
++                final IStatusBarService statusBarService = getStatusBarService();
++                if (statusBarService != null) {
++                    statusBarService.showPinningEnterExitToast(true /* entering */);
++                }
++                mTaskChangeNotificationController.notifyLockTaskModeChanged(lockTaskModeState);
++                setStatusBarState(lockTaskModeState, task.mUserId);
++                setKeyguardState(lockTaskModeState, task.mUserId);
++            } catch (RemoteException ex) {
++                throw new RuntimeException(ex);
++            }
++        });
++    }
++
+     /**
+      * Start lock task mode on the given task.
+      * @param lockTaskModeState whether fully locked or pinned mode.

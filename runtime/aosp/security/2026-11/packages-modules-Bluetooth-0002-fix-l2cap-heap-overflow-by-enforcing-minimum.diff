@@ -1,0 +1,22 @@
+Fix L2CAP heap overflow by enforcing minimum MPS
+
+CVE-2026-58990 (high)
+AOSP a3809a8ad7835ff24c836c722002995865c12d91 (android-security-16.0.0)
+
+diff --git a/system/stack/l2cap/l2c_fcr.cc b/system/stack/l2cap/l2c_fcr.cc
+--- a/system/stack/l2cap/l2c_fcr.cc
++++ b/system/stack/l2cap/l2c_fcr.cc
+@@ -1839,6 +1839,13 @@ uint8_t l2c_fcr_process_peer_cfg_req(tL2C_CCB* p_ccb, tL2CAP_CFG_INFO* p_cfg) {
+                            L2CAP_SDU_LEN_OFFSET - fcs_len;
+       }
+ 
++      /* Ensure the MPS is at least the minimum */
++      if (p_cfg->fcr.mps > 0 && p_cfg->fcr.mps < 8) {
++        p_cfg->fcr.mps = 8;
++        p_ccb->out_cfg_fcr_present = true;
++        fcr_ok = L2CAP_PEER_CFG_UNACCEPTABLE;
++      }
++
+       /* Ensure the MPS is not bigger than the MTU */
+       if ((p_cfg->fcr.mps == 0) || (p_cfg->fcr.mps > p_ccb->peer_cfg.mtu)) {
+         p_cfg->fcr.mps = p_ccb->peer_cfg.mtu;

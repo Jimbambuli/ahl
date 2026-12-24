@@ -1,0 +1,46 @@
+Fix remote DoS in decodeWapPdu (b/517376969)
+
+CVE-2026-58882 (critical)
+AOSP 71a0600c82464a945bd2ae8239c1c01ae18baf1b (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 a6e94555e0d750e4557f5371811b776637ab7c50
+
+diff --git a/src/java/com/android/internal/telephony/InboundSmsHandler.java b/src/java/com/android/internal/telephony/InboundSmsHandler.java
+--- a/src/java/com/android/internal/telephony/InboundSmsHandler.java
++++ b/src/java/com/android/internal/telephony/InboundSmsHandler.java
+@@ -610,7 +610,19 @@ public abstract class InboundSmsHandler extends StateMachine {
+                 case EVENT_BROADCAST_SMS:
+                     // if any broadcasts were sent, transition to waiting state
+                     InboundSmsTracker inboundSmsTracker = (InboundSmsTracker) msg.obj;
+-                    if (processMessagePart(inboundSmsTracker)) {
++                    boolean success = false;
++                    if (inboundSmsTracker != null) {
++                        try {
++                            success = processMessagePart(inboundSmsTracker);
++                        } catch (RuntimeException e) {
++                            loge("Exception delivering message part", e);
++                            deleteFromRawTable(inboundSmsTracker.getDeleteWhere(),
++                                    inboundSmsTracker.getDeleteWhereArgs(), MARK_DELETED);
++                        }
++                    } else {
++                        loge("EVENT_BROADCAST_SMS with null inboundSmsTracker");
++                    }
++                    if (success) {
+                         sendMessage(obtainMessage(EVENT_UPDATE_TRACKER, msg.obj));
+                         transitionTo(mWaitingState);
+                     } else {
+diff --git a/src/java/com/android/internal/telephony/WapPushOverSms.java b/src/java/com/android/internal/telephony/WapPushOverSms.java
+--- a/src/java/com/android/internal/telephony/WapPushOverSms.java
++++ b/src/java/com/android/internal/telephony/WapPushOverSms.java
+@@ -314,10 +314,10 @@ public class WapPushOverSms implements ServiceConnection {
+             result.intentData = intentData;
+             result.contentTypeParameters = pduDecoder.getContentParameters();
+             result.statusCode = Activity.RESULT_OK;
+-        } catch (ArrayIndexOutOfBoundsException aie) {
++        } catch (RuntimeException e) {
+             // 0-byte WAP PDU or other unexpected WAP PDU contents can easily throw this;
+             // log exception string without stack trace and return false.
+-            Rlog.e(TAG, "ignoring dispatchWapPdu() array index exception: " + aie);
++            Rlog.e(TAG, "ignoring decodeWapPdu() runtime exception: " + e);
+             result.statusCode = Intents.RESULT_SMS_GENERIC_ERROR;
+         }
+         return result;

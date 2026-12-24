@@ -1,0 +1,24 @@
+Prevent SQL injection in SelectionBuilder
+
+CVE-2026-45518 (high)
+AOSP 3c11261b2a6b692c6b46bac534befec3ff655d96 (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/contacts/util/SelectionBuilder.java b/src/com/android/providers/contacts/util/SelectionBuilder.java
+--- a/src/com/android/providers/contacts/util/SelectionBuilder.java
++++ b/src/com/android/providers/contacts/util/SelectionBuilder.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.providers.contacts.util;
+ 
++import android.database.sqlite.SQLiteTokenizer;
+ import android.text.TextUtils;
+ 
+ import java.util.ArrayList;
+@@ -44,6 +45,7 @@ public class SelectionBuilder {
+      */
+     public SelectionBuilder addClause(String clause) {
+         if (!TextUtils.isEmpty(clause)) {
++            SQLiteTokenizer.tokenize(clause, SQLiteTokenizer.OPTION_CHECK_BRACKETS, null);
+             mWhereClauses.add(clause);
+         }
+         return this;

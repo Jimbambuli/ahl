@@ -1,0 +1,50 @@
+Fix permission bypass with empty projection array
+
+No CVE: a security fix of the same Android security release.
+AOSP 3ccde3f9212cc1d3cf05a7e1a5921822bfc1e17e (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 f9184cff2600c9d03585ec3977eee2e2fd5c2a4e
+
+diff --git a/src/com/android/providers/telephony/TelephonyProvider.java b/src/com/android/providers/telephony/TelephonyProvider.java
+--- a/src/com/android/providers/telephony/TelephonyProvider.java
++++ b/src/com/android/providers/telephony/TelephonyProvider.java
+@@ -732,6 +732,10 @@ public class TelephonyProvider extends ContentProvider
+         int binderGetCallingUid() {
+             return Binder.getCallingUid();
+         }
++
++        boolean isChangeEnabled(long changeId, int uid) {
++            return CompatChanges.isChangeEnabled(changeId, uid);
++        }
+     }
+ 
+     public TelephonyProvider() {
+@@ -5626,7 +5630,7 @@ public class TelephonyProvider extends ContentProvider
+         PackageManager packageManager = getContext().getPackageManager();
+         packageManager = getContext().createContextAsUser(Binder.getCallingUserHandle(), 0)
+                 .getPackageManager();
+-        String[] packages = packageManager.getPackagesForUid(Binder.getCallingUid());
++        String[] packages = packageManager.getPackagesForUid(mInjector.binderGetCallingUid());
+ 
+         TelephonyManager telephonyManager =
+                 (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+@@ -5651,9 +5655,9 @@ public class TelephonyProvider extends ContentProvider
+      * use the legacy checkQueryPermission method to see if the query should be allowed.
+      */
+     private void checkPermissionCompat(int match, String[] projectionIn) {
+-        boolean useNewBehavior = CompatChanges.isChangeEnabled(
++        boolean useNewBehavior = mInjector.isChangeEnabled(
+                 Telephony.Carriers.APN_READING_PERMISSION_CHANGE_ID,
+-                Binder.getCallingUid());
++                mInjector.binderGetCallingUid());
+ 
+         if (!useNewBehavior) {
+             log("Using old permission behavior for telephony provider compat");
+@@ -5667,7 +5671,7 @@ public class TelephonyProvider extends ContentProvider
+         if (match == URL_SIMINFO) {
+             checkPermissionForSimInfoTable();
+         } else {
+-            if (projectionIn != null) {
++            if (projectionIn != null && projectionIn.length > 0) {
+                 for (String column : projectionIn) {
+                     if (TYPE.equals(column) ||
+                             MMSC.equals(column) ||

@@ -1,0 +1,47 @@
+Add null check to caller permission check in DisableSupervisionActivity.
+
+CVE-2026-0086 (high)
+LineageOS lineage-23.2 df99e84a212, their backport of a change of AOSP (Change-Id Ieb2524460976ad8b13b5bd9195ce29645dcb7f02)
+
+diff --git a/src/com/android/settings/supervision/DisableSupervisionActivity.kt b/src/com/android/settings/supervision/DisableSupervisionActivity.kt
+--- a/src/com/android/settings/supervision/DisableSupervisionActivity.kt
++++ b/src/com/android/settings/supervision/DisableSupervisionActivity.kt
+@@ -38,16 +38,10 @@ class DisableSupervisionActivity : FragmentActivity() {
+ 
+     public override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        Log.e(TAG, "onCreate for DisableSupervisionActivity")
++        Log.d(TAG, "onCreate for DisableSupervisionActivity")
+ 
+         val supervisionApps = supervisionRoleHolders
+-        val devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
+-        val isAllowedProfileOwner = isCallingPackageSupervisionProfileOwner(devicePolicyManager)
+-        if (
+-            callingPackage != systemSupervisionPackageName &&
+-                !supervisionApps.contains(callingPackage) &&
+-                !isAllowedProfileOwner
+-        ) {
++        if (!isCallingPackageAllowed(supervisionApps)) {
+             Log.w(TAG, "Caller does not have the proper permissions. Finishing activity.")
+             setResultAndFinish(RESULT_CANCELED)
+             return
+@@ -86,6 +80,19 @@ class DisableSupervisionActivity : FragmentActivity() {
+         }
+     }
+ 
++    private fun isCallingPackageAllowed(supervisionApps: List<String>): Boolean {
++        if (callingPackage == null) {
++            return false
++        }
++        if (callingPackage == systemSupervisionPackageName ||
++            supervisionApps.contains(callingPackage)) {
++            return true
++        }
++
++        val devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
++        return isCallingPackageSupervisionProfileOwner(devicePolicyManager)
++    }
++
+     private suspend fun revokeSupervisionRole(): Boolean {
+         val packageName = callingPackage
+         val userHandle = user

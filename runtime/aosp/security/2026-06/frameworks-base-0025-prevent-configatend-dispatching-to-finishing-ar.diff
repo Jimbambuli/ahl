@@ -1,0 +1,17 @@
+Prevent configAtEnd dispatching to finishing AR
+
+CVE-2026-0077 (high)
+LineageOS lineage-23.2 f5ad102f7d9d, their backport of a change of AOSP (Change-Id Ic4a9d060e003e29d7131fdaef5d140fbb3886f32)
+
+diff --git a/services/core/java/com/android/server/wm/ActivityRecord.java b/services/core/java/com/android/server/wm/ActivityRecord.java
+--- a/services/core/java/com/android/server/wm/ActivityRecord.java
++++ b/services/core/java/com/android/server/wm/ActivityRecord.java
+@@ -8430,7 +8430,7 @@ final class ActivityRecord extends WindowToken {
+                 ws.updateSurfacePositionNonOrganized();
+             }
+         }
+-        updateReportedConfigurationAndSend();
++        ensureActivityConfiguration();
+         return true;
+     }
+ 

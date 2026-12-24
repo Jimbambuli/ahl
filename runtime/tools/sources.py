@@ -1,8 +1,8 @@
 """make-ahl sources: the source archives beside a release, for every delivered part whose licence asks for its source code.
 
-sources.py --aosp X --world DEVICE/licenses/sources.tsv --series aosp/patches --virgl DIR --virgl-commit COMMIT --virgl-patches DIR
+sources.py --aosp X --world DEVICE/licenses/sources.tsv --series DIR [--series DIR ...] --virgl DIR --virgl-commit COMMIT --virgl-patches DIR
            --repo NAME=DIR [--repo NAME=DIR ...] --webview data/webview-sources.txt --webview-apk APK --cache DIR --version V --out DIR
-Writes DIR: ahl-V-source-NAME.tar.xz (android: the directories of sources.tsv, each at its pinned commit with AHL's patches applied;
+Writes DIR: ahl-V-source-NAME.tar.xz (android: the directories of sources.tsv, each at its pinned commit with the patches of the series in the DIRs applied, one after the other;
 virglrenderer, patched; webview: the parts of Chromium named in data/webview-sources.txt, downloaded into the cache; ahl: this repository), SOURCES.txt (what is in which) and SHA256SUMS.
 The contents come from git's objects, not from the work trees, and nothing of the machine or the time goes in: the same state gives the same files.
 """
@@ -107,9 +107,10 @@ def project(ar, d, commit, patches, prefix, sub=''):
 
 def main():
     p = argparse.ArgumentParser(usage=__doc__)
-    for x in ('aosp', 'world', 'series', 'virgl', 'virgl-commit', 'virgl-patches', 'webview', 'webview-apk', 'cache', 'version', 'out'):
+    for x in ('aosp', 'world', 'virgl', 'virgl-commit', 'virgl-patches', 'webview', 'webview-apk', 'cache', 'version', 'out'):
         p.add_argument('--' + x, required=True)
     p.add_argument('--repo', action='append', required=True)
+    p.add_argument('--series', action='append', required=True)
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
     for f in os.listdir(a.out):                                                       # of an earlier run
@@ -117,9 +118,10 @@ def main():
             os.remove(os.path.join(a.out, f))
     name = lambda n: '%s/ahl-%s-source-%s.tar.xz' % (a.out, a.version, n)
     series = {}
-    with open(a.series + '/series') as f:
-        for w in map(str.split, f):
-            series.setdefault(w[0], []).append(os.path.realpath(os.path.join(a.series, w[1])))
+    for d in a.series:
+        with open(d + '/series') as f:
+            for w in map(str.split, f):
+                series.setdefault(w[0], []).append(os.path.realpath(os.path.join(d, w[1])))
     with open(a.world, newline='') as f:
         rows = [r for r in list(csv.reader(f, 'excel-tab'))[1:] if not (r[0] + '/').startswith('vendor/ahl/')]   # vendor/ahl: this repository
     rows = [r for r in rows if not any(r[0].startswith(q[0] + '/') for q in rows)]   # a directory of another one here
@@ -127,7 +129,7 @@ def main():
             'SHA256SUMS has the checksums. How it is all built: runtime/README.md in the archive "ahl".', '']
 
     n = 'android'
-    text += [os.path.basename(name(n)), '  directories of AOSP, each in its path of the AOSP tree, with AHL\'s patches (runtime/aosp/patches) applied:']
+    text += [os.path.basename(name(n)), '  directories of AOSP, each in its path of the AOSP tree, with the security fixes (runtime/aosp/security) and AHL\'s patches (runtime/aosp/patches) applied:']
     ar = Archive(name(n))
     for path, url, commit, lic in rows:
         top = path

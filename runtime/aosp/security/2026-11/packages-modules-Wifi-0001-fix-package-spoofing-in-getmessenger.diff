@@ -1,0 +1,25 @@
+Fix package spoofing in getMessenger
+
+CVE-2026-58867 (high)
+AOSP 2a2f6bc16ce8824b0f993f45594e7509bcc42140 (android-security-16.0.0)
+
+diff --git a/service/java/com/android/server/wifi/p2p/WifiP2pServiceImpl.java b/service/java/com/android/server/wifi/p2p/WifiP2pServiceImpl.java
+--- a/service/java/com/android/server/wifi/p2p/WifiP2pServiceImpl.java
++++ b/service/java/com/android/server/wifi/p2p/WifiP2pServiceImpl.java
+@@ -730,6 +730,8 @@ public class WifiP2pServiceImpl extends IWifiP2pManager.Stub {
+         final DeathRecipient mDeathRecipient;
+         final Messenger mMessenger;
+         final WorkSource mWorkSource;
++        // TODO(b/515051007): mDisplayId is unused and should be removed.
++        @Deprecated
+         final int mDisplayId;
+     }
+     private final Object mLock = new Object();
+@@ -1042,6 +1044,7 @@ public class WifiP2pServiceImpl extends IWifiP2pManager.Stub {
+         // get the DisplayId of the caller (if available)
+         int displayId = Display.DEFAULT_DISPLAY;
+         if (mWifiPermissionsUtil.isSystem(packageName, callerUid)) {
++            mWifiPermissionsUtil.checkPackage(callerUid, packageName);
+             displayId = extras.getInt(WifiP2pManager.EXTRA_PARAM_KEY_DISPLAY_ID,
+                     Display.DEFAULT_DISPLAY);
+         }

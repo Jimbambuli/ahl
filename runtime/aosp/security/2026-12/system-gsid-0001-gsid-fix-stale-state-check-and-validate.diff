@@ -1,0 +1,55 @@
+gsid: Fix stale-state check and validate slot in enableGsi
+
+CVE-2026-59049 (high)
+AOSP 88d46b26b0cbbe461102fbcecc5660c3a9c36ebd (android-security-16.0.0)
+
+diff --git a/gsi_service.cpp b/gsi_service.cpp
+--- a/gsi_service.cpp
++++ b/gsi_service.cpp
+@@ -20,6 +20,7 @@
+ #include <sys/vfs.h>
+ #include <unistd.h>
+ 
++#include <algorithm>
+ #include <array>
+ #include <chrono>
+ #include <string>
+@@ -323,7 +324,11 @@ binder::Status GsiService::setGsiAshmem(const ::android::os::ParcelFileDescripto
+ 
+ binder::Status GsiService::enableGsiAsync(bool one_shot, const std::string& dsuSlot,
+                                           const sp<IGsiServiceCallback>& resultCallback) {
+-    ENFORCE_SYSTEM_OR_SHELL_IF_UNLOCK;
++    if (android::base::EndsWith(dsuSlot, ".lock")) {
++        ENFORCE_SYSTEM;
++    } else {
++        ENFORCE_SYSTEM_OR_SHELL_IF_UNLOCK;
++    }
+     std::lock_guard<std::mutex> guard(lock_);
+ 
+     const auto result = EnableGsi(one_shot, dsuSlot);
+@@ -332,7 +337,11 @@ binder::Status GsiService::enableGsiAsync(bool one_shot, const std::string& dsuS
+ }
+ 
+ binder::Status GsiService::enableGsi(bool one_shot, const std::string& dsuSlot, int* _aidl_return) {
+-    ENFORCE_SYSTEM_OR_SHELL_IF_UNLOCK;
++    if (android::base::EndsWith(dsuSlot, ".lock")) {
++        ENFORCE_SYSTEM;
++    } else {
++        ENFORCE_SYSTEM_OR_SHELL_IF_UNLOCK;
++    }
+     std::lock_guard<std::mutex> guard(lock_);
+ 
+     *_aidl_return = EnableGsi(one_shot, dsuSlot);
+@@ -1015,6 +1024,12 @@ bool GsiService::RemoveGsiFiles(const std::string& install_dir) {
+ }
+ 
+ int GsiService::EnableGsi(bool one_shot, const std::string& dsu_slot) {
++    auto installed_slots = GetInstalledDsuSlots();
++    if (std::find(installed_slots.begin(), installed_slots.end(), dsu_slot) ==
++        installed_slots.end()) {
++        LOG(ERROR) << "DSU slot " << dsu_slot << " is not installed";
++        return IGsiService::INSTALL_ERROR_GENERIC;
++    }
+     if (!android::gsi::IsGsiInstalled()) {
+         LOG(ERROR) << "no gsi installed - cannot enable";
+         return IGsiService::INSTALL_ERROR_GENERIC;

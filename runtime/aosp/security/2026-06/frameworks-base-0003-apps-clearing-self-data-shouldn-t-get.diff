@@ -1,0 +1,339 @@
+Apps clearing self data shouldn't get permissions restored
+
+CVE-2025-48649 (high)
+AOSP 7b9a906980a34008cb7e3b93c5ba1d84a2cfaefc (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 fe89b2495e8fb4bd44ecaadc59badc42604d6e71
+
+diff --git a/core/java/android/app/ActivityManager.java b/core/java/android/app/ActivityManager.java
+--- a/core/java/android/app/ActivityManager.java
++++ b/core/java/android/app/ActivityManager.java
+@@ -3740,9 +3740,24 @@ public class ActivityManager {
+             Manifest.permission.ACCESS_INSTANT_APPS})
+     @UnsupportedAppUsage
+     public boolean clearApplicationUserData(String packageName, IPackageDataObserver observer) {
++        return clearApplicationUserData(packageName, observer, true);
++    }
++
++    /**
++     * @hide
++     */
++    @RequiresPermission(anyOf = {Manifest.permission.CLEAR_APP_USER_DATA,
++            Manifest.permission.ACCESS_INSTANT_APPS})
++    private boolean clearApplicationUserData(String packageName, IPackageDataObserver observer,
++            boolean restorePregrantedPermissions) {
+         try {
+-            return getService().clearApplicationUserData(packageName, false,
+-                    observer, mContext.getUserId());
++            if (restorePregrantedPermissions) {
++                return getService().clearApplicationUserData(packageName, false,
++                        observer, mContext.getUserId());
++            } else {
++                return getService().clearApplicationUserDataWithoutPermissionReset(packageName,
++                        false, observer, mContext.getUserId());
++            }
+         } catch (RemoteException e) {
+             throw e.rethrowFromSystemServer();
+         }
+@@ -3760,7 +3775,7 @@ public class ActivityManager {
+      *     data be erased; {@code false} otherwise.
+      */
+     public boolean clearApplicationUserData() {
+-        return clearApplicationUserData(mContext.getPackageName(), null);
++        return clearApplicationUserData(mContext.getPackageName(), null, false);
+     }
+ 
+     /**
+diff --git a/core/java/android/app/ApplicationPackageManager.java b/core/java/android/app/ApplicationPackageManager.java
+--- a/core/java/android/app/ApplicationPackageManager.java
++++ b/core/java/android/app/ApplicationPackageManager.java
+@@ -2966,7 +2966,8 @@ public class ApplicationPackageManager extends PackageManager {
+     public void clearApplicationUserData(String packageName,
+                                          IPackageDataObserver observer) {
+         try {
+-            mPM.clearApplicationUserData(packageName, observer, getUserId());
++            mPM.clearApplicationUserData(packageName, observer, getUserId(),
++                    /* restorePregrantedPermissions */ true);
+         } catch (RemoteException e) {
+             throw e.rethrowFromSystemServer();
+         }
+diff --git a/core/java/android/app/IActivityManager.aidl b/core/java/android/app/IActivityManager.aidl
+--- a/core/java/android/app/IActivityManager.aidl
++++ b/core/java/android/app/IActivityManager.aidl
+@@ -346,6 +346,8 @@ interface IActivityManager {
+     List<ActivityManager.ProcessErrorStateInfo> getProcessesInErrorState();
+     boolean clearApplicationUserData(in String packageName, boolean keepState,
+             in IPackageDataObserver observer, int userId);
++    boolean clearApplicationUserDataWithoutPermissionReset(in String packageName, boolean keepState,
++            in IPackageDataObserver observer, int userId);
+     void stopAppForUser(in String packageName, int userId);
+     /** Returns {@code false} if the callback could not be registered, {@true} otherwise. */
+     boolean registerForegroundServiceObserver(in IForegroundServiceObserver callback);
+diff --git a/core/java/android/content/pm/IPackageManager.aidl b/core/java/android/content/pm/IPackageManager.aidl
+--- a/core/java/android/content/pm/IPackageManager.aidl
++++ b/core/java/android/content/pm/IPackageManager.aidl
+@@ -499,9 +499,12 @@ interface IPackageManager {
+      * @param packageName The package name of the application whose cache
+      * files need to be deleted
+      * @param observer a callback used to notify when the operation is completed.
++     * @param userId the user to delete application data for
++     * @param restorePregrantedPermissions whether to restore the pre-granted permissions, or leave
++     *        them untouched
+      */
+     @EnforcePermission("CLEAR_APP_USER_DATA")
+-    void clearApplicationUserData(in String packageName, IPackageDataObserver observer, int userId);
++    void clearApplicationUserData(in String packageName, IPackageDataObserver observer, int userId, boolean restorePregrantedPermissions);
+ 
+     /**
+      * Clear the profile data of an application.
+diff --git a/core/java/android/content/pm/PackageManager.java b/core/java/android/content/pm/PackageManager.java
+--- a/core/java/android/content/pm/PackageManager.java
++++ b/core/java/android/content/pm/PackageManager.java
+@@ -9531,6 +9531,7 @@ public abstract class PackageManager {
+      */
+     @SuppressWarnings("HiddenAbstractMethod")
+     @UnsupportedAppUsage
++    @RequiresPermission(Manifest.permission.CLEAR_APP_USER_DATA)
+     public abstract void clearApplicationUserData(@NonNull String packageName,
+             @Nullable IPackageDataObserver observer);
+     /**
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -3543,17 +3543,29 @@ public class ActivityManagerService extends IActivityManager.Stub
+             FrameworkStatsLog.write(FrameworkStatsLog.APP_DIED, SystemClock.elapsedRealtime());
+         }
+     }
+-
+     @Override
+     public boolean clearApplicationUserData(final String packageName, boolean keepState,
+             final IPackageDataObserver observer, @CanBeCURRENT @UserIdInt int userId) {
++        return clearApplicationUserData(packageName, keepState, observer, userId, true);
++    }
++
++    @Override
++    public boolean clearApplicationUserDataWithoutPermissionReset(final String packageName,
++            boolean keepState, final IPackageDataObserver observer,
++            @CanBeCURRENT @UserIdInt int userId) {
++        return clearApplicationUserData(packageName, keepState, observer, userId, false);
++    }
++
++    private boolean clearApplicationUserData(final String packageName, boolean keepState,
++            final IPackageDataObserver observer, @CanBeCURRENT @UserIdInt int userId,
++            boolean restorePregrantedPermissions) {
+         return clearApplicationUserData(packageName, keepState, /*isRestore=*/ false, observer,
+-                userId);
++                userId, restorePregrantedPermissions);
+     }
+ 
+     private boolean clearApplicationUserData(final String packageName, boolean keepState,
+             boolean isRestore, final IPackageDataObserver observer,
+-            @CanBeCURRENT @UserIdInt int userId) {
++            @CanBeCURRENT @UserIdInt int userId, boolean restorePregrantedPermissions) {
+         enforceNotIsolatedCaller("clearApplicationUserData");
+         int uid = Binder.getCallingUid();
+         int pid = Binder.getCallingPid();
+@@ -3589,7 +3601,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+                 } catch (RemoteException e) {
+                     /* ignore */
+                 }
+-                permitted = (applicationInfo != null && applicationInfo.uid == uid) // own uid data
++                permitted = (applicationInfo != null && applicationInfo.uid == uid
++                        && !restorePregrantedPermissions) // own uid data, not changing pregrants
+                         || (checkComponentPermission(permission.CLEAR_APP_USER_DATA,
+                                 pid, uid, -1, true) == PackageManager.PERMISSION_GRANTED);
+             }
+@@ -3656,7 +3669,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+ 
+             try {
+                 // Clear application user data
+-                pm.clearApplicationUserData(packageName, localObserver, resolvedUserId);
++                pm.clearApplicationUserData(packageName, localObserver, resolvedUserId,
++                        restorePregrantedPermissions);
+ 
+                 if (appInfo != null) {
+                     // Restore already established notification state and permission grants,
+@@ -18291,7 +18305,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+                 boolean isRestore, final IPackageDataObserver observer,
+                 @CanBeCURRENT @UserIdInt int userId) {
+             return ActivityManagerService.this.clearApplicationUserData(packageName, keepState,
+-                    isRestore, observer, userId);
++                    isRestore, observer, userId, /* restorePregrantedPermissions */ true);
+         }
+ 
+         @Override
+diff --git a/services/core/java/com/android/server/pm/PackageManagerService.java b/services/core/java/com/android/server/pm/PackageManagerService.java
+--- a/services/core/java/com/android/server/pm/PackageManagerService.java
++++ b/services/core/java/com/android/server/pm/PackageManagerService.java
+@@ -3477,7 +3477,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+     }
+ 
+     private boolean clearApplicationUserDataLIF(@NonNull Computer snapshot, String packageName,
+-            int userId) {
++            int userId, boolean restorePregrantedPermissions) {
+         if (packageName == null) {
+             Slog.w(TAG, "Attempt to delete null packageName.");
+             return false;
+@@ -3489,7 +3489,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+             Slog.w(TAG, "Package named '" + packageName + "' doesn't exist.");
+             return false;
+         }
+-        mPermissionManager.resetRuntimePermissions(pkg, userId);
++        mPermissionManager.resetRuntimePermissions(pkg, userId, restorePregrantedPermissions);
+ 
+         mAppDataHelper.clearAppDataLIF(pkg, userId,
+                 FLAG_STORAGE_DE | FLAG_STORAGE_CE | FLAG_STORAGE_EXTERNAL);
+@@ -4866,7 +4866,8 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+         @android.annotation.EnforcePermission(android.Manifest.permission.CLEAR_APP_USER_DATA)
+         @Override
+         public void clearApplicationUserData(final String packageName,
+-                final IPackageDataObserver observer, final int userId) {
++                final IPackageDataObserver observer, final int userId,
++                boolean restorePregrantedPermissions) {
+             clearApplicationUserData_enforcePermission();
+ 
+             final int callingUid = Binder.getCallingUid();
+@@ -4906,7 +4907,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+                             /* waitAppKilled= */ true)) {
+                         try (PackageManagerTracedLock installLock = mInstallLock.acquireLock()) {
+                             succeeded = clearApplicationUserDataLIF(snapshotComputer(), packageName,
+-                                    userId);
++                                    userId, restorePregrantedPermissions);
+                         }
+                         mInstantAppRegistry.deleteInstantApplicationMetadata(packageName, userId);
+                         synchronized (mLock) {
+diff --git a/services/core/java/com/android/server/pm/permission/LegacyPermissionManagerService.java b/services/core/java/com/android/server/pm/permission/LegacyPermissionManagerService.java
+--- a/services/core/java/com/android/server/pm/permission/LegacyPermissionManagerService.java
++++ b/services/core/java/com/android/server/pm/permission/LegacyPermissionManagerService.java
+@@ -340,7 +340,7 @@ public class LegacyPermissionManagerService extends ILegacyPermissionManager.Stu
+                     // Filter out packages that don't have app IDs which means they don't have
+                     // permission states either.
+                     if (pkg.getUid() != -1) {
+-                        permissionManagerInternal.resetRuntimePermissions(pkg, userId);
++                        permissionManagerInternal.resetRuntimePermissions(pkg, userId, true);
+                     }
+                 });
+             }
+diff --git a/services/core/java/com/android/server/pm/permission/PermissionManagerService.java b/services/core/java/com/android/server/pm/permission/PermissionManagerService.java
+--- a/services/core/java/com/android/server/pm/permission/PermissionManagerService.java
++++ b/services/core/java/com/android/server/pm/permission/PermissionManagerService.java
+@@ -822,8 +822,9 @@ public class PermissionManagerService extends IPermissionManager.Stub {
+             mPermissionManagerServiceImpl.onStorageVolumeMounted(volumeUuid, fingerprintChanged);
+         }
+         @Override
+-        public void resetRuntimePermissions(@NonNull AndroidPackage pkg, @UserIdInt int userId) {
+-            mPermissionManagerServiceImpl.resetRuntimePermissions(pkg, userId);
++        public void resetRuntimePermissions(@NonNull AndroidPackage pkg, @UserIdInt int userId,
++                boolean restorePregrants) {
++            mPermissionManagerServiceImpl.resetRuntimePermissions(pkg, userId, restorePregrants);
+         }
+ 
+         @Override
+diff --git a/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInterface.java b/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInterface.java
+--- a/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInterface.java
++++ b/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInterface.java
+@@ -456,7 +456,8 @@ public interface PermissionManagerServiceInterface extends PermissionManagerInte
+      *
+      * TODO(zhanghai): Turn this into package change callback?
+      */
+-    void resetRuntimePermissions(@NonNull AndroidPackage pkg, @UserIdInt int userId);
++    void resetRuntimePermissions(@NonNull AndroidPackage pkg, @UserIdInt int userId,
++            boolean restorePregrants);
+ 
+     /**
+      * Reset the runtime permission state changes for all packages in a user.
+diff --git a/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInternal.java b/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInternal.java
+--- a/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInternal.java
++++ b/services/core/java/com/android/server/pm/permission/PermissionManagerServiceInternal.java
+@@ -89,7 +89,8 @@ public interface PermissionManagerServiceInternal extends PermissionManagerInter
+      * @param userId the user ID
+      */
+     //@SystemApi(client = SystemApi.Client.SYSTEM_SERVER)
+-    void resetRuntimePermissions(@NonNull AndroidPackage pkg, @UserIdInt int userId);
++    void resetRuntimePermissions(@NonNull AndroidPackage pkg, @UserIdInt int userId,
++            boolean restorePregrants);
+ 
+     /**
+      * Reset the runtime permission state changes for all packages in a user.
+diff --git a/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt b/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
+--- a/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
++++ b/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
+@@ -266,10 +266,14 @@ class AppIdPermissionPolicy : SchemePolicy() {
+         appId: Int,
+         userId: Int,
+     ) {
+-        resetRuntimePermissions(packageName, userId)
++        resetRuntimePermissions(packageName, userId, true)
+     }
+ 
+-    fun MutateStateScope.resetRuntimePermissions(packageName: String, userId: Int) {
++    fun MutateStateScope.resetRuntimePermissions(
++        packageName: String,
++        userId: Int,
++        restorePregrants: Boolean,
++    ) {
+         // It's okay to skip resetting permissions for packages that are removed,
+         // because their states will be trimmed in onPackageRemoved()/onAppIdRemoved()
+         val packageState = newState.externalState.packageStates[packageName] ?: return
+@@ -298,10 +302,9 @@ class AppIdPermissionPolicy : SchemePolicy() {
+             newFlags =
+                 if (
+                     isSystemOrInstalled &&
+-                        (newFlags.hasBits(PermissionFlags.ROLE) ||
+-                            newFlags.hasBits(PermissionFlags.PREGRANT))
++                        newFlags.hasAnyBit(PermissionFlags.ROLE or PermissionFlags.PREGRANT)
+                 ) {
+-                    newFlags or PermissionFlags.RUNTIME_GRANTED
++                    if (restorePregrants) newFlags or PermissionFlags.RUNTIME_GRANTED else newFlags
+                 } else {
+                     newFlags andInv
+                         (PermissionFlags.RUNTIME_GRANTED or
+diff --git a/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt b/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt
+--- a/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt
++++ b/services/permission/java/com/android/server/permission/access/permission/PermissionService.kt
+@@ -169,7 +169,8 @@ class PermissionService(private val service: AccessCheckingService) :
+         // Disable the package info and package permission caches locally but leave the
+         // checkPermission cache active.
+         PackageManagerService.invalidatePackageInfoCache(
+-                PackageMetrics.INVALIDATION_REASON_PERMISSION_SERVICE_INIT)
++            PackageMetrics.INVALIDATION_REASON_PERMISSION_SERVICE_INIT
++        )
+         PermissionManager.disablePackageNamePermissionCache()
+ 
+         handlerThread =
+@@ -1950,9 +1951,15 @@ class PermissionService(private val service: AccessCheckingService) :
+         }
+     }
+ 
+-    override fun resetRuntimePermissions(androidPackage: AndroidPackage, userId: Int) {
++    override fun resetRuntimePermissions(
++        androidPackage: AndroidPackage,
++        userId: Int,
++        restorePregrants: Boolean,
++    ) {
+         service.mutateState {
+-            with(policy) { resetRuntimePermissions(androidPackage.packageName, userId) }
++            with(policy) {
++                resetRuntimePermissions(androidPackage.packageName, userId, restorePregrants)
++            }
+             with(devicePolicy) { resetRuntimePermissions(androidPackage.packageName, userId) }
+         }
+     }
+@@ -1964,7 +1971,7 @@ class PermissionService(private val service: AccessCheckingService) :
+                     if (packageState.isApex) {
+                         return@forEach
+                     }
+-                    with(policy) { resetRuntimePermissions(packageState.packageName, userId) }
++                    with(policy) { resetRuntimePermissions(packageState.packageName, userId, true) }
+                     with(devicePolicy) { resetRuntimePermissions(packageState.packageName, userId) }
+                 }
+             }
+@@ -2695,7 +2702,8 @@ class PermissionService(private val service: AccessCheckingService) :
+         override fun onStateMutated() {
+             if (isPermissionFlagsChanged) {
+                 PackageManagerService.invalidatePackageInfoCache(
+-                        PackageMetrics.INVALIDATION_REASON_PERMISSION_FLAG_CHANGED)
++                    PackageMetrics.INVALIDATION_REASON_PERMISSION_FLAG_CHANGED
++                )
+                 isPermissionFlagsChanged = false
+             }
+ 

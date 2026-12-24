@@ -1,0 +1,66 @@
+Fix location redaction bypass for oversized XMP boxes.
+
+CVE-2026-45525 (high)
+AOSP cedfc5086b8d7914d3f77183c8ee166cb89a96c7 (android-security-16.0.0)
+
+diff --git a/src/com/android/providers/media/util/IsoInterface.java b/src/com/android/providers/media/util/IsoInterface.java
+--- a/src/com/android/providers/media/util/IsoInterface.java
++++ b/src/com/android/providers/media/util/IsoInterface.java
+@@ -189,15 +189,15 @@ public class IsoInterface {
+ 
+             if (Objects.equals(box.uuid, XMP_UUID)) {
+                 box.data = allocateBuffer(type, (int) (len - box.headerSize));
+-                if (box.data == null) return false;
+-
+-                Os.read(fd, box.data, 0, box.data.length);
++                if (box.data != null) {
++                    Os.read(fd, box.data, 0, box.data.length);
++                }
+             }
+         } else if (type == BOX_XMP) {
+             box.data = allocateBuffer(type, (int) (len - box.headerSize));
+-            if (box.data == null) return false;
+-
+-            Os.read(fd, box.data, 0, box.data.length);
++            if (box.data != null) {
++                Os.read(fd, box.data, 0, box.data.length);
++            }
+         } else if (type == BOX_META && len != headerSize) {
+             // The format of this differs in ISO and QT encoding:
+             // (iso) [1 byte version + 3 bytes flags][4 byte size of next atom]
+diff --git a/src/com/android/providers/media/util/XmpDataParser.java b/src/com/android/providers/media/util/XmpDataParser.java
+--- a/src/com/android/providers/media/util/XmpDataParser.java
++++ b/src/com/android/providers/media/util/XmpDataParser.java
+@@ -169,6 +169,13 @@ public final class XmpDataParser implements Closeable {
+     //    /** The [start, end] offsets in the original file where to-be redacted info is
+     //    stored */
+     private static LongArray getRedactionRanges(XmpData xmpData) throws IOException {
++        // when the XMP box is too large to load then mRawXmp.length will be 0 but offsets
++        // will be non zero
++        if (xmpData.mRawXmp.length == 0 && xmpData.mXmpOffsets.length > 0) {
++            // If we know the XMP is oversized, redact the entire XMP range.
++            return LongArray.fromArray(xmpData.mXmpOffsets, xmpData.mXmpOffsets.length);
++        }
++
+         try (XmpDataParser parser = new XmpDataParser(xmpData.mRawXmp, xmpData.mXmpOffsets)) {
+             return parser.getRedactedRanges();
+         } catch (XmlPullParserException e) {
+@@ -242,13 +249,16 @@ public final class XmpDataParser implements Closeable {
+             byte[] buf = iso.getBoxBytesForXmpUuid();
+             long[] xmpOffsets = iso.getBoxRangesForXmpUuid();
+ 
+-            if (buf == null) {
++            // getBoxBytesForXmpUuid will return null if the box is not found or if the size
++            // exceeds 1MB. We check xmpOffsets.length to distinguish between these cases.
++            // If xmpOffsets is non-empty, it means the box was too large to load,
++            // and we should not fall back to BOX_XMP.
++            if (buf == null && xmpOffsets.length == 0) {
+                 buf = iso.getBoxBytes(IsoInterface.BOX_XMP);
+                 xmpOffsets = iso.getBoxRanges(IsoInterface.BOX_XMP);
+             }
+             if (buf == null) {
+                 buf = new byte[0];
+-                xmpOffsets = new long[0];
+             }
+             return new XmpData(buf, xmpOffsets);
+         }

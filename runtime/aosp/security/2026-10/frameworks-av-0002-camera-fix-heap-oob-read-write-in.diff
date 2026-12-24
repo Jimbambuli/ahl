@@ -1,0 +1,68 @@
+Camera: Fix heap OOB read/write in camera mappers
+
+CVE-2026-58815 (high)
+AOSP aff9120ec0b8cb6194b3772793cf6153f757980f (android-security-16.0.0)
+
+diff --git a/services/camera/libcameraservice/device3/DistortionMapper.cpp b/services/camera/libcameraservice/device3/DistortionMapper.cpp
+--- a/services/camera/libcameraservice/device3/DistortionMapper.cpp
++++ b/services/camera/libcameraservice/device3/DistortionMapper.cpp
+@@ -143,7 +143,7 @@ status_t DistortionMapper::correctCaptureRequest(CameraMetadata *request) {
+     if (e.count != 0 && e.data.u8[0] != ANDROID_DISTORTION_CORRECTION_MODE_OFF) {
+         for (auto region : kMeteringRegionsToCorrect) {
+             e = request->find(region);
+-            for (size_t j = 0; j < e.count; j += 5) {
++            for (size_t j = 0; j + 5 <= e.count; j += 5) {
+                 int32_t weight = e.data.i32[j + 4];
+                 if (weight == 0) {
+                     continue;
+@@ -182,7 +182,7 @@ status_t DistortionMapper::correctCaptureResult(CameraMetadata *result) {
+     if (e.count != 0 && e.data.u8[0] != ANDROID_DISTORTION_CORRECTION_MODE_OFF) {
+         for (auto region : kMeteringRegionsToCorrect) {
+             e = result->find(region);
+-            for (size_t j = 0; j < e.count; j += 5) {
++            for (size_t j = 0; j + 5 <= e.count; j += 5) {
+                 int32_t weight = e.data.i32[j + 4];
+                 if (weight == 0) {
+                     continue;
+diff --git a/services/camera/libcameraservice/device3/RotateAndCropMapper.cpp b/services/camera/libcameraservice/device3/RotateAndCropMapper.cpp
+--- a/services/camera/libcameraservice/device3/RotateAndCropMapper.cpp
++++ b/services/camera/libcameraservice/device3/RotateAndCropMapper.cpp
+@@ -163,7 +163,7 @@ status_t RotateAndCropMapper::updateCaptureRequest(CameraMetadata *request) {
+ 
+     for (auto regionTag : kMeteringRegionsToCorrect) {
+         entry = request->find(regionTag);
+-        for (size_t i = 0; i < entry.count; i += 5) {
++        for (size_t i = 0; i + 5 <= entry.count; i += 5) {
+             int32_t weight = entry.data.i32[i + 4];
+             if (weight == 0) {
+                 continue;
+@@ -292,7 +292,7 @@ status_t RotateAndCropMapper::updateCaptureResult(CameraMetadata *result) {
+ 
+     for (auto regionTag : kMeteringRegionsToCorrect) {
+         entry = result->find(regionTag);
+-        for (size_t i = 0; i < entry.count; i += 5) {
++        for (size_t i = 0; i + 5 <= entry.count; i += 5) {
+             int32_t weight = entry.data.i32[i + 4];
+             if (weight == 0) {
+                 continue;
+diff --git a/services/camera/libcameraservice/device3/ZoomRatioMapper.cpp b/services/camera/libcameraservice/device3/ZoomRatioMapper.cpp
+--- a/services/camera/libcameraservice/device3/ZoomRatioMapper.cpp
++++ b/services/camera/libcameraservice/device3/ZoomRatioMapper.cpp
+@@ -386,7 +386,7 @@ status_t ZoomRatioMapper::separateZoomFromCropLocked(CameraMetadata* metadata, b
+     camera_metadata_entry_t entry;
+     for (auto region : kMeteringRegionsToCorrect) {
+         entry = metadata->find(region);
+-        for (size_t j = 0; j < entry.count; j += 5) {
++        for (size_t j = 0; j + 5 <= entry.count; j += 5) {
+             int32_t weight = entry.data.i32[j + 4];
+             if (weight == 0) {
+                 continue;
+@@ -424,7 +424,7 @@ status_t ZoomRatioMapper::combineZoomAndCropLocked(CameraMetadata* metadata, boo
+     // Unscale regions with zoomRatio
+     for (auto region : kMeteringRegionsToCorrect) {
+         entry = metadata->find(region);
+-        for (size_t j = 0; j < entry.count; j += 5) {
++        for (size_t j = 0; j + 5 <= entry.count; j += 5) {
+             int32_t weight = entry.data.i32[j + 4];
+             if (weight == 0) {
+                 continue;

@@ -1,0 +1,19 @@
+Fix buffer overflow in UUID parsing
+
+CVE-2026-58835 (critical)
+AOSP 91bef351ef64a6f5ce189c5d0493ba9434c436d5 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 778718dad41d6192ef33ea010fb76654b21b33dc
+
+diff --git a/system/btif/src/btif_storage.cc b/system/btif/src/btif_storage.cc
+--- a/system/btif/src/btif_storage.cc
++++ b/system/btif/src/btif_storage.cc
+@@ -326,7 +326,8 @@ static bool cfg2prop(const RawAddress* remote_bd_addr, bt_property_t* prop) {
+ 
+       if (btif_config_get_str(bdstr, key, value, &size)) {
+         Uuid* p_uuid = reinterpret_cast<Uuid*>(prop->val);
+-        size_t num_uuids = btif_split_uuids_string(value, p_uuid, BT_MAX_NUM_UUIDS);
++        size_t num_uuids =
++                btif_split_uuids_string(value, p_uuid, prop->len / sizeof(Uuid));
+         prop->len = num_uuids * sizeof(Uuid);
+         ret = true;
+       } else {

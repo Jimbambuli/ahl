@@ -1,0 +1,85 @@
+Truncate long device admin descriptions
+
+CVE-2026-55272 (high)
+AOSP a0bd9f4b3d53ef2942c605f733d384f9abc2664c (android-security-16.0.0)
+
+diff --git a/core/java/android/app/admin/DeviceAdminInfo.java b/core/java/android/app/admin/DeviceAdminInfo.java
+--- a/core/java/android/app/admin/DeviceAdminInfo.java
++++ b/core/java/android/app/admin/DeviceAdminInfo.java
+@@ -483,6 +483,17 @@ public final class DeviceAdminInfo implements Parcelable {
+         throw new NotFoundException();
+     }
+ 
++    /**
++     * @hide
++     * Load user-visible description associated with this device admin. The description is trimmed
++     * to 1024 characters by leveraging {@link ComponentInfo#loadDescription(PackageManager)}.
++     *
++     * @param pm Supply a PackageManager used to load the device admin's resources.
++     */
++    public CharSequence loadDescriptionSafe(@NonNull PackageManager pm) throws NotFoundException {
++        return mActivityInfo.loadDescription(pm);
++    }
++
+     /**
+      * Load the user-displayed icon for this device admin.
+      *
+diff --git a/core/java/android/content/pm/ComponentInfo.java b/core/java/android/content/pm/ComponentInfo.java
+--- a/core/java/android/content/pm/ComponentInfo.java
++++ b/core/java/android/content/pm/ComponentInfo.java
+@@ -16,6 +16,7 @@
+ 
+ package android.content.pm;
+ 
++import android.annotation.NonNull;
+ import android.annotation.SuppressLint;
+ import android.app.Activity;
+ import android.app.Service;
+@@ -24,11 +25,15 @@ import android.content.BroadcastReceiver;
+ import android.content.ComponentName;
+ import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.res.Resources.NotFoundException;
+ import android.graphics.drawable.Drawable;
+ import android.os.Build;
+ import android.os.Parcel;
++import android.text.TextUtils;
+ import android.util.Printer;
+ 
++import java.util.Objects;
++
+ /**
+  * Base class containing information common to all application components
+  * ({@link ActivityInfo}, {@link ServiceInfo}).  This class is not intended
+@@ -105,6 +110,9 @@ public class ComponentInfo extends PackageItemInfo {
+      */
+     public boolean directBootAware = false;
+ 
++    /** @hide */
++    public static final int MAX_SAFE_DESCRIPTION_LENGTH = 1024;
++
+     public ComponentInfo() {
+     }
+ 
+@@ -145,6 +153,21 @@ public class ComponentInfo extends PackageItemInfo {
+         return name;
+     }
+ 
++    /** @hide */
++    public CharSequence loadDescription(@NonNull PackageManager pm) {
++        Objects.requireNonNull(pm);
++        if (descriptionRes != 0) {
++            try {
++                return TextUtils.trimToSize(
++                        pm.getText(packageName, descriptionRes, applicationInfo),
++                        MAX_SAFE_DESCRIPTION_LENGTH);
++            } catch (OutOfMemoryError e) {
++                throw new NotFoundException();
++            }
++        }
++        throw new NotFoundException();
++    }
++
+     /**
+      * Return whether this component and its enclosing application are enabled.
+      */

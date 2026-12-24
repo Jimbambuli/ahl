@@ -1,0 +1,34 @@
+Disallow static shared library with different declaring package name
+
+CVE-2026-59063 (high)
+AOSP e9a9cf4330618612f1d3898dab9072ae3cc31656 (android-security-16.0.0)
+  as backported to Android 16 QPR2 by LineageOS, lineage-23.2 9267ac4a5fd7a2480466c486f956b5c1698b147d
+
+diff --git a/services/core/java/com/android/server/pm/InstallPackageHelper.java b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+--- a/services/core/java/com/android/server/pm/InstallPackageHelper.java
++++ b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+@@ -1731,6 +1731,24 @@ final class InstallPackageHelper {
+                 }
+             }
+ 
++            // TODO(b/565790848): Remove this check once static shared libs can use unique declaring
++            // package names.
++            if (parsedPackage.isStaticSharedLibrary()) {
++                WatchedLongSparseArray<SharedLibraryInfo> libraryInfos =
++                        mSharedLibraries.getSharedLibraryInfos(
++                                parsedPackage.getStaticSharedLibraryName());
++                if (libraryInfos != null && libraryInfos.size() > 0) {
++                    SharedLibraryInfo anyStaticLib = libraryInfos.valueAt(0);
++                    if (anyStaticLib.isStatic() && !anyStaticLib.getDeclaringPackage()
++                            .getPackageName().equals(parsedPackage.getManifestPackageName())) {
++                        throw new PrepareFailure(INSTALL_FAILED_DUPLICATE_PACKAGE,
++                                "The static library being installed has a different declaring"
++                                        + " package than existing static library with the same"
++                                        + " name");
++                    }
++                }
++            }
++
+             // To prevent a new package from being installed if its package name is
+             // already in use by an existing static library on the system.
+             final WatchedLongSparseArray<SharedLibraryInfo> staticLibInfos =

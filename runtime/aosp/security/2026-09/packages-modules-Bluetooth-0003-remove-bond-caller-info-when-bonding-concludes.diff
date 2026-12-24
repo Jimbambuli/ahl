@@ -1,0 +1,30 @@
+Remove bond caller info when bonding concludes
+
+CVE-2026-28606 (high)
+AOSP 07542331e7c48a93d755c9f13b1fa6d885e1b1ec (android-security-16.0.0)
+
+diff --git a/android/app/src/com/android/bluetooth/btservice/AdapterService.java b/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+--- a/android/app/src/com/android/bluetooth/btservice/AdapterService.java
++++ b/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+@@ -26,6 +26,7 @@ import static android.bluetooth.BluetoothAdapter.SCAN_MODE_NONE;
+ import static android.bluetooth.BluetoothAdapter.nameForState;
+ import static android.bluetooth.BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
+ import static android.bluetooth.BluetoothDevice.BOND_BONDED;
++import static android.bluetooth.BluetoothDevice.BOND_BONDING;
+ import static android.bluetooth.BluetoothDevice.BOND_NONE;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_LE;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
+@@ -4167,6 +4168,13 @@ public class AdapterService extends Service {
+             setPhonebookAccessPermission(device, BluetoothDevice.ACCESS_UNKNOWN);
+             setSimAccessPermission(device, BluetoothDevice.ACCESS_UNKNOWN);
+         }
++
++      if (toState != BOND_BONDING) {
++            CallerInfo callerInfo = mBondAttemptCallerInfo.remove(device.getAddress());
++            if (callerInfo != null) {
++                Log.d(TAG, "Removed bond caller info for device: " + device);
++            }
++        }
+     }
+ 
+     private void handleBondStateChange(int id, BluetoothDevice device, int fromState, int toState) {

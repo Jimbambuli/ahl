@@ -18,7 +18,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
          // It's possible that process called attachApplication before we got a chance to
          // update the internal state.
          if (app == null && startSeq > 0) {
-@@ -10292,21 +10294,25 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10294,21 +10296,25 @@ public class ActivityManagerService extends IActivityManager.Stub
          NativeTombstoneManager tombstoneService = LocalServices.getService(
                  NativeTombstoneManager.class);
  

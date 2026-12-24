@@ -1,0 +1,21 @@
+Complete fix for StackOverflowError in SatelliteEntitlementController
+
+CVE-2026-55260 (high)
+AOSP 72816c6b07a227a4637c7d37fc9bf2428bfd54a9 (android-security-16.0.0)
+  as in android-security-17.0.0, 83b4d7e973b5a9d802f7a830a7e4ee047f66b027
+
+diff --git a/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java b/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java
+--- a/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java
++++ b/src/com/android/phone/satellite/entitlement/SatelliteEntitlementApi.java
+@@ -63,9 +63,9 @@ public class SatelliteEntitlementApi {
+         requestBuilder.setAppName(getSatelliteEntitlementAppName(mCarrierConfig));
+         ServiceEntitlementRequest request = requestBuilder.build();
+ 
+-        String response = queryEntitlementStatus(
+-                ServiceEntitlement.APP_SATELLITE_ENTITLEMENT, request);
+         try {
++            String response = queryEntitlementStatus(
++                ServiceEntitlement.APP_SATELLITE_ENTITLEMENT, request);
+             SatelliteEntitlementResponse satelliteEntitlementResponse =
+                     new SatelliteEntitlementResponse(response);
+             return new SatelliteEntitlementResult(
