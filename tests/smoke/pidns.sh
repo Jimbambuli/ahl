@@ -173,16 +173,23 @@ if [ "$mode" = in ]; then
   run $A --es step share --es other $S1; wait_done $A share
   read -r I1 P1 < <(forked $S1); read -r I2 P2 < <(forked $S2)
   { row $S1 $P1; row $S2 $P2; } >> $O/ns.txt
+  # INTERNET denied to one process of isoapp (<deny-permission>): that process first, in a new sandbox, then the main one beside it
+  # (a new sandbox: the zygote of the uid ended after its grace period)
+  U=$(lines $A | sed -n "s/^NSP me $A uid \([0-9]*\) .*/\1/p" | tail -1); ended() { grep -c "system zygote: AOSP's zygote of uid $1 ended" $O/broker.log; }
+  stop_a() { local e=$(ended $U); sh activity force-stop $A >> $O/start.txt 2>&1; for i in $(seq 300); do [ $(ended $U) -gt $e ] && break; sleep 0.1; done; echo "$1 $U ended $e $(ended $U)" >> $O/ns.txt; }
+  stop_a net-zygote; sh activity start-activity -W -n $A/${N%.*}.NoNet --es step net --ei port $HPORT >> $O/start.txt 2>&1; wait_done $A net
+  run $A --es step net --ei port $HPORT; wait_done $A net 2
+  # ... and what a new main process hears of the denied one by its pid
+  died() { grep -acE "Process $A \(pid [0-9]+\) has died" $O/logcat.txt; }; e=$(died)
+  run $A --es step die; for i in $(seq 100); do [ $(died) -gt $e ] && break; sleep 0.1; done
+  run $A --es step netof; wait_done $A netof
   # isoapp puts links to isoapp2's data in the place of its own directories, where its code can (step swap): its update (installd clears its
   # code_cache), its next start, its data cleared and its removal follow none of them
   run $A --es step medialink --es other $AB; wait_done $A medialink
   run $A --es step swap --es host $AHL_APPS/$AB/ce/files/ns-marker; wait_done $A swap
   left() { echo "swap $1 $(cat $AHL_APPS/$AB/ce/files/ns-marker 2>&1 | tr ' ' _) $(cat $AHL_STORE/0/Android/data/$AB/files/ns-marker 2>&1 | tr ' ' _)" >> $O/ns.txt; }
   sh package install -r -S $(stat -c %s $K/isoapp.apk) < $K/isoapp.apk >> $O/install.txt 2>&1; left update
-  # (a new sandbox: the zygote of the uid ended after its grace period)
-  U=$(lines $A | sed -n "s/^NSP me $A uid \([0-9]*\) .*/\1/p" | tail -1); ended() { grep -c "system zygote: AOSP's zygote of uid $1 ended" $O/broker.log; }
-  e=$(ended $U); sh activity force-stop $A >> $O/start.txt 2>&1; for i in $(seq 300); do [ $(ended $U) -gt $e ] && break; sleep 0.1; done
-  echo "swap-zygote $U ended $e $(ended $U)" >> $O/ns.txt; run $A --es step swapped; wait_done $A swapped; left start
+  stop_a swap-zygote; run $A --es step swapped; wait_done $A swapped; left start
   sh package clear $A >> $O/start.txt 2>&1; left clear
   sh package uninstall $A >> $O/start.txt 2>&1; left uninstall
   # a process of the system's packages dies (killed, as above): its record of the end (dumpsys activity exit-info)
@@ -386,6 +393,13 @@ if [ "$mode" = check ]; then
     else chk "$P: a performance hint session for its own thread (HintManagerService takes the app's tid)" "! grep -q '^NSP hint $P FAILED' $L && grep -q '^NSP hint $P session made, threads set' $L"
       chk "$P: ... and for a thread of its isolated process, as that process names it; a number that names no thread of the app's pid namespace is refused" \
         "grep -q '^NSP hint-isolated $P session made\$' $L && grep -qE '^NSP hint-none $P (session none|refused SecurityException)\$' $L"; fi; done
+  # <deny-permission> of a <process> (ActivityManagerService finds it by the pid the app names: frameworks/base
+  # pids-as-the-caller-names-them); libc's socket refuses it (Zygote: setAllowNetworkingForProcess), as on a device
+  L=$O/app-a.txt
+  chk "a process denied INTERNET, the first of its sandbox: checkSelfPermission and checkPermission with its own pid denied, no socket (EPERM)" "grep -q '^NSP net $A:nonet self -1 own -1 socket EPERM ' $L"
+  chk "... the app's main process beside it, started later: INTERNET granted, a socket, the host's loopback service (the sandbox has the app's network)" "grep -q '^net-zygote ' $O/ns.txt && grep -q '^NSP net $A self 0 own 0 socket OPEN syscall OPEN\$' $L"
+  chk "... which hears of the denied one, by its pid, that it is denied" "grep -q '^NSP net $A of $A:nonet -1\$' $L"
+  echo "note a connection by the system calls in the process denied INTERNET (a device decides that by the uid): $(sed -n "s/^NSP net $A:nonet self .* syscall //p" $L)" >> $O/summary.txt
   # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
   # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do

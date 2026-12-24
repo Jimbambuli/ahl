@@ -120,8 +120,9 @@ final class SystemZygote {
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
             }
             if (child == null) Splash.appStep(pkg, 2, "app sandbox");
-            // an app's child zygote forks in its own sandbox; a WebView renderer in its app's (with the app's network)
-            AppZygote z = child != null && child.z != null ? child.z.starting(child) : sandboxOf(pkg, inet || child != null && appInet(pkg));
+            // an app's child zygote forks in its own sandbox; a WebView renderer in its app's. The sandbox has the app's network whichever process comes first:
+            // one without group inet (isolated, <deny-permission> of its <process>) is refused it by AOSP (Zygote: setAllowNetworkingForProcess)
+            AppZygote z = child != null && child.z != null ? child.z.starting(child) : sandboxOf(pkg, inet || appInet(pkg));
             try {
                 return fork(z, args, child, uid, seq, nice, pkg, t0);
             } finally {

@@ -8,6 +8,9 @@ the two by /proc/PID/status (NSpid).
 - ActivityManagerService: memory info, PSS, render thread, running processes
   and the caller's own memory state. Only a transaction is translated: a
   service that calls directly gets this process' numbers.
+- ActivityManagerService: checkPermission, so that the <deny-permission> of a
+  <process> holds for an app that asks about itself (checkSelfPermission) or
+  about another process of its own.
 - SchedulingPolicyService and HintManagerService: the threads to schedule,
   also those of the app's other processes in the same namespace.
 - Accessibility: the interrogating pid, which the window's process compares
@@ -125,31 +128,50 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
                  data2.recycle();
              }
          }
-+        final boolean serving = sServingTransaction.get();
-+        sServingTransaction.set(true);
++        final int served = sServedTransaction.get();
++        sServedTransaction.set(code);
          try {
              return super.onTransact(code, data, reply, flags);
          } catch (RuntimeException e) {
-@@ -2778,9 +2780,18 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -2778,7 +2780,37 @@ public class ActivityManagerService extends IActivityManager.Stub
                          + " TRANS:" + code, e);
              }
              throw e;
 +        } finally {
-+            sServingTransaction.set(serving);
-         }
-     }
- 
-+    // Whether this thread serves a transaction of this service: a direct call gets this process' pids.
-+    private static final ThreadLocal<Boolean> sServingTransaction = ThreadLocal.withInitial(() -> false);
-+
-+    private static int replyCallerPid() {
-+        return sServingTransaction.get() ? Binder.getCallingPid() : MY_PID;
++            sServedTransaction.set(served);
++        }
 +    }
 +
-     void updateCpuStats() {
-         mAppProfiler.updateCpuStats();
++    // The transaction of this service that this thread serves, 0: a direct call, which gets this process' pids.
++    private static final ThreadLocal<Integer> sServedTransaction = ThreadLocal.withInitial(() -> 0);
++
++    private static int replyCallerPid() {
++        return sServedTransaction.get() != 0 ? Binder.getCallingPid() : MY_PID;
++    }
++
++    // The process an app asks about in its transaction method, by the number it knows it by. Only a
++    // process that was denied the permission matters; a pid of no process there stays as it is.
++    private static int checkedPid(String method, String permission, int pid) {
++        if (UserHandle.isCore(Binder.getCallingUid())
++                || !method.equals(Stub.getDefaultTransactionName(sServedTransaction.get()))) {
++            return pid;
++        }
++        synchronized (sActiveProcessInfoSelfLocked) {
++            int i = sActiveProcessInfoSelfLocked.size() - 1;
++            for (; i >= 0; i--) {
++                final ProcessInfo info = sActiveProcessInfoSelfLocked.valueAt(i);
++                if (info.deniedPermissions != null && info.deniedPermissions.contains(permission)) {
++                    break;
++                }
++            }
++            if (i < 0) return pid;
+         }
++        final int p = PidNamespaces.pidOfCaller(Binder.getCallingPid(), pid);
++        return p > 0 ? p : pid;
      }
-@@ -4009,6 +4020,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+ 
+     void updateCpuStats() {
+@@ -4023,6 +4055,7 @@ public class ActivityManagerService extends IActivityManager.Stub
      @Override
      public Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) {
          enforceNotIsolatedCaller("getProcessMemoryInfo");
@@ -157,7 +179,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
  
          final long now = SystemClock.uptimeMillis();
          final long lastNow = now - mConstants.MEMORY_INFO_THROTTLE_TIME;
-@@ -4101,6 +4113,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -4115,6 +4148,7 @@ public class ActivityManagerService extends IActivityManager.Stub
      @Override
      public long[] getProcessPss(int[] pids) {
          enforceNotIsolatedCaller("getProcessPss");
@@ -165,7 +187,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
  
          final int callingPid = Binder.getCallingPid();
          final int callingUid = Binder.getCallingUid();
-@@ -6234,7 +6247,8 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -6248,7 +6282,8 @@ public class ActivityManagerService extends IActivityManager.Stub
      @PermissionMethod
      public static int checkComponentPermission(@PermissionName String permission, int pid, int uid,
              int deviceId, int owningUid, boolean exported) {
@@ -175,7 +197,23 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
              return PackageManager.PERMISSION_GRANTED;
          }
          // If there is an explicit permission being checked, and this is coming from a process
-@@ -6811,7 +6825,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -6295,6 +6330,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+     @PackageManager.PermissionResult
+     @PermissionMethod
+     public int checkPermission(@PermissionName String permission, int pid, int uid) {
++        pid = checkedPid("checkPermission", permission, pid);
+         return checkPermissionForDevice(permission, pid, uid, Context.DEVICE_ID_DEFAULT);
+     }
+ 
+@@ -6315,6 +6351,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+         if (permission == null) {
+             return PackageManager.PERMISSION_DENIED;
+         }
++        pid = checkedPid("checkPermissionForDevice", permission, pid);
+         return checkComponentPermission(permission, pid, uid, deviceId, -1, true);
+     }
+ 
+@@ -6825,7 +6862,7 @@ public class ActivityManagerService extends IActivityManager.Stub
          enforceNotIsolatedCaller(methodName);
  
          // Our own process gets to do everything.
@@ -184,7 +222,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
              return PackageManager.PERMISSION_GRANTED;
          }
          if (uid != ROOT_UID) { // bypass the root
-@@ -8419,6 +8433,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -8433,6 +8470,7 @@ public class ActivityManagerService extends IActivityManager.Stub
                  proc = mPidsSelfLocked.get(pid);
              }
              if (proc != null && proc.getRenderThreadTid() == 0 && tid > 0) {
@@ -192,7 +230,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
                  // ensure the tid belongs to the process
                  if (!isThreadInProcess(pid, tid)) {
                      throw new IllegalArgumentException(
-@@ -10111,11 +10126,17 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10125,11 +10163,17 @@ public class ActivityManagerService extends IActivityManager.Stub
          final boolean allUids = mAtmInternal.isGetTasksAllowed(
                  "getRunningAppProcesses", Binder.getCallingPid(), callingUid);
  
@@ -211,7 +249,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
      }
  
      @Override
-@@ -10417,6 +10438,25 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10431,6 +10475,25 @@ public class ActivityManagerService extends IActivityManager.Stub
                  mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
