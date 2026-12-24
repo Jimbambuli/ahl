@@ -20,7 +20,7 @@ diff --git a/src/com/android/providers/telephony/MmsProvider.java b/src/com/andr
          final UserHandle callerUserHandle = Binder.getCallingUserHandle();
          int match = sURLMatcher.match(uri);
          if (LOCAL_LOGV) {
-@@ -968,6 +975,13 @@ public class MmsProvider extends ContentProvider {
+@@ -966,6 +973,13 @@ public class MmsProvider extends ContentProvider {
  
      @Override
      public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {

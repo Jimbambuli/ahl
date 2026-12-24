@@ -27,5 +27,4 @@ packages/modules/Permission packages-modules-Permission-0002-update-runtimepermi
 packages/modules/Virtualization packages-modules-Virtualization-0001-vmbase-pvmfw-aarch64-clean-dcache-to-poc.diff
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fix-access-media-location-bypass-via-saf.diff
 packages/providers/MediaProvider packages-providers-MediaProvider-0002-throw-exception-on-mediastore-createrequest-for-non.diff
-packages/providers/TelephonyProvider packages-providers-TelephonyProvider-0001-preventing-deleting-file-that-does-not-belong.diff
 packages/services/Telephony packages-services-Telephony-0001-block-overriding-satellite-carrier-config-keys-on.diff

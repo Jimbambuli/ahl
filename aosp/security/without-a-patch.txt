@@ -10,6 +10,7 @@
 2026-03 CVE-2025-48585 high contained: packages/modules/Profiling enforceCallerMatchesPackageName is there
 2026-03 CVE-2025-48587 high contained: packages/modules/Profiling the trigger type is checked
 2026-03 CVE-2025-48602 high contained: frameworks/base has the change of c69e16c3efda
+2026-03 CVE-2025-48609 high contained: packages/providers/TelephonyProvider the path is checked already
 2026-03 CVE-2025-48619 high contained: frameworks/base has the change of 31e77d73c5e6
 2026-03 CVE-2025-48631 critical contained: frameworks/base has the change of d6df825fda3a
 2026-03 CVE-2025-48634 high contained: frameworks/base has the change of d550a457e65c
