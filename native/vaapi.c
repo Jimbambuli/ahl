@@ -16,6 +16,11 @@
  * NAMED DEVIATION: FFmpeg makes a new VA-API context when the picture size of a VP9 stream changes, Mesa's (radeonsi) has the
  * references in the context: a picture predicted from one of another size (WebRTC's streams have them) came out as garbage.
  * This program's vaDestroyContext keeps a VP9 decoder's context for the next vaCreateContext; goes away when FFmpeg keeps it.
+ *
+ * NAMED DEVIATION: FFmpeg's AV1 decoder keeps its surfaces when a sequence of another size or bit depth begins (av1dec.c,
+ * get_pixel_format: the format is VA-API already): larger pictures failed, 10-bit ones went into 8-bit surfaces and ended this
+ * process; and it keeps the HDR metadata of the sequence before. A new sequence header flushes it and takes the format from it
+ * first, so that it asks again; goes away when FFmpeg compares.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -190,6 +195,8 @@ typedef struct session {
     int32_t keeps;          /* a VP9 decoder on Mesa: its context outlives a change of the picture size (see the head) */
     VAContextID kept;       /* that context while FFmpeg has none */
     int32_t profile;        /* the profile it is for */
+    uint8_t sequence[128];  /* an AV1 decoder's last sequence header OBU */
+    uint32_t sequence_size;
 } session;
 
 static __thread session* keeper;   /* the session FFmpeg decodes for in this thread, if it keeps its context */
@@ -256,6 +263,30 @@ static int32_t receive(session* s) {
     }
 }
 
+/* whether the temporal unit has a sequence header other than the last one */
+static int32_t new_sequence(session* s, const uint8_t* p, uint32_t size) {
+    for (uint32_t at = 0; at < size;) {
+        const uint32_t type = p[at] >> 3 & 15u, head = 1u + (p[at] >> 2 & 1u);
+        const int32_t sized = p[at] & 2u;
+        uint64_t n = 0;
+        uint32_t o = at + head;
+        for (uint32_t shift = 0; sized && o < size && shift < 56u; shift += 7) {   /* leb128 */
+            n |= (uint64_t)(p[o] & 127u) << shift;
+            if ((p[o++] & 128u) == 0) break;
+        }
+        if (o > size) return 0;
+        if (!sized || n > size - o) n = size - o;
+        if (type == 1u) {   /* OBU_SEQUENCE_HEADER */
+            if (n == s->sequence_size && memcmp(s->sequence, p + o, n) == 0) return 0;
+            s->sequence_size = n <= sizeof s->sequence ? (uint32_t)n : 0u;
+            memcpy(s->sequence, p + o, s->sequence_size);
+            return 1;
+        }
+        at = o + (uint32_t)n;
+    }
+    return 0;
+}
+
 static int32_t decode_input(session* s, const ahl_vaapi_msg* m) {
     if (m->size > s->in_size) return -EINVAL;
     int32_t r = 0;
@@ -263,6 +294,10 @@ static int32_t decode_input(session* s, const ahl_vaapi_msg* m) {
         AVPacket* p = av_packet_alloc();
         if (p == NULL || av_new_packet(p, (int32_t)m->size) < 0) { av_packet_free(&p); return -ENOMEM; }
         memcpy(p->data, s->in, m->size);
+        if (s->kind == AHL_VAAPI_AV1 && new_sequence(s, p->data, m->size)) {
+            avcodec_flush_buffers(s->ctx);   /* every picture before is out */
+            s->ctx->pix_fmt = AV_PIX_FMT_NONE;
+        }
         p->pts = (int64_t)m->tag;
         r = avcodec_send_packet(s->ctx, p);
         av_packet_free(&p);
