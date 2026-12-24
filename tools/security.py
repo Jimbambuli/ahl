@@ -83,31 +83,32 @@ def check():
     for m in next_months(s['month']):
         r = bulletin(m)
         print('bulletin %s: %s' % (m, 'not there' if r is None else '%d CVE for %s, %d of them with a commit' % (len(ours(r)), ' and '.join(OURS), sum(bool(x[4]) for x in ours(r)))))
-    new = webview_newer()
-    print('WebView: %s, %s' % (webview()[0], 'newer: ' + ', '.join(new) if new else 'the newest'))
+    top, late = webview_newer()
+    print('WebView: %s, %s%s' % (webview()[0], 'newer: ' + top if top else 'the newest', ', older ones that came out later: ' + ', '.join(late) if late else ''))
 
 
 def webview():
-    """the WebView's version, the day it came out, and the versions of other milestones whose fixes it was found to have (data/webview-sources.txt)"""
+    """the WebView's version, the day it came out, and later versions of older milestones whose fixes it was found to have (data/webview-sources.txt)"""
     w = next(l.split() for l in open(R + '/data/webview-sources.txt') if l.startswith('version '))
     return w[1], w[2], w[3:]
 
 
 def webview_newer():
-    """the stable versions for Android that came out after ours, of any milestone: a new milestone starts while the one before still gets the fixes first;
-    and later ones of our milestone"""
+    """(the highest stable version for the WebView if it is not ours, else None; the lower ones for Android that came out after ours: a new milestone starts
+    while the one before it still gets the fixes first)"""
     ours_, day, has = webview()
     num = lambda v: tuple(map(int, v.split('.')))
     found = {}
-    for p in 'Android', 'Webview':
+    for p in 'Webview', 'Android':
         rows = json.loads(get('https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=%s&num=50' % p) or b'[]')
         if not rows:
             sys.exit('security: no stable versions for %s from chromiumdash.appspot.com' % p)
         for r in rows:
             d = time.strftime('%Y-%m-%d', time.gmtime(r['time'] / 1000))
             found[r['version']] = min(d, found.get(r['version'], d))
-    return ['%s (%s)' % (v, d) for v, d in sorted(found.items(), key=lambda x: num(x[0]))
-            if v != ours_ and v not in has and (d > day or num(v)[:3] == num(ours_)[:3] and num(v) > num(ours_))]
+        top = max(found, key=num) if p == 'Webview' else top
+    late = ['%s (%s)' % (v, d) for v, d in sorted(found.items(), key=lambda x: num(x[0])) if num(v) < num(ours_) and v not in has and d > day]
+    return top if num(top) > num(ours_) else None, late
 
 
 def current():
@@ -122,7 +123,10 @@ def current():
     level = re.search(r'^\+.*string_value: "(.*?)"', open(R + '/aosp/patches/build-release-0001-security-patch-level.diff').read(), re.M).group(1)
     if 'last complete month: ' + level not in text.getvalue():
         out.append('AOSP: security_patch is %s, but %s' % (level, text.getvalue().strip().split('\n')[-1]))
-    out += ['WebView: %s is out, here is %s' % (v, webview()[0]) for v in webview_newer()]
+    top, late = webview_newer()
+    out += ['WebView: %s is out, here is %s' % (top, webview()[0])] if top else []
+    if late:
+        print('WARNING: %s came out after our WebView %s and may have security fixes it lacks (docs/webview.md)' % (', '.join(late), webview()[0]))
     for l in out:
         print(l)
     return bool(out)

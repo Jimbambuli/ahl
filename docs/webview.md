@@ -17,10 +17,10 @@ The WebView and Android's patch level go up together, once a month and before ev
 (`aosp/security/README.md`), then the newest stable WebView; commit, test, then build. No build changes a version on its own. The version and the day it
 came out are in `data/webview-sources.txt` and nowhere else.
 
-The highest number is not always the safest: a new milestone starts with a small share of users ("early stable"), while the one before it still gets the
-security fixes first. AHL delivers no WebView that lacks a fix another stable version has. So `make-ahl package` ends when a stable version of any
-milestone came out after ours. If ours has its fixes all the same (the bug numbers of the newest "Stable Channel Update for Desktop" in the log of our
-branch), add that version at the end of the line `version` in `data/webview-sources.txt`.
+The newest is the highest stable version for the WebView; `make-ahl package` ends if ours is lower. A new milestone starts with a small share of users
+("early stable"), while the one before it still gets the security fixes first. If such an older one came out after ours, `make-ahl package` warns and goes on.
+Then compare: the bug numbers of the newest "Stable Channel Update for Desktop", whose fixes Android's version has as well, in the log of our branch. If
+nothing is missing, add that version at the end of the line `version` in `data/webview-sources.txt`; else take the next version of our branch soon.
 
 ## A new version
 
