@@ -13,6 +13,7 @@ CtsVcnTestCases
 [bt: a fake BlueZ, with which the world has Bluetooth]
 CtsBluetoothTestCases
 CtsMediaAudioTestCases
+CtsNearbyFastPairTestCases
 CtsRangingTestCases
 
 [alone: image, sound or frame timing; not measured with other worlds beside it]
@@ -144,10 +145,8 @@ CtsTestHarnessModeTestCases
 CtsSystemUiHostTestCases
 CtsTileServiceTestCases
 
-[skip: for now: they wait for their time limits, 20 minutes and more each (the cause is open)]
+[skip: a native crash of a program of the shell leaves no report (/data/tombstones/*.pb), for which the tests wait without a limit]
 CtsCrashDetailHostTestCases
-CtsGwpAsanTestCases
-CtsJdwpTestCases
 
 [skip: the tests of CtsMedia* and CtsTextClassifierTestCases once more, from the same sources, for updates of the media modules]
 Mcts*
