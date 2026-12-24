@@ -136,7 +136,7 @@ step hibernation        :1963 AppHibernationService
 step artmanager         :1967 DexOptHelper.initializeArtManagerLocal
 step updatepackages     :1970-1978 PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
 #                       the world and at the first after an update of it (DexOptHelper: reasons first-boot, boot-after-ota; the
-#                       world's fingerprints, device-world.sh), by artd into /data/dalvik-cache for the apps of read-only partitions
+#                       world's fingerprints, device-world.sh), by artd; the apps of read-only partitions have the build's code
 step locksettings       :1999 LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
 step voiceinteraction   :2044 VoiceInteractionManagerService (Activity.isLocalVoiceInteractionSupported asks it without a check: an app got its

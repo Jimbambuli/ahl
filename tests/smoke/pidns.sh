@@ -48,6 +48,8 @@ if [ "$mode" = in ]; then
   # unlocked: LockSettingsService unwrapped its synthetic password (keystore2's locksettings keys)
   grep '^ro.debuggable=' $AHL_RUN/device/props.txt | sed 's/^/world-prop /' >> $O/props.txt
   echo "user-state 0 $(sh activity get-started-user-state 0 2>&1 | tr -d '\r' | tail -1)" >> $O/props.txt
+  # code in the global dalvik-cache, as the background dexopt compiles an app of a read-only partition
+  sh package compile -m speed -f com.android.providers.userdictionary > $O/compile.txt 2>&1
   # AHL's tasks' service of the desktop (the window bar's requests), which the system finds: the shell's request for no window
   sh ahl.desktop_tasks request 0 move > $O/desktop-tasks.txt 2>&1
   # the network watchlist's configuration in the world (on a device ConfigUpdater puts it there): its hash for the apps' step
@@ -321,7 +323,7 @@ if [ "$mode" = check ]; then
     chk "$n: the other's directories of the shared storage by their paths (/storage/emulated/0, /sdcard, the data directory's): ENOENT for every operation" "[ \$(grep -c '^NSP t ext:$other ' $L) -ge 19 ] && ! grep '^NSP t ext:$other ' $L | grep -qv '=e2\$'"
     chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other\$' $L"
     # the world's global dalvik-cache (box.sh appzygote): read only for every app (EROFS; EACCES where the file's mode refuses)
-    chk "$n: the world's dalvik-cache (the boot dexopt's code) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
+    chk "$n: the world's dalvik-cache (the system's apps compiled again) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
   done
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"

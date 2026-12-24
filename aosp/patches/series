@@ -87,6 +87,7 @@ frameworks/base frameworks-base-0033-display-focus-as-the-desktop-has-it.diff
 packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-schedules-only-downloads-without-a-job.diff
 packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff
 packages/modules/Permission packages-modules-Permission-0002-sms-role-falls-back-to-no-other-app.diff
+packages/modules/Permission packages-modules-Permission-0003-no-dexpreopt-of-the-resources-app.diff
 packages/modules/DeviceLock packages-modules-DeviceLock-0001-apex-without-the-controller-app.diff
 packages/modules/Nfc packages-modules-Nfc-0001-apex-without-the-nfc-app.diff
 packages/modules/RemoteKeyProvisioning packages-modules-RemoteKeyProvisioning-0001-apex-without-its-app.diff
@@ -116,6 +117,7 @@ frameworks/base frameworks-base-0045-size-compatibility-scales-up-a-freeform-win
 frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by-its-own-task-only.diff
 frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-app-below-its-caption.diff
 build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff
+build/soong build-soong-0002-dexpreopt-the-apps-of-an-apex.diff
 system/memory/lmkd system-memory-lmkd-0004-full-swap-counts-only-when-the-file-pages-cannot-make-up-for-it.diff
 frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff
 packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-session-over-a-socket.diff
