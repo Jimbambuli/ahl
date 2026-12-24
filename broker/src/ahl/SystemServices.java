@@ -155,6 +155,7 @@ final class SystemServices {
         steps.put("setsys", () -> {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
             ams.setSystemProcess();
+            compat.registerPackageReceiver(ctx);   // the shell's overrides of an app are checked again when it is installed or updated
         });
         steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
         steps.put("resources", () -> {
