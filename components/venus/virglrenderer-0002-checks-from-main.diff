@@ -17,6 +17,7 @@ fd10f6de proxy: old_busy_mask bookkeep should be lock protected
 e18f8c00 vkr: avoid leaking shm fd on the import path
 50282235 vkr: destroy device level object_mutex after device objects release
 6f7a604d proxy: skip resource tracking upon failed send request of attach
+f7975d85 proxy: add and use proxy_socket_shutdown helper
 a38f337b proxy: destroy worker resource on invalid blob reply
 366afb2f proxy: validate received fd count
 9f63da9c proxy: shut down socket on reply receive failure
@@ -62,7 +63,15 @@ diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
     ctx->timeline_busy_mask |= 1ull << ring_idx;
  
     if (proxy_renderer.flags & VIRGL_RENDERER_ASYNC_FENCE_CB)
-@@ -310,10 +311,14 @@ validate_resource_fd_shm(int fd, uint64_t expected_size)
+@@ -289,6 +290,7 @@ proxy_context_submit_cmd(struct virgl_context *base, const void *buffer, size_t
+    if (size > inlined) {
+       if (!proxy_socket_send_request(&ctx->socket, (const char *)buffer + inlined,
+                                      size - inlined)) {
++         proxy_socket_shutdown(&ctx->socket);
+          proxy_log("failed to submit large cmd buffer");
+          return -1;
+       }
+@@ -310,10 +312,14 @@ validate_resource_fd_shm(int fd, uint64_t expected_size)
     }
  #endif
  
@@ -81,7 +90,7 @@ diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
        return false;
     }
  
-@@ -332,6 +337,17 @@ add_required_seals_to_fd(int fd)
+@@ -332,6 +338,17 @@ add_required_seals_to_fd(int fd)
  #endif
  }
  
@@ -99,7 +108,7 @@ diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
  static int
  proxy_context_get_blob(struct virgl_context *base,
                         uint32_t res_id,
-@@ -393,6 +409,7 @@ proxy_context_get_blob(struct virgl_context *base,
+@@ -393,6 +410,7 @@ proxy_context_get_blob(struct virgl_context *base,
     if (!reply_fd_valid) {
        proxy_log("invalid fd type %d for blob %" PRIu64, reply.fd_type, blob_id);
        close(reply_fd);
@@ -107,7 +116,7 @@ diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
        return -1;
     }
  
-@@ -430,13 +447,7 @@ proxy_context_detach_resource(struct virgl_context *base, struct virgl_resource
+@@ -430,13 +448,7 @@ proxy_context_detach_resource(struct virgl_context *base, struct virgl_resource
     if (!proxy_context_resource_find(ctx, res_id))
        return;
  
@@ -122,7 +131,7 @@ diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
     proxy_context_resource_remove(ctx, res_id);
  }
  
-@@ -492,13 +503,13 @@ proxy_context_attach_resource(struct virgl_context *base, struct virgl_resource
+@@ -492,13 +504,13 @@ proxy_context_attach_resource(struct virgl_context *base, struct virgl_resource
        .fd_type = res_fd_type,
        .size = res_size,
     };
@@ -142,7 +151,20 @@ diff --git a/src/proxy/proxy_context.c b/src/proxy/proxy_context.c
 diff --git a/src/proxy/proxy_socket.c b/src/proxy/proxy_socket.c
 --- a/src/proxy/proxy_socket.c
 +++ b/src/proxy/proxy_socket.c
-@@ -155,12 +155,19 @@ proxy_socket_receive_reply_internal(struct proxy_socket *socket,
+@@ -54,6 +54,12 @@ proxy_socket_fini(struct proxy_socket *socket)
+    close(socket->fd);
+ }
+ 
++void
++proxy_socket_shutdown(struct proxy_socket *socket)
++{
++   shutdown(socket->fd, SHUT_RDWR);
++}
++
+ bool
+ proxy_socket_is_connected(const struct proxy_socket *socket)
+ {
+@@ -155,12 +161,19 @@ proxy_socket_receive_reply_internal(struct proxy_socket *socket,
     }
  
     if (!proxy_socket_recvmsg(socket, &msg))
@@ -164,7 +186,7 @@ diff --git a/src/proxy/proxy_socket.c b/src/proxy/proxy_socket.c
  
        memcpy(fds, received_fds, sizeof(*fds) * received_fd_count);
        *out_fd_count = received_fd_count;
-@@ -169,6 +176,10 @@ proxy_socket_receive_reply_internal(struct proxy_socket *socket,
+@@ -169,6 +182,10 @@ proxy_socket_receive_reply_internal(struct proxy_socket *socket,
     }
  
     return true;
@@ -175,6 +197,19 @@ diff --git a/src/proxy/proxy_socket.c b/src/proxy/proxy_socket.c
  }
  
  bool
+diff --git a/src/proxy/proxy_socket.h b/src/proxy/proxy_socket.h
+--- a/src/proxy/proxy_socket.h
++++ b/src/proxy/proxy_socket.h
+@@ -24,6 +24,9 @@ proxy_socket_init(struct proxy_socket *socket, int fd);
+ void
+ proxy_socket_fini(struct proxy_socket *socket);
+ 
++void
++proxy_socket_shutdown(struct proxy_socket *socket);
++
+ bool
+ proxy_socket_is_connected(const struct proxy_socket *socket);
+ 
 diff --git a/src/venus/vkr_allocator.c b/src/venus/vkr_allocator.c
 --- a/src/venus/vkr_allocator.c
 +++ b/src/venus/vkr_allocator.c
