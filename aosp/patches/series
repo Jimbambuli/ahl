@@ -152,3 +152,4 @@ frameworks/base frameworks-base-0051-the-print-spooler-starts-with-the-first-pri
 packages/modules/Connectivity packages-modules-Connectivity-0005-tethering-asks-for-a-tethering-apn-with-telephony-data-only.diff
 packages/apps/DeskClock packages-apps-DeskClock-0001-the-icon-an-activity-alias-of-its-own.diff
 packages/apps/DeskClock packages-apps-DeskClock-0002-a-missed-alarm-without-its-parent-is-told.diff
+packages/apps/DeskClock packages-apps-DeskClock-0003-notification-channels-in-use-are-not-deleted.diff

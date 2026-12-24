@@ -1,0 +1,39 @@
+DeskClock: notification channels in use are not deleted
+
+At each start it deletes six channels as old ones, but its alarm, timer and
+stopwatch notifications still use these: a running timer's notification went
+with its channel, also when another app's timer was DeskClock's first use.
+
+diff --git a/src/com/android/deskclock/NotificationUtils.kt b/src/com/android/deskclock/NotificationUtils.kt
+index 0cb2d55..af052e0 100644
+--- a/src/com/android/deskclock/NotificationUtils.kt
++++ b/src/com/android/deskclock/NotificationUtils.kt
+@@ -121,13 +121,6 @@ object NotificationUtils {
+         nm.createNotificationChannel(channel)
+     }
+ 
+-    private fun deleteChannel(nm: NotificationManagerCompat, channelId: String) {
+-        val channel: NotificationChannel? = nm.getNotificationChannel(channelId)
+-        if (channel != null) {
+-            nm.deleteNotificationChannel(channelId)
+-        }
+-    }
+-
+     private fun getAllExistingChannelIds(nm: NotificationManagerCompat): Set<String> {
+         val result: MutableSet<String> = ArraySet()
+         for (channel in nm.getNotificationChannels()) {
+@@ -144,14 +137,6 @@ object NotificationUtils {
+ 
+         val nm: NotificationManagerCompat = NotificationManagerCompat.from(context)
+ 
+-        // These channels got a new behavior so we need to recreate them with new ids
+-        deleteChannel(nm, "alarmLowPriorityNotification")
+-        deleteChannel(nm, "alarmHighPriorityNotification")
+-        deleteChannel(nm, "StopwatchNotification")
+-        deleteChannel(nm, "alarmNotification")
+-        deleteChannel(nm, "TimerModelNotification")
+-        deleteChannel(nm, "alarmSnoozeNotification")
+-
+         // We recreate all existing channels so any language change or our name changes propagate
+         // to the actual channels
+         val existingChannelIds = getAllExistingChannelIds(nm)
