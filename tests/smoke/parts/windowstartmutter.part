@@ -1,0 +1,10 @@
+# smoke part windowstartmutter: the part windowstart (windowstart.sh) in a test session of GNOME's compositor (mutter --headless)
+group=1
+order=274
+limit=600
+files="appdrive.py mutterseat.py notifyd.py portalfake.py windowstart.sh windowshot.py serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-windowstartmutter
+  if ! command -v mutter > /dev/null; then echo "windowstartmutter FAILED (no mutter on this machine)"; failed windowstartmutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/windowstart.sh $TREE $O > $O.txt 2>&1; then echo "windowstartmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "windowstartmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowstartmutter; fi
+}
