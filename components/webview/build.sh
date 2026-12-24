@@ -6,7 +6,7 @@
 #                            its own outputs from the same sources
 #   build.sh compile [ARCH]  system_webview_64_apk; ended at any time, it goes on where it was. Exit 75: not finished after AHL_WEBVIEW_SECONDS
 #   build.sh pack [ARCH]     symbols/: the library with its functions' names, by its build id (docs/webview.md, A crash); release/: the APK, args.gn and SHA256SUMS; the lines for components/webview.sh and data/webview-sources.txt on stdout
-# env: AHL_WEBVIEW_DIR (all of it: sources, outputs, caches, temporary files; about 120 GB, never emptied here), AHL_WEBVIEW_KEEP_GB (memory left to
+# env: AHL_WEBVIEW_DIR (all of it: sources, outputs, caches, temporary files; 67 GB with one architecture built, never emptied here), AHL_WEBVIEW_KEEP_GB (memory left to
 # the machine, default 16), AHL_WEBVIEW_MEM_GB (the build's limit, default 24; it starts when that and the rest are available), AHL_WEBVIEW_JOBS (default: one per 2 GB of the limit),
 # AHL_WEBVIEW_SECONDS (default 6600)
 set -eo pipefail
