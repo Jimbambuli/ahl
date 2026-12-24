@@ -109,10 +109,13 @@ views() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python
 winpos() { dumpsys window windows | awk -v p="$1/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 8, RLENGTH - 9); sub(",", " ", s); print s; exit}'; }
 # tap SELECTOR [WINDOW-REGEX]: a tap (InputManager) in the middle of the view (see the head); fails if there is none
 tap() {
-  local v; for i in $(seq 50); do v=$(views "${2:-.}" | python3 -I $B/viewdump.py --pick "$1") && break; sleep 0.2; done
+  local v l; for i in $(seq 50); do l=$(views "${2:-.}"); v=$(python3 -I $B/viewdump.py --pick "$1" <<< "$l") && break; sleep 0.2; done
   [ -n "$v" ] || { echo "tap $1: no such view" >> $O/drive.txt; return 1; }
+  await 30 touchable $(python3 -I $B/viewdump.py --window "$1" <<< "$l") || echo "tap $1: its window takes no touch" >> $O/drive.txt
   echo "tap $1 at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1
 }
+# touchable HASH: that window is on the screen for the input dispatcher (the dump has a new window's views before that)
+touchable() { dumpsys input | grep -E "[ :]name=$1 .* inputConfig=" | grep -qv 'inputConfig=[^,]*NOT_VISIBLE'; }
 text() { sh input text "$1" >> $O/drive.txt 2>&1; }   # into the focused view
 key() { sh input keyevent "$@" >> $O/drive.txt 2>&1; }
 

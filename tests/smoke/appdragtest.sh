@@ -31,6 +31,8 @@ got() { await 5 more $D 'received file \[Desktop Entry\]' $1; }
 $CLI $B/hello.apk > $O/install.txt 2>&1; await 30 test -f $DATA/applications/$E
 touch $APPSLOG/testdnd.log; $F hold & HP=$!
 $T/own/bin/testdnd --move x 2>> $D & DP=$!; await 10 grep -q shown $D
+# a message with a button stays longer than its 2.75 s, which a busy machine needs to find the button
+$CLI shell cmd settings put secure accessibility_interactive_ui_timeout_ms 60000 > /dev/null 2>&1
 $CLI --size 900x700 $S > /dev/null 2>&1; await 30 seen shown_apps; sleep 2
 drive $S move:20,20 > /dev/null; drive testdnd move:1150,600 > /dev/null; sleep 1
 spectacle -b -n -f -o $O/shot-list.png > /dev/null 2>&1
