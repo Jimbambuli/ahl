@@ -14,9 +14,6 @@ android_app {
     optimize: {
         enabled: false,
     },
-    dex_preopt: {
-        enabled: false,
-    },
 }
 
 // its privileged permissions (ro.control_privapp_permissions=enforce)
