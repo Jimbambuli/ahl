@@ -245,6 +245,7 @@ def run(a):
     global TREE
     lists = module_list(); resume = a.resume is not None; lock(fcntl.LOCK_SH)
     if a.tree: TREE = a.tree.resolve()
+    os.environ['AHL_TREE'] = str(TREE)   # the worlds' own ahl takes it before its place
     if resume:
         out = a.resume.resolve(); plan = json.loads((out / 'run.json').read_text())
     else:
