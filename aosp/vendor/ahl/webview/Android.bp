@@ -1,0 +1,14 @@
+// The APK for external/chromium-webview's module (patch apk-of-ahl): Chromium's WebView as components/webview.sh puts it here
+filegroup {
+    name: "ahl_webview_apk",
+    srcs: ["webview.apk"],
+    visibility: ["//external/chromium-webview"],
+}
+
+// what of it asks Google's servers on its own: off (SystemConfig's component-override)
+prebuilt_etc {
+    name: "sysconfig_ahl_webview",
+    src: "sysconfig-ahl-webview.xml",
+    filename_from_src: true,   // SystemConfig reads *.xml only
+    sub_dir: "sysconfig",
+}

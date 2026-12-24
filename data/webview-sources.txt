@@ -1,15 +1,26 @@
-# The WebView is AOSP's prebuilt Chromium. Its parts under a licence that asks for the source code (LGPL, MPL), for make-ahl sources
+# The WebView is Chromium's (components/webview.sh). Its parts under a licence that asks for the source code (LGPL, MPL), for make-ahl sources
 # (tools/sources.py): those its credits name (licenses/webview-credits.html.gz) that are built for Android. Not in it, though the credits, which
 # are of all of Chromium's platforms, name them: hunspell, liblouis, libbrlapi, libusb, libsecret, GTK, Speech Dispatcher, plasma-wayland-protocols,
 # v4l-utils, NSS and Mozilla's certificate code, ISimpleDOM (Linux, ChromeOS or Windows alone), axe-core (Chromium's tests). Eigen has headers only: that TensorFlow Lite is in the WebView speaks for it.
 # The commits are those of the release's tag and of its DEPS. TREE is git's name of the directory's content (git rev-parse COMMIT:PATH), the
 # checksum of what is downloaded. A new WebView needs new lines: make-ahl sources ends if the version is another.
-version 134.0.6998.135
+# VERSION and the day Chrome for Android got it (chromereleases.googleblog.com): the one place of both, for the build and tools/security.py.
+# Then the later versions of other milestones, if any, whose security fixes it was found to have as well, as far as they are
+# in the WebView (159.0.8154.112: CVE-2026-155244, -155246, -155251 and -155255 are not there: Background Fetch is off, the rest is Chrome's own code).
+version 160.0.8195.60 2026-12-16 159.0.8154.109 159.0.8154.112
 # DIRECTORY REPOSITORY COMMIT LICENCE PATH TREE
-chromium/third_party/blink/common  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/common  01dee97654a2e6ac9a880667340596bc4c23c404
-chromium/third_party/blink/public  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.1-or-later  third_party/blink/public  e263476cebd87702fe0912908e65be3ce3f3c963
-chromium/third_party/blink/renderer  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  LGPL-2.0-or-later,LGPL-2.1-or-later  third_party/blink/renderer  78ccc7778335bff5dbb200bbca4bb74739ed0c76
-chromium/base/third_party/nspr  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  MPL-1.1  base/third_party/nspr  094a44df5d4fa9034eab2f1b1fa4b0fec18d1a57
-chromium/url/third_party/mozilla  https://chromium.googlesource.com/chromium/src  ce0f328d1efe65e6be766d7219387fff567ffdf5  MPL-1.1  url/third_party/mozilla  df8c4fa73daf73217b38afe0a7724c5f4f15ac86
-chromium/third_party/ffmpeg  https://chromium.googlesource.com/chromium/third_party/ffmpeg  d10a0f8bf5ddcce572df95105152bc74041cae0c  LGPL-2.1-or-later  .  9e8877f9c42810ebc7aedda46d98221c7b57eb41
-chromium/third_party/eigen3/src  https://chromium.googlesource.com/external/gitlab.com/libeigen/eigen  2a35a917be47766a895be610bedd66006980b7e6  MPL-2.0  .  2ed1e41d324b266779750e781d04a1a61865a6f4
+chromium/third_party/blink/common  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  LGPL-2.1-or-later  third_party/blink/common  2d09a902419aad1e209326654c16f41ed88200a9
+chromium/third_party/blink/public  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  LGPL-2.1-or-later  third_party/blink/public  b50aa0463713f2d29b14fbfb33bf7c885b9c9125
+chromium/third_party/blink/renderer  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  LGPL-2.0-or-later,LGPL-2.1-or-later  third_party/blink/renderer  c8b955632721976072d1efb2f4155505a7f0e13f
+chromium/base/third_party/nspr  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-1.1  base/third_party/nspr  59de1f2839064b8f14ded0be60a61928e2c4cebd
+chromium/url/third_party/mozilla  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-1.1  url/third_party/mozilla  2d52b2c7c6cb33961c07433c457a0b4ea869e6ca
+chromium/third_party/ffmpeg  https://chromium.googlesource.com/chromium/third_party/ffmpeg  69fcec9338cdd9f1c48ee80851c2edbb337328b7  LGPL-2.1-or-later  .  7514fc3ba211f15e34a79b1782a165150b5266b8
+chromium/third_party/eigen3/src  https://chromium.googlesource.com/external/gitlab.com/libeigen/eigen  811a18cca6d2c9b66036ed38d2b7a0cbdeaa1a42  MPL-2.0  .  00c962be067f96e872d29f823567a3346a2885f4
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-v0_6  bef8ed77c0a313a9d130e264568c6e8ac600934c
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-core-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-core-v0_6  1b5e757465451b1e87709d0dcf016dbacf230f2d
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-common-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-common-v0_6  f6a889e73d31820e4f5d4a7e96764c6d823a3eee
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-metadata-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-metadata-v0_6  3d43b8b57e9f0ce6c7947da4474f9f06590fffbd
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-bundle-flac-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-bundle-flac-v0_6  0df3cefea5b9bf74c248b8b467d2780475d73f22
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-bundle-mp3-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-bundle-mp3-v0_6  4ba7ed1f2544ac407a28c4fcab1f0842840e44ea
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-codec-pcm-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-codec-pcm-v0_6  88038a6dfbed04cfc415e7f8af86a4bf9af2add8
+chromium/third_party/rust/chromium_crates_io/vendor/symphonia-codec-vorbis-v0_6  https://chromium.googlesource.com/chromium/src  c63758ea9983d2ff472db32bdb71892d3cae06c5  MPL-2.0  third_party/rust/chromium_crates_io/vendor/symphonia-codec-vorbis-v0_6  d8bacdbe4da2e09e595ae6ab99b0e0187e8cb84e

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the WebView's field trials: the service has a job of its own fetch their list from clientservices.googleapis.com; without it Chromium's
+     defaults hold (VariationsSeedLoader takes a service it cannot bind) -->
+<config>
+    <component-override package="com.android.webview">
+        <component class="org.chromium.android_webview.services.VariationsSeedServer" enabled="false" />
+    </component-override>
+</config>

@@ -1,0 +1,11 @@
+# smoke part webmedia: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=1
+order=391
+files="appdrive.py notifyd.py pkg.sh webmediatest.sh"
+# what the WebView plays and draws, and what it does not fetch on its own
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-webmedia
+  open_part webmedia || if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/webmediatest.sh > $O.txt 2>&1
+  then echo "webmedia ok $(( $(date +%s)-T0 )) s ($O)"; else echo "webmedia FAILED ($O.txt)"; cat $O.txt; failed webmedia; fi
+}

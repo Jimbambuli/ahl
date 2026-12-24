@@ -118,7 +118,8 @@ check_no_aosp_sed() {
 # $X/vendor/ahl is exactly our aosp/vendor/ahl: a module directory removed here leaves the tree too
 sync_vendor() {
   mkdir -p $X/vendor/ahl
-  rsync -rlc --delete $R/aosp/vendor/ahl/ $X/vendor/ahl/
+  rsync -rlc --delete --exclude=/webview/webview.apk $R/aosp/vendor/ahl/ $X/vendor/ahl/
+  ( source $R/components/webview.sh; webview_apk )
 }
 build() {
   # the AOSP tree is shared by every build: patches, vendor sync, m and the output copy under one lock

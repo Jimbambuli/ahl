@@ -7,7 +7,7 @@ build/release build-release-0001-security-patch-level.diff
 build/soong build-soong-0001-boot-image-uncompressed.diff
 build/soong build-soong-0002-dexpreopt-apps-of-an-apex.diff
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-composer.diff
-external/chromium-webview external-chromium-webview-0001-libraries-of-one-architecture.diff
+external/chromium-webview external-chromium-webview-0001-apk-of-ahl.diff
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-and-fences.diff
 external/mesa3d external-mesa3d-0002-gralloc-cros-colour-of-a-buffer.diff
 external/mesa3d external-mesa3d-0003-venus-descriptor-pools-for-ycbcr.diff

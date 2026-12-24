@@ -1,0 +1,20 @@
+# GN arguments of the WebView (components/webview/build.sh): Chromium as it is, after android_webview/docs/aosp-system-integration.md.
+# build.sh adds the architecture's lines. Keep them as they are: a changed line can make the next build a full one.
+target_os = "android"
+is_official_build = true
+android_channel = "stable"
+is_chrome_branded = false
+
+# H.264 and AAC, as AOSP's prebuilt has them
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+
+# no Google keys, and none of the field trials Chromium's developers test with
+use_official_google_api_keys = false
+disable_fieldtrial_testing_config = true
+
+# no debug information, which the delivered library has not in any case; build.sh keeps the functions' names of each version (symbols/)
+symbol_level = 0
+
+# as Chromium's own releases: optimized for where real use spends its time, the rest for size. The profile is the one the tag names for the architecture
+chrome_pgo_phase = 2

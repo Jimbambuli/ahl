@@ -34,9 +34,9 @@ libFFTEm
 # it preloads each, so every one the file names is there)
 public.libraries.android.txt
 libamidi libcamera2ndk libOpenMAXAL libOpenSLES libRS libstdc++
-# the WebView provider (AOSP's prebuilt Chromium WebView of the device build, product app) and the feature that has the
+# the WebView provider (Chromium's, components/webview.sh, as AOSP's module webview; product app; its field trials off) and the feature that has the
 # system start WebViewUpdateService and apps use a WebView (SystemServer, WebViewFactory.isWebViewSupported)
-webview android.software.webview.prebuilt.xml
+webview sysconfig_ahl_webview android.software.webview.prebuilt.xml
 # the starter's settings of an app: the provider of the system process that hands its calls to the broker (aosp/vendor/ahl/appconfig)
 AhlAppConfig
 # files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
