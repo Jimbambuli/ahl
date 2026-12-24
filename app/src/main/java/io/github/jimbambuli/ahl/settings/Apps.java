@@ -88,7 +88,8 @@ final class Apps {
         if (c.getPackageManager().getLaunchIntentForPackage(ai.packageName) == null) return false;
         try {
             if ((Boolean) ApplicationInfo.class.getMethod("isSignedWithPlatformKey").invoke(ai)) return false;
-            android.app.LocaleConfig config = new android.app.LocaleConfig(c.createPackageContext(ai.packageName, 0));
+            // what the app declares: an override it set itself is only for the system to read (READ_APP_SPECIFIC_LOCALES)
+            android.app.LocaleConfig config = android.app.LocaleConfig.fromContextIgnoringOverride(c.createPackageContext(ai.packageName, 0));
             return config.getStatus() == android.app.LocaleConfig.STATUS_SUCCESS && !config.getSupportedLocales().isEmpty();
         } catch (ReflectiveOperationException | PackageManager.NameNotFoundException | RuntimeException e) {
             return false;
