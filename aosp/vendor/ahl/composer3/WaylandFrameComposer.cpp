@@ -2034,12 +2034,13 @@ const wl_registry_listener kRegistry = {global, globalRemove};
 // a token the bridge asked for (askToken): task id's window is activated with it, if it is still there
 struct TokenFor {
     State* st;
-    int32_t id;
+    int32_t id, by;
 };
 void activationDone(void* data, xdg_activation_token_v1* token, const char* value) {
     std::unique_ptr<TokenFor> f(static_cast<TokenFor*>(data));
     xdg_activation_token_v1_destroy(token);
     std::scoped_lock l(f->st->mu);
+    if (f->id == 0) { f->st->tell("token %d %s", f->by, value); return; }
     auto a = f->st->asked.find(f->id);
     if (a == f->st->asked.end() || !a->second.token.empty()) return;   // the task is gone, or the launcher's token came
     a->second.token = value;
@@ -3202,22 +3203,25 @@ void State::activateWith(Task* t) {
 }
 
 // a token for the user's last input in the window of task by, whose app started task id: asked for at the start, as the app
-// may end that window before the new one is there. grace: only within AOSP's grace period after the input. mu held
+// may end that window before the new one is there. grace: only within AOSP's grace period after the input. id 0: for a
+// program of the desktop that the app opens, told to the broker ("token BY TOKEN", "-" for none). mu held
 void State::askToken(int32_t id, int32_t by, bool grace) {
     auto it = tasks.find(by);
     if (activation == nullptr || seat == nullptr || it == tasks.end() || it->second->surface == nullptr || it->second->inputSerial == 0) {
         ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user there: no activation", id, by);
+        if (id == 0) tell("token %d -", by);
         return;
     }
     const Task* from = it->second.get();
     if (const int64_t since = nowNs() - from->inputAt; grace && since >= kStartGraceNs) {
         ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user within %" PRId64 " s (the last %.1f s before): no "
               "activation", id, by, kStartGraceNs / 1000000000, static_cast<double>(since) / 1e9);
+        if (id == 0) tell("token %d -", by);
         return;
     }
-    asked.try_emplace(id);
+    if (id != 0) asked.try_emplace(id);
     xdg_activation_token_v1* token = xdg_activation_v1_get_activation_token(activation);
-    xdg_activation_token_v1_add_listener(token, &kActivationToken, new TokenFor{this, id});
+    xdg_activation_token_v1_add_listener(token, &kActivationToken, new TokenFor{this, id, by});
     xdg_activation_token_v1_set_serial(token, from->inputSerial, seat);
     xdg_activation_token_v1_set_surface(token, from->surface);
     if (auto app = told.find(id); app != told.end()) xdg_activation_token_v1_set_app_id(token, app->second.first.c_str());
@@ -3650,6 +3654,11 @@ void State::taskLine(const std::string& line) {
         }
         if (topTask == id) topTask = 0;
         tasks.erase(it);
+        return;
+    }
+    if (sscanf(line.c_str(), "token %d", &id) == 1) {   // the app of the task opens a program of the desktop
+        std::unique_lock l(mu);
+        askToken(0, id, true);
         return;
     }
     if (sscanf(line.c_str(), "export %d", &id) == 1) {   // answered "exported ID HANDLE", "-" for none

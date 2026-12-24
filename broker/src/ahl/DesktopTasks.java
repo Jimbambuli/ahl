@@ -266,6 +266,9 @@ final class DesktopTasks {
                     } else if (w[0].equals("exported") && w.length > 2) {
                         java.util.concurrent.CompletableFuture<String> f = exports.remove(id);
                         if (f != null) f.complete(w[2]);
+                    } else if (w[0].equals("token") && w.length > 2) {
+                        java.util.concurrent.CompletableFuture<String> f = tokens.remove(id);
+                        if (f != null) f.complete(w[2]);
                     } else if (w[0].equals("outside")) {
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_OUTSIDE);
                     } else if (w[0].equals("blur")) {
@@ -754,15 +757,28 @@ final class DesktopTasks {
     private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> exports = new java.util.concurrent.ConcurrentHashMap<>();
     /** The task's window as a portal's parent_window (xdg-foreign); "" where it has none or the compositor lacks the protocol. Waits for the bridge */
     static String parentWindow(int id) {
-        java.util.concurrent.CompletableFuture<String> f = exports.computeIfAbsent(id, k -> new java.util.concurrent.CompletableFuture<>());
-        send("export " + id);
+        String h = ask("export", exports, id);
+        return h == null ? "" : "wayland:" + h;
+    }
+
+    private static final java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> tokens = new java.util.concurrent.ConcurrentHashMap<>();
+    /** An activation token for a program of the desktop that the active task's app opens, for the user's last input there (xdg-activation-v1); null: none. Waits for the bridge */
+    static String activationToken() {
+        int id = active;
+        return id == 0 ? null : ask("token", tokens, id);
+    }
+
+    /** the bridge's answer to "WHAT ID", null for none */
+    private static String ask(String what, java.util.Map<Integer, java.util.concurrent.CompletableFuture<String>> asked, int id) {
+        java.util.concurrent.CompletableFuture<String> f = asked.computeIfAbsent(id, k -> new java.util.concurrent.CompletableFuture<>());
+        send(what + " " + id);
         try {
             String h = f.get(2, java.util.concurrent.TimeUnit.SECONDS);
-            return h.equals("-") ? "" : "wayland:" + h;
+            return h.equals("-") ? null : h;
         } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-            exports.remove(id, f);
-            D.warn("desktop tasks: export " + id + ": " + e);
-            return "";
+            asked.remove(id, f);
+            D.warn("desktop tasks: " + what + " " + id + ": " + e);
+            return null;
         }
     }
 
