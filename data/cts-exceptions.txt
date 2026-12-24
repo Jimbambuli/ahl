@@ -356,6 +356,8 @@ android.content.pm.cts.PackageManagerTest#testInstallArchivedFromArchivedWithUse
 android.content.pm.cts.PackageManagerTest#testInstallArchivedUpdate
 
 [CTS' shim APEX and its apps (com.android.apex.cts.shim, com.android.cts.ctsshim) are not in the world, whose APEXes come with the product]
+android.appenumeration.cts.AppEnumerationTests#queriesNothingUsesLibrary_canSeeLibraryPackage
+android.appenumeration.cts.AppEnumerationTests#queriesNothingUsesOptionalLibrary_canSeeLibraryPackage
 android.content.pm.cts.PackageManagerTest#testGetApplicationInfo_ApexSupported_MatchesApex
 android.content.pm.cts.PackageManagerTest#testGetInstalledPackages_ApexSupported_MatchesApex
 android.content.pm.cts.PackageManagerTest#testGetNamesForUids_valid
@@ -818,3 +820,5 @@ android.server.wm.animations.SplashscreenTests#testSplashscreenContent_FreeformW
 
 [CVE-2026-28620 (aosp/security/2026-09): the intent of an intent gets its URI grant only if its creator may give it too; the creator is the test's app, which does not see the provider. Android 17 has the same check]
 android.appenumeration.cts.AppEnumerationTests#startActivityWithPersistableUriGrant_canSeeProviderAfterUpdated
+android.appenumeration.cts.AppEnumerationTests#startActivityWithUriGrant_cannotSeeProviderAfterUpdated
+android.appenumeration.cts.AppEnumerationTests#startActivityWithUri_canSeePermissionProtectedProvider
