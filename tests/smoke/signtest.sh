@@ -8,18 +8,22 @@ new() { wc -l < $1 2> /dev/null || echo 0; }
 since() { tail -n +$(($2 + 1)) $1 2> /dev/null; }
 swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && return 0; sleep 0.1; done; echo "timeout: $3"; return 1; }
 apk() { ls $REG/*/$P-*/base.apk 2> /dev/null | head -1; }   # where PackageManager installed it (/data/app/~~X/PACKAGE-Y)
-# a new broker (PackageManager scans /data/app); S: system.log's lines before it
-again() { $CLI stop > /dev/null 2>&1; S=$(new $SYS); $CLI --list > $O/list.txt 2>&1; cp $SYS $O/system-$1.log; }
-listed() { grep -q "^$P" $O/list.txt; }
-collected() { since $SYS $S | grep -q "/$P-[^ ]* changed; collecting certs"; }
+# a new broker (PackageManager scans /data/app): list-N.txt, and system-N.log with its lines alone. system.log follows logd some time behind (ahl.AppLogs): complete once the scan's last line is there
+again() {
+  N=$1; $CLI stop > /dev/null 2>&1; mv -f $SYS $O/system-$N.before; $CLI --list > $O/list-$N.txt 2>&1
+  for i in $(seq 200); do grep -qa "PackageManager: Time to scan packages" $SYS 2> /dev/null && break; sleep 0.1; done; cp $SYS $O/system-$N.log
+  chk "start $N: the scan is in the log" 'grep -qa "PackageManager: Time to scan packages" $O/system-$N.log'
+}
+listed() { grep -q "^$P" $O/list-$N.txt; }
+collected() { grep -qa "/$P-[^ ]* changed; collecting certs" $O/system-$N.log; }
 # InstallPackageHelper names the directory it scanned and deletes: the /data/app/~~X that holds PACKAGE-Y
-deleted() { local d=${A%/*/base.apk}; since $SYS $S | grep -qF "Deleting invalid package at /data/app/${d##*/}"; }
+deleted() { local d=${A%/*/base.apk}; grep -qaF "Deleting invalid package at /data/app/${d##*/}" $O/system-$N.log; }
 dump() { $CLI shell dumpsys package $P > $O/dump.txt 2>&1; }
 $CLI --install $SA/st.apk > $O/install.txt 2>&1; A=$(apk)
 chk "installed, its signer recorded" 'grep -qx Success $O/install.txt && [ -n "$A" ] && dump && grep -q "signatures:\[[0-9a-f]\{8\}" $O/dump.txt && grep -q "versionCode=1 " $O/dump.txt'
 again 1; chk "not again while its file stays" 'listed && ! collected'
 # APEXes are left out: PackageManager keeps no APEX setting in packages.xml, so it collects their certificates at every start
-chk "no system app is verified again" '! since $SYS $S | grep -v "\.apex changed" | grep -q "^.* /\(system\|product\|vendor\)/.* changed; collecting certs"'
+chk "no system app is verified again" '! grep -av "\.apex changed" $O/system-$N.log | grep -qa "^.* /\(system\|product\|vendor\)/.* changed; collecting certs"'
 touch $A; again 2; chk "another modification time: verified" 'listed && collected'
 again 3; chk "... once" 'listed && ! collected'
 # what is not what was installed
@@ -32,7 +36,7 @@ touch -r $O/st.keep -d '+1 second' $A
 again 4; chk "changed contents: refused and deleted, the others are there" '! listed && deleted && [ ! -e $A ] && $CLI shell cmd package list packages > $O/packages.txt 2>&1 && grep -qx "package:com.android.webview" $O/packages.txt'
 chk "... nothing of it starts" '[ $(rc $CLI $P) != 0 ]'
 n=$(new $L); chk "... who may install it again: its data stays" '[ $(rc $CLI $SA/st.apk) = 0 ] && swait $L $n "ST create" 20'
-A=$(apk); cp $SA/st_key.apk $A; again 5; chk "another signer's APK: refused and deleted" '! listed && deleted'
+A=$(apk); cp $SA/st_key.apk $A; again 5; chk "another signer's APK: refused and deleted" '! listed && deleted && [ ! -e $A ]'
 # what an app can write
 $CLI --install $SA/st.apk > /dev/null 2>&1; A=$(apk); W=$(readlink -f $AHL_HOME)
 paths=/data/app/${A#$REG/}:/data/system/packages.xml:$W/reg/${A#$REG/}:$W/broker/system/packages.xml:$W/run/seed
