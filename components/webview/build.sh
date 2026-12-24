@@ -5,7 +5,7 @@
 #   build.sh gen [ARCH]      out/ARCH/args.gn (args.gn beside this script and the architecture's lines) and GN. ARCH: x86_64 (default) or arm64, each with
 #                            its own outputs from the same sources
 #   build.sh compile [ARCH]  system_webview_64_apk; ended at any time, it goes on where it was. Exit 75: not finished after AHL_WEBVIEW_SECONDS
-#   build.sh pack [ARCH]     release/: the APK, args.gn and SHA256SUMS; the lines for components/webview.sh and data/webview-sources.txt on stdout
+#   build.sh pack [ARCH]     symbols/: the library with its functions' names, by its build id (docs/webview.md, A crash); release/: the APK, args.gn and SHA256SUMS; the lines for components/webview.sh and data/webview-sources.txt on stdout
 # env: AHL_WEBVIEW_DIR (all of it: sources, outputs, caches, temporary files; about 120 GB, never emptied here), AHL_WEBVIEW_KEEP_GB (memory left to
 # the machine, default 16), AHL_WEBVIEW_MEM_GB (the build's limit, default 24; it starts when that and the rest are available), AHL_WEBVIEW_JOBS (default: one per 2 GB of the limit),
 # AHL_WEBVIEW_SECONDS (default 6600)
@@ -93,6 +93,9 @@ pack() {
   local v a g f to url c lic path tree n; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
   [ "$(git -C $S status --porcelain --untracked-files=no | wc -l)" = 0 ] || die "$S has changes"
   mkdir -p $W/release; cp $O/apks/SystemWebView64.apk $W/release/$a; cp $O/args.gn $W/release/$g
+  n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $O/lib.unstripped/libwebviewchromium.so | sed -n 's/.*Build ID: //p')
+  [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $O/lib.unstripped/libwebviewchromium.so > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
+  echo "$n  $a" >> $W/symbols/index.txt; sort -u -o $W/symbols/index.txt $W/symbols/index.txt
   (cd $W/release && sha256sum $a $g > ahl-webview-$v-$A-SHA256SUMS)
   echo "components/webview.sh:"
   echo "WV_SHA256_$A=$(sha256sum < $W/release/$a | cut -d' ' -f1)"

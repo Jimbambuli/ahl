@@ -59,3 +59,16 @@ $B pack
 Siso compares the contents of all inputs, so a step is built again if one of them changed. The exception is the linker's ThinLTO cache
 (`out/ARCH/thinlto-cache`), of which Chromium says that it can lead to different results (crbug.com/1486045). For a build without it remove that
 one directory and `out/ARCH/lib.unstripped/libwebviewchromium.so` before `compile`: the library is then generated and linked as a whole.
+
+## A crash
+
+A crash in the WebView names only addresses of `libwebviewchromium.so`, with the stack through it and the library's BuildId. `pack` keeps the library with the
+names of its functions for every version, about 80 MB each, in `symbols/BUILDID.so.xz` (`symbols/index.txt`: which APK). Keep those of all delivered versions.
+
+```
+xz -dc $AHL_WEBVIEW_DIR/symbols/BUILDID.so.xz > /tmp/lib.so
+$AHL_WEBVIEW_DIR/src/third_party/llvm-build/Release+Asserts/bin/llvm-symbolizer -e /tmp/lib.so 0x61a8245   # the numbers after "pc"
+```
+
+There are functions, no lines. A crash of the renderer gives only its first frame: its sandbox lets it neither reach `tombstoned` nor start `crash_dump`, so the
+process reports itself.

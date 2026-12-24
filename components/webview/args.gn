@@ -13,7 +13,7 @@ ffmpeg_branding = "Chrome"
 use_official_google_api_keys = false
 disable_fieldtrial_testing_config = true
 
-# no debug information (the delivered library has none in any case); a crash's stack still has the functions' names
+# no debug information, which the delivered library has not in any case; build.sh keeps the functions' names of each version (symbols/)
 symbol_level = 0
 
 # as Chromium's own releases: optimized for where real use spends its time, the rest for size. The profile is the one the tag names for the architecture
