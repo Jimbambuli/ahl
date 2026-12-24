@@ -339,6 +339,11 @@ if [ "$mode" = check ]; then
     chk "an app's shell through $w: Android's mksh (/system/bin/sh), su not found, PATH and /bin as on a device, no signal" \
       "[ \"\$(grep -m1 '^NSP shell $w ' $O/app-a.txt)\" = 'NSP shell $w which 1' ] && grep -qx 'NSP shell $w path $DP' $O/app-a.txt && grep -qE '^NSP shell $w shell (/app/ahl/device)?/system/bin/sh @\(#\)MIRBSD KSH ' $O/app-a.txt && grep -qx 'NSP shell $w bin /system/bin' $O/app-a.txt && grep -qx 'NSP shell $w status exit 0' $O/app-a.txt"
   done
+  # the machine's name (jni/hostname_device.c): Android's localhost by libc, never the desktop's; the system call natively too (the UTS namespace)
+  for w in popen exec; do chk "an app's program ($w): uname -n is localhost, /proc/sys/kernel/hostname is refused" "grep -qx 'NSP shell $w name localhost' $O/app-a.txt && grep -q '^NSP shell $w cat: /proc/sys/kernel/hostname: Permission denied' $O/app-a.txt"; done
+  chk "the app itself: Os.uname, InetAddress.getLocalHost: localhost; /proc/sys/kernel/hostname refused" "grep -qx 'NSP name uname localhost' $O/app-a.txt && grep -q '^NSP name localhost localhost/127.0.0.1' $O/app-a.txt && grep -qx 'NSP name path refused' $O/app-a.txt"
+  if grep -q '^where flatpak' $O/ns.txt; then echo "note the uname system call without libc in a Flatpak (NAMED DEVIATION: no UTS namespace there): $([ "$(sed -n 's/^NSP name syscall //p' $O/app-a.txt | head -1)" = localhost ] && echo localhost || echo "the machine's name")" >> $O/summary.txt
+  else chk "... and by the system call itself" "grep -qx 'NSP name syscall localhost' $O/app-a.txt"; fi
   # /usr: natively none; a portal sub-sandbox has the Flatpak runtime's /usr, which no option of Flatpak leaves out: the zygote's
   # Landlock layer refuses it (owner's decision of 20.12.2026), its programs do not run (126; natively not found, 127)
   if grep -q '^where flatpak' $O/ns.txt; then chk "an app's /usr/bin in a Flatpak (the runtime's): a program of it does not run (126)" "[ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 126' $O/app-a.txt) = 2 ]"

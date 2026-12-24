@@ -124,8 +124,8 @@ starter --es cmd selftest
 chk "self-test: what the world runs without (here no PipeWire: sound)" 'swait $SL $SN "ST selftest limits \[([a-z]+, )*sound" 10'
 # the error report of the world: versions, self-test, apps, the broker's log; not the user's home directory
 starter --es cmd report; R=$APPS/$S/ce/files/report.txt
-chk "error report: a zip of the recordings' format with versions, limits, apps, the broker's log; no home directory" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# ahl-[0-9-]*-report/broker-log.txt" $R \
-  && grep -q "\"target\": \"ahl\"" $R && ! grep -qF "$HOME" $R'
+chk "error report: a zip of the recordings' format with versions, limits, apps, the broker's log; no home directory, not the machine's name" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# ahl-[0-9-]*-report/broker-log.txt" $R \
+  && grep -q "\"target\": \"ahl\"" $R && ! grep -qF "$HOME" $R && ! grep -qiwF "$(uname -n)" $R'
 # an app's permissions: PermissionController's page in the starter's own task (the stand-in's task is the home task, so Back is checked elsewhere)
 tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }
 starter --es cmd permpage; swait $SL $SN "ST permpage started" 10; sleep 3; $CLI shell dumpsys activity activities > $O/permpage.txt 2>&1
