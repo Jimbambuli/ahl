@@ -155,3 +155,5 @@ packages/modules/Connectivity packages-modules-Connectivity-0005-tethering-asks-
 packages/apps/DeskClock packages-apps-DeskClock-0001-the-icon-an-activity-alias-of-its-own.diff
 packages/apps/DeskClock packages-apps-DeskClock-0002-a-missed-alarm-without-its-parent-is-told.diff
 packages/apps/DeskClock packages-apps-DeskClock-0003-notification-channels-in-use-are-not-deleted.diff
+frameworks/opt/telephony frameworks-opt-telephony-0001-the-phone-process-s-lock-is-a-file-of-its-own.diff
+frameworks/av frameworks-av-0008-equalizer-a-band-s-level-counts-for-the-headroom.diff

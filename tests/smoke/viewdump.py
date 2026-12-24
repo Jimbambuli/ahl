@@ -5,6 +5,7 @@ place on the display in pixels (the window's place plus each ancestor's offset, 
 (visibility VISIBLE up to the root) are listed.
 usage: viewdump.py ZIP [WINDOW-REGEX]          the lines
        viewdump.py --pick SELECTOR < LINES     "X Y" of the selected view's middle; exit 1 if there is none
+       viewdump.py --window SELECTOR < LINES   the window of that view as WindowManager names it (hash)
        viewdump.py --prop NAME ZIP [WINDOW-REGEX]   "WINDOW CLASS ID VALUE" of the shown views that have the exported property
                                                NAME (ViewDebug.ExportedProperty, e.g. checked of a CompoundButton)
 SELECTOR: id/NAME or PACKAGE:id/NAME (its resource id; the last match), or CLASS[#N] (the N-th view, default 1, whose class
@@ -55,7 +56,7 @@ def walk(win, v, x, y, out, prop=None):
     for k in sorted((k for k in v if isinstance(k, str) and k.startswith("meta:__child__")), key=lambda k: int(k[14:])):
         walk(win, v[k], cx, cy, out, prop)
 
-def pick(sel, lines):
+def pick(sel, lines, window=False):
     rows = [l.split() for l in lines if len(l.split()) == 7]
     if "id/" in sel:
         hits = [r for r in rows if r[2] == sel or r[2].endswith(":" + sel) or ("id/" + r[2].split("id/")[-1]) == sel]
@@ -64,11 +65,12 @@ def pick(sel, lines):
         hits = [r for r in rows if r[1] == c or r[1].endswith("." + c)][int(n) - 1:int(n)]
     hits = [r for r in hits if int(r[5]) > 0 and int(r[6]) > 0]
     if not hits: return None
+    if window: return hits[-1][0].split("_")[0]
     x, y, w, h = map(int, hits[-1][3:7]); return "%d %d" % (x + w // 2, y + h // 2)
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--pick":
-        p = pick(sys.argv[2], sys.stdin.read().splitlines())
+    if sys.argv[1] in ("--pick", "--window"):
+        p = pick(sys.argv[2], sys.stdin.read().splitlines(), sys.argv[1] == "--window")
         if p is None: sys.exit(1)
         print(p); sys.exit(0)
     out, prop = [], None

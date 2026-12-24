@@ -13,6 +13,7 @@ CtsVcnTestCases
 [bt: a fake BlueZ, with which the world has Bluetooth]
 CtsBluetoothTestCases
 CtsMediaAudioTestCases
+CtsRangingTestCases
 
 [alone: image, sound or frame timing; not measured with other worlds beside it]
 CtsCamera*

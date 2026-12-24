@@ -245,7 +245,7 @@ def run(a):
     global TREE
     lists = module_list(); resume = a.resume is not None; lock(fcntl.LOCK_SH)
     if a.tree: TREE = a.tree.resolve()
-    os.environ['AHL_TREE'] = str(TREE)   # the worlds' own ahl takes it before its place
+    os.environ['AHL_TREE'] = str(TREE)   # broker/ahl in the worlds takes it before its own place
     if resume:
         out = a.resume.resolve(); plan = json.loads((out / 'run.json').read_text())
     else:
@@ -306,12 +306,14 @@ def read(run):
                 for t in case.iter('Test'):
                     r = 'ok' if t.get('result') == 'pass' else 'skip' if t.get('result') in ('ASSUMPTION_FAILURE', 'IGNORED') or t.get('skipped') == 'true' else 'FAIL'
                     mod.tests[f'{case.get("name")}#{t.get("name")}'] = r, html.unescape(t.findtext('.//StackTrace') or '').strip()
+    not_here = {n for d in stages for f in d.glob('logs/*/inv_*/host_log_*') for n in   # a module that asks for a feature the device has not: no result of it
+                re.findall(r'module_controller applied and module \S+ (\S+) should not run', f.read_text(errors='replace'))}
     plan = run / 'run.json' if (run / 'run.json').exists() else run.parent / 'run.json'
     if plan.exists():
         for kind, names in json.loads(plan.read_text()).items():
             for n in names if plan.parent == run or kind == run.name else []:
                 n = n.split(':')[0]
-                if n not in out: out[n] = Module(n); out[n].missing = True
+                if n not in out: out[n] = Module(n); out[n].missing = n not in not_here
     return dict(sorted(out.items()))
 
 
@@ -345,7 +347,7 @@ def result(a):
         if state == 'ran': state = 'red' if new else 'ok'
         count[state] = count.get(state, 0) + 1; problems += len(new) + len(fixed) + (state == 'UNFINISHED')
         print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({len(red) - len(new)} known, {len(new)} new), {n["skip"]} skipped')
-        if state == 'UNFINISHED': print(f'  {"no result: not run, or not a module for this device" if m.missing else m.why.splitlines()[0] if m.why else "ended before its last test"}')
+        if state == 'UNFINISHED': print(f'  {"no result: not run" if m.missing else m.why.splitlines()[0] if m.why else "ended before its last test"}')
         for t in sorted(new): print(f'  new red    {t}')
         for t in sorted(fixed): print(f'  passes, but is in data/cts-exceptions.txt: {t}')
     print('cts: ' + ', '.join(f'{v} {k}' for k, v in sorted(count.items())) + f'; {problems} problems')

@@ -12,14 +12,14 @@ import android.util.Log;
 import android.util.Rational;
 import android.view.View;
 
-/** A video player's activity: one colour (#3a8fc0); "pip" (Cmd) puts it into picture-in-picture at 16:9 with an action, which changes both */
+/** A video player's activity: one colour (#3a8fc0, or the extra "color"); "pip" (Cmd) puts it into picture-in-picture at 16:9 with an action, which changes both */
 public class Video extends Activity {
     static Video now;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         View v = new View(this);
-        v.setBackgroundColor(0xff3a8fc0);
+        v.setBackgroundColor(getIntent().getIntExtra("color", 0xff3a8fc0));
         setContentView(v);
         now = this;
         Log.i(Game.TAG, "video create task " + getTaskId() + " " + Game.config(getResources().getConfiguration()));

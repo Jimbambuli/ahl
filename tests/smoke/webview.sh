@@ -13,6 +13,8 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H)   # udmabuf, /dev/dri (the render servers), /sys: as ahl (world_sandbox)
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
+devtools() { awk '$4 == "00010000" && $8 ~ /^@webview_devtools_remote_/ {print $7, $8}' /proc/net/unix; }
+devtools > $O/devtools-before.txt
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
@@ -37,6 +39,16 @@ for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -
 done > $O/relro.txt 2>&1
 # the WebView zygote's socket: the world's socket directory and the network namespace's abstract sockets
 ls $H/run/device/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt
+# the developer tools of the app's WebView, whose abstract socket every process of the network namespace can connect to: asked from outside the world
+devtools | grep -vxFf $O/devtools-before.txt | awk '{print $2}' > $O/devtools.txt
+python3 -I - $(cat $O/devtools.txt) > $O/devtools-answer.txt 2>&1 <<'PY'
+import socket, sys
+for n in sys.argv[1:]:
+    s = socket.socket(socket.AF_UNIX); s.settimeout(5); a = b""
+    try: s.connect("\0" + n[1:]); s.sendall(b"GET /json/version HTTP/1.1\r\nHost: localhost\r\n\r\n"); a = s.recv(4096)
+    except OSError as e: a = str(e).encode() if not isinstance(e, ConnectionError) else b""
+    print("answered" if a else "refused", n, a[:80])
+PY
 # not drawn: the broker's threads (ART's dump on SIGQUIT goes to the log)
 grep -q 'WEB pixels' $O/web.txt || { pkill -QUIT -s $BW -f 'ahl.D broker'; sleep 3; }
 # the WebView zygote's socket after a GC of the system process (SIGUSR1): it still takes connections one after another (a collected LocalSocket once closed the listening socket)
@@ -52,6 +64,7 @@ chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finish
 chk "the page is drawn (its background colour)" "grep -q 'WEB pixels .* background #e0f2f1' $O/web.txt"
 chk "the renderer is an isolated process of the app, forked by its zygote (AOSP's) for the WebView zygote, under Landlock" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web (code com.android.webview) seq [0-9]* forked by AOSP.s zygote' $O/broker.log && grep -q 'ahl-appzygote: pid [0-9]*: isolated uid 99[0-9]*: its own broker socket, full: seccomp, landlock [0-9]*' $O/logcat.txt"
 chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child, the name ZygoteProcess gave), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && grep -qE 'system zygote: child zygote /dev/socket/zygote_child/[0-9a-f-]{36} served here' $O/broker.log && [ ! -s $O/abstract.txt ]"
+chk "the developer tools of a WebView with debugging on: no process outside the world gets an answer ($(cut -c1-60 $O/devtools-answer.txt | tr '\n' ' '))" "grep -q '^refused @webview_devtools_remote_' $O/devtools-answer.txt && ! grep -q '^answered' $O/devtools-answer.txt"
 chk "... after a garbage collection of the system process it takes connections, three in a row ($ZC1, $ZC2, $ZC3)" "grep -qE '^[0-9a-f-]{36}\$' <<< '$Z' && [ '$ZC1' = ok ] && [ '$ZC2' = ok ] && [ '$ZC3' = ok ]"
 chk "the system's WebViewLoader made the relro file once (/data/misc/shared_relro), the app and its renderer map it: $(tr '\n' ';' < $O/relro.txt)" \
   "[ \$(grep -c 'system zygote: WebViewLoader-x86_64 uid 1037 .* forked by AOSP.s zygote' $O/broker.log) = 1 ] && [ -s $H/shared_relro/libwebviewchromium64.relro ] && ! grep -q 'Failed to open relro file' $O/logcat.txt && [ \$(grep -c ' relro [1-9]' $O/relro.txt) = 2 ]"

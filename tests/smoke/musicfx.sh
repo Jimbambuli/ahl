@@ -46,15 +46,16 @@ sh package query-activities --brief -a android.intent.action.MAIN -c android.int
 world_stop
 cat $O/levels.txt
 
+over() { awk -v n=$1 -v c=$2 '$1 == n {printf "%.1f", $c - $3}' $O/levels.txt; }   # NAME COLUMN: dB above 1 kHz
 loud() { awk -v d=$(diff_ $1 $2 $3) -v l=$4 -v h=$5 'BEGIN {exit !(d >= l && d <= h)}'; }   # FROM TO COLUMN LOW HIGH: dB louder within
 chk "no process of the page before it is asked for ($PG0), no icon in the menu" "[ $PG0 = 0 ] && ! grep -q '$X/' $O/launcher.txt"
 chk "a music app finds the page and it opens: equalizer, bass boost and surround" "grep -q 'MUSIC panel ComponentInfo{$X/' $O/m-app.txt && [ -n '$(place eqSpinner on)' ] && [ -n '$(place bBStrengthSeekBar on)' ] && [ -n '$(place vIStrengthSeekBar on)' ]"
 chk "switched on, every band at 0 dB: as before ($(diff_ before flat 2), $(diff_ before flat 3), $(diff_ before flat 4) dB)" "loud before flat 2 -1 1 && loud before flat 3 -1 1 && loud before flat 4 -1 1"
-chk "the slider of 60 Hz up: 60 Hz $(diff_ flat eq 2) dB louder at the sound server, 1 kHz $(diff_ flat eq 3), 10 kHz $(diff_ flat eq 4)" "loud flat eq 2 7 12 && loud flat eq 3 -1 1.5 && loud flat eq 4 -1 1"
+chk "the slider of 60 Hz up: 60 Hz $(over eq 2) dB above 1 kHz at the sound server, 10 kHz $(over eq 4), the whole lower by the headroom (1 kHz $(diff_ flat eq 3) dB)" "awk -v a=$(over eq 2) -v b=$(over eq 4) 'BEGIN {exit !(a >= 7 && a <= 12 && b ^ 2 < 2.25)}' && loud flat eq 3 -8 -5"
 chk "a USB headset is there: bass boost to its end: 60 Hz $(diff_ headset bass 2) dB louder than 1 kHz's $(diff_ headset bass 3) dB" "awk -v a=$(diff_ headset bass 2) -v b=$(diff_ headset bass 3) 'BEGIN {exit !(a - b >= 2)}'"
 chk "... surround to its end: the sound changes (1 kHz $(diff_ bass surround 3), 10 kHz $(diff_ bass surround 4) dB)" "! loud bass surround 3 -0.5 0.5 || ! loud bass surround 4 -0.5 0.5"
-over() { awk -v n=$1 -v c=$2 '$1 == n {printf "%.1f", $c - $3}' $O/levels.txt; }   # NAME COLUMN: dB above 1 kHz
 chk "the app's next session, told as music apps do: the same sound (60 Hz $(over surround 2) and $(over again 2) dB above 1 kHz, 10 kHz $(over surround 4) and $(over again 4))" "awk -v a=$(over surround 2) -v b=$(over again 2) -v c=$(over surround 4) -v d=$(over again 4) 'BEGIN {exit !((a - b) ^ 2 < 1 && (c - d) ^ 2 < 1)}'"
+chk "... and as loud (1 kHz $(diff_ surround again 3) dB)" "loud surround again 3 -1 1"
 chk "the session closed: the sound of the start, with the headset connected as loud (60 Hz $(diff_ before closed 2) dB: no safe volume)" "loud before closed 2 -1 1 && loud before closed 3 -1 1"
 chk "no command failed, no crash" "! grep -q 'MUSIC FAILED' $O/m-app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L"
 world_end

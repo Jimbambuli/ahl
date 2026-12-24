@@ -190,11 +190,13 @@ grep -E "picture-in-picture (controls|action|back)|FIX +: (pip|video pip)" $L $O
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Clip > $O/start-clip.txt 2>&1; TC=$(newtask $NL); NLC=$NL; sleep 1
 cmd_() { sh activity broadcast -n $FX/.Cmd --es cmd $1 > /dev/null 2>&1; }
 NPT=$(grep -c "FIX +: video pip true" $L); NPF=$(grep -c "FIX +: video pip false" $L)
-cmd_ clip; waitfor "FIX +: video pip true" 20 $((NPT + 1)); sleep 3; shot clip 3a8fc0
-TK=$(grep -oE "task [0-9]+ in picture-in-picture" $O/broker.log | tail -1 | awk '{print $2}'); read -r CX CY CW CH < <(at ${TK:-0})
-if [ -n "$CH" ]; then
-  ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((CX + CW / 2)) $((CY + CH / 2)); sleep 0.5
-  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((CX + CW / 2)) $((CY + CH / 2)); fi > /dev/null 2>&1
+cmd_ clip; waitfor "FIX +: video pip true" 20 $((NPT + 1)); sleep 3; shot clip c04f8f
+TK=$(grep -oE "task [0-9]+ in picture-in-picture" $O/broker.log | tail -1 | awk '{print $2}'); read -r _ _ _ CH < <(at ${TK:-0})
+# its place from the picture, whose colour no other window has (Mutter puts it where it likes)
+read -r CX CY QW QH < <(area clip)
+if [ -n "$QH" ]; then
+  CX=$((CX + QW / 2)); CY=$((CY + QH - ${CH:-0} / 2)); ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $CX $CY; sleep 0.5
+  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $CX $CY; fi > /dev/null 2>&1
 waitfor "FIX +: video pip false" 10 $((NPF + 1)); sleep 1; dump clip1
 cmd_ pip; waitfor "FIX +: video pip true" 20 $((NPT + 2)); sleep 2
 cmd_ back; waitfor "FIX +: video pip false" 10 $((NPF + 2)); sleep 1; dump clip2
