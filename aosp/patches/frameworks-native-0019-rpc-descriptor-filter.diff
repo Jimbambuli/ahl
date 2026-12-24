@@ -10,8 +10,8 @@ Without a filter nothing changes.
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -200,13 +200,50 @@ namespace {
- constexpr uint32_t kForwardedCallerMagic = 0x63676577;
+@@ -202,14 +202,51 @@ constexpr uint32_t kForwardedCallerMagic = 0x63670000;
+ constexpr uint32_t kForwardedCallerSidMask = 0xffff;
  std::atomic<bool> gForwardForeignBinders = false;
  std::atomic<pid_t (*)(pid_t, pid_t)> gForwardedPidMapper = nullptr;
 +std::atomic<int (*)(int, pid_t, uid_t, pid_t, uid_t)> gFileDescriptorFilter = nullptr;
@@ -20,6 +20,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      bool set = false;
      uid_t uid = 0;
      pid_t pid = 0;
+     const char* sid = nullptr;
 +    pid_t senderPid = 0; // the caller's pid as this process sees it: whose descriptors they are
  };
  thread_local ForwardedCaller tForwardedCaller;
@@ -61,12 +62,12 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  
  // Attaches the thread to the Java VM while it lives, if it is not attached.
  class JavaVmThread {
-@@ -297,11 +334,15 @@ protected:
+@@ -300,11 +337,15 @@ protected:
              }
          }
          const ForwardedCaller saved = tForwardedCaller;
--        tForwardedCaller = {true, ipc->getCallingUid(), pid};
-+        tForwardedCaller = {true, ipc->getCallingUid(), pid, ipc->getCallingPid()};
+-        tForwardedCaller = {true, ipc->getCallingUid(), pid, ipc->getCallingSid()};
++        tForwardedCaller = {true, ipc->getCallingUid(), pid, ipc->getCallingSid(), ipc->getCallingPid()};
          Parcel r;
          status_t st = mTarget->transact(code, d, &r, flags);
          tForwardedCaller = saved;
@@ -78,7 +79,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          return reply->appendFrom(&r, 0, r.dataSize());
      }
  
-@@ -337,6 +378,10 @@ void RpcSession::setForwardedPidMapper(pid_t (*mapper)(pid_t callerPid, pid_t re
+@@ -340,6 +381,10 @@ void RpcSession::setForwardedPidMapper(pid_t (*mapper)(pid_t callerPid, pid_t re
      gForwardedPidMapper.store(mapper);
  }
  
@@ -89,7 +90,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  sp<IBinder> RpcState::binderForSession(const sp<RpcSession>& session, const sp<IBinder>& binder) {
      if (binder == nullptr || !gForwardForeignBinders.load()) return binder;
      sp<RpcForwarder> created, dead; // handled after the unlock
-@@ -1053,6 +1098,15 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -1061,6 +1106,15 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
          return FAILED_TRANSACTION;
      }
  
@@ -105,7 +106,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      // At this point, all errors imply a protocol break and the transaction must be shut
      // down to avoid leaks. Any errors before this point while constructing this Parcel
      // can be ignored.
-@@ -1134,7 +1188,7 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -1143,7 +1197,7 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
          };
      }
      if (status_t status = rpcSend(connection, session, "transaction", iovs, countof(iovs), altPoll,
@@ -114,7 +115,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          status != OK) {
          // rpcSend calls shutdownAndWait, so all refcounts should be reset. If we ever tolerate
          // errors here, then we may need to undo the binder-sent counts for the transaction as
-@@ -1565,6 +1619,8 @@ processTransactInternalTailCall:
+@@ -1575,6 +1629,8 @@ processTransactInternalTailCall:
  
      Parcel reply;
      reply.markForRpc(session);
@@ -123,7 +124,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  
      if (replyStatus == OK) {
          Span<const uint8_t> parcelSpan = {transaction->data,
-@@ -1638,7 +1694,13 @@ processTransactInternalTailCall:
+@@ -1663,7 +1719,13 @@ processTransactInternalTailCall:
                  const int64_t origWorkSource = ipc->clearCallingWorkSource();
                  ipc->setLastTransactionBinderFlags(static_cast<int32_t>(transaction->flags));
  #endif // BINDER_WITH_KERNEL_IPC
@@ -137,7 +138,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  #ifdef BINDER_WITH_KERNEL_IPC
                  if (setCaller) IPCThreadState::self()->restoreRpcCallingIdentity(origIdentity, origSid);
                  ipc->setStrictModePolicy(origStrictModePolicy);
-@@ -1810,6 +1872,17 @@ processTransactInternalTailCall:
+@@ -1835,6 +1897,17 @@ processTransactInternalTailCall:
      Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
                                                                  rpcFields->mObjectPositions.size()};
  
@@ -155,7 +156,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      uint32_t bodySize;
      while (true) {
          LOG_ALWAYS_FATAL_IF(__builtin_add_overflow(rpcReplyWireSize, reply.dataSize(), &bodySize) ||
-@@ -1857,8 +1930,7 @@ processTransactInternalTailCall:
+@@ -1882,8 +1955,7 @@ processTransactInternalTailCall:
              {const_cast<uint8_t*>(reply.data()), reply.dataSize()},
              objectTableSpan.toIovec(),
      };

@@ -111,7 +111,6 @@ packages/modules/Nfc packages-modules-Nfc-0001-no-card-emulation.diff
 packages/modules/OnDevicePersonalization packages-modules-OnDevicePersonalization-0001-apex-without-apps.diff
 packages/modules/Permission packages-modules-Permission-0001-live-data-initialized-first.diff
 packages/modules/Permission packages-modules-Permission-0002-sms-role-without-fallback.diff
-packages/modules/Permission packages-modules-Permission-0003-resources-without-dexpreopt.diff
 packages/modules/RemoteKeyProvisioning packages-modules-RemoteKeyProvisioning-0001-apex-without-its-app.diff
 packages/modules/StatsD packages-modules-StatsD-0001-apex-without-the-daemon.diff
 packages/modules/Uwb packages-modules-Uwb-0001-apex-without-uci.diff

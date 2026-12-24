@@ -55,9 +55,9 @@ diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -1405,10 +1405,19 @@ processTransactInternalTailCall:
-                 if (setCaller) {
-                     origIdentity = IPCThreadState::self()->setRpcCallingIdentity(callingUid, callingPid, &origSid);
+@@ -1408,10 +1408,19 @@ processTransactInternalTailCall:
+                     origIdentity = IPCThreadState::self()->setRpcCallingIdentity(callingUid, callingPid, callingSid,
+                                                                                  &origSid);
                  }
 +                // As IPCThreadState::executeCommand: StrictMode policy and WorkSource for this call only.
 +                IPCThreadState* ipc = IPCThreadState::self();

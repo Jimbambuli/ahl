@@ -76,7 +76,7 @@ final class DesktopBridge {
             if (process != null) process.destroyForcibly();
             Broker.SERVICES.put(NAME, HOST);
             String sock = Broker.sockDir + "/desktop.sock";
-            Broker.serveAt(sock, android.os.Process.SYSTEM_UID, 0);
+            Broker.serveAt(sock, android.os.Process.SYSTEM_UID, 0, null);
             byte[] t = new byte[16];
             new java.security.SecureRandom().nextBytes(t);
             token = new java.math.BigInteger(1, t).toString(16);

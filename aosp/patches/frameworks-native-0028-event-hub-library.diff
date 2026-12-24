@@ -31,15 +31,24 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
      return service;
  }
  
++const std::string& eventHubLibrary() {
++    static const std::string library = base::GetProperty("ro.input.event_hub_library", "");
++    return library;
++}
++
++// A function of the event hub library, null without the library or the function.
++template <typename F>
++F eventHubLibraryFunction(const char* name) {
++    if (eventHubLibrary().empty()) return nullptr;
++    static void* const handle = dlopen(eventHubLibrary().c_str(), RTLD_NOW | RTLD_LOCAL);
++    return handle != nullptr ? reinterpret_cast<F>(dlsym(handle, name)) : nullptr;
++}
++
 +// A platform without evdev devices of its own names a library that makes the EventHub.
 +std::unique_ptr<EventHubInterface> createEventHub() {
-+    const std::string library = base::GetProperty("ro.input.event_hub_library", "");
-+    if (library.empty()) return std::make_unique<EventHub>();
-+    void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
-+    auto create = handle != nullptr
-+            ? reinterpret_cast<EventHubInterface* (*)()>(dlsym(handle, "createEventHub"))
-+            : nullptr;
-+    LOG_ALWAYS_FATAL_IF(create == nullptr, "%s: %s", library.c_str(), dlerror());
++    if (eventHubLibrary().empty()) return std::make_unique<EventHub>();
++    auto create = eventHubLibraryFunction<EventHubInterface* (*)()>("createEventHub");
++    LOG_ALWAYS_FATAL_IF(create == nullptr, "%s: %s", eventHubLibrary().c_str(), dlerror());
 +    return std::unique_ptr<EventHubInterface>(create());
 +}
 +
@@ -78,12 +87,8 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
 +
 +std::unique_ptr<PointerChoreographerPolicyInterface> pointerPolicyOfEventHubLibrary(
 +        PointerChoreographerPolicyInterface& policy) {
-+    const std::string library = base::GetProperty("ro.input.event_hub_library", "");
-+    if (library.empty()) return nullptr;
-+    void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
-+    auto create = handle != nullptr ? reinterpret_cast<PointerPolicyOfEventHubLibrary::Create>(
-+                                              dlsym(handle, "createPointerController"))
-+                                    : nullptr;
++    auto create = eventHubLibraryFunction<PointerPolicyOfEventHubLibrary::Create>(
++            "createPointerController");
 +    if (create == nullptr) return nullptr;
 +    return std::make_unique<PointerPolicyOfEventHubLibrary>(policy, create);
 +}
@@ -94,13 +99,8 @@ diff --git a/services/inputflinger/InputManager.cpp b/services/inputflinger/Inpu
 +// reader ends one. Null where the library has none.
 +std::unique_ptr<InputListenerInterface> readerListenerOfEventHubLibrary(
 +        InputListenerInterface& next) {
-+    const std::string library = base::GetProperty("ro.input.event_hub_library", "");
-+    if (library.empty()) return nullptr;
-+    void* handle = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
 +    using Create = void (*)(InputListenerInterface&, std::unique_ptr<InputListenerInterface>*);
-+    auto create = handle != nullptr
-+            ? reinterpret_cast<Create>(dlsym(handle, "createReaderListener"))
-+            : nullptr;
++    auto create = eventHubLibraryFunction<Create>("createReaderListener");
 +    std::unique_ptr<InputListenerInterface> listener;
 +    if (create != nullptr) create(next, &listener);
 +    return listener;

@@ -25,11 +25,12 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendU
  #include <binder/RpcSession.h>
  #include <cutils/sockets.h>
  #include <sys/socket.h>
-@@ -527,16 +529,47 @@ static bool hasOutOfProcessServiceManager() {
+@@ -527,16 +529,48 @@ static bool hasOutOfProcessServiceManager() {
  #endif
  }
  
 +static constexpr uid_t kUdsServiceManagerUid = 1000;
++static constexpr const char* kUdsServiceManagerSid = "u:r:system_server:s0";
 +static std::atomic<bool> gHasUdsServiceManagerSession = false;
 +// Set once before gHasUdsServiceManagerSession.
 +[[clang::no_destroy]] static sp<RpcSession> gUdsServiceManagerSession;
@@ -48,7 +49,7 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendU
      if (status == OK) {
 -        return interface_cast<AidlServiceManager>(session->getRootObject());
 +        // The service manager forwards other processes' calls with their caller's identity.
-+        session->setCallerIdentity(0, kUdsServiceManagerUid);
++        session->setCallerIdentity(0, kUdsServiceManagerUid, kUdsServiceManagerSid);
 +        session->setTrustForwardedCaller(true);
 +        gUdsServiceManagerSession = session;
 +        // Every remote binder of this process comes over this session.
@@ -93,7 +94,7 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.h b/libs/binder/BackendUni
 diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
 --- a/libs/binder/IPCThreadState.cpp
 +++ b/libs/binder/IPCThreadState.cpp
-@@ -39,6 +39,7 @@
+@@ -36,6 +36,7 @@
  #include <sys/resource.h>
  #include <unistd.h>
  
@@ -101,7 +102,7 @@ diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
  #include "BinderObserver.h"
  #include "Utils.h"
  #include "binder_module.h"
-@@ -885,6 +886,10 @@ void IPCThreadState::processPostWriteDerefs()
+@@ -860,6 +861,10 @@ void IPCThreadState::processPostWriteDerefs()
  
  void IPCThreadState::joinThreadPool(bool isMain)
  {
@@ -112,7 +113,7 @@ diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
      LOG_THREADPOOL("**** THREAD %p (PID %d) IS JOINING THE THREAD POOL\n", (void*)pthread_self(),
                     getpid());
      mProcess->checkExpectingThreadPoolStart();
-@@ -957,6 +962,8 @@ void IPCThreadState::stopProcess(bool /*immediate*/)
+@@ -932,6 +937,8 @@ void IPCThreadState::stopProcess(bool /*immediate*/)
  {
      //ALOGI("**** STOPPING PROCESS");
      (void)flushCommands();
