@@ -13,7 +13,7 @@ new file mode 100644
 +++ b/framework/java/android/net/wifi/IExternalWifiController.aidl
 @@ -0,0 +1,28 @@
 +/*
-+ * Copyright (C) 2026 The Android Open Source Project
++ * Copyright (C) 2026 Jimbambuli
 + *
 + * Licensed under the Apache License, Version 2.0 (the "License");
 + * you may not use this file except in compliance with the License.
@@ -113,7 +113,7 @@ new file mode 100644
 +++ b/service/java/com/android/server/wifi/ExternallyManagedWifi.java
 @@ -0,0 +1,168 @@
 +/*
-+ * Copyright (C) 2026 The Android Open Source Project
++ * Copyright (C) 2026 Jimbambuli
 + *
 + * Licensed under the Apache License, Version 2.0 (the "License");
 + * you may not use this file except in compliance with the License.
