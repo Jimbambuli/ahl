@@ -181,7 +181,7 @@ queue_enter() {
 peer_fetch() {
   local t=$STORE/.peer-$1-$2-$$
   if rsync -aH ${AHL_PEER_SSH:+-e "$AHL_PEER_SSH"} "$AHL_PEER_STORE/$1-$ARCH/$2/" $t/ > /dev/null 2>&1 && cmp -s $t/.keytext $LOGD/$1.keytext \
-      && [ ! -e $STORE/$1-$ARCH/$2 ]; then mkdir -p $STORE/$1-$ARCH; mv $t $STORE/$1-$ARCH/$2; return 0; fi
+      && [ ! -e $STORE/$1-$ARCH/$2 ]; then mkdir -p $STORE/$1-$ARCH; mv -T $t $STORE/$1-$ARCH/$2 2> /dev/null && return 0; fi
   [ -e $t ] && rmtree $t; return 1
 }
 if [ -n "$MAKE" ]; then
@@ -216,7 +216,8 @@ for c in $COMPONENTS; do
   RC=$?; set -e
   [ $RC = 0 ] || { echo "$c: build FAILED, log $LOG"; tail -20 $LOG; exit 1; }
   cp $LOGD/$c.keytext $OUT/.keytext
-  mkdir -p $STORE/$c-$ARCH; mv $OUT $DEST
+  mkdir -p $STORE/$c-$ARCH
+  mv -T $OUT $DEST 2> /dev/null || { [ -d $DEST ] || { echo "$c: $OUT not moved to $DEST"; exit 1; }; rmtree $OUT; }   # another build of the same key was first: its result, not this one inside it
   [[ $c = @(aosp|device|sign) ]] && queue_leave
   printf '%-8s %s  built %6d ms\n' $c ${K:0:12} $(( ($(date +%s%N)-T0)/1000000 ))
 done
