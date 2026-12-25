@@ -106,7 +106,8 @@ if [ -n "$Hh" ]; then
     mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep smallside
   fi
   # another density than 160 dpi per logical pixel: a window of 660 dp has AOSP's larger minimum scaling span, below 600 logical pixels
-  sh window density 134 > $O/config-density.txt 2>&1; shell config put $P size 1100x660 >> $O/config-density.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1
+  # (the phone's window ends first: Android would start its activity anew in the new density)
+  sh activity force-stop $P > /dev/null 2>&1; sleep 1; sh window density 134 > $O/config-density.txt 2>&1; shell config put $P size 1100x660 >> $O/config-density.txt 2>&1
   shell start $P > $O/start3.txt 2>&1; waitfor "hwc3-wayland: task [0-9]+: app $P " 20 3; T3=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
   waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; waitfor "hwc3-wayland: task $T3: the mouse's shortcuts are touch gestures" 5; sleep 2
   shot dense; read -r X3 Y3 W3 H3 < <(area dense)
