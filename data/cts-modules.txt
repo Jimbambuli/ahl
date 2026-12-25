@@ -2,6 +2,7 @@
 # options Tradefed gets, each under [SECTION: reason]. Read by tests/cts/cts; a module that is in no section runs in plain worlds.
 
 [net: test networks (TAP devices) and a Wi-Fi network, which AOSP's ConnectivityTestTargetPreparer and TestNetworkManager need]
+CtsWifiTestCases
 CtsHostsideNetworkTests
 CtsJobSchedulerTestCases
 CtsNativeNetDnsTestCases
@@ -158,6 +159,10 @@ CtsWrapHwasanTestCases
 CtsWrapWrapDebugTestCases
 CtsWrapWrapDebugMallocDebugTestCases
 
+[skip: no test that runs in this suite: the only one is ignored by AOSP (b/442540383), or the package reports none]
+CtsGameFrameRateTestCases
+CtsSelinuxEphemeralTestCases
+
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
@@ -169,6 +174,19 @@ CtsFileSystemTestCases
 [option: tests that take all the memory (until lmkd ends a cached app) or all the disk: both are the desktop's too]
 --exclude-filter "CtsAppExitTestCases android.app.cts.ActivityManagerAppExitInfoTest#testLmkdKill"
 --exclude-filter "CtsStorageHostTestCases android.appsecurity.cts.StorageHostTest#testFullDisk"
+
+[option: ANGLE's end2end tests are one process: this one (ANGLE's own list leaves it out on a Galaxy S22) ends the display with its window in use, which no later test gets then (EGL_BAD_ALLOC, 7300 failures)]
+--module-arg "CtsAngleEnd2EndTestCases:set-option:gtest_filter:-EGLContextSharingTestNoFixture.EglTerminate*"
+
+[option: classes whose @BeforeClass fails, so that Tradefed calls the whole module unfinished: a home screen with a window of its own; Wi-Fi switched off and on (the desktop's NetworkManager runs it: owner's decision 14.12.2026, W1), without the feature android.hardware.wifi and with a wired network DnsResolverTest runs); a tunnel's address, which needs CAP_NET_ADMIN]
+--exclude-filter "CtsAccessibilityServiceTestCases android.accessibilityservice.cts.AccessibilityGlobalActionsTest"
+--exclude-filter "CtsAccessibilityTestCases android.view.accessibility.cts.AccessibilityEventAndCacheTest"
+--exclude-filter "CtsWifiTestCases android.net.wifi.cts.ConnectedNetworkScorerTest"
+--exclude-filter "CtsNetTestCases android.net.cts.DnsResolverTest"
+--exclude-filter "CtsNetTestCases android.net.cts.IpSecManagerTunnelTest"
+
+[option: a class whose @BeforeClass finds no access point of the saved network in the scan of the test world's Wi-Fi]
+--exclude-filter "CtsWifiTestCases android.net.wifi.cts.WifiNetworkSpecifierTest"
 
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases

@@ -6,7 +6,7 @@
 #   the fake NetworkManager (nmfake.py, state "wifi") describes it as the connected, saved Wi-Fi network; a Wi-Fi device (FEATURE_WIFI) is a phy in the broker's /sys. No port is forwarded; pasta ends when killed (--no-netns-quit).
 # - persistent devices testtap0-511 and testtun0-511 made beforehand for the broker's uid, up: AOSP's TestNetworkService counts the names of both up from 0 in each world and attaches to them without CAP_NET_ADMIN (adbd/testtap.c). No addresses.
 # bt: with a fake BlueZ (tests/smoke/btfake.py) on a test bus as the world's system bus; never the machine's bus or adapter.
-K=$1 T=$2 O=$3 S=$4; mkdir -p $O; export AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl}
+K=$1 T=$2 O=$3 S=$4; mkdir -p $O
 case $K in
 plain) exec bash $T/broker/pkg.sh $T $O $S;;
 net)
