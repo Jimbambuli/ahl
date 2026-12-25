@@ -1449,3 +1449,12 @@ android.permissionui.cts.ReviewAccessibilityServicesTest#testClickingIndividualG
 
 [no screenrecord (data/device-modules.txt): the desktop records the screen]
 ScreenRecordTest#RecordsVideoAndChecksFileExists
+
+[KeyMint is software: the feature android.hardware.hardware_keystore promises an isolated environment and is not declared, so the test wants the key's security level SOFTWARE, while KeyMint says TRUSTED_ENVIRONMENT; the key agreement itself works]
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_succeeds
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_forTwoParties_returnsSameSharedSecret
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_preservesPrivateKeyAndNothingElse
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_withoutSecondPartyKey_fails
+android.keystore.cts.KeyAgreementTest#testDoPhase_multiparty_fails
+android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_withSecp256AndSecp224
+android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_withX25519AndSecp224

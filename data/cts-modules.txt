@@ -153,10 +153,22 @@ CtsCrashDetailHostTestCases
 [skip: the tests of CtsMedia* and CtsTextClassifierTestCases once more, from the same sources, for updates of the media modules]
 Mcts*
 
+[skip: a debuggable app with a wrap.sh, which is not supported (no /system/bin/logwrapper): its process does not come up, and the test waits for the module's time limit]
+CtsWrapHwasanTestCases
+CtsWrapWrapDebugTestCases
+CtsWrapWrapDebugMallocDebugTestCases
+
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
 --skip-system-status-check com.android.tradefed.suite.checker.EnforcedSeLinuxChecker
+
+[skip: fills the disk to its last gigabyte and writes files of twice the machine's memory (AlmostFullTest, FileUtil.getFileSizeExceedingMemory), a measurement of a device's flash: here it is the desktop's disk]
+CtsFileSystemTestCases
+
+[option: tests that take all the memory (until lmkd ends a cached app) or all the disk: both are the desktop's too]
+--exclude-filter "CtsAppExitTestCases android.app.cts.ActivityManagerAppExitInfoTest#testLmkdKill"
+--exclude-filter "CtsStorageHostTestCases android.appsecurity.cts.StorageHostTest#testFullDisk"
 
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases
