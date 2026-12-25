@@ -260,8 +260,7 @@ final class DesktopTasks {
                                 finally { Binder.restoreCallingIdentity(t2); }
                             });
                     } else if (w[0].equals("scale") && w.length > 1) {
-                        density(id);
-                        TASKS.execute(() -> tellMinSizes(atm));
+                        DesktopDensity.scale(id);
                     } else if (w[0].equals("focus") && id < 0) {   // a window of no task: minus the layer id of its surface
                         WindowBar.focus(id, true);
                         hostFocus(-id);
@@ -477,6 +476,12 @@ final class DesktopTasks {
         if (line.equals(minSizes.put(i.taskId, line))) return;
         D.log("desktop tasks: task " + i.taskId + " minimal size " + m[0] + "x" + m[1]);
         send(line);
+    }
+
+    /** after a change of the density */
+    static void minSizes() {
+        com.android.server.wm.ActivityTaskManagerService atm = served;
+        if (atm != null) TASKS.execute(() -> tellMinSizes(atm));
     }
 
     private static void tellMinSizes(com.android.server.wm.ActivityTaskManagerService atm) {
@@ -1136,23 +1141,6 @@ final class DesktopTasks {
         }
         // the bridge may tell the desktop's next size while the app draws this one: the task follows each frame of a drag
         send("applied " + id);
-    }
-
-    /** density from the desktop's scale (scale120: 1/120): 160 dpi per logical pixel */
-    private static void density(int scale120) {
-        if (scale120 <= 0) return;
-        int dpi = Math.round(android.util.DisplayMetrics.DENSITY_DEFAULT * scale120 / 120f);
-        if (String.valueOf(scale120).equals(DesktopState.last("scale"))) {   // the scale did not change: the display size the user set in Android's Settings stays
-            D.log("desktop tasks: the desktop's scale " + scale120 / 120f + " is the last one taken: the display size stays");
-            return;
-        }
-        try {
-            android.view.IWindowManager wm = android.view.WindowManagerGlobal.getWindowManagerService();
-            int now = wm.getBaseDisplayDensity(android.view.Display.DEFAULT_DISPLAY);
-            D.log("desktop tasks: the desktop's scale " + scale120 / 120f + ": density " + dpi + " dpi (was " + now + ")");
-            if (now != dpi) wm.setForcedDisplayDensityForUser(android.view.Display.DEFAULT_DISPLAY, dpi, android.os.UserHandle.USER_SYSTEM);
-            DesktopState.taken("scale", String.valueOf(scale120));
-        } catch (android.os.RemoteException e) { D.warn("desktop tasks: density: " + e); }
     }
 
     /** "APPID TITLE" of the windows of the system's dialogs of no task (crash or ANR): the package android shows them; in a Flatpak with the Flatpak's entry */
