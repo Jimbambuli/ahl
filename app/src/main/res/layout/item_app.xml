@@ -6,15 +6,15 @@
     android:background="@drawable/item_background"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="64dp"
+    android:minHeight="@dimen/app_row"
     android:orientation="horizontal"
     android:paddingHorizontal="12dp"
-    android:paddingVertical="8dp">
+    android:paddingVertical="@dimen/row_pad">
 
     <ImageView
         android:id="@+id/icon"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="@dimen/app_icon"
+        android:layout_height="@dimen/app_icon"
         android:importantForAccessibility="no" />
 
     <LinearLayout

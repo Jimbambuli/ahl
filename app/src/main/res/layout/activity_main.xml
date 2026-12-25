@@ -29,13 +29,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
-                    android:minHeight="88dp"
+                    android:minHeight="@dimen/nav_head"
                     android:paddingHorizontal="12dp"
-                    android:paddingVertical="16dp">
+                    android:paddingVertical="8dp">
 
                     <ImageView
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:importantForAccessibility="no"
                         android:src="@mipmap/ic_launcher" />
 
@@ -81,7 +81,7 @@
         <!-- own header instead of a Toolbar: no tooltips -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="72dp"
+            android:layout_height="@dimen/page_header"
             android:gravity="center_vertical"
             android:paddingHorizontal="12dp">
 

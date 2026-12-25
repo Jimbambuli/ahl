@@ -1,0 +1,17 @@
+<resources>
+    <!-- the spacing of all pages, close to a desktop's settings (sizes of text: themes.xml) -->
+    <dimen name="page_header">56dp</dimen>
+    <dimen name="nav_head">64dp</dimen>
+    <dimen name="nav_row">40dp</dimen>
+    <dimen name="nav_line">8dp</dimen>
+    <dimen name="heading_top">8dp</dimen>
+    <dimen name="heading_bottom">4dp</dimen>
+    <dimen name="card_corner">16dp</dimen>
+    <dimen name="card_gap">8dp</dimen>
+    <dimen name="card_edge">2dp</dimen>
+    <dimen name="card_pad">12dp</dimen>
+    <dimen name="row">44dp</dimen>
+    <dimen name="row_pad">6dp</dimen>
+    <dimen name="app_row">52dp</dimen>
+    <dimen name="app_icon">36dp</dimen>
+</resources>

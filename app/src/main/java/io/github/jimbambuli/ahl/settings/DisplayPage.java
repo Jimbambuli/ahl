@@ -46,14 +46,15 @@ final class DisplayPage extends Page {
                 if (a.isDestroyed() || a.page() != this) return;
                 boolean dark = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
                 int dpi = a.getResources().getConfiguration().densityDpi;
-                String deskDark = d == null ? "" : d.getString("dark", ""), deskScale = d == null ? "" : d.getString("scale", "");
+                String deskDark = d == null ? "" : d.getString("dark", ""), deskScale = d == null ? "" : d.getString("scale", ""),
+                        deskDensity = d == null ? "" : d.getString("density", "");
                 String theme = word(dark), densityLine = a.getString(R.string.display_density_plain, dpi);
                 if (!deskDark.isEmpty()) {
                     boolean same = dark == deskDark.equals("1");
                     theme = same ? a.getString(R.string.display_theme_desktop, theme) : a.getString(R.string.display_theme_own, theme, word(deskDark.equals("1")));
                 }
                 if (!deskScale.isEmpty()) {
-                    int scale = Integer.parseInt(deskScale), deskDpi = Math.round(160f * scale / 120f);
+                    int scale = Integer.parseInt(deskScale), deskDpi = deskDensity.isEmpty() ? Math.round(160f * scale / 120f) : Integer.parseInt(deskDensity);
                     densityLine = deskDpi == dpi ? a.getString(R.string.display_density_desktop, dpi, String.format(java.util.Locale.getDefault(), "%.2f", scale / 120f))
                             : a.getString(R.string.display_density_own, dpi, deskDpi);
                 }
