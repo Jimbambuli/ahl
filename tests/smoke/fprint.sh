@@ -76,8 +76,8 @@ mark; run 1000,bioweakoptions1; open_dlg option1 && shot option1 && tap id/butto
 sh uimode night yes > /dev/null 2>&1; sleep 1; mark; run 1000,bioweakoptions2; open_dlg dark && shot match-dark && tap id/button_fallback BiometricPrompt; sleep 1; shot options-dark; key BACK; step p-dark 'DEV bio error 10 '
 mark; run 1000,bioweaklist; open_dlg list; sleep 1; shot list-dark; run biocancel; step p-list 'DEV bio error 5 '
 sh uimode night no > /dev/null 2>&1; sleep 1; mark; run 1000,bioweaklist; open_dlg list2; sleep 1; shot list; run biocancel; step p-list2 'DEV bio error 5 '; sleep 0.5; free p-free8
-# the dialog's process ends (am crash) while the sensor waits: the app is told, the sensor is free, the next prompt works (below)
-mark; run 1000,bioweak; open_dlg died && fstep p-verify8 '^fprint VerifyStart any' && sh activity crash io.github.jimbambuli.ahl.desktopfiles >> $O/drive.txt 2>&1; step p-died 'DEV bio error 10 '; sleep 3; free p-free10
+# the dialog's process ends (killed) while the sensor waits: the app is told, the sensor is free, the next prompt works (below)
+mark; run 1000,bioweak; open_dlg died && fstep p-verify8 '^fprint VerifyStart any' && app_kill io.github.jimbambuli.ahl.desktopfiles; step p-died 'DEV bio error 10 '; sleep 3; free p-free10
 mark; run 1000,bioprompt; step p-strong 'DEV bio error 12 ' && sleep 1 && ! fsince | grep -q '^fprint Claim' && ! dlg | grep -q 'ended false' && echo "p-strong-nothing ok" >> $O/steps.txt
 mark; run biodialog; step p-dialog 'DEV bio dialog = SecurityException'
 mark; run 1000,bioweak; open_dlg lockout && for i in 1 2 3 4 5; do fstep p-lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
