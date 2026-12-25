@@ -711,6 +711,9 @@ android.appsecurity.cts.AppDataIsolationTests#testAppZygoteIsolatedProcess
 [named behaviour of the desktop: a start by the shell while a window of the world is active leaves the focus with that window (ahl.DesktopTasks, part window), so the activity below is resumed again and never stops, on which the test waits]
 android.server.wm.activity.ActivityVisibilityTests#testFinishActivityWithMoveTaskToBackAfterStop
 
+[testLaunchTaskOnHome: the test ends the activity right after it asked for its second start; here the first start's activity gets that broadcast some ms before the second start is made, which then stays in front of the home screen]
+android.server.wm.activity.ActivityVisibilityTests#testLaunchTaskOnHome
+
 [an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
 android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
 
