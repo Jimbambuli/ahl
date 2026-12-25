@@ -433,7 +433,9 @@ struct WaylandFrameComposer::State {
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
         std::string sessionName;   // its name there; empty: it is in none
-        bool suspended = false;    // the desktop shows nothing of it (KWin: minimized; Mutter: covered as well, after 3 s)
+        // away: the user sent the window away (minimized), a covered one is not (updateAway)
+        bool away = false, suspended = false, entered = false;
+        int32_t onOutputs = 0;     // the outputs it is on (wl_surface.enter, leave)
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
         std::string exportHandle;
         bool window() const { return toplevel != nullptr || layer != nullptr; }
@@ -604,6 +606,7 @@ struct WaylandFrameComposer::State {
     void joinSession(Task* t);
     void leaveSession(Task* t);
     void keepPlace(Task* t);
+    void updateAway(Task* t);
     void attention(int32_t id);
     bool kwin = false;   // the compositor has protocols of KDE's
     void createLayer(Task* t, uint32_t level, const char* ns);
@@ -1120,14 +1123,14 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         const bool aspect = !t->system() && !maximized && !fullscreen && !tiled && t->st->aspects.count(t->id) != 0;
         const bool restated = width == t->st->logical(t->w) && height == t->st->logical(t->h);
         if (!aspect || !restated) t->askedW = width, t->askedH = height;
-        t->maximized = maximized, t->fullscreen = fullscreen, t->tiled = tiled, t->suspended = suspended && !t->system();
+        t->maximized = maximized, t->fullscreen = fullscreen, t->tiled = tiled, t->suspended = suspended;
         if (aspect && !restated && width > 0 && height > 0) {
             t->boxW = width, t->boxH = height;
             t->st->keepAspect(t);
         }
         if (!t->system()) {
             t->st->tellState(t);
-            t->st->keepPlace(t);
+            t->st->updateAway(t);
             t->st->resize(t);
         }
     }
@@ -1196,6 +1199,20 @@ const xdg_session_v1_listener kSession = {.created = sessionCreated, .restored =
 void toplevelSessionRestored(void* data, xdg_toplevel_session_v1*) {
     ALOGI("hwc3-wayland: task %d: the desktop puts its window where the app's was", static_cast<State::Task*>(data)->id);
 }
+void surfaceEnter(void* data, wl_surface*, wl_output*) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock l(t->st->mu);
+    t->entered = true, t->onOutputs++;
+    t->st->updateAway(t);
+}
+void surfaceLeave(void* data, wl_surface*, wl_output*) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock l(t->st->mu);
+    t->onOutputs = std::max(0, t->onOutputs - 1);
+    t->st->updateAway(t);
+}
+const wl_surface_listener kWindowSurface = {.enter = surfaceEnter, .leave = surfaceLeave};   // wl_compositor v4
+
 const xdg_toplevel_session_v1_listener kToplevelSession = {.restored = toplevelSessionRestored};
 
 // an app's window of no task as a popup (State::placeAppWindow): its place is Android's (the positioner); the desktop may
@@ -2735,13 +2752,13 @@ void State::setMinSize(Task* t) {
     ALOGI("hwc3-wayland: task %d: minimal size %dx%d", t->id, w, h);
 }
 
-// "state ID [maximized] [fullscreen] [tiled] [suspended]": the desktop's states of the window, when they change (mu held)
+// "state ID [maximized] [fullscreen] [tiled] [away]": the desktop's states of the window, when they change (mu held)
 void State::tellState(Task* t) {
     std::string states;
     if (t->maximized) states += " maximized";
     if (t->fullscreen) states += " fullscreen";
     if (t->tiled) states += " tiled";
-    if (t->suspended) states += " suspended";
+    if (t->away) states += " away";
     if (states == t->toldState) return;
     t->toldState = states;
     tell("state %d%s", t->id, states.c_str());
@@ -2868,6 +2885,7 @@ void State::dropShadow(Task* t) {
 // a window's surface, its xdg_surface and the client target's part of it (a subsurface over its planes)
 void State::makeSurfaces(Task* t, bool xdg) {
     t->surface = wl_compositor_create_surface(compositor);
+    wl_surface_add_listener(t->surface, &kWindowSurface, t);
     if (xdg) {
         t->xsurface = xdg_wm_base_get_xdg_surface(wm, t->surface);
         xdg_surface_add_listener(t->xsurface, &kSurface, t);
@@ -3036,12 +3054,22 @@ void State::leaveSession(Task* t) {
     appSessions.erase(it);
 }
 
+// Whether the user sent the window away (mu held). KWin's state "suspended" says that; Mutter's comes for a covered window as
+// well, 3 s late, but only a minimized one leaves its outputs (measured with KWin 6.8, Mutter 51)
+void State::updateAway(Task* t) {
+    const bool away = !t->system() && t->toplevel != nullptr && !t->activated && (kwin ? t->suspended : t->entered && t->onOutputs == 0);
+    if (away == t->away) return;
+    t->away = away;
+    tellState(t);
+    keepPlace(t);
+}
+
 // KWin keeps with a window's place that it was minimized, and starts the app's next window minimized, whatever token opens
 // it: the session does not have the window while it is (mu held; at each change, as the world may end any time)
 void State::keepPlace(Task* t) {
     auto it = appSessions.find(t->appId);
-    if (!kwin || t->sessionName.empty() || t->suspended == (t->session == nullptr) || it == appSessions.end()) return;   // (Mutter: suspended when covered, too)
-    if (t->suspended) {
+    if (!kwin || t->sessionName.empty() || t->away == (t->session == nullptr) || it == appSessions.end()) return;
+    if (t->away) {
         xdg_session_v1_remove_toplevel(it->second->session, t->sessionName.c_str());
         xdg_toplevel_session_v1_destroy(t->session);
         t->session = nullptr;
@@ -3169,10 +3197,8 @@ void State::destroyToplevel(Task* t) {
     t->layerX = INT32_MIN, t->framed = false;
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
-    if (t->suspended) {   // (of picture-in-picture: what comes instead is shown)
-        t->suspended = false;
-        tellState(t);
-    }
+    t->suspended = false, t->entered = false, t->onOutputs = 0;
+    updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->placedDx = INT32_MIN;
 }
 
@@ -3280,7 +3306,7 @@ void State::askToken(int32_t id, int32_t by, bool grace) {
 // where no window is active it shows it
 void State::attention(int32_t id) {
     auto it = tasks.find(id);
-    if (activation == nullptr || it == tasks.end() || it->second->toplevel == nullptr || !it->second->suspended) return;
+    if (activation == nullptr || it == tasks.end() || it->second->toplevel == nullptr || !it->second->away) return;
     ALOGI("hwc3-wayland: task %d: attention asked of the desktop", id);
     if (kwin) {
         xdg_activation_v1_activate(activation, "no-input", it->second->surface);
@@ -3555,7 +3581,7 @@ void State::releaseHeld() {
 // bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
 // (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
-// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [suspended]"; of a system dialog's window (ID
+// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [away]"; of a system dialog's window (ID
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)

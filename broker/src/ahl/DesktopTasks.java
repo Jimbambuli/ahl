@@ -234,7 +234,7 @@ final class DesktopTasks {
                         java.util.List<String> st = java.util.Arrays.asList(w);
                         WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
                         states.put(id, line);
-                        hidden(id, st.contains("suspended"));
+                        hidden(id, st.contains("away"));
                         String pkg = pkgOf.get(id);
                         if (pkg != null && remembers(pkg)) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
                         if (pkg != null && st.contains("fullscreen")) forgetShape(id, pkg);
