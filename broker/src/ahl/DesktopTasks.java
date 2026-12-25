@@ -469,12 +469,12 @@ final class DesktopTasks {
         return new int[] {i.minWidth >= 0 ? i.minWidth : fallback, i.minHeight >= 0 ? i.minHeight : fallback};
     }
 
-    /** "minsize ID W H": the desktop does not make the window smaller; told with "app" and on change */
+    /** "minsize ID W H DPI": the desktop does not make the window smaller, the task's density for the gestures made for it; told with "app" and on change */
     private static void tellMinSize(ActivityManager.RunningTaskInfo i) {
         int[] m = fixed.getOrDefault(i.taskId, minSize(i));
-        String line = "minsize " + i.taskId + " " + m[0] + " " + m[1];
+        String line = "minsize " + i.taskId + " " + m[0] + " " + m[1] + " " + i.configuration.densityDpi;
         if (line.equals(minSizes.put(i.taskId, line))) return;
-        D.log("desktop tasks: task " + i.taskId + " minimal size " + m[0] + "x" + m[1]);
+        D.log("desktop tasks: task " + i.taskId + " minimal size " + m[0] + "x" + m[1] + " at " + i.configuration.densityDpi + " dpi");
         send(line);
     }
 
