@@ -8,6 +8,7 @@ P=io.github.jimbambuli.ahl.contract
 world_start
 install_apks $B/contract.apk
 sh package list features > $O/features.txt 2>&1
+FS=$(stat -f -c %T $H)   # the world's data
 # an APK with its v4 signature beside it (.idsig), and the same with one byte changed
 v4() { local id=$(sh package install-create | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')   # NAME APK
   sh package install-write -S $(stat -c %s $2) $id hello4.apk < $2; sh package install-write -S $(stat -c %s $B/hello4.apk.idsig) $id hello4.apk.idsig < $B/hello4.apk.idsig
@@ -64,7 +65,7 @@ else chk "... the total is what the computer's hardware interfaces received sinc
 chk "... no stand-in refuses a call of an app" "! grep -qE 'stand-in: .* from uid [1-9][0-9]{4,}: refused' $O/broker.log"
 chk "an APK with a v4 signature (.idsig) installs; changed by one byte it does not" "grep -q '^package:/data/app/' $O/v4.txt && grep -q '^Failure' $O/v4-changed.txt && ! grep -q '^package:' $O/v4-changed.txt"
 FV=$(sed -n "s/.*broker: fs-verity of the apps' file system: //p" $O/broker.log | head -1)
-chk "... FileIntegrityManager says whether the apps' file system has fs-verity ($(stat -f -c %T $O): $FV)" "[ -n '$FV' ] && grep -q 'CONTRACT verity $FV\$' $O/app.log"
+chk "... FileIntegrityManager says whether the apps' file system has fs-verity ($FS: $FV)" "[ -n '$FV' ] && grep -q 'CONTRACT verity $FV\$' $O/app.log"
 chk "ECDH with a key of the keystore: both sides have the same secret" "grep -q 'CONTRACT agreement true' $O/app.log"
 chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"
 chk "an app that takes over the end of Android's splash screen (setOnExitAnimationListener; the desktop has none) shows its window" "grep -q 'Displayed $P/' $L"
