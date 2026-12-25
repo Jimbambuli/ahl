@@ -42,7 +42,7 @@ android.net.cts.DnsResolverTest#testRawQueryNXDomainInlineWithPrivateDns
 android.net.cts.DnsResolverTest#testRawQueryNXDomainWithPrivateDns
 android.net.cts.MultinetworkApiTest#testResNApiNXDomainPrivateDns
 
-[technically open, service not started: UsbService (Context.USB_SERVICE: UsbManager null in setUp, every test of the class): SystemServer starts it only with FEATURE_USB_HOST or FEATURE_USB_ACCESSORY, which the world does not declare (its host side on the kernel's devices went with the old path; AHL 8.3 §8: the USB portal)]
+[technically open, service not started: UsbService (Context.USB_SERVICE: UsbManager null in setUp, every test of the class): SystemServer starts it only with FEATURE_USB_HOST or FEATURE_USB_ACCESSORY, which the world does not declare]
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusDisabledDockCheck
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusGadgetModeCheck
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusHostModeCheck
