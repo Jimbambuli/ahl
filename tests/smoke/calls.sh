@@ -65,7 +65,7 @@ c $P dialhold; await 10 app active; mark; c $Q ring; await 10 app ringing; sleep
 c $Q hangup; sleep 1; c $P hangup; sleep 2; dumpsys telecom > $O/telecom-end.txt 2>&1; dumpsys audio > $O/audio-end.txt 2>&1; step end
 # the desktop minimizes a call's window, the user goes on in another app: the call goes on, the app starts its services and the microphone anew; then a recording without a service
 window() { grep -aoE "hwc3-wayland: task [0-9]+: app ${1//./\\.} " $L | tail -1 | grep -oE '[0-9]+: app' | cut -d: -f1; }
-minimize() { local t=$(window $1); sh ahl.desktop_tasks request $t minimize >> $O/drive.txt 2>&1; await 10 grep -q "desktop tasks: state $t.* suspended" $O/broker.log && echo $1 >> $O/minimized.txt; }
+minimize() { local t=$(window $1); sh ahl.desktop_tasks request $t minimize >> $O/drive.txt 2>&1; await 10 grep -q "desktop tasks: state $t.* away" $O/broker.log && echo $1 >> $O/minimized.txt; }
 start call2 $Q/$P.Main; c $Q dial; await 15 app active; await 10 app microphone; rm -f $O/minimized.txt; minimize $Q; start call $P/.Main; c $Q later; mark; sleep 24; step minimized
 c $Q hangup; await 10 app ended; mark; c $P record; await 10 app microphone; minimize $P; mark; sleep 14; step recorded
 kill $REC; wait $REC 2>/dev/null
