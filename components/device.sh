@@ -28,11 +28,12 @@ build() {
     && get_build_var PRODUCT_COPY_FILES | tr ' ' '\n' | cut -d: -f2 | grep -E '^system/product/media/audio/' | sort -u ) && [ -n "$snd" ] \
     || { echo "device: no sounds in the product"; return 1; }
   mods="$mods $(echo "$snd" | sed "s#^#$rel/#" | xargs)"
+  local stubs=$OUT/.extra_stubs   # (envsetup.sh has an OUT of its own)
   # Make does not make this one again when the build's user is another one than in the tree's last build
   ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 $HB/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs conv_linker_config ahl_rpcbinder ahl_camerabuf abb uinput telecom $HB/adb compliance-metadata.db $HB/brotli \
-    && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
+    && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/$rel HX=$X/$A_OUT/host/linux-x86 I=$X/$A_OUT/soong/.intermediates f l
   # the install closure: `ninja -t inputs` misses installed files (inputs of a phony target), so walk `ninja -t query` through them
@@ -85,8 +86,8 @@ build() {
   $clc systemprovide --source $lc.step1 --output $lc --value "$(sed -n 's/^SOONG_STUB_LIBRARIES := //p' $mv)" --system $OUT/system
   $clc append --source $lc --output $lc --key requireLibs \
     --value "$(for l in $(sed -n 's/^SOONG_LLNDK_MOVED_TO_APEX_LIBRARIES := //p' $mv); do printf ' %s.so' $l; done)"
-  $clc append --source $lc --output $lc --key provideLibs --value "$(for l in $(cat $OUT/.extra_stubs); do printf ' %s.so' $l; done)"
-  rm -f $lc.step1 $OUT/.extra_stubs
+  $clc append --source $lc --output $lc --key provideLibs --value "$(for l in $(cat $stubs); do printf ' %s.so' $l; done)"
+  rm -f $lc.step1 $stubs
   # task profiles without actions (no cgroup is writable): the names stay so that applying one succeeds, else setThreadGroup throws
   python3 -I -c 'import json,sys
 j = json.load(open(sys.argv[1]))
@@ -134,7 +135,7 @@ for l in sys.stdin:
       cp $c $OUT/vendor/lib64/$l; q+=($OUT/vendor/lib64/$l)
     done
   done
-  local S=$X/$A_OUT/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
+  local S=$X/$A_OUT/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang; CL="$CL $A_CLANG"
   local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c,hostname_device.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c,hostname_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
     $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/$ARCH-linux-android/35/crtbegin_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_so/android_$A_VARIANT/crtbegin_so.o 2>/dev/null | head -1) \

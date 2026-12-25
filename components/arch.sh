@@ -8,11 +8,13 @@
 #   A_VARIANT  a device module's variant in Soong's intermediates (android_$A_VARIANT, android_vendor_$A_VARIANT)
 #   A_UAPI     bionic's directory kernel/uapi/asm-NAME
 #   A_BRIDGE   1: the product runs the code of another architecture (native bridge)
+#   A_CLANG    options of clang for the device programs built without Soong: arm64 has its atomics inline, their functions are in
+#              compiler-rt, which is not linked (-nostdlib)
 #   A_APP_ABIS the test apps' native code: "ABI:clang's name:uapi" of each ABI the world runs
 arch_names() {
   case $ARCH in
-    x86_64) A_ISA=x86_64 A_ABI=x86_64 A_OUT=out A_VARIANT=x86_64 A_UAPI=x86 A_BRIDGE=1 A_APP_ABIS="x86_64:x86_64:x86 arm64-v8a:aarch64:arm64";;
-    aarch64) A_ISA=arm64 A_ABI=arm64-v8a A_OUT=out-arm64 A_VARIANT=arm64_armv8-a A_UAPI=arm64 A_BRIDGE= A_APP_ABIS="arm64-v8a:aarch64:arm64";;
+    x86_64) A_ISA=x86_64 A_ABI=x86_64 A_OUT=out A_VARIANT=x86_64 A_UAPI=x86 A_BRIDGE=1 A_CLANG= A_APP_ABIS="x86_64:x86_64:x86 arm64-v8a:aarch64:arm64";;
+    aarch64) A_ISA=arm64 A_ABI=arm64-v8a A_OUT=out-arm64 A_VARIANT=arm64_armv8-a A_UAPI=arm64 A_BRIDGE= A_CLANG=-mno-outline-atomics A_APP_ABIS="arm64-v8a:aarch64:arm64";;
     *) echo "architecture $ARCH? x86_64 or aarch64" >&2; return 2;;
   esac
   A_PRODUCT=ahl_$A_ISA

@@ -37,7 +37,7 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/prov/AndroidManifest.xml -I $S/android.jar -o $W/prov.apk   # same dex
   (cd $W/hdex && $JDK/bin/jar -u -M -f $W/hello.apk classes.dex && $JDK/bin/jar -u -M -f $W/prov.apk classes.dex)
   # hello's JNI test library for the ABIs the world runs (A_APP_ABIS), against bionic (AOSP clang, stub libc.so as the NDK's)
-  local CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r574158)/bin/clang BI=$X/bionic/libc a t k
+  local CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r574158)/bin/clang BI=$X/bionic/libc a t k; CL="$CL $A_CLANG"
   for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/lib/$t $W/apk/lib/$a
     $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so -Wl,--version-script=$R/tests/apps/hello/jni/libc.map \
       -o $W/lib/$t/libc.so $R/tests/apps/hello/jni/libc_stub.c
