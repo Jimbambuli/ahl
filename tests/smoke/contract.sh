@@ -46,6 +46,10 @@ chk "canonical paths of the partitions' files are below their mount points, as o
 chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
 chk "TetheringManager answers: no kind of tethering is supported, startTethering is refused (14: an app may not), no process of its own" \
   "grep -q 'CONTRACT tethering onTetheringSupported \[false\]' $O/app.log && grep -qE 'CONTRACT tethering onTetheringFailed \[14\]' $O/app.log && ! grep -q 'Start proc .*com.android.networkstack' $L"
+chk "TrafficStats: mobile counters 0 (no mobile data), the others -1 (nothing counted); a usage callback registers and unregisters" \
+  "grep -q 'CONTRACT traffic mobile 0 0 0 0\$' $O/app.log && grep -q 'CONTRACT traffic total -1 uid -1\$' $O/app.log && grep -q 'CONTRACT traffic callback true' $O/app.log"
+chk "... no stand-in refuses a call of an app" "! grep -qE 'stand-in: .* from uid [1-9][0-9]{4,}: refused' $O/broker.log"
+chk "ECDH with a key of the keystore: both sides have the same secret" "grep -q 'CONTRACT agreement true' $O/app.log"
 chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"
 chk "an app that takes over the end of Android's splash screen (setOnExitAnimationListener; the desktop has none) shows its window" "grep -q 'Displayed $P/' $L"
 chk "no camera: nothing answers \"take a photo\", \"record a video\"" "grep -q 'CONTRACT capture false false false false' $O/app.log"
