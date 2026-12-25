@@ -85,7 +85,7 @@ one, so changing between the two builds nothing again: `work/tree-aarch64`, the 
 ```
 runtime/make-ahl setup --arch aarch64      # also the Flatpak SDK of aarch64, whose libraries the desktop side's programs are linked with
 runtime/make-ahl build --arch aarch64
-runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.flatpak; needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
+runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.flatpak (--format appimage: out/ahl-aarch64.AppImage too); needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
 ```
 
 `make-ahl build --only native,venus` builds these components alone, and those they need, for either architecture. The names of the architectures

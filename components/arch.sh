@@ -1,4 +1,4 @@
-# The architectures AHL is built for, and what each is called: the one place that knows. Sourced by build, make-ahl and flatpak/build.sh with
+# The architectures AHL is built for, and what each is called: the one place that knows. Sourced by build, make-ahl and appimage/build.sh with
 # ARCH set (uname -m's, GNU's and Flatpak's name: x86_64, aarch64). To add one: here, a product (aosp/vendor/ahl/product), cross/ARCH.ini
 #   A_ISA      Android's name: Soong's, ART's (directories lib/, oat/), the WebView's APK
 #   A_ABI      an APK's directory lib/ABI
