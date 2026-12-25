@@ -167,7 +167,7 @@ background() {
     echo "$w $k $at $(if grep -q 'Background activity launch blocked' $O/background-$w-$at.txt; then echo BLOCKED; else grep -E "START u0 .*(gamepad|\.fix/)" $O/background-$w-$at.txt | grep -oE "BAL_[A-Z_]+" | head -1 | grep . || echo none; fi) $(echo $t | wc -w) $m" >> $O/background.txt; done
 }
 : > $O/background.txt
-if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = background ]; then for x in ${AHL_START_BACKGROUND:-soon=8000:activity,10000:own,12000:context,14000:pending first-alone=5000:context $([ $C = kwin ] && echo desktop=18000:activity) stays=8000:activity}; do background ${x%%=*} ${x#*=}; done; fi
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = background ]; then for x in ${AHL_START_BACKGROUND:-soon=8000:activity,10000:own,12000:context,14000:pending first-alone=5000:context home-alone=14000:dialog $([ $C = kwin ] && echo desktop=18000:activity) stays=8000:activity}; do background ${x%%=*} ${x#*=}; done; fi
 hidden() {
   local t n o; policy smart; closeall
   # a click opens an app whose window is minimized
@@ -176,10 +176,14 @@ hidden() {
   policy smart; closeall; sh appops set $FX SYSTEM_ALERT_WINDOW allow; o=$(open $P/.Main); n=$(wc -l < $L); t=$(open "$FX/.Later --es plan 15000:dialog"); minimized $t; clickon hidden-hello 2a7f62 corner
   for i in $(seq 200); do tail -n +$((n + 1)) $L | grep -q "later starts dialog" && break; sleep 0.1; done; sleep 4; shot hidden-dialog; echo "dialog $t $o $(window $FX "Fix Game") $(focus)" >> $O/hidden.txt; sh appops set $FX SYSTEM_ALERT_WINDOW default
 }
-# the user closes a minimized window (also: the world ends with it minimized), then opens the app again: by the shell (ahl start in a terminal, no token) and with a launcher's token
+# ahl start PACKAGE, the way the command line asks the broker (AHL_START_ACTIVATION: the launcher's token)
+ahlstart() { timeout 60 $B/ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
+# the user closes a minimized window (also: the world ends with it minimized), then opens the app again: ahl start in a terminal (shell, no token), from the launcher; back: from the launcher while it is minimized
 again_minimized() {
-  local t h; for h in shell launcher; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; closeall
-    if [ $h = launcher ]; then token $P; t=$(open $P/.Main); sleep 1; kill $LP; wait $LP 2>/dev/null; else t=$(open $P/.Main); fi; sleep 3; shot closed-$h
+  local t h n; for h in shell launcher back; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; [ $h = back ] || closeall; n=$(wc -l < $L)
+    if [ $h = shell ]; then ahlstart $P; else $T/own/bin/testlaunch $P > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
+      AHL_START_ACTIVATION=$(sed -n 's/^token //p' $O/token.txt) ahlstart $P; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
+    [ $h = back ] || t=$(newtask $n $P); sleep 3; shot closed-$h
     echo "$h $t $(window $P Hello) $(focus) $(python3 -I $B/windowshot.py $O/shot-closed-$h.png 2a7f62 | awk '/^areas/ {print $2}')" >> $O/closed.txt; done
 }
 : > $O/hidden.txt; : > $O/closed.txt
@@ -262,9 +266,9 @@ while read -r c t o s att f; do
   esac
 done < $O/hidden.txt
 while read -r h t s att f areas; do
-  chk "an app whose window was minimized when it closed is opened again ($h): its window is on the screen with the focus (task $t, areas $areas, focus $f)" "[ ${areas:-0} -gt 0 ] && [ '$f' = $t ]"
+  chk "an app whose window was minimized $([ $h = back ] && echo "comes back from the launcher" || echo "when it closed is opened again") (ahl start, $h): its window is on the screen with the focus (task $t, areas $areas, focus $f)" "[ ${areas:-0} -gt 0 ] && [ '$f' = $t ]"
 done < $O/closed.txt
-[ -n "$AHL_START_ONLY" ] || chk "the cases of windows out of sight ran" "[ $(cat $O/background.txt $O/hidden.txt $O/closed.txt | wc -l) -ge 9 ]"
+[ -n "$AHL_START_ONLY" ] || chk "the cases of windows out of sight ran" "[ $(cat $O/background.txt $O/hidden.txt $O/closed.txt | wc -l) -ge 11 ]"
 if [ -s $O/early.txt ]; then
   read -r et es ef ew < $O/early.txt; read -r bt bs bf < <(sed -n 2p $O/early.txt)
   chk "the home key before the app's first frame: its window comes minimized, not on the screen and without the focus (task $et, areas on the screen $es, times focused $ef, window made $ew)" "[ '$es' = 0 ] && [ '$ef' = 0 ] && [ '$ew' = 1 ]"

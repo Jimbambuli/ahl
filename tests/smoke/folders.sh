@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "folders": the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's Download,
-# Documents, Pictures, Music and Movies (device-world.sh, R37, R74), on the test's own home with its own folders
+# Documents, Pictures, Music and Movies (device-world.sh), on the test's own home with its own folders
 # (XDG_DOWNLOAD_DIR, ...: OUTDIR/home/Desk-Download, Desk-Documents, Desk-Pictures, Desk-Music, Desk-Videos; never the user's).
 # A data directory of an earlier world with a file in its own Documents, Pictures and Movies. env FOLDERS_BIG=N: N more pictures
 # in a directory of Pictures (the time of the scan, not part of the part's run).
@@ -93,11 +93,11 @@ kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
 applog $F2 > $O/files2-2.log; sed -i "1,$(wc -l < $O/files2.log)d" $O/files2-2.log
 chk "all five folders are the desktop's at the start: the storage's Download, Documents, Pictures, Music and Movies link to them (broker: $(tr '\n' ';' < $O/folders-log.txt))" "[ '$L1' = '$DL' ] && [ '$L2' = '$DOC' ] && [ '$L4' = '$PIC' ] && [ '$L5' = '$MUS' ] && [ '$L6' = '$VID' ] && grep -q 'Download is the desktop.s' $O/folders-log.txt && grep -q 'Movies is the desktop.s' $O/folders-log.txt"
 chk "... the world's own Documents, Pictures and Movies kept aside with their files (storage/.world/0)" "[ '$K' = 'world own' ] && [ '$KP' = 'world own' ] && [ '$KM' = 'world own' ]"
-chk "what was there before the start MediaProvider's scan of the volume finds once mounted, the broker scans no folder at the boot (R81), no limit of inotify reached" "grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $O/logcat-1.txt && ! grep -q 'desktop folders: [A-Za-z]* scanned in' $O/broker-1.log && ! grep -q 'inotify watches' $O/broker-1.log"
+chk "what was there before the start MediaProvider's scan of the volume finds once mounted, the broker scans no folder at the boot, no limit of inotify reached" "grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $O/logcat-1.txt && ! grep -q 'desktop folders: [A-Za-z]* scanned in' $O/broker-1.log && ! grep -q 'inotify watches' $O/broker-1.log"
 chk "the desktop's picture, song and clip (Pictures, Music, Movies): in MediaStore for an app with READ_MEDIA_IMAGES, AUDIO and VIDEO, which reads them" "grep -q 'FILES seek pic-before.png visible 1 in Pictures/ type 1 read ok [1-9]' $O/files2.log && grep -q 'FILES seek desk-song.wav visible 1 in Music/ type 2 read ok [1-9]' $O/files2.log && grep -q 'FILES seek desk-clip.mp4 visible 1 in Movies/ type 3 read ok [1-9]' $O/files2.log"
 chk "... an app without those permissions sees none of them" "grep -q 'FILES seek pic-before.png visible 0' $O/files1.log && grep -q 'FILES seek desk-song.wav visible 0' $O/files1.log && grep -q 'FILES seek desk-clip.mp4 visible 0' $O/files1.log"
 chk "an app's download (DownloadManager) is in the desktop's Download, owned by the desktop's user ($U, $(id -u))" "[ '$D' = '$W' ] && [ '$U' = '$(id -u)' ] && grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt' $O/app.log"
-chk "... DownloadProvider's descriptor of it stays read only in the app (RoFd, AHL 8.3 §15: written, truncated, chmod, utimes, setxattr, opened again for writing refused)" "grep -q 'SYS RO download result PASS' $O/app.log"
+chk "... DownloadProvider's descriptor of it stays read only in the app (RoFd: written, truncated, chmod, utimes, setxattr, opened again for writing refused)" "grep -q 'SYS RO download result PASS' $O/app.log"
 chk "the desktop's picture from before the start: in MediaStore (Documents), an app with READ_MEDIA_IMAGES sees and reads it" "grep -q 'FILES seek desk-before.png visible 1 in Documents/ type 1 read ok [1-9]' $O/files2.log"
 chk "... the one written while the world runs as well (the broker's watch, MediaProvider's scan)" "grep -q 'FILES seek desk-live.png visible 1 in Documents/ type 1 read ok [1-9]' $O/files2.log"
 chk "... a text file of the desktop is no media: not for that app" "grep -q 'FILES seek desk-note.txt visible 0' $O/files2.log"

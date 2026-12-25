@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** The look of the desktop's own title bars for the world's window bars (WindowBar; AHL 8.3 §13): read from the Settings portal (ReadAll, again on each SettingChanged, since KDE's portal tells only some keys of a color scheme change). */
+/** The look of the desktop's own title bars for the world's window bars (WindowBar): read from the Settings portal (ReadAll, again on each SettingChanged, since KDE's portal tells only some keys of a color scheme change). */
 final class DesktopLook {
     private DesktopLook() {}
 
@@ -294,7 +294,7 @@ final class DesktopLook {
             return p.length >= 3 ? a << 24 | Integer.parseInt(p[0].trim()) << 16 | Integer.parseInt(p[1].trim()) << 8 | Integer.parseInt(p[2].trim()) : null;
         } catch (NumberFormatException e) { return null; }
     }
-    private static Integer accent(Object[] v) {
+    static Integer accent(Object[] v) {
         int c = 0xff;
         for (int i = 0; i < 3; i++) {
             double d = v.length > i && v[i] instanceof Number ? ((Number) v[i]).doubleValue() : -1;

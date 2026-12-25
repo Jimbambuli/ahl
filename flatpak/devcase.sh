@@ -2,7 +2,7 @@
 # devcase.sh OUTDIR CASE: a case in the installed Flatpak (FP_REF, default io.github.Jimbambuli.AHL//test099),
 #   with the manifest's permissions, on the caller's (private) session bus with its own flatpak-portal: the broker as ahl
 #   starts it (broker/device-world.sh, AHL_HOME the Flatpak's sandbox directory, ~/.var/app/<id>/sandbox, under a home of the
-#   case's own, short for the sockets' paths: /var/tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
+#   case's own, short for the sockets' paths: /var/tmp/ahlh.X), then devcase-in.sh's steps of CASE:
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   events the desktop's battery (UPower) and time zone (timedated) through the manifest's rights, from fakes on a test system
@@ -49,16 +49,14 @@
 #          -W: Status ok), its task is an xdg_toplevel named as the app and shown, decorated by itself (the window bar back, the user's
 #          choice for it: the bridge's shadow and resize band, the world's caption with Back and its insets; gamepad has the
 #          default system: KWin decorates it, Mutter, which has no xdg-decoration, leaves it to the world's caption), the screenshot shows hello's pixels, the
-#          pointer over hello's text field has the desktop's shapes (devpointer.sh: the default at the enter, then text) (AHL
-#          draft 7.3 §8, §18)
+#          pointer over hello's text field has the desktop's shapes (devpointer.sh: the default at the enter, then text)
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
-#          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); an
+#          start starts a new one; the WebView app's zygote ends as well (ahl.SystemZygote AppZygote.idle); an
 #          overlay of hello installed: idmap2d in its portal sub-sandbox makes its idmap in /data/resource-cache; no provider of
 #          the world reported as crashing (ContentProviderHelper, frameworks/base uid-of-a-pid-as-started)
 #   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers;
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
-#          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
-#          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
+#          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (tests/smoke/pidns.sh, natively the part pidns)
 #   links  an app's symbolic links where the system works in its directories (tests/smoke/links.sh, natively the part links)
 #   datapath an app's own data by the device's paths (/data/data/PKG with /data/user/0 a link to it, /storage/emulated/0/Android/...), which are symbolic
 #          links in a portal sub-sandbox: as the app resolves them and as the framework does in its process (the volume of a
@@ -77,7 +75,6 @@
 #   iso    isotest's isolated processes (android:isolatedProcess, an app zygote's, two instances): each in its own isolated uid
 #          under seccomp and Landlock, every known way to the app's files, sockets, processes and the broker as the app tried
 #          with direct system calls, and the app's way to them; the checks of tests/smoke/iso.sh's run with the kernel's Landlock
-#          (AHL 8.3 §6.3, §6.5)
 #   arm64  arm64 code of apps through the Flatpak's native bridge (Berberis with Digitalis' arm64 guest, in the device world
 #          as on an x86_64 device with one): nbtest as x86_64 and as arm64 code gives the same lines (JNI, thread-local
 #          storage, signals, direct system calls, code written at run time), a system call the seccomp filter of apps does
@@ -92,7 +89,7 @@
 #          own (the linker permits /data there by the file's real path: the registry and the app's data are below /data's
 #          real directory) from the APK, the native library directory and the app's files directory; its data directories
 #          are directories by the device's paths; another package's code (createPackageContext with it): its APK in the
-#          resources, its library through its class loader, /data/app and its ~~ directory not listed (R47)
+#          resources, its library through its class loader, /data/app and its ~~ directory not listed
 #   arm64win windows of arm64 code on a desktop (a test session of KWin or, with FP_COMPOSITOR=mutter, of Mutter, on the
 #          caller's private runtime directory, as win): a native app (nattest installed with --abi arm64-v8a: NativeActivity
 #          with the NDK's glue) draws 120 frames in an EGL window on its task's toplevel and gets a key from its input
@@ -107,7 +104,7 @@
 #          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
 #          (ahl boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
 #          data directory ahl's, under a short home as for devall
-#   open   files of the desktop the Flatpak does not see opened with an app (R69): the test app open installed in the world as
+#   open   files of the desktop the Flatpak does not see opened with an app: the test app open installed in the world as
 #          the user starts it (ahl boot) offers its desktop entry to the session's DynamicLauncher portal (a fake one,
 #          tests/smoke/portalfake.py) with the file types it views and edits; the portal's command for it (flatpak run
 #          --file-forwarding --command=ahl ... --uri @@u %u @@ PACKAGE) with the files' paths, as a file manager gives them: a
@@ -135,12 +132,12 @@
 #          with an isolated process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes
 #          16 descriptors per message (a portal call passes one per path and forwarded descriptor, and stdin, stdout, stderr;
 #          none for a view of the data directory given by its name, layout.sh): no portal call fails, an app's passes at most
-#          7 (a shared user id's too: its packages' data in one directory, R47), every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
+#          7 (a shared user id's too: its packages' data in one directory), every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
 #          the broker serves by its path has at most 107 bytes
 #   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
 #   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
 #          offers its entry (PrepareInstall, Install), an app without a launcher activity costs the portal no call, a portal that
-#          hangs on PrepareInstall (as xdg-desktop-portal 1.22.1, pendency 3aa) is not called again until it answers; at the
+#          hangs on PrepareInstall (as xdg-desktop-portal 1.22.1) is not called again until it answers; at the
 #          next start (a second run of the Flatpak) only the offer that did not reach the portal (one without DynamicLauncher)
 #          is made (once per installation)
 #   notify notifications through the session's Notification portal (a fake one, tests/smoke/portalfake.py; the manifest has no
@@ -156,7 +153,7 @@
 #   clock  an alarm clock's timer an app asks for (tests/smoke/clock.sh): it keeps the world past 30 s without other work, rings although
 #          the desktop's notification sounds are muted, and ends with the button of its notification at the portal
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
-#          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it (AHL draft 7.3 §4);
+#          broker writes its services' pending state and ends (ahl.SessionEnd: its sandboxes are gone), starts no sandbox after it;
 #          what was changed a moment before is there at the next start (natively the part persist)
 #   microg microG installed by the user (FP_MICROG: the directory with its two APKs of microg.org/fdroid/repo) on a test
 #          session's KWin, as arm64win: signature spoofing for microG's signer alone (a package named as GmsCore of another
@@ -164,20 +161,20 @@
 #          are reported with Google's certificate), what an app with Play Services gets (account authenticator, push
 #          registration, licensing, location service) and microG's self-check page (tests/smoke/microgcheck.sh, natively the
 #          part microg)
-#   gamepad game controllers (AHL 8.3 §7): AOSP's EventHub reads /dev/input, which the Flatpak has with the manifest's right
+#   gamepad game controllers: AOSP's EventHub reads /dev/input, which the Flatpak has with the manifest's right
 #          --device=input. Started without it for this run alone (flatpak run --nodevice=input, as a user's override
 #          would, and as a Flatpak before 1.15.6 starts it, which does not know the device) the world is a device without
 #          game controllers (no /dev/input, the app lists the seat's devices alone, nothing fails). Then the same
 #          installation started with the manifest's rights: the test pad (tests/smoke/uinput.py, outside the Flatpak) is
 #          listed, its button reaches the app in the test session's KWin, a pad made meanwhile comes and goes, the
 #          desktop's test keyboard is closed unread, the app's own sub-sandbox has no /dev/input (natively the part input)
-#   sensors the desktop's sensors (AHL 8.3 §8): a fake iio-sensor-proxy (tests/smoke/sensorfake.py) with a light, a proximity
+#   sensors the desktop's sensors: a fake iio-sensor-proxy (tests/smoke/sensorfake.py) with a light, a proximity
 #          and an orientation sensor on a test bus, which Flatpak proxies as the system bus. The manifest has the right to
 #          talk to it; started without it for this run alone (flatpak run --system-no-talk-name=net.hadess.SensorProxy, as
 #          a user's override would) the world is a device without sensors (none listed but the dynamic sensors' meta sensor,
 #          no feature, nothing fails). Then the same installation started with the manifest's rights: the app senstest
 #          lists the sensors and gets their readings and changes (natively the part sensors)
-#   magnet the desktop's magnetometer where SensorFW runs it (AHL 8.3 §8: sensors): a fake SensorFW (tests/smoke/sensorfwfake.py)
+#   magnet the desktop's magnetometer where SensorFW runs it (sensors): a fake SensorFW (tests/smoke/sensorfwfake.py)
 #          with a magnetometer on a test bus, which Flatpak proxies as the system bus, its data socket in OUTDIR (the world's
 #          SENSORFW_SOCKET_PATH; the manifest's /run/sensord.sock is the machine's, which a test does not make). The manifest has
 #          the right to talk to com.nokia.SensorService and the socket; started without the right to talk for this run alone
@@ -185,33 +182,33 @@
 #          a magnetometer (no magnetic field sensor, no feature compass, SensorFW not called, nothing fails). Then the same
 #          installation started with the manifest's rights: the app senstest lists the magnetic field sensors and gets the field
 #          (natively the part magnet)
-#   phone  the desktop's modem (AHL 8.3 §8: ModemManager): a fake ModemManager (tests/smoke/devfake.py mm: a modem with a SIM)
+#   phone  the desktop's modem (ModemManager): a fake ModemManager (tests/smoke/devfake.py mm: a modem with a SIM)
 #          on a test bus, which Flatpak proxies as the system bus. The manifest has the right to talk to
 #          org.freedesktop.ModemManager1; started without it for this run alone (flatpak run --system-no-talk-name, as a
 #          user's override would) the world is a device without telephony (no feature, nothing fails). Then the same
 #          installation started with the manifest's rights: the app dev sees the feature, the SIM, the network and the own
 #          number (natively the part phone), and sends and receives an SMS (natively the part sms). Without the right the
 #          packages of the uid radio are hidden at the world's start, with it shown again, and the phone process sets
-#          telephony's properties (decisions P2 and P1 of 18.12.2026)
-#   fprint the desktop's fingerprint reader (AHL 8.3 §8: fprintd): a fake fprintd (tests/smoke/devfake.py fprint: one device,
+#          telephony's properties
+#   fprint the desktop's fingerprint reader (fprintd): a fake fprintd (tests/smoke/devfake.py fprint: one device,
 #          the user's fingers right index and left thumb) on a test bus, which Flatpak proxies as the system bus. The manifest
-#          has the right to talk to net.reactivated.Fprint (decision of 17./18.12.2026); started without it for this run alone
+#          has the right to talk to net.reactivated.Fprint; started without it for this run alone
 #          (flatpak run --system-no-talk-name, as a user's override would) the world is a device without a reader (no
 #          feature, fprintd not called, nothing fails). Then the same installation started with the manifest's rights: the
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
 #          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
 #          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
-#   nfc    the desktop's contactless reader (AHL 8.3 §8: NFC/pcscd): a pcscd of the test's own with virtual readers (tests/smoke/pcscfake.py,
+#   nfc    the desktop's contactless reader (NFC/pcscd): a pcscd of the test's own with virtual readers (tests/smoke/pcscfake.py,
 #          AHL_TEST_PCSC: tools/test-pcscd.sh), which Flatpak shows as the host's. Started without the manifest's right
 #          --socket=pcsc (flatpak run --nosocket=pcsc) the world is a device without NFC; then with it: the feature, a tag in
 #          reader mode, NDEF written, no app's sandbox reaches pcscd, the reader left alone without a window (natively the part nfc)
-#   deskkey the screen lock as the desktop's key (rounds R63, R65): the session's Secret portal a fake (tests/smoke/secretfake.py,
+#   deskkey the screen lock as the desktop's key: the session's Secret portal a fake (tests/smoke/secretfake.py,
 #          a test keyring's secret), the system bus a fake fprintd without a reader and a fake polkit (devfake.py fprint polkit)
 #          through the manifest's right to talk to org.freedesktop.PolicyKit1: the lock set as the desktop's key with its recovery
 #          code; BiometricPrompt's device credential confirmed by the desktop's password (polkit's CheckAuthorization of AHL's
 #          action, the agent's yes), the key of each use works. Then the same data with another keyring's secret: the recovery
 #          code's window at an app's start, the code unlocks, the lock a new desktop's key with the same code
-#   location the desktop's location (AHL 8.3 §8: GeoClue; decision F-R26), AHL Settings' network provider in its mode desktop
+#   location the desktop's location (GeoClue), AHL Settings' network provider in its mode desktop
 #          (the default): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -219,24 +216,24 @@
 #          the no; the answer taken back (flatpak permission-reset) and yes: the app gets GeoClue's locations through the
 #          broker's session (ahl.HostLocation); its requests removed: GeoClue's client stops; a place set by hand with the mode
 #          "place set by hand": the network provider reports it. No GPS (natively the part location: every mode)
-#   usb    the desktop's USB devices (AHL 8.3 §8: USB portal): the session's USB portal is the machine's xdg-desktop-portal
+#   usb    the desktop's USB devices (USB portal): the session's USB portal is the machine's xdg-desktop-portal
 #          (unchanged) with the fake's dialog as its backend (tests/smoke/usbfake.py impl), which says no; its devices are the
 #          machine's (udev), only enumerated: no device is opened. The manifest lets the portal enumerate every device
 #          (--usb=all): the feature usb.host, the app usbtest lists the machine's devices without root hubs; its request is
 #          the desktop's dialog for the Flatpak's id, no: not granted, openDevice refused (natively the part usb: a fake
 #          portal, and the machine's, which lets a program of the host enumerate every device)
-#   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
+#   bt     the desktop's Bluetooth (a deliberate deviation from a device: Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
 #          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
 #          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone
 #          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device whose Bluetooth
-#          is off and cannot be switched on (the features, the service and the adapter there, round R27; nothing fails,
+#          is off and cannot be switched on (the features, the service and the adapter there; nothing fails,
 #          the stack is not bound). Then the same installation started with the manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
 #          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket; BlueZ pairs for
 #          it (the world's own pairing, kept in its data) and it is a GATT client of a device; BlueZ's calls reach the
 #          world through the bus proxy: RFCOMM connections handed over, an advertisement, a GATT service a central uses ; a
 #          headset the desktop connects is an audio device of Android's and in the profile A2DP, and goes with it
 #          (natively the part bt)
-#   camera the desktop's cameras (AHL 8.3 §8): a private PipeWire (through the manifest right xdg-run/pipewire-0, as audio) and a
+#   camera the desktop's cameras: a private PipeWire (through the manifest right xdg-run/pipewire-0, as audio) and a
 #          fake camera portal on the session bus (camportal.py) that refuses the first two requests and allows the third. First
 #          no camera (no features camera and camera.front); then a test camera comes: camtest
 #          lists the camera and reads its characteristics without a call of the portal; its first stream asks
@@ -244,8 +241,7 @@
 #          Notification portal, the fake's), not again for the second refusal; its next is allowed and runs on the PipeWire connection
 #          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
 #          is asked once for the streams after its yes (natively the part camera, without a portal)
-#   cast   an app's screen capture (AHL 8.3 §8: Android's permission plus the desktop's consent; owner's decision 18.12.2026,
-#          G15): the session's ScreenCast portal is the machine's xdg-desktop-portal (unchanged) with tests/smoke/portalimpl.py
+#   cast   an app's screen capture (Android's permission plus the desktop's consent): the session's ScreenCast portal is the machine's xdg-desktop-portal (unchanged) with tests/smoke/portalimpl.py
 #          as its backend (it answers as the user would), a private PipeWire with a compositor's stream (magenta). casttest's
 #          request: Android's dialog (AhlDesktopFiles; its button pressed by the shell's input), then the desktop's through the
 #          broker's bus of the Flatpak (no right of the manifest: a portal): yes, the projection mirrors Android's display
@@ -597,7 +593,7 @@ case $C in
     chk "the app's active network: ethernet, internet, validated" "grep -q 'SYS net active [0-9]* wifi=false ethernet=true internet=true validated=true' $O/app.txt"
     chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 'SYS net dns example.org -> [1-9][0-9]* addresses' $O/app.txt && grep -q 'SYS net dns via network [1-9][0-9]* addresses' $O/app.txt"
     chk "the app fetches https://example.org/ with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.txt"
-    # WifiService (step wifi) with FEATURE_WIFI, which the world declares on every desktop (F-R24); the fake NetworkManager's
+    # WifiService (step wifi) with FEATURE_WIFI, which the world declares on every desktop; the fake NetworkManager's
     # Wi-Fi device wlan0 (tests/smoke/sysnet.sh; a desktop without one: part wifi)
     chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
     chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
@@ -656,8 +652,8 @@ case $C in
     chk "the audio HAL's pid is one the broker sees (its portal sub-sandbox with --expose-pids): its uid by its start (getUidForPid)" "grep -qE 'IModule/default added by uid 1041 pid [1-9][0-9]* \(getUidForPid 1041\)' $O/broker.log"
     chk "SchedulingPolicyService runs (the list's step schedulingpolicy)" "grep -q 'system services: step schedulingpolicy ok' $O/broker.log"
     chk "with a Realtime portal that never answers, AudioService's step is done within ahl's 30 s" "grep -q '^owned' $O/portalhung.log && grep -qE 'system services: step audio ok [0-9]{1,4} ms|system services: step audio ok [12][0-9]{4} ms' $O/broker.log"
-    chk "the audio HAL has one client of its own at the sound server (the graph's clock), each app another" "[ \"\$(python3 -I -c 'import json,sys; p=[o[\"info\"][\"props\"] for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\"]; h=[c for c in p if c.get(\"application.process.binary\") == \"ahl_audio_hal\"]; print(sum(1 for c in h if not c.get(\"android.uid\")), sum(1 for c in h if c.get(\"android.uid\")))' $O/pwdump.json)\" = '1 1' ]"
-    chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -q 'setVendorParameters: bus[0-9]* is app uid $U' $O/log/vendor.audio-hal-aidl.log"
+    chk "the audio HAL has one client of its own at the sound server (the graph's clock), each app another" "[ \"\$(python3 -I -c 'import json,sys; p=[o[\"info\"][\"props\"] for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\"]; h=[c for c in p if c.get(\"application.process.binary\") == \"ahl_audio\"]; print(sum(1 for c in h if not c.get(\"android.uid\")), sum(1 for c in h if c.get(\"android.uid\")))' $O/pwdump.json)\" = '1 1' ]"
+    chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -aq 'AHAL_StreamPipeWire: open: output of app $U:io.github.jimbambuli.ahl.systest' $O/logcat.txt"
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
     chk "... of a client of its own named as the app on the desktop (its name, its package, its entry's icon), still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); q=\"io.github.jimbambuli.ahl.systest\"; p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; sys.exit(not (all(x.get(\"application.id\")==q and x.get(\"application.icon_name\")==\"$ID.\"+q for x in (p, c)) and c.get(\"application.name\")==\"Systest\" and str(c.get(\"android.uid\"))==\"$U\" and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json"
@@ -701,7 +697,7 @@ case $C in
     chk "... its package cache under the new fingerprint (the packages parsed anew)" "[ -s $O/cache.txt ] && ! cmp -s $O/cache.txt $O/cache2.txt && cmp -s $O/cache2.txt $O/cache3.txt"
     chk "the starter app's new certificate: a system app's signature changed, its data retained (ReconcilePackageUtils)" "grep -aq 'System package $P signature changed; retaining data' $O/logcat2.txt && changed sig"
     chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
-    # (R47) the data an app and a shared user id's two packages wrote before the update: in their sandbox' root after it (real
+    # the data an app and a shared user id's two packages wrote before the update: in their sandbox' root after it (real
     # directories there, the broker's ce a link; a shared user id's in the uid's), their markers as they wrote them
     chk "an app's, a shared user id's and AHL Settings' data written before the update: theirs after it and at the next start, in their sandbox' root: $(cat $O/moved2.txt | tr '\n' ';')" \
       "[ \$(cat $O/moved2.txt $O/moved3.txt | grep -cE '^(iso[a-z0-9]+) link (io\.github\.jimbambuli\.ahl\.isoapp|uid-[0-9]+)/root/data/io\.github\.jimbambuli\.ahl\.\1 marker-io\.github\.jimbambuli\.ahl\.\1\$') = 6 ] && [ \$(cat $O/moved2.txt $O/moved3.txt | grep -c '^settings link sys/root/data/io.github.jimbambuli.ahl.settings kept\$') = 2 ]"
@@ -740,15 +736,15 @@ $RH/Pic
 $RH/Mus
 $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/broker.log && grep -q \"device-world: folders: Documents is the desktop's\" $O/broker.log"
     chk "an app's download (DownloadManager) is in the desktop's Download, owned by the desktop's user" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt' $O/app.txt && [ \"\$(cat $O/dl-file.txt)\" = \"\$(cat $O/www/file.txt)\" ] && [ \"\$(cat $O/dl-owner.txt)\" = $(id -u) ]"
-    chk "... DownloadProvider's descriptor of it stays read only in the app (RoFd, AHL 8.3 §15)" "grep -q 'SYS RO download result PASS' $O/app.txt"
+    chk "... DownloadProvider's descriptor of it stays read only in the app (RoFd)" "grep -q 'SYS RO download result PASS' $O/app.txt"
     chk "the desktop's pictures from before the start and from while the world runs: an app with READ_MEDIA_IMAGES sees and reads them" "grep -q 'FILES seek desk-before.png visible 1 in Documents/ type 1 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-live.png visible 1 in Documents/ type 1 read ok [1-9]' $O/app.txt"
     chk "... an app without it sees neither the picture nor the other app's download" "grep -q 'FILES seek desk-before.png visible 0' $O/app.txt && grep -q 'FILES seek ahl-download.txt visible 0' $O/app.txt"
     chk "the desktop's song (Music): an app with READ_MEDIA_AUDIO reads it, one without sees none" "grep -q 'FILES seek desk-song.wav visible 1 in Music/ type 2 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-song.wav visible 0' $O/app.txt"
     chk "the system's packages' portal calls with all five folders: at most 16 descriptors ($(sort -n $O/fds.txt | tail -1)), none failed" "[ -s $O/fds.txt ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ] && ! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "a script an app runs: its redirections into the storage, descriptor 3 its own; the shell ends as on a device" "grep -q 'FILES ex sh /storage/emulated/0/Download/ahl-script.txt rc 0 out one two three$' $O/app.txt"
     chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt && grep -qx desk-song.wav $O/desk-files.txt"
-    chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen (AHL 8.3 §15)" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
-    chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only (AHL 8.3 §15)" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
+    chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
+    chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
     chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt"
     chk "an app that installs packages (its app op) writes another app's Android/obb, which has the file; without it neither, and never the other's Android/data" \
       "grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/allow.obb ok' $O/app.txt && grep -qE 'FILES pa list [^ ]*/obb/io.github.jimbambuli.ahl.files ok .allow.obb.$' $O/app.txt && grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/deny.obb refused' $O/app.txt && [ \$(grep -cE 'FILES pa write [^ ]*/data/[^ ]* refused' $O/app.txt) = 2 ]";;
@@ -828,12 +824,12 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "the system's packages' sandbox started (its first process)" "grep -q 'system zygote: com.android.permissioncontroller uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
     chk "a shared user id's sandbox with both packages started, each with its own directory of the shared storage (a marker there read and changed)" "[ \$(grep -c '^NSP done mark' $O/app.txt) -ge 2 ] && [ \$(grep -c '^NSP t ownext append .* =OPEN' $O/app.txt) -ge 2 ] && grep -q '^NSP t ownext read .*isoshare/files/ns-marker =OPEN' $O/app.txt && grep -q '^NSP t ownext read .*isoshare2/files/ns-marker =OPEN' $O/app.txt"
-    # their data in one root: real directories at data/, user_de/0/ and misc/profiles/cur/0/ of the same root (D1 of 20.12.2026)
+    # their data in one root: real directories at data/, user_de/0/ and misc/profiles/cur/0/ of the same root
     chk "a shared user id's packages: their data real directories in the root of their one sandbox, the broker's ce, de and prof links there: $(awk '{print $1, $2, $4}' $O/shared-data.txt | tr '\n' ';')" \
       "[ \$(grep -cE '^isoshare2? (ce|de|prof) link [^ ]+/root/(data|user_de/0|misc/profiles/cur/0)/io\.github\.jimbambuli\.ahl\.isoshare2? dir\$' $O/shared-data.txt) = 6 ] && [ \$(awk '{sub(/\/root\/.*/, \"\", \$4); print \$4}' $O/shared-data.txt | sort -u | wc -l) = 1 ]"
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1) -le 16 ]"
-    # an app's: the registry by its name, the data of all packages of the sandbox in its directory (R47), its storage besides
+    # an app's: the registry by its name, the data of all packages of the sandbox in its directory, its storage besides
     chk "an app's sandbox at most 7 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
     chk "every socket bound to a path in the data directory: at most 107 bytes, also with a data directory of 78" "[ -s $O/sockmax.txt ] && [ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ] && [ \$(( 78 + \$(cut -d' ' -f2 $O/sockmax.txt) )) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
@@ -865,10 +861,10 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     HL=$(ls $O/log/vendor.radio-ahl.log $O/home-log/vendor.radio-ahl.log 2>/dev/null | head -1)
     chk "the manifest has the right to talk to org.freedesktop.ModemManager1" "grep -q 'org.freedesktop.ModemManager1=talk' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
-    chk "... the packages of the uid radio hidden at its start (kept), no phone process (decision P2 of 18.12.2026)" "grep -q '^package:com.android.phone uid:1001' $O/all.txt && ! grep -q 'uid:1001$' $O/installed.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
+    chk "... the packages of the uid radio hidden at its start (kept), no phone process" "grep -q '^package:com.android.phone uid:1001' $O/all.txt && ! grep -q 'uid:1001$' $O/installed.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
     chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
     chk "... the app sees the features (messaging too), the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true false true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnet, Switzerland/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
-    chk "... the packages of the uid radio shown again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash (decision P1 of 18.12.2026)" \
+    chk "... the packages of the uid radio shown again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash" \
       "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt"
     chk "... an SMS sent through the modem helper (ModemManager's Messaging.Create, Sms.Send), one received" \
       "grep -q \"^sms Send .* +41791234567 'Grüezi €'\" $O/mmfake.log && grep -q 'DEV tel answer one result -1 ' $O/app2.txt && grep -qE 'DEV tel received .* from \\+41790000009 .* text from the network\$' $O/app2.txt";;
@@ -877,8 +873,8 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "the manifest has the right to talk to net.reactivated.Fprint" "grep -q 'net.reactivated.Fprint=talk' $O/permissions.txt"
     chk "started with --system-no-talk-name=net.reactivated.Fprint: the world is a device without a reader: no feature, fprintd not called, nothing fails" "grep -q 'DEV bio feature false ' $O/app.txt && grep -q 'DEV bio can strong = 12' $O/app.txt && grep -q 'DEV bio error 12 ' $O/app.txt && ! grep -q '^fprint ' $O/fprintfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
     chk "started with the manifest's rights: FingerprintService has the reader through the fingerprint HAL and the fingerprint helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.fingerprint-ahl ' $O/broker2.log && grep -aq 'ahl_fprint: verify' '$HL'"
-    chk "... the fingers enrolled at the desktop are Android's (decision F1), the feature fingerprint" "grep -q 'DEV bio feature true manager true fingerprint true' $O/app2.txt && grep -q 'bio enrolled = true' $O/app2.txt && grep -q '\"count\":2' $O/dumpsys2.txt"
-    chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
+    chk "... the fingers enrolled at the desktop are Android's, the feature fingerprint" "grep -q 'DEV bio feature true manager true fingerprint true' $O/app2.txt && grep -q 'bio enrolled = true' $O/app2.txt && grep -q '\"count\":2' $O/dumpsys2.txt"
+    chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
     chk "... BiometricPrompt: its dialog (AhlDesktopFiles' DesktopBiometricPrompt), the sensor started when it shows, a match (BIOMETRIC_WEAK: the sensor is weak), released" \
       "grep -aq 'biometric prompt: dialog for io.github.jimbambuli.ahl.dev' $O/logcat2.txt && grep -q 'DEV bio succeeded 2' $O/app2.txt && [ \$(grep -c '^fprint Release' $FL) -ge 2 ] && [ \$(grep -c '^state claimed False verifying False' $FL) -ge 2 ]";;
   nfc)
@@ -929,7 +925,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
       "grep -q '^dialog $ID [^ ]* $d no' $FL && grep -q 'USB permission $d granted false' $O/app.txt && grep -q 'USB open $d null' $O/app.txt && [ \$(grep -c '^dialog' $FL) = 1 ]";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
-    chk "started with --system-no-talk-name=org.bluez: the world's Bluetooth is off and cannot be switched on (the features all the same, a named deviation as Wi-Fi's, round R27), the stack never bound, no helper's service started" "grep -q 'BT features true true adapter true' $O/app.txt && grep -q 'BT state 10 enabled false' $O/app.txt && grep -q 'Bluetooth Status' $O/manager.txt && grep -q 'broker: Bluetooth off' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
+    chk "started with --system-no-talk-name=org.bluez: the world's Bluetooth is off and cannot be switched on (the features all the same, a named deviation as Wi-Fi's), the stack never bound, no helper's service started" "grep -q 'BT features true true adapter true' $O/app.txt && grep -q 'BT state 10 enabled false' $O/app.txt && grep -q 'Bluetooth Status' $O/manager.txt && grep -q 'broker: Bluetooth off' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
     chk "started with the manifest's rights: BluetoothManagerService binds AHL's stack app, which reaches BlueZ through the service ahl.bluetooth and the Bluetooth helper (the Flatpak's, built against its runtime)" "grep -q 'Bluetooth Status' $O/manager2.txt && grep -q 'hals: started ahl_bluetooth ' $O/broker2.log && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/logcat2.txt"
     chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Computer' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Pulse ' $O/app2.txt"
     chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Pulse ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"

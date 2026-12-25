@@ -74,7 +74,7 @@ namespace {
 
 // a task without layers for this long is hidden, not between two of its frames: Android hides a living task (moved to the
 // back, the home screen in front), or removes it ("removed" comes then). Other tasks above it on the display do not hide it:
-// SurfaceFlinger covers a layer by its own task's only (frameworks/native layers-covered-by-their-own-task, owner's decision 20.12.2026)
+// SurfaceFlinger covers a layer by its own task's only (frameworks/native layers-covered-by-their-own-task)
 constexpr int64_t kGoneAfterNs = 500000000;
 // a task with layers waits for the broker's word on it (ahl.DesktopTasks tells "app" or "home" as soon as Android knows the
 // task's kind, and every task when the bridge connects); none in this time is an error in the log, the task stays without a
@@ -83,7 +83,7 @@ constexpr int64_t kGoneAfterNs = 500000000;
 constexpr int64_t kToldWithinNs = 1000000000;
 // a start by the app of the active window is the user's (an activation with the serial of the user's input there) only within
 // AOSP's grace period after that input: ActivityTaskManagerService.ACTIVITY_BG_START_GRACE_PERIOD_MS, the time an app may still
-// start activities after its last one started or finished (owner's decision 17.12.2026, G8b). A start by a timer later comes
+// start activities after its last one started or finished. A start by a timer later comes
 // without the focus, as a start without the user's input
 constexpr int64_t kStartGraceNs = 10000000000;
 constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source (vendor/ahl/input/EventHubSource.cpp)
@@ -144,7 +144,7 @@ const char* inputText(uint32_t input) {
 // A window that decorates itself (xdg-decoration client side, or a compositor without it): its shadow and the band around it
 // to resize it from, as the desktop's windows of that kind have them (GTK's client-side decorations: the toplevel's surface
 // is larger than the window, its window geometry the window). Neutral until the desktop's style comes from its Settings
-// portal (AHL 8.3 §13, stage 5): libadwaita's window.csd (its style sheet, libadwaita 1.10): corners of 15 px, box-shadows
+// portal: libadwaita's window.csd (its style sheet, libadwaita 1.10): corners of 15 px, box-shadows
 // 0 0 14px 5px 15 %, 0 0 5px 2px 10 %, 0 0 0 1px 5 % black focused, 0 0 10px 5px 8 %, 0 0 0 1px 5 % unfocused; the band
 // 12 px wide (logical pixels). The shadow lies outside the window's shape only; the window's own corners are its contents'.
 struct BoxShadow {
@@ -357,7 +357,7 @@ struct WaylandFrameComposer::State {
     // pieces that do not depend on the window's size: four corners and four edges (a strip one logical pixel long, which
     // its surface's viewport stretches along the edge, where the shadow is the same), cut from the shadow of a small window
     // drawn once for a scale and a focus (one wl_shm pool, a wl_buffer per piece). A resize moves and stretches the pieces:
-    // no shadow of the window's size is drawn and uploaded with each size (pendency R4 2: 20 ms a size at 4K, scale 1.5)
+    // no shadow of the window's size is drawn and uploaded with each size (20 ms a size at 4K, scale 1.5)
     static constexpr size_t kPieces = 8;   // corners top left, top right, bottom left, bottom right; edges top, bottom, left, right
     struct ShadowSet {
         wl_buffer* parts[kPieces] = {};
@@ -415,18 +415,18 @@ struct WaylandFrameComposer::State {
         wl_surface* surface = nullptr;
         xdg_surface* xsurface = nullptr;
         xdg_toplevel* toplevel = nullptr;
-        // an app's window of no task (owner's decision 18.12.2026, G3): its app's uid (0: a system dialog's). Over a window
+        // an app's window of no task: its app's uid (0: a system dialog's). Over a window
         // of its app that the desktop shows (parent: a task's, the topmost) it is a popup of that window that takes no grab,
         // at Android's place relative to it (xdg_popup; its own toast view), else a toplevel of its own named as its app,
         // the child of a window of its app where there is one (an overlay of an app without a window shown)
         int32_t uid = 0, parent = 0;
         // an app's window of no task: its input flags (kNotTouchable, kNotFocusable). Not touchable: no decoration, an empty
         // input region (clicks go to what is below it, also another program's window); not focusable: never activated
-        // by the bridge (owner's decision D2 a of 20.12.2026)
+        // by the bridge
         uint32_t input = 0;
         xdg_popup* popup = nullptr;
         // a layer of the desktop instead of a toplevel, where the compositor has zwlr_layer_shell_v1 (KWin): an app's window of
-        // no task that is not focusable (above all, never activated, no entry in the task bar; owner's decision of 20.12.2026),
+        // no task that is not focusable (above all, never activated, no entry in the task bar),
         // or a task in picture-in-picture (above the windows); at Android's place on the display (its margins), Android's size
         zwlr_layer_surface_v1* layer = nullptr;
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
@@ -452,7 +452,7 @@ struct WaylandFrameComposer::State {
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
         // Android hides the task while it lives (no layers for kGoneAfterNs): its window stays with its last frame (its
         // planes keep their buffers), in the desktop's task bar and window switcher, as AOSP's desktop mode keeps a hidden
-        // task in its task bar (owner's decision 17.12.2026, R4); the desktop's activation of it brings the task to the front
+        // task in its task bar; the desktop's activation of it brings the task to the front
         // ("focus": setFocusedTask). Its layers again show it again
         bool hidden = false;
         bool covered() const { return missingSince != 0; }   // no layers now: what the window shows is not on the display
@@ -473,7 +473,7 @@ struct WaylandFrameComposer::State {
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
         // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
-        // told again, the broker kept it at once, again and again until the app's frame at that size came (pendency R4a 2)
+        // told again, the broker kept it at once, again and again until the app's frame at that size came
         long toldW = 0, toldH = 0;
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
         int64_t inputAt = 0;        // ... and when it came
@@ -668,7 +668,7 @@ struct WaylandFrameComposer::State {
     wl_surface* cursorSurface = nullptr;
     wp_viewport* cursorViewport = nullptr;
     wl_buffer* cursorBuffer = nullptr;
-    // Touch gestures (owner 19.12.2026, R28): two fingers of the EventHub source's gesture touch screen (kGestures,
+    // Touch gestures: two fingers of the EventHub source's gesture touch screen (kGestures,
     // AOSP's MultiTouchInputMapper) around the pointer, as an app sees two fingers on a touch screen: a touchpad's pinch
     // (zwp_pointer_gestures_v1: scale and rotation, the centre moved by its dx, dy) and the mouse's shortcuts, Ctrl + wheel
     // a pinch (a detent kZoomDetent, smoothly over kWheelTicks events; a high-resolution wheel's part in proportion) and
@@ -725,7 +725,7 @@ struct WaylandFrameComposer::State {
     bool padPinch = false;
     int32_t padTask = 0;
     double padX = 0, padY = 0, padDx = 0, padDy = 0, padTurn = 0;
-    // The desktop's touch screen (wl_touch; Waydroid's hwcomposer was the idea, R42): while the seat has touch the source has
+    // The desktop's touch screen (wl_touch; Waydroid's hwcomposer was the idea): while the seat has touch the source has
     // a touch screen of kTouchSlots slots (kTouchScreen), and each point of the desktop on a window of Android's is a slot of it
     // at its place on the display, stamped with the compositor's time (eventNs), each wl_touch.frame one report. A point stays
     // with the window it went down on (wl_touch.motion is relative to that surface); a point down off a window of Android's
@@ -744,7 +744,7 @@ struct WaylandFrameComposer::State {
     void takeTouch();
     void seatTouch();
     void touchPut(const Task* t, double lx, double ly, int64_t when);
-    // Pointer Capture (View.requestPointerCapture; Waydroid's idea, R42): the reader's capture (the source tells it, kPointerCapture)
+    // Pointer Capture (View.requestPointerCapture; Waydroid's idea): the reader's capture (the source tells it, kPointerCapture)
     // locks the desktop's pointer on the window that has the keyboard (zwp_pointer_constraints_v1, the window's area, oneshot:
     // whatever ends it ends the capture), and while it is locked the pointer's relative motion (zwp_relative_pointer_v1,
     // unaccelerated, as AOSP's captured mouse gets it), buttons and wheel go to the source's relative mouse (kRelative,
@@ -770,7 +770,7 @@ struct WaylandFrameComposer::State {
     bool keyboardFocus = false;   // a surface of Android's has it (a task's window or a system dialog's)
     uint32_t seatSerial = 0;      // the serial of the seat's last event to a window of Android's: keyboard focus, key, button
 
-    // The desktop's clipboard (AHL draft 7.3 §9, AHL 8.3 §7: wl_data_device): ClipboardService's clip is the world's only
+    // The desktop's clipboard (wl_data_device): ClipboardService's clip is the world's only
     // one, the desktop's selection one more participant in it, through the broker's ahl.DesktopClipboard. The bridge gets the
     // desktop's selection while a window of Android's has the keyboard (as AOSP lets only the focused app read the clip) and
     // tells the broker its types ("clip offer N TYPES"); the broker reads what it takes through a pipe it gives with "clip
@@ -780,7 +780,7 @@ struct WaylandFrameComposer::State {
     // (I bytes of TYPE): a selection of the bridge's (wl_data_source) with the serial of the
     // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
     // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
-    // Drag and drop (the same protocol's enter, motion and drop; owner's decision 17.12.2026, B) through the broker's
+    // Drag and drop (the same protocol's enter, motion and drop) through the broker's
     // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
     // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
@@ -843,7 +843,7 @@ struct WaylandFrameComposer::State {
     wl_data_source* clipSource = nullptr;              // the one set last, while the desktop's selection is it
     uint32_t clipSerial = 0;                           // ... with this serial
     void clipLine(const std::string& line);
-    // The desktop's text input (owner's decision 18.12.2026, G6 way A; AHL 8.3 §7: text-input-v3): the world's only input
+    // The desktop's text input (text-input-v3): the world's only input
     // method (AhlInputMethod, no window of its own) has the focused editor, the broker's ahl.DesktopInput tells its state:
     // "ime on HINT PURPOSE" (text-input-v3's content type), "ime off", "ime text HEX CURSOR ANCHOR" (the text around the
     // cursor, UTF-8 in hex, byte offsets), "ime cursor X Y W H" (the insertion marker, display pixels). While an editor is on
@@ -883,7 +883,6 @@ struct WaylandFrameComposer::State {
     bool outsideTold = true;
 
     // an activation asked for (xdg_activation_v1.activate): whether the compositor grants it is known after a while
-    // (Wayland is right, §9)
     int32_t activateId = 0, topTask = 0;
     int64_t activateDeadline = 0;
 
@@ -2714,8 +2713,8 @@ void State::captureEnd(const char* why, bool desktops) {
 // "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or
 // a size told before is not answered yet (mu held). A window resizes as a Wayland client does: with the latest configure,
 // one size at a time: the next once the broker applied the size ("applied": the app draws it meanwhile, and the next size
-// follows a frame of the desktop later, not after the app's frame two frames later, pendency R4 2), kept it, or the window
-// shows another size; the broker applies only the latest of sizes that come faster (pendency 3r)
+// follows a frame of the desktop later, not after the app's frame two frames later), kept it, or the window
+// shows another size; the broker applies only the latest of sizes that come faster
 void State::resize(Task* t) {
     if (t->resizing || t->askedW <= 0 || t->askedH <= 0 || (t->askedW == logical(t->w) && t->askedH == logical(t->h))) return;
     const long w = std::lround(t->askedW * scale), h = std::lround(t->askedH * scale);
@@ -2956,7 +2955,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     } else if (t->input & kNotTouchable) {
         ALOGI("hwc3-wayland: task %d: no decoration (not touchable; the compositor has no xdg-decoration)", t->id);
     } else {   // a window of no task, a system dialog's or an app's: the broker's caption above it (no shadow or band:
-        // Android's size), as the desktop would decorate it (owner's decisions 17.12.2026 G10 A, 18.12.2026 G3)
+        // Android's size), as the desktop would decorate it
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration): the broker's caption", t->id);
         tell("decoration %d client", t->id);
     }
@@ -3102,7 +3101,7 @@ void State::keepPlace(Task* t) {
 
 // A dialog of the system (no task) asks the user, over the app the user works in, as on a device: while a window of an
 // app of the world is active, it is activated with a token for the user's last input there (xdg-activation-v1, as an
-// app's start from the active window, §9); otherwise the compositor decides (it may show that the window wants attention)
+// app's start from the active window); otherwise the compositor decides (it may show that the window wants attention)
 void State::createSystemToplevel(Task* t) {
     if (systemAppId.empty()) return;   // until the broker told the system's app id
     for (auto& [id, other] : tasks)
@@ -3111,11 +3110,11 @@ void State::createSystemToplevel(Task* t) {
     createToplevel(t, systemTitle, systemAppId);
 }
 
-// An app's window of no task (owner's decision 18.12.2026, G3; mu held): over the topmost window of its app that the desktop
+// An app's window of no task (mu held): over the topmost window of its app that the desktop
 // shows, a popup of that window at Android's place relative to it, which takes no grab (B: its own toast view, an overlay
 // while the app is in front); else a toplevel of its own named as its app, once the broker told the app of the uid, the
 // child of a window of its app where there is one (A: an overlay of an app without a window shown), with the broker's caption
-// where the desktop does not decorate it, as a system dialog's (G10 A: its app's name, a drag moves it). It is not activated:
+// where the desktop does not decorate it, as a system dialog's (its app's name, a drag moves it). It is not activated:
 // whether it takes the focus is the compositor's policy (it shows over the app, as on a device)
 void State::placeAppWindow(Task* t) {
     if (t->surface != nullptr || t->dismissed) return;
@@ -3140,7 +3139,7 @@ void State::placeAppWindow(Task* t) {
         return;
     }
     // neither focusable nor touchable (a screen filter, a transparent overlay): a layer above everything where the compositor
-    // has layers (owner's decision of 20.12.2026: never activated, whatever the compositor's focus policy, no entry in the
+    // has layers (never activated, whatever the compositor's focus policy, no entry in the
     // task bar); a touchable one stays a window the user moves
     if ((t->input & kNotFocusable) && (t->input & kNotTouchable) && layerShell != nullptr) {
         auto known = owners.find(t->uid);
@@ -3301,7 +3300,7 @@ void State::outputGone(uint32_t global) {
     if (next != nullptr) outputDone(next);
 }
 
-// xdg-activation-v1 (Wayland is right, §9): the bridge asks the compositor to activate a window only with what shows that
+// xdg-activation-v1: the bridge asks the compositor to activate a window only with what shows that
 // the user wants it: the desktop launcher's token, or a token for the user's input in the window of the app that started
 // it (its serial, the seat, that window: what the protocol asks for, xdg_activation_token_v1.set_serial/set_surface).
 // Without either it asks for nothing: whether a new window takes the focus is then the compositor's policy (KWin: focus
@@ -3616,7 +3615,7 @@ void State::releaseHeld() {
 
 // the broker's lines (ahl.DesktopTasks), told as soon as Android knows a task, before or after its first layers: "app ID APPID
 // TITLE", the task's window is made named as its app (again: a new title); "home ID", the home task is no window of the
-// desktop (draft 7.2 §8): it gets none, its layers make none; "removed ID", the task is gone (its window goes without
+// desktop: it gets none, its layers make none; "removed ID", the task is gone (its window goes without
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
 // launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "attention ID", one without the user (attention); "kept ID", the broker left the task's size as it was after the desktop's
@@ -4098,7 +4097,7 @@ void State::layout(Display* display, int64_t now) {
             if (fresh)
                 ALOGI("hwc3-wayland: task %d: a window of no task of uid %d, first layers at monotonic %" PRId64 " ms", id, t->uid,
                       now / 1000000);
-        } else if (fresh) {   // no window before the broker told its app: the home task gets none (draft 7.2 §8)
+        } else if (fresh) {   // no window before the broker told its app: the home task gets none
             auto named = told.find(id);
             if (t->system()) {   // a dialog of the system: no broker's word on it, the system's app id
                 ALOGI("hwc3-wayland: task %d: a system dialog of no task, first layers at monotonic %" PRId64 " ms", id,
@@ -4116,7 +4115,7 @@ void State::layout(Display* display, int64_t now) {
     }
     for (auto& [id, t] : tasks)   // when it comes, and anew when its parent's window went
         if (t->uid != 0 && seen.count(id) != 0) placeAppWindow(t.get());
-    if (top != 0 && top != topTask) {   // Android brought a task to the front: the desktop decides (activation, §9)
+    if (top != 0 && top != topTask) {   // Android brought a task to the front: the desktop decides (activation)
         topTask = top;
         Task* t = tasks[top].get();
         // without a word from the broker how (activateWith), nothing shows that the user wants it: no activation
@@ -4124,7 +4123,7 @@ void State::layout(Display* display, int64_t now) {
     }
 }
 
-// Which of a task's layers the desktop composes (AHL draft 7.3 §8, decision 9.12.2026): each as a wl_subsurface of its task's
+// Which of a task's layers the desktop composes: each as a wl_subsurface of its task's
 // window, so a window shows the layers of its task and nothing else, wherever the tasks lie on the display. A layer stays
 // in SurfaceFlinger's client target (the reason, else nullptr) when SurfaceFlinger composes it itself (shadows, blur and
 // the like), when a subsurface cannot show it the same (core Wayland with its buffer transform, wp_viewporter, linux-dmabuf
@@ -4449,7 +4448,7 @@ void State::commit(Task* t) {
         wl_region_destroy(in);
     } else {
         // a system dialog's window that changes its size moves by its move on the display (the attach's offset), so its
-        // pixels stay while its caption grows it at the top (G10); a move alone is the desktop's to make (G10 b)
+        // pixels stay while its caption grows it at the top; a move alone is the desktop's to make
         int32_t dx = 0, dy = 0;
         if (t->system() && t->shown && t->toplevel != nullptr && (t->w != t->committedW || t->h != t->committedH)) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
@@ -4482,7 +4481,7 @@ void State::commit(Task* t) {
     if (t->system()) return;   // the broker knows no such task
     tell("shown %d", t->id);
     // a new window the compositor did not activate (yet): Android's focus, which its start moved there, goes back to
-    // the active window; the compositor's activation of it (configure, "focus") moves it again (§9)
+    // the active window; the compositor's activation of it (configure, "focus") moves it again
     if (!t->activated) refuse(t->id);
 }
 
@@ -4544,7 +4543,7 @@ void State::loop() {
                       (now - t->seenAt) / 1000000);
             }
         }
-        if (activateId != 0 && now >= activateDeadline) {   // Wayland is right: what the compositor did is what holds
+        if (activateId != 0 && now >= activateDeadline) {   // what the compositor did is what holds
             std::unique_lock l(mu);
             auto it = tasks.find(activateId);
             if (it != tasks.end() && it->second->system()) {   // the broker knows no such task

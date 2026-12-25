@@ -1,8 +1,7 @@
 #!/bin/bash
-# Smoke test "fuse": the shared storage by path through the broker's FUSE client and the service ahl.storage (AHL 8.3 §15,
-# rounds 3 and 4: passthrough, /mnt/user of the system's packages). The vold stand-in hands the kernel's end of the volume's session to the broker's client (ahl.Fuse), MediaProvider's
+# Smoke test "fuse": the shared storage by path through the broker's FUSE client and the service ahl.storage (passthrough, /mnt/user of the system's packages). The vold stand-in hands the kernel's end of the volume's session to the broker's client (ahl.Fuse), MediaProvider's
 # FuseDaemon has the other. Apps call ahl.storage, by hand (St.java) and by path through the library in their processes
-# (libahl_d_storage, round 5: Java's File API, the NDK's fopen, a program the app runs; Pa.java); the broker puts each
+# (libahl_d_storage: Java's File API, the NDK's fopen, a program the app runs; Pa.java); the broker puts each
 # caller's uid and pid from its session into the requests, MediaProvider decides. A is
 # io.github.jimbambuli.ahl.files (its pictures, one with GPS in its EXIF, a text file, 65 MiB of data), B
 # io.github.jimbambuli.ahl.files2, at the stages none, pictures (READ_MEDIA_IMAGES; then ACCESS_MEDIA_LOCATION), revoked,
@@ -24,7 +23,7 @@ D=$V/DCIM/AhlFuse DL=$V/Download/AhlFuse
 WORLD_MAX_S=560 world_start
 install_apks $B/files.apk $B/files2.apk
 A_UID=$(sh package list packages -U $F1 2>&1 | sed -n "s/.*$F1 uid:\([0-9]*\).*/\1/p" | head -1); echo "A uid $A_UID" > $O/uid.txt
-# MediaProvider's memory, started with the volume's mount (R79), once it scanned
+# MediaProvider's memory, started with the volume's mount, once it scanned
 await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L; dumpsys meminfo $MP > $O/mp-meminfo.txt 2>&1
 # A: its files through MediaStore, then by path through ahl.storage
 # a default folder missing (removed in the volume): MediaProvider's insert there touches the volume's root through /mnt/user (touchFusePath: utimes, the library)
@@ -119,8 +118,8 @@ c "... a text file in DCIM not created: MediaProvider refuses it" "st create $D/
 c "... statfs, access" "st statfs $V ok blocks [1-9]" $O/own.log
 c "... access R_OK" "st access $D/a.png ok" $O/own.log
 echo "note metadata over ahl.storage (median of 20, us): $(sed -n "s|.*FILES st bench $D ok ||p" $O/own.log)" >> $O/summary.txt
-echo "note open of the 65 MiB file (passthrough; R81 as a copy 88 ms): $(sed -n "s|.*FILES st open $DL/big.bin ok .* us \([0-9]*\) read-us \([0-9]*\).*|\1 us, with reading it \2 us|p" $O/own.log)" >> $O/summary.txt
-# A by path through the library in its process (libahl_d_storage, round 5)
+echo "note open of the 65 MiB file (passthrough): $(sed -n "s|.*FILES st open $DL/big.bin ok .* us \([0-9]*\) read-us \([0-9]*\).*|\1 us, with reading it \2 us|p" $O/own.log)" >> $O/summary.txt
+# A by path through the library in its process (libahl_d_storage)
 P=$O/ownpath.log
 c "A by path (the library): Java's File.list of its folder" "pa list $D ok \[a.png gps.jpg\]" $P
 c "... FileInputStream of its picture: its bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $P
@@ -247,7 +246,7 @@ c "... by path neither" "pa read $DL/a.txt refused" $O/unmanaged.log
 chk "MediaProvider stopped (force-stop): the volume mounted anew, a new session with INIT ($(grep -c 'FUSE session, MediaProvider' $X) sessions)" "[ \$(grep -c 'FUSE session, MediaProvider' $X) -ge 2 ]"
 c "... ahl.storage serves again" "st open $D/gps.jpg ok size [1-9]" $O/again.log
 # MediaProvider's memory (once, after the start)
-echo "note MediaProvider after the start (R79: started with the mount; before R79 not running at that time): $(grep -m1 -E 'TOTAL PSS|TOTAL:' $O/mp-meminfo.txt | tr -s ' ' | cut -c1-120)" >> $O/summary.txt
+echo "note MediaProvider after the start (started with the mount): $(grep -m1 -E 'TOTAL PSS|TOTAL:' $O/mp-meminfo.txt | tr -s ' ' | cut -c1-120)" >> $O/summary.txt
 for m in r w rw; do c "openProxyFileDescriptor, mode $m: the documented IOException (no FUSE mount here)" "px $m open java.io.IOException" $O/proxy.log; done
 c "... 50 calls one after the other: each IOException" "px many 50 \{java.io.IOException=50\}" $O/proxy.log
 c "... 8 calls at once, each on a thread and a StorageManager of its own: likewise" "px atonce 8 \{java.io.IOException=8\}" $O/proxy.log

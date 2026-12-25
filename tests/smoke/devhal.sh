@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "devhal": the HALs of the device world on the device-ART path, started as ahl starts the broker (broker/device-world.sh).
-# Covers lazy HAL start on first lookup in their own sandboxes, the native services before the steps, AHL's audio HAL as a glibc program, RPC binder transport and the preloaded libraries.
+# Covers lazy HAL start on first lookup in their own sandboxes, the native services before the steps, AHL's audio HAL with its helper, RPC binder transport and the preloaded libraries.
 # The sound itself through the audio HAL into PipeWire needs a client of IModule (audioserver).
 # usage: devhal.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -21,7 +21,7 @@ sleep 1; grep 'hals: started' $O/broker.log > $O/started-before.txt
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 NAMES="android.hardware.power.IPower/default android.hardware.health.IHealth/default
   android.hardware.graphics.allocator.IAllocator/default android.hardware.audio.core.IModule/default android.hardware.audio.core.IModule/r_submix
-  android.hardware.audio.core.IConfig/default android.media.audio.IHalAdapterVendorExtension/default"
+  android.hardware.audio.core.IConfig/default"
 : > $O/lookup.txt
 for n in $NAMES; do
   for i in $(seq 20); do
@@ -30,8 +30,10 @@ for n in $NAMES; do
   done
 done
 cat $O/dumpsys.out >> $O/lookup.txt
-hp=$(pgrep -s $BW -x ahl_audio_hal | head -1)
-if [ -n "$hp" ]; then tr '\0' '\n' < /proc/$hp/environ > $O/audio-hal.env; cp /proc/$hp/maps $O/audio-hal.maps; tr '\0' ' ' < /proc/$hp/cmdline > $O/audio-hal.cmdline; fi
+ours() { local p=$1; while [ "${p:-0}" -gt 1 ]; do [ $p = $BW ] && return 0; p=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$p/status 2>/dev/null); done; return 1; }   # below the broker's bwrap (HALs: sessions of their own)
+hp=$(for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal'); do ours $p && echo $p; done | head -1) ap=$(pgrep -s $BW -x ahl_audio | head -1)
+[ -z "$ap" ] || { tr '\0' '\n' < /proc/$ap/environ > $O/audio-helper.env; cp /proc/$ap/maps $O/audio-helper.maps; }
+if [ -n "$hp" ]; then tr '\0' '\n' < /proc/$hp/environ > $O/audio-hal.env; cp /proc/$hp/maps $O/audio-hal.maps; readlink /proc/$hp/ns/{pid,net,mnt} > $O/audio-hal.ns; readlink /proc/$BW/ns/{pid,net,mnt} > $O/world.ns; ls /proc/$hp/root/run /proc/$hp/root$O > $O/audio-hal.root 2>&1; tr '\0' ' ' < /proc/$hp/cmdline > $O/audio-hal.cmdline; fi
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 added() { grep -q "hals: $1 added by uid $2" $O/broker.log; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
@@ -54,19 +56,33 @@ chk "the world's HALs are declared (its VINTF fragments)" "grep 'hals: declared'
 chk "power: started on the lookup, its instance added as nobody" "added android.hardware.power.IPower/default 9999"
 chk "health: likewise, as system" "added android.hardware.health.IHealth/default 1000"
 chk "allocator (minigbm): likewise, as system" "added android.hardware.graphics.allocator.IAllocator/default 1000"
-chk "audio HAL: IModule/default, IModule/r_submix, IConfig/default, IHalAdapterVendorExtension/default added as audioserver" \
-  "added android.hardware.audio.core.IModule/default 1041 && added android.hardware.audio.core.IModule/r_submix 1041 && added android.hardware.audio.core.IConfig/default 1041 && added android.media.audio.IHalAdapterVendorExtension/default 1041"
-chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 7 ]"
+chk "audio HAL: IModule/default, IModule/r_submix, IConfig/default added as audioserver" \
+  "added android.hardware.audio.core.IModule/default 1041 && added android.hardware.audio.core.IModule/r_submix 1041 && added android.hardware.audio.core.IConfig/default 1041"
+chk "the shell finds every instance" "[ \$(grep -c '^found ' $O/lookup.txt) = 6 ]"
 chk "each HAL process started once (and each lazy service asked for)" "[ \$(grep -c 'hals: started' $O/broker.log) = \$(( \$(cat $O/hal-services.txt $O/native-services.txt | wc -l) + \$(sed -n 's/.*hals: started \\([^ ]*\\) .*/\\1/p' $O/broker.log | sort -u | comm -12 - $O/lazy-services.txt | wc -l) )) ]"
-chk "audio HAL: a glibc process of the world's host/ part (the runtime's libc, no bionic)" \
-  "grep -q '/host/bin/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/libc.so.6' $O/audio-hal.maps && ! grep -q '/bionic/libc.so' $O/audio-hal.maps"
-chk "... thread priorities through libahlprio.so, the launcher's PipeWire, nothing of the device world's environment" \
-  "grep -q '/libahlprio.so' $O/audio-hal.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-hal.env && ! grep -qE '^(ANDROID_|BOOTCLASSPATH|AHL_)' $O/audio-hal.env"
+chk "audio HAL: a program of the vendor APEX com.android.hardware.audio (bionic), in hal_audio_default" \
+  "grep -q '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/bionic/libc.so' $O/audio-hal.maps && ! grep -q '/libc.so.6' $O/audio-hal.maps && grep -q 'hals: started vendor.audio-hal-aidl .* in u:r:hal_audio_default:s0' $O/broker.log"
+chk "... in a sandbox of its own: no process, network or file of the world's outside, no PipeWire, no bus" \
+  "[ -s $O/audio-hal.ns ] && ! grep -qxFf $O/world.ns $O/audio-hal.ns && ! grep -qE '^(PIPEWIRE|DBUS|XDG|WAYLAND)' $O/audio-hal.env && ! grep -q 'libpipewire' $O/audio-hal.maps && ! grep -q pipewire-0 $O/audio-hal.root"
+chk "... its audio helper beside it, on the launcher's PipeWire alone" \
+  "grep -q '/libpipewire-0.3.so' $O/audio-helper.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-helper.env && ! grep -qE '^LD_' $O/audio-helper.env"
+# whose an app bus is (ahl.audio_devices, code 2) the broker tells the HAL's process alone: not the shell, nor another process at the HAL's own socket (its uid, another pid)
+DV=$(readlink -f $T/device)
+ask() { timeout 30 bwrap --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $H/run/device/pub/linkerconfig /linkerconfig \
+  --proc /proc --dev /dev --ro-bind $H/run/device/props /dev/__properties__ --bind $1 /dev/socket/rpc_servicemanager --tmpfs /data --ro-bind $DV/test/bin /data/nativetest64/ahl \
+  --clearenv /data/nativetest64/ahl/ahl_rpcbinder bus bus0; }
+ask $H/run/device/socket/hal-vendor.audio-hal-aidl.sock > $O/bus-uid.txt 2>&1; ask $H/run/sock/shell.sock > $O/bus-shell.txt 2>&1
+chk "whose an app bus is: refused to another process of the HAL's uid at its own socket, and to the shell; nothing in the answer" \
+  "grep -q '^bus: .*, 0 bytes' $O/bus-uid.txt && grep -q 'audio devices: refused pid [0-9]* the app of a bus' $O/broker.log && grep -qE '^bus: (no service|.*, 0 bytes)' $O/bus-shell.txt"
 # with a /dev of its own, without /dev/binder; results (stdout) apart from libbinder's log (stderr), whose unterminated line would hide the start of a result
-DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
+DV=$(readlink -f $T/device)
+# (/dev/socket/rpc_servicemanager: only looked for, libbinder then goes on without /dev/binder)
+RB=(bwrap --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $H/run/device/pub/linkerconfig /linkerconfig
+  --proc /proc --dev /dev --ro-bind /dev/null /dev/socket/rpc_servicemanager --ro-bind $H/run/device/props /dev/__properties__ --tmpfs /tmp --bind $O $O --tmpfs /data --ro-bind $DV/test/bin /data/nativetest64/ahl --clearenv /data/nativetest64/ahl/ahl_rpcbinder)
+timeout 60 "${RB[@]}" > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
 # a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks/native rpc-protocol-break-ends-the-session): the test program serves with handlers that wait for the client
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
-LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
+timeout 120 "${RB[@]}" serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
 timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 25 late window > $O/rpcpeer.txt 2>&1; echo "python $?" >> $O/rpcpeer.txt
 exec 8>&-; wait $RP; echo "rc $?" >> $O/rpcserve.txt; rm -f $O/rpcserve.in

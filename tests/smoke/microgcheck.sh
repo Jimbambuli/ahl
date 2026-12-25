@@ -63,7 +63,7 @@ microg_checks() {   # LOGCAT: the world's log
   chk "push registration reaches GmsCore, which answers" "grep -q '^GT register service $GMS/' $O/gt.txt && grep -q '^GT register answer ' $O/gt.txt && ! grep -q '^GT register answer none' $O/gt.txt"
   chk "licensing service of the companion" "grep -q '^GT licensing connected $VEN/' $O/gt.txt"
   chk "location service of Play Services: microG's, with the broker's interface" "grep -q '^GT location service connected $GMS/.* com.google.android.gms.common.internal.IGmsServiceBroker\$' $O/gt.txt"
-  chk "the system's network provider is AHL Settings' (the overlay's package, decision F-R26; none with the starter's stand-in: MG_NET false), neither microG (a user's app) nor an app's own" "grep -q '^GT location providers .* network ${MG_NET:-true}\$' $O/gt.txt && ! grep -aq 'NotAProvider' $1"
+  chk "the system's network provider is AHL Settings' (the overlay's package; none with the starter's stand-in: MG_NET false), neither microG (a user's app) nor an app's own" "grep -q '^GT location providers .* network ${MG_NET:-true}\$' $O/gt.txt && ! grep -aq 'NotAProvider' $1"
   chk "microG's self-check page: signature spoofing and the installed packages (GmsCore, companion) ticked, the first 5 of its $(grep -c . $O/selfcheck.txt) boxes" \
     "[ \"\$(head -5 $O/selfcheck.txt | awk '{print \$4}' | tr '\n' ' ')\" = 'True True True True True ' ]"
 }

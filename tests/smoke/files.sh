@@ -3,7 +3,7 @@
 # io.github.jimbambuli.ahl.files (saves an own picture and download, its own directory) and io.github.jimbambuli.ahl.files2
 # (another app: what it sees of them, without and with READ_MEDIA_IMAGES). The desktop's folders of the test (XDG_*_DIR in
 # OUTDIR/home, never the user's): Download, Pictures (with desktop.png), Music and Videos, read and written as the world's
-# (R37, R74). The file picker (DocumentsUI, ExternalStorageProvider): a text file of Download picked at that folder, changed,
+#. The file picker (DocumentsUI, ExternalStorageProvider): a text file of Download picked at that folder, changed,
 # saved, its access kept; the world anew on its data: opened again with the kept access only. Pictures and videos picked in Gallery2, a sound
 # with AhlDesktopFiles' AudioPicker (ACTION_PICK), each cancelled once. Free space as an app store asks. The volume mounted anew
 # when its FUSE session ended (fusesession.py).
@@ -62,7 +62,7 @@ m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:
 # the world anew on its data: the kept access alone opens it
 WKEEP=1 world_stop; world_start
 m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30; since $m $O/reopen.log
-# the volume's FUSE session (R164): a second mount of the mounted volume, as StorageManagerService asks when its reset meets the
+# the volume's FUSE session: a second mount of the mounted volume, as StorageManagerService asks when its reset meets the
 # user's unlock; MediaProvider killed; the session alone lost, which StorageManagerService does not see. After each the shell reads the volume
 install_apks $B/shell.apk
 shrun() { echo "$1 $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
@@ -96,24 +96,24 @@ c "without READ_MEDIA_IMAGES: no picture of another app or the desktop, no downl
 c "... its picture not readable" 'FILES probe read refused' $D
 c "... not writable" 'FILES probe write refused' $D
 c "... not deletable" 'FILES probe delete (refused|0)' $D
-c "... by path (AHL 8.3 §15, MediaProvider decides): the other app's picture not readable, the volume's folders listed" 'FILES probe path exists (true|false) readable false list \[[^]]*DCIM' $D
+c "... by path (MediaProvider decides): the other app's picture not readable, the volume's folders listed" 'FILES probe path exists (true|false) readable false list \[[^]]*DCIM' $D
 c "with READ_MEDIA_IMAGES: the desktop's picture (volume scan)" 'FILES probe desktop picture visible 1' $G
 c "... and the other app's picture, still no download of another app" 'FILES probe images visible [2-9] downloads visible 0' $G
 c "... readable" 'FILES probe read ok [1-9][0-9]*' $G
 c "... not writable" 'FILES probe write refused' $G
-# AHL 8.3 §15: MediaProvider's descriptor "r" of another app's picture and of the desktop's stays read only in the app (RoFd)
+# MediaProvider's descriptor "r" of another app's picture and of the desktop's stays read only in the app (RoFd)
 c "... its descriptor \"r\" read only in the app: written, truncated, chmod, utimes, setxattr, opened again for writing refused, the file as before" 'FILES RO media-other result PASS' $G
 c "... the desktop's picture likewise" 'FILES RO desktop result PASS' $G
 echo "note read-only descriptors (RoFd, median of 5, us): media-other $(sed -n 's/.*FILES RO media-other open-us //p' $G | head -1) desktop $(sed -n 's/.*FILES RO desktop open-us //p' $G | head -1)" >> $O/summary.txt
 c "... not deletable" 'FILES probe delete (refused|0)' $G
 c "... by path, read only: its media folders (DCIM, Pictures)" 'FILES probe path exists true readable true' $G
 c "both runs to the end" 'FILES done io.github.jimbambuli.ahl.files2' $G
-# AHL 8.3 §15: the volume's FUSE session, MediaProvider's daemon on the vold stand-in's socket; the volume scanned once mounted (3ab)
+# the volume's FUSE session, MediaProvider's daemon on the vold stand-in's socket; the volume scanned once mounted (3ab)
 c "MediaProvider's FUSE daemon on the volume's session (a socket, vold stand-in)" 'FuseDaemon: FUSE session over a socket' $L
 chk "... the volume mounted with it" "grep -aq 'FuseDaemon: Starting fuse' $L && ! grep -q 'no FUSE session' $O/broker.log && ! grep -aq 'Failed to mount volume' $L"
 c "... MediaProvider scans the volume once it is mounted" 'MediaServiceV2: Starting scan volume for external_primary' $L
 c "file picker: a file of the desktop's Download picked (a tap on its row), read, saved, its access kept" 'FILES pick content://[^ ]+ read hello saved persisted 1' $O/pick.log
-c "... ExternalStorageProvider's descriptor \"r\" of it stays read only in the app (RoFd, AHL 8.3 §15)" 'FILES RO saf result PASS' $O/pick.log
+c "... ExternalStorageProvider's descriptor \"r\" of it stays read only in the app (RoFd)" 'FILES RO saf result PASS' $O/pick.log
 chk "... the change is in the desktop's file" "printf 'hello\n+edited\n' | cmp -s - $DL/note.txt"
 c "... the world anew on its data: opened again with the kept access" 'FILES reopen kept true read hello\|\+edited\|' $O/reopen.log
 for i in "twice:asked to mount again, the volume stays mounted" "kill:MediaProvider killed: the volume is mounted anew" "lose:its FUSE session alone lost: the volume is mounted anew"; do

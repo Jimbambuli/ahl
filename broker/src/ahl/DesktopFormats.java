@@ -6,7 +6,7 @@ import android.icu.util.LocaleData;
 import android.icu.util.ULocale;
 import java.util.Locale;
 
-/** The desktop's language and region formats as the one locale Android has for them (AHL 8.3 §4): the language is the messages' (DesktopEntries.desktopLocale), the region and formats those of LC_TIME (else of the messages). */
+/** The desktop's language and region formats as the one locale Android has for them: the language is the messages' (DesktopEntries.desktopLocale), the region and formats those of LC_TIME (else of the messages). */
 final class DesktopFormats {
     private DesktopFormats() {}
 

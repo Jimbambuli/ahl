@@ -3,7 +3,7 @@ package ahl;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The sockets AOSP's ActivityManagerService talks to, served by the device-ART broker (AHL draft 7.1 §4): /dev/socket/zygote (process starts handed to the app's own zygote in its sandbox) and the WebView zygote's socket. */
+/** The sockets AOSP's ActivityManagerService talks to, served by the device-ART broker: /dev/socket/zygote (process starts handed to the app's own zygote in its sandbox) and the WebView zygote's socket. */
 final class SystemZygote {
     private static android.net.LocalSocket zygote;
 
@@ -68,10 +68,10 @@ final class SystemZygote {
         } catch (java.io.IOException | RuntimeException e) { D.warn("system zygote: connection: " + e); }
     }
 
-    /** What confines an isolated process with this kernel: "full: ..." or "reduced: ..."; isolated processes start either way (AHL draft 8.3 §6.3). */
+    /** What confines an isolated process with this kernel: "full: ..." or "reduced: ..."; isolated processes start either way. */
     static native String nIsolatedProtection();
 
-    /** What an app's sandbox reads of /sys: "device: ..." or "reduced: ..." (no Landlock ABI 2); apps start either way (AHL draft 8.3 §6.3). */
+    /** What an app's sandbox reads of /sys: "device: ..." or "reduced: ..." (no Landlock ABI 2); apps start either way. */
     static native String nSysView();
 
     /** Reports for the self-test: ro.ahl.isolated_protection and ro.ahl.sys_view, set once at boot. */
@@ -348,7 +348,7 @@ final class SystemZygote {
         return f.getInt(p);
     }
 
-    /** The zygote of one app, in the app's sandbox (box.sh appzygote), started with its first process. It ends after a grace period without a process or start (AHL 8.3 §6.4: no keeping without use); every later start of any kind restarts it. */
+    /** The zygote of one app, in the app's sandbox (box.sh appzygote), started with its first process. It ends after a grace period without a process or start (no keeping without use); every later start of any kind restarts it. */
     static final class AppZygote {
         private static final java.util.Map<Integer, AppZygote> BY_UID = new java.util.HashMap<>();
         /** Grace before an idle zygote ends: AMS starts an app's processes in short succession (1 s and more), each would otherwise restart the sandbox. */
@@ -389,7 +389,7 @@ final class SystemZygote {
             z = new AppZygote();
             z.code = code;
             z.sandbox = uid;
-            // the sandbox's sockets serve only the processes forked for their uid (Rpc.forked; AHL draft 8.3 §6.2)
+            // the sandbox's sockets serve only the processes forked for their uid (Rpc.forked)
             Rpc.checked(uid);
             Broker.serveUid(uid);
             z.packages = packages;
@@ -596,7 +596,7 @@ final class SystemZygote {
             launched = 0;
         }
 
-        /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes or portal sub-sandboxes; AHL 8.3 §5). A pid not forked for AMS by this zygote is dropped. */
+        /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes or portal sub-sandboxes). A pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
             String sandboxDir = z.packages != null && z.packages.indexOf(' ') >= 0 ? "uid-" + z.sandbox : pkg;
             java.io.File root = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root");

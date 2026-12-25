@@ -1,5 +1,5 @@
 # smoke part files: MediaStore (AOSP MediaProvider) in the device world: own files, what another app sees of them, the file picker
-# with a kept access (files.sh; R60 on the device world)
+# with a kept access (files.sh on the device world)
 group=2
 order=294
 limit=600   # s, guard's bound (default 300)

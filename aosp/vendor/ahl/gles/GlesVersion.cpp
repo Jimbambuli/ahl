@@ -4,7 +4,7 @@
 // boot). The world's GLES is ANGLE (ro.hardware.egl) on Vulkan from Mesa's Venus and the process's render server: what it
 // offers is the desktop's GPU, known only when the world starts. broker/device-world.sh runs this program in the world, with
 // the render server of the broker, before system_server reads the property (ActivityManagerService's reqGlEsVersion, the
-// PackageManager's feature list), as it asks ahl_vulkan_features (AHL 8.3 §8: report what the world has).
+// PackageManager's feature list), as it asks ahl_vulkan_features (report what the world has).
 //
 // The version is the one CTS checks it against (android.opengl.cts.OpenGlEsVersionTest): the highest version a context can
 // be made of (an ES 3 config with minor version 2, 1, 0 asked for, EGL_KHR_create_context, else ES 2), as the context's

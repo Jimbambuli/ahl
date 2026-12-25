@@ -5,7 +5,7 @@ PRODUCT_NAME := ahl_x86_64
 PRODUCT_DEVICE := ahl_x86_64
 PRODUCT_MODEL := AOSP on x86_64
 
-# arm64 code of apps (AHL draft 8.3 §13 step 8): Berberis with Digitalis' arm64 guest as the device's native bridge, as an
+# arm64 code of apps: Berberis with Digitalis' arm64 guest as the device's native bridge, as an
 # x86_64 device with a native bridge has it (aosp/local_manifests: frameworks/libs/binary_translation is DigitalisX64's).
 # Its product file sets ro.dalvik.vm.native.bridge and ro.dalvik.vm.isa.arm64 and names the packages: the translator, its
 # proxies of the NDK's libraries and the guest's side (bionic, linker and the NDK's libraries as arm64 code in

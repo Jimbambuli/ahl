@@ -100,12 +100,14 @@
  */
 #include <binder/Binder.h>
 #include <binder/IPCThreadState.h>
+#include <binder/IServiceManager.h>
 #include <binder/Parcel.h>
 #include <binder/ProcessState.h>
 #include <binder/RpcServer.h>
 #include <binder/RpcSession.h>
 
 #include <android-base/unique_fd.h>
+#include <android/log.h>
 
 #include <dirent.h>
 #include <sys/prctl.h>
@@ -1452,7 +1454,23 @@ bool death(const std::string& dir) {
     return linked && busy && status != OK && elsewhere;
 }
 
+// ahl_rpcbinder bus ADDRESS: asks the broker whose this app bus is, as the audio HAL does (ahl.AudioDevices), at the service manager
+// socket this process has: the smoke part devhal gives it the HAL's own and the shell's, and the broker has to refuse both
+int askAppOfBus(const char* bus) {
+    sp<IBinder> b = defaultServiceManager()->checkService(String16("ahl.audio_devices"));
+    if (b == nullptr) { printf("bus: no service\n"); return 1; }
+    Parcel d, r;
+    d.markForBinder(b);
+    d.writeInterfaceToken(String16("ahl.IAudioDevices"));
+    d.writeString16(String16(bus));
+    const status_t st = b->transact(IBinder::FIRST_CALL_TRANSACTION + 1, d, &r);
+    printf("bus: %s, %zu bytes\n", statusToString(st).c_str(), st == OK ? r.dataAvail() : 0);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    __android_log_set_logger(__android_log_stderr_logger);   // libbinder's log to the test, no logd here
+    if (argc == 3 && strcmp(argv[1], "bus") == 0) return askAppOfBus(argv[2]);
     setvbuf(stdout, nullptr, _IOLBF, 0);   // a case's line is out before the next case runs
     // Made before the process knows that it has no kernel binder (ProcessState, with the first interface token): Parcels of
     // the kernel's format. Every Parcel made afterwards has the RPC format.

@@ -5,7 +5,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 
 /**
- * The shared storage by path as an app uses it (AHL 8.3 §15, the library libahl_d_storage in its process): Java's File API
+ * The shared storage by path as an app uses it (the library libahl_d_storage in its process): Java's File API
  * (pa:OP:PATH[:ARG], java.nio), the NDK's C library (nd:OP:PATH[:ARG], libfiletest.so) and a program the app runs (ex:OP:PATH, toybox).
  * Lines "FILES pa|nd|ex OP PATH ...".
  */

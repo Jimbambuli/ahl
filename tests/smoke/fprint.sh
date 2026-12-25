@@ -116,7 +116,7 @@ kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 A=$O/a-caps.txt
 chk "world 1: the feature fingerprint, FingerprintManager and BiometricManager" "grep -q 'DEV bio feature true manager true fingerprint true' $A"
-chk "world 1: the fingers enrolled at the desktop are Android's (two), taken from the HAL (decision F1)" "stepped enrolled && grep -q 'bio detected = true' $A && grep -q 'bio enrolled = true' $A && grep -aq 'Adding unknown HAL template: 7' $O/a-logcat.txt && grep -aq 'Adding unknown HAL template: 1' $O/a-logcat.txt"
+chk "world 1: the fingers enrolled at the desktop are Android's (two), taken from the HAL" "stepped enrolled && grep -q 'bio detected = true' $A && grep -q 'bio enrolled = true' $A && grep -aq 'Adding unknown HAL template: 7' $O/a-logcat.txt && grep -aq 'Adding unknown HAL template: 1' $O/a-logcat.txt"
 chk "world 1: the sensor is weak: canAuthenticate weak 0, strong 12 (no screen lock: credential 11)" "grep -q 'bio can strong = 12' $A && grep -q 'bio can weak = 0' $A && grep -q 'bio can credential = 11' $A"
 chk "world 1: an app without USE_BIOMETRIC gets nothing" "grep -q 'bio detected = SecurityException' $O/a-noperm.txt && grep -q 'bio enrolled = SecurityException' $O/a-noperm.txt && grep -q 'bio can strong = SecurityException' $O/a-noperm.txt"
 for s in caps caps-noperm claim verify fp-failed verify-again fp-help fp-match free-match verify-cancel fp-cancel free-cancel fp-busy verify-die fp-gone verify-back fp-back fp-noreader; do chk "step $s" "stepped $s"; done
@@ -130,9 +130,9 @@ chk "BiometricPrompt's dialog: AOSP's texts (the app's title, subtitle, descript
 chk "... the app's fallback options: a page of their own for two, the negative button for one (shot-options.png, shot-list.png)" \
   "grep -q 'negative button: Verify another way' $O/a-dlg-options.txt && grep -q 'options: shown \[Other account, Scan a code\]' $O/a-dlg-page.txt && grep -q 'negative button: Other account' $O/a-dlg-option1.txt"
 chk "... Cancel without a negative button of the app; the lockout's message" "grep -q 'negative button: Cancel' $O/a-dlg-cancel.txt && grep -q 'message: Too many attempts' $O/a-dlg-lockout.txt"
-chk "world 1: Android verifies with the device claimed (decision F3): Claim, VerifyStart any, VerifyStop, Release" \
+chk "world 1: Android verifies with the device claimed: Claim, VerifyStart any, VerifyStop, Release" \
   "awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint VerifyStop/ {s=1} s && /^fprint Release/ {r=1} END {exit !r}' $O/fake1.log"
-chk "world 1: nothing removed at fprintd (decision F1: removal requests ignored), no enrolling" "! grep -qE '^fprint (Delete|Enroll)' $O/fake1.log"
+chk "world 1: nothing removed at fprintd (removal requests ignored), no enrolling" "! grep -qE '^fprint (Delete|Enroll)' $O/fake1.log"
 chk "the fingerprint HAL: no abort, one start in world 1 (fprintd gone and back, the device gone) and in world 3 (no fprintd)" \
   "! grep -aq 'F ahl_fingerprint\|>>> /vendor/bin/hw/android.hardware.biometrics.fingerprint-service.ahl <<<' $O/a-logcat.txt $O/b-logcat.txt $O/c-logcat.txt && [ \$(grep -c 'hals: started vendor.fingerprint-ahl ' $O/a-broker.log) = 1 ] && [ \$(grep -c 'hals: started vendor.fingerprint-ahl ' $O/c-broker.log) = 1 ] && ! grep -q 'hals: vendor.fingerprint-ahl exited' $O/a-broker.log $O/b-broker.log $O/c-broker.log"
 chk "world 2: the left thumb removed at the desktop: Android has one finger" "stepped enrolled2 && grep -q 'bio enrolled = true' $O/b-caps.txt"

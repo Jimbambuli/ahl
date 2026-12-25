@@ -1,4 +1,4 @@
-# smoke part capture: Pointer Capture of an app (capture.sh, a KWin test session; R43): the reader's capture locks the desktop's pointer on the app's window, relative motion, buttons and wheel captured, Escape, the app's release and another window active end it.
+# smoke part capture: Pointer Capture of an app (capture.sh, a KWin test session): the reader's capture locks the desktop's pointer on the app's window, relative motion, buttons and wheel captured, Escape, the app's release and another window active end it.
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=279

@@ -1,0 +1,158 @@
+# host.sh: the native world's sandbox as the Flatpak's (sourced by ahl; not used in a Flatpak): a scope of its own, the desktop's buses through
+# xdg-dbus-proxy with the names of the Flatpak's manifest, and of the user's files only AHL's own and the folders switched on in AHL Settings.
+AHL_ID=io.github.Jimbambuli.AHL
+
+# host_ready: can the world start here? HOST_MISSING says what is missing
+host_ready() {
+  local p m=
+  running && return 0
+  for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
+  [ -z "$m" ] || { HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
+  # Ubuntu lets only programs with an AppArmor profile make user namespaces; asked only there: a sandbox in a sandbox, as the world's
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" = 0 ] && return 0
+  p=$(command -v bwrap); "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null && return 0
+  HOST_MISSING="AppArmor on this system keeps AHL from its sandboxes. Run once in a terminal (it asks for your sudo password): $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
+}
+# setup_sandbox: an AppArmor profile that allows user namespaces for the AppImage's file, and nothing else to anyone else (its own bwrap has no profile and keeps this one)
+setup_sandbox() {
+  local f=/etc/apparmor.d/ahl t
+  [ -n "$AHL_CLI" ] && [ ! -f /.flatpak-info ] || failed 1 "--setup-sandbox is for the AppImage"
+  [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] || { echo "ahl: not needed on this system"; return; }
+  [[ $AHL_CLI != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "rename the AppImage: its path has characters AppArmor reads as a pattern"
+  t=$(mktemp); printf 'abi <abi/4.0>,\nprofile ahl "%s" flags=(unconfined) {\n  userns,\n}\n' "$AHL_CLI" > $t
+  sudo install -m 644 $t $f && sudo apparmor_parser -r $f || { rm -f $t; failed 1 "AppArmor's profile not installed (sudo)"; }
+  rm -f $t; echo "ahl: AppArmor's profile of AHL is set up ($f) for $AHL_CLI; run this again after moving the file"
+}
+
+# session_env NAME: does a variable of the desktop's session reach the world? What the session, Flatpak and graphics drivers need, nothing else (tokens, agents' sockets)
+session_env() {
+  case $1 in
+    XDG_ACTIVATION_TOKEN) return 1;;   # the command's that started the world
+    AHL_*|HOME|PATH|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_*|TZ|WAYLAND_DISPLAY|XDG_*|HOST_XDG_*|FLATPAK_*|DBUS_*|PULSE_SERVER|LD_LIBRARY_PATH|container) ;;
+    ALSA_*|GST_*|GI_*|PYTHONUSERBASE|MESA_*|LIBGL_*|GALLIUM_*|LIBVA_*|VK_*|DRI_PRIME|__EGL_*|__GL*|__NV*|__VK_*) ;;
+    *) return 1;;
+  esac
+}
+
+# app_memory CGROUP: the memory one app's cgroup gets at most (box.sh), in bytes: three quarters of the machine's, or of a smaller limit CGROUP is under. An app that
+# leaks reaches it before the machine's memory ends, and the kernel then looks for its victim in this cgroup alone, not among the other apps
+app_memory() {
+  local g=$1 l m=$(( $(sed -n 's/^MemTotal: *\([0-9]*\) kB/\1/p' /proc/meminfo) * 1024 ))
+  while [ "$g" != /sys/fs/cgroup ]; do l=$(cat $g/memory.max 2> /dev/null || echo max); [ "$l" = max ] || [ $l -ge $m ] || m=$l; g=${g%/*}; done
+  echo $((m / 4 * 3))
+}
+
+# host_mount: the process that serves this AppImage's mount (its runtime, the file system in user space): it has the other end of a pipe this one inherited,
+# and ends with the last that holds it. It has to be in the world's scope, else it ends with the unit of the app that was started first
+host_mount() {
+  local p f i; [ -n "$APPIMAGE" ] && [[ $T == /tmp/.mount_* ]] || return 0
+  i=" $(find /proc/$$/fd -lname 'pipe:*' -printf '%l ' 2> /dev/null)"
+  for p in $(find /proc -maxdepth 2 -path '/proc/[0-9]*/exe' -lname "$(readlink -f "$APPIMAGE" | sed 's/[][*?\\]/\\&/g')" -printf '%h\n' 2> /dev/null); do p=${p#/proc/}
+    for f in $(find /proc/$p/fd -lname 'pipe:*' -printf '%l ' 2> /dev/null); do [[ $i != *" $f "* ]] || { echo $p; return 0; }; done
+  done
+}
+
+# The world in a systemd scope of its own, not in the unit of the app that was started first: its end, or an app over the memory limit, does not
+# end the world (OOMPolicy). Delegate: box.sh puts each app's sandbox in a cgroup of its own below it (AHL_CGROUP), which systemd-oomd then takes alone.
+# Without systemd's user manager: as it was started.
+host_scope() {
+  local u=app-$AHL_ID-$$.scope o i g p; unset AHL_CGROUP
+  local m=($(host_mount) $$)
+  command -v busctl > /dev/null || return 0
+  for o in "6 OOMPolicy s continue" 5; do   # (a scope has OOMPolicy since systemd 253)
+    busctl --user --timeout=5 call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
+      $u fail $o PIDs au ${#m[@]} ${m[*]} Description s "AHL (Android)" Slice s app.slice CollectMode s inactive-or-failed Delegate b true 0 > /dev/null 2>&1 && break
+    [ "$o" != 5 ] || return 0
+  done
+  for i in $(seq 100); do g=$(sed -n 's/^0:://p' /proc/self/cgroup); [ "${g##*/}" != $u ] || break; sleep 0.02; done
+  [ "${g##*/}" = $u ] || return 0
+  # no process beside a cgroup's children: these, and with them the world, in one of its own
+  g=/sys/fs/cgroup$g
+  { mkdir $g/world && for p in ${m[@]}; do echo $p > $g/world/cgroup.procs; done && echo +memory > $g/cgroup.subtree_control; } 2> /dev/null && export AHL_CGROUP=$g AHL_APP_MEMORY=$(app_memory $g) || true
+}
+
+# host_buses DIR: the session and the system bus at DIR/session and DIR/system, each through a filter with the rights of a Flatpak (its own names, the
+# desktop's and the document portal) and the names of the manifest (dbus-names), and the desktop's notifications, which the world natively shows itself. The proxy's root has
+# Flatpak's /.flatpak-info, by which the portals treat the world as the Flatpak: files the user picks come through the document portal, and
+# thread numbers (Realtime: the audio helper's) are translated from the world's pid namespace, which bwrapinfo.json names (world_sandbox).
+host_buses() {
+  local d=$1 k n s a i up=() run=$XDG_RUNTIME_DIR
+  s=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus} a=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
+  mkdir -p $d; rm -f $d/session $d/system
+  local ses=(--filter --own=$AHL_ID --own="$AHL_ID.*" --own=org.mpris.MediaPlayer2.$AHL_ID --own="org.mpris.MediaPlayer2.$AHL_ID.*"
+    "--call=org.freedesktop.portal.Desktop=*" "--call=org.freedesktop.portal.Documents=*" "--broadcast=org.freedesktop.portal.Desktop=@/org/freedesktop/portal/*" --talk=org.freedesktop.Notifications) sys=(--filter)
+  while read -r k n; do case $k in session) ses+=(--talk=$n);; system) sys+=(--talk=$n);; esac; done < $T/broker/dbus-names
+  # what the proxy sees: the buses' sockets and DIR
+  for i in "$s" "$a"; do [[ $i =~ path=([^,;]+) ]] && [ -S "${BASH_REMATCH[1]}" ] && up+=(--bind "$(readlink -f "${BASH_REMATCH[1]}")" "${BASH_REMATCH[1]}"); done
+  # (it ignores SIGTERM as the world's bwrap: at the session's end the broker still writes)
+  ( trap '' TERM; exec bwrap --die-with-parent --unshare-ipc --unshare-uts --cap-drop ALL --tmpfs / --dev /dev --proc /proc --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+      --symlink usr/bin /bin --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache "${up[@]}" --bind $d $d --ro-bind-data 6 /.flatpak-info --ro-bind "$(command -v xdg-dbus-proxy)" /proxy \
+      ${LD_LIBRARY_PATH:+--setenv LD_LIBRARY_PATH "$LD_LIBRARY_PATH"} /proxy "$s" $d/session "${ses[@]}" "$a" $d/system "${sys[@]}" \
+      6< <(printf '[Application]\nname=%s\nruntime=runtime/%s/%s/native\n\n[Instance]\ninstance-id=%s\n\n[Context]\nshared=network;\n' $AHL_ID $AHL_ID $(uname -m) $AHL_INSTANCE) ) 7>&- 2> $AHL_LOG/buses.log & BUSES=$!
+  for i in $(seq 300); do [ -S $d/session ] && [ -S $d/system ] && return 0; kill -0 $BUSES 2> /dev/null || break; sleep 0.01; done
+  echo "ahl: the D-Bus filter (xdg-dbus-proxy) did not start" >&2; return 1
+}
+
+# host_etc: bwrap's options in ETC for what the world has of /etc, as a Flatpak: of the machine its names, time and network, and the settings of the
+# libraries of /usr (a Flatpak has its runtime's); no accounts but the user's, no services' files. A link stays one (the time zone is /etc/localtime's target).
+host_etc() {
+  local f
+  ETC=(--dir /etc)
+  for f in machine-id hostname os-release localtime timezone locale.conf hosts host.conf gai.conf nsswitch.conf resolv.conf services protocols \
+      ld.so.cache ld.so.conf ld.so.conf.d alternatives fonts ssl pki ca-certificates ca-certificates.conf crypto-policies gnutls pkcs11 mime.types xdg \
+      vulkan glvnd egl OpenCL drirc nvidia libva.conf vdpau_wrapper.cfg pipewire alsa asound.conf dconf gtk-3.0 reader.conf.d; do
+    if [ -L /etc/$f ]; then ETC+=(--symlink "$(readlink /etc/$f)" /etc/$f); else ETC+=(--ro-bind-try /etc/$f /etc/$f); fi
+  done
+}
+# the lines of the user alone, as Flatpak's
+host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
+
+# world_sandbox: the device world in a sandbox as the Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker
+# checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
+# Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire, pcscd, sensord and the filtered buses.
+world_sandbox() {
+  local e r d v k n x on off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
+  export AHL_INSTANCE=ahl-$$
+  host_buses $AHL_RUN/bus || return 1
+  host_etc
+  local sb=(bwrap --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
+    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin
+    "${ETC[@]}" --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group --dir /tmp --dir /var --symlink ../run /var/run)
+  # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
+  for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do sb+=(--ro-bind-try /sys/$d /sys/$d); done
+  for d in /dev/dri /dev/input /dev/udmabuf; do sb+=(--dev-bind-try $d $d); done
+  # the resolver's file where /etc/resolv.conf links to it (its directory: the file is replaced)
+  r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
+  # the desktop's sockets
+  sb+=(--perms 0700 --dir "$run"); v=$WAYLAND_DISPLAY; [ -z "$v" ] || [ "${v#/}" != "$v" ] || v=$run/$v
+  for d in "$v" "$AHL_PIPEWIRE" /run/pcscd/pcscd.comm /run/sensord.sock; do [ -S "$d" ] && sb+=(--bind "$d" "$d"); done
+  # the document portal's files of AHL, at the host's path and at Flatpak's
+  doc=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null |
+    sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p")
+  if [ -n "$doc" ] && [ -d "$doc/by-app" ]; then d=$doc/by-app/$AHL_ID; sb+=(--bind-try "$d" "$run/doc" --bind-try "$d" /run/flatpak/doc); fi
+  # AHL's data
+  sb+=(--bind $w $w); [ $w = $W ] || sb+=(--bind $w $W)
+  # the desktop's folders; one that is switched off is an empty directory by its name, so that AHL Settings still offers it
+  for k in DOWNLOAD:downloads DOCUMENTS:documents PICTURES:pictures MUSIC:music VIDEOS:videos; do
+    n=XDG_${k%:*}_DIR; d=$(xdg_dir ${k%:*}); unset $n; [ -n "$d" ] || continue; export $n="$d"
+    if grep -qxF "$STARTER ${k#*:} off" $AHL_SYS/system/app-config 2> /dev/null; then off+=(--dir "$d"); else sb+=(--bind "$d" "$d"); fi
+  done
+  sb+=("${off[@]}")
+  # the menu entries' and the autostart's own directories
+  if [ "${AHL_DESKTOP_DATA#/}" != "$AHL_DESKTOP_DATA" ]; then for d in "$AHL_DESKTOP_DATA"/{applications,icons/hicolor/256x256/apps}; do mkdir -p "$d" && sb+=(--bind "$d" "$d"); done; fi
+  [ "${AHL_AUTOSTART#/}" = "$AHL_AUTOSTART" ] || { mkdir -p "$AHL_AUTOSTART" && sb+=(--bind "$AHL_AUTOSTART" "$AHL_AUTOSTART"); }
+  [ -z "$AHL_CGROUP" ] || sb+=(--bind $AHL_CGROUP /run/ahl/cgroup --setenv AHL_CGROUP /run/ahl/cgroup)
+  for e in $T/*; do r=$(readlink -f $e); sb+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && sb+=(--ro-bind $r $r); done
+  [ ! -d $T/bin ] || sb+=(--setenv PATH /app/ahl/bin:/usr/bin)   # the AppImage's own programs first
+  [ ! -f "$AHL_STARTER_APK" ] || sb+=(--ro-bind "$AHL_STARTER_APK" "$AHL_STARTER_APK")   # (tests)
+  for v in $(compgen -e); do session_env $v || [ $v = HOSTNAME ] || sb+=(--unsetenv $v); done
+  # the instance's directory, as Flatpak has it for its own: the portals read the world's pid namespace there; the lock keeps Flatpak from collecting it
+  ins=$run/.flatpak/$AHL_INSTANCE; mkdir -p $ins; : > $ins/.ref
+  sb+=(--ro-bind $ins/.ref /run/ahl/ref --lock-file /run/ahl/ref --info-fd 8)
+  # its bwrap ignores SIGTERM, which would end the world with it at once; device-world.sh has the default again
+  ( trap '' TERM; exec "${sb[@]}" --setenv DBUS_SESSION_BUS_ADDRESS unix:path=$AHL_RUN/bus/session --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$AHL_RUN/bus/system \
+      --setenv AHL_TREE /app/ahl --setenv AHL_B /app/ahl/broker --setenv AHL_N /app/ahl/own --setenv AHL_HOME $W env --default-signal=TERM bash /app/ahl/broker/device-world.sh 8> $ins/bwrapinfo.json \
+      11< <(host_user passwd u nobody 65534:nobody:/:/usr/sbin/nologin) 12< <(host_user group g nobody) ) || true
+  rm -f $ins/bwrapinfo.json $ins/.ref; rmdir $ins 2> /dev/null || true
+  { kill -KILL $BUSES; wait $BUSES; } 2> /dev/null || true
+}

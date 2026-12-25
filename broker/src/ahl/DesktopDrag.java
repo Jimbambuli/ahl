@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Drag and drop between the desktop and the world (AHL 8.3 §7: wl_data_device). WindowManager keeps Android's drags; the Wayland bridge is the desktop's side, on DesktopTasks' socket: it tells "drag enter|move|leave|drop" for desktop drags over a window, and "drag out" lets an app's drag leave its window. */
+/** Drag and drop between the desktop and the world (wl_data_device). WindowManager keeps Android's drags; the Wayland bridge is the desktop's side, on DesktopTasks' socket: it tells "drag enter|move|leave|drop" for desktop drags over a window, and "drag out" lets an app's drag leave its window. */
 final class DesktopDrag {
     private DesktopDrag() {}
 

@@ -7,6 +7,6 @@ files="appdrive.py notifyd.py pkg.sh portalfake.py startertest.sh viewdump.py"
 # what the starter app and the command line need: links, settings of an app, its data, usage, ends, recordings, questions
 part() {
   T0=$(date +%s); O=$LOGD/smoke-starter
-  open_part starter || if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/startertest.sh > $O.txt 2>&1
+  open_part starter || if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/startertest.sh > $O.txt 2>&1
   then echo "starter  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "starter  FAILED ($O.txt)"; cat $O.txt; failed starter; fi
 }

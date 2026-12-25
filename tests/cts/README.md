@@ -108,6 +108,8 @@ the worlds' own logs in `RUN/KIND/wN`.
 
 - `data/cts-exceptions.txt`: the known failures, each `class#method` under a `[reason]`. Add a test only when its cause is known;
   the cases of a parameterized test count under the method's name. Remove a test when it passes.
+- `data/cts-unreliable.txt`: tests with a race, seen both red and green on one build. `result` names and counts the red ones, but not
+  as new. A test that depends on the selection or the order does not belong here.
 - `data/cts-modules.txt`: the modules that need a world with test networks or Bluetooth, the ones that run alone, the ones left out
   of `--group` and `--all` (a module you name runs anyway), the short selection, and the options Tradefed gets, all with reasons.
 

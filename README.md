@@ -16,6 +16,7 @@ runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply
 runtime/make-ahl webview    # optional: build the WebView from Chromium's sources too (see "The WebView")
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
+runtime/make-ahl package --format appimage   # optional: an AppImage as well (see "The AppImage")
 runtime/make-ahl sources    # optional: the source archives that go beside a release
 runtime/make-ahl pages      # optional: the update repository of a release, for GitHub Pages
 runtime/make-ahl install    # optional: the bundle into your user installation (flatpak --user)
@@ -215,6 +216,19 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,
 location, camera, screen cast, USB) need no right of their own.
 
+## The AppImage
+
+`make-ahl package --format appimage` makes `ahl-x86_64.AppImage` of the Flatpak's files, with its `.zsync`. It needs a desktop with glibc 2.39 or
+newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire, D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
+unpacks it, `squashfs-root/AppRun` starts it).
+
+- The world gets a sandbox as the Flatpak's (`broker/host.sh`): AHL's data in `~/.local/share/ahl`, the desktop's folders switched on in AHL Settings, the
+  directories of menu entries and of the autostart, the desktop's sockets it uses, and D-Bus through `xdg-dbus-proxy` with the names above. A tree
+  started without packaging has the same.
+- Ubuntu lets only programs with an AppArmor profile make sandboxes: `ahl-x86_64.AppImage --setup-sandbox` once, with sudo, and again after moving the file.
+- Menu entries call the link `~/.local/share/ahl.AppImage`, which every start sets to the file.
+- Updates: `AppImageUpdate` or `appimageupdatetool` on the file; its address is the newest release on GitHub.
+
 ## A release
 
 From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set. The keys and what each
@@ -223,13 +237,13 @@ variable means: [docs/signing.md](docs/signing.md).
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
 2. `runtime/make-ahl build`
-3. `runtime/make-ahl package`: asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
+3. `runtime/make-ahl package` (`--format all` for the AppImage too): asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
 5. `runtime/make-ahl pages`: ends if the site is larger than 1 GB, the limit of GitHub Pages
 6. install `out/ahl-x86_64.flatpak` and start it
-7. a release on GitHub with the state's tag and, from `out/`: `ahl-x86_64.flatpak`, everything in `sources/`, `ahl-VERSION-pages.tar` and
+7. a release on GitHub with the state's tag and, from `out/`: `ahl-x86_64.flatpak`, the AppImage with its `.zsync` and `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
 8. start the workflow "Publish updates" with the tag: from then on `flatpak update` gets the release. Only now, so that nobody gets an update whose
    sources are not there yet

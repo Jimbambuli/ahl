@@ -31,7 +31,7 @@ import android.util.Log;
 import android.view.Display;
 
 /**
- * Android's consent to an app's screen capture (MediaProjection; owner's decision 18.12.2026, G15): AOSP's consent of
+ * Android's consent to an app's screen capture (MediaProjection): AOSP's consent of
  * SystemUI's MediaProjectionPermissionActivity as this world has it (config_mediaProjectionPermissionDialogComponent names
  * this activity). Android's dialog with AOSP's text ("Share your screen with APP?", the entire screen: this world's display;
  * no "one app", whose selection needs SystemUI's recents), then the desktop's: the broker asks the desktop's ScreenCast

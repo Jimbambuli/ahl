@@ -230,7 +230,7 @@ def world(a):
     prj, read = projects(a.manifest), {}
     os.chdir(a.aosp)
     s = Soong(m, a.soong, a.product)
-    product, host = '%s/target/product/%s/' % (a.soong, a.product), a.soong + '/host/linux-x86/'
+    product = '%s/target/product/%s/' % (a.soong, a.product)
 
     def project(path):
         if (path + '/').startswith('vendor/ahl/'):
@@ -262,8 +262,7 @@ def world(a):
         top = f.split('/')[0]
         if top in ('test', 'licenses', 'apex') or f.startswith('.') or f == 'system/etc/NOTICE.xml.gz':
             continue                                                                  # test: not delivered; apex: the packages, unpacked
-        q = host + f[5:] if top == 'host' else product + f
-        r, k, o = s.installed.get(q), s.make.get(q), mapped(m['file'], 'ahl/device/' + f)
+        r, k, o = s.installed.get(product + f), s.make.get(product + f), mapped(m['file'], 'ahl/device/' + f)
         if o and o[0].startswith('module:'):
             r, o = s.byname[tuple(o[0][7:].rsplit(':', 1))], None
         if o:

@@ -1,4 +1,4 @@
-// The service ahl.storage (AHL 8.3 §15): the shared storage by path. The broker serves it (broker/src/ahl/Storage.java,
+// The service ahl.storage: the shared storage by path. The broker serves it (broker/src/ahl/Storage.java,
 // the java backend, components/broker.sh); the library in the apps' processes calls it (ndk backend).
 
 aidl_interface {

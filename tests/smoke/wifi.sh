@@ -47,7 +47,7 @@ app > $O/off-app.log
 world_stop
 cp $O/broker.log $O/broker0.log; cp $L $O/logcat0.txt
 A=$O/off-app.log
-chk "no Wi-Fi device: android.hardware.wifi all the same (F-R24), the app's WifiManager there" "grep -qx 'feature:android.hardware.wifi' $O/off-features.txt && grep -q 'SYS wifioff manager true feature true' $A"
+chk "no Wi-Fi device: android.hardware.wifi all the same, the app's WifiManager there" "grep -qx 'feature:android.hardware.wifi' $O/off-features.txt && grep -q 'SYS wifioff manager true feature true' $A"
 chk "... Wi-Fi off: state 1 (disabled), isWifiEnabled false; the broker found no device" "grep -q 'SYS wifioff state 1 enabled false' $A && grep -q 'broker: wifi: state 1 connection null' $O/broker0.log && ! grep -q 'broker: wifi: device true' $O/broker0.log"
 chk "... no connection, no DHCP info (with the location permission)" "grep -q 'SYS wifi off info .* id -1 supplicant UNINITIALIZED' $A && grep -q 'SYS wifi off dhcp ip 0.0.0.0 ' $A"
 chk "... no scan results, no scan" "grep -qx 'SYS wifi off results:' $A && grep -q 'SYS wifi off startScan false' $A && ! grep -q '^scan requested' $O/nmfake.log"
@@ -73,6 +73,17 @@ waitfor 'SYS (done|wifiold FAILED)' 60
 start spec $P/.Main --es io.github.jimbambuli.ahl.steps wifispec
 waitfor 'SYS (wifispec|done)' 60; waitfor 'SYS wifispec (result|request)' 20
 dumpsys user > $O/user1.txt 2>&1
+# Android's own switches start no Wi-Fi of its own beside the desktop's: a scan goes to NetworkManager after each (cmd wifi start-scan: "STEP SCANS")
+scans() { grep -c '^scan requested' $O/nmfake.log; }
+scan() { local n=$(scans); sh wifi start-scan > /dev/null 2>&1; for i in $(seq 30); do [ $(scans) -gt $n ] && break; sleep 0.1; done; echo "$1 $(( $(scans) - n ))" >> $O/scans.txt; }
+rm -f $O/scans.txt; scan before
+sh wifi set-scan-always-available enabled > $O/switches.txt 2>&1; sleep 2; scan scan-always-on
+sh location set-location-enabled false >> $O/switches.txt 2>&1; sleep 1; sh location set-location-enabled true >> $O/switches.txt 2>&1; sleep 2; scan location-off-on
+sh connectivity airplane-mode enable >> $O/switches.txt 2>&1; sleep 2; scan airplane-on
+sh connectivity airplane-mode disable >> $O/switches.txt 2>&1; sleep 2; scan airplane-off
+sh wifi set-wifi-enabled disabled >> $O/switches.txt 2>&1; sleep 1; sh wifi set-wifi-enabled enabled >> $O/switches.txt 2>&1; sleep 2; scan wifi-off-on
+sh wifi set-scan-always-available disabled >> $O/switches.txt 2>&1; sleep 2; scan scan-always-off
+sh wifi status > $O/switches-status.txt 2>&1
 pages wifi
 echo ethernet > $O/nm.ctl; for i in $(seq 50); do [ "$(grep '^state ' $O/nmfake.log | tail -1)" = 'state ethernet' ] && break; sleep 0.2; done; sleep 2
 pages wired
@@ -84,7 +95,11 @@ A=$O/app.log
 chk "NetworkManager's saved Wi-Fi connection is WifiService's saved network (cmd netpolicy list wifi-networks: its SSID)" "grep -qx 'ahl-test;none' $O/netpolicy.txt && grep -q 'broker: wifi: saved networks 1\$' $O/broker1.log"
 chk "an app of target 28 with the location permission sees the saved network (getConfiguredNetworks before Q: SSID, NetworkManager's number)" \
   "grep -q 'SYS wifiold target 28 .* saved \"ahl-test\"/2\$' $A"
+chk "WifiManager's bands are the device's (NetworkManager's WirelessCapabilities: 2.4 and 5 GHz); none beyond Android's default without a device" \
+  "grep -q 'SYS wifiold bands 2.4 true 5 true 6 false 60 false' $A && grep -q 'SYS wifiold bands 2.4 [a-z]* 5 false 6 false 60 false' $O/off-app.log"
 chk "an app of target 28 cannot switch Wi-Fi off (setWifiEnabled false: the user restriction), the state stays enabled (3)" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 3 ' $A"
+chk "an app's scan goes to the desktop after each of Android's switches: Wi-Fi scanning, location, airplane mode, Wi-Fi ($(tr '\n' ',' < $O/scans.txt))" "[ \$(grep -c ' 1\$' $O/scans.txt) = 7 ] && [ \$(grep -c . $O/scans.txt) = 7 ]"
+chk "... no ClientModeManager of Android's own started, Wi-Fi stays on" "! grep -q 'Starting primary ClientModeManager' $O/logcat1.txt && grep -q 'Wifi is enabled' $O/switches-status.txt"
 chk "a request for a local network by its SSID (WifiNetworkSpecifier): unavailable at once, as WifiNetworkFactory answers without a Wi-Fi interface of its own (Android connects the desktop's Wi-Fi to no other network)" "grep -q 'SYS wifispec result unavailable after [0-2] s state 3' $A"
 pageschk wifi $O/logcat1.txt "a Wi-Fi device, connected"
 pageschk wired $O/logcat1.txt "wired, the Wi-Fi device beside it"

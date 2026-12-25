@@ -4,7 +4,7 @@ import android.os.Binder;
 import android.os.Parcel;
 import android.os.RemoteException;
 
-/** Thread priority of apps ("ahl.thread_priority", libahl_d_rt): a niceness below what an app process may set itself (setpriority() of jni/ahlprio.c) is asked here, for one thread of the calling process. */
+/** Thread priority of apps ("ahl.thread_priority", libahl_d_rt): a niceness below what an app process may set itself (setpriority() of libahl_d_rt) is asked here, for one thread of the calling process. */
 final class Priority extends Binder {
     static final String DESCRIPTOR = "ahl.IThreadPriority";
     Priority() { super(DESCRIPTOR); }

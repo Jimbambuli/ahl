@@ -6,8 +6,8 @@
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
 #   box.sh reader SOCK                   the reader (device-world.sh), read-only views of the storage and the apps' data, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint, ahl_nfc),
-#   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: ahl_audio, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint, ahl_nfc),
+#   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
 if [ -f /.flatpak-info ]; then FP=1 W=/app/ahl
@@ -38,15 +38,6 @@ DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/co
 # device's layout, the broker's service manager socket SOCK at /dev/socket/rpc_servicemanager; no network, nothing of the user.
 if [ "$role" = hal ]; then
   sock=$1 uid=$2; shift 2
-  # a glibc program of the world's host/ part (the audio HAL on PipeWire) is a process of the desktop's side: the runtime's /usr, the
-  # world's host libraries, PipeWire only where the launcher names it (AHL_PIPEWIRE); none of the device world's environment
-  if [ "${1#/host/}" != "$1" ]; then
-    he=(PATH=/usr/bin LD_PRELOAD=$B/libahlprio.so LD_LIBRARY_PATH=$AHL_N/lib)
-    [ -n "$AHL_PIPEWIRE" ] && he+=(PIPEWIRE_REMOTE=$AHL_PIPEWIRE)
-    for v in DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS; do [ -n "${!v}" ] && he+=("$v=${!v}"); done
-    p=$DV$1; shift
-    exec $B/spawn $sock - env -i "${he[@]}" $p "$@"
-  fi
   # a native service of init's group graphics gets a render server of its own instead of /dev/dri (natively it ends with this process)
   VS=; if [ -n "$AHL_HAL_GPU" ] && [ -z "$IN" ]; then
     . $B/render-server.sh; VS=${sock##*/} VS=${AHL_VIEW}venus-${VS%.sock}; render_server_start $VS; export AHL_VENUS_SOCK=$VS/vtest
@@ -69,6 +60,10 @@ if [ "$role" = hal ]; then
   # the Codec2 HAL (AHL_HAL_VAAPI): its VA-API helper (glibc, outside the sandbox, with /dev/dri) starts it with the control socket at
   # fd 9 and ends with it; without the helper the HAL lists no decoders
   va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_vaapi ] && va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9)
+  # the audio HAL (AHL_HAL_AUDIO): its audio helper (glibc, outside the sandbox: PipeWire, only where the launcher names it) starts it with
+  # its socket at fd 9; without the helper every stream plays to nothing
+  [ -n "$AHL_HAL_AUDIO" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_audio ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $AHL_N/bin/ahl_audio 9)
   # the camera HAL (AHL_HAL_CAMERA): its camera helper (glibc, outside the sandbox: PipeWire, the camera portal) starts it with the socket
   # of its capture devices at fd 9; without the helper the HAL has no cameras
   [ -n "$AHL_HAL_CAMERA" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_camera ] &&
@@ -249,6 +244,11 @@ if [ "$role" = appzygote ]; then
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox alive (also when --watch-bus signals this shell alone)
     trap 'cd /data; chmod 0700 $PASS 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
+  fi
+  # natively: in a cgroup of its own (host.sh), and before the broker's processes the kernel's choice when memory ends, an app before the system's packages
+  if [ -z "$FP" ]; then
+    [ -z "$AHL_CGROUP" ] || { c=$AHL_CGROUP/app-$uid; mkdir -p $c && echo $AHL_APP_MEMORY > $c/memory.max; echo 0 > $c/cgroup.procs; } 2> /dev/null || true
+    o=$(( $(< /proc/self/oom_score_adj) + ${AHL_APP_SHARED:+-100} + 200 )); echo $(( o > 1000 ? 1000 : o )) > /proc/self/oom_score_adj
   fi
   . $B/render-server.sh; render_server_start ${AHL_VIEW}venus-app-$uid   # ready below, when the sandbox takes its socket
   # /data/data holds user 0's credential protected data and /data/user/0 links to it, as in an app's mount namespace on a device (Zygote

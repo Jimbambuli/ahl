@@ -1,4 +1,4 @@
-// The world's input method (owner's decision 18.12.2026, G6 way A; AHL 8.3 §7, §9: Android's IME replaced by the desktop's
+// The world's input method (Android's IME replaced by the desktop's
 // input): an InputMethodService without a window of its own, the only enabled one, through which the desktop's text input
 // (zwp_text_input_v3 of the Wayland bridge: its input methods, IBus, Fcitx, a virtual keyboard) reaches the focused editor
 // of an app (InputConnection) and the editor's state reaches the desktop. It runs in a process of its own, as a device's

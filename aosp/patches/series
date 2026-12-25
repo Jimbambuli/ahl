@@ -107,6 +107,7 @@ hardware/interfaces hardware-interfaces-0001-bufferpool-connection-ids.diff
 hardware/interfaces hardware-interfaces-0002-external-camera-facing.diff
 hardware/interfaces hardware-interfaces-0003-external-camera-late-buffers.diff
 hardware/interfaces hardware-interfaces-0004-audio-apex-without-eraser.diff
+hardware/interfaces hardware-interfaces-0005-audio-apex-with-ahl-hal.diff
 packages/apps/DeskClock packages-apps-DeskClock-0001-launcher-icon-alias.diff
 packages/apps/DeskClock packages-apps-DeskClock-0002-missed-alarm-of-another-app.diff
 packages/apps/DeskClock packages-apps-DeskClock-0003-channels-in-use.diff

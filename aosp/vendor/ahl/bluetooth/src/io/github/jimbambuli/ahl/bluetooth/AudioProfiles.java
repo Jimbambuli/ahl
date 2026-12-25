@@ -33,7 +33,7 @@ import java.util.Objects;
 
 /**
  * Bluetooth audio as Android sees it: the profiles A2DP and Headset as a state, never as something this stack runs.
- * A headset's sound is the desktop's (AHL 8.3 §8): BlueZ connects it, the desktop's sound server (PipeWire) holds the
+ * A headset's sound is the desktop's: BlueZ connects it, the desktop's sound server (PipeWire) holds the
  * transport, picks the profile and the default device, and Android's sound reaches it as every other sound of the world
  * does, through the audio HAL's streams at the sound server. There is no Bluetooth audio provider and no second way for
  * the sound.

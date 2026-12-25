@@ -17,7 +17,7 @@ import android.view.inputmethod.SurroundingText;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The world's input method (owner's decision 18.12.2026, G6 way A): the desktop's text input for the focused editor. No
+ * The world's input method: the desktop's text input for the focused editor. No
  * window of its own: the desktop's input method shows what it shows (its candidates, its panel, a virtual keyboard); keys
  * of the desktop's keyboard reach the app as they do without an input method (InputMethodService passes on what it does
  * not handle).

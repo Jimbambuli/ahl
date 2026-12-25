@@ -8,6 +8,7 @@ P=io.github.jimbambuli.ahl.contract
 world_start
 install_apks $B/contract.apk
 sh package list features > $O/features.txt 2>&1
+FS=$(stat -f -c %T $H)   # the world's data
 # an APK with its v4 signature beside it (.idsig), and the same with one byte changed
 v4() { local id=$(sh package install-create | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')   # NAME APK
   sh package install-write -S $(stat -c %s $2) $id hello4.apk < $2; sh package install-write -S $(stat -c %s $B/hello4.apk.idsig) $id hello4.apk.idsig < $B/hello4.apk.idsig
@@ -64,7 +65,7 @@ else chk "... the total is what the computer's hardware interfaces received sinc
 chk "... no stand-in refuses a call of an app" "! grep -qE 'stand-in: .* from uid [1-9][0-9]{4,}: refused' $O/broker.log"
 chk "an APK with a v4 signature (.idsig) installs; changed by one byte it does not" "grep -q '^package:/data/app/' $O/v4.txt && grep -q '^Failure' $O/v4-changed.txt && ! grep -q '^package:' $O/v4-changed.txt"
 FV=$(sed -n "s/.*broker: fs-verity of the apps' file system: //p" $O/broker.log | head -1)
-chk "... FileIntegrityManager says whether the apps' file system has fs-verity ($(stat -f -c %T $O): $FV)" "[ -n '$FV' ] && grep -q 'CONTRACT verity $FV\$' $O/app.log"
+chk "... FileIntegrityManager says whether the apps' file system has fs-verity ($FS: $FV)" "[ -n '$FV' ] && grep -q 'CONTRACT verity $FV\$' $O/app.log"
 chk "ECDH with a key of the keystore: both sides have the same secret" "grep -q 'CONTRACT agreement true' $O/app.log"
 chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"
 chk "an app that takes over the end of Android's splash screen (setOnExitAnimationListener; the desktop has none) shows its window" "grep -q 'Displayed $P/' $L"
@@ -94,8 +95,8 @@ chk "OpenGL ES from the world's GLES at its start ($(echo "$GL" | sed 's/.*gles:
   "[ -n '$GV' ] && [ '$GV' -ge 131072 ] && grep -qx 'feature:reqGlEsVersion=$GH' $O/features.txt && echo '$GL' | grep -q 'ro.opengles.version $GV\$'"
 chk "... android.hardware.opengles.aep as that GLES has the extension pack ($AEP)" "[ \$(grep -cx 'feature:android.hardware.opengles.aep' $O/features.txt) = \$([ $AEP = true ] && echo 1 || echo 0) ]"
 chk "the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device)" "grep -qx 'feature:android.hardware.screen.portrait' $O/features.txt && grep -qx 'feature:android.hardware.screen.landscape' $O/features.txt"
-chk "android.hardware.wifi on every desktop (named deviation, F-R24)" "grep -qx 'feature:android.hardware.wifi' $O/features.txt"
-chk "android.hardware.bluetooth, .bluetooth_le and .microphone on every desktop (named deviations, round R27)" "grep -qx 'feature:android.hardware.bluetooth' $O/features.txt && grep -qx 'feature:android.hardware.bluetooth_le' $O/features.txt && grep -qx 'feature:android.hardware.microphone' $O/features.txt"
+chk "android.hardware.wifi on every desktop (named deviation)" "grep -qx 'feature:android.hardware.wifi' $O/features.txt"
+chk "android.hardware.bluetooth, .bluetooth_le and .microphone on every desktop (named deviations)" "grep -qx 'feature:android.hardware.bluetooth' $O/features.txt && grep -qx 'feature:android.hardware.bluetooth_le' $O/features.txt && grep -qx 'feature:android.hardware.microphone' $O/features.txt"
 chk "sound output, cantSaveState and attestation keys of an app, as AOSP's products declare them" "grep -qx 'feature:android.hardware.audio.output' $O/features.txt && grep -qx 'feature:android.software.cant_save_state' $O/features.txt && grep -qx 'feature:android.hardware.keystore.app_attest_key' $O/features.txt"
 chk "no IPsec tunnels (no CAP_NET_ADMIN), nothing said of CTS" "[ -s $O/features.txt ] && ! grep -qE '^feature:android.software.(ipsec|cts)' $O/features.txt"
 chk "android.hardware.camera.any, not .camera, .camera.front and .camera.autofocus (no camera of the desktop: a device without one)" "grep -qx 'feature:android.hardware.camera.any' $O/features.txt && ! grep -qx 'feature:android.hardware.camera' $O/features.txt && ! grep -qx 'feature:android.hardware.camera.front' $O/features.txt && ! grep -qx 'feature:android.hardware.camera.autofocus' $O/features.txt"

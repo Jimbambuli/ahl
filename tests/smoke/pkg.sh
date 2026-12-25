@@ -1,13 +1,13 @@
 #!/bin/bash
 # Packages through the command line on an assembled tree: a private headless KWin session (Mutter with AHL_TEST_COMPOSITOR=mutter; own HOME/XDG dirs, private D-Bus, test notification service) in which SCRIPT (bash, sourced) runs with:
-#   CLI the tree's ahl (AHL_HOME=OUTDIR/run/ahl); O OUTDIR; APPS, APPSLOG, DATA (session's XDG_DATA_HOME)
+#   CLI the tree's ahl, or AHL_TEST_CLI: an AppImage (AHL_HOME=OUTDIR/run/ahl); O OUTDIR; APPS, APPSLOG, DATA (session's XDG_DATA_HOME)
 #   drive PACKAGE ACTION...  appdrive.py on that app's windows (returns 1 on a FAIL)
 #   waitlog FILE REGEX [S]  wait until REGEX is in FILE (default 60 s)
 #   desktop_exec PACKAGE  run the Exec line of the app's desktop entry
-# The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, AHL_HWUI_RENDERER, LANG.
+# The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, LANG.
 # usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
-export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
+export DBUS_SYSTEM_BUS_ADDRESS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
 W=${AHL_W:-1280} H=${AHL_H:-800}
 RUN=$O/run; [ -d $RUN ] && rmtree $RUN > /dev/null
 mkdir -p $RUN/xdg $RUN/home/.config $O/hooks; chmod 700 $RUN/xdg
@@ -23,7 +23,7 @@ KP=\$!; for i in \$(seq 50); do [ -S $XDG_RUNTIME_DIR/ahl ] && break; sleep 0.2;
 export WAYLAND_DISPLAY=ahl
 python3 -I $T/broker/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 &
 NP=\$!
-T=$T CLI=$T/broker/ahl O=$O APPS=$RUN/ahl/apps APPSLOG=$RUN/ahl/log DATA=$XDG_DATA_HOME
+T=$T CLI=${AHL_TEST_CLI:-$T/broker/ahl} O=$O APPS=$RUN/ahl/apps APPSLOG=$RUN/ahl/log DATA=$XDG_DATA_HOME
 drive() { local p=\$1; shift; python3 -I $T/broker/appdrive.py $O $RUN/ahl/log/\$p.log $O/hooks $(readlink -f $T/own)/bin/fakein \$p "\$@" > $O/drive-\$p.txt 2>&1; local r=\$?; cat $O/drive-\$p.txt; [ \$r = 0 ] && ! grep -q '^FAIL' $O/drive-\$p.txt; }
 waitlog() { for i in \$(seq \$(( \${3:-60} * 10 ))); do grep -qaE "\$2" "\$1" 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: \$2 in \$1"; return 1; }
 desktop_exec() { local e=$XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.\$1.desktop; [ -f \$e ] || { echo "no desktop entry \$e"; return 1; }

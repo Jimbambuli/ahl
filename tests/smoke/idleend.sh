@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "idleend": a world that ends by itself (ahl.DeviceLife, 30 s without work) shuts down as a device does, as `ahl stop` does: AOSP's ShutdownThread writes the services' state, then sys.powerctl ends the broker.
-# Checked on the next start on the same data: hello's permission, app ops, a global setting and its UsageStats record survived (UsageStatsService writes only after 20 min or at shutdown), the command sockets are gone (the desktop bridge's stays).
+# Checked on the next start on the same data: hello's permission, app ops, a global setting and its UsageStats record survived (UsageStatsService writes only after 20 min or at shutdown), the command sockets are gone.
 # usage: idleend.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.hello

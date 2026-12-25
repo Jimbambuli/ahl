@@ -37,14 +37,14 @@
     <!-- An app's screen capture (MediaProjectionManager.createScreenCaptureIntent, MediaProjectionManagerService's review of
          a consent used again): Android's consent dialog (AOSP's of SystemUI's MediaProjectionPermissionActivity, AOSP's
          value) as this world has it, in AHL's system package AhlDesktopFiles; after its yes the desktop's (the ScreenCast
-         portal), and only both give the projection (owner's decision 18.12.2026, G15). -->
+         portal), and only both give the projection. -->
     <string name="config_mediaProjectionPermissionDialogComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopScreenCast</string>
     <!-- The keyguard WindowManager binds (PhoneWindowManager, KeyguardServiceDelegate; AOSP's value: SystemUI's
          KeyguardService): AHL's DesktopKeyguard in AhlDesktopFiles. A secured user is locked from the world's start until
-         its credential is confirmed in Android's prompt (Settings' ConfirmDeviceCredentialActivity); round R61. -->
+         its credential is confirmed in Android's prompt (Settings' ConfirmDeviceCredentialActivity). -->
     <string name="config_keyguardComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopKeyguard</string>
     <!-- The fingerprint HAL's enrollments are the user's (frameworks/base fingerprints-enrolled-by-the-host): the fingers the user enrolled at the
-         desktop (fprintd), which AHL's fingerprint HAL lists (owner's decision F1 of 18.12.2026); Android takes them and
+         desktop (fprintd), which AHL's fingerprint HAL lists; Android takes them and
          never removes them from the HAL -->
     <bool name="config_fingerprintHalOwnsEnrollments">true</bool>
     <!-- The fingerprint HAL's vendor message 0 (Error.VENDOR): its answer to enroll; the fingers are enrolled at the desktop -->
@@ -53,15 +53,14 @@
     </string-array>
     <!-- The network location provider (LocationManagerService's NETWORK_PROVIDER): AHL Settings' service
          (com.android.location.service.v3.NetworkLocationProvider), with the desktop's location or the place set by hand there
-         (hal/README.md, decision F-R26 of 19.12.2026); not a search of all system packages -->
+         (hal/README.md); not a search of all system packages -->
     <bool name="config_enableNetworkLocationOverlay" translatable="false">false</bool>
     <string name="config_networkLocationProviderPackageName" translatable="false">io.github.jimbambuli.ahl.settings</string>
-    <!-- The world has no calling (no feature android.hardware.telephony.calling, with a modem too: SMS only, owner's decision P4 of
-         18.12.2026), so the deprecated TelephonyManager.isVoiceCapable(), which reads this resource alone (AOSP's value:
+    <!-- The world has no calling (no feature android.hardware.telephony.calling, with a modem too: SMS only), so the deprecated TelephonyManager.isVoiceCapable(), which reads this resource alone (AOSP's value:
          true), says the same as isDeviceVoiceCapable(), which reads the feature -->
     <bool name="config_voice_capable">false</bool>
     <!-- No Safety Center (SafetyCenterService: a device that does not support it): its group Device unlock would show
-         Settings' screen lock, which the desktop's key replaces (owner's decision of 21.12.2026, Settings' overlay
+         Settings' screen lock, which the desktop's key replaces (Settings' overlay
          config_show_unlock_set_or_change); Settings' own Security page is the page then -->
     <bool name="config_enableSafetyCenter">false</bool>
     <!-- No safe volume for headsets (SoundDoseHelper): it held a USB headset's media volume at -37 dB, and the volume dialog

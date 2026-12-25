@@ -20,7 +20,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- the shapes of the owner's rules (windowmode.sh): not resizable and upright only; not resizable and across with a
+        <!-- the shapes of the window rules (windowmode.sh): not resizable and upright only; not resizable and across with a
              maxAspectRatio; resizable and upright only -->
         <activity android:name=".Tall" android:exported="true" android:resizeableActivity="false"
             android:screenOrientation="sensorPortrait" android:launchMode="singleTask" android:taskAffinity=".tall"
