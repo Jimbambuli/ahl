@@ -13,6 +13,8 @@
          when WindowManager asks the keyguard to go (the system, not the user, is its caller then) -->
     <uses-permission android:name="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE" />
     <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <!-- DesktopBiometricPrompt: a wrong credential told to DevicePolicyManagerService, as SystemUI -->
+    <uses-permission android:name="android.permission.BIND_DEVICE_ADMIN" />
     <!-- DesktopBiometricPrompt: the desktop's key confirmed by the desktop's fingerprint reader (FingerprintManager) -->
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
