@@ -535,10 +535,18 @@ struct WaylandFrameComposer::State {
     struct Output {
         State* st = nullptr;
         wl_output* wl = nullptr;
+        zxdg_output_v1* xdg = nullptr;
+        uint32_t global = 0;   // its name in the registry
+        std::string name;      // the desktop's (xdg-output)
         int32_t width = 0, height = 0, scale = 1, mhz = 0;   // its current mode (refresh in mHz, 0: unknown) and scale
         int32_t logicalWidth = 0, logicalHeight = 0;         // its size in the desktop's logical pixels (xdg-output)
+        // the longer sides: an upright monitor has its mode's sides swapped in the logical size
+        double desktopScale() const {
+            return logicalWidth > 0 ? static_cast<double>(std::max(width, height)) / std::max(logicalWidth, logicalHeight) : scale;
+        }
     };
     std::vector<std::unique_ptr<Output>> outputs;   // as the compositor announced them; the first gives the display's size
+    std::string firstOutput;   // the name of the one that did: first again when it is plugged in again
     int32_t displayWidth = kNoOpWidth, displayHeight = kNoOpHeight;   // the display (findWaylandDisplays)
     int32_t touchWidth = kNoOpWidth, touchHeight = kNoOpHeight;   // the touch screen's axes (EventHubSource)
     // the desktop's scale of the first output: its mode's pixels per logical pixel (xdg-output, so also a fractional one;
@@ -550,6 +558,8 @@ struct WaylandFrameComposer::State {
     // as a Wayland client keeps its window's size at another buffer scale; from the end of init (the scale it found)
     bool outputsKnown = false;
     void outputDone(Output* o);
+    void outputNamed(Output* o, const char* name);
+    void outputGone(uint32_t global);
 
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
@@ -1845,7 +1855,10 @@ void xdgOutputDone(void* data, zxdg_output_v1*) {
     auto* o = static_cast<State::Output*>(data);
     o->st->outputDone(o);
 }
-void xdgOutputName(void*, zxdg_output_v1*, const char*) {}
+void xdgOutputName(void* data, zxdg_output_v1*, const char* name) {
+    auto* o = static_cast<State::Output*>(data);
+    o->st->outputNamed(o, name);
+}
 void xdgOutputDescription(void*, zxdg_output_v1*, const char*) {}
 const zxdg_output_v1_listener kXdgOutput = {xdgOutputPosition, xdgOutputLogicalSize, xdgOutputDone, xdgOutputName,
                                             xdgOutputDescription};
@@ -2019,8 +2032,13 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
     } else if (!strcmp(iface, wl_output_interface.name)) {
         auto o = std::make_unique<State::Output>();
         o->st = st;
+        o->global = name;
         o->wl = static_cast<wl_output*>(bind(&wl_output_interface, 2));
         wl_output_add_listener(o->wl, &kOutput, o.get());
+        if (st->outputsKnown && st->xdgOutputs != nullptr) {   // plugged in later (init does this for those it found)
+            o->xdg = zxdg_output_manager_v1_get_xdg_output(st->xdgOutputs, o->wl);
+            zxdg_output_v1_add_listener(o->xdg, &kXdgOutput, o.get());
+        }
         st->outputs.push_back(std::move(o));
     } else if (!strcmp(iface, wp_cursor_shape_manager_v1_interface.name)) {
         st->cursorShapes = static_cast<wp_cursor_shape_manager_v1*>(bind(&wp_cursor_shape_manager_v1_interface, 1));
@@ -2040,7 +2058,7 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         wl_seat_add_listener(st->seat, &kSeat, st);
     }
 }
-void globalRemove(void*, wl_registry*, uint32_t) {}
+void globalRemove(void* data, wl_registry*, uint32_t name) { static_cast<State*>(data)->outputGone(name); }
 const wl_registry_listener kRegistry = {global, globalRemove};
 
 // a token the bridge asked for (askToken): task id's window is activated with it, if it is still there
@@ -3196,17 +3214,15 @@ void State::setIcon(Task* t) {
 // The first output told its state anew (done; the event thread): a new scale of it is the desktop's (init found the first),
 // the display keeps its pixels. The density follows ("scale"); each window keeps its logical size: its task is resized to
 // the pixels of that size at the new scale (resize, as the desktop's configure would ask), a system dialog's keeps Android's
-// size (its minimal and maximal size anew). A new mode of the output (its pixels, its rate) is not followed: the display's
-// size and rate are those init found (a display of another size or rate is not built)
+// size (its minimal and maximal size anew). A new mode of the output (its pixels, its rate) is not followed, nor its turning:
+// the display's size and rate are those init found (a display of another size or rate is not built)
 void State::outputDone(Output* o) {
     std::scoped_lock l(mu);
     if (!outputsKnown || outputs.empty() || outputs.front().get() != o || o->width <= 0) return;
-    if (o->width != displayWidth || o->height != displayHeight) {
+    if (std::minmax(o->width, o->height) != std::minmax(displayWidth, displayHeight))
         ALOGW("hwc3-wayland: the first output's mode is %dx%d now, the display keeps %dx%d", o->width, o->height, displayWidth,
               displayHeight);
-        return;
-    }
-    const double now = o->logicalWidth > 0 ? static_cast<double>(o->width) / o->logicalWidth : o->scale;
+    const double now = o->desktopScale();
     if (std::fabs(now - scale) < 1e-3) return;
     const double before = scale;
     ALOGI("hwc3-wayland: the desktop's scale %.3f -> %.3f (logical %dx%d): the density follows, the windows keep their size",
@@ -3229,6 +3245,31 @@ void State::outputDone(Output* o) {
         }
         if (t->shown && t->configureSerial == 0) commit(t.get());   // the window at its new logical size now
     }
+}
+
+void State::outputNamed(Output* o, const char* name) {
+    std::scoped_lock l(mu);
+    o->name = name;
+    if (!outputsKnown || o->name != firstOutput) return;
+    auto it = std::find_if(outputs.begin(), outputs.end(), [&](const auto& q) { return q.get() == o; });
+    std::rotate(outputs.begin(), it, it + 1);
+}
+
+// An output was unplugged or switched off: the next one is the first then. Without any the last scale stays
+void State::outputGone(uint32_t global) {
+    Output* next = nullptr;
+    {
+        std::scoped_lock l(mu);
+        auto it = std::find_if(outputs.begin(), outputs.end(), [&](const auto& q) { return q->global == global; });
+        if (it == outputs.end()) return;
+        if (feedbackOutput == it->get()) feedbackOutput = nullptr;
+        if ((*it)->xdg != nullptr) zxdg_output_v1_destroy((*it)->xdg);
+        wl_output_destroy((*it)->wl);
+        const bool first = it == outputs.begin();
+        outputs.erase(it);
+        if (first && !outputs.empty()) next = outputs.front().get();
+    }
+    if (next != nullptr) outputDone(next);
 }
 
 // xdg-activation-v1 (Wayland is right, §9): the bridge asks the compositor to activate a window only with what shows that
@@ -4599,13 +4640,19 @@ HWC3::Error WaylandFrameComposer::init() {
         zwp_text_input_v3_add_listener(s.textInput, &kTextInput, &s);
     }
     if (s.xdgOutputs != nullptr) {   // the outputs' logical sizes
-        for (auto& o : s.outputs) zxdg_output_v1_add_listener(zxdg_output_manager_v1_get_xdg_output(s.xdgOutputs, o->wl), &kXdgOutput, o.get());
+        for (auto& o : s.outputs) {
+            o->xdg = zxdg_output_manager_v1_get_xdg_output(s.xdgOutputs, o->wl);
+            zxdg_output_v1_add_listener(o->xdg, &kXdgOutput, o.get());
+        }
         wl_display_roundtrip(s.dpy);
     }
     const State::Output* first = s.outputs.empty() ? nullptr : s.outputs.front().get();
     if (first != nullptr && first->width > 0 && first->height > 0) {   // the display has the output's pixels
         s.displayWidth = first->width, s.displayHeight = first->height;
-        s.scale = first->logicalWidth > 0 ? static_cast<double>(first->width) / first->logicalWidth : first->scale;
+        if (first->logicalWidth > 0 && (first->logicalWidth > first->logicalHeight) != (first->width > first->height))
+            std::swap(s.displayWidth, s.displayHeight);   // an upright monitor
+        s.scale = first->desktopScale();
+        s.firstOutput = first->name;
     }
     gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
     gOutputPeriod = first != nullptr ? periodOfMhz(first->mhz) : 0;
