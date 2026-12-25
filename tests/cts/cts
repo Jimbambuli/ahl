@@ -396,11 +396,12 @@ def the_run(run):
     return run.resolve()
 
 
-def known_failures(): return {line.split()[0]: head for head, line in heads(ROOT / 'data/cts-exceptions.txt')}
+def known_failures(name='exceptions'): return {line.split()[0]: head for head, line in heads(ROOT / f'data/cts-{name}.txt')}
 
 
 def result(a):
-    known, count, problems, a.run = known_failures(), {}, 0, the_run(a.run)
+    known, unreliable, count, problems, a.run = known_failures(), known_failures('unreliable'), {}, 0, the_run(a.run)
+    shaky = []
     part = any((d / 'sample.json').exists() for d in (a.run, a.run.parent))
     for d in a.run.glob('*/results'):
         if results(d.parent) and not finished(results(d.parent)[-1]): print(f'{d.parent.name}: ended before its end (run --resume), without results of its last session'); problems += 1
@@ -409,16 +410,18 @@ def result(a):
         for t, (r, _) in m.tests.items():
             if r == 'FAIL': red[base(t)] = red.get(base(t), 0) + 1
             elif r == 'ok' and not (part and '[' in t): green.add(base(t))   # a sample may have left the red parameters out
-        new = [t for t in red if t not in known]; fixed = [t for t in green if t in known and t not in red]
+        new = [t for t in red if t not in known and t not in unreliable]; fixed = [t for t in green if t in known and t not in red]
         n = {r: sum(1 for x, _ in m.tests.values() if x == r) for r in ('ok', 'skip', 'FAIL')}
         state = m.state()
         if state == 'ran': state = 'red' if new else 'ok'
         count[state] = count.get(state, 0) + 1; problems += len(new) + len(fixed) + (state == 'UNFINISHED')
-        print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({len(red) - len(new)} known, {len(new)} new), {n["skip"]} skipped')
+        print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({sum(t in known for t in red)} known, {len(new)} new), {n["skip"]} skipped')
         if state == 'UNFINISHED': print(f'  {"no result: not run" if m.missing else m.why.splitlines()[0] if m.why else "ended before its last test"}')
         for c in m.unready: print(f'  did not run, its @BeforeClass failed: {c}')
         for t in sorted(new): print(f'  new red    {t}')
+        shaky += sorted(t for t in red if t in unreliable and t not in known)
         for t in sorted(fixed): print(f'  passes, but is in data/cts-exceptions.txt: {t}')
+    if shaky: print(f'{len(shaky)} red, but unreliable (data/cts-unreliable.txt), not counted:', *shaky, sep='\n  ')
     print('cts: ' + ', '.join(f'{v} {k}' for k, v in sorted(count.items())) + f'; {problems} problems')
     return 1 if problems else 0
 

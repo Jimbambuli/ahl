@@ -38,7 +38,6 @@ android.view.surfacecontrol.cts.SurfaceViewSyncTest#testVideoSurfaceViewRotated
 android.view.surfacecontrol.cts.SurfaceViewSyncTest#testVideoSurfaceViewTranslate
 
 [DnsResolverTest, MultinetworkApiTest: private DNS (DNS over TLS in strict mode, Settings private_dns_mode) is not followed: queries go to the network's servers in the clear, so the setting never shows as applied (CtsNetUtils.awaitPrivateDnsSetting)]
-android.net.cts.DnsResolverTest#testPrivateDnsBypass
 android.net.cts.DnsResolverTest#testRawQueryNXDomainInlineWithPrivateDns
 android.net.cts.DnsResolverTest#testRawQueryNXDomainWithPrivateDns
 android.net.cts.MultinetworkApiTest#testResNApiNXDomainPrivateDns
@@ -1405,6 +1404,50 @@ android.security.cts.KernelConfigTest#testConfigHardwareMitigations
 android.security.cts.KernelConfigTest#testConfigROData
 android.security.cts.KernelConfigTest#testConfigStackProtectorStrong
 
+[the desktop's NetworkManager runs Wi-Fi (owner's decision 14.12.2026, W1): apps, the shell among them, neither switch it nor add, change, restore or leave networks (the user restrictions HostWifi.java sets); no ClientModeManager, so no factory MAC address, traffic state, link layer statistics or restart of the subsystem; no Passpoint]
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromLegacyBackupFormat
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_0BackupFormat
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_1BackupFormat
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_2BackupFormat
+android.net.wifi.cts.WifiManagerTest#testAddNetworkPrivilegedMergingTypeSuccess
+android.net.wifi.cts.WifiManagerTest#testAddNetworkPrivilegedSuccess
+android.net.wifi.cts.WifiManagerTest#testAddOrUpdatePasspointConfiguration
+android.net.wifi.cts.WifiManagerTest#testAllowAutojoin
+android.net.wifi.cts.WifiManagerTest#testAllowAutojoinGlobal
+android.net.wifi.cts.WifiManagerTest#testAllowAutojoinPasspoint
+android.net.wifi.cts.WifiManagerTest#testBssidAllowlist
+android.net.wifi.cts.WifiManagerTest#testConnectWithNetworkId
+android.net.wifi.cts.WifiManagerTest#testConnectWithWifiConfiguration
+android.net.wifi.cts.WifiManagerTest#testDisableEphemeralNetwork
+android.net.wifi.cts.WifiManagerTest#testGetAllWifiConfigForMatchedNetworkSuggestion
+android.net.wifi.cts.WifiManagerTest#testGetCurrentNetworkWifiDisabled
+android.net.wifi.cts.WifiManagerTest#testGetCurrentNetworkWifiDisconnected
+android.net.wifi.cts.WifiManagerTest#testGetFactoryMacAddresses
+android.net.wifi.cts.WifiManagerTest#testGetLastCallerInfoForApi
+android.net.wifi.cts.WifiManagerTest#testGetPrivilegedConnectedNetworkSuccess
+android.net.wifi.cts.WifiManagerTest#testIs5GhzBandSupported
+android.net.wifi.cts.WifiManagerTest#testIs60GhzBandSupported
+android.net.wifi.cts.WifiManagerTest#testIs60GhzBandSupportedOnSOrNewer
+android.net.wifi.cts.WifiManagerTest#testIs6GhzBandSupported
+android.net.wifi.cts.WifiManagerTest#testIsWifiStandardsSupported
+android.net.wifi.cts.WifiManagerTest#testMacRandomizationSettingPasspoint
+android.net.wifi.cts.WifiManagerTest#testPasspointCapability
+android.net.wifi.cts.WifiManagerTest#testRefreshMacRandomization
+android.net.wifi.cts.WifiManagerTest#testRestartWifiSubsystem
+android.net.wifi.cts.WifiManagerTest#testSave
+android.net.wifi.cts.WifiManagerTest#testSecureEnterpriseConfigurationsAccepted
+android.net.wifi.cts.WifiManagerTest#testSetAndGetLinkLayerStatsPollingInterval
+android.net.wifi.cts.WifiManagerTest#testSetPasspointMeteredOverride
+android.net.wifi.cts.WifiManagerTest#testStartSubscriptionProvisioning
+android.net.wifi.cts.WifiManagerTest#testSuggestionBuilderNonPersistentRandomization
+android.net.wifi.cts.WifiManagerTest#testTrafficStateCallback
+android.net.wifi.cts.WifiManagerTest#testWifiLowLatencyLockListener
+android.net.wifi.cts.WifiManagerTest#testWifiManagerProperties
+android.net.wifi.cts.WifiManagerTest#testWifiManagerScanWhenWifiOffLocationTurnedOn
+android.net.wifi.cts.WifiManagerTest#testWifiNetworkStateChangeListener
+android.net.wifi.cts.WifiManagerTest#testWifiStateChangedListener
+android.net.wifi.cts.WifiManagerTest#testZxingNetworkFromUriParserCanBeAdded
+
 [the desktop's NetworkManager runs Wi-Fi (data/system-services.txt, step wifi): WifiService has no interface of its own, wificond or supplicant, so it neither connects to a suggestion or a mocked network nor scans at once]
 android.net.wifi.cts.ScanResultTest#testScanResultMatchesWifiInfo
 android.net.wifi.cts.ScanResultTest#testScanThrottling
@@ -1464,3 +1507,6 @@ android.server.wm.activity.StartActivityTests#testNormalActivityCanNotSetActivit
 
 [the GPU's uniform buffer alignment (4 bytes on AMD's): the test wants a multiple of a vec4]
 com.android.angle.cts.AngleEnd2EndHostTest#UniformBufferTest.MultipleSizesSmallBeforeBig/ES3_Vulkan
+
+[the test world's access points were last seen long ago (nmfake.py), the test wants half of them fresh]
+android.net.wifi.cts.WifiManagerTest#testWifiScanTimestamp
