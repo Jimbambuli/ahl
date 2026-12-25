@@ -9,9 +9,10 @@
 #          --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
 #          ARGS                          an intent, as the arguments of Android's `am start`
 #        ahl [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
-#        ahl --setup-aurora | --setup-microg | --setup-auth | --version | --help
+#        ahl --setup-aurora | --setup-microg | --setup-auth | --setup-sandbox | --version | --help
 #        (--setup-auth: once, with sudo: polkit's action of AHL on the host, so that the desktop's password confirms a key of
 #        Android where the desktop has no fingerprint reader; in a Flatpak it prints the command for the host)
+#        (--setup-sandbox: once, with sudo, where Ubuntu's AppArmor keeps AHL from its sandboxes: a profile for this file; not in a Flatpak)
 #        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
@@ -36,6 +37,10 @@ if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
   W=$(ahl_home); ahl_layout $W   # by that path (the sub-sandboxes have no other)
 fi
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
+# an AppImage (AHL_CLI: its file): what menu entries call is a link to it beside the data directory, which every start sets anew, so that they outlast a new name or
+# place of the file; the world does not reach the link. Its own programs before the system's
+CLI=$AHL_CLI; if [ -n "$CLI" ] && [ ! -f /.flatpak-info ]; then CLI=$W.AppImage; mkdir -p ${W%/*}; [ "$(readlink "$CLI")" = "$AHL_CLI" ] || ln -sfn "$AHL_CLI" "$CLI"; fi
+[ ! -d $T/bin ] || export PATH=$(readlink -f $T/bin):$PATH
 STARTER=io.github.jimbambuli.ahl.settings VERSION=$(cat $T/data/version 2> /dev/null || echo unknown) ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }
 # a broker serves: its socket is there and its process lives (it holds run/alive.lock); a crashed one leaves the socket, and its sandbox holding broker.lock ends only a while later
@@ -63,7 +68,7 @@ newlog() {
   for f in $AHL_LOG/broker.log $AHL_LOG/*.*.log; do [ ! -s "$f" ] || { mv -f "$f" "$f.1"; rm -f "$f.2"; }; done
   : > $AHL_LOG/broker.log
 }
-start_broker() { short_enough; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
+start_broker() { short_enough; [ -f /.flatpak-info ] || host_ready || failed 1 "$HOST_MISSING"; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
 # The splash screen (native/splash.c) while the world starts, until the app's first window; not without a display or when switched off in app-config. AHL_SPLASH=0: none (tests).
 SHOW= SPLASH=
@@ -137,7 +142,7 @@ run_broker() {
   local v
   [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
   if [ -f /.flatpak-info ]; then v=portal; else v=$D; fi
-  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$v} AHL_CLI=$T/broker/ahl   # the tree's path (its store dir changes with each build)
+  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$v} AHL_CLI=${CLI:-$T/broker/ahl}   # the tree's path (its store dir changes with each build)
   # the session's autostart (ahl.Autostart): XDG autostart natively, the Background portal in a Flatpak
   if [ -f /.flatpak-info ]; then v=portal; else v=${XDG_CONFIG_HOME:-$HOME/.config}/autostart; fi
   export AHL_AUTOSTART=${AHL_AUTOSTART-$v}
@@ -268,7 +273,7 @@ options() {
     --allow-old-target) ALLOW_OLD=1;;
     --purge) purge=1;;
     --install|--remove) { [ -z "$mode" ] && [ $# -gt 1 ]; } || wrong "$1 needs one argument"; mode=$1 arg=$2; shift;;
-    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
+    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--setup-sandbox|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
     -h|--help) usage; exit 0;;
     -*) wrong "unknown option $1";;
     *) break;;
@@ -286,6 +291,7 @@ options() {
     --remove) start_broker; cmd uninstall "${keep[@]}" "$arg";;
     --remove-all) start_broker; cmd remove-all "${keep[@]}";;
     --setup-auth) setup_auth;;
+    --setup-sandbox) setup_sandbox;;
     --setup-*) start_broker; setup ${mode#--setup-};;
     *)
       [ $# -gt 0 ] || wrong "no APK given"
