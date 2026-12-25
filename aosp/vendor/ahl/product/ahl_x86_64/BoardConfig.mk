@@ -17,3 +17,5 @@ BOARD_VENDOR_SEPOLICY_DIRS += vendor/ahl/sepolicy/vendor
 # the product's system programs (vendor/ahl/sepolicy/system_ext): their labels in system_ext_file_contexts, init's domain for
 # each (ahl_resolv, DnsResolver's host: netd's)
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/ahl/sepolicy/system_ext/private
+# HWUI draws with Vulkan (sysprop_config.mk sets ro.hwui.use_vulkan from it)
+TARGET_USES_VULKAN := true
