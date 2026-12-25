@@ -90,7 +90,43 @@ diff --git a/service/ServiceWifiResources/res/values/overlayable.xml b/service/S
 diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/service/java/com/android/server/wifi/ActiveModeWarden.java
 --- a/service/java/com/android/server/wifi/ActiveModeWarden.java
 +++ b/service/java/com/android/server/wifi/ActiveModeWarden.java
-@@ -3069,6 +3069,16 @@ public class ActiveModeWarden {
+@@ -1497,8 +1497,15 @@ public class ActiveModeWarden {
+         return true;
+     }
+ 
++    /** Another system runs the Wi-Fi radio: no ClientModeManager, whatever the toggles say. */
++    private boolean isWifiExternallyManaged() {
++        return mResourceCache.getBoolean(R.bool.config_wifiExternallyManaged);
++    }
++
+     private ActiveModeManager.ClientRole getRoleForPrimaryOrScanOnlyClientModeManager() {
+-        if (mSettingsStore.isWifiToggleEnabled()) {
++        if (isWifiExternallyManaged()) {
++            return null;
++        } else if (mSettingsStore.isWifiToggleEnabled()) {
+             return ROLE_CLIENT_PRIMARY;
+         } else if (mWifiController.shouldEnableScanOnlyMode()) {
+             return ROLE_CLIENT_SCAN_ONLY;
+@@ -2226,7 +2233,8 @@ public class ActiveModeWarden {
+                     // (getConfigWiFiDisableInECBM == true), don't use the
+                     // generic method to handle toggle change since that may put wifi in
+                     // connectivity mode (since wifi toggle may actually be on underneath)
+-                    if (getCurrentState() == mDisabledState && scanInProgress) {
++                    if (getCurrentState() == mDisabledState && scanInProgress
++                            && !isWifiExternallyManaged()) {
+                         // go to scan only mode.
+                         startScanOnlyClientModeManager(requestorWs);
+                         transitionTo(mEnabledState);
+@@ -2387,7 +2395,7 @@ public class ActiveModeWarden {
+ 
+         private boolean shouldEnableSta() {
+             return (mSettingsStore.isWifiToggleEnabled() || shouldEnableScanOnlyMode())
+-                    && !mSettingsStore.isSatelliteModeOn();
++                    && !mSettingsStore.isSatelliteModeOn() && !isWifiExternallyManaged();
+         }
+ 
+         private void handleStaToggleChangeInDisabledState(WorkSource requestorWs) {
+@@ -3069,6 +3077,16 @@ public class ActiveModeWarden {
          }
      }
  
