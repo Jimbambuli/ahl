@@ -170,6 +170,9 @@ CtsFileSystemTestCases
 --exclude-filter "CtsAppExitTestCases android.app.cts.ActivityManagerAppExitInfoTest#testLmkdKill"
 --exclude-filter "CtsStorageHostTestCases android.appsecurity.cts.StorageHostTest#testFullDisk"
 
+[option: ANGLE's end2end tests are one process: this one (ANGLE's own list leaves it out on a Galaxy S22) ends the display with its window in use, which no later test gets then (EGL_BAD_ALLOC, 7300 failures)]
+--module-arg "CtsAngleEnd2EndTestCases:set-option:gtest_filter:-EGLContextSharingTestNoFixture.EglTerminate*"
+
 [default: build --cts: whole modules that take at most a few minutes, of every kind of world and test; of CtsNetTestCases (17 minutes) one class]
 CtsAccountManagerTestCases
 CtsAlarmManagerTestCases
