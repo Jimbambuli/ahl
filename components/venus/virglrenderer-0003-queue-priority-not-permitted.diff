@@ -1,0 +1,28 @@
+venus: a device whose queue priority the kernel refuses
+
+RADV of Mesa 25.2 lists every global queue priority, also those that need
+a right the user does not have. ANGLE then asks for the realtime one and gets
+no device at all (VK_ERROR_NOT_PERMITTED). Create it with the default priority.
+
+--- a/src/venus/vkr_device.c
++++ b/src/venus/vkr_device.c
+@@ -165,6 +165,19 @@
+    vn_replace_vkCreateDevice_args_handle(args);
+    args->ret = vk->CreateDevice(args->physicalDevice, args->pCreateInfo, NULL,
+                                 &dev->base.handle.device);
++   if (args->ret == VK_ERROR_NOT_PERMITTED_KHR) {
++      for (uint32_t i = 0; i < args->pCreateInfo->queueCreateInfoCount; i++) {
++         VkBaseOutStructure *s = (VkBaseOutStructure *)&args->pCreateInfo->pQueueCreateInfos[i];
++         for (; s->pNext; s = s->pNext) {
++            if (s->pNext->sType == VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_KHR) {
++               s->pNext = s->pNext->pNext;
++               break;
++            }
++         }
++      }
++      args->ret = vk->CreateDevice(args->physicalDevice, args->pCreateInfo, NULL,
++                                   &dev->base.handle.device);
++   }
+    if (args->ret != VK_SUCCESS) {
+       free(exts);
+       free(dev);

@@ -16,7 +16,7 @@ D=h264,hevc,vp8,vp9,av1
   --enable-encoder=h264_vaapi,hevc_vaapi --enable-bsf=vp9_superframe_split,av1_frame_split --disable-x86asm --extra-cflags="-include /app/src/oldglibc.h"
 make -j$(nproc) install; install -Dm644 -t $L/ffmpeg COPYING.LGPLv2.1 LICENSE.md
 export PKG_CONFIG_PATH=/app/ff/lib/pkgconfig; N=/app/native
-cc -O2 -Wall -s -pthread $(pkg-config --cflags libavcodec libavutil libva) -I$N -o /app/bin/ahl_vaapi_codec $N/vaapi.c $(pkg-config --static --libs libavcodec libavutil libva)
+cc -O2 -Wall -s -pthread $(pkg-config --cflags libavcodec libavutil libva) -I$N -o /app/bin/ahl_vaapi_codec $N/vaapi.c $(pkg-config --static --libs libavcodec libavutil libva | sed 's/-latomic//g')   # (this compiler's own atomics; not every desktop has libatomic)
 cd /app/src/zsync-*; CFLAGS="-O2 -std=gnu89 -w" ./configure --prefix=/app; for d in librcksum libzsync zlib; do make -C $d; done; make zsyncmake; install zsyncmake /app/bin/
 # libraries that not every desktop has with this soname
 G=$(cc -print-multiarch); cp -L /usr/lib/$G/libjpeg.so.62 /usr/lib/$G/libepoxy.so.0 /app/lib/

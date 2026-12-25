@@ -360,6 +360,11 @@ case $1 in
       --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
       --webview $R/data/webview-sources.txt --webview-apk $C/tree-x86_64/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
       --version "$(cat $C/tree-x86_64/data/version)" --out $O/sources
+    if [ -f $O/ahl-$(uname -m).AppImage ]; then   # what the AppImage has beside the Flatpak's files
+      . $R/appimage/sources.sh; printf '\nThe AppImage (runtime/appimage): the released archives, unchanged\n' >> $O/sources/SOURCES.txt
+      for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
+      (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
+    fi
     say "sources done in $(( $(date +%s) - t )) s: $O/sources";;
   install)
     [ -f $O/ahl-$(uname -m).flatpak ] || die "make-ahl package first"
