@@ -20,12 +20,15 @@ printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; [ $C = kwin ] || sleep 1.5; }   # Mutter: smart gives a new window the focus, strict only one with a token
 policy smart
 if [ $C = kwin ]; then
-  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1000 > $O/kwin.log 2>&1 & KP=$!
+  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1000 --output-count 2 > $O/kwin.log 2>&1 & KP=$!
 else
-  MUTTER_DEBUG=window-ops GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1000 > $O/kwin.log 2>&1 & KP=$!
+  MUTTER_DEBUG=window-ops GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1000 --virtual-monitor 1600x1000 > $O/kwin.log 2>&1 & KP=$!
 fi
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
+# output N scale:X|rotation:left|none|enable|disable: the desktop's display settings change its Nth monitor; prints the monitors as they are then
+output() { if [ $C = kwin ]; then kscreen-doctor output.Virtual-$(($1 - 1)).${2/:/.}; kscreen-doctor -o | sed 's/\x1b\[[0-9;]*m//g' | grep -E "^Output|Geometry|enabled|disabled"; else python3 -I $B/mutteroutput.py $1 $2; fi; }
+sleep 1; output 2 disable > $O/monitors.log 2>&1   # (the second one is for monitors() alone)
 python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!
 python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 BUS=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; BUS=${BUS%%,*}
@@ -200,6 +203,23 @@ policy smart
 closeall; TX=$(open $P/.Main); waitfor "keyboard focus on task $TX\$" 10; sh ahl.desktop_tasks request $TX close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $TX\$" 10; sleep 1
 TY=$(open $E/.Main); waitfor "keyboard focus on task $TY\$" 10; FY=$(focus)
 fi
+# the user's monitors change: "upright SIZE TIMES", the first one turned (its size, how often the bridge told a scale); "again SCALE", unplugged, plugged in again and scaled (in 1/120)
+monitors() {
+  local n; policy smart; closeall; open $P/.Main > /dev/null; n=$(wc -l < $L); output 1 rotation:left > $O/monitor.txt 2>&1; sleep 3
+  echo "upright $(grep -oE '1000x1600' $O/monitor.txt | head -1 | grep . || echo ?) $(tail -n +$((n + 1)) $L | grep -c 'hwc3-wayland: -> broker: scale ')" >> $O/monitors.txt; cat $O/monitor.txt >> $O/monitors.log
+  { output 1 rotation:none; output 2 enable; sleep 2; output 1 disable; sleep 2; output 1 enable; sleep 2; n=$(wc -l < $L); output 1 scale:1.5; sleep 3; } >> $O/monitors.log 2>&1
+  echo "again $(tail -n +$((n + 1)) $L | grep -oE 'broker: scale [0-9]+' | tail -1 | awk '{print $3}' | grep . || echo ?)" >> $O/monitors.txt; { output 1 scale:1; output 2 disable; } >> $O/monitors.log 2>&1; sleep 2
+}
+# an app turns Android's display (user_rotation) and turns it back while another one still draws its first frame: "TASK SHOWN SIZE" of an app opened then
+turned() {
+  local n t; policy smart; closeall; sh settings put system user_rotation 1 > /dev/null 2>&1; sleep 2; n=$(wc -l < $L)
+  sh activity start-activity -n $FX/.Slow >> $O/starts.txt 2>&1; for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "slow create task" && break; sleep 0.1; done
+  sh settings put system user_rotation 0 > /dev/null 2>&1; sleep 8; t=$(open $E/.Main)
+  echo "${t:-?} $(grep -cE "hwc3-wayland: -> broker: shown ${t:-none}( |\$)" $L) $(timeout 60 bash $B/box.sh am cmd dumpsys window displays 2> /dev/null | grep -oE 'cur=[0-9x]+' | head -1)" >> $O/turned.txt
+}
+: > $O/monitors.txt; : > $O/turned.txt   # (last: they change the desktop, and without a display no window comes)
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = monitors ]; then monitors; fi
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = turned ]; then turned; fi
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
@@ -261,6 +281,16 @@ while read -r w b c t shown f new; do   # an app goes on in its own window
     *) chk "the app goes on in its own window ($w, $b, $c): the window stays, shows it and has the focus (task $t, focus $f, new windows $new)" "[ $shown = 1 ] && [ '$f' = $t ] && [ $new = 0 ]";;
   esac
 done < $O/again.txt
+if [ -s $O/monitors.txt ]; then
+  read -r _ us ut < $O/monitors.txt; read -r _ as < <(sed -n 2p $O/monitors.txt)
+  chk "the monitor is turned upright ($us): its scale is what it was (told $ut times)" "[ '$us' = 1000x1600 ] && [ '$ut' = 0 ]"
+  chk "the first monitor, unplugged and plugged in again, gets another scale: the windows follow ($as/120)" "[ '$as' = $([ $C = kwin ] && echo 180 || echo 160) ]"
+fi
+if [ -s $O/turned.txt ]; then
+  read -r tt ts tc < $O/turned.txt
+  chk "Android's display turns back while an app still draws its first frame: it has its size again ($tc), an app opened then gets its window (task $tt)" "[ '$ts' != 0 ] && [ '$tc' = cur=1600x1000 ]"
+fi
+[ -n "$AHL_START_ONLY" ] || chk "the cases of the monitors and of the turned display ran" "[ $(cat $O/monitors.txt $O/turned.txt | wc -l) = 3 ]"
 [ $(cat $O/again.txt $O/shapes.txt | wc -l) -gt 20 ] || [ -n "${AHL_START_CASES:-}$AHL_START_ONLY" ] || chk "the cases of the starts in a window ran" false
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

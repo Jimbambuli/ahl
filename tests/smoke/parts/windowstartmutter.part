@@ -2,7 +2,7 @@
 group=1
 order=274
 limit=800
-files="appdrive.py mutterseat.py notifyd.py portalfake.py windowstart.sh windowshot.py serving.sh pwprivate.sh"
+files="appdrive.py mutteroutput.py mutterseat.py notifyd.py portalfake.py windowstart.sh windowshot.py serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowstartmutter
   if ! command -v mutter > /dev/null; then echo "windowstartmutter FAILED (no mutter on this machine)"; failed windowstartmutter; return; fi
