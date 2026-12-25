@@ -246,7 +246,7 @@ echo $V > $TREE/data/version
 if [ $ARCH = x86_64 ]; then
   ART=$(grep -oP '<project [^>]*path="art" revision="\K[0-9a-f]{12}' $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext || echo unknown)
   # ro.ahl.build.tree: the tree's content keys; the world's build number derives from it, so the same content gives the same value
-  printf 'ro.ahl.build.runtime=%s\nro.ahl.build.art=%s\nro.ahl.build.tree=%s\n' $RC $ART $(sha256sum < $TREE/components.txt | cut -c1-16) > $TREE/data/build.prop
+  printf 'ro.ahl.build.version=%s\nro.ahl.build.runtime=%s\nro.ahl.build.art=%s\nro.ahl.build.tree=%s\n' $V $RC $ART $(sha256sum < $TREE/components.txt | cut -c1-16) > $TREE/data/build.prop
 fi
 echo "tree     $TREE"
 # 64-bit code alone, in all that is delivered and in the tests (st_arm: the app for 32-bit ARM that has to be refused)
