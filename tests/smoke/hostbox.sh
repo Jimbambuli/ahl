@@ -48,6 +48,7 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "a folder switched off is an empty one, still offered" "[ -d $R$HOME/Pictures ] && [ -z \"\$(ls -A $R$HOME/Pictures)\" ]"
   chk "the home has nothing else ($(ls -A $R$HOME | tr '\n' ' '))" "[ -z \"\$(ls -A $R$HOME | grep -vxE '\.local|\.config|\.cache|Documents|Downloads|Pictures')\" ]"
   chk "no /sys for writing, no kernel debugging or firmware" "! grep -q '^writable:.* /sys' $O/view.txt && [ $(see /sys/firmware) = no ] && [ $(see /sys/kernel/debug) = no ] && [ $(see /sys/class/net) = yes ]"
+  chk "/etc without accounts and services: passwd has the user alone ($(cut -d: -f1 $R/etc/passwd | tr '\n' ' '))" "[ \"\$(wc -l < $R/etc/passwd)\" = 2 ] && [ $(see /etc/ssh) = no ] && [ $(see /etc/fstab) = no ] && [ $(see /etc/ld.so.cache) = yes ] && [ \"\$(readlink $R/etc/localtime)\" = \"\$(readlink /etc/localtime)\" ]"
   chk "no variable of the session but the Flatpak's" "! tr '\0' '\n' < /proc/$BP/environ | grep -q '^GITHUB_TOKEN='"
   chk "the menu entry is written" "[ -f $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.$P.desktop ] && [ -f $XDG_DATA_HOME/icons/hicolor/256x256/apps/io.github.Jimbambuli.AHL.$P.png ]"
   chk "the bus: the portals answer ($(cut -c1-60 $O/portal.txt))" "grep -q uint32 $O/portal.txt"

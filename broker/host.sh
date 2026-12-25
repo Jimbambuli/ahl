@@ -46,12 +46,26 @@ host_buses() {
   for i in "$s" "$a"; do [[ $i =~ path=([^,;]+) ]] && [ -S "${BASH_REMATCH[1]}" ] && up+=(--bind "$(readlink -f "${BASH_REMATCH[1]}")" "${BASH_REMATCH[1]}"); done
   # (it ignores SIGTERM as the world's bwrap: at the session's end the broker still writes)
   ( trap '' TERM; exec bwrap --die-with-parent --unshare-ipc --unshare-uts --cap-drop ALL --tmpfs / --dev /dev --proc /proc --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
-      --symlink usr/bin /bin --ro-bind /etc /etc "${up[@]}" --bind $d $d --ro-bind-data 6 /.flatpak-info \
+      --symlink usr/bin /bin --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache "${up[@]}" --bind $d $d --ro-bind-data 6 /.flatpak-info \
       ${LD_LIBRARY_PATH:+--setenv LD_LIBRARY_PATH "$LD_LIBRARY_PATH"} "$(command -v xdg-dbus-proxy)" "$s" $d/session "${ses[@]}" "$a" $d/system "${sys[@]}" \
       6< <(printf '[Application]\nname=%s\nruntime=runtime/%s/%s/native\n\n[Instance]\ninstance-id=%s\n\n[Context]\nshared=network;\n' $AHL_ID $AHL_ID $(uname -m) $AHL_INSTANCE) ) 7>&- 2> $AHL_LOG/buses.log & BUSES=$!
   for i in $(seq 300); do [ -S $d/session ] && [ -S $d/system ] && return 0; kill -0 $BUSES 2> /dev/null || break; sleep 0.01; done
   echo "ahl: the D-Bus filter (xdg-dbus-proxy) did not start" >&2; return 1
 }
+
+# host_etc: bwrap's options in ETC for what the world has of /etc, as a Flatpak: of the machine its names, time and network, and the settings of the
+# libraries of /usr (a Flatpak has its runtime's); no accounts but the user's, no services' files. A link stays one (the time zone is /etc/localtime's target).
+host_etc() {
+  local f
+  ETC=(--dir /etc)
+  for f in machine-id hostname os-release localtime timezone locale.conf hosts host.conf gai.conf nsswitch.conf resolv.conf services protocols \
+      ld.so.cache ld.so.conf ld.so.conf.d alternatives fonts ssl pki ca-certificates ca-certificates.conf crypto-policies gnutls pkcs11 mime.types xdg \
+      vulkan glvnd egl OpenCL drirc nvidia libva.conf vdpau_wrapper.cfg pipewire alsa asound.conf dconf gtk-3.0 reader.conf.d; do
+    if [ -L /etc/$f ]; then ETC+=(--symlink "$(readlink /etc/$f)" /etc/$f); else ETC+=(--ro-bind-try /etc/$f /etc/$f); fi
+  done
+}
+# the lines of the user alone, as Flatpak's
+host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
 
 # world_sandbox: the device world in a sandbox as the Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker
 # checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
@@ -60,8 +74,10 @@ world_sandbox() {
   local e r d v k n x on off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
   export AHL_INSTANCE=ahl-$$
   host_buses $AHL_RUN/bus || return 1
+  host_etc
   local sb=(bwrap --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
-    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --dir /tmp --dir /var --symlink ../run /var/run)
+    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin
+    "${ETC[@]}" --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group --dir /tmp --dir /var --symlink ../run /var/run)
   # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
   for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do sb+=(--ro-bind-try /sys/$d /sys/$d); done
   for d in /dev/dri /dev/input /dev/udmabuf; do sb+=(--dev-bind-try $d $d); done
@@ -94,7 +110,8 @@ world_sandbox() {
   sb+=(--ro-bind $ins/.ref /run/ahl/ref --lock-file /run/ahl/ref --info-fd 8)
   # its bwrap ignores SIGTERM, which would end the world with it at once; device-world.sh has the default again
   ( trap '' TERM; exec "${sb[@]}" --setenv DBUS_SESSION_BUS_ADDRESS unix:path=$AHL_RUN/bus/session --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$AHL_RUN/bus/system \
-      --setenv AHL_TREE /app/ahl --setenv AHL_B /app/ahl/broker --setenv AHL_N /app/ahl/own --setenv AHL_HOME $W env --default-signal=TERM bash /app/ahl/broker/device-world.sh 8> $ins/bwrapinfo.json ) || true
+      --setenv AHL_TREE /app/ahl --setenv AHL_B /app/ahl/broker --setenv AHL_N /app/ahl/own --setenv AHL_HOME $W env --default-signal=TERM bash /app/ahl/broker/device-world.sh 8> $ins/bwrapinfo.json \
+      11< <(host_user passwd u nobody 65534:nobody:/:/usr/sbin/nologin) 12< <(host_user group g nobody) ) || true
   rm -f $ins/bwrapinfo.json $ins/.ref; rmdir $ins 2> /dev/null || true
   { kill -KILL $BUSES; wait $BUSES; } 2> /dev/null || true
 }
