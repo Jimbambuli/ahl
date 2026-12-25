@@ -1,0 +1,38 @@
+A rotation goes on without a remote display change controller
+
+A rotation that comes while a transition is already collecting is left to the
+remote display change controller (SystemUI). If none is registered,
+performRemoteDisplayChange() returns false and nobody ever continues: once the
+transition has started, the display keeps waiting for its new configuration
+(mWaitingForConfig), no layout runs any more and no new window is ever drawn.
+An app with WRITE_SETTINGS that sets user_rotation while another app opens is
+enough.
+
+DeferredDisplayUpdater, the only other caller, goes on by itself in that case.
+Now DisplayRotation does so too. With a controller nothing changes.
+
+diff --git a/services/core/java/com/android/server/wm/DisplayRotation.java b/services/core/java/com/android/server/wm/DisplayRotation.java
+--- a/services/core/java/com/android/server/wm/DisplayRotation.java
++++ b/services/core/java/com/android/server/wm/DisplayRotation.java
+@@ -621,10 +621,17 @@
+     }
+ 
+     private void startRemoteRotation(int fromRotation, int toRotation) {
+-        mDisplayContent.mRemoteDisplayChangeController.performRemoteDisplayChange(
+-                fromRotation, toRotation, null /* newDisplayAreaInfo */,
+-                (transaction) -> continueRotation(toRotation, transaction)
+-        );
++        final boolean started = mDisplayContent.mRemoteDisplayChangeController
++                .performRemoteDisplayChange(fromRotation, toRotation, null /* newDisplayAreaInfo */,
++                        (transaction) -> continueRotation(toRotation, transaction));
++        if (!started) {
++            // Nobody will call back. Posted, as the answer of a remote would come later too.
++            mService.mH.post(() -> {
++                synchronized (mService.mGlobalLock) {
++                    continueRotation(toRotation, null /* t */);
++                }
++            });
++        }
+     }
+ 
+     private void continueRotation(int targetRotation, WindowContainerTransaction t) {

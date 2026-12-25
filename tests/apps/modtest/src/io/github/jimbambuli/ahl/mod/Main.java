@@ -295,7 +295,7 @@ public class Main extends Activity {
             log("shell " + m + " " + r);
         }
     }
-    /** Thread priority (ahlprio.c, ahl.Priority): lowering is the kernel's; raising goes through the broker (rtkit, else nearest niceness); raises are 850 ms apart (rtkit allows 25 per 20 s); 50 HandlerThreads from niceness 19 all run; another process's thread is refused. */
+    /** Thread priority (ahl.Priority): lowering is the kernel's; raising goes through the broker (rtkit, else nearest niceness); raises are 850 ms apart (rtkit allows 25 per 20 s); 50 HandlerThreads from niceness 19 all run; another process's thread is refused. */
     static void prio(int n) {
         int tid = Process.myTid();
         try {

@@ -1,4 +1,4 @@
-# smoke part quit: the desktop's «Quit» of AHL, org.freedesktop.Application on AHL's app ID (ahl.DesktopApp; quittest.sh, own session bus, R45)
+# smoke part quit: the desktop's «Quit» of AHL, org.freedesktop.Application on AHL's app ID (ahl.DesktopApp; quittest.sh, own session bus)
 group=1
 order=424
 limit=300

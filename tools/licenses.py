@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 ID, HOME = 'io.github.Jimbambuli.AHL', 'https://github.com/Jimbambuli/ahl'
 SOONG = 'out/soong/.intermediates/'
-PRODUCT, HOST = 'out/target/product/ahl_x86_64/', 'out/host/linux-x86/'
+PRODUCT = 'out/target/product/ahl_x86_64/'
 FREE = {'notice', 'permissive', 'unencumbered'}                                       # no more than the text itself
 SHARE = {'reciprocal', 'restricted', 'restricted_if_statically_linked'}              # with the source code
 errors = collections.OrderedDict()
@@ -263,8 +263,7 @@ def world(a):
         top = f.split('/')[0]
         if top in ('test', 'licenses', 'apex') or f.startswith('.') or f == 'system/etc/NOTICE.xml.gz':
             continue                                                                  # test: not delivered; apex: the packages, unpacked
-        q = HOST + f[5:] if top == 'host' else PRODUCT + f
-        r, k, o = s.installed.get(q), s.make.get(q), mapped(m['file'], 'ahl/device/' + f)
+        r, k, o = s.installed.get(PRODUCT + f), s.make.get(PRODUCT + f), mapped(m['file'], 'ahl/device/' + f)
         if o and o[0].startswith('module:'):
             r, o = s.byname[tuple(o[0][7:].rsplit(':', 1))], None
         if o:

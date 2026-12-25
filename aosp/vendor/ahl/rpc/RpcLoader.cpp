@@ -2,7 +2,7 @@
 // sessions between the processes of the world. Each socket of an app sandbox serves only processes the system zygote
 // forked for its uid (the kernel reports the sandbox's one uid for all), so the caller identity is the SO_PEERCRED pid as
 // seen here plus that uid; the pid is never the app's own, every sandbox counts from 1.
-// innerPid: a pid's value in its own pid namespace; raise: jni/prio.c's ahl_raise; mayFind/mayAdd: servicemanager's Access.
+// innerPid: a pid's value in its own pid namespace; raise: jni/prio_device.c's ahl_raise; mayFind/mayAdd: servicemanager's Access.
 #include <android-base/logging.h>
 #include <android-base/unique_fd.h>
 #include <android/os/BnServiceManager.h>
@@ -57,7 +57,7 @@ extern void setHandedOverSmaps(int (*source)(pid_t pid));
 using namespace android;
 
 namespace {
-// thread priority above what this process may set itself, asked of the broker (jni/ahlprio.c); no VM code here, setpriority() runs in ART with its thread list locked
+// thread priority above what this process may set itself, asked of the broker (ahl.Priority); no VM code here, setpriority() runs in ART with its thread list locked
 int32_t raiseByBroker(pid_t tid, int32_t prio) {
     static const sp<IBinder> service = defaultServiceManager()->checkService(String16("ahl.thread_priority"));
     if (service == nullptr) return EACCES;
@@ -567,7 +567,7 @@ jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pi
 
 jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
     static const auto raise = reinterpret_cast<int32_t (*)(pid_t, pid_t, int32_t, char*, size_t)>(dlsym(RTLD_DEFAULT, "ahl_raise"));
-    if (raise == nullptr) return nullptr;   // not preloaded (jni/prio.c)
+    if (raise == nullptr) return nullptr;   // not preloaded (jni/prio_device.c)
     char msg[400];
     int32_t r = raise(pid, tid, prio, msg, sizeof msg);
     return env->NewStringUTF(r == 0 ? msg : (std::string("error ") + msg).c_str());

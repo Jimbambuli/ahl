@@ -1,5 +1,5 @@
 /*
- * libahl_v4l2: the V4L2 capture devices of AHL's camera HAL (AHL 8.3 §8: the cameras are the desktop's, through PipeWire).
+ * libahl_v4l2: the V4L2 capture devices of AHL's camera HAL (the cameras are the desktop's, through PipeWire).
  *
  * AOSP's external camera HAL (hardware/interfaces/camera/provider/default, device/default) runs unchanged. It finds its
  * cameras as V4L2 capture devices /dev/videoN (a scan of /dev and inotify for those that come and go) and reads them with

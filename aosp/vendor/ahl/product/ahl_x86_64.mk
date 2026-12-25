@@ -16,7 +16,7 @@ AB_OTA_PARTITIONS ?= system
 MODULE_BUILD_FROM_SOURCE ?= true
 $(call inherit-product, $(SRC_TARGET_DIR)/product/gsi_release.mk)
 # The device's first API level (ro.product.first_api_level; init's ro.vendor.api_level 202404 of it: broker/device-world.sh):
-# 35, not the GSI's 34 (owner's decision P4 of 18.12.2026). From vendor API level 2024Q2 a device declares what of telephony
+# 35, not the GSI's 34. From vendor API level 2024Q2 a device declares what of telephony
 # it has by its features alone (calling, messaging, data: Build.VENDOR_API_2024_Q2), and TelephonyManager's
 # isDeviceSmsCapable, isDeviceVoiceCapable and isDataCapable are those features, which the world has as its modem has them
 # (device-world.sh); below it they are the framework's resources config_sms_capable, config_voice_capable and
@@ -38,7 +38,7 @@ PRODUCT_COMPRESSED_APEX := false
 # the apps of the APEXes)
 $(call add-product-dex-preopt-module-config,SafetyCenterResources,disable)
 
-# arm64 code of apps (AHL draft 8.3 §13 step 8): Berberis with Digitalis' arm64 guest as the device's native bridge, as an
+# arm64 code of apps: Berberis with Digitalis' arm64 guest as the device's native bridge, as an
 # x86_64 device with a native bridge has it (aosp/local_manifests: frameworks/libs/binary_translation is DigitalisX64's).
 # Its product file sets ro.dalvik.vm.native.bridge and ro.dalvik.vm.isa.arm64 and names the packages: the translator, its
 # proxies of the NDK's libraries and the guest's side (bionic, linker and the NDK's libraries as arm64 code in
@@ -61,7 +61,7 @@ PRODUCT_ARTIFACT_PATH_REQUIREMENT_SYSPROP_ALLOWED_LIST += \
 DEVICE_MANIFEST_FILE := vendor/ahl/product/ahl_x86_64/manifest.xml
 DEVICE_MATRIX_FILE := vendor/ahl/product/ahl_x86_64/compatibility_matrix.xml
 
-# A desktop device (AHL draft 7.2 §4, §8): the PC form factor and freeform window management, as AOSP's PC device
+# A desktop device: the PC form factor and freeform window management, as AOSP's PC device
 # (device/google/cuttlefish/shared/pc) declares them in /vendor/etc/permissions; WindowManagerService then gives the display
 # freeform windowing (DisplayWindowSettings: freeform support and FEATURE_PC), tasks are resizable windows side by side
 PRODUCT_COPY_FILES += \
@@ -82,7 +82,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.faketouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.faketouch.xml
 
-# Wi-Fi (android.hardware.wifi), on every desktop: a named deviation of AHL 8.3 §8 (owner's decision F-R24 of 19.12.2026).
+# Wi-Fi (android.hardware.wifi), on every desktop: a deliberate deviation from a device.
 # The desktop's NetworkManager runs the radio (no wificond, supplicant or Wi-Fi HAL in the world); WifiService reports its
 # Wi-Fi as externally managed (packages/modules/Wifi wifi-run-by-another-system, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose
 # Wi-Fi is off: WifiManager there, disabled, no scan results, no saved networks, and Android cannot switch it on. Apps that
@@ -91,8 +91,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml
 
-# Bluetooth (android.hardware.bluetooth, bluetooth_le), on every desktop: a named deviation of AHL 8.3 §8, as Wi-Fi (round
-# R27). The desktop's BlueZ runs the adapter (AHL's stack app, vendor/ahl/bluetooth). A desktop without an adapter at the
+# Bluetooth (android.hardware.bluetooth, bluetooth_le), on every desktop: a deliberate deviation from a device, as Wi-Fi.
+# The desktop's BlueZ runs the adapter (AHL's stack app, vendor/ahl/bluetooth). A desktop without an adapter at the
 # world's start is a device whose Bluetooth is off and cannot be switched on: BluetoothAdapter there, STATE_OFF, enable()
 # false (vendor/ahl/hal/README.md). Apps that take Bluetooth for granted (Google Play implies the features from the
 # Bluetooth permissions) are offered and run as on a device with Bluetooth switched off
@@ -100,10 +100,10 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
     frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
 
-# Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
+# Cameras: the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
 # camera.external and camera.any). camera and camera.front only with a camera of the desktop when the world starts
-# (broker/device-world.sh): a desktop without one is a device without a camera (R76)
+# (broker/device-world.sh): a desktop without one is a device without a camera
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 
@@ -135,18 +135,18 @@ PRODUCT_COPY_FILES += \
 
 # AHL's device: fixed values that init's property loading reads from build.prop (broker/device-world.sh), as a device's
 # product sets them. Vendor side: no kernel binder, no HIDL, ashmem over memfd, logd without kernel log and audit readers
-# (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics (AHL draft 7.2 §11): buffers from minigbm (memfd + udmabuf;
+# (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics: buffers from minigbm (memfd + udmabuf;
 # Mesa finds them through its gralloc0 module), GLES over ANGLE, Vulkan from Mesa's Venus over vtest to the process's own
-# render server at /dev/socket/venus (Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from debug.mesa.*, os_misc.c, in every process
+# render server at /dev/socket/venus (HWUI draws with Vulkan itself, TARGET_USES_VULKAN; Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from debug.mesa.*, os_misc.c, in every process
 # that draws: an app's domain reads debug_prop, not vendor_default_prop's vendor.mesa.*; broker/box.sh hal), composer3 (ranchu)
-# with the Wayland bridge as its frame composer (AHL draft 7.2 §8: every task a window of the desktop) on
+# with the Wayland bridge as its frame composer (every task a window of the desktop) on
 # a display as large as the desktop's output (the bridge's display finder); the bridge's sockets to the broker in
-# /dev/socket/desktop: the seat's input to the input reader on AHL's event source (vendor/ahl/input, §9; a touch screen with
+# /dev/socket/desktop: the seat's input to the input reader on AHL's event source (vendor/ahl/input; a touch screen with
 # axes of 0..32767, which the reader maps onto the display) and the desktop's actions on a task (ahl.DesktopTasks);
 # Codec2 through AIDL, its linear blocks from gralloc as BLOB buffers (debug.stagefright.c2-poolmask: ION, BUFFERQUEUE and
 # BLOB, C2PlatformSupport.h), not from a DMA-BUF heap, which the sandboxes do not have; an encoder's input surface from the
 # graphic buffer source in the app's process (debug.stagefright.c2inputsurface=-1, as goldfish and cuttlefish: else CCodec asks
-# the OMX service, which the device world does not have); the audio HAL's vendor extension (AHL's audio HAL, as cuttlefish).
+# the OMX service, which the device world does not have).
 PRODUCT_VENDOR_PROPERTIES += \
     sys.use_memfd=true \
     ro.ahl.memfd_without_ashmem=true \
@@ -167,8 +167,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.input.event_hub_height=32768 \
     media.c2.hal.selection=aidl \
     debug.stagefright.c2-poolmask=851968 \
-    debug.stagefright.c2inputsurface=-1 \
-    ro.audio.ihaladaptervendorextension_enabled=true
+    debug.stagefright.c2inputsurface=-1
 # The privileged permission allowlist is enforced, as on a device (goldfish's generic.mk, cuttlefish's device.mk: the vendor's
 # value overrides gsi_system_ext.prop's "disable" of the GSI board, BoardConfigGsiCommon.mk): a privileged app gets a
 # privileged permission only if a privapp-permissions file of its partition names it, and the PackageManager stops the
@@ -205,7 +204,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
     persist.zygote.app_data_isolation=false \
     persist.sys.vold_app_data_isolation_enabled=false \
     pinner.pin_webview_size=0
-# Memory pressure (AHL 8.3 §6.4, named exception lmkd): lmkd and ActivityManagerService's LowMemDetector watch the machine's
+# Memory pressure (a deliberate deviation from a device: lmkd): lmkd and ActivityManagerService's LowMemDetector watch the machine's
 # (/proc/pressure/memory) without CAP_SYS_RESOURCE, and the kernel takes a trigger from such a process only with a window
 # that is a multiple of 2 s (kernel/sched/psi.c psi_trigger_create). lmkd's partial stall threshold is its default as the
 # same share of that window (70 ms of 1 s): on such an event it ends a process only if the machine is short of memory by
@@ -221,11 +220,11 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # kernel swaps (measured on a machine of 24 GB with a program taking all RAM and half the swap: the four cached processes
 # ended, the others lived, nothing else ended). When the machine is about to run out of memory lmkd also ends the
 # previous app and services, the highest oom adj first, but no app the user sees or hears (kill_min_score 201, above
-# PERCEPTIBLE_APP_ADJ; Owner 25.12.2026): on a desktop several windows are open, and other programs may have filled the
+# PERCEPTIBLE_APP_ADJ): on a desktop several windows are open, and other programs may have filled the
 # memory. What is left is the kernel's to decide. AOSP's rules for that, with their defaults: free swap
 # below 10 % (swap_free_low_percentage) with the watermarks breached;
 # that swap counts as low only if the free pages and the file pages (not dirty) together do not reach the high watermark
-# either (system/memory/lmkd full-swap-with-free-file-pages, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
+# either (system/memory/lmkd full-swap-with-free-file-pages): a desktop's zram is full for days while its RAM is page cache, no shortage;
 # thrashing above 3 times the limit (thrashing_limit_critical); and AOSP's switch for a stalled machine
 # (stall_limit_critical): the full stall above 70 % (avg10), AOSP's complete stall share (700 ms of 1 s), below
 # systemd-oomd's limit for a desktop's app.slice (Fedora: 80 % for 20 s). The free swap counted as it is
@@ -243,13 +242,13 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.lmk.pressure_after_kill_min_score=701 \
     ro.lmk.kill_min_score=201 \
     ro.lmk.stall_limit_critical=70
-# Android's media volume starts at its full level (AHL draft 7.3 §7, decision 9: bus volume = AOSP's behaviour plus the
+# Android's media volume starts at its full level (bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
 # every other program of the desktop. AOSP's default is a phone's, a third of the steps (AudioService: 5 of 15, the volume
 # curve's -32.5 dB, default_volume_tables.xml); Android's steps stay AOSP's. A world set up before: ahl.SettingsUpgrade 2.
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.config.media_vol_default=15
-# Bluetooth (AHL 8.3 §8, named exception Bluetooth): the world's stack has no hearing aid profile (ASHA; a hearing aid's audio
+# Bluetooth (a deliberate deviation from a device: Bluetooth): the world's stack has no hearing aid profile (ASHA; a hearing aid's audio
 # is the desktop's), which a handheld is taken to have unless it says so (BluetoothManagerService.isHearingAidProfileSupported).
 # The profiles the stack app has a service for (its state of the desktop's headsets: A2DP source, the audio gateway of
 # Hands-Free and Headset), as a product names the profiles of its Bluetooth app.
@@ -261,7 +260,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.tether.denied=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
-# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages/providers/MediaProvider fuse-over-a-socket);
+# descriptor (passthrough: with the reply over the session's socket, packages/providers/MediaProvider fuse-over-a-socket);
 # the broker's FUSE client offers it in its INIT as the kernel does (ahl.Fuse)
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.fuse.passthrough.enable=true

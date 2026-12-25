@@ -1,19 +1,18 @@
-// AHL's fingerprint HAL (AHL 8.3 §8 Hardware: fprintd): AOSP's fingerprint HAL interface (android.hardware.biometrics.fingerprint
+// AHL's fingerprint HAL (fprintd): AOSP's fingerprint HAL interface (android.hardware.biometrics.fingerprint
 // V4, IFingerprint/default), whose sensor is the desktop's reader. FingerprintService (frameworks/base fingerprints-enrolled-by-the-host: the HAL's
 // enrollments are the user's) talks to it as on a device; fprintd's answers come from the fingerprint helper (native/fprint.c:
 // net.reactivated.Fprint on the system bus), which starts this HAL with a socket at AHL_FPRINT_FD (ahl_fprint.h).
 //
-// The fingers are enrolled at the desktop (owner's decision F1 of 18.12.2026): enumerateEnrollments lists fprintd's fingers
+// The fingers are enrolled at the desktop: enumerateEnrollments lists fprintd's fingers
 // of the user (a finger's number in fprintd's list is its enrollment id), enroll refuses with the product's vendor message
 // (the framework's overlay: fingerprint_error_vendor), removeEnrollments is answered without removing anything at fprintd.
-// authenticate verifies any enrolled finger with the device claimed (decision F3) until a match, a cancel or the lockout;
+// authenticate verifies any enrolled finger with the device claimed until a match, a cancel or the lockout;
 // the lockout is the HAL's, as AOSP's interface asks (5 failures: 30 s, 20: until resetLockout). The authentication token
 // has no valid MAC (no shared secret with the world's KeyMint): keys bound to the user's authentication do not take it, so
-// BiometricPrompt with a CryptoObject is a named limit (decision F2). The sensor is WEAK (class 2, the coordinator's decision
-// of 18.12.2026): the match is the host's (fprintd), not that of a trusted environment, so no app gets BIOMETRIC_STRONG of
+// BiometricPrompt with a CryptoObject is a named limit. The sensor is WEAK (class 2): the match is the host's (fprintd), not that of a trusted environment, so no app gets BIOMETRIC_STRONG of
 // it (BiometricManager: HW_NOT_PRESENT for it, as on a device whose sensor is weak). Android user 0 is the desktop's user;
 // others have no fingers. Without the helper, fprintd or a device the HAL serves on and reports the sensor unavailable: it
-// never ends by itself (no restart loop, R12d).
+// never ends by itself (no restart loop).
 
 #define LOG_TAG "ahl_fingerprint"
 
@@ -157,7 +156,7 @@ class Session : public BnSession {
         post([challenge](ISessionCallback* cb) { cb->onChallengeRevoked(challenge); });
         return ScopedAStatus::ok();
     }
-    // Enrolled at the desktop (decision F1): the product's vendor message 0 says so (fingerprint_error_vendor)
+    // Enrolled at the desktop: the product's vendor message 0 says so (fingerprint_error_vendor)
     ScopedAStatus enroll(const HardwareAuthToken&, std::shared_ptr<ICancellationSignal>* out) override {
         LOG(INFO) << "enroll: the fingers are enrolled at the desktop";
         post([](ISessionCallback* cb) { cb->onError(Error::VENDOR, 0); });
@@ -181,7 +180,7 @@ class Session : public BnSession {
         return detectInteraction(out);
     }
     ScopedAStatus enumerateEnrollments() override;
-    // Removal at the desktop only (decision F1): Android's request is answered, fprintd keeps the prints; the next enumeration
+    // Removal at the desktop only: Android's request is answered, fprintd keeps the prints; the next enumeration
     // lists the finger again
     ScopedAStatus removeEnrollments(const std::vector<int32_t>& ids) override {
         LOG(INFO) << "removal of " << ids.size() << " enrollment(s) not done: the desktop's (fprintd keeps them)";
@@ -356,7 +355,7 @@ void result(const ahl_fprint_msg& m) {
             if (id == 0) { std::vector<int32_t> ids = state.ids(); id = ids.empty() ? 1 : ids[0]; }
             HardwareAuthToken hat;
             hat.challenge = state.operationId;
-            hat.userId = 0;   // no secure user id of the world's gatekeeper: no key takes the token (decision F2)
+            hat.userId = 0;   // no secure user id of the world's gatekeeper: no key takes the token
             hat.authenticatorId = state.authenticatorId();
             hat.authenticatorType = HardwareAuthenticatorType::FINGERPRINT;
             hat.timestamp.milliSeconds = nowMs();

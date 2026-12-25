@@ -310,6 +310,7 @@ public class Main extends Activity {
         Thread.sleep(500);
         StringBuilder b = new StringBuilder();
         for (android.net.wifi.WifiConfiguration w : wm.getConfiguredNetworks()) b.append(' ').append(w.SSID).append('/').append(w.networkId);
+        log("wifiold bands 2.4 " + wm.is24GHzBandSupported() + " 5 " + wm.is5GHzBandSupported() + " 6 " + wm.is6GHzBandSupported() + " 60 " + wm.is60GHzBandSupported());
         log("wifiold target " + c.getApplicationInfo().targetSdkVersion + " setWifiEnabled " + off + " state " + state + " enable " + on
                 + " state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled() + " saved" + b);
     }
@@ -921,7 +922,7 @@ public class Main extends Activity {
         try (java.io.InputStream in = c.getContentResolver().openInputStream(file)) {
             log("download content " + new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim());
         }
-        StringBuilder ro = new StringBuilder();   // AHL 8.3 §15: DownloadProvider's descriptor stays read only (RoFd)
+        StringBuilder ro = new StringBuilder();   // DownloadProvider's descriptor stays read only (RoFd)
         try (android.os.ParcelFileDescriptor p = io.github.jimbambuli.ahl.rofd.RoFd.timed(ro, "download", () -> dm.openDownloadedFile(id), 5)) {
             io.github.jimbambuli.ahl.rofd.RoFd.check(ro, "download", p);
         } catch (Exception e) { ro.append("RO download refused ").append(e.getClass().getSimpleName()); }

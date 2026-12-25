@@ -1,5 +1,5 @@
 /*
- * AHL's sensors sub-HAL (AHL 8.3 §8 Hardware): the sensors of AOSP's sensors multi-HAL (hardware/interfaces/sensors/aidl/
+ * AHL's sensors sub-HAL: the sensors of AOSP's sensors multi-HAL (hardware/interfaces/sensors/aidl/
  * multihal, unchanged: ISensors/default, the event and wake lock queues, the handles) are the desktop's.
  *
  * The desktop's sensors are those of iio-sensor-proxy, and SensorFW's magnetometer where SensorFW runs; the sensors helper

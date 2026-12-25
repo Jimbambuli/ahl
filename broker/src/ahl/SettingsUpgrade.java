@@ -12,7 +12,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-/** The product's upgrade steps of Android's settings (AHL draft 7.3 §4): a world set up with an earlier version keeps its settings, and SettingsProvider applies a changed overlay default only to a new setting, so changed defaults are written here if the old one is still set. */
+/** The product's upgrade steps of Android's settings: a world set up with an earlier version keeps its settings, and SettingsProvider applies a changed overlay default only to a new setting, so changed defaults are written here if the old one is still set. */
 final class SettingsUpgrade {
     static final String PROVIDER = "com.android.providers.settings";
     static final int VERSION = 2;

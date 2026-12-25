@@ -21,7 +21,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 
-/** Back besides the window bars' buttons, for all windows, as the starter sets it (AppConfig backkey, backswipe, AHL 8.3 §7). Back is always KEYCODE_BACK through InputDispatcher and the policy to the focused window, as SystemUI's KeyButtonView injects it. */
+/** Back besides the window bars' buttons, for all windows, as the starter sets it (AppConfig backkey, backswipe). Back is always KEYCODE_BACK through InputDispatcher and the policy to the focused window, as SystemUI's KeyButtonView injects it. */
 final class DesktopBack {
     private DesktopBack() {}
 

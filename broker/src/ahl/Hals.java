@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** The Android world's native HAL processes: unchanged AOSP HALs of the x86_64 device build (bionic), started as init and servicemanager start them on a device; the device world's files are /system, /vendor, /apex (box.sh hal runs the glibc ones of its host/ part). Declared instances come from the VINTF manifest fragments, started services from the class early_hal and hal rc files. */
+/** The Android world's native HAL processes: unchanged AOSP HALs of the x86_64 device build (bionic), started as init and servicemanager start them on a device; the device world's files are /system, /vendor, /apex. Declared instances come from the VINTF manifest fragments, started services from the class early_hal and hal rc files. */
 final class Hals {
     /** uids of the rc files' users (android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.ofEntries(Map.entry("system", 1000), Map.entry("media", 1013), Map.entry("keystore", 1017),
@@ -31,6 +31,7 @@ final class Hals {
         List<String> onrestart = List.of();
         boolean display;
         boolean vaapi;
+        boolean audio;
         boolean camera;
         boolean sensors;
         boolean bluetooth;
@@ -48,9 +49,10 @@ final class Hals {
         final ArrayDeque<Long> exits = new ArrayDeque<>();
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
-    /** the device build's composer3 service (hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
+    /** the device build's composer3 service (hwc3.rc): AHL's Wayland bridge */
     private static final String COMPOSER = "vendor.hwcomposer-3";
     private static final String CODEC2 = "vendor.media.c2-ahl";
+    private static final String AUDIO = "vendor.audio-hal-aidl";
     private static final String CAMERA = "vendor.camera.provider-ext";
     private static final String SENSORS = "vendor.sensors-hal-multihal";
     private static final String BLUETOOTH = "ahl_bluetooth";
@@ -128,7 +130,7 @@ final class Hals {
         return dirs;
     }
 
-    /** init's start of a native service of the system rc files or an APEX's etc (surfaceflinger, media.swcodec), before the system services that wait for it (AHL draft 7.2 §3) */
+    /** init's start of a native service of the system rc files or an APEX's etc (surfaceflinger, media.swcodec), before the system services that wait for it */
     static synchronized void startNative(String name) throws java.io.IOException {
         for (File d : systemRcDirs()) for (Rc s : readRcFiles(d, name)) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
@@ -375,6 +377,7 @@ final class Hals {
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");
         if (s.vaapi) pb.environment().put("AHL_HAL_VAAPI", "1");
+        if (s.audio) pb.environment().put("AHL_HAL_AUDIO", "1");
         if (s.camera) pb.environment().put("AHL_HAL_CAMERA", "1");
         if (s.sensors) pb.environment().put("AHL_HAL_SENSORS", "1");
         if (s.bluetooth) pb.environment().put("AHL_HAL_BLUETOOTH", "1");
@@ -392,11 +395,10 @@ final class Hals {
         D.log("hals: started " + s.name + " (" + String.join(" ", s.argv) + ") as uid " + s.uid + (domain != null ? " in " + domain : ", no domain"));
     }
 
-    /** The SELinux domain init gives the service: its seclabel, else the transition from init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the host/ part and where AOSP's policy has none: the service's SELinux checks then run without the policy (external/selinux userspace-policy). */
+    /** The SELinux domain init gives the service: its seclabel, else the transition from init's domain on its executable's label (Rpc.execDomain). Null where AOSP's policy has none: the service's SELinux checks then run without the policy (external/selinux userspace-policy). */
     private static String domain(Rc s) {
         if (s.seclabel != null) return s.seclabel;
-        String exe = s.argv.get(0);
-        return exe.startsWith("/host/") ? null : Rpc.execDomain(exe);
+        return Rpc.execDomain(s.argv.get(0));
     }
 
     private static Set<String> readManifests(File dir) {
@@ -471,7 +473,7 @@ final class Hals {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill || name.equals("tombstoned"); s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.nfc = name.equals(NFC); s.oneshot = oneshot; s.disabled = disabled; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.audio = name.equals(AUDIO); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.nfc = name.equals(NFC); s.oneshot = oneshot; s.disabled = disabled; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.warn("hals: " + name + " not started: its user " + user + " has no uid here");

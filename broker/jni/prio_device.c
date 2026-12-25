@@ -1,5 +1,5 @@
 /* Thread priorities in the device world without rights (libahl_d_prio, components/device.sh): LD_PRELOADed in the bionic processes AHL starts (device-ART broker, native services via box.sh hal). On Android a process may lower its niceness to -20 and system processes may ask for SCHED_FIFO; on a desktop RLIMIT_NICE is 0 and a sandbox has no CAP_SYS_NICE, so the kernel refuses and AOSP throws SecurityException.
- * NAMED DEVIATION (data/cts-exceptions.txt "thread priority"): such a refused request succeeds without effect, the thread keeps its niceness and policy; real raising (rtkit, Realtime portal) is jni/prio.c's job in the glibc broker. Each refused value is written once to stderr. ahl_raise answers ahl.Priority (aosp/vendor/ahl/rpc/RpcLoader.cpp) the same way. */
+ * NAMED DEVIATION (data/cts-exceptions.txt "thread priority"): such a refused request succeeds without effect, the thread keeps its niceness and policy. Each refused value is written once to stderr. ahl_raise answers ahl.Priority (aosp/vendor/ahl/rpc/RpcLoader.cpp) the same way. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -37,7 +37,7 @@ int setpriority(int which, id_t who, int prio) {
     const int32_t r = NEXT(setpriority)(which, who, prio);
     if (r == 0 || (errno != EACCES && errno != EPERM) || which != PRIO_PROCESS || prio < -20 || prio > 19) return r;
     if (first(refused_nice, (uint32_t)(prio + 20)))
-        dprintf(2, "ahl: niceness %d refused by the kernel (RLIMIT_NICE), the thread keeps its own (AHL draft 7.1 §5)\n", prio);
+        dprintf(2, "ahl: niceness %d refused by the kernel (RLIMIT_NICE), the thread keeps its own\n", prio);
     errno = 0;
     return 0;
 }
@@ -48,7 +48,7 @@ int sched_setscheduler(pid_t pid, int policy, const struct sched_param *param) {
     if (r != -1 || errno != EPERM || p > 31) return r;
     const uint32_t bits = __atomic_fetch_or(&refused_policy, 1U << p, __ATOMIC_RELAXED);
     if ((bits & (1U << p)) == 0)
-        dprintf(2, "ahl: scheduling policy %u refused by the kernel (no CAP_SYS_NICE), the thread keeps its own (AHL draft 7.1 §5)\n", p);
+        dprintf(2, "ahl: scheduling policy %u refused by the kernel (no CAP_SYS_NICE), the thread keeps its own\n", p);
     errno = 0;
     return 0;
 }
@@ -59,7 +59,7 @@ int32_t ahl_raise(pid_t pid, pid_t tid, int32_t prio, char *msg, size_t n) {
     errno = 0;
     const int32_t cur = getpriority(PRIO_PROCESS, (id_t)tid);
     if (errno != 0) { snprintf(msg, n, "no thread %d", tid); return ESRCH; }
-    snprintf(msg, n, "%d kept instead of %d (no priority rights in the device world, AHL draft 7.1 §5)", cur, prio);
+    snprintf(msg, n, "%d kept instead of %d (no priority rights in the device world)", cur, prio);
     return 0;
 }
 

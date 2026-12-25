@@ -35,7 +35,7 @@ import java.util.List;
  * device). The desktop has no lock screen of Android: the keyguard shows while a secured user is locked, from the world's
  * start until its credential is confirmed, and again from the display's sleep (the desktop locked or idle: ahl.DesktopIdle;
  * KeyguardViewMediator's lock as the device sleeps, lockNow) until it is confirmed again.
- * Where the screen lock is the desktop's key (owner's decision of 21.12.2026: ahl.DesktopKey, which binds this service with
+ * Where the screen lock is the desktop's key (ahl.DesktopKey, which binds this service with
  * DESKTOP_KEY and tells its Messenger), the broker confirms it: at the world's start and when the desktop unlocks
  * (TELL_UNLOCKED), and when the
  * keyguard is to go (ASK_UNLOCK) before any prompt; no prompt of Android shows then. Where the desktop's keyring lost the
@@ -73,6 +73,12 @@ public final class DesktopKeyguard extends Service {
     private int user = UserHandle.USER_SYSTEM;
 
     static synchronized DesktopKeyguard get() { return instance; }
+
+    /** the user is locked, asked without the service: a prompt Android starts again after this process ended is not wanted once its answer was there */
+    static boolean locked(Context c) {
+        return c.createDeviceProtectedStorageContext().getSharedPreferences("keyguard", MODE_PRIVATE).getBoolean("relocked", false)
+                || !c.getSystemService(UserManager.class).isUserUnlocked();
+    }
 
     @Override public void onCreate() {
         super.onCreate();

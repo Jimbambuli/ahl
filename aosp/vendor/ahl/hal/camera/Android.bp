@@ -1,4 +1,4 @@
-// AHL's camera HAL (AHL 8.3 §8): AOSP's external camera HAL (android.hardware.camera.provider-V1-external-service,
+// AHL's camera HAL: AOSP's external camera HAL (android.hardware.camera.provider-V1-external-service,
 // hardware/interfaces/camera/provider/default and device/default), the unchanged vendor process of the device build. What
 // the kernel gives it on a device, V4L2 capture devices /dev/videoN, libahl_v4l2 gives it here from the desktop's cameras
 // (v4l2.c, loaded into the HAL's process by box.sh hal), which the camera helper (glibc, native/camera.c; protocol

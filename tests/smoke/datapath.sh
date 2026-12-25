@@ -9,7 +9,7 @@
 # by the app or a program it runs (whose descriptors' device paths are its data's as well: the zygote's list of links). The directories of the shared storage of a shared user id's packages are the device's paths for the system
 # as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
-# No app resolves or lists a private path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
+# No app resolves or lists a private path of an app of another uid, by its device paths or as the broker has it.
 # usage: datapath.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        datapath.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case datapath);
 #                                   env DATAPATH_APKS: the directory of the test apps (default: the tree's broker/)

@@ -1,13 +1,14 @@
 # The audio HAL of AHL (aosp/vendor/ahl/hal/audio): AOSP's reference AIDL audio HAL with its primary module on the desktop's
-# PipeWire, a glibc program of the device world's host/ part (components/device.sh). As AOSP's rc of the reference HAL
+# PipeWire, in the vendor APEX com.android.hardware.audio. As AOSP's rc of the reference HAL
 # (hardware/interfaces/audio/aidl/default/android.hardware.audio.service-aidl.example.rc); the broker starts it on the
-# first lookup of an instance of ahl_audio_hal.xml (ahl.Hals) and gives it the socket of its user (box.sh hal). Groups,
-# capabilities, rlimit, ioprio and task profiles have no counterpart on a desktop: thread priorities come from rtkit or the
-# Realtime portal (libahlprio.so). Its name is that rc's: audioserver.rc restarts the service of that name with audioserver.
-service vendor.audio-hal-aidl /host/bin/ahl_audio_hal
+# first lookup of an instance of ahl_audio_hal.xml (ahl.Hals), through the audio helper (box.sh hal: ahl_audio, the side of the
+# desktop's PipeWire). Without its group inet: no network (ahl.Hals). Other groups,
+# capabilities, rlimit, ioprio and task profiles have no counterpart on a desktop. Its name is that rc's:
+# audioserver.rc restarts the service of that name with audioserver.
+service vendor.audio-hal-aidl /apex/com.android.hardware.audio/bin/hw/ahl_audio_hal
     class hal
     user audioserver
-    group audio camera drmrpc inet media mediadrm net_bt net_bt_admin net_bw_acct wakelock context_hub
+    group audio camera drmrpc media mediadrm net_bt net_bt_admin net_bw_acct wakelock context_hub
     capabilities BLOCK_SUSPEND SYS_NICE
     rlimit rtprio 10 10
     ioprio rt 4

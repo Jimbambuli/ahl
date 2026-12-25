@@ -87,7 +87,7 @@ if [ "$mode" = check ]; then
   chk "ActivityManagerService has lmkd's kill counts" "grep -q 'Total number of kills: [0-9]' $O/lmk-1.txt && [ -n '$(f quiet counted)' ] && [ '$(f quiet counted)' = '$(f quiet logged)' ]"
   chk "every process of the system is registered: lmkd holds its pidfd (hello's among them)" "grep -q '^registered first: processes [1-9][0-9]* missing none' $O/lmkd.txt && [ '$(f hello held)' = 1 ]"
   chk "lmkd refused no registration (an app's oom_score_adj is not its to open)" "! grep -aqE 'lowmemorykiller: (Failed to open /proc|pidfd_open for pid)' $L"
-  chk "what lmkd has no right to is told once, not as an error: the kernel keeps the system's oom_score_adj (AHL 8.3 §6.4; patch system/memory/lmkd oom-scores-without-privileges)" \
+  chk "what lmkd has no right to is told once, not as an error: the kernel keeps the system's oom_score_adj (patch system/memory/lmkd oom-scores-without-privileges)" \
     "! grep -aq 'lowmemorykiller: Error writing /proc/[0-9]*/oom_score_adj' \$L && [ \$(grep -ac 'lowmemorykiller: No right to write /proc/[0-9]*/oom_score_adj' \$L) -ge 1 ]"
   chk "lmkd ends nothing unless the machine is short of memory" "! grep -avE 'reason: .*(watermark is breached|low on swap|thrashing|direct reclaim|filecache is low)' $O/kills.txt | grep -q . && { [ -s $O/kills.txt ] || [ '$(f quiet hello) $(f quiet isoapp)' = 'alive alive' ]; }"
   chk "an app reaches lmkd's socket by none of its paths: ENOENT" "[ \$(grep -c . $O/reach.txt) = 6 ] && ! grep -qv '=e2\$' $O/reach.txt"

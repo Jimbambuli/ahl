@@ -1,8 +1,8 @@
-# The broker (broker.dex: AOSP's unchanged system services in the device world), the spawn helper, libahlprio, the scripts, and the test apps of tests/apps with the smoke parts' scripts.
+# The broker (broker.dex: AOSP's unchanged system services in the device world), the spawn helper, the scripts, and the test apps of tests/apps with the smoke parts' scripts.
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
-keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg; cc --version | head -1; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
@@ -14,8 +14,11 @@ build() {
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java') $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java   # (ahl.DesktopSounds)
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
+  # AOSP's color library (ahl.DesktopTheme): the shipped services.jar keeps only an emptied Shades of it, which nothing here uses
+  mkdir -p $OUT/licenses; cp $X/external/libmonet/LICENSE $OUT/licenses/libmonet
+  mkdir -p $W/monet; unzip -qo $S/services-classes.jar 'com/android/systemui/monet/*' 'com/google/ux/material/libmonet/*' -x '*/Shades.class' '*/libmonet/quantize/*' '*/libmonet/score/*' '*/libmonet/blend/*' -d $W/monet
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
-    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $S/ahl-storage.jar
+    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class') $S/ahl-storage.jar
   mv $W/classes.dex $OUT/broker.dex
   # a CTS test world's part of the broker (tests/cts/broker), a dex of its own, which the Flatpak leaves out
   mkdir -p $OUT/test $W/tcts $W/tctsdex
@@ -23,13 +26,9 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W/tctsdex $(find $W/tcts -name '*.class')
   mv $W/tctsdex/classes.dex $OUT/test/adbd.dex
   cc -O2 -Wall -o $OUT/spawn $R/broker/jni/spawn.c   # starts a sandbox for the broker (box.sh)
+  cc -O2 -Wall -o $OUT/ask $R/broker/jni/ask.c   # a command of the running broker (ahl)
+  cc -O2 -Wall -o $OUT/links $R/broker/jni/links.c   # the sandboxes' symbolic links (device-world.sh, box.sh)
   cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)
-  # the glibc HALs' preload (box.sh hal): thread priorities through rtkit or the Realtime portal, mount points (ahlpath.c)
-  cc -O2 -Wall -shared -fPIC -o $OUT/libahlprio.so $R/broker/jni/ahlprio.c $R/broker/jni/prio.c $R/broker/jni/ahlpath.c -lpthread -ldl
-  # the desktop bridge's D-Bus part (ahl.DesktopBridge, aosp/vendor/ahl/desktop loads it); its source for the Flatpak build,
-  # which links the runtime's GIO (flatpak/src/hostlibs.sh)
-  cc -O2 -shared -fPIC -Wall $(pkg-config --cflags gio-unix-2.0) -o $OUT/libahl_dbusbridge.so $R/broker/jni/dbus_bridge.c $(pkg-config --libs gio-unix-2.0)
-  mkdir -p $OUT/flatpak-src/jni; cp $R/broker/jni/dbus_bridge.c $OUT/flatpak-src/jni/
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/hcls $(find $R/tests/apps/hello/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/hdex $(find $W/hcls -name '*.class')
   $AAPT2 compile -o $W/hres.zip --dir $R/tests/apps/hello/res   # its resource, which its overlay replaces (below)

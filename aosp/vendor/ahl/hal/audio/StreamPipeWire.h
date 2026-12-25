@@ -1,15 +1,16 @@
 /*
  * Streams of the audio HAL on the desktop's sound server (PipeWire), in the place of the reference HAL's ALSA streams
- * (default/alsa/StreamAlsa): the same DriverInterface of StreamCommonImpl, the I/O through libahl_pipewire.
+ * (default/alsa/StreamAlsa): the same DriverInterface of StreamCommonImpl, the I/O through PipeWire.h.
  */
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include "core-impl/Stream.h"
-#include "pipewire.h"
+#include "PipeWire.h"
 
 namespace aidl::android::hardware::audio::core {
 
@@ -44,10 +45,10 @@ class StreamPipeWire : public StreamCommonImpl {
     ::android::status_t open();   // mStream in the stream's place now
     const bool mIsInput;
     const uint32_t mSampleRate;
-    const uint32_t mFormat;   // AHL_PW_*, 0 if not PCM the sound server takes
+    const uint32_t mFormat;   // AHL_AUDIO_*, 0 if not PCM the sound server takes
     const uint32_t mChannels;
     const size_t mBufferSizeFrames;
-    ahl_pw_stream* mStream = nullptr;   // only used on the worker thread
+    std::unique_ptr<ahl::PipeWireStream> mStream;   // only used on the worker thread
     // no sound server at the start: the stream plays to nothing (or records silence) in real time, as the reference HAL's stub
     // driver (DriverStubImpl), until its standby; only used on the worker thread
     bool mSilent = false;

@@ -28,7 +28,7 @@ stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
   # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
-  for p in $(pgrep -x ahl_audio_hal) $(pgrep -x audioserver); do ours $p || continue
+  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -x ahl_audio) $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
     { echo "== $(cat /proc/$p/comm) pid $p: $1"; for f in /proc/$p/task/*; do echo "${f##*/} $(cat $f/comm) $(cut -d' ' -f3 $f/stat) $(cat $f/wchan)"; done
       timeout 60 eu-stack -p $p 2>&1 | while read -r n a rest; do
@@ -61,7 +61,9 @@ apprun apptone 60 ahl_apptone 8 440
 grep -qx 'rc 0' $O/apptone.txt || stacks "the app's tone failed"
 wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
 for p in $(pgrep -x audioserver); do ours $p && kill -KILL $p; done
-for i in $(seq 300); do grep -q "app audio: uid $U on bus[0-9]* again" $O/broker.log && break; sleep 0.1; done
+for i in $(seq 300); do [ $(grep -c "IModule/default added by uid 1041" $O/broker.log) = 2 ] && break; sleep 0.1; done
+# AudioService gave the new audioserver its policies again, the app's bus among them
+for i in $(seq 60); do timeout 20 bash $B/box.sh am cmd dumpsys media.audio_policy 2> /dev/null | grep -q "RULE_MATCH_UID $U" && { echo again > $O/bus-again.txt; break; }; sleep 0.5; done
 ( sleep 2; pw-cli ls Node > $O/nodes2.txt 2>&1 ) & DUMP=$!
 apprun apptone2 60 ahl_apptone 4 440
 wait $DUMP
@@ -73,10 +75,11 @@ parecord -d out.monitor --file-format=wav $O/mute.wav & REC=$!
 apprun apptone3 60 ahl_apptone 5 440
 wait $MUTE; sleep 0.5; kill $REC; wait $REC 2>/dev/null
 # the desktop's sound server ends: the app plays on to nothing; no stream may stay in state ERROR, whose every burst the HAL refuses and logs (34 MB in 40 min)
-HL=$H/log/vendor.audio-hal-aidl.log
+HL=$O/logcat.txt   # (the HAL's log)
+l0=$(wc -l < $HL)
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null; sleep 1
 T4=$(date +%s%N); apprun apptone4 60 ahl_apptone 4 440; echo "ms $(( ($(date +%s%N) - T4) / 1000000 ))" >> $O/apptone4.txt
-sleep 2; { echo "refused $(grep -ac 'can not be handled in the state ERROR' $HL)"; echo "silent $(grep -ac 'no sound server: played to nothing' $HL)"; echo "lines $(wc -l < $HL)"; } > $O/nosound.txt
+sleep 2; { echo "refused $(grep -ac 'can not be handled in the state ERROR' $HL)"; echo "silent $(grep -ac 'no sound server: played to nothing' $HL)"; echo "lines $(($(wc -l < $HL) - l0))"; } > $O/nosound.txt
 # the same program started at the app's socket (not by the system zygote nor as an app child): the broker refuses it a service manager, it fails as such a client on a device, without a crash
 V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date +%s%N)
 [ -n "$X" ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
@@ -130,7 +133,7 @@ started() { [ "$(grep -c "hals: started $1 " $O/broker.log)" = 2 ]; }
 chk "the sound server ended: the app plays on to nothing in real time (4 s: 3.5 to 15 s), no underrun, no stream in ERROR, said once per stream start" \
   "grep -q 'frames written, 0 underruns' $O/apptone4.txt && grep -qx 'rc 0' $O/apptone4.txt && [ \$(sed -n 's/^ms //p' $O/apptone4.txt) -ge 3500 ] && [ \$(sed -n 's/^ms //p' $O/apptone4.txt) -le 15000 ] && grep -qx 'refused 0' $O/nosound.txt && ! grep -qx 'silent 0' $O/nosound.txt"
 chk "audioserver killed: started again, with the audio HALs its rc file names" "grep -q 'hals: audioserver exited, restarting' $O/broker.log && started audioserver && started vendor.audio-hal-aidl && started vendor.audio-effect-hal-aidl"
-chk "... the new HAL learns the app of the bus" "grep -q 'app audio: uid $U on bus[0-9]* again' $O/broker.log"
+chk "... the app has its bus again" "grep -qx again $O/bus-again.txt"
 chk "... a process of the app plays again, no underrun" "grep -q 'apptone: open' $O/apptone2.txt && grep -q 'frames written, 0 underruns' $O/apptone2.txt && grep -qx 'rc 0' $O/apptone2.txt"
 chk "... on the app's own PipeWire node" "grep -q 'node.name = \"android.app.$U\"' $O/nodes2.txt"
 chk "muted in the desktop's mixer (its sink input $(head -1 $O/mute.txt | cut -d' ' -f3)): silent while the app plays on, no underrun" "grep -q '^sink input [0-9]' $O/mute.txt && grep -q 'frames written, 0 underruns' $O/apptone3.txt && grep -qx 'rc 0' $O/apptone3.txt && [ \$(grep -c 'peak frequency 440' $O/freq-mute.txt) -le 1 ] && [ \$(grep -c '^second' $O/freq-mute.txt) -ge 3 ]"

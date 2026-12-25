@@ -19,7 +19,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-/** The location of the world's network provider, which is AHL Settings' (config_networkLocationProviderPackageName; AHL 8.3 §8: GeoClue): the provider asks the broker for locations (AppConfig: location watch) and reports them to Android; the source is the desktop's location portal or a place set by hand. */
+/** The location of the world's network provider, which is AHL Settings' (config_networkLocationProviderPackageName; GeoClue): the provider asks the broker for locations (AppConfig: location watch) and reports them to Android; the source is the desktop's location portal or a place set by hand. */
 final class HostLocation {
     static final Path FILE = Paths.get("/data/system/ahl-location");
     private static final String LOCATION = "org.freedesktop.portal.Location";

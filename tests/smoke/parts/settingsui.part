@@ -1,4 +1,4 @@
-# smoke part settingsui: AHL Settings' pages (settingsui.sh, KWin test session; R32). Needs AHL_SETTINGS_APK.
+# smoke part settingsui: AHL Settings' pages (settingsui.sh, KWin test session). Needs AHL_SETTINGS_APK.
 group=2
 order=429
 limit=900

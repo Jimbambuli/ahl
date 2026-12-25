@@ -7,7 +7,7 @@ T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.tx
 chk() { if eval "$2"; then echo "ok   $S $1" >> $O/summary.txt; else echo "FAIL $S $1" >> $O/summary.txt; ok=1; fi; }
 for S in ${SCALES:-1 1.5 2}; do
   G=$O/gui-$S; L=$G/app.log; D=$G/drive.txt
-  AHL_SCALE=$S AHL_W=2560 AHL_H=1600 AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" \
+  AHL_SCALE=$S AHL_W=2560 AHL_H=1600 bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" \
     "waitlog:WINT create Main" "clickcolor:aa0000=>WINT click dialog" "clickcolor:ff8800=>WINT click in dialog" \
     "clickcolor:00aa00=>WINT click popup" "clickcolor:88ff00=>WINT click in popup" \
     "clickcolor:0000aa=>WINT click asks" wait:1 color:142952=2 shot:asks "clickcolor:ff00ff=>WINT click in asks" \
@@ -33,7 +33,7 @@ for S in ${SCALES:-1 1.5 2}; do
 done
 if [ "$WIN_MINIMIZE" != 0 ]; then   # minimized (KWin says "suspended"): onStop, shown again: onRestart/onResume (W1)
   S=minimize; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     minimize:1 wait:2 minimize:0 wait:2 "clickcolor:224466=>WINT moveTaskToBack true" wait:2 minimize:0 wait:2 "clickcolor:aa0000=>WINT click dialog" > $O/gui-$S.txt 2>&1
   N=2   # KWin: its "suspended" means minimized, whoever draws the frame (server_side or our own caption, client_side)
   chk "the compositor is known as KWin" "grep -q 'WAYLAND compositor KWin' $L"
@@ -45,7 +45,7 @@ if [ "$WIN_MINIMIZE" != 0 ]; then   # minimized (KWin says "suspended"): onStop,
 fi
 if [ "$WIN_HEADER" != 0 ]; then   # our app header's buttons and drag (W2 b), where the desktop draws no frame (client_side)
   S=header; G=$O/gui-$S; L=$G/app.log; B="btn,272,1,sleep,40,btn,272,0"   # positions: logical px from the window's top left / right edge
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "fake:at,-82,20,$B=>header: maximize" wait:1 "fake:at,-82,20,$B=>header: restore" wait:1 \
     "fake:at,300,20,$B,sleep,60,$B=>header: (maximize|restore)" wait:1 "fake:at,300,20,$B,sleep,60,$B=>header: (maximize|restore)" wait:1 \
     "fake:at,300,20,btn,272,1,sleep,60,at,330,40,sleep,60,at,360,60,sleep,60,btn,272,0=>header: move" wait:1 \
@@ -62,7 +62,7 @@ if [ "$WIN_HEADER" != 0 ]; then   # our app header's buttons and drag (W2 b), wh
 fi
 if [ "$WIN_BAR" != 0 ]; then   # the app's window bar (A3): "with Back" = our header with a Back button, also where the desktop would draw the frame; "from the system" = no header of ours
   S=bar-back; G=$O/gui-$S; L=$G/app.log
-  AHL_APP_CONFIG="bar back" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  AHL_APP_CONFIG="bar back" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "fake:at,22,20,btn,272,1,sleep,40,btn,272,0=>WINT back Main" > $O/gui-$S.txt 2>&1
   chk "with Back: our header with its Back button, client_side asked for" "grep -q 'header with Back' $L && grep -qE 'WIN [0-9]+ caption [0-9]+ px shown' $L && grep -q 'decoration client_side' $L"
   chk "with Back: colors of WMShell's themed header (light app, focused), Back as minimize" "grep -qE 'header colors light, focused background #ff[0-9a-f]{6} foreground #ff[0-9a-f]{6} alpha 255 .*Back as minimize' $L"
@@ -70,14 +70,14 @@ if [ "$WIN_BAR" != 0 ]; then   # the app's window bar (A3): "with Back" = our he
   chk "with Back: a click is KEYCODE_BACK at the activity" "grep -q 'header: back' $L && grep -q 'INPUT back (header)' $L && grep -q 'WINT back Main' $L"
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
   S=bar-system; G=$O/gui-$S; L=$G/app.log
-  AHL_APP_CONFIG="bar system" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 \
+  AHL_APP_CONFIG="bar system" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 \
     edge:420 wait:2 > $O/gui-$S.txt 2>&1
   chk "from the system: no header of ours, no caption inset" "grep -q 'WINT insets Main caption 0' $L && ! grep -qE 'WIN [0-9]+ caption ' $L"
   if grep -q "decoration client_side" $L; then echo "info $S relaunch at the end of a drag: not checked (the compositor draws no frame: client_side)" >> $O/summary.txt
   else chk "relaunches: one, at the end of the drag" "[ \$(grep -cE 'WIN [0-9]+ relaunch' $L) = 1 ] && grep -qE 'relaunch .*CONFIG_SCREEN_SIZE' $L"; fi
   # "+ navigation bar": SystemUI's three-button bar (Back, Home), the app's navigationBars inset
   S=bar-nav; G=$O/gui-$S; L=$G/app.log; B="btn,272,1,sleep,40,btn,272,0"
-  AHL_APP_CONFIG="bar nav" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 shot:nav \
+  AHL_APP_CONFIG="bar nav" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 shot:nav \
     "clickcolor:339966=>WINT click glass" wait:2 "clickcolor:00ccff=>WINT click glass dialog" "waitlog:WINT info" "clickcolor:ff8800=>WINT click in dialog" "clickcolor:663366=>WINT click end glass" wait:1 \
     "fake:at,30%,-24,$B=>WINT back Main" wait:1 "fake:tdown,0,30%,-24,tframe,sleep,50,tup,0,tframe=>INPUT back .nav" wait:1 \
     edge:420 wait:2 "fake:at,30%,-24,$B=>WINT back Main" wait:1 "fake:at,50%,-24,$B=>WINT stop Main" wait:1 > $O/gui-$S.txt 2>&1
@@ -94,7 +94,7 @@ if [ "$WIN_COORDS" != 0 ]; then   # W2d: what an app reads of its places under o
   # the window is the task, at the display's origin; Coords is an activity over Main
   for S in back-1 back-1.5 nav-1 system-1; do
     G=$O/gui-coords-$S; L=$G/app.log; D=$G/drive.txt; H=; [ ${S%-*} = back ] && H=color:dce2f9=1.5   # the header's light background
-    AHL_SCALE=${S#*-} AHL_APP_CONFIG="bar ${S%-*}" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+    AHL_SCALE=${S#*-} AHL_APP_CONFIG="bar ${S%-*}" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
       "clickcolor:cc9900=>WINT resume Coords" "waitlog:WINT coords pixelcopy surface " shot:coords $H "clickcolor:cc6600=>WINT coords touch" > $O/gui-coords-$S.txt 2>&1
     grep "WINT coords" $L | sed "s/^.*WINT coords/$S/" >> $O/coords.txt
     C=$(grep -ohE 'WINT insets Main caption [0-9]+' $L | head -1 | awk '{print $NF}'); N=$(grep -ohE 'WINT insets Main caption [0-9]+ nav [0-9]+' $L | head -1 | awk '{print $NF}'); P=$(grep -oh 'WINT coords dp [0-9]*' $L | awk '{print $NF}')
@@ -117,7 +117,7 @@ fi
 if [ "$WIN_BUTTONS" != 0 ]; then   # 9d: the window buttons in the desktop's order (GNOME button-layout through the Settings portal, a fake one), in our header "with Back"
   S=buttons; G=$O/gui-$S; L=$G/app.log
   printf '%s\n' "org.gnome.desktop.wm.preferences button-layout s close,minimize:maximize" > $O/buttons.ctl
-  AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/buttons.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_APP_CONFIG="bar back" AHL_HWUI_RENDERER=skiagl \
+  AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/buttons.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_APP_CONFIG="bar back" \
     bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" "fake:at,-30,20,btn,272,1,sleep,40,btn,272,0=>header: maximize" > $O/gui-$S.txt 2>&1
   chk "the desktop's button-layout: close and minimize left of the drag area, maximize right, in that order" "grep -q 'header buttons from the desktop (close,minimize:maximize): left close left minimize right maximize' $L"
   chk "... the rightmost button is maximize then" "grep -q 'header: maximize' $L"
@@ -129,7 +129,7 @@ if [ "$WIN_DESK" != 0 ]; then   # W2b: "with Back" in the desktop's style (Heade
     "org.kde.kdeglobals.Colors:Header][Inactive BackgroundNormal s 239,240,241" "org.kde.kdeglobals.Colors:Header][Inactive ForegroundNormal s 112,125,138" \
     "org.kde.kdeglobals.WM activeFont s Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" "org.kde.kdeglobals.Icons Theme s breeze" \
     "org.gnome.desktop.wm.preferences button-layout s icon,close:minimize,maximize" > $O/desk-kde.ctl   # KWin's buttons as GTK has them (kde-gtk-config, the portal's gtk backend)
-  AHL_USER_ICONS=$WIN_ICONS AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/desk-kde.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_APP_CONFIG="bar back" AHL_HWUI_RENDERER=skiagl \
+  AHL_USER_ICONS=$WIN_ICONS AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/desk-kde.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_APP_CONFIG="bar back" \
     bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 shot:kde "fake:at,12,12,btn,272,1,sleep,40,btn,272,0=>WINT back Main" \
     "fake:at,99.5%,300,sleep,100,btn,272,1,sleep,100,at,115%,300,sleep,200,btn,272,0,sleep,300" > $O/gui-$S.txt 2>&1
   chk "KDE: the title bar's colors of the color scheme (Colors:Header, [Inactive]), the title font, Breeze's icons (librsvg)" "grep -q 'header look kde bg #ffdee0e2 fg #ff232629, inactive #ffeff0f1 #ff232629, font Noto Sans 10.0 ' $G/broker.log && grep -q 'go-previous /.*breeze.*svg window-minimize /.*svg window-maximize /.*svg window-restore /.*svg window-close /.*svg' $G/broker.log"
@@ -144,7 +144,7 @@ if [ "$WIN_DESK" != 0 ]; then   # W2b: "with Back" in the desktop's style (Heade
   S=desk-gnome; G=$O/gui-$S; L=$G/app.log
   printf '%s\n' "org.freedesktop.appearance color-scheme u 1" "org.gnome.desktop.interface font-name s Adwaita Sans 11" "org.gnome.desktop.interface icon-theme s Adwaita" \
     "org.gnome.desktop.wm.preferences button-layout s appmenu:minimize,close" > $O/desk-gnome.ctl
-  AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/desk-gnome.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_APP_CONFIG="bar back" AHL_HWUI_RENDERER=skiagl \
+  AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/desk-gnome.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_APP_CONFIG="bar back" \
     bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 shot:gnome "fake:at,-24,23,btn,272,1,sleep,40,btn,272,0=>header: close" > $O/gui-$S.txt 2>&1
   chk "GNOME: libadwaita's header bar (dark: color-scheme 1), the title bold in font-name, Adwaita's icons" "grep -q 'header look gnome bg #ff222226 fg #ffffffff, inactive #ff222226 #80ffffff, font Adwaita Sans 11.0 bold' $G/broker.log && grep -q 'go-previous /.*Adwaita.*svg window-minimize /.*svg window-maximize /.*svg window-restore /.*svg window-close /.*svg' $G/broker.log"
   chk "GNOME: 47 px, Back, button-layout (minimize, close right)" "grep -qE 'header in the desktop.s style \(gnome\): 47 px high, buttons 34 px, Back right minimize right close, title 14.6' $L && grep -qE 'WINT insets Main caption 47\b' $L"
@@ -155,7 +155,7 @@ if [ "$WIN_DESK" != 0 ]; then   # W2b: "with Back" in the desktop's style (Heade
 fi
 if [ "$WIN_BACK" != 0 ]; then   # Back without a button (W3): mouse side button, Escape no view takes, Meta+Escape, Meta+Left; horizontal wheel
   S=back; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "fake:btn,275,1,sleep,40,btn,275,0=>WINT back Main" "fake:key,1,1,sleep,40,key,1,0=>INPUT back .escape not taken" \
     "fake:haxis,15,sleep,40,haxis,-15=>WINT scroll h 1.5" \
     "fake:key,125,1,key,1,1,sleep,40,key,1,0,key,125,0" "fake:key,125,1,key,105,1,sleep,40,key,105,0,key,125,0" > $O/gui-$S.txt 2>&1
@@ -170,7 +170,7 @@ fi
 if [ "$WIN_TOUCH" != 0 ]; then   # fingers (W7, wl_touch): two fingers then cancelled, a tap clicks
   TY=58; grep -qs "decoration server_side" $O/gui-1/app.log && TY=10   # below our own header (W2; none chosen = with Back, A3), unless the desktop draws the frame
   S=touch; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "fake:tdown,0,40,$TY,tframe,sleep,40,tdown,1,80,$TY,tframe,sleep,40,tmove,0,45,$((TY + 2)),tmove,1,85,$((TY + 2)),tframe,sleep,40,tup,1,tframe,sleep,40,tcancel=>WINT touch ACTION_CANCEL" \
     "fake:tdown,0,40,$TY,tframe,sleep,50,tup,0,tframe=>WINT click dialog" > $O/gui-$S.txt 2>&1
   chk "first finger: ACTION_DOWN from a touchscreen device, tool finger" "grep -q 'WINT touch ACTION_DOWN pointers 1 id 0 tool 1 device true' $L"
@@ -181,7 +181,7 @@ if [ "$WIN_TOUCH" != 0 ]; then   # fingers (W7, wl_touch): two fingers then canc
 fi
 if [ "$WIN_CAPTURE" != 0 ]; then   # pointer capture (W8): asked for by a click, relative motion, the right button gives it back
   S=capture; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "clickcolor:336699=>WINT capture true" "fake:rel,7,3,sleep,40,rel,-2,5=>WINT captured ACTION_MOVE dx -2.0" \
     "fake:btn,273,1,sleep,40,btn,273,0=>WINT capture false" "clickcolor:aa0000=>WINT click dialog" > $O/gui-$S.txt 2>&1
   chk "capture on: the desktop locked the pointer, the app hears it" "grep -q 'INPUT pointer capture on' $L && grep -q 'WINT capture true' $L"
@@ -192,7 +192,7 @@ if [ "$WIN_CAPTURE" != 0 ]; then   # pointer capture (W8): asked for by a click,
 fi
 if [ "$WIN_OUTPUTS" != 0 ]; then   # two outputs (W9): the one display takes the values of the output the window is on (wl_surface.enter)
   S=outputs; G=$O/gui-$S; L=$G/app.log
-  AHL_OUTPUT2="1920x1080@50000 2" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  AHL_OUTPUT2="1920x1080@50000 2" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "output:2=>WINT display changed [0-9]+x[0-9]+ [0-9]+ Hz dpi 320" wait:3 "output:1=>WINT display changed 1280x800 [0-9]+ Hz dpi 160" wait:3 > $O/gui-$S.txt 2>&1
   m=$(grep -A12 'Virtual-1' $G/kscreen-2.log | grep -oE '[0-9]+x[0-9]+@[0-9.]+\*' | head -1); hz=${m#*@}; hz=$(awk "BEGIN{printf \"%d\", ${hz%\*} + 0.5}"); m=${m%@*}
   [ "$m" = 1920x1080 ] || echo "info outputs the second output kept $m (kscreen-doctor without custom modes)" >> $O/summary.txt
@@ -206,7 +206,7 @@ if [ "$WIN_OUTPUTS" != 0 ]; then   # two outputs (W9): the one display takes the
 fi
 if [ "$WIN_CLEAR" != 0 ]; then   # CLEAR_TOP, CLEAR_TASK (W11): Main -> StepB -> StepC, StepC -> StepB with CLEAR_TOP, StepB -> Main with CLEAR_TOP|SINGLE_TOP, Main -> Main with NEW_TASK|CLEAR_TASK
   S=clear; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "clickcolor:6633cc=>WINT click clear" "waitlog:WINT start Main clearing the task" wait:4 > $O/gui-$S.txt 2>&1
   n() { grep -c "WINT $1" $L; }
   chk "CLEAR_TOP: the one over the target (StepC) finishes" "[ \$(n 'destroy StepC') = 1 ]"
@@ -217,7 +217,7 @@ if [ "$WIN_CLEAR" != 0 ]; then   # CLEAR_TOP, CLEAR_TASK (W11): Main -> StepB ->
 fi
 if [ "$WIN_CLIENT" != 0 ]; then   # what an activity asks of its activity client controller (W1): caller, immersive, initial caller, sub activity, fullscreen, up, Back of a task root, finishAffinity
   S=client; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "clickcolor:5599dd=>WINT click client" "waitlog:WINT client finishAffinity" wait:3 > $O/gui-$S.txt 2>&1
   n() { grep -c "WINT $1\$" $L; }
   chk "getCallingActivity: the activity the result goes to" "grep -q 'WINT client calling activity .Main' $L"
@@ -245,7 +245,7 @@ if [ "$WIN_WIDGET" != 0 ]; then   # app widgets (W3): the test app hosts its own
   { echo "for i in \$(seq 300); do grep -q 'WINT widget bind allowed false' \$2 && break; sleep 0.2; done"
     echo "env -u WAYLAND_DISPLAY bash $T/broker/box.sh am cmd appwidget grantbind --package io.github.jimbambuli.ahl.win --user 0"
     echo "for i in \$(seq 300); do grep -q 'WINT widget ids after delete' \$2 && break; sleep 0.2; done"; } > $O/widget.sh
-  AHL_AM_STEPS=widget AHL_GUI_DRIVE="bash $O/widget.sh" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT widget bind allowed" > $O/gui-$S.txt 2>&1
+  AHL_AM_STEPS=widget AHL_GUI_DRIVE="bash $O/widget.sh" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT widget bind allowed" > $O/gui-$S.txt 2>&1
   chk "FEATURE_APP_WIDGETS, the app's provider listed with its size and configuration activity" "grep -q 'WINT widget feature true provider 120x60 configure true' $L"
   chk "an app without BIND_APPWIDGET may not bind; after the shell's grantbind it may" "grep -q 'WINT widget bind allowed false' $L && grep -q 'WINT widget bound ids 1 host ids 1' $L"
   chk "the provider enabled and updated, its configuration activity ran with the id, the result came to the host" "grep -q 'WINT widget enabled' $L && grep -qE 'WINT widget update [0-9]+' $L && grep -qE 'WINT widget configure [1-9]' $L && grep -q 'WINT widget configured true' $L"
@@ -257,7 +257,7 @@ if [ "$WIN_WIDGET" != 0 ]; then   # app widgets (W3): the test app hosts its own
 fi
 if [ "$WIN_TRANSLUCENT" != 0 ]; then   # rests of W1a (W14): setTranslucent at run time, a dialog's window info, translucent over a maximized window
   S=translucent; G=$O/gui-$S; L=$G/app.log; D=$G/drive.txt
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "clickcolor:66ccaa=>WINT click watch" "waitlog:as xdg_popup" "clickcolor:ccaa66=>WINT click in watch" "clickcolor:aa0000=>WINT click dialog" wait:1 "clickcolor:ff8800=>WINT click in dialog" \
     maximize:1 wait:2 "clickcolor:aa00aa=>WINT click over" wait:2 shot:over "clickcolor:663300=>WINT click end over" maximize:0 wait:2 \
     "clickcolor:339966=>WINT click glass" wait:2 "clickcolor:00ccff=>WINT click glass dialog" "waitlog:WINT info" "clickcolor:ff8800=>WINT click in dialog" \
@@ -280,7 +280,7 @@ if [ "$WIN_TRANSLUCENT" != 0 ]; then   # rests of W1a (W14): setTranslucent at r
 fi
 if [ "$WIN_ICON" != 0 ]; then   # the window's icon (W6, xdg-toplevel-icon): the activity's, then the task description's
   S=icon; G=$O/gui-$S; L=$G/app.log
-  AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
+  bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" \
     "waitlog:WIN [0-9]+ icon [0-9]+x[0-9]+ from the activity" "clickcolor:996633=>WINT task icon" "waitlog:WIN [0-9]+ icon [0-9]+x[0-9]+ from the task description" \
     "clickcolor:aa0000=>WINT click dialog" > $O/gui-$S.txt 2>&1
   chk "the desktop takes window icons, the first is the activity's" "grep -qE 'WIN [0-9]+ icon [0-9]+x[0-9]+ from the activity' $L"
@@ -293,7 +293,7 @@ if [ "$WIN_LOOK" != 0 ]; then   # the desktop's look (W5a) through the Settings 
   printf '%s\n' "org.freedesktop.appearance color-scheme u 1" "org.freedesktop.appearance contrast u 1" "org.freedesktop.appearance accent-color (ddd) 1.0 0.5 0.0" "org.kde.kdeglobals.General font s Noto Sans,12.5,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" > $O/look.ctl
   printf '%s\n' "org.freedesktop.appearance color-scheme u 2" "org.freedesktop.appearance contrast u 0" "org.freedesktop.appearance accent-color (ddd) 0.1 0.7 0.2" "org.kde.kdeglobals.General font s Noto Sans,12.5,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" "org.gnome.desktop.interface text-scaling-factor d 1.5" > $O/look2.ctl
   AHL_GUI_HELPER="env AHL_FAKE_LOOK=$O/look.ctl python3 -I $T/broker/portalfake.py $O/none" AHL_GUI_DRIVE="sh -c 'mv $O/look2.ctl $O/look.ctl; sleep 6'" \
-    AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
+    bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
   chk "at the start: dark, contrast 1, text size of the KDE font (12.5 pt: 1.25)" "grep -q 'WINT look Main night true fontScale 1.25 contrast 1.0' $L"
   chk "a change reaches the process (ConfigurationChangeItem), GNOME's text-scaling-factor first" "grep -q 'WINT app config night false fontScale 1.5' $L"
   chk "the contrast change reaches UiModeManager's listeners" "grep -q 'WINT contrast changed 0.0' $L"
@@ -308,7 +308,7 @@ if [ "$WIN_LOOK" != 0 ]; then   # the desktop's look (W5a) through the Settings 
 fi
 if [ "$WIN_DND" != 0 ]; then   # drag and drop from the desktop (W10): text from another client (testdnd, a drag source) dropped on the window
   S=dnd; G=$O/gui-$S; L=$G/app.log
-  AHL_GUI_HELPER="$T/own/bin/testdnd dropped-text-W10" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" \
+  AHL_GUI_HELPER="$T/own/bin/testdnd dropped-text-W10" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" \
     "waitlog:WINT resume Main" wait:1 "dragin:testdnd,50%,60=>WINT drag ended Main" wait:1 "clickcolor:aa0000=>WINT click dialog" "clickcolor:ff8800=>WINT click in dialog" \
     "dragcolor:447799,00aa00=>WINT drag ended Main result true" wait:1 "clickcolor:aa0000=>WINT click dialog" \
     "clickcolor:ff8800=>WINT click in dialog" wait:1 "dragcolor:cc3366,7f3f1f=>DND our drag taken" wait:1 "dragcolor:6699ff,00aa00=>WINT drag ended Main result false" wait:1 \
@@ -328,7 +328,7 @@ if [ "$WIN_DND" != 0 ]; then   # drag and drop from the desktop (W10): text from
   # files: a file manager's drag of two files, one in the desktop's Download (in the broker's sandbox), one not
   S=dndf; G=$O/gui-$S; L=$G/app.log; X=$G/files; mkdir -p $X/Downloads
   echo file-content-W10 > $X/Downloads/dropped-W10.txt; echo secret-W10 > $X/secret-W10.txt; printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
-  AHL_SYSAPPS=1 AHL_USER_DIRS=$X/user-dirs.dirs AHL_GUI_HELPER="$T/own/bin/testdnd file://$X/Downloads/dropped-W10.txt file://$X/secret-W10.txt" AHL_HWUI_RENDERER=skiagl \
+  AHL_SYSAPPS=1 AHL_USER_DIRS=$X/user-dirs.dirs AHL_GUI_HELPER="$T/own/bin/testdnd file://$X/Downloads/dropped-W10.txt file://$X/secret-W10.txt" \
     bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 "dragin:testdnd,50%,60=>WINT drag ended Main" wait:1 > $O/gui-$S.txt 2>&1
   chk "files from another client (15b): ACTION_DRAG_STARTED as text/uri-list; the broker read the offer along" "grep -q 'WINT drag started Main text/uri-list' $L && grep -q 'took a drop as text/uri-list' $G/broker.log"
   chk "... only the file the broker can open is given (1 of 2), a content URI (the drag's description stays text/uri-list, ViewRootImpl), not readable before take" "grep -q 'drop for io.github.jimbambuli.ahl.win: 1 of 2 file' $G/broker.log && grep -q 'WINT drop Main file text/uri-list before take' $L && ! grep -q 'before take file-content' $L"
@@ -337,7 +337,7 @@ if [ "$WIN_DND" != 0 ]; then   # drag and drop from the desktop (W10): text from
   # files through the FileTransfer portal: the test session's document portal
   S=dndft; G=$O/gui-$S; L=$G/app.log; X=$G/files; mkdir -p $X/Downloads
   echo file-content-W10 > $X/Downloads/dropped-W10.txt; echo secret-W10 > $X/secret-W10.txt; printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
-  AHL_SYSAPPS=1 AHL_USER_DIRS=$X/user-dirs.dirs AHL_GUI_HELPER="bash $T/broker/dndportal.sh $G/portal $T/own/bin/testdnd --ft file://$X/Downloads/dropped-W10.txt file://$X/secret-W10.txt" AHL_HWUI_RENDERER=skiagl \
+  AHL_SYSAPPS=1 AHL_USER_DIRS=$X/user-dirs.dirs AHL_GUI_HELPER="bash $T/broker/dndportal.sh $G/portal $T/own/bin/testdnd --ft file://$X/Downloads/dropped-W10.txt file://$X/secret-W10.txt" \
     bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" wait:1 "dragin:testdnd,50%,60=>WINT drag ended Main" wait:1 > $O/gui-$S.txt 2>&1
   chk "files as a FileTransfer key (15b): the app takes the key before the paths; the broker read it along and asked the portal" "grep -q 'testdnd .* filetransfer key' $G/helper.log && grep -q 'took a drop as application/vnd.portal.filetransfer' $G/broker.log && grep -qE 'drop for io.github.jimbambuli.ahl.win: [12] of 2 file.* from application/vnd.portal.filetransfer' $G/broker.log"
   chk "... the app reads the file after take; the source hears it finished" "grep -q 'WINT drop Main file permissions true read file-content-W10' $L && grep -q 'testdnd .* finished' $G/helper.log"
@@ -347,7 +347,7 @@ fi
 if [ "$WIN_A11Y" != 0 ]; then   # accessibility (W13): a test's UiAutomation (`am instrument`, Nodes) queries Main's window's nodes
   S=a11y; G=$O/gui-$S; L=$G/app.log
   echo "env -u WAYLAND_DISPLAY bash $T/broker/box.sh am cmd instrument io.github.jimbambuli.ahl.win/io.github.jimbambuli.ahl.win.Nodes" > $O/a11y.sh
-  AHL_GUI_DRIVE="bash $O/a11y.sh" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
+  AHL_GUI_DRIVE="bash $O/a11y.sh" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
   R=$G/drive-extra.txt
   chk "the active window: Main's, not our header's (getRootInActiveWindow); its nodes by id down to the blocks" "grep -qE 'root=io.github.jimbambuli.ahl.win children [1-9]' $R && grep -q 'child=android.widget' $R && grep -q 'walk=.*dialog' $R && ! grep -q 'walk=.*Minimize' $R"
   chk "a node by its text, its click action reaches the view" "grep -q 'found=1' $R && grep -q 'click=true' $R && grep -q 'WINT click dialog' $L"
@@ -363,7 +363,7 @@ if [ "$WIN_KEYS" != 0 ]; then   # the desktop's keyboard layout (Swiss German, t
   SW="key,125,1,sleep,20,key,56,1,sleep,20,key,37,1,sleep,20,key,37,0,sleep,20,key,56,0,sleep,20,key,125,0,sleep,300"
   # the desktop's keyboards and pointers: the broker's reader leaves them alone
   IN=""; for e in /dev/input/event*; do [ -r $e ] && IN=/dev/input && break; done
-  AHL_INPUT=$IN AHL_XKB=ch,us AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/hello.apk io.github.jimbambuli.ahl.hello 10123 "" \
+  AHL_INPUT=$IN AHL_XKB=ch,us bash $T/broker/gui.sh $T $G $T/broker/hello.apk io.github.jimbambuli.ahl.hello 10123 "" \
     "click:Type here" "fake:$CH" wait:1 "fake:$SW=>wlwin: xkb layout 1" "fake:$(k 44 21)sleep,200" wait:1 > $O/gui-$S.txt 2>&1
   chk "the desktop's layout: Swiss German keymap" "grep -q 'xkb keymap .* layout 0 \"German (Switzerland)\"' $L"
   chk "one character per key in the layout (y z, space, ä, AltGr @, dead key ê, capital)" "grep -q 'HELLO text \"Ayz ä@ê\"' $L"
@@ -381,7 +381,7 @@ elif [ "$WIN_ATSPI" != 0 ]; then   # AT-SPI (W13 b): an assistive technology on 
   S=atspi; G=$O/gui-$S; L=$G/app.log
   echo "exec bash $T/broker/atspibus.sh $SPI" > $O/atspi-bus.sh
   echo "python3 -I $T/broker/atspidrive.py" > $O/atspi.sh
-  AHL_GUI_HELPER="bash $O/atspi-bus.sh" AHL_GUI_DRIVE="bash $O/atspi.sh" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
+  AHL_GUI_HELPER="bash $O/atspi-bus.sh" AHL_GUI_DRIVE="bash $O/atspi.sh" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
   R=$G/drive-extra.txt
   chk "an assistive technology listens: accessibility on" "grep -q 'atspi: an assistive technology listens' $G/broker.log"
   chk "the app on the AT-SPI desktop (Socket.Embed), its frame, the nodes by name" "grep -q 'app=Window test' $R && grep -q 'toolkit=Android role application' $R && grep -q 'frames=Window test/frame' $R && grep -q 'names=.*dialog' $R"
@@ -396,7 +396,7 @@ if [ "$WIN_STYLUS" != 0 ]; then   # stylus (W15): tablet-v2 tools of the stylus 
   else
     printf '%s\n' 'for i in $(seq 100); do grep -q "WINT resume Main" $2 && break; sleep 0.1; done; F=$1/run/tablet.in' \
       'for c in "in 200 300" "move 210 300" "move 210 300 0.5 30 0" down "move 220 310 0.7 30 0" "button 1" up "button 0" out "ein 200 300" "move 200 300 0.3 0 0" down up out; do echo "$c" > $F; sleep 0.3; done' > $O/stylus.sh
-    AHL_COMPOSITOR=tablet AHL_TABLET_COMP=$TC AHL_GUI_DRIVE="bash $O/stylus.sh" AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" > $O/gui-$S.txt 2>&1
+    AHL_COMPOSITOR=tablet AHL_TABLET_COMP=$TC AHL_GUI_DRIVE="bash $O/stylus.sh" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" > $O/gui-$S.txt 2>&1
     chk "the stylus test compositor runs, the window maps" "grep -q 'comp: toplevel mapped' $G/kwin.log && grep -q 'TIME first_frame' $L"
     chk "in range without contact: hover enter and move, tool stylus, source touchscreen|stylus, the stylus device" "grep -q 'stylus ACTION_HOVER_ENTER tool stylus source 0x5002 device wayland-tablet-tool' $L && grep -q 'stylus ACTION_HOVER_MOVE tool stylus' $L"
     chk "contact: down with pressure, tilt and orientation (TouchInputMapper), move with the stylus button, up" "grep -qE 'stylus ACTION_DOWN tool stylus .* pressure 0.50 tilt 0.52 orientation -1.57 buttons 0' $L && grep -qE 'stylus ACTION_MOVE tool stylus .* pressure 0.70 .* buttons 32 at' $L && grep -q 'stylus ACTION_UP tool stylus' $L"
@@ -406,7 +406,7 @@ if [ "$WIN_STYLUS" != 0 ]; then   # stylus (W15): tablet-v2 tools of the stylus 
 fi
 for C in $WIN_GUESTS; do   # guest compositors (gui.sh AHL_COMPOSITOR, mutter/phoc): the window comes up there too
   S=$C; G=$O/gui-$C; L=$G/app.log
-  AHL_COMPOSITOR=$C AHL_HWUI_RENDERER=skiagl bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" > $O/gui-$C.txt 2>&1
+  AHL_COMPOSITOR=$C bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" > $O/gui-$C.txt 2>&1
   chk "the guest compositor runs" "grep -qiE 'Running Mutter|phoc' $G/kwin.log && ! grep -q 'KWin' $G/kwin.log"
   chk "first frame" "grep -q 'TIME first_frame' $L && grep -q 'WINT create Main' $L"
   chk "not KWin: suspended counts only after our own request" "grep -q 'WAYLAND compositor not KWin' $L"

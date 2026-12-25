@@ -3,9 +3,9 @@
 group=2
 order=426
 files="appdrive.py notifyd.py pkg.sh jdwptest.sh"
-# the debug way: JDWP of a debuggable app through ahl --debug, none for any other app (AHL 8.3 §6.3)
+# the debug way: JDWP of a debuggable app through ahl --debug, none for any other app
 part() {
   T0=$(date +%s); O=$LOGD/smoke-jdwp
-  if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/jdwptest.sh > $O.txt 2>&1
+  if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/jdwptest.sh > $O.txt 2>&1
   then echo "jdwp ok $(( $(date +%s)-T0 )) s ($O)"; else echo "jdwp FAILED ($O.txt)"; cat $O.txt; failed jdwp; fi
 }

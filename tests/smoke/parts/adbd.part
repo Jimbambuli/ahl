@@ -6,6 +6,6 @@ files="notifyd.py pkg.sh adbdtest.sh"
 # AOSP's adbd in a CTS test world and nowhere else (tests/cts/adbd)
 part() {
   T0=$(date +%s); O=$LOGD/smoke-adbd
-  if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/adbdtest.sh > $O.txt 2>&1
+  if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/adbdtest.sh > $O.txt 2>&1
   then echo "adbd ok $(( $(date +%s)-T0 )) s ($O)"; else echo "adbd FAILED ($O.txt)"; cat $O.txt; failed adbd; fi
 }

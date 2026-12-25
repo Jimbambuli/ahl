@@ -5,7 +5,7 @@ import ahl.storage.Stat;
 import ahl.storage.StatFs;
 
 /**
- * The service ahl.storage (AHL 8.3 §15): the shared storage by path, as the kernel's FUSE mount gives it on a device.
+ * The service ahl.storage: the shared storage by path, as the kernel's FUSE mount gives it on a device.
  * Every call goes to MediaProvider's FUSE daemon with the caller's uid and pid from its session; the daemon decides.
  * Paths are absolute below /storage/emulated. Errors are a ServiceSpecificException with the errno.
  */

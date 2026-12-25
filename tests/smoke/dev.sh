@@ -25,7 +25,7 @@ run() {
 D=$D; B=$B; export AHL_RUN=$D/run AHL_REG=$D/reg HOME=$D/home XDG_RUNTIME_DIR=$D/xdg XDG_DATA_HOME=$D/home/d XDG_CONFIG_HOME=$D/home/c XDG_CACHE_HOME=$D/home/k LANG=C.UTF-8 QT_QPA_PLATFORM=wayland
 unset PULSE_SERVER DISPLAY AHL_PULSE AHL_INPUT AHL_PIPEWIRE AHL_DESKTOP_DATA
 kwin_wayland --virtual --no-lockscreen --socket ahl > $D/kwin.log 2>&1 & KP=\$!
-for i in \$(seq 50); do [ -S $D/xdg/ahl ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahl AHL_HWUI_RENDERER=skiagl
+for i in \$(seq 50); do [ -S $D/xdg/ahl ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahl
 python3 -I $G/devfake.py $D/sysbus $2 < $D/ctl > $D/fake.log 2>&1 & FP=\$!
 exec 7> $D/ctl; F=$D/fake.log BL=$D/broker.log L=$D/log/io.github.jimbambuli.ahl.dev.log L2=$D/log/io.github.jimbambuli.ahl.dev2.log
 # the fake owns its names before the broker probes the host (L1-1 dev under load: python ready after 8 s, no modem)
@@ -98,7 +98,7 @@ IN
 bioui() {
   mkdir -p $O/bioui; mkfifo $O/bioui.ctl
   python3 -I $G/devfake.py $O/bioui.bus fprint < $O/bioui.ctl > $O/bioui.log 2>&1 & local FP=$!; exec 8> $O/bioui.ctl; sleep 1
-  AHL_SYSTEM_BUS=unix:path=$O/bioui.bus AHL_SYSAPPS=1 AHL_AM_URL=bioprompt,bioafternegative,bioprompt AHL_HWUI_RENDERER=skiagl bash $G/gui.sh $T $O/bioui $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "" "waitlog:done bioprompt" wait:3 \
+  AHL_SYSTEM_BUS=unix:path=$O/bioui.bus AHL_SYSAPPS=1 AHL_AM_URL=bioprompt,bioafternegative,bioprompt bash $G/gui.sh $T $O/bioui $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "" "waitlog:done bioprompt" wait:3 \
     app:$DESK "see:Title" shot:prompt "click:Password" app:io.github.jimbambuli.ahl.dev "waitlog:bio negative" \
     "waitlog:(?s)bio negative.*bio prompt = shown" app:$DESK "see:Title" app:io.github.jimbambuli.ahl.dev wait:1 key:1 "waitlog:bio error 10" > $O/bioui.txt 2>&1
   kill $FP; exec 8>&-
@@ -168,7 +168,7 @@ IN
   # it asks for the role it holds (RequestRoleActivity: already holder, RESULT_OK at once)
   local D=$O/teldef; mkdir -p $D; mkfifo $D.ctl
   python3 -I $G/devfake.py $D.bus mm < $D.ctl > $D.log 2>&1 & local FP=$!; exec 9> $D.ctl; sleep 1
-  AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_AM_URL=telaskrole,12000,telrole,telwrite,telsend,5000,telinbox AHL_HWUI_RENDERER=skiagl AHL_GUI_DRIVE="sh -c 'echo sms +41790000009 handedover > $D.ctl; sleep 4'" bash $G/gui.sh $T $D $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "$TEL $P.READ_SMS=granted" \
+  AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_AM_URL=telaskrole,12000,telrole,telwrite,telsend,5000,telinbox AHL_GUI_DRIVE="sh -c 'echo sms +41790000009 handedover > $D.ctl; sleep 4'" bash $G/gui.sh $T $D $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "$TEL $P.READ_SMS=granted" \
     "waitlog:DEV result 7 -1" "waitlog:done telinbox" > $D.txt 2>&1
   kill $FP; exec 9>&-
   chk $D/app.log 'DEV result 7 -1' "REQUEST_ROLE of the holder: OK"; chk $D/app.log 'tel role = true true io.github.jimbambuli.ahl.dev' "... the role is held"; chk $D/app.log 'tel write = content://sms/1' "... it may write"
@@ -177,7 +177,7 @@ IN
   # a second SMS app: not the default one (SmsRoleBehavior's fallback takes the first qualifying package by Role's ArrayMap order); the user makes it default in a window
   D=$O/teldef2; mkdir -p $D; mkfifo $D.ctl
   python3 -I $G/devfake.py $D.bus mm < $D.ctl > $D.log 2>&1 & FP=$!; exec 9> $D.ctl; sleep 1
-  AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_EXTRA="$B/dev3.apk io.github.jimbambuli.ahl.dev03 10172" AHL_AM_URL=telrole,telwrite,telsend,5000,telinbox,telaskrole,12000,telrole,telwrite AHL_HWUI_RENDERER=skiagl \
+  AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_EXTRA="$B/dev3.apk io.github.jimbambuli.ahl.dev03 10172" AHL_AM_URL=telrole,telwrite,telsend,5000,telinbox,telaskrole,12000,telrole,telwrite \
     bash $G/gui.sh $T $D $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "$TEL $P.READ_SMS=granted" "waitlog:done telinbox" wait:3 \
     app:com.android.permissioncontroller shot:role "click:Devtest" wait:1 "click:Set as default" app:io.github.jimbambuli.ahl.dev "waitlog:DEV result 7 -1" "waitlog:done telwrite[\s\S]*done telwrite" > $D.txt 2>&1
   kill $FP; exec 9>&-

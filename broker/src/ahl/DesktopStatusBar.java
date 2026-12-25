@@ -28,7 +28,7 @@ import com.android.internal.statusbar.LetterboxDetails;
 import com.android.internal.statusbar.StatusBarIcon;
 import com.android.internal.view.AppearanceRegion;
 
-/** StatusBarManagerService's bar (IStatusBar, SystemUI's CommandQueue) for what the desktop shows of it, with no Android status bar (AHL 8.3 §7). The service runs in this process, so its calls arrive directly on its own threads, not oneway: each returns at once. */
+/** StatusBarManagerService's bar (IStatusBar, SystemUI's CommandQueue) for what the desktop shows of it, with no Android status bar. The service runs in this process, so its calls arrive directly on its own threads, not oneway: each returns at once. */
 final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.Stub {
     private final Context ctx;
     private final INotificationManager nm;

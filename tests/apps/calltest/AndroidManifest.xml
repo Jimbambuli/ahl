@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application android:label="Calltest" android:hasCode="true">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:showWhenLocked="true" android:turnScreenOn="true">
             <intent-filter>
@@ -24,5 +25,6 @@
             <intent-filter><action android:name="android.telecom.ConnectionService" /></intent-filter>
         </service>
         <service android:name=".Ongoing" android:foregroundServiceType="phoneCall|microphone" android:exported="false" />
+        <service android:name=".Player" android:foregroundServiceType="mediaPlayback" android:exported="false" />
     </application>
 </manifest>

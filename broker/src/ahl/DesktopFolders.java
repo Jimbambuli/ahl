@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * mounted. Here the desktop changes these folders without the world: what it writes, moves or deletes in them (inotify,
  * each directory but hidden ones) is scanned by MediaProvider (its scan_file call, MediaStore.scanFile) a second after the
  * change. What changed while the world was not running MediaProvider's own scan of the volume finds once its FUSE session
- * mounts it (AHL 8.3 §15), as on a device.
+ * mounts it, as on a device.
  */
 final class DesktopFolders {
     static final String[] NAMES = {"Download", "Documents", "Pictures", "Music", "Movies"};

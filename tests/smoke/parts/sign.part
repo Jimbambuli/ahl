@@ -5,6 +5,6 @@ order=430
 files="appdrive.py notifyd.py pkg.sh signtest.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-sign     # whose APKs are verified when, what is refused, what an app can write
-  open_part sign || if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/signtest.sh > $O.txt 2>&1
+  open_part sign || if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/signtest.sh > $O.txt 2>&1
   then echo "sign     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "sign     FAILED ($O.txt)"; cat $O.txt; failed sign; fi
 }

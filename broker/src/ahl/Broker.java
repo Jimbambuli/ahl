@@ -229,17 +229,18 @@ final class Broker {
         D.log("broker: fs-verity of the apps' file system: " + has);
     }
 
-    /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket (AHL draft 7.2 §4). */
+    /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket. */
     static void run(String sockDir, long t0) throws Throwable {
         AppConfig.logs(true);
         sm = new Sm(); Broker.sockDir = sockDir;
         SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
         SERVICES.put("ahl.audio_devices", new AudioDevices());
-        // an app thread's priority the kernel refuses (setpriority, jni/ahlprio.c, asks here): libahl_d_prio's ahl_raise keeps it without effect; without the service HandlerThread.run throws in the app
+        // an app thread's priority the kernel refuses (setpriority of libahl_d_rt asks here): libahl_d_prio's ahl_raise keeps it without effect; without the service HandlerThread.run throws in the app
         LAZY.put("ahl.thread_priority", Priority::new);
         LAZY.put("ahl.app_config", AppConfig.Service::new);
-        // the shared storage by path (AHL 8.3 §15): MediaProvider's FUSE daemon with the caller's identity
+        // the shared storage by path: MediaProvider's FUSE daemon with the caller's identity
         LAZY.put(Storage.NAME, Storage::new);
+        D.brokerSm = sm;
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);
         SystemZygote.reportProtection();
@@ -256,6 +257,7 @@ final class Broker {
         // a CTS test world's run-as (tests/cts/broker), a dex of the tree's test part
         if (Jdwp.ADBD != null) Class.forName("ahl.RunAs").getDeclaredMethod("serve").invoke(null);
         SERVES.countDown();
+        Commands.serve();
         D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
                 + " ready " + D.ms(t0) + " ms");
         AppLogs.start();

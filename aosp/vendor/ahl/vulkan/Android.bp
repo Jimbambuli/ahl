@@ -1,4 +1,4 @@
-// The Vulkan hardware features of the world (AHL 8.3 §7, §8): what Vulkan in the world has is the desktop's GPU through
+// The Vulkan hardware features of the world: what Vulkan in the world has is the desktop's GPU through
 // Mesa's Venus, known only when the world starts. broker/device-world.sh asks this program before the PackageManager reads
 // the features.
 cc_binary {

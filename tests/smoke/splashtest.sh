@@ -42,7 +42,7 @@ a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('
 x0, y0, x1, y1 = ImageChops.difference(a, b).point(lambda v: 255 if v > 24 else 0).getbbox()
 dark = [y for y in range(y0, min(y0 + 80, y1)) if sum(1 for x in range(x0 + 20, x1 - 20) if sum(b.getpixel((x, y))) < 90) > (x1 - x0 - 40) // 2]
 print('window', x0, y0, x1, y1, 'dark rows', len(dark))" $O/shot-empty.png $O/shot-first.png > $O/band.txt 2>&1
-chk "... under Adwaita no dark band at its top (an empty title bar took the theme's style: R59)" "grep -q 'dark rows 0\$' $O/band.txt"
+chk "... under Adwaita no dark band at its top (an empty title bar took the theme's style)" "grep -q 'dark rows 0\$' $O/band.txt"
 # 2. the world runs: no splash screen
 watch running & WP=$!
 $CLI io.github.jimbambuli.ahl.hello > $O/start2.txt 2>&1; echo "rc $?" >> $O/start2.txt; sleep 1; touch $O/running.stop; wait $WP

@@ -14,7 +14,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** The desktop's side of the tasks' windows: tells the Wayland bridge about tasks and applies its close, activate and resize requests (AHL draft 7.2 §8, §9). */
+/** The desktop's side of the tasks' windows: tells the Wayland bridge about tasks and applies its close, activate and resize requests. */
 final class DesktopTasks {
     private DesktopTasks() {}
 
@@ -93,6 +93,7 @@ final class DesktopTasks {
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) {
                 // a new task comes to the front with its activity in it, not started yet: placed now it is made once, at its size
                 placeFirst(atm, i.taskId);
+                if (hidden.contains(i.taskId) || leaving.contains(i.taskId)) raised.add(i.taskId);
                 TASKS.execute(() -> tellUntold(atm, ctx));
             }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
@@ -105,9 +106,10 @@ final class DesktopTasks {
             // hidden by Android means minimized on the desktop; a task another one covers keeps its window
             @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> {
+                    if (!shownTasks.contains(i.taskId)) homeFirst.add(i.taskId);   // before its first frame: Android starts it all the same
                     if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
                     D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
-                    send("minimize " + i.taskId);
+                    minimize(i.taskId);
                     if (i.taskId == kept) left(atm, i.taskId);
                 });
             }
@@ -133,6 +135,9 @@ final class DesktopTasks {
                     grown.remove(id);
                     placed.remove(id);
                     shownTasks.remove(id);
+                    hidden.remove(id);
+                    leaving.remove(id);
+                    raised.remove(id);
                     homeFirst.remove(id);
                     shapeForgotten.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
@@ -163,7 +168,9 @@ final class DesktopTasks {
                 if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
-                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked); });
+                final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
+                final boolean up = raised.remove(id);
+                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front, up); });
             }
         });
         Thread t = new Thread(() -> {
@@ -172,6 +179,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
+                for (int h : hidden) hidden(h, false);
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));
@@ -220,6 +228,7 @@ final class DesktopTasks {
                         WindowBar.dialog(id, Integer.parseInt(w[2]), w.length > 4 ? label(ctx, Integer.parseInt(w[4])) : systemLabel);
                     } else if (w[0].equals("gone") && id > 0) {   // no "blur" for a window that ends while active
                         if (active == id) active = 0;
+                        hidden(id, false);
                     } else if (w[0].equals("gone") && id < 0) {
                         dialogs.remove(id);
                         WindowBar.removed(id);
@@ -229,6 +238,7 @@ final class DesktopTasks {
                         java.util.List<String> st = java.util.Arrays.asList(w);
                         WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
                         states.put(id, line);
+                        hidden(id, st.contains("away"));
                         String pkg = pkgOf.get(id);
                         if (pkg != null && remembers(pkg)) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
                         if (pkg != null && st.contains("fullscreen")) forgetShape(id, pkg);
@@ -258,9 +268,11 @@ final class DesktopTasks {
                     } else if (w[0].equals("focus")) {
                         active = id;
                         wanted = 0;
+                        leaving.remove(id);
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
+                        raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
                     } else if (w[0].equals("owner") && id >= 0) {
                         final int uid = id;
@@ -609,8 +621,8 @@ final class DesktopTasks {
         try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
     }
 
-    /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b, String clicked) {
+    /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing, or "attention ID" for a window the desktop does not show */
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b, String clicked, boolean front, boolean up) {
         Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
@@ -625,7 +637,9 @@ final class DesktopTasks {
             wanted = id;
             return;
         }
-        if (b == null || b.taskId == id) return;
+        // nobody sees what starts in a window the desktop does not show: another app's dialog there, or an app that wants to the front
+        final boolean unseen = (hidden.contains(id) || leaving.contains(id)) && (front || caller != uid(ctx, pkg));
+        if (b == null || b.taskId == id) { if (unseen) attention(id, up); return; }
         final int by = b.taskId;
         // the app goes on to its next activity before its window is active (PackageInstaller): still the wanted start
         if (id == wanted && caller == uid(ctx, pkg)) return;
@@ -640,6 +654,33 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         kept = by;
         atm.setFocusedTask(by);
+        if (unseen) attention(id, up);
+    }
+
+    // tasks whose window the desktop does not show (minimized): Android keeps them resumed, their apps count as in the background
+    private static final java.util.Set<Integer> hidden = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    // tasks whose window the desktop was asked to minimize, until it is active again: it tells of it later (KWin 0.3 s)
+    private static final java.util.Set<Integer> leaving = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    // tasks away on the desktop that Android has brought to its front: the start was allowed to come before the user
+    private static final java.util.Set<Integer> raised = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final boolean GNOME = java.util.Arrays.asList(String.valueOf(System.getenv("XDG_CURRENT_DESKTOP")).split(":")).contains("GNOME");
+
+    /** KWin shows the window instead of marking it where no window is active: not for a start that Android keeps in the background (up false) */
+    private static void attention(int id, boolean up) {
+        if (up || active != 0 || GNOME) send("attention " + id);
+        else D.log("desktop tasks: task " + id + " started in the background, no window of Android active: no attention asked for");
+    }
+
+    private static void minimize(int id) {
+        leaving.add(id);
+        send("minimize " + id);
+    }
+
+    private static void hidden(int id, boolean now) {
+        if (!(now ? hidden.add(id) : hidden.remove(id))) return;
+        com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).setTaskHiddenByHost(id, now);
     }
 
     private static int kept;   // the task that got the focus back from the last one started without the user
@@ -668,7 +709,7 @@ final class DesktopTasks {
         int n = 0;
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
             if (e.getValue().startsWith("app ")) {
-                send("minimize " + e.getKey());
+                minimize(e.getKey());
                 if (!shownTasks.contains(e.getKey())) homeFirst.add(e.getKey());
                 n++;
             }
@@ -714,7 +755,8 @@ final class DesktopTasks {
                 if (what.equals("close")) {
                     long token = Binder.clearCallingIdentity();
                     try { close(served, id); } finally { Binder.restoreCallingIdentity(token); }
-                } else send(line);
+                } else if (what.equals("minimize")) minimize(id);
+                else send(line);
                 return true;
             }).get(5, java.util.concurrent.TimeUnit.SECONDS);
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The world's audio effects (AOSP's reference effects HAL reads it from vendor/etc): AOSP's example configuration
-     (hardware/interfaces/audio/aidl/default/audio_effects_config.xml) without its pre-processing (named limit, AHL 8.3 §8):
+     (hardware/interfaces/audio/aidl/default/audio_effects_config.xml) without its pre-processing (named limit):
      no acoustic echo canceller (the audio HAL has no echo reference, the desktop's sound server mixes what plays; AOSP's
      canceller of libpreprocessingaidl would take the recording itself as its far end), and no noise suppressor or gain
      control, which AudioFlinger hands to the audio HAL's input stream (addEffect), which runs none. AcousticEchoCanceler,
