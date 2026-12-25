@@ -1,0 +1,49 @@
+fs-verity as far as the apps' file system has it
+
+/data/app lies in the user's home on any file system of the desktop, and XFS
+for one has no fs-verity. An APK with a v4 signature (.idsig) then failed to
+install (INSTALL_FAILED_BAD_SIGNATURE). VerityUtils.isFsVeritySupported() now
+also asks ro.ahl.fs_verity, which the broker sets from a probe at boot. Where it
+is false an .idsig is ignored and the APK installs as one without it: its v2 or
+v3 signature is verified in full. FileIntegrityManager.isApkVeritySupported()
+answers the same.
+
+diff --git a/core/java/android/util/apk/ApkSignatureSchemeV4Verifier.java b/core/java/android/util/apk/ApkSignatureSchemeV4Verifier.java
+--- a/core/java/android/util/apk/ApkSignatureSchemeV4Verifier.java
++++ b/core/java/android/util/apk/ApkSignatureSchemeV4Verifier.java
+@@ -93,6 +93,9 @@
+                 // v4 signature file (including a raw root hash) is managed separately. We need to
+                 // ensure the signed data from the file is consistent with the actual file.
+                 needsConsistencyCheck = true;
++                if (!VerityUtils.isFsVeritySupported()) {
++                    throw new SignatureNotFoundException("No fs-verity for the .idsig");
++                }
+ 
+                 final File idsig = new File(apk.getAbsolutePath() + V4Signature.EXT);
+                 try (var fis = new FileInputStream(idsig.getAbsolutePath())) {
+diff --git a/core/java/com/android/internal/security/VerityUtils.java b/core/java/com/android/internal/security/VerityUtils.java
+--- a/core/java/com/android/internal/security/VerityUtils.java
++++ b/core/java/com/android/internal/security/VerityUtils.java
+@@ -56,7 +56,9 @@
+     private static final int HASH_SIZE_BYTES = 32;
+ 
+     public static boolean isFsVeritySupported() {
+-        return Build.VERSION.DEVICE_INITIAL_SDK_INT >= Build.VERSION_CODES.R;
++        // The system probes the apps' file system at boot; unset: not probed.
++        return Build.VERSION.DEVICE_INITIAL_SDK_INT >= Build.VERSION_CODES.R
++                && SystemProperties.getBoolean("ro.ahl.fs_verity", true);
+     }
+ 
+     /** Enables fs-verity for the file without signature. */
+diff --git a/services/core/java/com/android/server/pm/PackageInstallerSession.java b/services/core/java/com/android/server/pm/PackageInstallerSession.java
+--- a/services/core/java/com/android/server/pm/PackageInstallerSession.java
++++ b/services/core/java/com/android/server/pm/PackageInstallerSession.java
+@@ -1761,6 +1761,8 @@
+ 
+     @GuardedBy("mLock")
+     private void enableFsVerityToAddedApksWithIdsig() throws PackageManagerException {
++        // Without fs-verity the .idsig counts for nothing: the APK's v2 or v3 signature is verified.
++        if (!VerityUtils.isFsVeritySupported()) return;
+         try {
+             List<File> files = getAddedApksLocked();
+             for (var file : files) {
