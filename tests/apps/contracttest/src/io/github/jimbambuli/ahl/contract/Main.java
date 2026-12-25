@@ -64,6 +64,7 @@ public class Main extends Activity {
         sizes();
         new Thread(this::tethering).start();
         traffic();
+        log("verity " + getSystemService(android.security.FileIntegrityManager.class).isApkVeritySupported());
         new Thread(Main::agreement).start();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
