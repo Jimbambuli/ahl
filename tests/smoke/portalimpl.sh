@@ -1,7 +1,7 @@
 #!/bin/bash
-# portalimpl.sh DIR [documents]: in a test's private session a real xdg-desktop-portal with the fake backend portalimpl.py (FileChooser, AppChooser, Email, ScreenCast) chosen by the test's portals.conf; never the machine's system bus. "documents": also the permission store and document portal (FUSE at $XDG_RUNTIME_DIR/doc, unmounted at the end). Ends on TERM. Logs in DIR.
+# portalimpl.sh DIR [documents]: in a test's private session a real xdg-desktop-portal with the fake backend portalimpl.py (FileChooser, AppChooser, Email, ScreenCast) chosen by the test's portals.conf; never the machine's system bus (AHL_IMPL_SYSTEM_BUS: the test's own). "documents": also the permission store and document portal (FUSE at $XDG_RUNTIME_DIR/doc, unmounted at the end). Ends on TERM. Logs in DIR.
 D=$(mkdir -p $1 && readlink -f $1); B=$(dirname $(readlink -f $0)); DOCS=$2
-export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus XDG_DESKTOP_PORTAL_DIR=$D/portals XDG_CURRENT_DESKTOP=ahl
+export DBUS_SYSTEM_BUS_ADDRESS=${AHL_IMPL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus} XDG_DESKTOP_PORTAL_DIR=$D/portals XDG_CURRENT_DESKTOP=ahl
 mkdir -p $D/portals $XDG_CONFIG_HOME/xdg-desktop-portal
 # only test programs as targets: XDP sees only the test's XDG_DATA_HOME desktop entries; the machine's MIME database and GSettings schemas stay
 mkdir -p $D/share; ln -sfn /usr/share/mime $D/share/mime; ln -sfn /usr/share/glib-2.0 $D/share/glib-2.0; export XDG_DATA_DIRS=$D/share
