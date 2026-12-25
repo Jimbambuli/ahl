@@ -3040,7 +3040,7 @@ void State::leaveSession(Task* t) {
 // it: the session does not have the window while it is (mu held; at each change, as the world may end any time)
 void State::keepPlace(Task* t) {
     auto it = appSessions.find(t->appId);
-    if (t->sessionName.empty() || t->suspended == (t->session == nullptr) || it == appSessions.end()) return;
+    if (!kwin || t->sessionName.empty() || t->suspended == (t->session == nullptr) || it == appSessions.end()) return;   // (Mutter: suspended when covered, too)
     if (t->suspended) {
         xdg_session_v1_remove_toplevel(it->second->session, t->sessionName.c_str());
         xdg_toplevel_session_v1_destroy(t->session);
