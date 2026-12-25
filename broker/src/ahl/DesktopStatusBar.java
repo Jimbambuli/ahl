@@ -44,6 +44,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
     private final android.os.Messenger promptBar;
     private long promptId = -1;
     private android.os.Messenger promptDialog;
+    private IBiometricSysuiReceiver promptReceiver;
     private final java.util.ArrayList<android.os.Message> promptQueue = new java.util.ArrayList<>();
 
     private DesktopStatusBar(Context ctx) {
@@ -103,7 +104,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             boolean credentialAllowed, boolean requireConfirmation, int userId, long operationId, String opPackageName, long requestId) {
         prompts.post(() -> {
             if (promptId != -1) promptSend(PROMPT_HIDE, 0, 0, 0, null);
-            promptId = requestId; promptDialog = null; promptQueue.clear();
+            promptId = requestId; promptDialog = null; promptReceiver = sysuiReceiver; promptQueue.clear();
             Bundle x = new Bundle();
             x.putParcelable("prompt", promptInfo);
             x.putBinder("receiver", sysuiReceiver.asBinder());
@@ -166,9 +167,20 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             return true;
         }
         promptDialog = m.replyTo;
+        // its process ends without an answer (a crash, no memory): cancelled, as a dialog whose window the desktop closed. One answered or hidden is no session of BiometricService any more
+        try { promptDialog.getBinder().linkToDeath(() -> prompts.post(() -> promptDied(id)), 0); }
+        catch (RemoteException e) { promptDied(id); return true; }
         for (android.os.Message q : promptQueue) try { promptDialog.send(q); } catch (RemoteException e) { break; }
         promptQueue.clear();
         return true;
+    }
+
+    private void promptDied(long id) {
+        if (id != promptId) return;
+        D.log("broker: biometric prompt: the dialog of request " + id + " ended with its process");
+        promptId = -1;
+        try { promptReceiver.onDialogDismissed(android.hardware.biometrics.BiometricPrompt.DISMISSED_REASON_USER_CANCEL, null); }
+        catch (RemoteException e) { }
     }
 
     @Override public void setIcon(String slot, StatusBarIcon icon) {}
