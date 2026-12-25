@@ -146,7 +146,6 @@ final class Shell {
                             }
                             int rs = status(rc.result());
                             if (rs != 0) return rs;
-                            if (have == null) config("added", file.packageName, null);
                         } else pi.abandonSession(id);
                     } finally {
                         java.io.File[] l = tmp.listFiles();

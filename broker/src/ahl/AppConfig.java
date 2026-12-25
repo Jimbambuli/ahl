@@ -247,7 +247,6 @@ final class AppConfig {
             android.content.pm.ApplicationInfo a = info(pm, pkg);
             if (a == null) throw new IllegalArgumentException("not installed: " + pkg);
             if (method.equals("file")) return file(pm, pkg, x);
-            if (method.equals("added")) { AppAudio.awaitAdded(pkg, a.uid); return null; }
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
