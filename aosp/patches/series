@@ -63,6 +63,7 @@ frameworks/base frameworks-base-0033-caller-of-an-rpc-transaction.diff
 frameworks/base frameworks-base-0034-fs-verity-of-the-apps-file-system.diff
 frameworks/base frameworks-base-0035-rank-of-a-task-that-hides.diff
 frameworks/base frameworks-base-0036-background-starts-of-a-hidden-window.diff
+frameworks/base frameworks-base-0037-rotation-without-a-remote.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-from-the-hosts-libc.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-program-path-apart-from-argv0.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0003-no-dlopen-after-a-guest-fork.diff
