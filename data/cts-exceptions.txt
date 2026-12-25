@@ -1461,3 +1461,6 @@ android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_wi
 
 [an activity started with the type HOME is taken for the home screen, which is the desktop itself (ahl.DesktopTasks): it has no window, so none has the focus]
 android.server.wm.activity.StartActivityTests#testNormalActivityCanNotSetActivityType
+
+[the GPU's uniform buffer alignment (4 bytes on AMD's): the test wants a multiple of a vec4]
+com.android.angle.cts.AngleEnd2EndHostTest#UniformBufferTest.MultipleSizesSmallBeforeBig/ES3_Vulkan
