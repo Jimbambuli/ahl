@@ -432,6 +432,7 @@ struct WaylandFrameComposer::State {
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
+        std::string sessionName;   // its name there; empty: it is in none
         bool suspended = false;    // the desktop shows nothing of it (KWin: minimized; Mutter: covered as well, after 3 s)
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
         std::string exportHandle;
@@ -602,6 +603,7 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, std::string> sessionOf;   // the broker's word per task
     void joinSession(Task* t);
     void leaveSession(Task* t);
+    void keepPlace(Task* t);
     void createLayer(Task* t, uint32_t level, const char* ns);
     void makeWindow(Task* t, const std::string& title, const std::string& appId);
     void setMaxSize(Task* t);
@@ -1123,6 +1125,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
         if (!t->system()) {
             t->st->tellState(t);
+            t->st->keepPlace(t);
             t->st->resize(t);
         }
     }
@@ -2992,7 +2995,7 @@ void State::setMaxSize(Task* t) {
 // takes the app's window's place ("main"), others are new in it
 void State::joinSession(Task* t) {
     auto told = sessionOf.find(t->id);
-    if (sessionManager == nullptr || told == sessionOf.end() || t->toplevel == nullptr || t->session != nullptr) return;
+    if (sessionManager == nullptr || told == sessionOf.end() || t->toplevel == nullptr || !t->sessionName.empty()) return;
     auto& a = appSessions[t->appId];
     if (a == nullptr) {
         a = std::make_unique<AppSession>();
@@ -3004,6 +3007,7 @@ void State::joinSession(Task* t) {
     }
     const std::string name = a->names.count("main") == 0 ? "main" : "task" + std::to_string(t->id);
     a->names.insert(name);
+    t->sessionName = name;
     a->windows++;
     t->session = name == "main" ? xdg_session_v1_restore_toplevel(a->session, t->toplevel, name.c_str())
                                 : xdg_session_v1_add_toplevel(a->session, t->toplevel, name.c_str());
@@ -3012,14 +3016,30 @@ void State::joinSession(Task* t) {
 }
 
 void State::leaveSession(Task* t) {
-    if (t->session == nullptr) return;
-    xdg_toplevel_session_v1_destroy(t->session);
+    if (t->sessionName.empty()) return;
+    t->sessionName.clear();
+    if (t->session != nullptr) xdg_toplevel_session_v1_destroy(t->session);
     t->session = nullptr;
     auto it = appSessions.find(t->appId);
     if (it == appSessions.end()) return;
     if (--it->second->windows > 0) return;   // (a name is not given twice in one session object: it stays taken)
     xdg_session_v1_destroy(it->second->session);   // the desktop keeps it for the app's next window
     appSessions.erase(it);
+}
+
+// KWin keeps with a window's place that it was minimized, and starts the app's next window minimized, whatever token opens
+// it: the session does not have the window while it is (mu held; at each change, as the world may end any time)
+void State::keepPlace(Task* t) {
+    auto it = appSessions.find(t->appId);
+    if (t->sessionName.empty() || t->suspended == (t->session == nullptr) || it == appSessions.end()) return;
+    if (t->suspended) {
+        xdg_session_v1_remove_toplevel(it->second->session, t->sessionName.c_str());
+        xdg_toplevel_session_v1_destroy(t->session);
+        t->session = nullptr;
+    } else {
+        t->session = xdg_session_v1_add_toplevel(it->second->session, t->toplevel, t->sessionName.c_str());
+        xdg_toplevel_session_v1_add_listener(t->session, &kToplevelSession, t);
+    }
 }
 
 // A dialog of the system (no task) asks the user, over the app the user works in, as on a device: while a window of an
