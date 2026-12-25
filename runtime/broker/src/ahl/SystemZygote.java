@@ -19,6 +19,10 @@ final class SystemZygote {
         });
     }
 
+    private static final String EXEMPTIONS = "--set-api-denylist-exemptions";
+    /** ActivityManagerService's exemptions of hidden APIs (hidden_api_blacklist_exemptions): every app's zygote gets them before its next fork */
+    private static volatile List<String> exemptions = List.of();
+
     private static void daemon(String name, Runnable r) {
         Thread t = new Thread(r, name);
         t.setDaemon(true);
@@ -52,6 +56,10 @@ final class SystemZygote {
                     o.writeInt(child != null ? start(args, child) : !args.contains("--start-child-zygote") ? start(args, null)
                             : args.contains(APP_ZYGOTE_INIT) ? startAppChild(args) : startChild(args));
                     o.writeBoolean(false);
+                } else if (child == null && args.contains(EXEMPTIONS)) {
+                    exemptions = List.copyOf(args.subList(args.indexOf(EXEMPTIONS) + 1, args.size()));
+                    D.log("system zygote: " + exemptions.size() + " exemptions of hidden APIs");
+                    o.writeInt(0);
                 } else {
                     o.writeInt(0);
                 }
@@ -635,7 +643,23 @@ final class SystemZygote {
 
         /** ZygoteProcess' request on a connection of its own: the pid in the app's pid namespace, or -1 */
         int fork(List<String> args) throws java.io.IOException {
+            tellExemptions();
             return fork(socket, args);
+        }
+
+        private List<String> told = List.of();   // the exemptions its zygote has; a new one: none
+
+        private synchronized void tellExemptions() throws java.io.IOException {
+            List<String> now = exemptions;
+            if (now.equals(told)) return;
+            List<String> args = new ArrayList<>(now);
+            args.add(0, EXEMPTIONS);
+            try (android.net.LocalSocket c = connect(socket)) {
+                send(c, args);
+                int status = new java.io.DataInputStream(c.getInputStream()).readInt();
+                if (status != 0) throw new java.io.IOException("exemptions of hidden APIs: the zygote answered " + status);
+            }
+            told = now;
         }
 
         static int fork(String path, List<String> args) throws java.io.IOException {

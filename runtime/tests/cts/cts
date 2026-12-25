@@ -230,13 +230,22 @@ def available():
     return int(re.search(r'MemAvailable: +(\d+)', Path('/proc/meminfo').read_text())[1]) / 2 ** 20
 
 
-def guard(limit, stages, end):
-    """Ends the run, in order as ^C does, before the machine has less than limit GB available: others work on it. At half the limit its processes are killed; --resume goes on after both."""
-    while available() >= limit: time.sleep(1)
-    print(f'cts: less than {limit:g} GB of memory available: the run ends (cts run --resume goes on)', flush=True); end()
-    for p in list(DUMPS): p.kill()
+def disk(path): return shutil.disk_usage(next(p for p in (path, *path.parents) if p.exists()))
+
+
+def shortage(memory, disks, part=1):
+    """What the machine has less of than part of the limits (GB): the memory, or a disk of [(path, limit)]; None: nothing"""
+    if available() < memory * part: return f'{memory * part:.0f} GB of memory'
+    return next((f'{limit * part:.0f} GB on the disk of {path}' for path, limit in disks if disk(path).free / 2 ** 30 < limit * part), None)
+
+
+def guard(memory, disks, stages, end):
+    """Ends the run, in order as ^C does, before the machine runs short of memory or disk: others work on it. At half a limit its processes are killed; --resume goes on after both."""
+    while not (what := shortage(memory, disks)): time.sleep(1)
+    print(f'cts: less than {what} free: the run ends (cts run --resume goes on)', flush=True); end()
     while True:
-        if available() < limit / 2:
+        for p in list(DUMPS): p.kill()
+        if shortage(memory, disks, 0.5):
             for s in list(stages.values()):
                 if s.process and s.process.poll() is None: os.killpg(s.process.pid, signal.SIGKILL)
         time.sleep(1)
@@ -299,11 +308,14 @@ def run(a):
         ended.set()
         for s in list(stages.values()):
             if s.process and s.process.poll() is None: s.process.terminate()
-    threading.Thread(target=guard, args=(a.min_free, stages, end), daemon=True).start()
+    out = (a.resume or a.out or CTS / 'runs' / time.strftime('%Y%m%d-%H%M%S')).resolve()
+    disks = [(p, min(disk(p).total / 2 ** 30 / 10, 50)) for p in (out, CTS, Path('/tmp'))]   # the worlds' data, the suite, a tmpfs in the memory
+    if a.min_disk is not None: disks[0] = out, a.min_disk
+    threading.Thread(target=guard, args=(a.min_free, disks, stages, end), daemon=True).start()
     if resume:
-        out = a.resume.resolve(); plan = json.loads((out / 'run.json').read_text())
+        plan = json.loads((out / 'run.json').read_text())
     else:
-        out = (a.out or CTS / 'runs' / time.strftime('%Y%m%d-%H%M%S')).resolve(); names = select(a, lists); plan = {}
+        names = select(a, lists); plan = {}
         if (out / 'run.json').exists(): sys.exit(f'cts: {out} has a run (--resume)')
         if len(os.fsencode(out / f'{max(KINDS, key=len)}/w{a.worlds}/run/ahl')) > 78: sys.exit(f'cts: {out}: too long a path for the sockets of its worlds, name a shorter one (--out)')
         for n in names: plan.setdefault(next((k for k in KINDS[1:] if match(n.split(':')[0], lists.get(k, []))), 'plain'), []).append(n)
@@ -337,7 +349,7 @@ def run(a):
 # results
 
 class Module:
-    def __init__(self, name): self.name, self.done, self.why, self.tests, self.missing = name, True, '', {}, False
+    def __init__(self, name): self.name, self.done, self.why, self.tests, self.missing, self.unready = name, True, '', {}, False, []
 
     def state(self):
         if self.missing or not self.done: return 'UNFINISHED'
@@ -354,12 +366,16 @@ def read(run):
             mod = out.setdefault(m.get('name'), Module(m.get('name')))
             mod.done &= m.get('done') == 'true'
             for r in m.iter('Reason'): mod.why = r.get('message', '')
+            unready = set(re.findall(r"invalid method 'null' \(([\w.$]+)", mod.why))   # @BeforeClass failed: no test of the class ran, which Tradefed's merging of runs calls a pass
             for case in m.iter('TestCase'):
+                if case.get('name') in unready: mod.unready.append(case.get('name')); continue
                 for t in case.iter('Test'):
                     r = 'ok' if t.get('result') == 'pass' else 'skip' if t.get('result') in ('ASSUMPTION_FAILURE', 'IGNORED') or t.get('skipped') == 'true' else 'FAIL'
                     mod.tests[f'{case.get("name")}#{t.get("name")}'] = r, html.unescape(t.findtext('.//StackTrace') or '').strip()
     not_here = {n for d in stages for f in d.glob('logs/*/inv_*/host_log_*') for n in   # a module that asks for a feature the device has not: no result of it
                 re.findall(r'module_controller applied and module \S+ (\S+) should not run', f.read_text(errors='replace'))}
+    for m in out.values():   # Tradefed calls a module done whose tests a crash took away, after a retry even without an error
+        if not m.tests and m.done and m.name not in not_here: m.done, m.why = False, 'done, but without a single test'
     plan = run / 'run.json' if (run / 'run.json').exists() else run.parent / 'run.json'
     if plan.exists():
         for kind, names in json.loads(plan.read_text()).items():
@@ -380,11 +396,12 @@ def the_run(run):
     return run.resolve()
 
 
-def known_failures(): return {line.split()[0]: head for head, line in heads(ROOT / 'data/cts-exceptions.txt')}
+def known_failures(name='exceptions'): return {line.split()[0]: head for head, line in heads(ROOT / f'data/cts-{name}.txt')}
 
 
 def result(a):
-    known, count, problems, a.run = known_failures(), {}, 0, the_run(a.run)
+    known, unreliable, count, problems, a.run = known_failures(), known_failures('unreliable'), {}, 0, the_run(a.run)
+    shaky = []
     part = any((d / 'sample.json').exists() for d in (a.run, a.run.parent))
     for d in a.run.glob('*/results'):
         if results(d.parent) and not finished(results(d.parent)[-1]): print(f'{d.parent.name}: ended before its end (run --resume), without results of its last session'); problems += 1
@@ -393,15 +410,18 @@ def result(a):
         for t, (r, _) in m.tests.items():
             if r == 'FAIL': red[base(t)] = red.get(base(t), 0) + 1
             elif r == 'ok' and not (part and '[' in t): green.add(base(t))   # a sample may have left the red parameters out
-        new = [t for t in red if t not in known]; fixed = [t for t in green if t in known and t not in red]
+        new = [t for t in red if t not in known and t not in unreliable]; fixed = [t for t in green if t in known and t not in red]
         n = {r: sum(1 for x, _ in m.tests.values() if x == r) for r in ('ok', 'skip', 'FAIL')}
         state = m.state()
         if state == 'ran': state = 'red' if new else 'ok'
         count[state] = count.get(state, 0) + 1; problems += len(new) + len(fixed) + (state == 'UNFINISHED')
-        print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({len(red) - len(new)} known, {len(new)} new), {n["skip"]} skipped')
+        print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({sum(t in known for t in red)} known, {len(new)} new), {n["skip"]} skipped')
         if state == 'UNFINISHED': print(f'  {"no result: not run" if m.missing else m.why.splitlines()[0] if m.why else "ended before its last test"}')
+        for c in m.unready: print(f'  did not run, its @BeforeClass failed: {c}')
         for t in sorted(new): print(f'  new red    {t}')
+        shaky += sorted(t for t in red if t in unreliable and t not in known)
         for t in sorted(fixed): print(f'  passes, but is in data/cts-exceptions.txt: {t}')
+    if shaky: print(f'{len(shaky)} red, but unreliable (data/cts-unreliable.txt), not counted:', *shaky, sep='\n  ')
     print('cts: ' + ', '.join(f'{v} {k}' for k, v in sorted(count.items())) + f'; {problems} problems')
     return 1 if problems else 0
 
@@ -447,6 +467,7 @@ def main():
     r.add_argument('--out', type=Path, metavar='RUN', help='directory of the run (default: a new one in work/cts/runs)')
     r.add_argument('--resume', type=Path, metavar='RUN', help='go on with a run that was ended')
     r.add_argument('--min-free', type=float, default=os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') / 2 ** 32, metavar='GB', help='end the run when the machine has less memory available (default: a quarter of its memory, %(default).0f GB)')
+    r.add_argument('--min-disk', type=float, metavar='GB', help="end the run when the disk of RUN has less free (default: a tenth of it, at most 50 GB; so too for the suite's disk and /tmp)")
     r.add_argument('--failed', action='store_true', help='with --resume: the failed tests again too')
     r.add_argument('modules', nargs='*', metavar='MODULE[:CLASS[#METHOD]]'); r.set_defaults(f=run)
     x = s.add_parser('result', help='each module against data/cts-exceptions.txt'); x.add_argument('run', nargs='?', type=Path); x.set_defaults(f=result)

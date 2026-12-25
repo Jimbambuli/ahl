@@ -37,7 +37,7 @@ native dnsresolver     ConnectivityService's constructor takes IDnsResolver (Con
 #                       BPF maps with packages/modules/Connectivity without-the-bpf-filesystem
 native lmkd            AOSP's low memory killer daemon (init class core), unchanged but for one patch (system/memory/lmkd oom-scores-without-privileges): ProcessList's
 #                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
-#                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, and reports
+#                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, but none the user sees or hears, and reports
 #                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
 #                       ro.lmk.* of the product (ahl_x86_64.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
 native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),
@@ -366,11 +366,28 @@ omits updateSystemUiContext for a display inset by property: none
 omits getSystemUiServiceComponent no SystemUI: wm.onSystemUiStarted alone
 #
 # Stand-ins (named gaps, draft 7.2 §4): NAME DESCRIPTOR zero:METHODS, then why. The methods of zero: (comma-separated, * for
-# all) are answered without an exception and with zero values, every other one with EX_UNSUPPORTED_OPERATION (draft 7.2 §4:
-# what is not implemented fails); each method is logged once. Those with a class of their own answer some calls (ahl.StandIns).
+# all) are answered without an exception and with zero values. Those with a class of their own answer some calls (ahl.StandIns).
+# Every other method is named in a line "refused NAME METHODS why" and fails with a ServiceSpecificException, as a native service
+# fails; the build checks that none is missing (tools/standin-list.py). Apps reach netstats alone, which refuses nothing. Each
+# method is logged once.
 # The zero lists hold the calls the services make in the smoke runs (broker.log "stand-in: NAME METHOD").
 standin installd android.os.IInstalld zero:invalidateMounts,migrateAppData,fixupAppData,cleanupInvalidPackageDirs,createUserData,setFirstBoot,isQuotaSupported,setAppQuota,destroyCeSnapshotsNotSpecified   no installd: app data without chown, in the place the app sees (draft 7.2 §4); no quotas on its volume (isQuotaSupported false, as installd on a file system without them), so the sizes of apps, users and the shared storage are measured as installd measures them then; setAppQuota: installd only notes an app's cache quota for its freeCache, which is not answered here (StorageStatsService's CacheQuotaStrategy sets them at boot and when recalculated); destroyCeSnapshotsNotSpecified: RollbackManagerService clears at boot, no snapshots are kept; StandIns.Installd
+refused installd freeCache StorageManager.allocateBytes on a full disk: the IOException of a device that cannot free enough
+refused installd createFsveritySetupAuthToken,enableFsverity FileIntegrityManager.setupFsVerity (system API): IOException
+refused installd getAppCrates,getUserCrates StorageStatsManager.queryCrates* (test API): IOException
+refused installd snapshotAppData,restoreAppDataSnapshot,destroyAppDataSnapshot rollbacks (RollbackManager, system API): the rollback fails
+refused installd destroyUserData,reconcileSdkData,restoreconAppData,linkNativeLibraryDirectory,migrateLegacyObbData,moveCompleteApp,onPrivateVolumeRemoved,tryMountDataMirror further users, SDK sandboxes, SELinux labels, 32-bit libraries, adopted volumes: the system logs the failure
+refused installd clearAppProfiles,controlDexOptBlocking,copySystemProfile,createProfileSnapshot,deleteOdex,deleteReferenceProfile,destroyAppProfiles,destroyProfileSnapshot,dexopt,dumpProfiles,getOdexVisibility,hashSecondaryDexFile,mergeProfiles,moveAb,prepareAppProfile,reconcileSecondaryDexFile,rmdex ART Service's artd does it since Android 14
 standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it (draft 7.1 §4); StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket (AHL 8.3 §15), unmount, setupAppDir; getStorageSize)
+refused vold createObb,destroyObb StorageManager.mountObb: OnObbStateChangeListener gets ERROR_COULD_NOT_MOUNT (a loop device needs root)
+refused vold openAppFuseFile StorageManager.openProxyFileDescriptor: its mount has ended already (mountAppFuse), IOException
+refused vold addAppIds,addSandboxIds,destroySandboxForApp,ensureAppDirsCreated,prepareSandboxForApp,remountAppStorageDirs,remountUid,unmountAppStorageDirs,bindMount,abortFuse mounts of the shared storage per app: box.sh makes them
+refused vold benchmark,createStubVolume,destroyStubVolume,encryptFstab,forgetPartition,format,fstrim,moveStorage,mountFstab,partition disks and volumes are the desktop's
+refused vold abortIdleMaint,getStorageLifeTime,getWriteAmount,getWriteBoosterBufferAvailablePercent,getWriteBoosterBufferSize,getWriteBoosterLifeTimeEstimate,refreshLatestWrite,runIdleMaint,setGCUrgentPace,setWriteBoosterBufferFlush,setWriteBoosterBufferOn the flash's upkeep is the desktop's
+refused vold abortChanges,isCheckpointing,markBootAttempt,needsRollback,prepareCheckpoint,resetCheckpoint,restoreCheckpoint,restoreCheckpointPart,startCheckpoint,supportsBlockCheckpoint,supportsFileCheckpoint no checkpoints of /data (supportsCheckpoint: false)
+refused vold createUserStorageKeys,destroyDsuMetadataKey,destroyUserStorage,destroyUserStorageKeys,earlyBootEnded,fbeEnable,initUser0,lockCeStorage,onUserRemoved,setStorageBindingSeed,unlockCeStorage no file-based encryption, no further users
+refused vold incFsEnabled,mountIncFs,setIncFsMountOptions,unmountIncFs no incremental file system
+refused vold monitor,shutdown no process of vold to watch or to end; the caller logs it
 standin storaged android.os.IStoraged zero:onUserStarted,onUserStopped,getRecentPerf   no storaged (statistics of the flash's wear, dumpsys only): without the name
 #                       StorageManagerService asks for it every second, and its reset at the boot's end throws before it takes the user's unlock
 #                       again that it dropped (restoreSystemUnlockedUsers): the shared storage then stays "unmounted" for every app
@@ -389,4 +406,8 @@ standin netd android.net.INetd zero:isAlive,registerUnsolicitedEventListener,net
 #                       bandwidthEnableDataSaver: its zero is netd's false (not done); NetworkManagementService would not catch an exception
 #                       strictUidCleartextPenalty: a failure would end each app whose StrictMode.VmPolicy detects cleartext traffic (detectAll); nothing is detected
 #                       ipSecSetEncapSocketOwner: no traffic is counted for the owner
-standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)
+refused netd bandwidthAddNaughtyApp,bandwidthAddNiceApp,bandwidthRemoveInterfaceAlert,bandwidthRemoveNaughtyApp,bandwidthRemoveNiceApp,bandwidthSetGlobalAlert,bandwidthSetInterfaceAlert,firewallAddUidInterfaceRules,firewallEnableChildChain,firewallRemoveUidInterfaceRules,firewallReplaceUidChain,firewallSetInterfaceRule,firewallSetUidRule,trafficSetNetPermForUids,trafficSwapActiveStatsMap limits and rules: the Connectivity module keeps them itself
+refused netd clatdStart,clatdStop,getFwmarkForNetwork,getOemNetd,getProcSysNet,idletimerAddInterface,idletimerRemoveInterface,setIPv6AddrGenMode,socketDestroy,wakeupAddInterface,wakeupDelInterface the system logs the failure
+refused netd interfaceClearAddrs,interfaceDelAddress,interfaceGetCfg,interfaceGetList,interfaceSetCfg,interfaceSetEnableIPv6,interfaceSetIPv6PrivacyExtensions,networkAddRoute,networkAddUidRanges,networkCanProtect,networkCreatePhysical,networkCreateVpn,networkGetDefault,networkRemoveLegacyRoute,networkRemoveRoute,networkRemoveUidRanges,networkSetProtectAllow interfaces and routes are the desktop's
+refused netd ipfwdEnabled,ipfwdGetRequesterList,tetherApplyDnsInterfaces,tetherDnsList,tetherDnsSet,tetherGetStats,tetherInterfaceAdd,tetherInterfaceList,tetherInterfaceRemove,tetherIsEnabled,tetherOffloadGetAndClearStats,tetherOffloadGetStats,tetherOffloadRuleAdd,tetherOffloadRuleRemove,tetherOffloadSetInterfaceQuota,tetherStart,tetherStartWithConfiguration,tetherStop TetheringManager.startTethering: its callback gets an error, as where the interface cannot be set up
+standin netstats android.net.INetworkStatsService zero:unregisterUsageRequest,forceUpdate,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (the total and an interface from the kernel: ahl.HostTraffic; per app unsupported; its sessions: no recorded traffic, StandIns.NetstatsSession)

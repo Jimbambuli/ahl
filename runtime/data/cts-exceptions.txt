@@ -38,7 +38,6 @@ android.view.surfacecontrol.cts.SurfaceViewSyncTest#testVideoSurfaceViewRotated
 android.view.surfacecontrol.cts.SurfaceViewSyncTest#testVideoSurfaceViewTranslate
 
 [DnsResolverTest, MultinetworkApiTest: private DNS (DNS over TLS in strict mode, Settings private_dns_mode) is not followed: queries go to the network's servers in the clear, so the setting never shows as applied (CtsNetUtils.awaitPrivateDnsSetting)]
-android.net.cts.DnsResolverTest#testPrivateDnsBypass
 android.net.cts.DnsResolverTest#testRawQueryNXDomainInlineWithPrivateDns
 android.net.cts.DnsResolverTest#testRawQueryNXDomainWithPrivateDns
 android.net.cts.MultinetworkApiTest#testResNApiNXDomainPrivateDns
@@ -75,6 +74,9 @@ android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
 android.net.cts.networkpermission.updatestatspermission.UpdateStatsPermissionTest#testUpdateDeviceStatsPermission
 TagSocketTest#TagSocket
+TagSocketTest#TagSocketErrors
+android.net.cts.NetworkStatsManagerTest#testAppDetails
+android.net.cts.NetworkStatsManagerTest#testAppSummary
 
 [network: the test switches Wi-Fi off and on (that works in the CTS setup) and wants the socket on Wi-Fi aborted (ECONNABORTED): netd destroys it (SOCK_DESTROY), which needs CAP_NET_ADMIN; the two other cases fail after the first (Looper)]
 android.net.cts.api23test.ConnectivityManagerApi23Test#testConnectivityChanged_manifestRequestOnlyPreN_shouldReceiveIntent
@@ -118,6 +120,10 @@ android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats_NoAnim
 android.view.accessibility.cts.CaptioningManagerTest#testSetSystemAudioCaptionUiWithoutPermission_throwSecurityException
 android.view.accessibility.cts.CaptioningManagerTest#testSetSystemAudioCaptionWithoutPermission_throwSecurityException
 android.view.accessibility.cts.CaptioningManagerTest#testUserStyle
+android.view.accessibility.cts.CaptioningManagerTest#testChangeListener
+android.view.accessibility.cts.CaptioningManagerTest#testIsCallCaptioningEnabled
+android.view.accessibility.cts.CaptioningManagerTest#testProperties
+android.view.accessibility.cts.CaptioningManagerTest#testSystemAudioCaption
 
 [IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
@@ -128,6 +134,7 @@ android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
 android.drm.cts.DRMTest#testIsDrmDirectoryExist
 android.os.cts.EnvironmentTest#testEnvironment
+android.content.pm.cts.PackageManagerTest#testSettingAndReserveCopyVerityProtected
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
@@ -189,6 +196,11 @@ android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReasons_connectivity
 android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToSuggestionThenRemoveWithLingering
 android.app.cts.SystemFeaturesTest#testWifiFeature
+android.jobscheduler.cts.ConnectivityConstraintTest#testJobExecutes_afterAppIsKilled
+android.jobscheduler.cts.ConnectivityConstraintTest#testJobParametersNetwork
+android.jobscheduler.cts.UserInitiatedJobTest#testRestrictedBalToTop
+android.net.cts.ConnectivityManagerTest#testAcceptPartialConnectivity_validatedNetwork
+android.net.cts.ConnectivityManagerTest#testDefaultNetworkActiveListener
 
 [the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
@@ -353,6 +365,13 @@ android.hardware.input.cts.tests.UsbVoiceCommandTest#testVolumeKeys
 android.accessibilityservice.cts.BrailleDisplayControllerTest#connect
 android.hardware.cts.SensorHeadTrackerTest#testDiscontinuity
 android.hardware.cts.SensorHeadTrackerTest#testIsNotDynamicSensorDiscoverySupported
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_allowsReconnectionAfterDisconnect
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_alreadyConnected_throwsIllegalStateException
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_canConnectAfterFailedConnection
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_defaultExecutor_isSuccessful
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_multipleDevices_returnsCorrectDevice
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_multipleIdenticalDevices_returnsNotFoundError
+android.accessibilityservice.cts.BrailleDisplayControllerTest#connect_wrongUniq_returnsNotFoundError
 
 [incremental and streaming installation: DataLoaderManagerService is left out (data/system-services.txt: it needs the kernel's incfs), "Failed to find data loader manager service"; the shell command's cases [1] are the streaming ones, archived packages are installed that way too]
 android.content.pm.cts.ChecksumsTest#testArchivedDefaultChecksums
@@ -399,6 +418,12 @@ android.content.pm.cts.PackageManagerTest#testGetPackageInfo_apkInApex_hasApexPa
 android.content.pm.cts.PackageManagerTest#testGetPackageUid
 android.appsecurity.cts.PrivilegedUpdateTests#testPrivilegedAppUpgradePrioritiesPreservedOnReboot
 android.appsecurity.cts.PrivilegedUpdateTests#testUpdatedSystemAppPreservedOnReboot
+android.appsecurity.cts.PrivilegedUpdateTests#testDisableSystemApp
+android.appsecurity.cts.PrivilegedUpdateTests#testDisableUpdatedSystemApp
+android.appsecurity.cts.PrivilegedUpdateTests#testPrivilegedAppPriorities
+android.appsecurity.cts.PrivilegedUpdateTests#testPrivilegedAppUpgradeRestricted
+android.appsecurity.cts.PrivilegedUpdateTests#testSystemAppPriorities
+android.appsecurity.cts.PrivilegedUpdateTests#testUninstallDisabledUpdatedSystemApp_remainingDisabled
 
 [android.software.cts is not declared ("fully CTS compatible", frameworks/native/data/etc/android.software.cts.xml); with it declared all pass]
 android.content.pm.cts.PermissionFeatureTest#testPermissionRequiredFeatureDefined
@@ -1081,6 +1106,12 @@ android.thermal.cts.NativeThermalTest#testThermalHeadroomRegisterNullListener
 android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener
 android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener_magnificationConfigChangedWithoutAnimation_notifyConfigChanged
 android.accessibilityservice.cts.AccessibilityMagnificationTest#testTextLocations_changeWhenMagnified
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testGetMagnificationConfig_setConfigByLegacyApi_expectedResult
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener_magnificationConfigChangedWithAnimation_notifyConfigChanged
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetFullScreenConfigWithScaleOne_expectedConfig
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetMagnificationConfig_expectedConfig
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetMagnificationConfig_legacyApiExpectedResult
+android.accessibilityservice.cts.FullScreenMagnificationControllerTest#testActivityTransitions_alwaysOnEnabled_keepMagnifiedDisabled_zoomOut
 
 [an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app), which the shell or the test looks up in the world's /proc, and another app's process has the pid 0 (testDependencyDied waits for the provider's); /proc/1 is the init of the app's own sandbox (testHidePid2_direct); there is no process system_server whose pid the shell could find (testSafeInstallOfCorruptAPK)]
 android.app.cts.ActivityManagerAppExitInfoTest#testDependencyDied
@@ -1141,6 +1172,8 @@ android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestri
 android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedGroupsThenRequestsUnrestrictedHighPriorityGroups
 android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedGroupsThenRequestsUnrestrictedLowPriorityGroups
 android.permissionui.cts.EnhancedConfirmationManagerTest#grantDialogBlocksRestrictedPermissionsOfSameGroupTogether
+android.permissionui.cts.AppPermissionTest#installFromDownloadedFile_disabledAllowRadioButtonAndIfClickedAndRestrictedSettingDialog_SMSPermGroup
+android.permissionui.cts.AppPermissionTest#installFromLocalFile_disabledAllowRadioButtonAndIfClickedAndRestrictedSettingDialog_SMSPermGroup
 
 [the kernel is the machine's: it need not have /proc/config.gz (Fedora's has not), which the test reads (KernelConfigTest.getDeviceConfig)]
 android.security.cts.KernelConfigTest#testConfigDisableUsermodehelper
@@ -1151,6 +1184,8 @@ android.security.cts.KernelConfigTest#testConfigVmapStack
 
 [the desktop shows that the microphone is in use: no privacy chip of SystemUI, which the test looks for]
 android.voicerecognition.cts.RecognitionServiceMicIndicatorTest#testNonTrustedRecognitionServiceCanBlameCallingApp
+android.permissionui.cts.CameraMicIndicatorsPermissionTest#testCameraIndicator
+android.permissionui.cts.CameraMicIndicatorsPermissionTest#testMicIndicator
 
 [every task is a window of its own on the desktop, placed beside the others: a new one does not cover the activity below, which stays resumed and takes the touch beside it]
 android.server.wm.activity.ActivityRecordInputSinkTests#testOverlappingActivityInNewTask_BlocksTouches
@@ -1363,11 +1398,68 @@ com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNoUnderlyingNetwork
 com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNonNullUnderlyingNetwork
 com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNullUnderlyingNetwork
 
+[XFS has no fs-verity: an .idsig there counts for nothing (frameworks/base fs-verity-of-the-apps-file-system), so a wrong one does not end the installation, and the v2 or v3 signature is verified. Where the test worlds' files are on btrfs these tests pass]
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV41LegacyV4
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV41WrongBlockId
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV41WrongDigest
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithDifferentBlockSize
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithV2SignerDoesNotVerify
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithV2V3SignerDoesNotVerify
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithV3SignerDoesNotVerify
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongBlockSize
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongRawRootHash
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongSignatureBytes
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongSignatureBytesSize
+
 [the kernel is the machine's: it need not have /proc/config.gz (Fedora's has not), which the test reads (KernelConfigTest.getDeviceConfig)]
 android.security.cts.KernelConfigTest#testConfigFsVerity
 android.security.cts.KernelConfigTest#testConfigHardwareMitigations
 android.security.cts.KernelConfigTest#testConfigROData
 android.security.cts.KernelConfigTest#testConfigStackProtectorStrong
+
+[the desktop's NetworkManager runs Wi-Fi (owner's decision 14.12.2026, W1): apps, the shell among them, neither switch it nor add, change, restore or leave networks (the user restrictions HostWifi.java sets); no ClientModeManager, so no factory MAC address, traffic state, link layer statistics or restart of the subsystem; no Passpoint]
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromLegacyBackupFormat
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_0BackupFormat
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_1BackupFormat
+android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_2BackupFormat
+android.net.wifi.cts.WifiManagerTest#testAddNetworkPrivilegedMergingTypeSuccess
+android.net.wifi.cts.WifiManagerTest#testAddNetworkPrivilegedSuccess
+android.net.wifi.cts.WifiManagerTest#testAddOrUpdatePasspointConfiguration
+android.net.wifi.cts.WifiManagerTest#testAllowAutojoin
+android.net.wifi.cts.WifiManagerTest#testAllowAutojoinGlobal
+android.net.wifi.cts.WifiManagerTest#testAllowAutojoinPasspoint
+android.net.wifi.cts.WifiManagerTest#testBssidAllowlist
+android.net.wifi.cts.WifiManagerTest#testConnectWithNetworkId
+android.net.wifi.cts.WifiManagerTest#testConnectWithWifiConfiguration
+android.net.wifi.cts.WifiManagerTest#testDisableEphemeralNetwork
+android.net.wifi.cts.WifiManagerTest#testGetAllWifiConfigForMatchedNetworkSuggestion
+android.net.wifi.cts.WifiManagerTest#testGetCurrentNetworkWifiDisabled
+android.net.wifi.cts.WifiManagerTest#testGetCurrentNetworkWifiDisconnected
+android.net.wifi.cts.WifiManagerTest#testGetFactoryMacAddresses
+android.net.wifi.cts.WifiManagerTest#testGetLastCallerInfoForApi
+android.net.wifi.cts.WifiManagerTest#testGetPrivilegedConnectedNetworkSuccess
+android.net.wifi.cts.WifiManagerTest#testIs5GhzBandSupported
+android.net.wifi.cts.WifiManagerTest#testIs60GhzBandSupported
+android.net.wifi.cts.WifiManagerTest#testIs60GhzBandSupportedOnSOrNewer
+android.net.wifi.cts.WifiManagerTest#testIs6GhzBandSupported
+android.net.wifi.cts.WifiManagerTest#testIsWifiStandardsSupported
+android.net.wifi.cts.WifiManagerTest#testMacRandomizationSettingPasspoint
+android.net.wifi.cts.WifiManagerTest#testPasspointCapability
+android.net.wifi.cts.WifiManagerTest#testRefreshMacRandomization
+android.net.wifi.cts.WifiManagerTest#testRestartWifiSubsystem
+android.net.wifi.cts.WifiManagerTest#testSave
+android.net.wifi.cts.WifiManagerTest#testSecureEnterpriseConfigurationsAccepted
+android.net.wifi.cts.WifiManagerTest#testSetAndGetLinkLayerStatsPollingInterval
+android.net.wifi.cts.WifiManagerTest#testSetPasspointMeteredOverride
+android.net.wifi.cts.WifiManagerTest#testStartSubscriptionProvisioning
+android.net.wifi.cts.WifiManagerTest#testSuggestionBuilderNonPersistentRandomization
+android.net.wifi.cts.WifiManagerTest#testTrafficStateCallback
+android.net.wifi.cts.WifiManagerTest#testWifiLowLatencyLockListener
+android.net.wifi.cts.WifiManagerTest#testWifiManagerProperties
+android.net.wifi.cts.WifiManagerTest#testWifiManagerScanWhenWifiOffLocationTurnedOn
+android.net.wifi.cts.WifiManagerTest#testWifiNetworkStateChangeListener
+android.net.wifi.cts.WifiManagerTest#testWifiStateChangedListener
+android.net.wifi.cts.WifiManagerTest#testZxingNetworkFromUriParserCanBeAdded
 
 [the desktop's NetworkManager runs Wi-Fi (data/system-services.txt, step wifi): WifiService has no interface of its own, wificond or supplicant, so it neither connects to a suggestion or a mocked network nor scans at once]
 android.net.wifi.cts.ScanResultTest#testScanResultMatchesWifiInfo
@@ -1379,3 +1471,55 @@ android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToOemPrivateSuggestion
 android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToSuggestionThenRemoveWithImmediateDisconnect
 android.net.wifi.mockwifi.cts.MockWifiTest#testMockPnoScanResultsOnMockWifi
 android.net.wifi.mockwifi.cts.MockWifiTest#testZeroLengthSubElementIEOnMockWifi
+
+[the magnifier is the desktop's (data/device-modules.txt): system_server refuses an accessibility service's magnification without SystemUI's magnification connection (FullScreenMagnificationController.setScaleAndCenter), and ahl.DesktopStatusBar gives none]
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testListener_resetCurrentMagnification_notifyConfigChanged
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetScale
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetScaleAndCenter
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testShowMagnifiableWindow_outOfTheMagnifiedRegion_moveMagnification
+android.accessibilityservice.cts.AccessibilityMagnificationTest#testTextLocationsInWindow_noChangeWhenMagnified
+
+[an empty data directory takes no block on XFS and btrfs, so the size of an app without files is 0; the archived app's directory stays]
+android.content.pm.cts.PackageInstallerArchiveTest#archiveApp_dataIsKept
+
+[no home screen whose window comes when an activity or a dialog of the permission controller ends: the test waits for a new window (UiAutomator's Until.newWindow)]
+android.permissionui.cts.LocationAccuracyTest#testCoarseRequestAndGrant
+android.permissionui.cts.MediaPermissionTest#testWhenA30AppRequestsStorageWhenMediaPermsHaveRWRFlag
+android.permissionui.cts.MediaPermissionTest#testWhenA33AppRequestsVisualThenDialogAndGrant
+android.permissionui.cts.MediaPermissionTest#testWhenRESIsDeniedFromGrantDialogThenShouldDenyAllPermissions
+android.permissionui.cts.MediaPermissionTest#testWhenRESIsGrantedFromGrantDialogThenShouldGrantAllPermissions
+android.permissionui.cts.PermissionGroupTest#testRuntimeGroupGrantExpansion23
+android.permissionui.cts.PermissionGroupTest#testRuntimeGroupGrantExpansion25
+android.permissionui.cts.PermissionTest23#testCancelledPermissionRequest
+android.permissionui.cts.PermissionTest23#testGrantPreviouslyRevokedWithPrejudiceShowsPrompt
+android.permissionui.cts.PermissionTest23#testRequestGrantedPermission
+android.permissionui.cts.PermissionTest23#testRuntimeGroupGrantSpecificity
+android.permissionui.cts.PermissionTest29#testDenyBackgroundWithPrejudice
+android.permissionui.cts.PermissionTest29#testGrantDialogToSettingsDowngrade
+android.permissionui.cts.PermissionTest29#testRequestBothButGrantInSequence
+android.permissionui.cts.PermissionUpgradeTest#testRevokePropagatedOnUpgradeNewToNewModel
+android.permissionui.cts.PhotoPickerPermissionTest#testAppWithUserSelectedPermShowsSelectOption
+android.permissionui.cts.PhotoPickerPermissionTest#testMorePhotosDialogShowsAfterClickingSelect
+android.permissionui.cts.ReviewAccessibilityServicesTest#testActivityShowsSingleEnabledAccessibilityService
+android.permissionui.cts.ReviewAccessibilityServicesTest#testClickingIndividualGoesToIndividualSettingsWhenMultipleServicesEnabled
+
+[no screenrecord (data/device-modules.txt): the desktop records the screen]
+ScreenRecordTest#RecordsVideoAndChecksFileExists
+
+[KeyMint is software: the feature android.hardware.hardware_keystore promises an isolated environment and is not declared, so the test wants the key's security level SOFTWARE, while KeyMint says TRUSTED_ENVIRONMENT; the key agreement itself works]
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_succeeds
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_forTwoParties_returnsSameSharedSecret
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_preservesPrivateKeyAndNothingElse
+android.keystore.cts.KeyAgreementTest#testGenerateSecret_withoutSecondPartyKey_fails
+android.keystore.cts.KeyAgreementTest#testDoPhase_multiparty_fails
+android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_withSecp256AndSecp224
+android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_withX25519AndSecp224
+
+[an activity started with the type HOME is taken for the home screen, which is the desktop itself (ahl.DesktopTasks): it has no window, so none has the focus]
+android.server.wm.activity.StartActivityTests#testNormalActivityCanNotSetActivityType
+
+[the GPU's uniform buffer alignment (4 bytes on AMD's): the test wants a multiple of a vec4]
+com.android.angle.cts.AngleEnd2EndHostTest#UniformBufferTest.MultipleSizesSmallBeforeBig/ES3_Vulkan
+
+[the test world's access points were last seen long ago (nmfake.py), the test wants half of them fresh]
+android.net.wifi.cts.WifiManagerTest#testWifiScanTimestamp

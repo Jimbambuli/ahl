@@ -82,17 +82,19 @@ read -r TH < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" 
 # hello's action bar lies over the top of its content (edge-to-edge): a click there is the toolbar's and leaves the text field unfocused
 [ -n "$Hh" ] && [ -n "$EH" ] && [ -n "$TH" ] && click $((X + EX + 40)) $((Y + Hh - TH + EY + EH * 3 / 4))
 waitfor "keyboard focus on task $T1\$" 5; bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 16 chars of text and HTML' 10
+clip; waitfor 'HELLO clip read "desktop clip one"' 10
 waitfor 'HELLO edit focus true' 3; combo 47; waitfor 'HELLO text "desktop clip one"' 5
 type 57 45; waitfor 'HELLO text "desktop clip one x"' 5; combo 30; combo 46
 bwait 'desktop clipboard: the clip to the desktop: 18 bytes of text' 5; waitfor 'hwc3-wayland: the world.s clip is the desktop.s selection: 18 bytes' 5
 shot out; middle out 7f3f1f; dwait 'selection text desktop clip one x' 5
+N0=$(grep -c 'HELLO clip read null' $L); clip; waitfor 'HELLO clip read null' 10 $((N0 + 1)); N1=$(grep -c 'HELLO clip read null' $L)   # the desktop program has the keyboard again
 middle out 2a7f62; waitfor "keyboard focus on task $T1\$" 5 2; clip --es set "android clip two"
 waitfor 'hwc3-wayland: the world.s clip is the desktop.s selection: 16 bytes of text and HTML' 5
 shot two; middle two 7f3f1f; dwait 'selection html <b>android clip two</b>' 5
 sh activity start -n $S/.Main --es cmd clip > $O/st.txt 2>&1; waitfor "ST main task [0-9]+" 20
 TS=$(grep -oE "ST main task [0-9]+" $L | tail -1 | awk '{print $4}')
 waitfor "hwc3-wayland: -> broker: shown $TS( |\$)" 20; sleep 2; shot st; middle st 6a2f8f; waitfor "keyboard focus on task $TS\$" 5
-stclip; waitfor 'ST clip read ' 10; clip; waitfor 'HELLO clip read ' 10 2
+stclip; waitfor 'ST clip read ' 10; clip; waitfor 'HELLO clip read null' 10 $((N1 + 1))
 # 6. images and files: a new desktop program per selection beside hello; clicking it gives it the keyboard, clicking hello's colour gives hello the keyboard
 mkdir -p $O/files; echo desktop-file-R6e > $O/files/clip-R6e.txt
 python3 -I -c 'import struct, sys, zlib
@@ -125,6 +127,7 @@ chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1"
 echo "compositor $C" >> $O/summary.txt
 chk "the desktop program made its text the selection (it had the keyboard), its window beside hello's (${XD:-?} left of $X)" "grep -q 'selection set desktop clip one' $D && [ -n '$XD' ] && [ '$XD' -lt '${X:-0}' ]"
 chk "hello without the focus reads nothing of the clip (ClipboardService: null)" "grep -q 'HELLO clip read null task $T1' $L"
+chk "... with the keyboard after a click it reads the desktop's text, once the desktop program has the keyboard again nothing" "grep -q 'HELLO clip read \"desktop clip one\" .*task $T1' $L && [ '$N0' = 1 ] && [ '$N1' = 2 ]"
 chk "the desktop's selection is not read while no window of the world has the keyboard" "[ '$NB' = 0 ]"
 chk "... hello's clip set then is not the desktop's selection: no window of the world has the keyboard, the desktop program keeps its own" "grep -q 'hwc3-wayland: the world.s clip (15 bytes of text) is not the desktop.s: no window of the world has the keyboard' $L && [ '$DR' = 0 ]"
 chk "hello's window has the keyboard: the bridge tells the desktop's selection, the broker sets it as the clip (text and HTML)" "grep -qE 'hwc3-wayland: -> broker: clip offer [0-9]+ text/plain;charset=utf-8 .*text/html' $L && grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 16 chars of text and HTML' $O/broker.log"
@@ -135,7 +138,7 @@ chk "... the broker does not take the world's own selection back" "grep -q 'hwc3
 chk "a clip of text and HTML hello sets: both at the desktop program" "grep -q 'selection text android clip two' $D && grep -q 'selection html <b>android clip two</b>' $D"
 chk "between two apps: st (focused) reads hello's clip" "grep -q 'ST clip read \"android clip two\" task $TS' $L"
 chk "... ClipboardService's notice: Start test pasted from your clipboard" "grep -q 'ClipboardService: Start test pasted from your clipboard' $L"
-chk "... hello without the focus reads nothing" "[ \$(grep -c 'HELLO clip read null task $T1' $L) -ge 2 ]"
+chk "... hello without the focus reads nothing" "[ \$(grep -c 'HELLO clip read null task $T1' $L) -ge 3 ]"
 chk "a PNG the desktop program copies: a document of AhlDesktopFiles in the clip, hello reads the image with its grant" "grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, an image image/png of [0-9]+ bytes \\(1 documents' $O/broker.log && grep -qE 'HELLO clip read uri image/png [0-9]+ bytes png task $T1' $L"
 chk "a file the desktop program copies as its document portal's FileTransfer: hello reads it" "grep -q 'filetransfer key' $D && grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' $O/broker.log && grep -q 'HELLO clip read uri text/plain 17 bytes desktop-file-R6e task $T1' $L"
 chk "hello's PNG in its clip: the desktop program gets the image (image/png) and its file through the document portal" "grep -qE 'desktop clipboard: the clip to the desktop: .*1 files through the document portal, an image image/png of [0-9]+ bytes' $O/broker.log && grep -qE 'testdnd .* selection image/png [0-9]+ bytes png' $D && grep -qE 'testdnd .* selection uris file://.*/hello.png' $D"

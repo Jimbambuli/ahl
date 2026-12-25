@@ -82,7 +82,9 @@ configurations name it (`art`, `framework`, `media`, `security` and so on). Pref
 ./cts run --resume RUN --failed   # the failed tests too
 ```
 
-The run ends itself in the same way when the machine has less than a quarter of its memory available (`--min-free GB`).
+The run ends itself in the same way when the machine has less than a quarter of its memory available (`--min-free GB`) or less
+than a tenth, at most 50 GB, of a disk it uses (`--min-disk GB`). Tests that would fill the machine's memory or disk on purpose are left
+out (`data/cts-modules.txt`): on a device both are the test's alone, here they are the desktop's too.
 
 This is Tradefed's own `retry`. It goes on behind the last finished module (a module that was running starts again), and its
 result contains the earlier ones. The tree must be the same: Tradefed compares the build fingerprint.
@@ -106,6 +108,8 @@ the worlds' own logs in `RUN/KIND/wN`.
 
 - `data/cts-exceptions.txt`: the known failures, each `class#method` under a `[reason]`. Add a test only when its cause is known;
   the cases of a parameterized test count under the method's name. Remove a test when it passes.
+- `data/cts-unreliable.txt`: tests with a race, seen both red and green on one build. `result` names and counts the red ones, but not
+  as new. A test that depends on the selection or the order does not belong here.
 - `data/cts-modules.txt`: the modules that need a world with test networks or Bluetooth, the ones that run alone, the ones left out
   of `--group` and `--all` (a module you name runs anyway), the short selection, and the options Tradefed gets, all with reasons.
 

@@ -1,0 +1,2 @@
+# ro.ahl.fs_verity: whether the apps' file system has fs-verity (ahl.Broker); every app reads it (FileIntegrityManager)
+ro.ahl.fs_verity    u:object_r:build_prop:s0 exact bool
