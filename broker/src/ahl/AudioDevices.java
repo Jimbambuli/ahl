@@ -7,7 +7,7 @@ import android.os.Binder;
 import android.os.Parcel;
 import android.os.Process;
 
-/** The desktop's audio devices that come and go, as a device's system server learns of a USB audio device or HDMI sink from the kernel and tells AudioService (setWiredDeviceConnectionState); the audio HAL reports them. */
+/** The desktop's audio devices that come and go, as a device's system server learns of a USB audio device or HDMI sink from the kernel and tells AudioService (setWiredDeviceConnectionState); the audio HAL reports them. It also asks here whose an app bus is (AppAudio). */
 final class AudioDevices extends Binder {
     static final String DESCRIPTOR = "ahl.IAudioDevices";
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -19,12 +19,20 @@ final class AudioDevices extends Binder {
 
     AudioDevices() { super(DESCRIPTOR); }
 
-    @Override protected boolean onTransact(int code, Parcel d, Parcel r, int f) {
-        if (code != FIRST_CALL_TRANSACTION) return false;
+    @Override protected boolean onTransact(int code, Parcel d, Parcel r, int f) throws android.os.RemoteException {
+        if (code != FIRST_CALL_TRANSACTION && code != FIRST_CALL_TRANSACTION + 1) return super.onTransact(code, d, r, f);   // (libbinder_ndk asks for the descriptor)
         d.enforceInterface(DESCRIPTOR);
         if (Binder.getCallingUid() != Process.AUDIOSERVER_UID) {
             D.warn("audio devices: refused uid " + Binder.getCallingUid());
             return false;
+        }
+        if (code == FIRST_CALL_TRANSACTION + 1) {   // the HAL's process alone, not every one of its uid (audioserver, the effects HAL)
+            if (Binder.getCallingPid() != Hals.pid("android.hardware.audio.core.IModule/default", -1)) {
+                D.warn("audio devices: refused pid " + Binder.getCallingPid() + " the app of a bus");
+                return false;
+            }
+            r.writeString(AppAudio.appOfBus(d.readString()));
+            return true;
         }
         int n = d.readInt();
         java.util.List<AudioDeviceAttributes> l = new java.util.ArrayList<>();

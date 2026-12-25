@@ -1,6 +1,5 @@
 #define LOG_TAG "AHAL_StreamPipeWire"
 #include <android-base/logging.h>
-#include <dlfcn.h>
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -9,7 +8,7 @@
 #include <chrono>
 #include <unistd.h>
 
-#include "AppBuses.h"
+#include "Broker.h"
 #include "StreamPipeWire.h"
 
 using aidl::android::hardware::audio::common::SinkMetadata;
@@ -26,49 +25,19 @@ namespace aidl::android::hardware::audio::core {
 namespace {
 std::atomic<bool> gInputMuted{false};
 
-// libahl_pipewire, once per process: NULL functions if it is not there (then every stream plays to nothing, as without a
-// sound server)
-struct PipeWire {
-    ahl_pw_open_fn open = nullptr;
-    ahl_pw_transfer_fn transfer = nullptr;
-    ahl_pw_delay_fn delay = nullptr;
-    ahl_pw_clock_fn clock = nullptr;
-    ahl_pw_position_fn position = nullptr;
-    ahl_pw_set_active_fn setActive = nullptr;
-    ahl_pw_flush_fn flush = nullptr;
-    ahl_pw_close_fn close = nullptr;
-    PipeWire() {
-        void* l = dlopen("libahl_pipewire.so", RTLD_NOW | RTLD_LOCAL);
-        if (l == nullptr) { LOG(ERROR) << "libahl_pipewire: " << dlerror(); return; }
-        open = reinterpret_cast<ahl_pw_open_fn>(dlsym(l, "ahl_pw_open"));
-        transfer = reinterpret_cast<ahl_pw_transfer_fn>(dlsym(l, "ahl_pw_transfer"));
-        delay = reinterpret_cast<ahl_pw_delay_fn>(dlsym(l, "ahl_pw_delay"));
-        clock = reinterpret_cast<ahl_pw_clock_fn>(dlsym(l, "ahl_pw_clock"));
-        position = reinterpret_cast<ahl_pw_position_fn>(dlsym(l, "ahl_pw_position"));
-        setActive = reinterpret_cast<ahl_pw_set_active_fn>(dlsym(l, "ahl_pw_set_active"));
-        flush = reinterpret_cast<ahl_pw_flush_fn>(dlsym(l, "ahl_pw_flush"));
-        close = reinterpret_cast<ahl_pw_close_fn>(dlsym(l, "ahl_pw_close"));
-        if (!open || !transfer || !delay || !clock || !position || !setActive || !flush || !close) { LOG(ERROR) << "libahl_pipewire incomplete"; open = nullptr; }
-    }
-};
-const PipeWire& pw() {
-    static const PipeWire p;
-    return p;
-}
-
 uint32_t pipeWireFormat(const StreamContext& c) {
     const auto& f = c.getFormat();
     if (f.type != AudioFormatType::PCM) return 0;
     switch (f.pcm) {
-        case PcmType::INT_16_BIT: return AHL_PW_S16;
-        case PcmType::INT_24_BIT: return AHL_PW_S24_PACKED;
-        case PcmType::INT_32_BIT: return AHL_PW_S32;
-        case PcmType::FLOAT_32_BIT: return AHL_PW_F32;
+        case PcmType::INT_16_BIT: return AHL_AUDIO_S16;
+        case PcmType::INT_24_BIT: return AHL_AUDIO_S24_PACKED;
+        case PcmType::INT_32_BIT: return AHL_AUDIO_S32;
+        case PcmType::FLOAT_32_BIT: return AHL_AUDIO_F32;
         default: return 0;
     }
 }
 
-// Where a stream goes at the sound server (ahl_pw_open). On a device that came (a USB device, an HDMI sink, a Bluetooth
+// Where a stream goes at the sound server (ahl_audio.h, OPEN). On a device that came (a USB device, an HDMI sink, a Bluetooth
 // headset; a device with a connection): Android's address of it, whose node the stream targets; "" on the attached
 // devices (the speaker and microphone, the desktop's default ones, and the app buses).
 std::string deviceOf(const std::vector<AudioDevice>& devices) {
@@ -79,7 +48,7 @@ std::string deviceOf(const std::vector<AudioDevice>& devices) {
             case AudioDeviceAddress::Tag::id:
                 device = d.address.get<AudioDeviceAddress::Tag::id>();
                 break;
-            case AudioDeviceAddress::Tag::alsa: {   // as UsbAlsaManager (and ahl_pw_devices) write it
+            case AudioDeviceAddress::Tag::alsa: {   // as UsbAlsaManager (and ahl_audio_device) write it
                 const auto& a = d.address.get<AudioDeviceAddress::Tag::alsa>();
                 if (a.size() == 2) device = "card=" + std::to_string(a[0]) + ";device=" + std::to_string(a[1]);
                 break;
@@ -99,20 +68,14 @@ std::string deviceOf(const std::vector<AudioDevice>& devices) {
     return device;
 }
 
-// On an app bus: the app the broker routes there now, "UID:PACKAGE", with its names on the desktop after a line feed
-// ("\nAPPID\nNAME\nICON", AppBuses) where the broker told them; "" elsewhere
+// On an app bus: the app the broker routes there now (Broker.h); "" elsewhere
 std::string appOf(const std::vector<AudioDevice>& devices) {
-    std::string app;
     for (const auto& d : devices) {
-        if (d.type.type != AudioDeviceType::OUT_BUS || d.address.getTag() != AudioDeviceAddress::Tag::id) continue;
-        if (const int32_t uid = ahl::appOfBus(d.address.get<AudioDeviceAddress::Tag::id>()); uid >= 0) {
-            app = std::to_string(uid) + ":" + ahl::packageOfUid(uid);
-            if (const std::string label = ahl::labelOfBus(d.address.get<AudioDeviceAddress::Tag::id>()); !label.empty()) {
-                app += "\n" + label;
-            }
+        if (d.type.type == AudioDeviceType::OUT_BUS && d.address.getTag() == AudioDeviceAddress::Tag::id) {
+            return ahl::appOfBus(d.address.get<AudioDeviceAddress::Tag::id>());
         }
     }
-    return app;
+    return "";
 }
 
 int64_t monotonicNs() {
@@ -120,19 +83,19 @@ int64_t monotonicNs() {
 }
 
 uint32_t bytesPerSample(uint32_t format) {
-    return format == AHL_PW_S16 ? 2 : format == AHL_PW_S24_PACKED ? 3 : 4;
+    return format == AHL_AUDIO_S16 ? 2 : format == AHL_AUDIO_S24_PACKED ? 3 : 4;
 }
 }  // namespace
 
 int32_t soundServerRate() {
     uint32_t quantum = 0, rate = 0;
-    if (pw().open == nullptr || pw().clock(&quantum, &rate) != 0) return 0;
+    if (ahl::pipeWireClock(&quantum, &rate) != 0) return 0;
     return static_cast<int32_t>(rate);
 }
 
 int32_t soundServerPeriodFrames(int32_t sampleRateHz) {
     uint32_t quantum = 0, rate = 0;
-    if (pw().open == nullptr || sampleRateHz <= 0 || pw().clock(&quantum, &rate) != 0) return 0;
+    if (sampleRateHz <= 0 || ahl::pipeWireClock(&quantum, &rate) != 0) return 0;
     return static_cast<int32_t>((static_cast<uint64_t>(quantum) * static_cast<uint32_t>(sampleRateHz) + rate - 1) / rate);
 }
 
@@ -162,12 +125,12 @@ StreamPipeWire::~StreamPipeWire() {
 }
 
 ::android::status_t StreamPipeWire::flush() {
-    if (mStream != nullptr) pw().flush(mStream);
+    if (mStream != nullptr) mStream->flush();
     return ::android::OK;
 }
 
 ::android::status_t StreamPipeWire::pause() {
-    if (mStream != nullptr) pw().setActive(mStream, 0);
+    if (mStream != nullptr) mStream->setActive(false);
     return ::android::OK;
 }
 
@@ -177,7 +140,7 @@ StreamPipeWire::~StreamPipeWire() {
 }
 
 ::android::status_t StreamPipeWire::start() {
-    if (mStream != nullptr) return pw().setActive(mStream, 1) == 0 ? ::android::OK : ::android::NO_INIT;
+    if (mStream != nullptr) return mStream->setActive(true) == 0 ? ::android::OK : ::android::NO_INIT;
     if (open() == ::android::OK) {
         mSilent = false;
         return ::android::OK;
@@ -192,7 +155,6 @@ StreamPipeWire::~StreamPipeWire() {
 }
 
 ::android::status_t StreamPipeWire::open() {
-    if (pw().open == nullptr) return ::android::NO_INIT;
     std::vector<AudioDevice> devices;
     {
         std::lock_guard l(mDevicesLock);
@@ -200,9 +162,8 @@ StreamPipeWire::~StreamPipeWire() {
         mMoved = false;
     }
     const std::string app = appOf(devices), device = deviceOf(devices);
-    mStream = pw().open(mIsInput, mSampleRate, mChannels, mFormat, static_cast<uint32_t>(mBufferSizeFrames),
-                        mIsInput ? "Android input" : "Android output", app.empty() ? nullptr : app.c_str(),
-                        device.c_str());
+    mStream = ahl::PipeWireStream::open(mIsInput, mSampleRate, mChannels, mFormat, static_cast<uint32_t>(mBufferSizeFrames),
+                                        app, device);
     if (mStream == nullptr) return ::android::NO_INIT;
     LOG(INFO) << __func__ << ": " << (mIsInput ? "input" : "output") << (app.empty() ? "" : " of app " + app)
               << (device.empty() ? "" : " on device " + device);
@@ -249,18 +210,18 @@ ndk::ScopedAStatus StreamPipeWire::setConnectedDevices(const std::vector<AudioDe
         if (const ::android::status_t r = start(); r != ::android::OK) return r;
         if (mSilent) return transfer(buffer, frameCount, actualFrameCount, latencyMs);
     }
-    int32_t n = pw().transfer(mStream, buffer, static_cast<uint32_t>(frameCount));
+    int32_t n = mStream->transfer(buffer, static_cast<uint32_t>(frameCount));
     if (n < 0) {   // the sound server ended (or the stream broke): a stream anew, else to nothing in time, as at a start
         LOG(ERROR) << __func__ << ": " << strerror(-n);
         shutdown();
         if (const ::android::status_t r = start(); r != ::android::OK) return r;
         if (mSilent) return transfer(buffer, frameCount, actualFrameCount, latencyMs);
-        n = pw().transfer(mStream, buffer, static_cast<uint32_t>(frameCount));
+        n = mStream->transfer(buffer, static_cast<uint32_t>(frameCount));
         if (n < 0) return ::android::INVALID_OPERATION;
     }
     *actualFrameCount = static_cast<size_t>(n);
     if (mIsInput && gInputMuted.load()) memset(buffer, 0, static_cast<size_t>(n) * getContext().getFrameSize());
-    *latencyMs = static_cast<int32_t>(pw().delay(mStream) * 1000 / mSampleRate);
+    *latencyMs = static_cast<int32_t>(mStream->delay() * 1000 / mSampleRate);
     return ::android::OK;
 }
 
@@ -270,8 +231,8 @@ ndk::ScopedAStatus StreamPipeWire::setConnectedDevices(const std::vector<AudioDe
     if (mSilent) return ::android::OK;   // the frames transferred (Stream's)
     if (mStream == nullptr) return ::android::NO_INIT;
     int64_t pending = 0, nowNs = 0;
-    if (const int32_t r = pw().position(mStream, &pending, &nowNs); r != 0) {
-        // no cycle of the graph: an input stream that records silence without a source (libahl_pipewire) has its position
+    if (const int32_t r = mStream->position(&pending, &nowNs); r != 0) {
+        // no cycle of the graph: an input stream that records silence without a source (PipeWire.cpp) has its position
         // as the reference HAL counts it, the frames transferred now
         return r == -EAGAIN && mIsInput ? ::android::OK : ::android::INVALID_OPERATION;
     }
@@ -282,10 +243,7 @@ ndk::ScopedAStatus StreamPipeWire::setConnectedDevices(const std::vector<AudioDe
 
 void StreamPipeWire::shutdown() {
     mSilent = false;
-    if (mStream != nullptr) {
-        pw().close(mStream);
-        mStream = nullptr;
-    }
+    mStream.reset();
 }
 
 StreamInPipeWire::StreamInPipeWire(StreamContext&& context, const SinkMetadata& sinkMetadata,

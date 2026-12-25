@@ -111,7 +111,7 @@ android.hardware.camera2.cts.FeatureCombinationTest#testVPerfClassRequirements
 [the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists ("Back Sensor resolution should be at least 2000000 pixels, is 307200"); with cameras that have them it passes (CTS_CAMERA=libcamera of tests/cts/desktop.sh, libcamera's virtual cameras: R10c); technically open in the setup of the CTS run, whose test cameras have 640x480]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStreamConfigs
 
-[thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) comes from rtkit or the Realtime portal, never below their MinNiceLevel (rtkit: -15); without them or on their refusal the nearest allowed niceness, reported as success (exception, broker/jni/prio.c): THREAD_PRIORITY_AUDIO (-16) and -20 are not reached; in the device world (device-ART path) a refused niceness or scheduling policy succeeds without effect, until RTKit for the audio thread (named deviation, broker/jni/prio_device.c, AHL draft 7.1 §5)]
+[thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) or a scheduling policy it refuses succeeds without effect: the thread keeps its own (named deviation, broker/jni/prio_device.c, AHL draft 7.1 §5)]
 android.os.cts.ProcessTest#testMiscMethods
 
 [UiAutomationTest: no home screen on the desktop (ActivityLaunchUtils waits for it), and the display's picture is the desktop's (takeScreenshot: null)]

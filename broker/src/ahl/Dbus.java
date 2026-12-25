@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** The desktop's D-Bus (system and session bus) for the broker's hardware bridges, through GDBus (broker/jni/dbus_jni.c). A bridge opens a connection when an app first needs it and closes it when none does any more. */
+/** The desktop's D-Bus (system and session bus) for the broker's hardware bridges, through GDBus (ahl.DesktopBridge, native/desktop.c). A bridge opens a connection when an app first needs it and closes it when none does any more. */
 final class Dbus {
     /** A value of D-Bus type v with a type the Java class does not say (uint32, object paths, arrays ...). */
     static final class Var {
@@ -25,8 +25,7 @@ final class Dbus {
             new java.util.concurrent.LinkedBlockingQueue<>(), r -> { Thread t = new Thread(r, "dbus"); t.setDaemon(true); return t; });
     static { EXEC.allowCoreThreadTimeOut(true); }
     static final Map<Integer, Object> HANDLERS = new ConcurrentHashMap<>();
-    static final Map<Integer, Integer> SUBS = new ConcurrentHashMap<>();
-    static final AtomicInteger ids = new AtomicInteger();
+        static final AtomicInteger ids = new AtomicInteger();
     static boolean loaded;
 
     final long c;
@@ -39,7 +38,8 @@ final class Dbus {
         return new Dbus(nConnect(system));
     }
     void close() {
-        for (int id : mine) { HANDLERS.remove(id); SUBS.remove(id); SUBTREES.remove(id); }
+        for (int id : mine) { HANDLERS.remove(id); SUBTREES.remove(id); }
+        DesktopBridge.forgetConnection(c);
         nClose(c);
     }
     /** A connection to the bus at an address (AT-SPI's own bus). */
@@ -74,12 +74,12 @@ final class Dbus {
         int id = ids.incrementAndGet();
         mine.add(id);
         HANDLERS.put(id, h);
-        SUBS.put(id, nSubscribe(c, id, sender, path, itf, member));
+        nSubscribe(c, id, sender, path, itf, member);
         return id;
     }
     void unsubscribe(int id) {
-        Integer s = SUBS.remove(id);
-        if (s != null) nUnsubscribe(c, s);
+        if (!mine.contains(id)) return;
+        nUnregister(DesktopBridge.UNSUBSCRIBE, c, id);
         HANDLERS.remove(id);
         mine.remove(id);
     }
@@ -95,22 +95,22 @@ final class Dbus {
         int id = ids.incrementAndGet();
         mine.add(id);
         HANDLERS.put(id, h);
-        SUBS.put(id, nExport(c, id, path, xml));
+        nExport(DesktopBridge.EXPORT, c, id, path, xml);
         return id;
     }
     int exportSubtree(String path, String xml, Method h) throws Error {
         int id = ids.incrementAndGet();
         mine.add(id);
         HANDLERS.put(id, h);
-        SUBTREES.put(id, nExportSubtree(c, id, path, xml));
+        nExport(DesktopBridge.EXPORT_SUBTREE, c, id, path, xml);
+        SUBTREES.add(id);
         return id;
     }
-    static final Map<Integer, Integer> SUBTREES = new ConcurrentHashMap<>();
+    private static final java.util.Set<Integer> SUBTREES = ConcurrentHashMap.newKeySet();
+    private final Map<String, Integer> names = new ConcurrentHashMap<>();
     void unexport(int id) {
-        Integer t = SUBTREES.remove(id);
-        if (t != null) nUnexportSubtree(c, t);
-        Integer r = SUBS.remove(id);
-        if (r != null) nUnexport(c, r);
+        if (!mine.contains(id)) return;
+        nUnregister(SUBTREES.remove(id) ? DesktopBridge.UNEXPORT_SUBTREE : DesktopBridge.UNEXPORT, c, id);
         HANDLERS.remove(id);
         mine.remove(id);
     }
@@ -118,9 +118,18 @@ final class Dbus {
     String uniqueName() { return nUniqueName(c); }
     /** RequestName; true if this connection owns it now. */
     boolean own(String name) throws Error {
-        return ((Number) call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", name, 4 )[0]).intValue() == 1;
+        Object[] args = {name, 4};
+        boolean owned = ((Number) call(BUS, "/org/freedesktop/DBus", BUS, "RequestName", "su", args)[0]).intValue() == 1;
+        if (owned) DesktopBridge.keep(names.computeIfAbsent(name, n -> ids.incrementAndGet()), c, DesktopBridge.CALL,
+                callOut(c, BUS, "/org/freedesktop/DBus", BUS, "RequestName", "su", args, 10000));
+        return owned;
     }
-    void release(String name) throws Error { call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName", "s", name); }
+    void release(String name) throws Error {
+        Integer id = names.remove(name);
+        if (id != null) DesktopBridge.forget(id);
+        call(BUS, "/org/freedesktop/DBus", BUS, "ReleaseName", "s", name);
+    }
+    private static final String BUS = "org.freedesktop.DBus";
 
     static void onSignal(int id, String path, String itf, String member, Object args) {
         EXEC.execute(() -> {
@@ -147,48 +156,45 @@ final class Dbus {
         });
     }
 
-    static long nConnect(boolean system) throws Error {
-        return DesktopBridge.op(DesktopBridge.CONNECT, new DesktopBridge.Out().u8(system ? 1 : 0)).i64();
+    private static DesktopBridge.Out out() { return new DesktopBridge.Out(); }
+    private static long connect(DesktopBridge.Out o, int c) throws Error {
+        DesktopBridge.op(DesktopBridge.CONNECT, o, in -> null);
+        DesktopBridge.keep(c, c, DesktopBridge.CONNECT, o);
+        return c;
     }
-    static long nConnectAddress(String address) throws Error {
-        return DesktopBridge.op(DesktopBridge.CONNECT, new DesktopBridge.Out().u8(2).str(address)).i64();
+    private static long nConnect(boolean system) throws Error { int c = ids.incrementAndGet(); return connect(out().i64(c).u8(system ? 1 : 0), c); }
+    private static long nConnectAddress(String address) throws Error { int c = ids.incrementAndGet(); return connect(out().i64(c).u8(2).str(address), c); }
+    private static void nExport(int code, long c, int id, String path, String xml) throws Error {
+        DesktopBridge.Out o = out().i64(c).i32(id).str(path).str(xml);
+        DesktopBridge.op(code, o, in -> null);
+        DesktopBridge.keep(id, c, code, o);
     }
-    static int nExportSubtree(long c, int id, String path, String xml) throws Error {
-        return DesktopBridge.op(DesktopBridge.EXPORT_SUBTREE, new DesktopBridge.Out().i64(c).i32(id).str(path).str(xml)).i32();
+    private static String nUniqueName(long c) {
+        try { return DesktopBridge.op(DesktopBridge.UNIQUE_NAME, out().i64(c), DesktopBridge.In::str); }
+        catch (Error e) { D.warn("broker: dbus: " + e.getMessage()); return null; }
     }
-    static void nUnexportSubtree(long c, int reg) {
-        DesktopBridge.quiet(DesktopBridge.UNEXPORT_SUBTREE, new DesktopBridge.Out().i64(c).i32(reg));
+    private static void nClose(long c) { DesktopBridge.quiet(DesktopBridge.CLOSE, out().i64(c)); }
+    private static DesktopBridge.Out callOut(long c, String dest, String path, String itf, String method, String sig, Object[] args, int timeout) {
+        return out().i64(c).str(dest).str(path).str(itf).str(method).str(sig).params(sig, args).i32(timeout);
     }
-    static String nUniqueName(long c) {
-        DesktopBridge.In r = DesktopBridge.quiet(DesktopBridge.UNIQUE_NAME, new DesktopBridge.Out().i64(c));
-        return r == null ? null : r.str();
+    private static Object nCall(long c, String dest, String path, String itf, String method, String sig, Object[] args, int timeout) throws Error {
+        return DesktopBridge.op(DesktopBridge.CALL, callOut(c, dest, path, itf, method, sig, args, timeout), DesktopBridge.In::value);
     }
-    static void nClose(long c) { DesktopBridge.quiet(DesktopBridge.CLOSE, new DesktopBridge.Out().i64(c)); }
-    static Object nCall(long c, String dest, String path, String itf, String method, String sig, Object[] args, int timeout) throws Error {
-        return DesktopBridge.op(DesktopBridge.CALL, new DesktopBridge.Out().i64(c).str(dest).str(path).str(itf).str(method).str(sig)
-                .params(sig, args).i32(timeout)).value();
+    private static void nSubscribe(long c, int id, String sender, String path, String itf, String member) {
+        DesktopBridge.Out o = out().i64(c).i32(id).str(sender).str(path).str(itf).str(member);
+        if (DesktopBridge.quiet(DesktopBridge.SUBSCRIBE, o)) DesktopBridge.keep(id, c, DesktopBridge.SUBSCRIBE, o);
     }
-    static int nSubscribe(long c, int id, String sender, String path, String itf, String member) {
-        DesktopBridge.In r = DesktopBridge.quiet(DesktopBridge.SUBSCRIBE, new DesktopBridge.Out().i64(c).i32(id).str(sender).str(path).str(itf).str(member));
-        return r == null ? 0 : r.i32();
+    private static void nWatch(long c, int id, String name, boolean start) {
+        DesktopBridge.Out o = out().i64(c).i32(id).str(name).u8(start ? 1 : 0);
+        if (DesktopBridge.quiet(DesktopBridge.WATCH, o)) DesktopBridge.keep(id, c, DesktopBridge.WATCH, o);
     }
-    static void nUnsubscribe(long c, int sub) {
-        DesktopBridge.quiet(DesktopBridge.UNSUBSCRIBE, new DesktopBridge.Out().i64(c).i32(sub));
+    private static void nUnregister(int code, long c, int id) {
+        DesktopBridge.forget(id);
+        DesktopBridge.quiet(code, out().i64(c).i32(id));
     }
-    static void nWatch(long c, int id, String name, boolean start) {
-        DesktopBridge.quiet(DesktopBridge.WATCH, new DesktopBridge.Out().i64(c).i32(id).str(name).u8(start ? 1 : 0));
-    }
-    static int nExport(long c, int id, String path, String xml) throws Error {
-        return DesktopBridge.op(DesktopBridge.EXPORT, new DesktopBridge.Out().i64(c).i32(id).str(path).str(xml)).i32();
-    }
-    static void nUnexport(long c, int reg) { DesktopBridge.quiet(DesktopBridge.UNEXPORT, new DesktopBridge.Out().i64(c).i32(reg)); }
-    static void nReply(long inv, String sig, Object[] args) {
-        DesktopBridge.quiet(DesktopBridge.REPLY, new DesktopBridge.Out().i64(inv).str(sig).params(sig, args));
-    }
-    static void nError(long inv, String name, String msg) {
-        DesktopBridge.quiet(DesktopBridge.ERROR, new DesktopBridge.Out().i64(inv).str(name).str(msg));
-    }
-    static void nEmit(long c, String path, String itf, String member, String sig, Object[] args) {
-        DesktopBridge.quiet(DesktopBridge.EMIT, new DesktopBridge.Out().i64(c).str(path).str(itf).str(member).str(sig).params(sig, args));
+    static void nReply(long inv, String sig, Object[] args) { DesktopBridge.quiet(DesktopBridge.REPLY, out().i64(inv).str(sig).params(sig, args)); }
+    static void nError(long inv, String name, String msg) { DesktopBridge.quiet(DesktopBridge.ERROR, out().i64(inv).str(name).str(msg)); }
+    private static void nEmit(long c, String path, String itf, String member, String sig, Object[] args) {
+        DesktopBridge.quiet(DesktopBridge.EMIT, out().i64(c).str(path).str(itf).str(member).str(sig).params(sig, args));
     }
 }

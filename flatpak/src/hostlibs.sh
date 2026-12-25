@@ -1,10 +1,10 @@
 # hostlibs.sh AHL: our glibc code that links libraries of the desktop's side, built against the Flatpak runtime (SDK) instead of the build machine's (other sonames), replacing it in AHL (/app/ahl):
-#   - libahl_dbusbridge (GIO) from broker/flatpak-src (components/broker.sh)
 #   - ahl_vaapi and ahl_vaapi_codec (FFmpeg, libva; decoders/encoders from the Platform extension org.freedesktop.Platform.codecs-extra) from own/flatpak-src (components/native.sh, native/meson.build)
-#   - the HAL helpers ahl_camera (PipeWire, GIO, libjpeg), ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint (GIO), ahl_nfc (loads pcsc-lite's client library, the manifest's module pcsc-lite), ahl_splash (GTK 3), ahl_seat (wayland-client), the broker's ahl_midi (PipeWire), all from own/flatpak-src
+#   - the broker's desktop helper ahl_desktop (GIO), the HAL helpers ahl_audio (PipeWire), ahl_camera (PipeWire, GIO, libjpeg), ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint (GIO), ahl_nfc (loads pcsc-lite's client library, the manifest's module pcsc-lite), ahl_splash (GTK 3), ahl_seat (wayland-client), the broker's ahl_midi (PipeWire), all from own/flatpak-src
 set -e
 A=$1
-cc -O2 -shared -fPIC -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/broker/libahl_dbusbridge.so $A/broker/flatpak-src/jni/dbus_bridge.c $(pkg-config --libs gio-unix-2.0)
+cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/own/bin/ahl_desktop $A/own/flatpak-src/desktop.c $(pkg-config --libs gio-unix-2.0)
+cc -O2 -Wall -pthread $(pkg-config --cflags libpipewire-0.3) -I$A/own/flatpak-src -o $A/own/bin/ahl_audio $A/own/flatpak-src/audio.c $(pkg-config --libs libpipewire-0.3)
 cc -O2 -Wall -o $A/own/bin/ahl_vaapi $A/own/flatpak-src/vaapi_helper.c
 cc -O2 -Wall -pthread $(pkg-config --cflags libavcodec libavutil libva) -I$A/own/flatpak-src -o $A/own/bin/ahl_vaapi_codec $A/own/flatpak-src/vaapi.c $(pkg-config --libs libavcodec libavutil libva)
 cc -O2 -Wall -pthread $(pkg-config --cflags libpipewire-0.3 gio-unix-2.0 libjpeg) -I$A/own/flatpak-src -o $A/own/bin/ahl_camera $A/own/flatpak-src/camera.c $(pkg-config --libs libpipewire-0.3 gio-unix-2.0 libjpeg)

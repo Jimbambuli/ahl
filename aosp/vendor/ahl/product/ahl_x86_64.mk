@@ -146,7 +146,7 @@ PRODUCT_COPY_FILES += \
 # Codec2 through AIDL, its linear blocks from gralloc as BLOB buffers (debug.stagefright.c2-poolmask: ION, BUFFERQUEUE and
 # BLOB, C2PlatformSupport.h), not from a DMA-BUF heap, which the sandboxes do not have; an encoder's input surface from the
 # graphic buffer source in the app's process (debug.stagefright.c2inputsurface=-1, as goldfish and cuttlefish: else CCodec asks
-# the OMX service, which the device world does not have); the audio HAL's vendor extension (AHL's audio HAL, as cuttlefish).
+# the OMX service, which the device world does not have).
 PRODUCT_VENDOR_PROPERTIES += \
     sys.use_memfd=true \
     ro.ahl.memfd_without_ashmem=true \
@@ -167,8 +167,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.input.event_hub_height=32768 \
     media.c2.hal.selection=aidl \
     debug.stagefright.c2-poolmask=851968 \
-    debug.stagefright.c2inputsurface=-1 \
-    ro.audio.ihaladaptervendorextension_enabled=true
+    debug.stagefright.c2inputsurface=-1
 # The privileged permission allowlist is enforced, as on a device (goldfish's generic.mk, cuttlefish's device.mk: the vendor's
 # value overrides gsi_system_ext.prop's "disable" of the GSI board, BoardConfigGsiCommon.mk): a privileged app gets a
 # privileged permission only if a privapp-permissions file of its partition names it, and the PackageManager stops the

@@ -8,6 +8,7 @@ final class AppAudio {
     });
     private static final android.media.audiopolicy.AudioPolicy[] POLICY = new android.media.audiopolicy.AudioPolicy[BUSES];
     private static final int[] UID = new int[BUSES];
+    private static final java.util.concurrent.atomic.AtomicReferenceArray<String> APP = new java.util.concurrent.atomic.AtomicReferenceArray<>(BUSES);
     private static final int[] NOTIFICATION = {android.media.AudioAttributes.USAGE_NOTIFICATION, android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT,
             android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE};
     private static android.content.Context ctx;
@@ -28,19 +29,12 @@ final class AppAudio {
         }, android.app.ActivityManager.UID_OBSERVER_PROCSTATE | android.app.ActivityManager.UID_OBSERVER_GONE,
                 android.app.ActivityManager.PROCESS_STATE_UNKNOWN, "android");
         WORK.execute(() -> assign(android.os.Process.SYSTEM_UID));
-        // an AudioManager of its own: each has one such callback
-        new android.media.AudioManager(c).setAudioServerStateCallback(WORK, new android.media.AudioManager.AudioServerStateCallback() {
-            @Override public void onAudioServerUp() { restore(); }
-        });
     }
 
-    private static void restore() {
-        android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
-        for (int i = 0; i < BUSES; i++) if (UID[i] != 0) {
-            label(am, "bus" + i, UID[i]);
-            am.setParameters("ahl_app_bus" + i + "=" + UID[i]);
-            D.log("app audio: uid " + UID[i] + " on bus" + i + " again");
-        }
+    /** The app on the bus with this address, "UID:PACKAGE" and where the desktop knows it "\nAPPID\nNAME\nICON" (its windows' app id, its desktop entry's name, its icon's name), else ""; asked by the HAL when a stream starts, so without a lock and without a call */
+    static String appOfBus(String bus) {
+        try { String app = APP.get(Integer.parseInt(bus.substring(3))); return app == null ? "" : app; }
+        catch (RuntimeException e) { return ""; }
     }
 
     private static void assign(int uid) {
@@ -52,12 +46,11 @@ final class AppAudio {
         if (free < 0) { D.log("app audio: no free bus for uid " + uid + ", it plays on the shared output"); return; }
         String bus = "bus" + free;
         android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
-        label(am, bus, uid);
-        am.setParameters("ahl_app_" + bus + "=" + uid);
+        APP.set(free, uid + ":" + names(uid));   // before the policy: a stream may start at once
         try {
             android.media.audiopolicy.AudioMixingRule.Builder rule = new android.media.audiopolicy.AudioMixingRule.Builder()
                     .addMixRule(android.media.audiopolicy.AudioMixingRule.RULE_MATCH_UID, uid);
-            // the system's: what it plays for notifications (DesktopSounds), a stream of the desktop's notification sounds (native/pipewire.c)
+            // the system's: what it plays for notifications (DesktopSounds), a stream of the desktop's notification sounds (native/audio.c)
             if (uid == android.os.Process.SYSTEM_UID) for (int usage : NOTIFICATION)
                 rule.addMixRule(android.media.audiopolicy.AudioMixingRule.RULE_MATCH_ATTRIBUTE_USAGE, new android.media.AudioAttributes.Builder().setUsage(usage).build());
             // linear PCM as the bus' mix port: APM matches a mix of a mixed output only for a PCM format (AudioPolicyMixCollection::mixMatch)
@@ -70,29 +63,25 @@ final class AppAudio {
                     .setDevice(android.media.AudioSystem.DEVICE_OUT_BUS, bus).build();
             android.media.audiopolicy.AudioPolicy p = new android.media.audiopolicy.AudioPolicy.Builder(ctx).addMix(mix).build();
             int r = am.registerAudioPolicy(p);
-            if (r != android.media.AudioManager.SUCCESS) { D.log("app audio: uid " + uid + " on " + bus + ": registerAudioPolicy " + r); return; }
+            if (r != android.media.AudioManager.SUCCESS) { D.log("app audio: uid " + uid + " on " + bus + ": registerAudioPolicy " + r); APP.set(free, null); return; }
             POLICY[free] = p; UID[free] = uid;
             D.log("app audio: uid " + uid + " on " + bus);
-        } catch (RuntimeException e) { D.warn("app audio: uid " + uid + " on " + bus + ": " + e); }
+        } catch (RuntimeException e) { APP.set(free, null); D.warn("app audio: uid " + uid + " on " + bus + ": " + e); }
     }
 
-    private static void label(android.media.AudioManager am, String bus, int uid) {
+    private static String names(int uid) {
         String[] pkgs = ctx.getPackageManager().getPackagesForUid(uid);
-        if (pkgs == null || pkgs.length == 0) return;
-        String pkg = pkgs[0], name = DesktopEntries.desktopName(ctx, pkg);
-        boolean system = uid == android.os.Process.SYSTEM_UID;
-        if (name == null && !system) return;
-        String label = system ? "io.github.Jimbambuli.AHL\nAndroid\nio.github.Jimbambuli.AHL"
-                : DesktopTasks.appId(pkg) + "\n" + name.replace('\n', ' ') + "\n" + DesktopEntries.PREFIX + pkg;
-        StringBuilder hex = new StringBuilder();
-        for (byte b : label.getBytes(java.nio.charset.StandardCharsets.UTF_8)) hex.append(String.format("%02x", b & 0xff));
-        am.setParameters("ahl_label_" + bus + "=" + hex);
+        if (pkgs == null || pkgs.length == 0) return "";
+        String pkg = pkgs[0];
+        if (uid == android.os.Process.SYSTEM_UID) return pkg + "\nio.github.Jimbambuli.AHL\nAndroid\nio.github.Jimbambuli.AHL";
+        String name = DesktopEntries.desktopName(ctx, pkg);
+        return name == null ? pkg : pkg + "\n" + DesktopTasks.appId(pkg) + "\n" + name.replace('\n', ' ') + "\n" + DesktopEntries.PREFIX + pkg;
     }
 
     private static void release(int uid) {
         for (int i = 0; i < BUSES; i++) if (UID[i] == uid) {
             ctx.getSystemService(android.media.AudioManager.class).unregisterAudioPolicy(POLICY[i]);
-            POLICY[i] = null; UID[i] = 0;
+            POLICY[i] = null; UID[i] = 0; APP.set(i, null);
             D.log("app audio: uid " + uid + " gone, bus" + i + " free");
         }
     }

@@ -1,5 +1,5 @@
 /* Thread priorities in the device world without rights (libahl_d_prio, components/device.sh): LD_PRELOADed in the bionic processes AHL starts (device-ART broker, native services via box.sh hal). On Android a process may lower its niceness to -20 and system processes may ask for SCHED_FIFO; on a desktop RLIMIT_NICE is 0 and a sandbox has no CAP_SYS_NICE, so the kernel refuses and AOSP throws SecurityException.
- * NAMED DEVIATION (data/cts-exceptions.txt "thread priority"): such a refused request succeeds without effect, the thread keeps its niceness and policy; real raising (rtkit, Realtime portal) is jni/prio.c's job in the glibc broker. Each refused value is written once to stderr. ahl_raise answers ahl.Priority (aosp/vendor/ahl/rpc/RpcLoader.cpp) the same way. */
+ * NAMED DEVIATION (data/cts-exceptions.txt "thread priority"): such a refused request succeeds without effect, the thread keeps its niceness and policy. Each refused value is written once to stderr. ahl_raise answers ahl.Priority (aosp/vendor/ahl/rpc/RpcLoader.cpp) the same way. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>

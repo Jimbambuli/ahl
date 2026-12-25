@@ -91,7 +91,7 @@ chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: t
 # AHL's ahl_resolv (DnsResolver's host, product system_ext): in netd's domain, as on a device (its log holds warnings alone on a user build: asked by dumpsys)
 timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
 chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -q '^NetId: ' $O/dnsresolver.txt"
-chk "no service of /system, /system_ext, /vendor or an APEX without a domain (the audio HAL is a glibc program)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)'"
+chk "no service of /system, /system_ext, /vendor or an APEX without a domain" "! grep -q 'hals: started .*, no domain' $O/broker.log"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 # the night mode on a schedule: its alarm asks DreamManagerService; AOSP applies it when the screen goes off
 { sh uimode night no; sh uimode night custom_schedule; echo "rc $?"; sh uimode time end $(date -d '+3 hours' +%H:%M:%S); echo "rc $?"; sh uimode time start $(date -d '+10 sec' +%H:%M:%S); echo "rc $?"; sleep 12
