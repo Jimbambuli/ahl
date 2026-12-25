@@ -167,7 +167,7 @@ background() {
     echo "$w $k $at $(if grep -q 'Background activity launch blocked' $O/background-$w-$at.txt; then echo BLOCKED; else grep -E "START u0 .*(gamepad|\.fix/)" $O/background-$w-$at.txt | grep -oE "BAL_[A-Z_]+" | head -1 | grep . || echo none; fi) $(echo $t | wc -w) $m" >> $O/background.txt; done
 }
 : > $O/background.txt
-if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = background ]; then for x in ${AHL_START_BACKGROUND:-soon=8000:activity,10000:own,12000:context,14000:pending first-alone=5000:context $([ $C = kwin ] && echo desktop=18000:activity) stays=8000:activity}; do background ${x%%=*} ${x#*=}; done; fi
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = background ]; then for x in ${AHL_START_BACKGROUND:-soon=8000:activity,10000:own,12000:context,14000:pending first-alone=5000:context home-alone=14000:dialog $([ $C = kwin ] && echo desktop=18000:activity) stays=8000:activity}; do background ${x%%=*} ${x#*=}; done; fi
 hidden() {
   local t n o; policy smart; closeall
   # a click opens an app whose window is minimized
@@ -268,7 +268,7 @@ done < $O/hidden.txt
 while read -r h t s att f areas; do
   chk "an app whose window was minimized $([ $h = back ] && echo "comes back from the launcher" || echo "when it closed is opened again") (ahl start, $h): its window is on the screen with the focus (task $t, areas $areas, focus $f)" "[ ${areas:-0} -gt 0 ] && [ '$f' = $t ]"
 done < $O/closed.txt
-[ -n "$AHL_START_ONLY" ] || chk "the cases of windows out of sight ran" "[ $(cat $O/background.txt $O/hidden.txt $O/closed.txt | wc -l) -ge 10 ]"
+[ -n "$AHL_START_ONLY" ] || chk "the cases of windows out of sight ran" "[ $(cat $O/background.txt $O/hidden.txt $O/closed.txt | wc -l) -ge 11 ]"
 if [ -s $O/early.txt ]; then
   read -r et es ef ew < $O/early.txt; read -r bt bs bf < <(sed -n 2p $O/early.txt)
   chk "the home key before the app's first frame: its window comes minimized, not on the screen and without the focus (task $et, areas on the screen $es, times focused $ef, window made $ew)" "[ '$es' = 0 ] && [ '$ef' = 0 ] && [ '$ew' = 1 ]"
