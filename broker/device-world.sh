@@ -11,6 +11,7 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # no core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
+export AHL_REAL=$(readlink -f $AHL_HOME); [ ! -f /.flatpak-info ] || export AHL_NAMES=$(readlink -f "$(ahl_home)")   # for every box.sh of this world
 # the WebView library's reservation in every zygote (frameworks/base webview-address-of-the-world): one address for all as on a device, below the libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of earlier versions (box.sh appzygote), which keep removed versions' files

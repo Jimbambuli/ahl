@@ -5,7 +5,7 @@
 # In two parts for a caller with other work meanwhile: render_server_start DIR, render_server_ready DIR (waits for the socket)
 render_server() { render_server_start $1; render_server_ready $1; }
 render_server_start() {
-  local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache ve
+  local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache ve fs=()
   rm -rf $d; mkdir -p $d $vc
   ve=(LD_LIBRARY_PATH=$vn/lib RENDER_SERVER_EXEC_PATH=$vn/libexec/virgl_render_server XDG_CACHE_HOME=$vc
       vk_require_etc2=${vk_require_etc2:-true} vk_require_astc=${vk_require_astc:-true})
@@ -16,8 +16,9 @@ render_server_start() {
       $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest > $d/server.log 2>&1 &
   else
     # it ends with the process that started it: spawn holds fd 200's other end (jni/spawn.c --retry) and dies with its parent; the portal's --watch-bus alone misses a sandbox whose bus ends first, and signals only the shell, so every process of the sub-sandbox ends with its shell (kill -1 in its pid namespace)
+    ahl_expose $d $vc
     $AHL_TREE/broker/spawn - - --retry flatpak-spawn --sandbox --watch-bus --no-network --sandbox-flag=share-gpu --forward-fd=200 \
-      $(ahl_expose $d) $(ahl_expose $vc) $(printf -- '--env=%s ' "${ve[@]}") /bin/bash -c "echo >&200; cd $d
+      "${fs[@]}" $(printf -- '--env=%s ' "${ve[@]}") /bin/bash -c "echo >&200; cd $d
         trap 'kill -KILL -1' EXIT INT TERM HUP; $AHL_TREE/broker/spawn - - $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest 200>&- &
         read -r -u 200 2> /dev/null & wait -n" > $d/server.log 2>&1 &
   fi
