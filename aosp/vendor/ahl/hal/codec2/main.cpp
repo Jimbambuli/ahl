@@ -6,7 +6,7 @@
  * helper has on this GPU, MediaCodec chooses them by the ranks of /vendor/etc/media_codecs.xml before the c2.android.*
  * ones of media.swcodec.
  *
- * NAMED DEVIATION (AHL draft 7.3 §11, §12.3): the GPU's side of this HAL is a glibc process outside its sandbox, the VA-API
+ * NAMED DEVIATION: the GPU's side of this HAL is a glibc process outside its sandbox, the VA-API
  * helper, which starts it; a device's codec HAL reaches its hardware itself.
  */
 #define LOG_TAG "ahl-c2-hal"

@@ -37,7 +37,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.window.WindowContainerTransaction;
 
-/** The world's bars of a task's window (AHL 8.3 §7): a caption and a navigation bar as views in a SurfaceControlViewHost, shown as a trusted overlay of the task (so the Wayland bridge shows them in its window) plus insets sources, as WMShell's window decoration does in desktop mode. */
+/** The world's bars of a task's window: a caption and a navigation bar as views in a SurfaceControlViewHost, shown as a trusted overlay of the task (so the Wayland bridge shows them in its window) plus insets sources, as WMShell's window decoration does in desktop mode. */
 final class WindowBar {
     private WindowBar() {}
 

@@ -1,6 +1,6 @@
 # smoke part cast: an app's screen capture (cast.sh, a KWin test session): the consent is Android's dialog (AOSP's
 # MediaProjection consent in AhlDesktopFiles) and the desktop's (a real xdg-desktop-portal's ScreenCast, portalimpl.py), the
-# source Android's display (owner's decision 18.12.2026, G15); no in either dialog, the desktop's end of the sharing.
+# source Android's display; no in either dialog, the desktop's end of the sharing.
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300);
 # files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3

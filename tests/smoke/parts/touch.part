@@ -1,4 +1,4 @@
-# smoke part touch: the desktop's touch screen for an app (touch.sh, a KWin test session; R43): the world's touch screen while the seat has touch, a tap at the click's place with the compositor's event time, two fingers, the compositor's cancel, the mouse and the gestures beside it, the touch screen gone with the seat's touch; the feature touchscreen only for a world that starts while the seat has touch.
+# smoke part touch: the desktop's touch screen for an app (touch.sh, a KWin test session): the world's touch screen while the seat has touch, a tap at the click's place with the compositor's event time, two fingers, the compositor's cancel, the mouse and the gestures beside it, the touch screen gone with the seat's touch; the feature touchscreen only for a world that starts while the seat has touch.
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=277

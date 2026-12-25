@@ -69,7 +69,7 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 | where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware/interfaces external-camera-facing`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
 | a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera; when the desktop's PipeWire restarts, its cameras go and come again as the helper connects anew |
 
-Named limits of the camera (decisions of 17.12.2026):
+Named limits of the camera:
 
 - One camera at a time over all apps together. AOSP's external camera HAL, unchanged, names the cost 100 for every camera
   (`ExternalCameraDevice::getResourceCost`) and cameraserver allows 100 in all: two webcams are never used by two apps at
@@ -80,7 +80,7 @@ Named limits of the camera (decisions of 17.12.2026):
   tells the user once by a desktop notification (Notification portal, in the desktop's language as far as the starter app
   has it); the next refusal after an allowed stream is told again.
 
-### A desktop without a camera (round R76; the placeholder of round R33 is gone)
+### A desktop without a camera (the placeholder is gone)
 
 A desktop without a camera is a device without one: `getCameraIdList()` is empty, the features `android.hardware.camera` and
 `camera.front` are not there (`broker/device-world.sh`: the camera helper's `ahl_camera --probe` at the world's start; the
@@ -104,7 +104,7 @@ on the system bus, and SensorFW's magnetometer where SensorFW runs), so AHL's pa
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
 | the magnetometer and its driver | SensorFW's (sensord, `com.nokia.SensorService` on the system bus and its data socket `/run/sensord.sock`, as waydroid-sensors reads it; Linux phones run it, a PC desktop rarely): the magnetic field sensor (calibrated, the level of SensorFW's calibration as the accuracy) and the uncalibrated one (raw, the bias between the two), continuous, in µT (SensorFW's nT / 1000); their periods, range and resolution SensorFW's (`getAvailableIntervals`, `getAvailableDataRanges`), the time of a sample SensorFW's (CLOCK_MONOTONIC, as `elapsedRealtimeNanos`); one session of SensorFW while one of them is active, at the shorter period; a session SensorFW refuses fails the activation. With it the feature `android.hardware.sensor.compass`. iio-sensor-proxy has no raw field (its compass is a heading alone): no magnetometer from it. Without SensorFW nothing changes |
 
-## A HAL of AHL's own on AOSP's interface: the location (a named deviation of AHL 8.3 §8, decision F-R26 of 19.12.2026)
+## A HAL of AHL's own on AOSP's interface: the location (a deliberate deviation from a device)
 
 On a device LocationManagerService has a network provider (a system app's service, `config_networkLocationProviderPackageName`)
 and a GNSS provider (`GnssLocationProvider`, unchanged) on the GNSS HAL (`android.hardware.gnss`, `IGnss/default`); AOSP's
@@ -115,8 +115,8 @@ at OpenStreetMap's Nominatim on the user's request).
 
 | On a device | In AHL |
 |---|---|
-| `android.hardware.location` and `.network` where the device has them | on every desktop (`product/ahl_x86_64/ahl_desktop.xml`), also without GeoClue or a portal: **the named deviation**. Reason: Google Play implies `location` from the location permissions and offers such apps no device without it (round R24: 169 of 541 apps of the corpus); a desktop without a location is a device whose location is unavailable |
-| the user's choice | one of three in AHL Settings (owner's decision of 19.12.2026): **desktop location** (the default): the desktop's location, the place set by hand while the desktop gives none; **place set by hand**: that place alone, no GPS; **place set by hand, also as GPS position**: that place for the network provider and the GPS alike |
+| `android.hardware.location` and `.network` where the device has them | on every desktop (`product/ahl_x86_64/ahl_desktop.xml`), also without GeoClue or a portal: **the named deviation**. Reason: Google Play implies `location` from the location permissions and offers such apps no device without it (169 of 541 apps of the corpus); a desktop without a location is a device whose location is unavailable |
+| the user's choice | one of three in AHL Settings: **desktop location** (the default): the desktop's location, the place set by hand while the desktop gives none; **place set by hand**: that place alone, no GPS; **place set by hand, also as GPS position**: that place for the network provider and the GPS alike |
 | the network provider: a system app's (Google's) | AHL Settings' service (`com.android.location.service.v3.NetworkLocationProvider`; the overlay names its package, `config_enableNetworkLocationOverlay` false). It reports what the broker gives it (`ahl.HostLocation`, through AppConfig's `location watch`): in the modes with the place set by hand that place with its accuracy (default 1 km); in the mode desktop the desktop's location as it comes (a session of the location portal while the provider wants locations, exact accuracy asked, GeoClue's accuracy), and the place set by hand while the desktop gives none (no portal or GeoClue, the desktop's no, nothing within 30 s); without either no location |
 | `android.hardware.location.gps` and the GNSS HAL: the device's receiver | only (a) in the mode "place set by hand, also as GPS position": the GPS provider reports that place, its altitude (the page's field) and a receiver's accuracy (5 m), the network provider the same place; or (b) in the mode desktop where GeoClue gave the broker a location of a satellite receiver (its `Description` "GPS GGA", "GPS RMC", "GPS GGA+RMC", which geoclue's `gclue_location_create_from_nmeas` gives the locations of its sources modem GPS and NMEA alone; Wi-Fi, IP and a static place have others): from the world's next start the GPS provider reports the desktop's satellite locations (those alone), the network provider all of the desktop's. Never in the mode "place set by hand" (the network's place and the GPS's never differ). Otherwise no GPS feature and no GNSS HAL (`ahl.Hals` declares `IGnss/default` with the feature alone), also where the desktop has a location portal |
 | the vendor's GNSS HAL on its receiver | `android.hardware.gnss-service.ahl` (`IGnss` V6, `hal/gnss`, bionic, a sandbox of its own): `start` and `stop` as the provider calls them, a location with its accuracy, altitude, speed and bearing as far as the source has them, and its time; no capabilities, no satellites, no NMEA, no extension (measurements, navigation messages, batching, geofences, assistance data, power statistics, antenna: unsupported) |
@@ -133,7 +133,7 @@ Expected CTS consequences (E, not run): `SystemFeaturesTest#testLocationFeatures
 `location.network` together; the GPS provider and `location.gps` together). With `location` on every desktop the location
 tests of `CtsLocationFineTestCases`, `CtsLocationCoarseTestCases` and `CtsLocationNoneTestCases` become applicable; those that
 need a location of the network provider fail on a desktop that gives none and has no place set by hand ("technically open",
-none relabelled "not applicable", 8.3 §11); `CtsLocationGnssTestCases` are skipped without the GPS feature
+none relabelled "not applicable"); `CtsLocationGnssTestCases` are skipped without the GPS feature
 (`TestUtils.deviceHasGpsFeature`) and with the GPS see one without satellites (as before). Tests: part `location`
 (each mode with and without a portal, with and without a satellite receiver of the fake GeoClue: features and which provider
 reports which place), part `contract`, the Flatpak's case
@@ -154,9 +154,9 @@ the SIM's files from values, the slot); AHL's radio HAL is its own service on it
 | the SIM card and its files | the card's state from ModemManager (present, absent, waiting for the PIN or PUK); the files the framework reads (ICCID, MSISDN, the MNC's length in EF_AD, the service provider's name in EF_SPN) made by libminradio's SIM file system from what ModemManager read of the card; the IMSI as ModemManager has it |
 | the network | the registration, the operator's code and name and the radio technology as ModemManager has them; the cell's identity as far as ModemManager names it (the operator, no cell number); the signal as ModemManager measures it (`Modem.Signal`: GSM, UMTS, LTE, NR); where it measures nothing (its measurements are the desktop's to switch on), its signal quality, which is its percentage of the RSSI's ASU, as the ASU of a GSM signal |
 | SMS | the modem's PDUs: an SMS-SUBMIT read into number, text and status report request (`hal/radio/Pdu.cpp`, 3GPP TS 23.040, GSM 7 bit and UCS-2), sent by ModemManager (`Messaging.Create`, `Sms.Send`); a received message (ModemManager's text, or data, of all its parts) made into SMS-DELIVER PDUs for Android (the default alphabet where it has every character, else UCS-2; long ones as concatenated parts), one at a time, each acknowledged; a status report (the sent SMS's `DeliveryState`) as an SMS-STATUS-REPORT |
-| a device has a modem: the features | `android.hardware.telephony`, `.radio.access`, `.subscription` and `.messaging` when ModemManager has a modem at the world's start (`device-world.sh`); without one none, and the phone process has no modem. The device's abilities (`TelephonyManager.isDeviceSmsCapable`, `isDeviceVoiceCapable`, `isDataCapable`) are these features: the product's first API level is 35 (vendor API level 2024Q2, owner's decision P4 of 18.12.2026) |
+| a device has a modem: the features | `android.hardware.telephony`, `.radio.access`, `.subscription` and `.messaging` when ModemManager has a modem at the world's start (`device-world.sh`); without one none, and the phone process has no modem. The device's abilities (`TelephonyManager.isDeviceSmsCapable`, `isDeviceVoiceCapable`, `isDataCapable`) are these features: the product's first API level is 35 (vendor API level 2024Q2) |
 
-Named deviations and limits (decision of 18.12.2026: SIM and messages first, calls with their sound later):
+Named deviations and limits (SIM and messages first, calls with their sound later):
 
 - The desktop's modem stays the desktop's: Android's radio power (airplane mode) is what Android sees, ModemManager's modem is
   never switched by it; a SIM's PIN is entered at the desktop (Android's PIN entry is not supported).
@@ -176,13 +176,13 @@ Named deviations and limits (decision of 18.12.2026: SIM and messages first, cal
   data, which the world does not have): an app's `sendMultimediaMessage` and `downloadMultimediaMessage` fail
   (`MMS_ERROR_UNSPECIFIED` after the broker's wait for that app); an MMS notification (WAP push) still reaches the default
   SMS app.
-- The SMS role (owner's decision P3 of 18.12.2026): no app holds it unless the user chooses it (`RoleManager`'s request
+- The SMS role: no app holds it unless the user chooses it (`RoleManager`'s request
   dialog, Settings' default apps); AOSP makes the first app that qualifies the holder when there is no SMS app of the
   system's (`SmsRoleBehavior`), whose role then reads the device's identifiers and number without a permission
   (`packages/modules/Permission sms-role-without-fallback`). The role is there only with a modem (`isSmsCapable`): a world started without one
   ends the role and with it the user's choice, as AOSP ends a role that is no longer available (`RoleUserState.setRoleNames`).
 - No mobile data of Android's own: the modem's data connection is the desktop's NetworkManager's, which reaches the world as a
-  network of NetworkManager's (AHL 8.3 §9); no `IRadioData`, no feature `telephony.data`.
+  network of NetworkManager's; no `IRadioData`, no feature `telephony.data`.
 - No cell information (cell numbers, neighbours), no network scan or manual network selection, no USSD, no SIM toolkit.
 
 ## A HAL of AHL's own on AOSP's interface: the fingerprint reader
@@ -191,13 +191,13 @@ On a device FingerprintService talks to the vendor's fingerprint HAL (`android.h
 `IFingerprint/default`), which runs the sensor in its trusted environment and keeps the enrolled prints. Here the reader is
 the desktop's: fprintd runs it (`net.reactivated.Fprint` on the system bus) and keeps the prints the user enrolled at the
 desktop. AOSP's example HAL makes up its sensor (sysprops, the virtual HAL); AHL's fingerprint HAL is its own implementation
-of the interface (`hal/fingerprint`, bionic, a sandbox of its own), decisions of 17./18.12.2026 (F1-F3):
+of the interface (`hal/fingerprint`, bionic, a sandbox of its own):
 
 | On a device | In AHL |
 |---|---|
 | the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, WEAK, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
 | the sensor itself | the fingerprint helper `ahl_fprint` (glibc, `native/fprint.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_fprint.h`): fprintd's default device, its fingers of the desktop's user (fprintd's finger number is the enrollment id), a verification of any enrolled finger with the device claimed (`Device.Claim`, `VerifyStart any`) until a match, a cancel or the lockout, then released |
-| the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop (F1): the framework takes the HAL's enrollments (frameworks/base fingerprints-enrolled-by-the-host, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
+| the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop: the framework takes the HAL's enrollments (frameworks/base fingerprints-enrolled-by-the-host, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
 | a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, a device or (Flatpak) the right `--system-talk-name=net.reactivated.Fprint` none, and FingerprintService does not start |
 
 Named deviations and limits:
@@ -208,15 +208,15 @@ Named deviations and limits:
 - fprintd verifies "any" finger and does not say which one matched where the device identifies: the HAL reports the finger
   fprintd selected, else the first enrolled one.
 - The authentication token has no valid MAC (the HAL has no part in the shared secret of KeyMint and the gatekeeper HAL)
-  and no secure user id: keys bound to the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
+  and no secure user id: keys bound to the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit;
   without one they work.
-- The sensor is WEAK (class 2; coordinator's decision of 18.12.2026), not STRONG: the match is made on the host (fprintd),
+- The sensor is WEAK (class 2), not STRONG: the match is made on the host (fprintd),
   not in a trusted environment, and its token proves nothing to keystore. So, as on a device whose sensor is weak,
   `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)` is `BIOMETRIC_ERROR_HW_NOT_PRESENT` (12), a BiometricPrompt that
   allows only `BIOMETRIC_STRONG` (and every one with a CryptoObject) ends at once with that error, `BIOMETRIC_WEAK` (and
   the old `canAuthenticate()`) is 0; FingerprintManager without a CryptoObject is not concerned. A successful
   BiometricPrompt gives keystore no token (AuthSession drops it for a weak sensor) and resets no other sensor's lockout.
-- While Android verifies, the device is claimed (F3): the desktop cannot use the reader meanwhile (its lock screen, pam_fprintd);
+- While Android verifies, the device is claimed: the desktop cannot use the reader meanwhile (its lock screen, pam_fprintd);
   a device the desktop holds is unavailable for Android (`HW_UNAVAILABLE`), as is a reader that is gone or an fprintd that
   ends while verifying.
 - The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
@@ -225,8 +225,8 @@ Named deviations and limits:
   HAL's end of it for a weak sensor; the screen lock's credential ends it, below). Without a screen lock, after 5 failures
   FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
   `canAuthenticate(BIOMETRIC_WEAK)` says 0 again once the HAL's 30 s are over.
-- Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
-- BiometricPrompt's dialog (SystemUI's AuthController on a device; owner's decision F4 a of 18.12.2026) is an Android dialog
+- Android's user 0 is the desktop's user; other users have no fingers (no multiuser).
+- BiometricPrompt's dialog (SystemUI's AuthController on a device) is an Android dialog
   in a window of its own on the desktop: AhlDesktopFiles' `DesktopBiometricPrompt`, which the broker's status bar
   (`DesktopStatusBar`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
   button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
@@ -289,7 +289,7 @@ an error status or the failure callback), never silently:
   number of advertising events, a GATT server of a set's own; interval and tx power are BlueZ's to take; a scan response
   holds each kind of data once; no advertising at all without the adapter's role peripheral;
 - a device's alias (`BluetoothDevice.setAlias`) is the desktop's: refused after AOSP's checks, also for an app with a
-  companion device association, which on a device may set it (a named rejection, decision of 17.12.2026);
+  companion device association, which on a device may set it (a named rejection);
 - the adapter: its name, its visibility and its settings are the desktop's (read only); switching: Android's Bluetooth
   "off" ends the world's session with BlueZ and never switches the desktop's adapter off, "on" switches it on (the
   dialog of `ACTION_REQUEST_ENABLE`, or an app of a target SDK before 33 as on a device); no HCI (vendor commands, a
@@ -307,17 +307,17 @@ an error status or the failure callback), never silently:
 - profiles: no proxy of any other profile (`getProfileProxy` never connects): A2DP sink, AVRCP controller, HID host and
   device (input devices are the desktop's), MAP, PAN, PBAP, SAP, OPP, hearing aids and LE Audio.
 
-A named deviation of the stack app (decision of 17.12.2026): it has no access to the property service; in the sandbox of the
-system's packages only the processes of the uids radio and system set properties (decisions P1 of 18.12.2026 and of 20.12.2026, ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
+A named deviation of the stack app: it has no access to the property service; in the sandbox of the
+system's packages only the processes of the uids radio and system set properties (ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
 `cache_key.bluetooth.*`) through properties when its state changes; here those properties stay unchanged, the caches of the
 apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
 the property service's boundary stays as it is.
 
-### Bluetooth without an adapter (a named deviation of AHL 8.3 §8, round R27)
+### Bluetooth without an adapter (a deliberate deviation from a device)
 
 A device without Bluetooth has neither feature nor `BluetoothAdapter`. Here the features are the product's on every desktop,
-as Wi-Fi's (decision F-R24): Google Play implies `android.hardware.bluetooth` (and `bluetooth_le`) from an app's Bluetooth
-permissions and offers such apps no device without it (100 apps of the corpus of round R24 lack `bluetooth`, 8 `bluetooth_le`);
+as Wi-Fi's: Google Play implies `android.hardware.bluetooth` (and `bluetooth_le`) from an app's Bluetooth
+permissions and offers such apps no device without it (100 apps of the corpus lack `bluetooth`, 8 `bluetooth_le`);
 apps written for phones take Bluetooth for granted. A desktop without an adapter at the world's start (no adapter of BlueZ, no
 bluetoothd, no system bus, or in a Flatpak no right to talk to `org.bluez`) is a device whose Bluetooth is off and cannot be
 switched on:
@@ -331,22 +331,22 @@ switched on:
 Expected CTS consequences (not run): with the features the Bluetooth tests are applicable on a desktop without an adapter.
 `CtsBluetoothTestCases` and the Bluetooth parts of other modules that switch Bluetooth on (`BluetoothAdapter.enable`, the shell's
 `cmd bluetooth_manager enable`) or need it on fail there or are skipped by their own checks (`assumeTrue` of an adapter that is
-on); `SystemFeaturesTest.testBluetoothFeature` holds (the adapter is there). None is relabelled "not applicable" (8.3 §11):
+on); `SystemFeaturesTest.testBluetoothFeature` holds (the adapter is there). None is relabelled "not applicable":
 "deliberately not supported" where they switch Bluetooth on without an adapter, "technically open" otherwise. With an adapter
 nothing changes. Tests: part `bt` (worlds b and b2: no BlueZ, bluetoothd without an adapter), the Flatpak's case `bt`.
 
-Two limits of the boundary to the desktop that BlueZ gives no means to close (decision of 16.12.2026):
+Two limits of the boundary to the desktop that BlueZ gives no means to close:
 
 - A pairing this world made, which the desktop removes and makes anew while no world runs, still counts as the world's:
   an app could remove that pairing of the desktop. While a world runs the helper sees the removal and forgets the pairing.
 - A link this world made is closed with the world's last use of it, also when the desktop has come to use the same link
   meanwhile (BlueZ does not count the users of a device's link). A link the desktop made is never closed by the world.
 
-## The microphone: on every desktop (a named deviation of AHL 8.3 §8, round R27)
+## The microphone: on every desktop (a deliberate deviation from a device)
 
 The audio HAL's input streams record the desktop's default source at its sound server (PipeWire), where the desktop says.
 The feature `android.hardware.microphone` is the product's on every desktop (`ahl_desktop.xml`, as AOSP's PC device declares
-it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus of round R24 lack it). A desktop without a source (no
+it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus lack it). A desktop without a source (no
 microphone, no `Audio/Source` node at the sound server) is a device whose microphone hears nothing: a record stream there
 records silence at its own rate (`native/audio.c`, the stream not linked and no source to link it to), not an error; a
 source that comes is linked by the desktop's session manager and its sound follows in the same stream. Without a sound server
@@ -361,7 +361,7 @@ Expected CTS consequences (not run): tests that record and check the signal (lev
 
 The effects are AOSP's reference effects HAL with its software effects (`data/ahl_audio_effect_hal.rc`), configured by
 `data/audio_effects_config.xml`: AOSP's example configuration without its pre-processing (echo canceller, noise suppressor,
-gain control of `libpreprocessingaidl`). Decision of 17.12.2026: no effect of AHL's own.
+gain control of `libpreprocessingaidl`). No effect of AHL's own.
 
 - Echo canceller: it needs the sound that plays as its reference; on a device the audio HAL or its DSP gives it. Here the
   desktop's sound server mixes what plays (the world's streams and the desktop's own), and the audio HAL has no such
@@ -375,7 +375,7 @@ gives null), as on a device without them, and VOICE_COMMUNICATION records withou
 sound themselves (WebRTC in the app) are unaffected; an echo canceller of the desktop's sound server (PipeWire's
 echo-cancel module, if the user loads one) works below the world. Part `sys` checks it.
 
-## No HAL at all: Wi-Fi (a named deviation of AHL 8.3 §8, decision F-R24 of 19.12.2026)
+## No HAL at all: Wi-Fi (a deliberate deviation from a device)
 
 AOSP's Wi-Fi stack runs the radio itself (wificond, wpa_supplicant, the Wi-Fi HAL). On a desktop NetworkManager runs it, so
 there is no HAL: `WifiService` is AOSP's with one patch (`packages/modules/Wifi wifi-run-by-another-system`, externally managed Wi-Fi), which the
@@ -383,18 +383,18 @@ broker's `ahl.HostWifi` tells NetworkManager's state, connection, scans and save
 
 | A device | Here |
 |---|---|
-| `android.hardware.wifi` where the device has Wi-Fi | on every desktop (`PRODUCT_COPY_FILES`), also without a Wi-Fi device: **the named deviation**. A desktop without one is a device whose Wi-Fi is off. Reason: Google Play implies the feature from `ACCESS_WIFI_STATE` and `CHANGE_WIFI_STATE` and offers such apps no device without it (JW Library, round R24: Play answers the world's profile without the feature with no version, with it with the app); apps written for phones take Wi-Fi for granted |
+| `android.hardware.wifi` where the device has Wi-Fi | on every desktop (`PRODUCT_COPY_FILES`), also without a Wi-Fi device: **the named deviation**. A desktop without one is a device whose Wi-Fi is off. Reason: Google Play implies the feature from `ACCESS_WIFI_STATE` and `CHANGE_WIFI_STATE` and offers such apps no device without it (JW Library: Play answers the world's profile without the feature with no version, with it with the app); apps written for phones take Wi-Fi for granted |
 | Wi-Fi on or off: the user's switch | NetworkManager's radio and its Wi-Fi devices: enabled while the radio is on and it runs a Wi-Fi device, else disabled; without NetworkManager a wireless interface that is up |
 | without a Wi-Fi device | `WifiManager` there, state disabled, no connection or DHCP info, no scan results, an app's scan refused, no saved networks (NetworkManager's saved Wi-Fi connections are no networks of a device without Wi-Fi) |
-| an app or Settings switches Wi-Fi | refused, as on a managed device: the user restrictions `DISALLOW_CHANGE_WIFI_STATE`, `DISALLOW_CONFIG_WIFI`, `DISALLOW_ADD_WIFI_CONFIG` (decision W1 of 14.12.2026); without a device it stays off |
+| an app or Settings switches Wi-Fi | refused, as on a managed device: the user restrictions `DISALLOW_CHANGE_WIFI_STATE`, `DISALLOW_CONFIG_WIFI`, `DISALLOW_ADD_WIFI_CONFIG`; without a device it stays off |
 
 Expected CTS consequences (the feature makes the Wi-Fi tests applicable on a desktop without a Wi-Fi device): `CtsWifiTestCases`
 and the Wi-Fi parts of `CtsNetTestCases` that need a connection, scans, `setWifiEnabled` of the shell or saved networks fail
-there or are skipped by their own checks (`assumeTrue` of a connected Wi-Fi); none is relabelled "not applicable" (8.3 §11).
-They are "deliberately not supported" where they switch Wi-Fi (as `data/cts-exceptions.txt` names it for W1), "technically
+there or are skipped by their own checks (`assumeTrue` of a connected Wi-Fi); none is relabelled "not applicable".
+They are "deliberately not supported" where they switch Wi-Fi (as `data/cts-exceptions.txt` names it), "technically
 open" otherwise. Tests: parts `wifi` (a desktop without a Wi-Fi device: off), `sysnet`, `net2` (with one), `contract` (the feature).
 
-## NFC: the desktop's contactless smart card reader (AHL 8.3 §8: NFC/pcscd, decision of 23.12.2026)
+## NFC: the desktop's contactless smart card reader (NFC/pcscd)
 
 AOSP's NFC app (`NfcNciApex` in the APEX com.android.nfcservices, with its NCI stack) runs unchanged but for one line
 (packages/modules/Nfc no-card-emulation: enabling NFC on a device without card emulation). Below it is AHL's own NFC HAL (`hal/nfc`, `INfc/default` V2):
@@ -415,7 +415,7 @@ Limits: no card emulation, secure element or payment (none of their features), n
 below ISO-DEP (NfcA/NfcB on such a card), no value blocks of MIFARE Classic, ATQA and SAK of an ISO-DEP card as such cards have them (PC/SC
 does not tell), one reader at a time. Test: the part `nfc` (virtual readers, tools/test-pcscd.sh).
 
-## No HAL at all: USB host devices (decisions of 18.12.2026)
+## No HAL at all: USB host devices
 
 AOSP's `UsbHostManager` finds devices itself in `/dev/bus/usb` (libusbhost) and opens them in the system process; AOSP's USB
 HAL (`IUsb`) is about the device's own ports, not about devices on them. In the Flatpak the world has no `/dev/bus/usb`: the
@@ -426,34 +426,33 @@ has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on th
 | A device | Here |
 |---|---|
 | USB host is a feature of the device | `android.hardware.usb.host` and `UsbService` when the portal had a device at the world's start (`device-world.sh`) |
-| the system reads every device's descriptors at once | before the user's yes the portal tells vendor, product, names, version and serial number, no class and no configurations (decision U3): the app's list has the device without them; with the yes it has its descriptors |
+| the system reads every device's descriptors at once | before the user's yes the portal tells vendor, product, names, version and serial number, no class and no configurations: the app's list has the device without them; with the yes it has its descriptors |
 | AOSP leaves hubs and HID boot devices (keyboard, mouse) out by their class | hubs: the devices the portal names as another's parent and those without a parent (root hubs; the manifest's `--usb=all` makes every device enumerable); an empty external hub and a HID boot device only once their descriptors are known: after the user's yes the device is refused, detached and released at the portal |
-| `requestPermission`: the system's dialog (`UsbPermissionActivity`) | the desktop's dialog (the portal's `AcquireDevices`), its answer the app's permission (decision U2); `openDevice` of a device the app has Android's permission for but the user has not given yet asks the desktop first |
+| `requestPermission`: the system's dialog (`UsbPermissionActivity`) | the desktop's dialog (the portal's `AcquireDevices`), its answer the app's permission; `openDevice` of a device the app has Android's permission for but the user has not given yet asks the desktop first |
 | `openDevice`: the system opens the device | the portal's descriptor of it (writable where the desktop gives the user the device, else read only: descriptors, no transfers) |
 | the names of configurations and interfaces from the device's strings | none: the system cannot ask the device through its address; the device's names are the portal's |
 | USB audio and MIDI devices through the kernel's ALSA | not through Android: the desktop's PipeWire has the sound devices |
 
 Natively (not in a Flatpak) the portal lets a program of the host enumerate every device (xdg-desktop-portal 1.22.1,
-`xdp-app-info-host.c`: "all"), so the native world has the same USB as the Flatpak; decision U4 (no USB natively) rested on a
-wrong reading of the portal (R12) and names no limit. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
+`xdp-app-info-host.c`: "all"), so the native world has the same USB as the Flatpak; the earlier choice of no USB natively rested on a
+wrong reading of the portal and names no limit. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
 they need a real device (the hardware run with the owner).
 
 
-## No HAL at all: the touch screen (decision A of 20.12.2026)
+## No HAL at all: the touch screen
 
-The desktop's touch screen is its seat's `wl_touch`: the composer's bridge hands its points to the EventHub source (round
-R43), the world's touch screen "AHL Wayland touch screen" while the seat has touch.
+The desktop's touch screen is its seat's `wl_touch`: the composer's bridge hands its points to the EventHub source (the world's touch screen "AHL Wayland touch screen" while the seat has touch.
 
 | A device | Here |
 |---|---|
 | `android.hardware.touchscreen` where the device has one | where the desktop's seat has touch when the world starts (`device-world.sh`: the seat helper `native/seat.c`, `ahl_seat`), as the sensors' features; a touch screen that comes later is there for the apps, its feature with the next start |
-| `.multitouch`, `.multitouch.distinct`, `.multitouch.jazzhand` by the screen's points | none: `wl_touch` does not say how many points the screen has, and the kernel's devices are not the world's (no feature made up, AHL 8.3 §8) |
+| `.multitouch`, `.multitouch.distinct`, `.multitouch.jazzhand` by the screen's points | none: `wl_touch` does not say how many points the screen has, and the kernel's devices are not the world's (no feature made up) |
 | `android.hardware.faketouch` | on every desktop (the pointer drives the world's touch screen device) |
 
 Mutter gives its seat touch only with the first touch of its session (KWin while a touch device is there): a GNOME session
-whose touch screen has not been touched yet starts the world without the feature (round R50, part touchmutter).
+whose touch screen has not been touched yet starts the world without the feature (part touchmutter).
 
-## No HAL at all: an app's own log (decision D1 of 20.12.2026)
+## No HAL at all: an app's own log
 
 | A device | Here |
 |---|---|
@@ -461,7 +460,7 @@ whose touch screen has not been touched yet starts the world without the feature
 | a reader with log credentials (uid root, system, log, or `READ_LOGS`) reads every entry | the same below the first app uid (the system's packages); an app's uid with `READ_LOGS` reads its own entries: a device asks the user first (LogcatManagerService), here **a named deviation**, as if the user declined |
 | `logcat -c`, `-g`, `-S` (logd's control socket) | none in an app's sandbox (its `logcat -c` clears nothing) |
 
-## An app's sandbox in a Flatpak: no /usr (decision of 20.12.2026)
+## An app's sandbox in a Flatpak: no /usr
 
 A portal sub-sandbox always has the Flatpak runtime's `/usr` (its programs and libraries; `/lib`, `/lib64`, `/sbin` link into
 it), which no option of Flatpak leaves out. The zygote's Landlock layer (`broker/jni/seal.h`, `seal_sys_view`) gives an app no
@@ -482,7 +481,7 @@ process of the device world; also for translated arm64 code), and opening the fi
 - The desktop's name on purpose: the Bluetooth adapter's (BlueZ's alias, usually the machine's name, which nearby devices see
   too; an app needs `BLUETOOTH_CONNECT`), and a recording's filter, which takes it out (`HOSTNAME`, `ahl.Recording`).
 
-## A descriptor handed over read only: the reader (AHL 8.3 §15, round R78)
+## A descriptor handed over read only: the reader
 
 | A device | Here |
 |---|---|
@@ -499,28 +498,28 @@ map, the reader serving) and the Flatpak case pidns, with one routine in the rec
 
 Named deviations: the descriptor's offset starts at 0 and `readlink` of it names the reader's view or `memfd:ahl-copy`; an app
 cannot write through a read-only descriptor of its own media file either (a device's FUSE asks MediaProvider again); a copy
-costs its size once, the reader some 10 to 30 µs per descriptor (another app's provider: 115 µs before, 146 µs with it, R78). Not covered: pipes (their other end may be opened again), a
+costs its size once, the reader some 10 to 30 µs per descriptor (another app's provider: 115 µs before, 146 µs with it). Not covered: pipes (their other end may be opened again), a
 descriptor two apps with INTERNET pass each other over an abstract socket, a descriptor handed over for writing only.
 
-## The shared storage's FUSE session over a socket (AHL 8.3 §15, round R79)
+## The shared storage's FUSE session over a socket
 
 | A device | Here |
 |---|---|
 | vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (natively a bind, in a Flatpak a link that `libahl_d_path` names as a mount point), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
 
 Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
-the volume once it is mounted, as on a device (pendenz 3ab). Since R82 the broker's INIT offers Android's passthrough and the
+the volume once it is mounted, as on a device. The broker's INIT offers Android's passthrough and the
 daemon agrees (`persist.sys.fuse.passthrough.enable`); MediaProvider then opens every file of a ContentResolver open through
 `/mnt/user/USER/emulated` (below).
 
-## The shared storage by path: the broker in the kernel's role, the service ahl.storage (AHL 8.3 §15, rounds R81 to R83)
+## The shared storage by path: the broker in the kernel's role, the service ahl.storage
 
 | A device | Here |
 |---|---|
 | the kernel's FUSE client: an app's path call goes to the daemon with the caller's uid and pid in the header; dentries and attributes cached as long as the daemon's replies say, each lookup counted until its FORGET, invalidated by the daemon's notifications | the broker's FUSE client (`ahl.Fuse`) on the kernel's end: INIT (7.39, Android's passthrough), the dentry and inode cache with the daemon's valid times, BATCH_FORGET when an entry is dropped (the daemon's `notify_inval_entry`/`delete`, an unlink or rename, the least used above 8192 nodes), READ at most 128 KiB (the socket's send buffer), 30 s per request (then EIO, a late reply given back); the daemon's end closing fails every call with ENOTCONN until StorageManagerService mounts the volume anew (a new session) |
 | an app calls the C library, the kernel walks the path | no mount in an app's sandbox: the service `ahl.storage` (stable AIDL `aosp/vendor/ahl/storage`, `ahl.Storage`): stat, access, list, open, mkdir, unlink, rmdir, rename, truncate, utimens, statfs, chmod (version 2: SETATTR with the mode, which the daemon checks and keeps) by absolute path below `/storage/emulated`, the uid and pid from the caller's RPC session, never from an argument (MediaProvider's own `tid` for its `openWithFuse` alone); an isolated process does not find it; what is in `Android/data` and `Android/.uid-UID` (where box.sh keeps a uid's own directories in the volume) is ENOENT there (each sandbox's own binds, as vold's on a device), what is in `Android/obb` is the daemon's: another app's directory for an app that installs packages alone (a device: vold's `/mnt/installer`; here MediaProvider asks StorageManagerService's mount mode at every access, patch 0002), ENOENT for any other; `Android/data` and `Android/obb` themselves are the daemon's (MediaProvider refuses their listing, EACCES). Every decision and every file operation is MediaProvider's |
-| `open` gives the file itself (passthrough) or a FUSE file | the daemon's descriptor of the lower file, with the reply (passthrough), reading, writing, `O_CREAT` (CREATE); where the daemon opened it `O_RDWR` without `O_APPEND` for the kernel's sake, the broker opens it again with the caller's flags, and asks the daemon for the attributes of a file opened for writing each time (written past it); a read-only one reaches an app as the reader's view of the file (R78). Without a descriptor (MediaProvider redacts, e.g. GPS without `ACCESS_MEDIA_LOCATION`, or transcodes) a read-only open is copied over READ: a sealed memfd, above 64 MiB the reader's view of a file in the copies' directory; writing without one is EROFS. Without passthrough agreed writing is EROFS before the daemon is asked |
-| an app's C library calls go to the kernel (`open`, `fopen`, the `stat`, `access`, directory, `mkdir`, `rename`, `unlink` and `rmdir` families, `realpath`, `statfs`/`statvfs`, `truncate`, `utimes`/`utimensat`, `chmod`, `readlink`, `chdir`/`fchdir`/`getcwd`), also those of the programs it runs; a directory has a descriptor (OPENDIR) for `fdopendir`, `fstat` and the `*at` calls | `libahl_d_storage` (`broker/jni/storage_device.c`, LD_PRELOAD of every app process after `libahl_d_appzygote` and before `libahl_d_path`, inherited by the programs it runs, and of the shell's, R84) sends them for `/storage/emulated/0`, `/sdcard` and `/storage/self/primary` to `ahl.storage` (its stable AIDL by hand over libbinder_ndk), except `Android` and the own packages' `Android/data/PKG` and `Android/obb/PKG`, the sandbox' binds, and for the shell `Android/data` and `Android/obb` themselves (the volume's, as vold binds them with `MOUNT_MODE_EXTERNAL_ANDROID_WRITABLE`); before its constructor every call is the kernel's (an earlier preload's constructor: libbinder is not initialized yet); `Android/media` with the own directories in it is the daemon's, as on a device. A directory opened (`O_DIRECTORY`, `O_PATH`, or read only: the daemon's OPENDIR at the open) is a descriptor of the sandbox' skeleton that stands for it (`fdopendir`, `fstat`, the `*at` calls, `dup`, `fchdir`); `chdir` into the storage keeps the working directory in the process for relative paths and `getcwd`. Checked: nftw, fts with and without chdir, opendir+dirfd+fstatat, java.nio `Files.walk`/`Files.list`, toybox `ls` (part fuse). A listing's attributes are kept 1 s for `stat` (a gallery), dropped at any change made in the process. Compatibility, not a boundary: the sandbox shows no shared folder |
+| `open` gives the file itself (passthrough) or a FUSE file | the daemon's descriptor of the lower file, with the reply (passthrough), reading, writing, `O_CREAT` (CREATE); where the daemon opened it `O_RDWR` without `O_APPEND` for the kernel's sake, the broker opens it again with the caller's flags, and asks the daemon for the attributes of a file opened for writing each time (written past it); a read-only one reaches an app as the reader's view of the file. Without a descriptor (MediaProvider redacts, e.g. GPS without `ACCESS_MEDIA_LOCATION`, or transcodes) a read-only open is copied over READ: a sealed memfd, above 64 MiB the reader's view of a file in the copies' directory; writing without one is EROFS. Without passthrough agreed writing is EROFS before the daemon is asked |
+| an app's C library calls go to the kernel (`open`, `fopen`, the `stat`, `access`, directory, `mkdir`, `rename`, `unlink` and `rmdir` families, `realpath`, `statfs`/`statvfs`, `truncate`, `utimes`/`utimensat`, `chmod`, `readlink`, `chdir`/`fchdir`/`getcwd`), also those of the programs it runs; a directory has a descriptor (OPENDIR) for `fdopendir`, `fstat` and the `*at` calls | `libahl_d_storage` (`broker/jni/storage_device.c`, LD_PRELOAD of every app process after `libahl_d_appzygote` and before `libahl_d_path`, inherited by the programs it runs, and of the shell's) sends them for `/storage/emulated/0`, `/sdcard` and `/storage/self/primary` to `ahl.storage` (its stable AIDL by hand over libbinder_ndk), except `Android` and the own packages' `Android/data/PKG` and `Android/obb/PKG`, the sandbox' binds, and for the shell `Android/data` and `Android/obb` themselves (the volume's, as vold binds them with `MOUNT_MODE_EXTERNAL_ANDROID_WRITABLE`); before its constructor every call is the kernel's (an earlier preload's constructor: libbinder is not initialized yet); `Android/media` with the own directories in it is the daemon's, as on a device. A directory opened (`O_DIRECTORY`, `O_PATH`, or read only: the daemon's OPENDIR at the open) is a descriptor of the sandbox' skeleton that stands for it (`fdopendir`, `fstat`, the `*at` calls, `dup`, `fchdir`); `chdir` into the storage keeps the working directory in the process for relative paths and `getcwd`. Checked: nftw, fts with and without chdir, opendir+dirfd+fstatat, java.nio `Files.walk`/`Files.list`, toybox `ls` (part fuse). A listing's attributes are kept 1 s for `stat` (a gallery), dropped at any change made in the process. Compatibility, not a boundary: the sandbox shows no shared folder |
 | MediaProvider opens a file it redacts or transcodes, and the picker's, through vold's FUSE mount `/mnt/user/USER/emulated` (`openWithFuse`); its daemon finds the open it waits for by the thread's id, and takes the mount's device id (`lstat`) | no mount: in the system's packages (`AHL_MNT_USER`) `libahl_d_storage` sends the calls on such a path to `ahl.storage` as `/storage/emulated/...`, `open` with the thread's id; the broker puts it into the header as the pid for MediaProvider's uid alone. `st_dev` of a path is the volume's lower file system, that of the descriptors an open gives (the daemon's `CheckFdAccess` takes them) |
 
 Checked by part fuse (an app's uid at each stage: none, pictures, location, revoked, partial access, all, MANAGE and its
@@ -528,7 +527,7 @@ revocation, by hand and by path with Java's File API, the NDK's `fopen` and a pr
 ContentResolver `"r"` redacted through `/mnt/user`; a forked child; a gallery of 1000 pictures; the daemon killed and the
 volume mounted anew), parts files and pidns and the Flatpak case folders.
 
-Named deviations (AHL 8.3 §9, §15): direct system calls, static programs and programs without the inherited LD_PRELOAD
+Named deviations: direct system calls, static programs and programs without the inherited LD_PRELOAD
 find the sandbox' skeleton (ENOENT); a child forked without exec gets ENOENT (its parent's session); a directory's
 descriptor is the skeleton's to a direct system call (`getdents64`) and after exec, `O_PATH` of a file is EOPNOTSUPP, a
 working directory in the storage is the process' own (a program it runs starts in the kernel's); inotify/FileObserver
@@ -538,7 +537,7 @@ bridge needs a hook in its system call layer; redacted files come as a copy (ano
 proxies read only as a copy; `readlink(/proc/self/fd/N)` names the host's path; a metadata call costs some 30 µs over
 `ahl.storage` (part fuse's notes) instead of the kernel's cache, a read-only open the reader's 9 µs more.
 
-### CTS of the shared storage (R84)
+### CTS of the shared storage
 
 CtsScopedStorageDeviceOnlyTest, CtsScopedStorageGeneralTest, CtsScopedStorageRedactUriTest and
 CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are these named deviations:
@@ -547,48 +546,45 @@ CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are 
 |---|---|---|
 | the emulated volume's lower file system is casefolded (ext4/f2fs `+F` on `/data/media`): names differ in case only once | the desktop's file system, case-sensitive | ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase, #testCreateLowerCaseDeleteUpperCase, #testCreateMixedCaseDeleteDifferentMixedCase, #testCacheConsistencyForCaseInsensitivity, #testInsertDefaultPrimaryCaseInsensitiveCheck, #testAndroidDataObbDoesNotForgetMount; MediaStore_FilesTest#testCaseSensitivity |
 | a ContentResolver descriptor with passthrough is a FUSE file (`readlink` of `/proc/self/fd/N`: `/mnt/user/...`) | no FUSE mount: the daemon's descriptor of the lower file (`/storage/emulated/...`) | ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath, #testOpenContentResolverFirstWriteContentResolver, #testOpenFilePathFirstWriteFilePath, #testOpenFilePathFirstWriteContentResolver, #testOpenContentResolverWriteOnly, #testOpenContentResolverDup |
-| without fuse-bpf an app can probe another app's `Android/data/PKG` and `Android/obb/PKG` (`ro.fuse.bpf.is_running` unset) | each sandbox has its own alone, as with fuse-bpf (R81); the property stays unset, since the daemon would then take its BPF path | ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs |
+| without fuse-bpf an app can probe another app's `Android/data/PKG` and `Android/obb/PKG` (`ro.fuse.bpf.is_running` unset) | each sandbox has its own alone, as with fuse-bpf; the property stays unset, since the daemon would then take its BPF path | ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs |
 | a transcoded file (HEVC for an app without it) is a FUSE file: transcoded at the first read, written through the daemon, known again by its descriptor | transcoded at `open`, which gives a read-only copy: the same bytes, no write (EROFS), no way back to the original by the descriptor | CtsMediaProviderTranscodeTests' TranscodeTest: 13 tests, most measure how long the first read takes |
 
 Picking media (ACTION_PICK): pictures and videos in Gallery2, which has no other part here (no icon, no VIEW), with its action
 bar also without a touchscreen; audio with AhlDesktopFiles' `AudioPicker`, since AOSP's MusicPicker is an empty placeholder:
 the file picker (DocumentsUI), its answer handed to the app as MediaStore's audio item with a read grant.
 
-## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
+## Windows as on a desktop of Android, sound per app
 
 - An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the
   desktop. AOSP's freeform launch maximizes such an app when its orientation is the display's (TaskLaunchParamsModifier
   "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
   (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
   letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
-  a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling; owner's
-  decision of 20.12.2026, round R55): the task has it before the app's first frame. Between the world's bars a scaled app
+  a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling): the task has it before the app's first frame. Between the world's bars a scaled app
   begins right below the caption and ends at the navigation bar: WindowManager gives a scaled app the bars' insets in its
-  own pixels (the caption covered the top of a smaller game, R52; with the app below the caption they left a band, R55),
+  own pixels (the caption covered the top of a smaller game; with the app below the caption they left a band),
   so while the task's size is not the app's own, the task's app bounds lie between the bars, as WMShell's caption of such
   an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35), and the bars' insets are not the app's
-  (`ahl.WindowBar.fit`, round R58). At its own size the app bounds stay the task's and the insets keep the app between
+  (`ahl.WindowBar.fit`). At its own size the app bounds stay the task's and the insets keep the app between
   the bars, not scaled (an app of SDK 35 and later takes the task's bounds as its size).
   Floating (not maximized, tiled or fullscreen) the window keeps the app's aspect ratio: the bridge answers the desktop's
   configure with the largest size within it at which the scaled app fills the window between the bars, or the app's own
   size where that is larger (xdg-shell lets a floating window take less than asked, as mpv's keepaspect; the broker's
   "aspect", from WindowManager's aspect ratio of the app's size compatibility). A game that runs only across stays across,
-  no band beside it, and the size remembered is across (owner's decision of 20.12.2026, round R59). Maximized, tiled or
+  no band beside it, and the size remembered is across. Maximized, tiled or
   fullscreen the desktop's size stays and the app is scaled into it with a band beside it. **Named limit:** dragging one
   edge outward does not enlarge the window (the other edge keeps the ratio): a corner does.
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or
   1280 x 800 dp as ChromeOS' modes; a fixed size, a smaller density where the display has no room for it), fullscreen at the
-  start, the size remembered (on by default), the place remembered under KDE (on by default; owner's decision of
-  20.12.2026). The place is the desktop's: xdg-session-management-v1 (KWin 6.8), asked for where XDG_CURRENT_DESKTOP names
+  start, the size remembered (on by default), the place remembered under KDE (on by default). The place is the desktop's: xdg-session-management-v1 (KWin 6.8), asked for where XDG_CURRENT_DESKTOP names
   KDE. **Named limit:** not under GNOME: Mutter 51 restores more than the place (a window minimized when it closed comes
-  minimized, round R52); there the desktop places a new window itself.
+  minimized); there the desktop places a new window itself.
 - The window bar of all apps is the desktop's by default ("system": KWin's decoration; Mutter has none, the world draws a
-  caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (owner's decision of
-  20.12.2026; a choice made before stays).
+  caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (a choice made before stays).
 - Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
-  opaque layers of its own task only (frameworks/native layers-covered-by-their-own-task, owner's decision of 20.12.2026). A window under another one
+  opaque layers of its own task only (frameworks/native layers-covered-by-their-own-task). A window under another one
   keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
   that lies behind larger windows on the display gets its window at once. Only a task Android itself hides (moved to the
   back, the home screen) keeps its last frame.
@@ -600,7 +596,7 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   `ahl.WindowBar` (the app's actions, close, the full window). **Named limit:** GNOME (Mutter) has no layers: there the
   window is a toplevel, above the others only with the user's "Always on Top" of its window menu.
 - An app's window of no task that is neither focusable nor touchable (a screen filter): under KWin a layer above everything
-  (owner's decision of 20.12.2026), never activated, no entry in the task bar; under Mutter the toplevel as before.
+ , never activated, no entry in the task bar; under Mutter the toplevel as before.
 - Sound per app: each app's stream is a client of the sound server of its own, named as the app on the desktop
   (application.name: its desktop entry's name, application.id: its windows' app id, its icon's name), so the desktop's mixer
   lists and mutes it per app and Plasma's task manager puts it on the app's window (by the name; the portal app id and the pid
@@ -608,13 +604,13 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
   AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.
 
-## Protected media: AOSP's ClearKey alone (round R113)
+## Protected media: AOSP's ClearKey alone
 
 `MediaDrm` and `MediaCas` find AOSP's ClearKey plugins, in the lazy HALs goldfish and AOSP's example have
 (`android.hardware.drm-service-lazy.clearkey`, `android.hardware.cas-service.example-lazy`): `ahl.Hals` starts one when it is
-first asked for (init's `disabled`), it ends without clients. No Widevine (AHL 8.3 §6.1).
+first asked for (init's `disabled`), it ends without clients. No Widevine.
 
-## The screen lock: AOSP's software gatekeeper (round R61, owner's decision of 20.12.2026)
+## The screen lock: AOSP's software gatekeeper
 
 LockSettingsService's credentials (PIN, pattern, password) are AOSP's: gatekeeperd (`data/system-services.txt`) on AOSP's
 non-secure gatekeeper HAL (`hardware/interfaces/gatekeeper/aidl/software`, the vendor APEX
@@ -634,7 +630,7 @@ the launcher's activation token, the app's window comes from the prompt's. Cance
 locked". BiometricPrompt with the device credential has the credential's view in `DesktopBiometricPrompt` (gatekeeper's
 token for the operation, as SystemUI's CredentialInteractor). Test: part lock.
 
-The desktop is the key (round R63, owner's decision of 21.12.2026: no PIN of Android, no login of its own, and still keys
+The desktop is the key (no PIN of Android, no login of its own, and still keys
 bound to the lock and passkeys): when user 0 has no screen lock at a world's start, the broker sets one (`ahl.DesktopKey`),
 a password nobody types: the HMAC-SHA256 of a random salt of the world (`/data/system/ahl_desktop_key`) under the secret the
 desktop's keyring keeps for AHL, which xdg-desktop-portal's Secret portal hands out (KDE: ksecretd, GNOME: gnome-keyring; no
@@ -647,7 +643,7 @@ would show a prompt; BiometricPrompt's view of the device credential asks the us
 or later with the shell's `cmd lock_settings`: LockSettingsService's protector changed) stays the user's: Android's prompt,
 as above, also when the display wakes locked.
 
-The lock is always the desktop's key (round R65, owner's decision of 21.12.2026): Settings has no screen lock page, its
+The lock is always the desktop's key: Settings has no screen lock page, its
 entry under Security and in the search goes (Settings' own switch for a device without it,
 `config_show_unlock_set_or_change` false, `vendor/ahl/overlay/packages/apps/Settings`). The world has no Safety Center
 (`config_enableSafetyCenter` false, as a device that does not support it): its group Device unlock would still list Screen
@@ -655,7 +651,7 @@ lock (PermissionController's `safety_center_config.xml`, `initialDisplayState="d
 the page then. Apps still see a secure device
 (`KeyguardManager.isDeviceSecure`, keys bound to the lock).
 
-The desktop's password (round R65): where the desktop has no fingerprint reader (or no finger enrolled), BiometricPrompt's
+The desktop's password: where the desktop has no fingerprint reader (or no finger enrolled), BiometricPrompt's
 view of the device credential asks the desktop user's own password through polkit: the broker's `CheckAuthorization` of the
 action `io.github.jimbambuli.ahl.confirm-credential` (`data/io.github.Jimbambuli.AHL.policy`: `auth_self` for any session,
 never kept, so each use asks) with user interaction; the desktop's polkit agent (KDE's, GNOME Shell's) shows its dialog and
@@ -668,7 +664,7 @@ session, polkit 127). Chosen over the Secret Service (`--talk-name=org.freedeskt
 password of that collection, not the desktop's, locking the login collection locks it for every program, and the right
 would give AHL every secret of the user.
 
-The recovery code (round R65): with the desktop's key the broker makes a code of 24 characters (Crockford's base32, groups
+The recovery code: with the desktop's key the broker makes a code of 24 characters (Crockford's base32, groups
 of four: 120 bits), shown in AHL Settings (Privacy, with Copy). `/data/system/ahl_desktop_key_recovery` holds the key's
 credential encrypted (AES-GCM) under a key of the code (PBKDF2-HMAC-SHA256, 200000 rounds, salt of its own) and the code
 encrypted under the HMAC of the keyring's secret: the code needs the keyring, the credential needs the code. The salt file
@@ -676,11 +672,11 @@ keeps a mark of the keyring's secret (HMAC), so another secret is known without 
 keyring has no secret or another one, the keyguard's bouncer is AhlDesktopFiles' `DesktopKeyguardRecovery` ("Enter recovery
 code"); the code verifies the old credential (the user unlocks) and, with the keyring's new secret, the lock becomes a new
 desktop's key (`setLockCredential` from the old credential: keys bound to the lock stay), with the same code. A world of
-round R63's desktop's key gets its code at its next start with the keyring.
+the desktop's key of an earlier start gets its code at its next start with the keyring.
 
 Named deviations and limits:
 
-- No trusted environment (AHL 8.3 §8, keystore): the gatekeeper is software in a process of the world, its password key is
+- No trusted environment (keystore): the gatekeeper is software in a process of the world, its password key is
   AOSP's fixed one and its failure records are in memory (a new world counts afresh; LockSettingsService's own limits stay);
   the credential's handle and the keys' blobs are files of the world's data, which only the user's account reads. No Weaver
   (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not
@@ -692,7 +688,7 @@ Named deviations and limits:
   files (as a PIN would, without gatekeeper's attempts: guessing 120 bits with PBKDF2 is out of reach).
 - Without the keyring the code unlocks once; the key stays the old one, so the code is asked again after the desktop's lock
   until the keyring is back.
-- A world whose user set a PIN of the user's own before (round R61) keeps it: changing it to the desktop's key needs that
+- A world whose user set a PIN of the user's own before keeps it: changing it to the desktop's key needs that
   PIN, which only Settings' prompt sees (not converted; such worlds are test worlds). Apps may still open Settings' choice of
   the lock (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`): it asks for the current lock, which nobody can type there.
 - The desktop's password needs the action on the host (`ahl --setup-auth`, sudo, once); polkit's agent shows the action's

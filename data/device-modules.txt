@@ -1,6 +1,6 @@
 # The device world (components/device.sh): modules of the device build (bionic x86_64) whose installed files, with
 # everything they install along (shared libraries, required modules), make /system, /vendor and /apex of the device-ART
-# path (AHL draft 7.1 §18). Taken from the probes that ran on it: FW1 (broker, test list, SurfaceFlinger, audioserver,
+# path. Taken from the probes that ran on it: FW1 (broker, test list, SurfaceFlinger, audioserver,
 # logd), P6h (the services of the switch-on list up to hello's onResume), F1/G2a (composer, input, Venus), KS (keystore2).
 # the broker in the device ART and system_server's code, with the JNI libraries of the framework's classes (System.loadLibrary)
 # (java_sdk_library: the .impl module installs the jar)
@@ -44,7 +44,7 @@ AhlDesktopFiles privapp_permissions_ahl_desktopfiles default_permissions_ahl_des
 # the print spooler: AOSP's, with the desktop's print dialog in place of its own (aosp/vendor/ahl/printspooler, ahl.DesktopPrint)
 AhlPrintSpooler
 # the world's only input method: the desktop's text input for the focused editor, no window of its own (aosp/vendor/ahl/inputmethod,
-# ahl.DesktopInput; owner's decision 18.12.2026, G6)
+# ahl.DesktopInput)
 AhlInputMethod
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
@@ -162,7 +162,7 @@ ahl_property_area logd logcat sh toybox
 # ping (base_system.mk, iputils), which an app runs as on a device
 ping ping6
 # AOSP's low memory killer daemon (system/memory/lmkd, base_system.mk), a native service of the world (data/system-services.txt:
-# native lmkd): ProcessList's /dev/socket/lmkd; under memory pressure of the machine it ends cached apps (AHL 8.3 §6.4, named
+# native lmkd): ProcessList's /dev/socket/lmkd; under memory pressure of the machine it ends cached apps (named
 # exception lmkd)
 lmkd
 # the daemon that hands an app's Java threads to its ANR report (base_system.mk; data/system-services.txt: native tombstoned)
@@ -192,7 +192,7 @@ precompiled_sepolicy libsepol plat_service_contexts system_ext_service_contexts 
 plat_file_contexts system_ext_file_contexts product_file_contexts vendor_file_contexts
 # the properties' contexts: one area per context, as init makes them (ahl_property_area), and what an app's domain reads of them
 plat_property_contexts system_ext_property_contexts product_property_contexts vendor_property_contexts
-# native services and HALs (AHL draft 7.1 §3): SurfaceFlinger, audioserver, keystore2 with their reference HALs, gpuservice, cameraserver
+# native services and HALs: SurfaceFlinger, audioserver, keystore2 with their reference HALs, gpuservice, cameraserver
 surfaceflinger audioserver mediametrics keystore2 gatekeeperd gpuservice cameraserver plat_keystore2_key_contexts vendor_keystore2_key_contexts android.hardware.security.keymint-service.nonsecure android.hardware.graphics.allocator-service.minigbm gralloc.minigbm mapper.minigbm libahl_eventhub
 # the gatekeeper HAL of LockSettingsService's credentials (gatekeeperd): AOSP's non-secure software gatekeeper (SoftGateKeeper,
 # with ISharedSecret/gatekeeper: its authentication tokens are KeyMint's), the vendor APEX com.android.hardware.gatekeeper as
@@ -201,7 +201,7 @@ com.android.hardware.gatekeeper.nonsecure
 # the key layouts, character maps and input device configurations of a device (frameworks/base/data/keyboards/keyboards.mk):
 # the input reader's keyboards, Virtual.kcm of the virtual keyboard (KeyCharacterMap.load(VIRTUAL_KEYBOARD))
 keylayout_data keychars_data idc_data
-# GLES over ANGLE; Vulkan from Mesa's Venus (AHL draft 7.2 §11), which Soong does not build: components/device.sh mesa_venus
+# GLES over ANGLE; Vulkan from Mesa's Venus, which Soong does not build: components/device.sh mesa_venus
 libEGL_angle libGLESv1_CM_angle libGLESv2_angle
 # the Vulkan hardware features of the world, asked at its start (broker/device-world.sh)
 ahl_vulkan_features
@@ -211,7 +211,7 @@ ahl_gles_version
 # (audioserver's libaudiohal takes the AIDL core HAL only together with an AIDL effects HAL, FactoryHal.cpp); its core HAL is
 # AHL's (ahl_audio_hal, started by data/ahl_audio_hal.rc), its effects HAL started by data/ahl_audio_effect_hal.rc
 com.android.hardware.audio
-# AOSP's media services (AHL draft 7.2 §7 Codecs): mediaserver (media.player, the codec list; its framework manifest fragment
+# AOSP's media services: mediaserver (media.player, the codec list; its framework manifest fragment
 # declares the software Codec2 store), mediaextractor (media.extractor, the extractors of the APEX com.android.media); the
 # software codecs' service media.swcodec is in the APEX com.android.media.swcodec (above)
 mediaserver mediaextractor
@@ -232,34 +232,34 @@ com.android.sdkext com.android.telephonycore com.android.tethering com.android.t
 ahl_codec2_hal ahl_media_codecs.xml
 # the device's recording capabilities (MediaProfiles: the software encoders' limits; aosp/vendor/ahl/hal/codec2/media_profiles.xml)
 ahl_media_profiles.xml
-# the camera HAL (AHL 8.3 §8): AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
+# the camera HAL: AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
 # and the V4L2 capture devices AHL gives it from the desktop's cameras (aosp/vendor/ahl/hal/camera)
 android.hardware.camera.provider-V1-external-service ahl_camera_provider.xml ahl_external_camera_config.xml libahl_v4l2
 # the product's camera features (PRODUCT_COPY_FILES): camera.external and camera.any; camera and camera.front are the world's with a camera (device-world.sh)
 vendor/etc/permissions/android.hardware.camera.external.xml
-# the sensors HAL (AHL 8.3 §8): AOSP's sensors multi-HAL, unchanged (ISensors/default, its VINTF fragment), with its list of
+# the sensors HAL: AOSP's sensors multi-HAL, unchanged (ISensors/default, its VINTF fragment), with its list of
 # sub-HALs and AHL's sub-HAL, whose sensors are the desktop's (aosp/vendor/ahl/hal/sensors)
 android.hardware.sensors-service.multihal ahl_sensors_hals.conf libahl_sensors_subhal
-# Bluetooth (AHL 8.3 §8, named exception Bluetooth): AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth
+# Bluetooth (a deliberate deviation from a device: Bluetooth): AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth
 # app (aosp/vendor/ahl/bluetooth; the APEX com.android.bt above keeps the framework's and the system server's part), and the
 # service ahl.bluetooth between it and the Bluetooth helper (aosp/vendor/ahl/hal/bluetooth, native/bluetooth.c)
 AhlBluetooth ahl_bluetooth_service
-# the GNSS HAL (AHL 8.3 §8: GeoClue): AHL's own implementation of AOSP's GNSS HAL interface (IGnss/default, its rc and VINTF
+# the GNSS HAL (GeoClue): AHL's own implementation of AOSP's GNSS HAL interface (IGnss/default, its rc and VINTF
 # fragment), the world's GPS where it has one: the place set by hand with the switch "also as GPS", or the desktop's satellite
 # receiver (aosp/vendor/ahl/hal/gnss; ahl.Hals declares it with the feature android.hardware.location.gps alone)
 android.hardware.gnss-service.ahl
-# telephony (AHL 8.3 §8: ModemManager): AHL's radio HAL on AOSP's minimal radio HAL library (the slot's IRadioConfig, IRadioModem,
+# telephony (ModemManager): AHL's radio HAL on AOSP's minimal radio HAL library (the slot's IRadioConfig, IRadioModem,
 # IRadioSim, IRadioNetwork, IRadioMessaging, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio);
 # the phone process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
 # telephony provider it keeps the SIMs, the carriers' settings and the SMS in (TelephonyProvider, in the phone process) and the
 # carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
 # packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.hardwarePackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
-# the fingerprint HAL (AHL 8.3 §8: fprintd): AHL's own implementation of AOSP's fingerprint HAL interface (IFingerprint/default,
+# the fingerprint HAL (fprintd): AHL's own implementation of AOSP's fingerprint HAL interface (IFingerprint/default,
 # its rc and VINTF fragment), whose sensor is the desktop's reader (aosp/vendor/ahl/hal/fingerprint); the feature only with a
 # device of fprintd (device-world.sh)
 android.hardware.biometrics.fingerprint-service.ahl
-# the NFC HAL (AHL 8.3 §8: NFC/pcscd): AHL's own implementation of AOSP's NFC HAL interface (INfc/default, its rc and VINTF fragment),
+# the NFC HAL (NFC/pcscd): AHL's own implementation of AOSP's NFC HAL interface (INfc/default, its rc and VINTF fragment),
 # whose controller is the desktop's contactless smart card reader (aosp/vendor/ahl/hal/nfc), and the NFC stack's configuration for
 # it; AOSP's NFC app is in the APEX com.android.nfcservices, hidden in a world without a reader (ahl.SystemServices.hardwarePackages)
 android.hardware.nfc-service.ahl ahl_libnfc-nci.conf
@@ -328,10 +328,10 @@ absent system/etc/permissions/android.software.live_wallpaper.xml,system/system_
 absent system/etc/compatconfig/*,system/etc/permissions/com.android.networkstack.xml,system/system_ext/etc/vintf/manifest.xml of modules the world has not
 absent system/product/etc/permissions/*,system/system_ext/etc/permissions/*,system/product/etc/apns-conf.xml permissions of the packages named below; the access points are ModemManager's
 # --- apps: a program of the desktop or nothing takes their place
-absent system/system_ext/priv-app/SystemUI/*,system/system_ext/priv-app/Launcher3QuickStep/*,system/system_ext/app/AccessibilityMenu/*,system/system_ext/priv-app/ThemePicker/*,system/system_ext/priv-app/WallpaperCropper/*,system/app/WallpaperBackup/*,system/priv-app/LiveWallpapersPicker/*,system/app/BasicDreams/*,system/product/app/PhotoTable/*,system/system_ext/overlay/* the desktop's panel, windows, launcher, theme, wallpaper and screen saver (AHL 8.3 §7)
+absent system/system_ext/priv-app/SystemUI/*,system/system_ext/priv-app/Launcher3QuickStep/*,system/system_ext/app/AccessibilityMenu/*,system/system_ext/priv-app/ThemePicker/*,system/system_ext/priv-app/WallpaperCropper/*,system/app/WallpaperBackup/*,system/priv-app/LiveWallpapersPicker/*,system/app/BasicDreams/*,system/product/app/PhotoTable/*,system/system_ext/overlay/* the desktop's panel, windows, launcher, theme, wallpaper and screen saver
 absent system/product/app/Browser2/*,system/product/app/Calendar/*,system/product/app/Music/*,system/product/app/QuickSearchBox/*,system/product/app/messaging/*,system/product/app/LatinIME/*,system/app/EasterEgg/* apps of a phone the user has on the desktop or installs himself; the input method is AhlInputMethod
 absent system/product/priv-app/Dialer/*,system/priv-app/BlockedNumberProvider/*,system/priv-app/CallLogBackup/*,system/system_ext/priv-app/EmergencyInfo/*,system/priv-app/MmsService/*,system/priv-app/ONS/*,system/app/Stk/*,system/app/SimAppDialog/*,system/app/CarrierDefaultApp/*,system/priv-app/CellBroadcastLegacyApp/*,system/apex/com.android.cellbroadcast.*,system/product/priv-app/ImsServiceEntitlement/*,system/system_ext/framework/SatelliteClient.jar no dialer, no calls of a modem, no MMS, broadcasts and SIM menus yet (vendor/ahl/hal/README.md)
-absent system/priv-app/NetworkStack/*,system/app/CaptivePortalLogin/*,system/priv-app/VpnDialogs/* the desktop's network (ahl.NetworkStack), its browser signs in to a captive portal; no VPN apps (AHL 8.3 §9)
+absent system/priv-app/NetworkStack/*,system/app/CaptivePortalLogin/*,system/priv-app/VpnDialogs/* the desktop's network (ahl.NetworkStack), its browser signs in to a captive portal; no VPN apps
 absent system/app/SecureElement/*,system/priv-app/Tag/*,system/priv-app/MtpService/*,system/priv-app/DeviceAsWebcam/* features the world does not declare (secure element) or the desktop has (tags, USB as a device)
 absent system/app/BluetoothMidiService/* Bluetooth MIDI devices are the desktop's, at its sound server as every other (ahl.DesktopMidi)
 absent system/app/PrintSpooler/*,system/app/PrintRecommendationService/*,system/priv-app/BuiltInPrintService/* AhlPrintSpooler is the spooler; the printers and their drivers are the desktop's
@@ -342,6 +342,6 @@ absent system/priv-app/DownloadProviderUi/* DocumentsUI shows the downloads
 absent system/priv-app/InputDevices/* Android's keyboard layouts: the keymap is the desktop's (ahl.DesktopInput)
 absent system/product/priv-app/SettingsIntelligence/*,system/system_ext/priv-app/StorageManager/* the search of Settings and its page that removes old files
 absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobestats.* for vendor code of older releases; statistics
-# --- open: AOSP's part would serve apps, a round of its own decides (R131)
+# --- open: AOSP's part would serve apps, a round of its own decides
 absent system/system_ext/framework/androidx.window.* Jetpack WindowManager's part of the device: activities side by side in one window (activity embedding), which ahl.DesktopTasks does not know yet; apps without it show one activity
 absent system/system_ext/framework/com.android.extensions.appfunctions.jar AppFunctions' library for assistants: none here

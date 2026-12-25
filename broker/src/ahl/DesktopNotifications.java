@@ -24,7 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** SystemUI's notification side with the desktop's notification service as its surface (AHL 8.3 §7, §8): a NotificationListenerService registered as the system's, as SystemUI's NotificationListener, with no Android status bar. */
+/** SystemUI's notification side with the desktop's notification service as its surface: a NotificationListenerService registered as the system's, as SystemUI's NotificationListener, with no Android status bar. */
 final class DesktopNotifications extends NotificationListenerService {
     static final String SERVICE = "org.freedesktop.Notifications", PATH = "/org/freedesktop/Notifications";
     static final String PORTAL_ITF = "org.freedesktop.portal.Notification";

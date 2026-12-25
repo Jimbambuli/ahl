@@ -37,7 +37,7 @@ grep -rhs 'HELLO on' $H/log $O/logcat.txt > $O/hello.txt
 sh activity start-activity -W -n io.github.jimbambuli.ahl.mod/.Main > $O/start-mod.txt 2>&1   # its checks 1.5 s after onCreate
 for i in $(seq 300); do grep -rqs 'MOD font map' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhs 'MOD font' $H/log $O/logcat.txt > $O/fonts.txt
-grep -rhs 'MOD RO fontmap' $H/log $O/logcat.txt | sort -u > $O/rofd.txt   # the font map as RoFd finds it (AHL 8.3 §15)
+grep -rhs 'MOD RO fontmap' $H/log $O/logcat.txt | sort -u > $O/rofd.txt   # the font map as RoFd finds it
 [ -S ${AHL_VIEW}reader/sock ] && echo serving > $O/reader.txt   # the reader (box.sh reader) while the world runs
 # the starter's settings of an app (shell config -> AhlAppConfig provider -> ahl.app_config)
 timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
@@ -72,7 +72,7 @@ chk "ActivityManagerService starts its process through AHL's zygote socket, AOSP
 chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"
 chk "... the system font map is nobody's to write" "grep -q 'MOD font map refused' $O/fonts.txt"
-chk "the reader serves the broker (box.sh reader, AHL 8.3 §15)" "grep -qx serving $O/reader.txt"
+chk "the reader serves the broker (box.sh reader)" "grep -qx serving $O/reader.txt"
 chk "... the broker's read-only shared memory stays so in the app (RoFd): sealed for writing; written, truncated, opened again and written: refused" \
   "grep -q 'MOD RO fontmap property .* OK\$' $O/rofd.txt && grep -q 'MOD RO fontmap write =e' $O/rofd.txt && grep -q 'MOD RO fontmap ftruncate =e' $O/rofd.txt && grep -q 'MOD RO fontmap reopen-rdwr =e' $O/rofd.txt && grep -q 'MOD RO fontmap reopen-append =e' $O/rofd.txt"
 chk "the app's window has a buffer in SurfaceFlinger" "grep -A1 -E 'Layer \\[[0-9]+\\] .*io.github.jimbambuli.ahl.hello/io.github.jimbambuli.ahl.hello.Main#' $O/sf.txt | grep -qE '^ *visible reason=.*buffer=[0-9]+ frame=[1-9]'"

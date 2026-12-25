@@ -37,7 +37,7 @@ int setpriority(int which, id_t who, int prio) {
     const int32_t r = NEXT(setpriority)(which, who, prio);
     if (r == 0 || (errno != EACCES && errno != EPERM) || which != PRIO_PROCESS || prio < -20 || prio > 19) return r;
     if (first(refused_nice, (uint32_t)(prio + 20)))
-        dprintf(2, "ahl: niceness %d refused by the kernel (RLIMIT_NICE), the thread keeps its own (AHL draft 7.1 §5)\n", prio);
+        dprintf(2, "ahl: niceness %d refused by the kernel (RLIMIT_NICE), the thread keeps its own\n", prio);
     errno = 0;
     return 0;
 }
@@ -48,7 +48,7 @@ int sched_setscheduler(pid_t pid, int policy, const struct sched_param *param) {
     if (r != -1 || errno != EPERM || p > 31) return r;
     const uint32_t bits = __atomic_fetch_or(&refused_policy, 1U << p, __ATOMIC_RELAXED);
     if ((bits & (1U << p)) == 0)
-        dprintf(2, "ahl: scheduling policy %u refused by the kernel (no CAP_SYS_NICE), the thread keeps its own (AHL draft 7.1 §5)\n", p);
+        dprintf(2, "ahl: scheduling policy %u refused by the kernel (no CAP_SYS_NICE), the thread keeps its own\n", p);
     errno = 0;
     return 0;
 }
@@ -59,7 +59,7 @@ int32_t ahl_raise(pid_t pid, pid_t tid, int32_t prio, char *msg, size_t n) {
     errno = 0;
     const int32_t cur = getpriority(PRIO_PROCESS, (id_t)tid);
     if (errno != 0) { snprintf(msg, n, "no thread %d", tid); return ESRCH; }
-    snprintf(msg, n, "%d kept instead of %d (no priority rights in the device world, AHL draft 7.1 §5)", cur, prio);
+    snprintf(msg, n, "%d kept instead of %d (no priority rights in the device world)", cur, prio);
     return 0;
 }
 

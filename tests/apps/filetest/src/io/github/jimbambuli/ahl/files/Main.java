@@ -265,7 +265,7 @@ public class Main extends Activity {
                 if (req == 1) {
                     String old;
                     try (java.io.InputStream in = r.openInputStream(u)) { old = new String(in.readAllBytes()); }
-                    StringBuilder ro = new StringBuilder();   // AHL 8.3 §15: ExternalStorageProvider's "r" stays read only (RoFd)
+                    StringBuilder ro = new StringBuilder();   // ExternalStorageProvider's "r" stays read only (RoFd)
                     try (ParcelFileDescriptor p = RoFd.timed(ro, "saf", () -> r.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "saf", p); }
                     for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
                     try (OutputStream o = r.openOutputStream(u, "wt")) { o.write((old + "+edited\n").getBytes()); }
@@ -417,7 +417,7 @@ public class Main extends Activity {
                 + " downloads visible " + count(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)));
         try (ParcelFileDescriptor p = r.openFileDescriptor(u, "r")) { log("probe read ok " + p.getStatSize()); }
         catch (Exception e) { log("probe read refused " + e.getClass().getSimpleName()); }
-        // AHL 8.3 §15: what MediaProvider hands over "r", the other app's picture and the desktop's, stays read only (RoFd)
+        // what MediaProvider hands over "r", the other app's picture and the desktop's, stays read only (RoFd)
         StringBuilder ro = new StringBuilder();
         try (ParcelFileDescriptor p = RoFd.timed(ro, "media-other", () -> r.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media-other", p); }
         catch (Exception e) { ro.append("RO media-other refused ").append(e.getClass().getSimpleName()).append('\n'); }

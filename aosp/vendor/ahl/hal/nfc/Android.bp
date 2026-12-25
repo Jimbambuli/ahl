@@ -1,4 +1,4 @@
-// AHL's NFC HAL (AHL 8.3 §8 Hardware: NFC/pcscd): AOSP's NFC HAL interface, INfc/default, whose controller is the desktop's
+// AHL's NFC HAL (NFC/pcscd): AOSP's NFC HAL interface, INfc/default, whose controller is the desktop's
 // contactless smart card reader, from the NFC helper (native/nfc.c, glibc: PC/SC), which starts it with its socket (ahl_nfc.h).
 // A process in a sandbox of its own, no way to pcscd.
 

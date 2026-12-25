@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** AOSP's system services of services.jar, started by SystemServiceManager in SystemServer's order as data/system-services.txt names them (AHL draft 7.2 §4). */
+/** AOSP's system services of services.jar, started by SystemServiceManager in SystemServer's order as data/system-services.txt names them. */
 final class SystemServices {
     static android.content.Context ctx;
     private static com.android.server.SystemServiceManager ssm;

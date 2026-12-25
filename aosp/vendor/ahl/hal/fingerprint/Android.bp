@@ -1,4 +1,4 @@
-// AHL's fingerprint HAL (AHL 8.3 §8 Hardware: fprintd): AOSP's fingerprint HAL interface, IFingerprint/default, whose sensor is
+// AHL's fingerprint HAL (fprintd): AOSP's fingerprint HAL interface, IFingerprint/default, whose sensor is
 // the desktop's reader: what fprintd has, from the fingerprint helper (native/fprint.c, glibc: the system bus), which starts
 // it with its socket (ahl_fprint.h). A process in a sandbox of its own, no bus.
 

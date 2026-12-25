@@ -1,4 +1,4 @@
-// AHL's audio HAL (AHL 8.3 §7 Audio): AOSP's reference implementation of the AIDL audio HAL, unchanged (libaudioserviceexampleimpl,
+// AHL's audio HAL: AOSP's reference implementation of the AIDL audio HAL, unchanged (libaudioserviceexampleimpl,
 // hardware/interfaces/audio/aidl/default), with a primary module that plays and records through the desktop's PipeWire (ModulePipeWire,
 // StreamPipeWire), which the audio helper has (native/audio.c, glibc; protocol ahl_audio.h). A program of the vendor APEX
 // com.android.hardware.audio in the reference HAL's place (patch hardware/interfaces audio-apex-with-ahl-hal), whose libraries it uses.

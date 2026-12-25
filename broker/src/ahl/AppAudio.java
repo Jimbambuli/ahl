@@ -1,6 +1,6 @@
 package ahl;
 
-/** The system side of the app buses of AHL's audio HAL (AHL draft 7.2 §7): every running app plays on a PipeWire node of its own; the HAL offers 32 output buses ("bus0" to "bus31") beside the shared output, and this class assigns an app's uid to a bus. The system's notification sounds have one too. */
+/** The system side of the app buses of AHL's audio HAL: every running app plays on a PipeWire node of its own; the HAL offers 32 output buses ("bus0" to "bus31") beside the shared output, and this class assigns an app's uid to a bus. The system's notification sounds have one too. */
 final class AppAudio {
     static final int BUSES = 32;
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {

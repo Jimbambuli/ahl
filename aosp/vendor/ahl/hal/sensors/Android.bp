@@ -1,4 +1,4 @@
-// AHL's sensors (AHL 8.3 §8 Hardware): AOSP's sensors multi-HAL (android.hardware.sensors-service.multihal, unchanged) loads
+// AHL's sensors: AOSP's sensors multi-HAL (android.hardware.sensors-service.multihal, unchanged) loads
 // this sub-HAL, whose sensors are the desktop's (iio-sensor-proxy, through the sensors helper native/sensors.c).
 
 cc_library_shared {

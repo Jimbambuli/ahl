@@ -14,7 +14,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** The desktop's side of the tasks' windows: tells the Wayland bridge about tasks and applies its close, activate and resize requests (AHL draft 7.2 §8, §9). */
+/** The desktop's side of the tasks' windows: tells the Wayland bridge about tasks and applies its close, activate and resize requests. */
 final class DesktopTasks {
     private DesktopTasks() {}
 

@@ -1,4 +1,4 @@
-// Test launcher for the activation of windows (xdg-activation-v1, AHL draft §9): a second Wayland client in the role of
+// Test launcher for the activation of windows (xdg-activation-v1): a second Wayland client in the role of
 // the desktop's launcher (a menu, a dock). A 64x64 toplevel (app_id testlaunch); once it has the keyboard it asks the
 // compositor for an activation token for APP_ID, as a launcher does for the program it starts: with the serial of its
 // keyboard focus, the seat and its surface (what KWin and Mutter check). Prints "token TOKEN" on stdout, then stays (its

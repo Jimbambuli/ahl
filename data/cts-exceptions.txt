@@ -100,17 +100,17 @@ android.media.player.cts.MediaPlayerTest#testSeekModes
 [MediaPlayer: OnMediaTimeDiscontinuityListener (MediaPlayerTest.java:1549); not investigated (F2f5 rest)]
 android.media.player.cts.MediaPlayerTest#testMediaTimeDiscontinuity
 
-[the test taps between two activities in split screen (testCamera2AccessCallbackInSplitMode) and waits for onCameraAccessPrioritiesChanged, which cameraserver sends when ActivityManagerService reports another state of the uid: the remote activity's events after the tap do not come (TimeoutException); technically open with the windows. The tests that press HOME pass since HOME minimizes the apps' windows (R4b, G8c), the group's other tests pass]
+[the test taps between two activities in split screen (testCamera2AccessCallbackInSplitMode) and waits for onCameraAccessPrioritiesChanged, which cameraserver sends when ActivityManagerService reports another state of the uid: the remote activity's events after the tap do not come (TimeoutException); technically open with the windows. The tests that press HOME pass since HOME minimizes the apps' windows, the group's other tests pass]
 android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallbackInSplitMode
 
-[the desktop's camera is the device's back and front camera (a named deviation, decision 15.12.2026) with what AOSP's external camera HAL knows of a camera: its level is EXTERNAL, it names no sensor size and no focal length (SENSOR_INFO_PHYSICAL_SIZE), which the performance class checks read of a primary camera without asking for its level (NullPointerException in the test); not supported]
+[the desktop's camera is the device's back and front camera (a named deviation) with what AOSP's external camera HAL knows of a camera: its level is EXTERNAL, it names no sensor size and no focal length (SENSOR_INFO_PHYSICAL_SIZE), which the performance class checks read of a primary camera without asking for its level (NullPointerException in the test); not supported]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testCameraPerfClassCharacteristics
 android.hardware.camera2.cts.FeatureCombinationTest#testVPerfClassRequirements
 
-[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists ("Back Sensor resolution should be at least 2000000 pixels, is 307200"); with cameras that have them it passes (CTS_CAMERA=libcamera of tests/cts/desktop.sh, libcamera's virtual cameras: R10c); technically open in the setup of the CTS run, whose test cameras have 640x480]
+[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists ("Back Sensor resolution should be at least 2000000 pixels, is 307200"); with cameras that have them it passes (CTS_CAMERA=libcamera of tests/cts/desktop.sh, libcamera's virtual cameras); technically open in the setup of the CTS run, whose test cameras have 640x480]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStreamConfigs
 
-[thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) or a scheduling policy it refuses succeeds without effect: the thread keeps its own (named deviation, broker/jni/prio_device.c, AHL draft 7.1 §5)]
+[thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) or a scheduling policy it refuses succeeds without effect: the thread keeps its own (named deviation, broker/jni/prio_device.c)]
 android.os.cts.ProcessTest#testMiscMethods
 
 [UiAutomationTest: no home screen on the desktop (ActivityLaunchUtils waits for it), and the display's picture is the desktop's (takeScreenshot: null)]
@@ -125,10 +125,10 @@ android.view.accessibility.cts.CaptioningManagerTest#testIsCallCaptioningEnabled
 android.view.accessibility.cts.CaptioningManagerTest#testProperties
 android.view.accessibility.cts.CaptioningManagerTest#testSystemAudioCaption
 
-[IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
+[IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
 
-[named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
+[named deviation: the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
 android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
@@ -136,21 +136,21 @@ android.drm.cts.DRMTest#testIsDrmDirectoryExist
 android.os.cts.EnvironmentTest#testEnvironment
 android.content.pm.cts.PackageManagerTest#testSettingAndReserveCopyVerityProtected
 
-[named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
+[named deviation (no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
 android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
 android.permission.cts.FileSystemPermissionTest#testProcInterruptsNotReadable
 android.permission.cts.FileSystemPermissionTest#testProcNetSane
 
-[named deviation (AHL 8.3 §6.3): an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
+[named deviation: an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
 android.permission.cts.FileSystemPermissionTest#testProcSelfPagemapSane
 
-[named deviation (AHL 8.3 §9: no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (broker/box.sh)]
+[named deviation (no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (broker/box.sh)]
 android.permission.cts.FileSystemPermissionTest#testIdletimerDirectoryExistsAndSane
 
 [deliberately not supported: run-as, the shell's way into a debuggable app's uid (file capabilities CAP_SETUID/CAP_SETGID), does not exist in the device world]
 android.permission.cts.FileSystemPermissionTest#testRunAsHasCorrectCapabilities
 
-[Bluetooth is the desktop's BlueZ (AHL 8.3 §8, named exception): no L2CAP or LE connection-oriented channels in its D-Bus interface, and no Bluetooth sockets of the kernel for the world]
+[Bluetooth is the desktop's BlueZ (named exception): no L2CAP or LE connection-oriented channels in its D-Bus interface, and no Bluetooth sockets of the kernel for the world]
 android.bluetooth.cts.BluetoothServerSocketTest#accept
 android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningEncryptOnlyLeCocSocket
 android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningEncryptedAndAuthenticatedLeCocSocket
@@ -186,12 +186,12 @@ android.cts.gwp_asan.NonRecoverableTest#testGwpAsanEnabled
 android.cts.gwp_asan.RecoverableDefaultTest#testGwpAsanEnabled
 android.cts.gwp_asan.RecoverableEnabledTest#testGwpAsanEnabled
 
-[the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
+[the machine's clock is the desktop's: AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled
 android.app.time.cts.TimeManagerTest#testSetManualTime
 android.app.time.cts.TimeManagerTest#testTimeStateAndConfirmation
 
-[deliberately not supported: Android does not switch the desktop's Wi-Fi (owner's decision 14.12.2026, W1: changes are refused with the user restrictions of a managed device): NetworkingHelper.setWifiState(false) runs `svc wifi disable` and asserts that Wi-Fi is disconnected]
+[deliberately not supported: Android does not switch the desktop's Wi-Fi (changes are refused with the user restrictions of a managed device): NetworkingHelper.setWifiState(false) runs `svc wifi disable` and asserts that Wi-Fi is disconnected]
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReasons_connectivity
 android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToSuggestionThenRemoveWithLingering
@@ -703,7 +703,7 @@ android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV4UdpEncapReflected
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6
 android.net.cts.IpSecManagerTunnelTest#testTunnelV6InV6Reflected
 
-[named deviation (AHL 8.3 §6.1, §6.3): an isolated process is in its app's sandbox and Landlock keeps it from the app's data: EACCES where a device's mount namespace gives ENOENT (the tests want no name to be there); nothing can be read, listed or made there]
+[named deviation: an isolated process is in its app's sandbox and Landlock keeps it from the app's data: EACCES where a device's mount namespace gives ENOENT (the tests want no name to be there); nothing can be read, listed or made there]
 android.appsecurity.cts.AppDataIsolationTests#testIsolatedProcess
 android.appsecurity.cts.AppDataIsolationTests#testAppZygoteIsolatedProcess
 
@@ -713,10 +713,10 @@ android.server.wm.activity.ActivityVisibilityTests#testFinishActivityWithMoveTas
 [testLaunchTaskOnHome: the test ends the activity right after it asked for its second start; here the first start's activity gets that broadcast some ms before the second start is made, which then stays in front of the home screen]
 android.server.wm.activity.ActivityVisibilityTests#testLaunchTaskOnHome
 
-[an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
+[an app sees its processes' own pids (a PID namespace per app): the test names a process by that pid in MediaCodec.createByCodecNameForClient (MEDIA_RESOURCE_OVERRIDE_PID, no app has it), which ActivityManager does not know; an app's own codecs have the right pid (ResourceManagerTest)]
 android.media.codec.cts.MediaCodecResourceTest#testHigherPriorityProcessReclaimsResources
 
-[an app sees its processes' own pids (AHL 8.3 §6.2): the test looks for its player among AudioPlaybackConfigurations by getClientPid(), a system API that gives a caller with MODIFY_AUDIO_ROUTING the pid AudioService sees; for an app it is hidden]
+[an app sees its processes' own pids: the test looks for its player among AudioPlaybackConfigurations by getClientPid(), a system API that gives a caller with MODIFY_AUDIO_ROUTING the pid AudioService sees; for an app it is hidden]
 android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromAppOpsNotification
 android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromClientVolumeNotification
 android.media.audio.cts.AudioPlaybackConfigurationTest#testAudioTrackMuteFromStreamVolumeNotification
@@ -911,7 +911,7 @@ android.security.cts.ZipPathValidatorHostTest#testNewZipFile_whenZipFileHasNorma
 android.security.cts.ZipPathValidatorHostTest#testZipInputStreamGetNextEntry_whenZipFileHasDangerousEntriesAndChangeEnabled_throws
 android.security.cts.ZipPathValidatorHostTest#testZipInputStreamGetNextEntry_whenZipFileHasNormalEntriesAndChangeEnabled_doesNotThrow
 
-[named deviation (AHL 8.3 §6.1: no SELinux): the domains and file contexts of apps and what only its policy refuses them]
+[named deviation (no SELinux): the domains and file contexts of apps and what only its policy refuses them]
 android.os.cts.uffdgc.UserfaultfdTest#selinuxEnabled
 android.security.SELinuxTargetSdkTest#testAppDataContext
 android.security.SELinuxTargetSdkTest#testAppDomainContext
@@ -1051,7 +1051,7 @@ android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjection
 android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_overrideUserChoiceConfig
 android.media.projection.cts.MediaProjectionCompatChangeTest#testMediaProjectionPermissionDialog_userChoiceConfig
 
-[an app sees its own processes alone (AHL 8.3 §6.2: a PID namespace per app): the test kills its other processes with Process.killProcess and the pids the shell's pgrep tells it, which are the world's; none of them ends]
+[an app sees its own processes alone (a PID namespace per app): the test kills its other processes with Process.killProcess and the pids the shell's pgrep tells it, which are the world's; none of them ends]
 android.companion.cts.multiprocess.BinderLifecycleTest#test_binderDied_primaryProcess
 android.companion.cts.multiprocess.RebindServiceTest#test_ObservingDeviceUuidPresence_rebind
 android.companion.cts.multiprocess.RebindServiceTest#test_rebind_by_application
@@ -1074,7 +1074,7 @@ android.appsecurity.cts.StorageHostTest#testCache
 android.appsecurity.cts.StorageHostTest#testVerifyStatsExternalConsistent
 android.scopedstorage.cts.host.ScopedStorageCoreHostTest#testAccess_directory
 
-[named deviation (AHL 8.3 §6.1, §10): /dev is the sandbox's own and writable (testSecondaryMountPoints); the .nomedia of an app's directory in the shared storage is in the hidden directory of its uid (testVerifyNoMediaCreated)]
+[named deviation: /dev is the sandbox's own and writable (testSecondaryMountPoints); the .nomedia of an app's directory in the shared storage is in the hidden directory of its uid (testVerifyNoMediaCreated)]
 android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageWrite
 android.appsecurity.cts.ExternalStorageHostTest#testExternalStorageNone29
 
@@ -1116,7 +1116,7 @@ android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetMagnifica
 android.accessibilityservice.cts.AccessibilityMagnificationTest#testSetMagnificationConfig_legacyApiExpectedResult
 android.accessibilityservice.cts.FullScreenMagnificationControllerTest#testActivityTransitions_alwaysOnEnabled_keepMagnifiedDisabled_zoomOut
 
-[an app sees its processes' own pids (AHL 8.3 §6.2: a PID namespace per app), which the shell or the test looks up in the world's /proc, and another app's process has the pid 0 (testDependencyDied waits for the provider's); /proc/1 is the init of the app's own sandbox (testHidePid2_direct); there is no process system_server whose pid the shell could find (testSafeInstallOfCorruptAPK)]
+[an app sees its processes' own pids (a PID namespace per app), which the shell or the test looks up in the world's /proc, and another app's process has the pid 0 (testDependencyDied waits for the provider's); /proc/1 is the init of the app's own sandbox (testHidePid2_direct); there is no process system_server whose pid the shell could find (testSafeInstallOfCorruptAPK)]
 android.app.cts.ActivityManagerAppExitInfoTest#testDependencyDied
 android.app.cts.service.ServiceTest#testAppZygoteServices
 android.appsecurity.cts.CorruptApkTests#testSafeInstallOfCorruptAPK_b71360999
@@ -1195,7 +1195,7 @@ android.server.wm.activity.ActivityRecordInputSinkTests#testOverlappingActivityI
 android.server.wm.activity.lifecycle.ActivityLifecycleTests#testTranslucentMovedIntoStack
 android.display.cts.DisplayEventDeliveryTest#testDisplayEvents
 
-[the lock screen is the desktop's (owner's decision, vendor/ahl/desktopfiles DesktopKeyguard): ActivityTaskManager's lock screen is not set, so no keyguard shows over Android's tasks after the display's sleep, and activities behind it are not stopped]
+[the lock screen is the desktop's (vendor/ahl/desktopfiles DesktopKeyguard): ActivityTaskManager's lock screen is not set, so no keyguard shows over Android's tasks after the display's sleep, and activities behind it are not stopped]
 android.server.wm.activity.lifecycle.ActivityLifecycleTopResumedStateTests#testTopPositionRemovedBehindLockScreen
 android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguard
 android.server.wm.keyguard.KeyguardLockedTests#testDismissKeyguardPipActivity
@@ -1221,7 +1221,7 @@ android.server.wm.pip.PinnedStackTests#testIsInPictureInPictureModeInOnPause
 [ro.sf.lcd_density is not set, the density is the desktop's: the test reads the property]
 android.server.wm.animations.DisplaySizeTest#testCompatibilityDialogWhenFocused
 
-[no 32-bit code: AHL neither builds nor installs it (owner's decision), so no app has the warning of a deprecated ABI]
+[no 32-bit code: AHL deliberately neither builds nor installs it, so no app has the warning of a deprecated ABI]
 android.server.wm.other.DeprecatedAbiTest#testWarningDialog
 
 [no androidx.window.sidecar and extensions (data/device-modules.txt): activities side by side in one window, which ahl.DesktopTasks does not know]
@@ -1420,7 +1420,7 @@ android.security.cts.KernelConfigTest#testConfigHardwareMitigations
 android.security.cts.KernelConfigTest#testConfigROData
 android.security.cts.KernelConfigTest#testConfigStackProtectorStrong
 
-[the desktop's NetworkManager runs Wi-Fi (owner's decision 14.12.2026, W1): apps, the shell among them, neither switch it nor add, change, restore or leave networks (the user restrictions HostWifi.java sets); no ClientModeManager, so no factory MAC address, traffic state, link layer statistics or restart of the subsystem; no Passpoint]
+[the desktop's NetworkManager runs Wi-Fi: apps, the shell among them, neither switch it nor add, change, restore or leave networks (the user restrictions HostWifi.java sets); no ClientModeManager, so no factory MAC address, traffic state, link layer statistics or restart of the subsystem; no Passpoint]
 android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromLegacyBackupFormat
 android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_0BackupFormat
 android.net.wifi.cts.WifiBackupRestoreTest#testRestoreFromV1_1BackupFormat

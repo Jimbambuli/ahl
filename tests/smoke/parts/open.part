@@ -1,4 +1,4 @@
-# smoke part open: files of the desktop opened with an Android app (R69): opentest.sh in pkg.sh's session, KWin, then Mutter
+# smoke part open: files of the desktop opened with an Android app: opentest.sh in pkg.sh's session, KWin, then Mutter
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=3
 order=341

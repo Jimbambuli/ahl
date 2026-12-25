@@ -12,7 +12,7 @@ import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import java.util.Map;
 
-/** The health HAL of the device world (AHL 8.3 §8): android.hardware.health.IHealth/default (AIDL V4, declared by data/ahl_health.xml) on the desktop's power state from UPower, for AOSP's BatteryService and BatteryStats. */
+/** The health HAL of the device world: android.hardware.health.IHealth/default (AIDL V4, declared by data/ahl_health.xml) on the desktop's power state from UPower, for AOSP's BatteryService and BatteryStats. */
 final class HealthHal extends IHealth.Stub {
     static final String NAME = IHealth.DESCRIPTOR + "/default";
     private static final String UPOWER = "org.freedesktop.UPower", PATH = "/org/freedesktop/UPower", DISPLAY = PATH + "/devices/DisplayDevice";

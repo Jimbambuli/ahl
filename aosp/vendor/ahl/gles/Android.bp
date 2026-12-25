@@ -1,4 +1,4 @@
-// The OpenGL ES version of the world (AHL 8.3 §7, §8): GLES is ANGLE on the desktop's GPU through Venus, known only when the
+// The OpenGL ES version of the world: GLES is ANGLE on the desktop's GPU through Venus, known only when the
 // world starts. broker/device-world.sh asks this program before system_server reads ro.opengles.version.
 cc_binary {
     name: "ahl_gles_version",

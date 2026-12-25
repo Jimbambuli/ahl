@@ -1,15 +1,15 @@
-# The device-ART broker's system services (AHL draft 7.1 §4, model L): AOSP's services unchanged, started one by one with
+# The device-ART broker's system services (model L): AOSP's services unchanged, started one by one with
 # AOSP's SystemServiceManager in SystemServer's order (ahl.SystemServices.boot). One step per line: NAME, then where
 # SystemServer (frameworks/base/services/java/com/android/server/SystemServer.java, android16-qpr2) does the same.
 # AOSP has no catching up of boot phases for a service started later (SystemServiceManager.startService calls onStart only,
 # probe P6e f38): a service the fixed set needs belongs in this list, before the step "ready".
-# Native services (AHL draft 7.2 §3): init's services of /system/etc/init, unchanged as bionic processes of uid 1000, started
+# Native services: init's services of /system/etc/init, unchanged as bionic processes of uid 1000, started
 # before the steps as init starts them before system_server; NAME = the service's name in its rc file.
 # Lazy native services (rc: interface aidl NAME, e.g. ART Service's artd) start when NAME is first asked for, as servicemanager
 # has init start them (ahl.Hals.startLazy).
 native surfaceflinger   DisplayManagerService's constructor waits for it (SurfaceFlingerAIDL); composer3 (ranchu with the Wayland
 #                       bridge: ro.vendor.hwcomposer.mode=wayland) and the allocator (minigbm) start as HALs when it asks for them
-#                       its RenderEngine: ANGLE on Venus with a render server of its own (draft 7.2 §11, broker/box.sh hal)
+#                       its RenderEngine: ANGLE on Venus with a render server of its own (broker/box.sh hal)
 native keystore2       LockSettingsService's synthetic password at "ready" (KeyStore2: AndroidKeyStore); its KeyMint HAL (the
 #                       non-secure reference KeyMint, class early_hal) starts when it asks for it
 native gatekeeperd     LockSettingsService's credentials (IGateKeeperService): enrols and verifies them at the gatekeeper HAL (AOSP's
@@ -27,7 +27,7 @@ native media           mediaserver: media.player (MediaCodecList.getInstance wai
 native media.swcodec   AOSP's software codecs as the Codec2 store IComponentStore/software (APEX com.android.media.swcodec)
 native gpu             gpuservice (frameworks/native/services/gpuservice, init class core): the service "gpu" every app's GraphicsEnv
 #                       asks at its start (GPU statistics, the updatable driver's state, vkjson); its memory and work accounting wait
-#                       for the BPF programs that are not loaded here (bpf.progs_loaded, named exception draft 7.2 §7 c) and stay off
+#                       for the BPF programs that are not loaded here (bpf.progs_loaded) and stay off
 native cameraserver    cameraserver (init class main): the service "media.camera" of an app's CameraManager; its cameras are those of
 #                       AOSP's external camera HAL (data/device-modules.txt), which are the desktop's (PipeWire, the camera portal:
 #                       aosp/vendor/ahl/hal/camera); without one none (a device without a camera)
@@ -38,7 +38,7 @@ native dnsresolver     ConnectivityService's constructor takes IDnsResolver (Con
 native lmkd            AOSP's low memory killer daemon (init class core), unchanged but for one patch (system/memory/lmkd oom-scores-without-privileges): ProcessList's
 #                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
 #                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, but none the user sees or hears, and reports
-#                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
+#                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); a deliberate deviation from a device. Its settings:
 #                       ro.lmk.* of the product (ahl_x86_64.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
 native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),
 #                       kept in /data/anr and told by ApplicationExitInfo.getTraceInputStream; knows an app by its pid (box.sh hal)
@@ -82,7 +82,7 @@ step keychain           :1601 KeyChainSystemService (tells the KeyChain app of r
 step schedulingpolicy   :1609-1610 SchedulingPolicyService ("scheduling_policy"): audioserver asks it for SCHED_FIFO of its fast
 #                       mixer and capture threads and of an app's audio callback thread (requestPriority, which waits for the
 #                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks/base pids-as-the-caller-names-them).
-#                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio, AHL 8.3 §10)
+#                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio)
 step telecom            :1616-1622 TelecomLoaderService: at "ready" it binds TelecomService (the app Telecom, in this process): the calls of
 #                       apps with a self-managed account; no dialer and no calls of a modem
 step telephonyregistry  :1625-1627 TelephonyRegistry (the phone process, AOSP's TeleService, persistent, reports to it; it has the
@@ -108,9 +108,7 @@ step wms                :1724-1764 WindowManagerService, input start, windowMana
 #                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
 #                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks/base navigation-bar-of-a-floating-task)
 step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of the APEX com.android.bt: bluetooth_manager) with
-#                       FEATURE_BLUETOOTH, which the product declares on every desktop (a named deviation as Wi-Fi's, round
-#                       R27). Its stack is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3
-#                       §8, named exception Bluetooth: aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
+#                       FEATURE_BLUETOOTH, which the product declares on every desktop (a deliberate deviation from a device, as Wi-Fi's). Its stack is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
 #                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads); without an
 #                       adapter at the world's start it is off and cannot be switched on (the user restriction DISALLOW_BLUETOOTH)
 step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_listener"), where NetworkWatchlistService registers
@@ -156,7 +154,7 @@ step textclassification :2174-2179 TextClassificationManagerService (an app's Te
 step networkscore       :2182 NetworkScoreService ("network_score"; no scorer)
 step netpolicy          :2192-2196 NetworkPolicyManagerService
 step wifi               :2203-2213 WifiService and WifiScanningService (service-wifi.jar of the APEX com.android.wifi) with FEATURE_WIFI,
-#                       which the product declares on every desktop (a named deviation of AHL 8.3 §8, F-R24: without a Wi-Fi
+#                       which the product declares on every desktop (a deliberate deviation from a device: without a Wi-Fi
 #                       device the Wi-Fi is off): an app's WifiManager (MulticastLock,
 #                       the Wi-Fi state); the desktop's NetworkManager runs the device, the world has no wificond, supplicant or
 #                       Wi-Fi HAL, so WifiService has no interface of its own; the network NetworkManager
@@ -169,9 +167,9 @@ step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar
 #                       packages/modules/Connectivity without-the-bpf-filesystem), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
 step securitystate      :2272-2275 SecurityStateManagerService ("security_state"; SecurityStateManager: the patch levels of system, kernel, WebView)
 step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnService.prepare, VpnManager); its systemReady at
-#                       "ready" (:3445-3452). No VPN app runs here (AHL 8.3 §9): its consent dialog (VpnDialogs) is not in the
+#                       "ready" (:3445-3452). No VPN app runs here: its consent dialog (VpnDialogs) is not in the
 #                       world; a VPN of the desktop is a network of its own (step network)
-step network            the network_stack counterpart (named exception, draft 7.2 §7 c: each network's monitor reports
+step network            the network_stack counterpart (a deliberate deviation from a device: each network's monitor reports
 #                       NetworkManager's result; SystemServer starts NetworkStackClient at :3483-3490) and NetworkManager's
 #                       networks as NetworkAgents (ahl.NetworkAgents, the desktop side over the desktop bridge)
 step notification       :2342-2344 NotificationManagerService and the system's notification channels (SystemNotificationChannels)
@@ -182,7 +180,7 @@ step location           :2361-2363 LocationManagerService (LocationManager: Perm
 #                       providers); its network provider AHL Settings' (the overlay's config_networkLocationProviderPackageName:
 #                       the desktop's location through the broker, ahl.HostLocation, or the place set by hand), its GNSS provider
 #                       on AHL's GNSS HAL only where the world has a GPS (the switch "also as GPS" or the desktop's satellite
-#                       receiver: device-world.sh, ahl.Hals, aosp/vendor/ahl/hal/gnss; decision F-R26) and AOSP's FusedLocation
+#                       receiver: device-world.sh, ahl.Hals, aosp/vendor/ahl/hal/gnss) and AOSP's FusedLocation
 #                       as its fused provider
 step countrydetector    :2366-2371 CountryDetectorService, its systemRunning at "ready" (:3512-3518)
 step timezonedetector   :2374-2379 TimeZoneDetectorService (TimeManager's time zone: the desktop's, ahl.DesktopState, as the manual zone;
@@ -221,7 +219,7 @@ step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPAN
 step virtualdevice      :2688-2692 VirtualDeviceManagerService (config_enableVirtualDeviceManager; an app's VirtualDeviceManager, the mouse keys of
 #                       AccessibilityManagerService)
 step restrictions       :2694-2696 RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
-#                       was null: Chrome's policy loader ended it, hasRestrictionsProvider; Settings' Wi-Fi page under W1 asks it too)
+#                       was null: Chrome's policy loader ended it, hasRestrictionsProvider; Settings' Wi-Fi page asks it too)
 step mediasession       startOtherServices MediaSessionService
 step mediaresourcemonitor :2732-2736 MediaResourceMonitorService (FEATURE_PICTURE_IN_PICTURE; MediaCodec's resources of apps)
 step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
@@ -271,7 +269,7 @@ step desktopidle        AHL: Android's display follows the desktop session (logi
 step desktopkey         AHL: the desktop is the key of the screen lock: the Secret portal's secret, the lock set once, verified at the start and when the desktop unlocks
 step desktopstate       AHL: the desktop's time zone (timedated), dark theme (Settings portal color-scheme) and language, set through
 #                       TimeManager, UiModeManager and updatePersistentConfiguration as Settings sets them: ahl.DesktopState
-step desktopnotify      AHL: what SystemUI shows of NotificationManagerService and StatusBarManagerService, on the desktop (AHL 8.3 §7, §8):
+step desktopnotify      AHL: what SystemUI shows of NotificationManagerService and StatusBarManagerService, on the desktop:
 #                       the notifications through a NotificationListenerService of the system (registerAsSystemService, as SystemUI's
 #                       NotificationListener), their clicks, actions and dismissals back through IStatusBarService as SystemUI sends
 #                       them (ahl.DesktopNotifications); the text toasts of StatusBarManagerService's bar (IStatusBar registered as
@@ -281,7 +279,7 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app
 #                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.PACKAGE): ahl.DesktopMedia
-step desktopclipboard   AHL: the desktop's clipboard as one more participant in ClipboardService's clip (AHL draft 7.3 §9): the desktop's
+step desktopclipboard   AHL: the desktop's clipboard as one more participant in ClipboardService's clip: the desktop's
 #                       selection (the Wayland bridge's wl_data_device, while a window of the world has the keyboard) as a clip of
 #                       the system, an app's clip as the bridge's selection; text and HTML: ahl.DesktopClipboard
 step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
@@ -299,7 +297,7 @@ step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Ap
 #
 # What SystemServer starts and the world does not: absent CLASS,CLASS reason. tools/service-list.py compares SystemServer.java with
 # ahl.SystemServices and these lines when the broker is built: a service that is in neither fails the build.
-absent NetworkStatsServiceInitializer needs eBPF programs, which no unprivileged world loads (AHL 8.3 §9)
+absent NetworkStatsServiceInitializer needs eBPF programs, which no unprivileged world loads
 absent NetworkStackClient AHL's counterpart of the network stack (step network)
 absent ConnectivityServiceInitializerB VCN: a carrier's virtual network over mobile data, which is the desktop's (ModemManager)
 absent WallpaperManagerService the wallpaper is the desktop's (config_enableWallpaperService false)
@@ -368,20 +366,20 @@ omits AppFunctionManagerConfiguration.isSupported true here
 omits updateSystemUiContext for a display inset by property: none
 omits getSystemUiServiceComponent no SystemUI: wm.onSystemUiStarted alone
 #
-# Stand-ins (named gaps, draft 7.2 §4): NAME DESCRIPTOR zero:METHODS, then why. The methods of zero: (comma-separated, * for
+# Stand-ins (named gaps): NAME DESCRIPTOR zero:METHODS, then why. The methods of zero: (comma-separated, * for
 # all) are answered without an exception and with zero values. Those with a class of their own answer some calls (ahl.StandIns).
 # Every other method is named in a line "refused NAME METHODS why" and fails with a ServiceSpecificException, as a native service
 # fails; the build checks that none is missing (tools/standin-list.py). Apps reach netstats alone, which refuses nothing. Each
 # method is logged once.
 # The zero lists hold the calls the services make in the smoke runs (broker.log "stand-in: NAME METHOD").
-standin installd android.os.IInstalld zero:invalidateMounts,migrateAppData,fixupAppData,cleanupInvalidPackageDirs,createUserData,setFirstBoot,isQuotaSupported,setAppQuota,destroyCeSnapshotsNotSpecified   no installd: app data without chown, in the place the app sees (draft 7.2 §4); no quotas on its volume (isQuotaSupported false, as installd on a file system without them), so the sizes of apps, users and the shared storage are measured as installd measures them then; setAppQuota: installd only notes an app's cache quota for its freeCache, which is not answered here (StorageStatsService's CacheQuotaStrategy sets them at boot and when recalculated); destroyCeSnapshotsNotSpecified: RollbackManagerService clears at boot, no snapshots are kept; StandIns.Installd
+standin installd android.os.IInstalld zero:invalidateMounts,migrateAppData,fixupAppData,cleanupInvalidPackageDirs,createUserData,setFirstBoot,isQuotaSupported,setAppQuota,destroyCeSnapshotsNotSpecified   no installd: app data without chown, in the place the app sees; no quotas on its volume (isQuotaSupported false, as installd on a file system without them), so the sizes of apps, users and the shared storage are measured as installd measures them then; setAppQuota: installd only notes an app's cache quota for its freeCache, which is not answered here (StorageStatsService's CacheQuotaStrategy sets them at boot and when recalculated); destroyCeSnapshotsNotSpecified: RollbackManagerService clears at boot, no snapshots are kept; StandIns.Installd
 refused installd freeCache StorageManager.allocateBytes on a full disk: the IOException of a device that cannot free enough
 refused installd createFsveritySetupAuthToken,enableFsverity FileIntegrityManager.setupFsVerity (system API): IOException
 refused installd getAppCrates,getUserCrates StorageStatsManager.queryCrates* (test API): IOException
 refused installd snapshotAppData,restoreAppDataSnapshot,destroyAppDataSnapshot rollbacks (RollbackManager, system API): the rollback fails
 refused installd destroyUserData,reconcileSdkData,restoreconAppData,linkNativeLibraryDirectory,migrateLegacyObbData,moveCompleteApp,onPrivateVolumeRemoved,tryMountDataMirror further users, SDK sandboxes, SELinux labels, 32-bit libraries, adopted volumes: the system logs the failure
 refused installd clearAppProfiles,controlDexOptBlocking,copySystemProfile,createProfileSnapshot,deleteOdex,deleteReferenceProfile,destroyAppProfiles,destroyProfileSnapshot,dexopt,dumpProfiles,getOdexVisibility,hashSecondaryDexFile,mergeProfiles,moveAb,prepareAppProfile,reconcileSecondaryDexFile,rmdex ART Service's artd does it since Android 14
-standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it (draft 7.1 §4); StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket (AHL 8.3 §15), unmount, setupAppDir; getStorageSize)
+standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it; StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount with MediaProvider's FUSE session over a socket, unmount, setupAppDir; getStorageSize)
 refused vold createObb,destroyObb StorageManager.mountObb: OnObbStateChangeListener gets ERROR_COULD_NOT_MOUNT (a loop device needs root)
 refused vold openAppFuseFile StorageManager.openProxyFileDescriptor: its mount has ended already (mountAppFuse), IOException
 refused vold addAppIds,addSandboxIds,destroySandboxForApp,ensureAppDirsCreated,prepareSandboxForApp,remountAppStorageDirs,remountUid,unmountAppStorageDirs,bindMount,abortFuse mounts of the shared storage per app: box.sh makes them
@@ -394,11 +392,11 @@ refused vold monitor,shutdown no process of vold to watch or to end; the caller 
 standin storaged android.os.IStoraged zero:onUserStarted,onUserStopped,getRecentPerf   no storaged (statistics of the flash's wear, dumpsys only): without the name
 #                       StorageManagerService asks for it every second, and its reset at the boot's end throws before it takes the user's unlock
 #                       again that it dropped (restoreSystemUnlockedUsers): the shared storage then stays "unmounted" for every app
-standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISystemSuspend zero:*   Android never suspends the computer (draft 7.1 §4 energy)
+standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISystemSuspend zero:*   Android never suspends the computer
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
-standin netd android.net.INetd zero:isAlive,registerUnsolicitedEventListener,networkCreate,networkAddRouteParcel,networkUpdateRouteParcel,networkRemoveRouteParcel,networkSetPermissionForNetwork,networkSetPermissionForUser,networkClearPermissionForUser,networkAddUidRangesParcel,networkRemoveUidRangesParcel,networkAllowBypassVpnOnNetwork,networkSetProtectDeny,setNetworkAllowlist,setTcpRWmemorySize,bandwidthEnableDataSaver,bandwidthRemoveInterfaceQuota,strictUidCleartextPenalty,ipfwdEnableForwarding,ipfwdDisableForwarding,ipfwdAddInterfaceForward,ipfwdRemoveInterfaceForward,tetherAddForward,tetherRemoveForward,ipSecSetEncapSocketOwner,ipSecDeleteSecurityAssociation,ipSecRemoveTransportModeTransform,ipSecDeleteSecurityPolicy,ipSecRemoveTunnelInterface   no netd: interfaces, routes and firewall are the desktop's (AHL 8.3 §9); StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv; what holds already succeeds, every other call fails with EPERM; ipSec* fails (XFRM needs CAP_NET_ADMIN): no SPI, no transform, no tunnel. Answered without being done:
+standin netd android.net.INetd zero:isAlive,registerUnsolicitedEventListener,networkCreate,networkAddRouteParcel,networkUpdateRouteParcel,networkRemoveRouteParcel,networkSetPermissionForNetwork,networkSetPermissionForUser,networkClearPermissionForUser,networkAddUidRangesParcel,networkRemoveUidRangesParcel,networkAllowBypassVpnOnNetwork,networkSetProtectDeny,setNetworkAllowlist,setTcpRWmemorySize,bandwidthEnableDataSaver,bandwidthRemoveInterfaceQuota,strictUidCleartextPenalty,ipfwdEnableForwarding,ipfwdDisableForwarding,ipfwdAddInterfaceForward,ipfwdRemoveInterfaceForward,tetherAddForward,tetherRemoveForward,ipSecSetEncapSocketOwner,ipSecDeleteSecurityAssociation,ipSecRemoveTransportModeTransform,ipSecDeleteSecurityPolicy,ipSecRemoveTunnelInterface   no netd: interfaces, routes and firewall are the desktop's; StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv; what holds already succeeds, every other call fails with EPERM; ipSec* fails (XFRM needs CAP_NET_ADMIN): no SPI, no transform, no tunnel. Answered without being done:
 #                       isAlive (false: only a dump asks), registerUnsolicitedEventListener (no events), setTcpRWmemorySize: nothing depends on them
 #                       networkCreate, network*RouteParcel: the desktop's networks have their routes; a failure is only logged
 #                       networkSetPermission*, networkClearPermissionForUser, networkRemoveUidRangesParcel, ipfwd*, tether*Forward: ConnectivityService does not catch

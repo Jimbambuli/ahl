@@ -63,9 +63,9 @@ import java.io.PrintWriter;
 import java.util.List;
 
 /**
- * BiometricPrompt's dialog (owner's decision 18.12.2026, F4 a): what SystemUI's AuthController shows on a device
+ * BiometricPrompt's dialog: what SystemUI's AuthController shows on a device
  * (AuthContainerView with BiometricViewBinder's prompt), as an Android dialog in a window of its own on the desktop, in AHL's
- * system package as Android's consent to a screen capture (G15). The desktop has no Android status bar: StatusBarManagerService's
+ * system package as Android's consent to a screen capture. The desktop has no Android status bar: StatusBarManagerService's
  * bar is the broker's DesktopStatusBar, which starts this activity for showAuthenticationDialog and hands on what AuthController
  * gets after it (onBiometricAuthenticated, onBiometricHelp, onBiometricError, hideAuthenticationDialog) as messages; this
  * dialog answers BiometricService on its IBiometricSysuiReceiver as AuthController does. Only the system starts it (not
@@ -83,14 +83,14 @@ import java.util.List;
  *     desktop closing the dialog's window (the task removed) and the system's dialogs closed: the user cancelled
  *     (BIOMETRIC_SYSTEM_EVENT_EARLY_USER_CANCEL, then DISMISSED_REASON_USER_CANCEL), as AuthContainerView's onBackInvoked.</li>
  * <li>hideAuthenticationDialog (the app cancelled, BiometricService ended the request): the dialog goes without an answer.</li>
- * <li>The device credential (round R61), as AuthContainerView's credential view: the user's PIN, password or pattern, at
+ * <li>The device credential, as AuthContainerView's credential view: the user's PIN, password or pattern, at
  *     once without a sensor, else after the button "Use PIN" (onDeviceCredentialPressed) or a lockout of the sensor; verified
  *     as CredentialInteractor does (LockSettingsService, then gatekeeper's token for the request's operation:
  *     DISMISSED_REASON_CREDENTIAL_CONFIRMED with it), a wrong one shown and counted, a timeout of gatekeeper counted down.</li>
- * <li>The device credential that is the desktop's key (owner's decision of 21.12.2026, ahl.DesktopKey): nobody types it; the
+ * <li>The device credential that is the desktop's key (ahl.DesktopKey): nobody types it; the
  *     user confirms with the desktop's fingerprint reader (FingerprintManager, fprintd), then the broker gives gatekeeper's
  *     token for the operation (ASK_CONFIRM). Without a reader or a finger the desktop user's own password confirms it
- *     (owner's decision of 21.12.2026: polkit's agent of the desktop asks, ahl.DesktopKey); without AHL's polkit action on
+ *     (polkit's agent of the desktop asks, ahl.DesktopKey); without AHL's polkit action on
  *     the host the view says how to set it up (ahl --setup-auth) and only Cancel ends it; not confirmed: "Try again".</li>
  * <li>The app's logo and its name, or the logo and description it sets; its content view (a list, or a description with the
  *     button "More options") instead of the description. A credential alone with a list is asked in two steps.</li>

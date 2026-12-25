@@ -1,4 +1,4 @@
-// AHL's NFC HAL (AHL 8.3 §8 Hardware: NFC/pcscd): AOSP's NFC HAL interface (android.hardware.nfc V2, INfc/default), whose controller is
+// AHL's NFC HAL (NFC/pcscd): AOSP's NFC HAL interface (android.hardware.nfc V2, INfc/default), whose controller is
 // the desktop's contactless smart card reader. AOSP's NFC app with its NCI stack runs on it unchanged; this is the controller's side of
 // NCI 2.0 as far as a reader needs it: reset and init, polling (type A, B and ISO 15693), one tag at a time with its activation, data
 // and deactivation. No listening, no NFCEE, no routing: the world has no card emulation.

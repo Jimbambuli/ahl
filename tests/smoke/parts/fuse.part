@@ -1,5 +1,5 @@
 # smoke part fuse: the shared storage by path, the broker's FUSE client on MediaProvider's daemon and the service ahl.storage
-# with the apps' identities and their permissions (fuse.sh; AHL 8.3 §15, round 3)
+# with the apps' identities and their permissions (fuse.sh)
 group=2
 order=295
 limit=600   # s, guard's bound (default 300)

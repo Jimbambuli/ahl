@@ -47,7 +47,7 @@ app > $O/off-app.log
 world_stop
 cp $O/broker.log $O/broker0.log; cp $L $O/logcat0.txt
 A=$O/off-app.log
-chk "no Wi-Fi device: android.hardware.wifi all the same (F-R24), the app's WifiManager there" "grep -qx 'feature:android.hardware.wifi' $O/off-features.txt && grep -q 'SYS wifioff manager true feature true' $A"
+chk "no Wi-Fi device: android.hardware.wifi all the same, the app's WifiManager there" "grep -qx 'feature:android.hardware.wifi' $O/off-features.txt && grep -q 'SYS wifioff manager true feature true' $A"
 chk "... Wi-Fi off: state 1 (disabled), isWifiEnabled false; the broker found no device" "grep -q 'SYS wifioff state 1 enabled false' $A && grep -q 'broker: wifi: state 1 connection null' $O/broker0.log && ! grep -q 'broker: wifi: device true' $O/broker0.log"
 chk "... no connection, no DHCP info (with the location permission)" "grep -q 'SYS wifi off info .* id -1 supplicant UNINITIALIZED' $A && grep -q 'SYS wifi off dhcp ip 0.0.0.0 ' $A"
 chk "... no scan results, no scan" "grep -qx 'SYS wifi off results:' $A && grep -q 'SYS wifi off startScan false' $A && ! grep -q '^scan requested' $O/nmfake.log"

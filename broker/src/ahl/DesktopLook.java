@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** The look of the desktop's own title bars for the world's window bars (WindowBar; AHL 8.3 §13): read from the Settings portal (ReadAll, again on each SettingChanged, since KDE's portal tells only some keys of a color scheme change). */
+/** The look of the desktop's own title bars for the world's window bars (WindowBar): read from the Settings portal (ReadAll, again on each SettingChanged, since KDE's portal tells only some keys of a color scheme change). */
 final class DesktopLook {
     private DesktopLook() {}
 

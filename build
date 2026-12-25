@@ -296,7 +296,7 @@ if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
   SGROUPS=${AHL_SMOKE_GROUPS:-3}; [ $SGROUPS -ge 1 ] && [ $SGROUPS -le 3 ] || { echo "AHL_SMOKE_GROUPS: 1 to 3"; exit 2; }
   : > $LOGD/failed-parts
   take_slots $SGROUPS smoke; SGROUPS=${#HELD[@]}; [ $SGROUPS -le 3 ] || SGROUPS=3   # fewer slots (see slots_waited): fewer groups
-  T0=$(date +%s); O=$LOGD/smoke-device   # the device world (§18), init's role, the broker
+  T0=$(date +%s); O=$LOGD/smoke-device   # the device world, init's role, the broker
   if [ -n "$PARTS" ] && [[ $PARTS != *,device,* ]]; then :; elif guard $O env bash $TREE/broker/device.sh $TREE $O > $O.txt 2>&1; then echo "device   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "device   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; tail -15 $O/broker.log; failed device; fi
   T0=$(date +%s); O=$LOGD/smoke-dexopt   # apps compiled at install (ART Service, artd, dex2oat), the system server's code
   export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus   # never the machine's own system bus (its modem, readers, Bluetooth): the tests bring theirs

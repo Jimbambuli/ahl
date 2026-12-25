@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
-/** The desktop's D-Bus for the broker in the device ART (bionic), which cannot load GIO: the desktop helper (AHL draft 7.1 §3), a glibc process (native/desktop.c, which has the frames' form) the broker starts and talks to over a socket. */
+/** The desktop's D-Bus for the broker in the device ART (bionic), which cannot load GIO: the desktop helper, a glibc process (native/desktop.c, which has the frames' form) the broker starts and talks to over a socket. */
 final class DesktopBridge {
     static final int CONNECT = 1, CLOSE = 2, CALL = 3, SUBSCRIBE = 4, UNSUBSCRIBE = 5, WATCH = 6, EXPORT = 7, UNEXPORT = 8,
             EXPORT_SUBTREE = 9, UNEXPORT_SUBTREE = 10, UNIQUE_NAME = 11, REPLY = 12, ERROR = 13, EMIT = 14;

@@ -1,6 +1,6 @@
 # smoke part windowback: Back besides the window bar's button (the mouse's side buttons, the keyboard shortcut of AOSP's
 # custom input gestures, the swipe from the window's edge), the bars in the desktop's style (Settings portal) and KWin's
-# translucency while a window is resized (pendency 3al) (windowback.sh, a KWin test session).
+# translucency while a window is resized (windowback.sh, a KWin test session).
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=271

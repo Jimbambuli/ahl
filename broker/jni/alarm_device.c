@@ -29,6 +29,6 @@ int timerfd_create(int clockid, int flags) {
     const int32_t r = real(clockid, flags);
     if (r >= 0 || errno != EPERM || (clockid != CLOCK_REALTIME_ALARM && clockid != CLOCK_BOOTTIME_ALARM)) return r;
     if (__atomic_fetch_or(&told, 1U << clockid, __ATOMIC_RELAXED) == 0)
-        dprintf(2, "ahl: wake-up alarm clocks refused by the kernel (CAP_WAKE_ALARM), alarms fire while the computer is awake (AHL draft 7.3 §4)\n");
+        dprintf(2, "ahl: wake-up alarm clocks refused by the kernel (CAP_WAKE_ALARM), alarms fire while the computer is awake\n");
     return real(clockid == CLOCK_REALTIME_ALARM ? CLOCK_REALTIME : CLOCK_BOOTTIME, flags);
 }

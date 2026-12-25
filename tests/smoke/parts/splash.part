@@ -1,4 +1,4 @@
-# smoke part splash: ahl's splash screen (native/splash.c) at an app's start, pkg.sh's KWin session (splashtest.sh, R45)
+# smoke part splash: ahl's splash screen (native/splash.c) at an app's start, pkg.sh's KWin session (splashtest.sh)
 group=1
 order=423
 limit=420

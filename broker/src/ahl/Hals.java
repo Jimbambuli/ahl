@@ -49,7 +49,7 @@ final class Hals {
         final ArrayDeque<Long> exits = new ArrayDeque<>();
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
-    /** the device build's composer3 service (hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
+    /** the device build's composer3 service (hwc3.rc): AHL's Wayland bridge */
     private static final String COMPOSER = "vendor.hwcomposer-3";
     private static final String CODEC2 = "vendor.media.c2-ahl";
     private static final String AUDIO = "vendor.audio-hal-aidl";
@@ -130,7 +130,7 @@ final class Hals {
         return dirs;
     }
 
-    /** init's start of a native service of the system rc files or an APEX's etc (surfaceflinger, media.swcodec), before the system services that wait for it (AHL draft 7.2 §3) */
+    /** init's start of a native service of the system rc files or an APEX's etc (surfaceflinger, media.swcodec), before the system services that wait for it */
     static synchronized void startNative(String name) throws java.io.IOException {
         for (File d : systemRcDirs()) for (Rc s : readRcFiles(d, name)) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }

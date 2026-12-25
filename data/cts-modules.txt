@@ -178,7 +178,7 @@ CtsFileSystemTestCases
 [option: ANGLE's end2end tests are one process: this one (ANGLE's own list leaves it out on a Galaxy S22) ends the display with its window in use, which no later test gets then (EGL_BAD_ALLOC, 7300 failures)]
 --module-arg "CtsAngleEnd2EndTestCases:set-option:gtest_filter:-EGLContextSharingTestNoFixture.EglTerminate*"
 
-[option: classes whose @BeforeClass fails, so that Tradefed calls the whole module unfinished: a home screen with a window of its own; Wi-Fi switched off and on (the desktop's NetworkManager runs it: owner's decision 14.12.2026, W1), without the feature android.hardware.wifi and with a wired network DnsResolverTest runs); a tunnel's address, which needs CAP_NET_ADMIN]
+[option: classes whose @BeforeClass fails, so that Tradefed calls the whole module unfinished: a home screen with a window of its own; Wi-Fi switched off and on (the desktop's NetworkManager runs it), without the feature android.hardware.wifi and with a wired network DnsResolverTest runs); a tunnel's address, which needs CAP_NET_ADMIN]
 --exclude-filter "CtsAccessibilityServiceTestCases android.accessibilityservice.cts.AccessibilityGlobalActionsTest"
 --exclude-filter "CtsAccessibilityTestCases android.view.accessibility.cts.AccessibilityEventAndCacheTest"
 --exclude-filter "CtsWifiTestCases android.net.wifi.cts.ConnectedNetworkScorerTest"

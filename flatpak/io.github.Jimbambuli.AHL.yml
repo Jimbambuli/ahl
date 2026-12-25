@@ -23,7 +23,7 @@ finish-args:
   - --filesystem=xdg-run/pipewire-0
   # the desktop's folders Download, Documents, Pictures, Music and Videos as Android's (broker/device-world.sh, each switched
   # in AHL Settings): only the system's packages see them (MediaProvider, DownloadProvider, the file picker's provider), apps
-  # through them with Android's permissions (decisions of 19.12.2026 and 21.12.2026; no other folder of the home)
+  # through them with Android's permissions (no other folder of the home)
   - --filesystem=xdg-download
   - --filesystem=xdg-documents
   - --filesystem=xdg-pictures
@@ -37,32 +37,31 @@ finish-args:
   # the desktop's light, proximity and orientation sensors (the sensors HAL's helper, aosp/vendor/ahl/hal/sensors)
   - --system-talk-name=net.hadess.SensorProxy
   # the desktop's magnetometer where SensorFW runs it (the sensors HAL's helper: sensord's service and the data socket of its
-  # sessions); without SensorFW neither is there and nothing changes (decision of 18.12.2026)
+  # sessions); without SensorFW neither is there and nothing changes
   - --system-talk-name=com.nokia.SensorService
   - --filesystem=/run/sensord.sock
   # the desktop's modem, which ModemManager runs (the radio HAL's modem helper, native/modem.c: the only process that talks
-  # to it; no app reaches the bus): SIM, network and signal for Android's telephony (decision of 18.12.2026)
+  # to it; no app reaches the bus): SIM, network and signal for Android's telephony
   - --system-talk-name=org.freedesktop.ModemManager1
   # the desktop's fingerprint reader, which fprintd runs (the fingerprint HAL's helper, native/fprint.c: the only process that
   # talks to it; no app reaches the bus): the fingers enrolled at the desktop, the device claimed while Android verifies
-  # (decision of 17./18.12.2026)
   - --system-talk-name=net.reactivated.Fprint
   # the desktop's contactless smart card readers, which pcscd runs (the NFC HAL's helper, native/nfc.c: the only process that talks to
   # it; no app reaches its socket): NFC for Android, the reader shared with the desktop's programs and used only while an app is
-  # shown (owner's decision of 23.12.2026)
+  # shown
   - --socket=pcsc
   # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
   # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
   - --system-talk-name=org.bluez
   # the desktop's USB devices through the USB portal for UsbService (ahl.HostUsb): every device enumerable, each opened only
-  # after the user's yes in the desktop's dialog (decision of 18.12.2026); no device node of the machine in the sandbox
+  # after the user's yes in the desktop's dialog; no device node of the machine in the sandbox
   - --usb=all
   # the desktop session's idle and lock state, which Android's display follows (ahl.DesktopIdle)
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.ScreenSaver
   # the desktop user's own password confirms a key bound to Android's screen lock where the desktop has no fingerprint reader
   # (ahl.DesktopKey: polkit's CheckAuthorization of AHL's action, auth_self each time; its agent of the desktop asks; the
-  # action file on the host: ahl --setup-auth). Owner's decision of 21.12.2026; without the action nothing is granted
+  # action file on the host: ahl --setup-auth). Without the action nothing is granted
   - --system-talk-name=org.freedesktop.PolicyKit1
 modules:
   # pcsc-lite's client library, which the runtime lacks (the NFC helper loads it): newer than the desktop's pcscd or older, both agree on

@@ -37,7 +37,7 @@ __attribute__((constructor)) static void init(void) {
 static int32_t kept(int32_t r, uint32_t bit, const char *what, uid_t owner, gid_t group) {
     if (r == 0 || errno != EINVAL) return r;
     if ((__atomic_fetch_or(&reported, 1U << bit, __ATOMIC_RELAXED) & (1U << bit)) == 0)
-        dprintf(2, "ahl: %s to %u:%u refused by the kernel (no such id in the sandbox), the file keeps its owner (AHL draft 7.2 §5)\n",
+        dprintf(2, "ahl: %s to %u:%u refused by the kernel (no such id in the sandbox), the file keeps its owner\n",
                 what, (uint32_t)owner, (uint32_t)group);
     errno = 0;
     return 0;

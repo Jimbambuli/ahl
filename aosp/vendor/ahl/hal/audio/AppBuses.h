@@ -1,5 +1,5 @@
 /*
- * The app buses (AHL draft 7.1 §7, "device per uid"): a fixed pool of output buses in the module's configuration, as
+ * The app buses ("device per uid"): a fixed pool of output buses in the module's configuration, as
  * Android Automotive declares its buses. The broker (ahl.AppAudio) routes an app's session uid to a free bus with AOSP's dynamic
  * audio policy (an AudioMix matching the uid, rendered on the bus); the HAL asks it whose bus it is when a stream starts there
  * (Broker.h). The stream on a bus is a client of the sound server of its own, named as that app (the desktop's mixer per app, by its

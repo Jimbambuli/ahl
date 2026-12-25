@@ -1,6 +1,6 @@
 package ahl;
 
-/** The world's JDWP transport (AHL 8.3 §6.3, the debug way): the role adbd's jdwp service has on a device, without adbd. ART starts its adbconnection plugin only in a process of a debuggable app and connects to this control socket. */
+/** The world's JDWP transport (the debug way): the role adbd's jdwp service has on a device, without adbd. ART starts its adbconnection plugin only in a process of a debuggable app and connects to this control socket. */
 final class Jdwp {
     private static final java.util.Map<String, android.net.LocalServerSocket> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
     /** kept with SERVED: a collected socket's finalizer would close the descriptor the listening socket has, and the sandbox' control socket refused every connection */

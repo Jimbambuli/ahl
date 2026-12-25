@@ -1,4 +1,4 @@
-// The service ahl.bluetooth (AHL 8.3 §8, named exception Bluetooth): between AHL's Bluetooth stack app
+// The service ahl.bluetooth (a deliberate deviation from a device: Bluetooth): between AHL's Bluetooth stack app
 // (vendor/ahl/bluetooth, a process of the system's packages, no descriptor of the helper) and the Bluetooth helper
 // (native/bluetooth.c, glibc, on the desktop's BlueZ), which starts this service with its socket (ahl_bluetooth.h). A
 // process in a sandbox of its own, no bus; it hands the messages on for callers of the Bluetooth uid alone.

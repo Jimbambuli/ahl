@@ -1,11 +1,11 @@
-// The reader's events from AHL's Wayland bridge instead of /dev/input (AHL draft §9): InputReader with all its mappers and the
+// The reader's events from AHL's Wayland bridge instead of /dev/input: InputReader with all its mappers and the
 // InputDispatcher stay AOSP's; this is the EventHubInterface below them (InputManager.cpp loads it by ro.input.event_hub_library,
 // patch frameworks/native event-hub-library). The bridge is the desktop's only Wayland client: it connects to a seqpacket socket
 // (ro.input.event_hub_socket) and sends the seat's input as evdev events of two devices, a touch screen and a keyboard
 // (wl_keyboard key codes are evdev codes; what a key types is the desktop's keymap, which the bridge hands on: the keyboard's
 // key character map is made of it, see desktopMap). The desktop's pointer is a mouse tool on the touch screen (BTN_TOOL_MOUSE, as an
 // absolute mouse or a tablet's puck): it hovers where the pointer is, its buttons are the mouse's (BTN_LEFT ...) and press
-// there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks/native absolute-mouse, §9). A third
+// there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks/native absolute-mouse). A third
 // device is a touch screen of two fingers (multi-touch with slots, AOSP's MultiTouchInputMapper): the bridge puts them around
 // the pointer for the desktop's touch gestures, a touchpad's pinch and the mouse's shortcuts (Ctrl + wheel), so an app sees
 // two fingers on a touch screen. The desktop's own touch screen (the seat's wl_touch) is a fourth device, a multi-touch screen

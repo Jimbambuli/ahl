@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** The desktop's Wi-Fi as WifiService reports it (AHL 8.3 §8, §9; config_wifiExternallyManaged, packages/modules/Wifi wifi-run-by-another-system): NetworkManager runs the radio and WifiService has no interface of its own; it gets NetworkManager's Wi-Fi state, connection, saved networks and scan results. */
+/** The desktop's Wi-Fi as WifiService reports it (config_wifiExternallyManaged, packages/modules/Wifi wifi-run-by-another-system): NetworkManager runs the radio and WifiService has no interface of its own; it gets NetworkManager's Wi-Fi state, connection, saved networks and scan results. */
 final class HostWifi {
     static final String NM = HostNetwork.NM, NMP = HostNetwork.NMP, WIRELESS = NM + ".Device.Wireless", SETTINGS = NM + ".Settings";
     private final IWifiManager wifi;

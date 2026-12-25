@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** The desktop's consent to an app's screen capture (AHL 8.3 §8: Android's permission plus the desktop's consent): after the yes in Android's dialog, a portal ScreenCast session asks the desktop and its answer decides the MediaProjection. */
+/** The desktop's consent to an app's screen capture (Android's permission plus the desktop's consent): after the yes in Android's dialog, a portal ScreenCast session asks the desktop and its answer decides the MediaProjection. */
 final class DesktopScreenCast {
     static final String SC = "org.freedesktop.portal.ScreenCast", SESSION = "org.freedesktop.portal.Session";
     private static final long START_MS = 5 * 60_000L + 10_000L;
