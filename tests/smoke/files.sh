@@ -67,11 +67,12 @@ m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30;
 install_apks $B/shell.apk
 shrun() { echo "$1 $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
 sessions() { [ $(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge $1 ]; }
+fusesession() { python3 -I $(dirname $(readlink -f $0))/fusesession.py $BW $1 2>&1 | tail -1; }
 volume() { shrun $1-state "sm list-volumes emulated"; shrun $1-read "cat /sdcard/Download/note.txt"; }
 : > $O/session.txt; await 60 sessions 1; shrun mount "sm mount emulated;0"; volume twice
 for i in kill lose; do n=$(grep -c 'FUSE session, MediaProvider' $O/broker.log); t=$SECONDS
-  echo "$i-pid $(python3 -I $(dirname $(readlink -f $0))/fusesession.py $BW $i 2>&1)" >> $O/session.txt
-  await 60 sessions $((n + 1)) && echo "note the volume mounted anew $((SECONDS - t)) s after: $i" >> $O/times.txt; sleep 1; volume $i; done
+  echo "$i-pid $(fusesession $i)" >> $O/session.txt
+  await 60 sessions $((n + 1)) && echo "note the volume mounted anew $((SECONDS - t)) s after: $i" >> $O/times.txt; sleep 1; volume $i; echo "$i-then $(fusesession pid)" >> $O/session.txt; done
 grep -a 'FATAL EXCEPTION' -A3 $L > $O/fatal.txt
 world_stop
 
@@ -118,7 +119,7 @@ c "... the world anew on its data: opened again with the kept access" 'FILES reo
 for i in "twice:asked to mount again, the volume stays mounted" "kill:MediaProvider killed: the volume is mounted anew" "lose:its FUSE session alone lost: the volume is mounted anew"; do
   chk "${i#*:}, its files read" "grep -q '^${i%%:*}-state run=emulated;0 mounted' $O/session.txt && grep -q '^${i%%:*}-read run=hello +edited\$' $O/session.txt"; done
 chk "... that mount was asked for and refused" "grep -aq 'vold: emulated;0 is mounted (code 16)' $L"
-chk "... the session was lost with its process alive" "[ \$(grep -cE '^(kill|lose)-pid [0-9]+\$' $O/session.txt) = 2 ]"
+chk "... the session was lost with its process alive" "[[ \$(sed -n 's/^lose-pid //p' $O/session.txt) =~ ^[0-9]+\$ ]] && [ \$(sed -n 's/^lose-pid //p' $O/session.txt) = \$(sed -n 's/^lose-then //p' $O/session.txt) ]"
 c "a picture picked with ACTION_PICK (Gallery2), read by the app with the pick's grant alone" 'FILES media content://media/[^ ]+ image 1x1' $O/media.log
 c "... \"Cancel\" in its action bar, without a touchscreen: RESULT_CANCELED" 'FILES media nothing 0' $O/mediacancel.log
 c "a video picked with ACTION_PICK (Gallery2), read with the pick's grant alone" 'FILES video content://media/[^ ]+ title desk-clip [1-9][0-9]* ms video/mp4 read [1-9][0-9]* write refused permission false' $O/video.log
