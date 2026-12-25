@@ -42,7 +42,7 @@ grep -rhs 'MOD RO fontmap' $H/log $O/logcat.txt | sort -u > $O/rofd.txt   # the 
 # the starter's settings of an app (shell config -> AhlAppConfig provider -> ahl.app_config)
 timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
 timeout 120 bash $B/box.sh am cmd config get io.github.jimbambuli.ahl.hello >> $O/config.txt 2>&1
-# the stand-ins: installd's app data, an unimplemented method, apexservice's partitions
+# the stand-ins: installd's app data, a refused method, apexservice's partitions
 { readlink $H/broker/user/0/io.github.jimbambuli.ahl.mod; readlink $H/broker/user_de/0/io.github.jimbambuli.ahl.mod; } > $O/data.txt
 sh package clear io.github.jimbambuli.ahl.mod > $O/clear.txt 2>&1
 sh package trim-caches 9999G > $O/trim.txt 2>&1   # more than is free: PackageManager asks installd (FreeStorageHelper)
@@ -81,9 +81,9 @@ chk "installd: an app's data where its sandbox sees it, linked at the services' 
 $H/apps/io.github.jimbambuli.ahl.mod/de\" ]"
 chk "... and gone with the app" "grep -q '^Success' $O/uninstall.txt && ! grep -q '^/' $O/uninstall.txt"
 chk "installd: pm clear empties it" "grep -qx Success $O/clear.txt && grep -q 'stand-in: installd clearAppData io.github.jimbambuli.ahl.mod user 0 flags' $O/broker.log"
-chk "a stand-in's method not implemented fails (installd freeCache)" "grep -q 'stand-in: installd freeCache from uid [0-9]*: unsupported' $O/broker.log"
+chk "a stand-in's method named as refused fails (installd freeCache)" "grep -q 'stand-in: installd freeCache from uid [0-9]*: refused' $O/broker.log"
 chk "installd: the cache quotas StorageStatsService sets are taken as installd notes them (setAppQuota), CacheQuotaStrategy has no failure" \
-  "grep -q 'stand-in: installd setAppQuota from uid [0-9]*\$' $O/broker.log && ! grep -aq 'Failed to set cache quota\|setAppQuota is not implemented' $O/logcat.txt"
+  "grep -q 'stand-in: installd setAppQuota from uid [0-9]*\$' $O/broker.log && ! grep -aq 'Failed to set cache quota\|installd: setAppQuota' $O/logcat.txt"
 chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice with [0-9]* active packages.*, com.android.hardware.audio VENDOR' $O/broker.log"
 chk "no device lock: neither its service nor its controller app (no FEATURE_DEVICE_LOCK)" "! grep -qE 'step devicelock|: com.android.devicelockcontroller uid' $O/broker.log"
 # init's domains: the device's vendor HALs in those of AOSP's default implementations, as goldfish labels them; no bionic service without one

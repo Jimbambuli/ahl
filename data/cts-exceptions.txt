@@ -1399,6 +1399,19 @@ com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNoUnderlyingNetwork
 com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNonNullUnderlyingNetwork
 com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNullUnderlyingNetwork
 
+[XFS has no fs-verity: an .idsig there counts for nothing (frameworks/base fs-verity-of-the-apps-file-system), so a wrong one does not end the installation, and the v2 or v3 signature is verified. Where the test worlds' files are on btrfs these tests pass]
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV41LegacyV4
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV41WrongBlockId
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV41WrongDigest
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithDifferentBlockSize
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithV2SignerDoesNotVerify
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithV2V3SignerDoesNotVerify
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithV3SignerDoesNotVerify
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongBlockSize
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongRawRootHash
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongSignatureBytes
+android.appsecurity.cts.PkgInstallSignatureVerificationTest#testInstallV4WithWrongSignatureBytesSize
+
 [the kernel is the machine's: it need not have /proc/config.gz (Fedora's has not), which the test reads (KernelConfigTest.getDeviceConfig)]
 android.security.cts.KernelConfigTest#testConfigFsVerity
 android.security.cts.KernelConfigTest#testConfigHardwareMitigations

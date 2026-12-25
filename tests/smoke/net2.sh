@@ -21,6 +21,10 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
   chk "two networks" "grep -q 'SYS multinet networks wifi [0-9]* ethernet [0-9]* default [0-9]* all \\[ethernet, wifi\\]\$' $A"
   chk "each network's DNS server (Network.getAllByName)" "grep -q 'SYS multinet dns wifi 203.0.113.2 ethernet 203.0.113.1\$' $A"
   chk "an unbound socket over the default network" "grep -q 'SYS multinet default peer 192.0.2.10\$' $A"
+  # (no hardware in this namespace: the total has the known networks; 4 MB plus headers, loopback and an unknown interface apart)
+  chk "TrafficStats: 4 MB over the default network are in the total and its interface's count, not in the other's" \
+    "grep -qE 'SYS traffic network total rx 4[1-4][0-9]{2} tx [0-9]{1,3} packets [1-9][0-9]* eth0 4[1-4][0-9]{2} wlan0 [0-9]{1,2} lo [0-9]{1,2} no0 0\$' $A"
+  chk "... 8 MB over loopback count for lo alone" "grep -qE 'SYS traffic loopback total rx [0-9]{1,2} tx [0-9]{1,2} packets [0-9]+ eth0 [0-9]{1,2} wlan0 [0-9]{1,2} lo 8[2-9][0-9]{2} no0 0\$' $A"
   chk "Network.getSocketFactory/bindSocket: over the Wi-Fi network" "grep -q 'SYS multinet socket wifi peer 198.51.100.20\$' $A"
   chk "an unconnected socket bound to another network again: over that one (Network.bindSocket allows it, as on Android)" "grep -q 'SYS multinet rebind allowed peer 192.0.2.10\$' $A"
   chk "a socket of the Wi-Fi network reaches 127.0.0.1 (Android: the local table before the networks' rules)" "grep -q 'SYS multinet loopback from wifi true\$' $A"

@@ -14,6 +14,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
+import android.os.PowerManager;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -40,7 +41,7 @@ import java.util.List;
  * keyguard is to go (ASK_UNLOCK) before any prompt; no prompt of Android shows then. Where the desktop's keyring lost the
  * key's secret, the broker answers that its recovery code is needed: the bouncer is then DesktopKeyguardRecovery. Otherwise its bouncer is Android's
  * credential prompt (DesktopKeyguardPrompt: Settings' ConfirmDeviceCredentialActivity), shown when WindowManager asks to
- * dismiss the keyguard (the shell's start of an app) and when the display wakes locked, as a device shows its bouncer.
+ * dismiss the keyguard (the shell's start of an app), when the display wakes locked and at lockNow with the display awake, as a device shows its bouncer.
  * The state goes to WindowManager (IKeyguardStateCallback) and to TrustManagerService (isDeviceLocked, keystore's device
  * lock), as KeyguardViewMediator.setShowingLocked; ActivityTaskManager's lock screen is never shown (the prompt is a window of
  * the desktop, not a lock screen over Android's tasks). When this process ends, WindowManager assumes a showing lock screen
@@ -254,7 +255,11 @@ public final class DesktopKeyguard extends Service {
         @Override public void onScreenTurnedOn() {}
         @Override public void onScreenTurningOff() {}
         @Override public void onScreenTurnedOff() {}
-        @Override public void doKeyguardTimeout(Bundle options) { lock("lock now"); }
+        @Override public void doKeyguardTimeout(Bundle options) {   // the display awake (five wrong PINs): the bouncer at once, as a device's lock screen
+            lock("lock now");
+            boolean awake = getSystemService(PowerManager.class).isInteractive();
+            synchronized (DesktopKeyguard.this) { if (awake && showing && relocked) DesktopKeyguard.this.dismiss(null); }
+        }
         @Override public void setSwitchingUser(boolean switching) {}
         @Override public void startKeyguardExitAnimation(long startTime, long fadeoutDuration) {}
         @Override public void onShortPowerPressedGoHome() {}

@@ -63,6 +63,9 @@ public class Main extends Activity {
         files();
         sizes();
         new Thread(this::tethering).start();
+        traffic();
+        log("verity " + getSystemService(android.security.FileIntegrityManager.class).isApkVeritySupported());
+        new Thread(Main::agreement).start();
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -148,6 +151,39 @@ public class Main extends Activity {
         log("words " + (words != null));
         if (words != null) words.close();
         log("install certificate " + android.security.KeyChain.createInstallIntent().resolveActivity(getPackageManager()));
+    }
+
+    /** Traffic counters, which need no permission: a device without mobile data has 0 there; a usage callback registers and unregisters. */
+    private void traffic() {
+        try {
+            log("traffic mobile " + android.net.TrafficStats.getMobileRxBytes() + " " + android.net.TrafficStats.getMobileTxBytes()
+                    + " " + android.net.TrafficStats.getMobileRxPackets() + " " + android.net.TrafficStats.getMobileTxPackets());
+            log("traffic total " + android.net.TrafficStats.getTotalRxBytes() + " uid " + android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()));
+            android.app.usage.NetworkStatsManager m = getSystemService(android.app.usage.NetworkStatsManager.class);
+            android.app.usage.NetworkStatsManager.UsageCallback c = new android.app.usage.NetworkStatsManager.UsageCallback() {
+                @Override public void onThresholdReached(int type, String subscriber) { }
+            };
+            m.registerUsageCallback(android.net.ConnectivityManager.TYPE_WIFI, null, 1 << 30, c, new android.os.Handler(getMainLooper()));
+            m.unregisterUsageCallback(c);
+            log("traffic callback true");
+        } catch (RuntimeException e) { log("traffic failed " + e); }
+    }
+
+    /** ECDH with a private key of the keystore, the other side in the app: both have the same secret. */
+    private static void agreement() {
+        try {
+            java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("EC", "AndroidKeyStore");
+            g.initialize(new android.security.keystore.KeyGenParameterSpec.Builder("agree", 1 << 6 /* PURPOSE_AGREE_KEY, SDK 31 */)
+                    .setAlgorithmParameterSpec(new java.security.spec.ECGenParameterSpec("secp256r1")).build());
+            java.security.KeyPair ours = g.generateKeyPair();
+            java.security.KeyPairGenerator t = java.security.KeyPairGenerator.getInstance("EC");
+            t.initialize(256);
+            java.security.KeyPair theirs = t.generateKeyPair();
+            javax.crypto.KeyAgreement a = javax.crypto.KeyAgreement.getInstance("ECDH", "AndroidKeyStore"), b = javax.crypto.KeyAgreement.getInstance("ECDH");
+            a.init(ours.getPrivate()); a.doPhase(theirs.getPublic(), true);
+            b.init(theirs.getPrivate()); b.doPhase(ours.getPublic(), true);
+            log("agreement " + java.util.Arrays.equals(a.generateSecret(), b.generateSecret()));
+        } catch (java.security.GeneralSecurityException | RuntimeException e) { log("agreement failed " + e); }
     }
 
     /** TetheringManager (SDK 36, by reflection as above): the callback's first answer, startTethering's result, the old question of ConnectivityManager. */

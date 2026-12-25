@@ -214,6 +214,21 @@ final class Broker {
         if (!Rpc.serve(path, root, uid, sandbox, context)) throw new java.io.IOException("cannot listen on " + path);
     }
 
+    /** ro.ahl.fs_verity: whether the file system of /data/app has fs-verity (XFS has none), tried once at boot; VerityUtils.isFsVeritySupported asks it. */
+    private static void reportFsVerity() {
+        java.nio.file.Path p = Paths.get("/data/app/.fs-verity-probe");
+        boolean has = false;
+        try {
+            Files.deleteIfExists(p);
+            Files.write(p, new byte[1]);
+            com.android.internal.security.VerityUtils.setUpFsverity(p.toString());
+            has = true;
+        } catch (java.io.IOException e) { D.log("broker: " + e.getMessage()); }
+        try { Files.deleteIfExists(p); } catch (java.io.IOException e) { D.warn("broker: " + e); }
+        android.os.SystemProperties.set("ro.ahl.fs_verity", String.valueOf(has));
+        D.log("broker: fs-verity of the apps' file system: " + has);
+    }
+
     /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket (AHL draft 7.2 §4). */
     static void run(String sockDir, long t0) throws Throwable {
         AppConfig.logs(true);
@@ -229,6 +244,7 @@ final class Broker {
         Rpc.setServiceManager(sm);
         SystemZygote.reportProtection();
         ProcessMemory.reportHeaps();
+        reportFsVerity();
         // the kernel reports the uid of a process' sandbox, not the one it was started for: Process.getUidForPid takes the broker's record of the start (Rpc.uidOf)
         android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
         Hals.serveControl();

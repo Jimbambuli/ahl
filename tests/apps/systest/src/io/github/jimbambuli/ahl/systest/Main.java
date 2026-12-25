@@ -943,6 +943,34 @@ public class Main extends Activity {
         String r = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         return r.substring(r.lastIndexOf('\n') + 1);
     }
+    /** TrafficStats over a transfer of 4 MB in the default network (eth0) and one of 8 MB within the app (lo), in KB */
+    static void traffic() throws Exception {
+        String[] ifs = {"eth0", "wlan0", "lo", "no0"};
+        long[][] at = new long[3][];
+        for (int i = 0; i < 3; i++) {
+            if (i == 1) try (java.net.Socket s = new java.net.Socket("203.0.113.1", 7000)) {
+                s.getOutputStream().write(("GET /bytes/" + (4 << 20) + " HTTP/1.0\r\n\r\n").getBytes());
+                s.getInputStream().readAllBytes();
+            }
+            if (i == 2) try (java.net.ServerSocket l = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress());
+                    java.net.Socket s = new java.net.Socket(l.getInetAddress(), l.getLocalPort()); java.net.Socket r = l.accept()) {
+                Thread t = new Thread(() -> { try { s.getOutputStream().write(new byte[8 << 20]); s.shutdownOutput(); } catch (java.io.IOException e) { } });
+                t.start();
+                r.getInputStream().readAllBytes();
+                t.join();
+            }
+            at[i] = new long[] {android.net.TrafficStats.getTotalRxBytes(), android.net.TrafficStats.getTotalTxBytes(), android.net.TrafficStats.getTotalRxPackets(),
+                    0, 0, 0, 0};
+            for (int k = 0; k < ifs.length; k++) at[i][3 + k] = android.net.TrafficStats.getRxBytes(ifs[k]);
+        }
+        for (int i = 1; i < 3; i++) {
+            StringBuilder b = new StringBuilder("traffic " + (i == 1 ? "network" : "loopback") + " total rx " + (at[i][0] - at[i - 1][0] >> 10) + " tx "
+                    + (at[i][1] - at[i - 1][1] >> 10) + " packets " + (at[i][2] - at[i - 1][2]));
+            for (int k = 0; k < ifs.length; k++) b.append(' ').append(ifs[k]).append(' ').append(at[i][3 + k] - at[i - 1][3 + k] >> 10);
+            log(b.toString());
+        }
+    }
+
     static String who(java.net.Socket s) throws Exception {
         if (!s.isConnected()) s.connect(new java.net.InetSocketAddress("203.0.113.1", 7000), 5000);
         s.setSoTimeout(5000);
@@ -994,6 +1022,7 @@ public class Main extends Activity {
         log("multinet networks wifi " + w + " ethernet " + e + " default " + cm.getActiveNetwork() + " all " + kinds(cm));
         log("multinet dns wifi " + w.getAllByName("who.test")[0].getHostAddress() + " ethernet " + e.getAllByName("who.test")[0].getHostAddress());
         log("multinet default peer " + who(new java.net.Socket()));
+        traffic();
         log("multinet socket wifi peer " + who(w.getSocketFactory().createSocket("203.0.113.1", 7000)));
         java.net.Socket x = new java.net.Socket();
         w.bindSocket(x);
