@@ -11,31 +11,37 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # no core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
+export AHL_REAL=$(readlink -f $AHL_HOME); [ ! -f /.flatpak-info ] || export AHL_NAMES=$(readlink -f "$(ahl_home)")   # for every box.sh of this world
 # the WebView library's reservation in every zygote (frameworks/base webview-address-of-the-world): one address for all as on a device, below the libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of earlier versions (box.sh appzygote), which keep removed versions' files
 rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app
-V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
+V=$AHL_RUN/device; O=$(mktemp -d $AHL_HOME/old-XXXXXX); mv $V ${AHL_VIEW}* $O/ 2> /dev/null || true
+rm -rf --one-file-system $AHL_HOME/old-* & WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what every sandbox reads as one read-only view (box.sh), with V/props and V/socket/desktop a view (layout.sh: AHL_VIEW)
-ln -s $WP $V/pub; ln -s ${AHL_VIEW}props $V/props; ln -s ${AHL_VIEW}desktop $V/socket/desktop
+$B/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
 log() { echo "device-world: $*" >&2; }
 # each is a mount point on a device: the broker's AHL_PATHS (jni/ahlpath.c) names them all
 PATHS=
-# the world needs a root and /dev of its own sandbox: with a Flatpak override devices=all it gets the host's, then a clear error
-world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this sandbox is not writable"
-  [ "${2#/dev/}" != "$2" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && w="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
-  log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
-for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$WP/product /product" "$DV/system/system_ext /system_ext" \
-         "$WP/linkerconfig /linkerconfig" "${AHL_VIEW}props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
+# world_link TARGET PATH...: the world needs a root and /dev of its own sandbox: with a Flatpak override devices=all it gets the host's, then a clear error
+world_link() { local e l r=() n=("$@"); e=$($B/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}; e="the root or /dev of this sandbox is not writable"
+  [ "${l#/dev/}" != "$l" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && e="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
+  log "cannot make $l: $e"; exit 2; }
+  for ((l = 1; l < ${#n[@]}; l += 2)); do r+=("${n[l]}"); done; mapfile -t e < <(readlink -f "${r[@]}")
+  for l in "${!r[@]}"; do PATHS+=${PATHS:+:}${r[l]}=${e[l]}; done; }
+world_link $DV/system /system $DV/vendor /vendor $DV/apex /apex $WP/product /product $DV/system/system_ext /system_ext \
+  $WP/linkerconfig /linkerconfig ${AHL_VIEW}props /dev/__properties__ $V/socket /dev/socket
 PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (below)
 # /product as the device build's plus the starter app as a privileged app (a device's installer and launcher), named by its device path so app sandboxes show it too
 # (its directories are links as a whole but those the world adds to: a file below is the file itself, which MediaProvider opens with O_NOFOLLOW)
-for d in etc/permissions etc priv-app .; do mkdir -p $WP/product/$d
-  for f in /system/product/$d/*; do [ -e $WP/product/$d/${f##*/} ] || ln -s ${f/\/.\//\/} $WP/product/$d/; done; done
+mkdir -p $WP/product/{etc/permissions,priv-app}; L=()
+for d in etc/permissions etc priv-app .; do
+  for f in /system/product/$d/*; do case $d/${f##*/} in etc/permissions|./etc|./priv-app) ;; *) L+=(${f/\/.\//\/} $WP/product/$d/${f##*/});; esac; done; done
+$B/links "${L[@]}"
 S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
-if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/permissions
+if [ -f $S ]; then mkdir $WP/product/priv-app/AhlSettings
   # -p: the same time at every start, else the PackageManager collects its certificates again and its cache entry is stale
-  cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; SI=$(sha256sum < $S | cut -c1-16)
+  cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; sha256sum < $S > $V/starter & SI=$!   # (read below)
   cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
 mkdir -p $AHL_LOG
 # What the desktop has now, asked all at once; read below ("ask"): one helper that waits (a service of the desktop that starts for it) keeps none of the others
@@ -47,62 +53,68 @@ ask usb 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-p
 ask print 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Print version
 # the linker configuration, plus the real paths of /data and /data/app: where /data/app is a symlink (a portal sub-sandbox) the
 # linker checks an app's files by their real path (ART's dlopen of its oat/x86_64/base.odex)
-cp -r $DV/linkerconfig/. $WP/linkerconfig/; chmod -R u+w $WP/linkerconfig
-LC=($WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt)
+linker_config() {
+cp -r --no-preserve=mode $DV/linkerconfig/. $WP/linkerconfig/
+local LC=($WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt)
 sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f $AHL_SYS)'\2#' ${LC[@]}
 sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data$#&\n\1 += '$(readlink -f $AHL_HOME)'#' -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
   -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' ${LC[@]}
 # an APEX's program finds its ld.config.txt by its path under /apex taken from /proc/self/exe, which in a portal sub-sandbox is the
 # real path: so the general file has every APEX's section too
 { grep -h '^dir\.' ${LC[@]:1}; cat ${LC[0]}; grep -hv '^dir\.' ${LC[@]:1}; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all ${LC[0]}
+}
+linker_config & LCP=$!
 # init's property loading in init's order (later values win; AHL's fixed values are the product's) and what init and servicemanager set at run time
-{ cat $DV/system/build.prop $DV/system/system_ext/etc/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $T/data/build.prop 2>/dev/null || true
-  printf '%s\n' ro.property_service.version=2 servicemanager.ready=true; } > $V/props0.txt
-{ cat $V/props0.txt; for k in cpu.abilist cpu.abilist32 cpu.abilist64 brand device manufacturer model name; do
-  for part in product odm vendor system_ext system; do v=$(sed -n "s/^ro.$part.product.$k=//p" $V/props0.txt | tail -1); [ -n "$v" ] && { echo "ro.product.$k=$v"; break; }; done; done; } > $V/props1.txt
+declare -A PR; PK=()   # name -> value; the names in their order
+prop() { [ -n "${PR[$1]+1}" ] || PK+=("$1"); PR[$1]=$2; }
+while IFS= read -r l; do [[ $l != [^#]*=* ]] || prop "${l%%=*}" "${l#*=}"; done < <(cat $DV/system/build.prop $DV/system/system_ext/etc/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $T/data/build.prop 2> /dev/null)
+prop ro.property_service.version 2; prop servicemanager.ready true
+for k in cpu.abilist cpu.abilist32 cpu.abilist64 brand device manufacturer model name; do
+  for part in product odm vendor system_ext system; do v=${PR[ro.$part.product.$k]}; [ -z "$v" ] || { prop ro.product.$k "$v"; break; }; done; done
 # The world's build number (ro.build.version.incremental and every partition's) from what the world is made of: another content
 # has other fingerprints, as a device after a system update, which makes the PackageManager take its upgrade path. Each of init's
 # fingerprints gets it in place of the build's (Build.isBuildConsistent compares the system's with the vendor's)
-g() { sed -n "s/^$1=//p" $V/props1.txt | tail -1; }
-inc=; [ -n "$(g ro.ahl.build.tree)" ] && inc=$(echo "$(g ro.ahl.build.tree) $SI" | sha256sum | cut -c1-16)
-for part in "" system vendor product system_ext odm; do p=${part:+$part.}
-  [ -z "$(g ro.${p}build.id)" ] && continue
-  f=$(g ro.${p}build.fingerprint)
-  if [ -z "$f" ]; then f="$(g ro.product.${p}brand)/$(g ro.product.${p}name)/$(g ro.product.${p}device):$(g ro.${p}build.version.release_or_codename)/$(g ro.${p}build.id)/$(g ro.${p}build.version.incremental):$(g ro.${p}build.type)/$(g ro.${p}build.tags)"
+[ -z "$SI" ] || { wait $SI; read -r SI < $V/starter; SI=${SI:0:16}; }
+inc=${PR[ro.ahl.build.tree]}; [ -z "$inc" ] || { inc=$(sha256sum <<< "$inc $SI"); inc=${inc:0:16}; }
+for part in "" system. vendor. product. system_ext. odm.; do b=ro.${part}build
+  [ -n "${PR[$b.id]}" ] || continue
+  f=${PR[$b.fingerprint]}
+  if [ -z "$f" ]; then n=ro.product.$part; f="${PR[${n}brand]}/${PR[${n}name]}/${PR[${n}device]}:${PR[$b.version.release_or_codename]}/${PR[$b.id]}/${PR[$b.version.incremental]}:${PR[$b.type]}/${PR[$b.tags]}"
   elif [ -z "$inc" ]; then continue; fi
-  [ -n "$inc" ] && { echo "ro.${p}build.version.incremental=$inc"; f=$(echo "$f" | awk -F/ -v OFS=/ -v i=$inc '{sub(/^[^:]*/, i, $5); print}'); }
-  echo "ro.${p}build.fingerprint=$f"
-done >> $V/props1.txt
+  if [ -n "$inc" ]; then prop $b.version.incremental $inc; IFS=/ read -r -a a <<< "$f"
+    v=${a[4]#"${a[4]%%:*}"}; a[4]=$inc$v; printf -v f '%s/' "${a[@]}"; f=${f%/}; fi
+  prop $b.fingerprint "$f"
+done
 # the system's language is the desktop's (persist.sys.locale): LANGUAGE's first entry where LC_ALL, LC_MESSAGES or LANG name a locale, none for C/POSIX
 posix_tag() { local v=${1%%[.@]*}; [ -n "$v" ] && [ "$v" != C ] && [ "$v" != POSIX ] && echo ${v//_/-}; }
 loc=$(posix_tag "${LC_ALL:-${LC_MESSAGES:-$LANG}}") || loc=
 if [ -n "$loc" ]; then for l in ${LANGUAGE//:/ }; do t=$(posix_tag $l) && { loc=$t; break; }; done; fi
 # an earlier run's language stays until the broker changes it as a device's user would (ahl.DesktopState)
 w=$(cat $AHL_SYS/system/ahl_locale 2>/dev/null) && [ -n "$loc" ] && [ -n "$w" ] && loc=$w
-[ -n "$loc" ] && echo persist.sys.locale=$loc >> $V/props1.txt
+[ -z "$loc" ] || prop persist.sys.locale "$loc"
 # the system's time zone is the desktop's (persist.sys.timezone): an Olson name in TZ, else the zone /etc/localtime links to; none: GMT
 tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>/dev/null) && tz=${tz#*/zoneinfo/}; } || tz=
-[[ $tz = */* && $tz != /* ]] && echo persist.sys.timezone=$tz >> $V/props1.txt
+[[ $tz != */* || $tz = /* ]] || prop persist.sys.timezone "$tz"
 # the patch levels the KeyMint HAL reports (on a device: the vendor build.prop and the bootloader's bootconfig): the system's
-{ v=$(g ro.build.version.security_patch); [ -n "$(g ro.vendor.build.security_patch)" ] || echo "ro.vendor.build.security_patch=$v"
-  [ -n "$(g ro.vendor.boot_security_patch)" ] || echo "ro.vendor.boot_security_patch=$v"; } >> $V/props1.txt
+for k in ro.vendor.build.security_patch ro.vendor.boot_security_patch; do [ -n "${PR[$k]}" ] || prop $k "${PR[ro.build.version.security_patch]}"; done
 # init's ro.vendor.api_level where the vendor build.prop has none: the lower of the board's and the product's first api level, as a vendor api level; Codec2 reads it
-[ -n "$(g ro.vendor.api_level)" ] || { f=$(g ro.product.first_api_level); f=${f:-$(g ro.build.version.sdk)}
+[ -n "${PR[ro.vendor.api_level]}" ] || { f=${PR[ro.product.first_api_level]:-${PR[ro.build.version.sdk]}}
   [ -n "$f" ] && [ "$f" -ge 35 ] && f=$(( 202404 + (f - 35) * 100 ))
-  b=; [ -n "$(g ro.board.first_api_level)" ] && { b=$(g ro.board.api_level); b=${b:-$(g ro.board.first_api_level)}; }
+  b=; [ -z "${PR[ro.board.first_api_level]}" ] || b=${PR[ro.board.api_level]:-${PR[ro.board.first_api_level]}}
   [ -n "$b" ] && { [ -z "$f" ] || [ "$b" -lt "$f" ]; } && f=$b
-  [ -n "$f" ] && echo "ro.vendor.api_level=$f"; } >> $V/props1.txt
+  [ -z "$f" ] || prop ro.vendor.api_level $f; }
 # adbd: none in the world, so stopped; running in a debuggable app's sandbox, where the broker serves its JDWP role (ART's adbconnection waits for it)
-echo init.svc.adbd=stopped >> $V/props1.txt
+prop init.svc.adbd stopped
 # a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the Flatpak does not have
-[ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || cat $DV/test/adbd/build.prop >> $V/props1.txt
+[ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || while IFS= read -r l; do [[ $l != [^#]*=* ]] || prop "${l%%=*}" "${l#*=}"; done < $DV/test/adbd/build.prop
 # the starter's «Verbose logs» for the property service until the broker sets ahl.logs
 LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
-echo ahl.logs=$LOGS >> $V/props1.txt
-awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
+prop ahl.logs $LOGS
+for k in "${PK[@]}"; do printf '%s=%s\n' "$k" "${PR[$k]}"; done > $V/props.txt
 cd /
 # the property views an app's sandbox and the broker (system_server) show (V/propviews/DOMAIN): what AOSP's policy lets the domain read
-PD="untrusted_app priv_app platform_app system_server"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
+PD="untrusted_app priv_app platform_app system_server"; VD=() L=()   # (views, as V/props)
+for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/$d); done; mkdir "${VD[@]}"; $B/links "${L[@]}"; wait $LCP
 env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
 # meanwhile, what nothing before the broker reads
@@ -145,8 +157,8 @@ mkdir -p $AHL_SYS/data $AHL_SYS/user; [ -L $AHL_SYS/user/0 ] || ln -s ../data $A
 # the global dalvik-cache of its ISA, where artd writes the code of read-only partitions; the broker is the system server without a zygote
 mkdir -p $AHL_SYS/dalvik-cache/x86_64; chmod 0711 $AHL_SYS/dalvik-cache/x86_64
 # the APEXes' data directories, which apexd and vold make on a device and modules assume (WifiConfigStore.createFile)
-for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
-  mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
+VD=(); for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
+  VD+=($AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n); done; mkdir -p "${VD[@]}"
 world_link $AHL_SYS /data
 # The shared storage, vold's emulated volume (StandIns.Vold): user N's at /data/media/N, storage/N of the data directory
 # (AHL_STORE), with a device's links /storage/self/primary and /sdcard; an older world's storage/ content moves to storage/0
@@ -241,22 +253,23 @@ E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped
 await_socket /dev/socket/logdw 60 || log "no logd socket"
-# init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*)
-"${E0[@]}" /apex/com.android.sdkext/bin/derive_sdk 2>> $AHL_LOG/device.log || log "derive_sdk: rc $?"
-"${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
+# init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*); beside it aconfigd (below)
+{ "${E0[@]}" /apex/com.android.sdkext/bin/derive_sdk 2>> $AHL_LOG/device.log || log "derive_sdk: rc $?"
+  "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log; } & DS=$!
 # aconfigd.rc: the flag storage the services read; maps and boot in WP, links where aconfigd writes; its overrides stay its own.
 # Made in this sandbox's tmpfs and copied: aconfigd syncs each of its files to the disk, which these, made anew at every start, need not be
 mkdir -p /metadata/aconfig/flags /metadata/aconfig/maps /metadata/aconfig/boot
 "${E0[@]}" /system/bin/aconfigd-system platform-init 2>> $AHL_LOG/device.log || log "aconfigd-system platform-init: rc $?"
 "${E0[@]}" /apex/com.android.configinfrastructure/bin/aconfigd-mainline init 2>> $AHL_LOG/device.log || log "aconfigd-mainline init: rc $?"
 mkdir $WP/aconfig; mv /metadata/aconfig/maps /metadata/aconfig/boot $WP/aconfig/; mv /metadata $V/metadata
-ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/; world_link $V/metadata /metadata
+$B/links $WP/aconfig/maps $V/metadata/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/boot; world_link $V/metadata /metadata
+wait $DS
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # what Vulkan and OpenGL ES the world has (below), asked while the boot image is relocated
 render_server_ready $V/venus || exit 1
-( timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"
-  timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)" ) & GPU=$!
+{ timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"; } & GPU=$!
+{ timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)"; } & GPU+=" $!"
 # The boot image is relocated once per start at a random address (relocate_boot_image) into a view at the ART APEX data's place, and
 # the broker and every zygote load it without relocating (-Xnorelocate), so that all share its pages; else each would relocate its own
 BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
@@ -274,16 +287,15 @@ else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocate
 # (AHL_SELINUX_*) are not inherited by the processes it starts. PATH: its glibc helpers use the host's or runtime's /usr/bin.
 # Vulkan: the features of what Vulkan in the world has (Mesa's Venus over this render server), asked before the PackageManager reads them; none without a GPU device
 wait $GPU || true   # (above)
-f=; for k in level version compute; do n=$(sed -n "s/^$k //p" $V/vulkan)
-  [ -n "$n" ] && [ "$n" -ge 0 ] && f="$f    <feature name=\"android.hardware.vulkan.$k\" version=\"$n\" />\n"; done
+f=; while read -r k n; do case $k in level|version|compute) [ -n "$n" ] && [ "$n" -ge 0 ] && f="$f    <feature name=\"android.hardware.vulkan.$k\" version=\"$n\" />\n";; esac; done < $V/vulkan
 [ -n "$f" ] && { mkdir -p $WP/product/etc/permissions; printf "<permissions>\n$f</permissions>\n" > $WP/product/etc/permissions/android.hardware.vulkan.xml; }
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # OpenGL ES: ro.opengles.version and the aep feature of what GLES in the world has (ANGLE on Venus), asked before system_server reads them; none where no context can be made
-n=$(sed -n 's/^version \([0-9]*\)$/\1/p' $V/gles)
+n=; while read -r k v; do [ "$k" = version ] && [[ $v =~ ^[0-9]+$ ]] && n=$v; done < $V/gles
 [ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
-log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)"
+log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)" &
 # the reader (box.sh reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
 mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
 bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &

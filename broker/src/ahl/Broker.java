@@ -240,6 +240,7 @@ final class Broker {
         LAZY.put("ahl.app_config", AppConfig.Service::new);
         // the shared storage by path (AHL 8.3 §15): MediaProvider's FUSE daemon with the caller's identity
         LAZY.put(Storage.NAME, Storage::new);
+        D.brokerSm = sm;
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);
         SystemZygote.reportProtection();
@@ -256,6 +257,7 @@ final class Broker {
         // a CTS test world's run-as (tests/cts/broker), a dex of the tree's test part
         if (Jdwp.ADBD != null) Class.forName("ahl.RunAs").getDeclaredMethod("serve").invoke(null);
         SERVES.countDown();
+        Commands.serve();
         D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
                 + " ready " + D.ms(t0) + " ms");
         AppLogs.start();

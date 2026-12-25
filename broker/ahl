@@ -83,7 +83,7 @@ splash_end() {
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   for i in $(seq 300); do running || break; serving && { current && return 0; continue; }; sleep 0.1; done   # starting, ending (also after a crash), or replaced
-  rm -f $W/run/sock/shell.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
+  rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
   splash; newlog
   local bp; launch
   export AHL_WAIT=1
@@ -173,11 +173,14 @@ kill_broker() {
   [ -z "$p" ] || { echo "ahl: the broker does not answer, killed" >&2; kill -9 $p 2> /dev/null || true; }
 }
 
+# the start of an app needs no shell process: the broker runs it (ahl.Commands), but one with a file (its standard input), and that of an earlier version
+direct() { case $1 in start) [[ $3 != /* && $3 != file:* ]];; shortcut) ;; *) false;; esac && { [ -n "$AHL_WAIT" ] || [ -S $sock ]; }; }
 # its log: the last run of each command. 69: the broker ended meanwhile. 68: no broker took the command (the one found had just ended): then this command starts the services anew and runs again
 cmd() {
-  local rc try
+  local rc try sock=$W/run/sock/ahl.sock
   for try in 1 2 3; do rc=0
-    env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    if direct "$@"; then $AHL_B/ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    else env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?; fi
     [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
     started; WAITER=; exec 9>&-; sleep 0.2; start_broker
   done

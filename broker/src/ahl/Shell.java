@@ -13,7 +13,19 @@ import java.util.concurrent.TimeUnit;
 
 /** The shell's package commands (uid 2000, as `pm`/`am`) for the command line ahl (broker/ahl): through the same public APIs as any installer, checked by the broker as for every caller. */
 final class Shell {
-    static void log(String s) { System.out.println(s); System.out.flush(); }
+    /** a command of ahl.Commands on this thread, in the broker; none: this is the shell client's process */
+    static final class Call {
+        final java.util.Map<String, String> env; final java.util.function.Consumer<String> out;
+        Call(java.util.Map<String, String> env, java.util.function.Consumer<String> out) { this.env = env; this.out = out; }
+    }
+    static final ThreadLocal<Call> CALL = new ThreadLocal<>();
+
+    static void log(String s) {
+        Call c = CALL.get();
+        if (c != null) { c.out.accept(s); return; }
+        System.out.println(s); System.out.flush();
+    }
+    private static String env(String name) { Call c = CALL.get(); return c != null ? c.env.get(name) : System.getenv(name); }
 
     static final class Receiver {
         final LinkedBlockingQueue<Intent> q = new LinkedBlockingQueue<>();
@@ -82,7 +94,7 @@ final class Shell {
             if (h == null) throw new IllegalArgumentException("no provider " + auth);
             Object p = h.getClass().getField("provider").get(h);
             return (android.os.Bundle) p.getClass().getMethod("call", android.content.AttributionSource.class, String.class, String.class, String.class, android.os.Bundle.class)
-                    .invoke(p, new android.content.AttributionSource(android.os.Process.myUid(), "com.android.shell", null), auth, method, arg, x);
+                    .invoke(p, new android.content.AttributionSource(android.os.Binder.getCallingUid(), "com.android.shell", null), auth, method, arg, x);
         } catch (java.lang.reflect.InvocationTargetException e) {
             if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
             throw e;
@@ -283,7 +295,13 @@ final class Shell {
     static boolean unlocked() throws Exception {
         android.os.IUserManager um = android.os.IUserManager.Stub.asInterface(D.brokerSm.checkService("user"));
         if (um.isUserUnlocked(0)) return true;
-        String token = System.getenv("AHL_START_ACTIVATION");
+        // a user without a credential unlocks itself at the world's start: waited for, an ask before the keyguard is bound is lost (below)
+        android.app.trust.ITrustManager trust = android.app.trust.ITrustManager.Stub.asInterface(D.brokerSm.checkService("trust"));
+        if (trust != null && !trust.isDeviceSecure(0, Context.DEVICE_ID_DEFAULT)) {
+            for (int i = 0; i < 1500 && !um.isUserUnlocked(0); i++) Thread.sleep(10);
+            if (um.isUserUnlocked(0)) return true;
+        }
+        String token = env("AHL_START_ACTIVATION");
         if (token != null && !token.isEmpty()) {
             android.os.Bundle activation = new android.os.Bundle();
             activation.putString("token", token);
@@ -297,10 +315,10 @@ final class Shell {
             @Override public void onDismissSucceeded() { r[0] = 1; done.countDown(); }
             @Override public void onDismissCancelled() { r[0] = 2; done.countDown(); }
         };
-        // asked again every 5 s: WindowManager drops the ask while its keyguard service is not bound yet; the keyguard keeps it once
+        // asked again every second: WindowManager drops the ask while its keyguard service is not bound yet; the keyguard keeps it once
         android.view.IWindowManager wm = android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window"));
         do wm.dismissKeyguard(cb, null);
-        while (!done.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        while (!done.await(1, java.util.concurrent.TimeUnit.SECONDS));
         if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
         for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);
         if (um.isUserUnlocked(0)) return true;
@@ -353,21 +371,21 @@ final class Shell {
     static int launch(Intent launch, String pkg) throws Exception {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         log("Starting: " + (launch.getComponent() != null ? launch.getComponent().flattenToShortString() : launch.toString()));
-        String size = System.getenv("AHL_START_SIZE");
+        String size = env("AHL_START_SIZE");
         if (size != null && !size.isEmpty()) {
             android.os.Bundle put = new android.os.Bundle();
             put.putString("size", size);
             try { config("put", pkg, put); } catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
         }
         // the desktop launcher's activation token (xdg-activation-v1): its window may take the focus (DesktopTasks)
-        String token = System.getenv("AHL_START_ACTIVATION");
+        String token = env("AHL_START_ACTIVATION");
         android.os.Bundle activation = new android.os.Bundle();
         if (token != null && !token.isEmpty()) {
             activation.putString("token", token);
             config("activation", pkg, activation);
         }
         // --debug as `am start -D`, for an app with android:debuggable only: only its processes have JDWP, any other would wait for ever
-        if ("debug".equals(System.getenv("AHL_START_DEBUG"))) {
+        if ("debug".equals(env("AHL_START_DEBUG"))) {
             android.content.pm.ApplicationInfo ai;
             try { ai = android.app.AppGlobals.getPackageManager().getApplicationInfo(pkg, 0, 0); }
             catch (android.os.RemoteException e) { ai = null; }

@@ -6,7 +6,7 @@
      appstep I N NAME     its step I of N (task, sandbox, process)
      done                 the app's first window is there (ahl.DesktopTasks): the splash ends
      error TEXT           the start failed: TEXT with a button to close
-   The bar is the share of the phase's steps done. ICON: a file where the icon theme has none. Ends with its parent (ahl). GTK 3, on Wayland natively. */
+   The bar is the share of the phase's steps done. ICON: its file. Ends with its parent (ahl). GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
 #include <inttypes.h>
 #include <signal.h>
@@ -123,6 +123,19 @@ static gboolean poll_status(gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
+/* The icon is drawn beside the window, not before it: gdk-pixbuf's loader (glycin) starts a sandbox for it, in a Flatpak through the portal (100 ms) */
+static GtkWidget* image;
+static gboolean show_icon(gpointer pixbuf) {
+    gtk_image_set_from_pixbuf(GTK_IMAGE(image), pixbuf);
+    g_object_unref(pixbuf);
+    return G_SOURCE_REMOVE;
+}
+static gpointer load_icon(gpointer file) {
+    GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file_at_size(file, 128, 128, NULL);
+    if (pixbuf != NULL) g_idle_add(show_icon, pixbuf);
+    return NULL;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: ahl_splash STATUS VERSION [ICON]\n"); return 2; }
     prctl(PR_SET_PDEATHSIG, SIGTERM);
@@ -152,9 +165,12 @@ int main(int argc, char** argv) {
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     g_object_set(box, "margin", 32, NULL);
     gtk_container_add(GTK_CONTAINER(w), box);
-    GdkPixbuf* icon = gtk_icon_theme_load_icon(gtk_icon_theme_get_default(), "io.github.Jimbambuli.AHL", 128, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
-    if (icon == NULL && argc > 3) icon = gdk_pixbuf_new_from_file_at_size(argv[3], 128, 128, NULL);
-    if (icon != NULL) { gtk_box_pack_start(GTK_BOX(box), gtk_image_new_from_pixbuf(icon), FALSE, FALSE, 0); g_object_unref(icon); }
+    if (argc > 3) {
+        image = gtk_image_new();
+        gtk_widget_set_size_request(image, 128, 128);
+        gtk_box_pack_start(GTK_BOX(box), image, FALSE, FALSE, 0);
+        g_thread_unref(g_thread_new("icon", load_icon, argv[3]));
+    }
     GtkWidget* name = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(name), "<span size='xx-large' weight='bold'>AHL</span>");
     gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 0);
