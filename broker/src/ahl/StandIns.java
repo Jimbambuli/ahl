@@ -217,7 +217,7 @@ final class StandIns {
                     if (volumes.get(v.user) != v) return;
                     if (v.state != android.os.IVold.VOLUME_STATE_UNMOUNTABLE && !(v.state == android.os.IVold.VOLUME_STATE_MOUNTED && v.session != null && v.session.ended())) return;
                 }
-                D.warn("stand-in: vold " + v.id + " has no FUSE session, StorageManagerService resets the volumes");
+                D.warn("stand-in: vold " + v.id + ": its FUSE session is gone, StorageManagerService resets the volumes");
                 com.android.server.LocalServices.getService(com.android.server.StorageManagerInternal.class).resetUser(v.user);
             }, 15, java.util.concurrent.TimeUnit.SECONDS);
         }
