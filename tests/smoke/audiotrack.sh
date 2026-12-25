@@ -12,7 +12,7 @@ world_pipewire
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!; date +%s%3N > $O/rec-start.txt
 for abi in x86_64:x86_64 arm64-v8a:arm64; do a=${abi#*:} abi=${abi%:*}
-  sh package install --abi $abi -S $(stat -c %s $B/audtest.apk) < $B/audtest.apk > $O/install-$abi.txt 2>&1
+  sh package install --abi $abi -S $(stat -c %s $B/audtest.apk) < $B/audtest.apk > $O/install-$abi.txt 2>&1; added $P
   start aud-$abi $P/.Main --es cases $CASES$([ $a = x86_64 ] && echo ,effect:none,alarm:none) --ei seconds $SEC
   waitfor "AUD (case track gc $a |FAILED)" $((12 * (SEC + 2) + 60)); [ $a = x86_64 ] && waitfor "AUD case alarm " $((2 * SEC + 40))
   sh activity force-stop $P >> $O/drive.txt 2>&1; sh package uninstall $P >> $O/drive.txt 2>&1

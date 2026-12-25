@@ -14,3 +14,5 @@ await_serving() {
   [ -n "${KP:-}" ] && kill $KP 2>/dev/null; [ -n "${PWS:-}" ] && kill $PWS 2>/dev/null; [ -n "${WBD:-}" ] && kill $WBD 2>/dev/null
   cat $O/summary.txt; exit 1
 }
+# added PACKAGE: after its first installation, before a start that plays at once: the world's audio knows it (as `ahl FILE` waits, ahl.AppAudio)
+added() { timeout 60 bash $B/box.sh am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method added --arg $1 >> $O/added.txt 2>&1; }

@@ -12,6 +12,7 @@ final class AppAudio {
     private static final int[] NOTIFICATION = {android.media.AudioAttributes.USAGE_NOTIFICATION, android.media.AudioAttributes.USAGE_NOTIFICATION_EVENT,
             android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE};
     private static android.content.Context ctx;
+    private static final java.util.Map<String, Integer> ADDED = new java.util.HashMap<>();   // newly installed packages' uids, as PACKAGE_ADDED told them
 
     static void start(android.content.Context c, com.android.server.am.ActivityManagerService ams) {
         ctx = c;
@@ -29,6 +30,32 @@ final class AppAudio {
         }, android.app.ActivityManager.UID_OBSERVER_PROCSTATE | android.app.ActivityManager.UID_OBSERVER_GONE,
                 android.app.ActivityManager.PROCESS_STATE_UNKNOWN, "android");
         WORK.execute(() -> assign(android.os.Process.SYSTEM_UID));
+        android.content.IntentFilter f = new android.content.IntentFilter(android.content.Intent.ACTION_PACKAGE_ADDED);
+        f.addDataScheme("package");
+        // on the main thread behind AudioService's receiver, which was registered before
+        c.registerReceiverForAllUsers(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context x, android.content.Intent i) {
+                synchronized (ADDED) { ADDED.put(i.getData().getSchemeSpecificPart(), i.getIntExtra(android.content.Intent.EXTRA_UID, -1)); ADDED.notifyAll(); }
+            }
+        }, f, null, null);
+    }
+
+    /**
+     * Waits (2 s at most) until AudioService has heard of the newly installed package: audioserver refuses the sound of a uid it does not know, and while the
+     * world starts PACKAGE_ADDED may come later than the app's first sound. What stays open: AudioService tells audioserver on a thread of its own, and
+     * permissionUpdateBarrier waits for that thread only while a permission update is pending.
+     */
+    static void awaitAdded(String pkg, int uid) {
+        long end = android.os.SystemClock.uptimeMillis() + 2000, left;
+        try {
+            synchronized (ADDED) {
+                while (!Integer.valueOf(uid).equals(ADDED.get(pkg)) && (left = end - android.os.SystemClock.uptimeMillis()) > 0) ADDED.wait(left);
+            }
+            android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
+            // the handler first: AudioService has its permission listener, which the second barrier needs, only after its MSG_SYSTEM_READY
+            java.util.concurrent.CompletableFuture.runAsync(() -> { am.waitForAudioHandlerBarrier(); am.permissionUpdateBarrier(); })
+                    .get(Math.max(0, end - android.os.SystemClock.uptimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { D.warn("app audio: " + pkg + " not known in time: " + e); }
     }
 
     /** The app on the bus with this address, "UID:PACKAGE" and where the desktop knows it "\nAPPID\nNAME\nICON" (its windows' app id, its desktop entry's name, its icon's name), else ""; asked by the HAL when a stream starts, so without a lock and without a call */
