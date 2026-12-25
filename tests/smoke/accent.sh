@@ -21,7 +21,7 @@ hello() { start hello-$1 $P/.Main; await 30 eval "[ -n \"\$(shown)\" ]"; sleep 1
 
 look "1.0 0.5 0.0"; bus; world_start; install_apks $B/hello.apk; hello w1-orange
 change w1-green look "0.1 0.7 0.2"
-N0=$(made); for i in 1 2 3 4 5 6 7 8; do look "0.$i 0.1 0.8"; sleep 0.25; done; sleep 3; shown > $O/w1-drag.txt; ND=$(( $(made) - N0 ))   # (the fake portal looks every 200 ms)
+N0=$(made); for i in $(seq 10 29) 80; do look "0.$i 0.1 0.8"; sleep 0.1; done; sleep 3; shown > $O/w1-drag.txt; ND=$(( $(made) - N0 ))   # (the fake portal looks every 200 ms and tells a new color each time)
 N0=$(made); look "0.8 0.1 0.8" 1; await 20 eval "applog $P | grep -a 'HELLO night ' | tail -1 | grep -q true"; sleep 2; shown > $O/w1-dark.txt; NN=$(( $(made) - N0 ))
 change w1-contrast sh settings put secure contrast_level 1.0
 sh settings put secure contrast_level 0.0; sleep 2
@@ -40,7 +40,7 @@ in_() { local h=$(hue $1); [[ $h =~ ^[0-9]+$ ]] && [ $h -ge $2 ] && [ $h -le $3 
 step() { sed -n 's/.*step desktoptheme ok \([0-9]*\) ms.*/\1/p' $O/$1-broker.log; }
 chk "world 1: an orange accent: the app's palette is orange (hue $(hue w1-orange))" "in_ w1-orange 10 50"
 chk "... the desktop's accent turns green: the running app has a green palette (hue $(hue w1-green))" "in_ w1-green 90 160"
-chk "... eight colors in 2 s: the last one's palette (purple, hue $(hue w1-drag)), made once ($ND)" "in_ w1-drag 270 330 && [ $ND = 1 ]"
+chk "... a new color every 200 ms for 2 s: the last one's palette (purple, hue $(hue w1-drag)), made once ($ND)" "in_ w1-drag 270 330 && [ $ND = 1 ]"
 chk "... dark: the same light primary color, nothing computed ($NN)" "[ '$(cut -d' ' -f2 $O/w1-drag.txt)' = '$(cut -d' ' -f2 $O/w1-dark.txt)' ] && [ $NN = 0 ]"
 chk "... more contrast in Android's settings: another primary color ($(cat $O/w1-dark.txt) -> $(cat $O/w1-contrast.txt))" "[ -s $O/w1-contrast.txt ] && ! cmp -s $O/w1-dark.txt $O/w1-contrast.txt"
 chk "... a gray accent: a gray palette ($(cat $O/w1-gray.txt))" "[ '$(hue w1-gray)' = gray ]"
