@@ -31,7 +31,7 @@ sed -i 's/^version [^ ]*/version 999.0.0.0/' $R/data/webview-sources.txt
 chk "nor does a build of an AHL with another version" "! pick && grep -q 'your own build is $V, AHL has 999.0.0.0' $T/out"
 cp $RT/data/webview-sources.txt $R/data/; echo changed >> $C/src/webview/own-x86_64.apk
 chk "a changed file is refused" "! apk && grep -q 'not the checksum' $T/out && [ \$(tree) = own ]"
-chk "an architecture without a finished APK: refused, its own build taken" "! ( source $R/components/webview.sh; webview_pick arm64 ) 2> $T/out && grep -q 'no finished APK for arm64' $T/out && echo $V 123 > $C/src/webview/own-arm64 && ( source $R/components/webview.sh; webview_pick arm64 && [ \$WV_SUM = 123 ] )"
+chk "an architecture without a finished APK: refused, its own build taken" "! ( source $R/components/webview.sh; WV_SHA256_arm64=; webview_pick arm64 ) 2> $T/out && grep -q 'no finished APK for arm64' $T/out && echo $V 123 > $C/src/webview/own-arm64 && ( source $R/components/webview.sh; webview_pick arm64 && [ \$WV_SUM = 123 ] )"
 chk "make-ahl webview --finished: the finished APK again" "mk bash $R/make-ahl webview --finished && pick && grep -q ^$F $T/out && apk && [ \$(tree) = finished ]"
 cp $T/finished.apk $W.apk
 chk "an own build that is the same file: a release takes it" "mk bash $R/make-ahl webview && grep -q 'the same file' $T/out && AHL_RELEASE=1 pick"
