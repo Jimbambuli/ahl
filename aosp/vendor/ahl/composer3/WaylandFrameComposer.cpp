@@ -604,6 +604,8 @@ struct WaylandFrameComposer::State {
     void joinSession(Task* t);
     void leaveSession(Task* t);
     void keepPlace(Task* t);
+    void attention(int32_t id);
+    bool kwin = false;   // the compositor has protocols of KDE's
     void createLayer(Task* t, uint32_t level, const char* ns);
     void makeWindow(Task* t, const std::string& title, const std::string& appId);
     void setMaxSize(Task* t);
@@ -1977,6 +1979,7 @@ const wp_color_representation_manager_v1_listener kColorReps = {colorAlphaMode, 
 void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32_t version) {
     auto* st = static_cast<State*>(data);
     auto bind = [&](const wl_interface* i, uint32_t v) { return wl_registry_bind(r, name, i, std::min(version, v)); };
+    if (!strncmp(iface, "org_kde_", 8)) st->kwin = true;
     if (!strcmp(iface, wl_compositor_interface.name)) {
         st->compositor = static_cast<wl_compositor*>(bind(&wl_compositor_interface, 4));
     } else if (!strcmp(iface, xdg_wm_base_interface.name)) {
@@ -2043,13 +2046,19 @@ const wl_registry_listener kRegistry = {global, globalRemove};
 // a token the bridge asked for (askToken): task id's window is activated with it, if it is still there
 struct TokenFor {
     State* st;
-    int32_t id, by;
+    int32_t id, by;   // by -1: for the desktop's attention only (attention)
 };
 void activationDone(void* data, xdg_activation_token_v1* token, const char* value) {
     std::unique_ptr<TokenFor> f(static_cast<TokenFor*>(data));
     xdg_activation_token_v1_destroy(token);
     std::scoped_lock l(f->st->mu);
     if (f->id == 0) { f->st->tell("token %d %s", f->by, value); return; }
+    if (f->by == -1) {
+        auto t = f->st->tasks.find(f->id);
+        if (t != f->st->tasks.end() && t->second->toplevel != nullptr)
+            xdg_activation_v1_activate(f->st->activation, value, t->second->surface);
+        return;
+    }
     auto a = f->st->asked.find(f->id);
     if (a == f->st->asked.end() || !a->second.token.empty()) return;   // the task is gone, or the launcher's token came
     a->second.token = value;
@@ -3244,14 +3253,14 @@ void State::askToken(int32_t id, int32_t by, bool grace) {
     auto it = tasks.find(by);
     if (activation == nullptr || seat == nullptr || it == tasks.end() || it->second->surface == nullptr || it->second->inputSerial == 0) {
         ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user there: no activation", id, by);
-        if (id == 0) tell("token %d -", by);
+        if (id == 0) tell("token %d -", by); else attention(id);
         return;
     }
     const Task* from = it->second.get();
     if (const int64_t since = nowNs() - from->inputAt; grace && since >= kStartGraceNs) {
         ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user within %" PRId64 " s (the last %.1f s before): no "
               "activation", id, by, kStartGraceNs / 1000000000, static_cast<double>(since) / 1e9);
-        if (id == 0) tell("token %d -", by);
+        if (id == 0) tell("token %d -", by); else attention(id);
         return;
     }
     if (id != 0) asked.try_emplace(id);
@@ -3263,6 +3272,24 @@ void State::askToken(int32_t id, int32_t by, bool grace) {
     xdg_activation_token_v1_commit(token);
     wl_display_flush(dpy);
     ALOGI("hwc3-wayland: task %d: started by task %d: a token for its input (serial %u)", id, by, from->inputSerial);
+}
+
+// an activity was started into a task whose window the desktop does not show, and nothing shows that the user wants it: the
+// desktop marks the window in its task bar and activates nothing (mu held). Mutter marks it for a token asked for without an
+// input of the user's. KWin 6.8 grants such a token (the focus would go there) and marks the window for one it does not know;
+// where no window is active it shows it
+void State::attention(int32_t id) {
+    auto it = tasks.find(id);
+    if (activation == nullptr || it == tasks.end() || it->second->toplevel == nullptr || !it->second->suspended) return;
+    ALOGI("hwc3-wayland: task %d: attention asked of the desktop", id);
+    if (kwin) {
+        xdg_activation_v1_activate(activation, "no-input", it->second->surface);
+    } else {
+        xdg_activation_token_v1* token = xdg_activation_v1_get_activation_token(activation);
+        xdg_activation_token_v1_add_listener(token, &kActivationToken, new TokenFor{this, id, -1});
+        xdg_activation_token_v1_commit(token);
+    }
+    wl_display_flush(dpy);
 }
 
 // Android focused a task whose window the desktop did not activate: the active window keeps the focus (DesktopTasks)
@@ -3520,7 +3547,7 @@ void State::releaseHeld() {
 // desktop (draft 7.2 §8): it gets none, its layers make none; "removed ID", the task is gone (its window goes without
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
 // launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
-// desktop had active (xdg-activation-v1, activateWith); "kept ID", the broker left the task's size as it was after the desktop's
+// desktop had active (xdg-activation-v1, activateWith); "attention ID", one without the user (attention); "kept ID", the broker left the task's size as it was after the desktop's
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch
 // gestures" (Ctrl + wheel: two fingers; off: the wheel); "decoration ID client|server", before "app" and when the user changes
@@ -3690,6 +3717,11 @@ void State::taskLine(const std::string& line) {
         }
         if (topTask == id) topTask = 0;
         tasks.erase(it);
+        return;
+    }
+    if (sscanf(line.c_str(), "attention %d", &id) == 1) {
+        std::unique_lock l(mu);
+        attention(id);
         return;
     }
     if (sscanf(line.c_str(), "token %d", &id) == 1) {   // the app of the task opens a program of the desktop

@@ -165,7 +165,8 @@ final class DesktopTasks {
                 if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
-                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked); });
+                final boolean front = (info.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0;
+                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front); });
             }
         });
         Thread t = new Thread(() -> {
@@ -614,8 +615,8 @@ final class DesktopTasks {
         try { return info(atm, id); } finally { Binder.restoreCallingIdentity(token); }
     }
 
-    /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing */
-    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b, String clicked) {
+    /** an activity of pkg started into task id by uid caller: from the launcher or a notification "activate ID TOKEN"; by the app of the active task b "launched ID BY" (also its system dialog); else nothing, or "attention ID" for a window the desktop does not show */
+    private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int started, String pkg, int caller, ActivityManager.RunningTaskInfo b, String clicked, boolean front) {
         Integer full = expanded.remove(started);   // out of picture-in-picture: the task its activity is in now
         final int id = full != null ? full : started;
         // the keyguard's prompt takes the token of the shell's start it holds up (Shell.unlocked)
@@ -630,7 +631,9 @@ final class DesktopTasks {
             wanted = id;
             return;
         }
-        if (b == null || b.taskId == id) return;
+        // nobody sees what starts in a window the desktop does not show: another app's dialog there, or an app that wants to the front
+        final boolean unseen = hidden.contains(id) && (front || caller != uid(ctx, pkg));
+        if (b == null || b.taskId == id) { if (unseen) send("attention " + id); return; }
         final int by = b.taskId;
         // the app goes on to its next activity before its window is active (PackageInstaller): still the wanted start
         if (id == wanted && caller == uid(ctx, pkg)) return;
@@ -645,6 +648,7 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         kept = by;
         atm.setFocusedTask(by);
+        if (unseen) send("attention " + id);
     }
 
     // tasks whose window the desktop does not show (minimized): Android keeps them resumed, their apps count as in the background
