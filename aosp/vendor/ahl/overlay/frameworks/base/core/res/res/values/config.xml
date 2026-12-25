@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AHL's values of the framework's resources (the product's PRODUCT_PACKAGE_OVERLAYS, ahl_x86_64.mk). -->
+<!-- AHL's values of the framework's resources (the product's PRODUCT_PACKAGE_OVERLAYS, ahl.mk). -->
 <resources>
     <!-- The desktop owns the wallpaper: no wallpaper service; apps get DisabledWallpaperManager, as on devices
          without one (SystemServiceRegistry). AOSP's default wallpaper, which nothing shows then, is one pixel (drawable-*, 7 MB) -->

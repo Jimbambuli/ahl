@@ -39,7 +39,7 @@ native lmkd            AOSP's low memory killer daemon (init class core), unchan
 #                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
 #                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, but none the user sees or hears, and reports
 #                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
-#                       ro.lmk.* of the product (ahl_x86_64.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
+#                       ro.lmk.* of the product (ahl.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
 native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),
 #                       kept in /data/anr and told by ApplicationExitInfo.getTraceInputStream; knows an app by its pid (box.sh hal)
 step ctx                run() :968-1031 (system context, SystemServiceManager, Perfetto :846, start count :851, fonts :990)
