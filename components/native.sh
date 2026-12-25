@@ -4,7 +4,7 @@ MESON_ARGS=""
 # PipeWire's headers where the machine has none: the Flatpak SDK's (architecture independent)
 PW_INC=${AHL_PW_INC:-$C/flatpak-sdk/runtime/org.freedesktop.Sdk/aarch64/26.08/active/files/include}
 [ $ARCH = x86_64 ] && [ -f $PW_INC/pipewire-0.3/pipewire/version.h ] && MESON_ARGS="-Dpw_include=$PW_INC"
-[ $ARCH = x86_64 ] || MESON_ARGS="--cross-file $BUILD/sysroot-$ARCH.ini --cross-file $R/cross/$ARCH.ini"
+[ -z "$CROSS" ] || MESON_ARGS=$CROSS
 keytext() {
   hashfiles native aosp/vendor/ahl/hal/audio/ahl_audio.h aosp/vendor/ahl/hal/codec2/ahl_vaapi.h aosp/vendor/ahl/hal/camera/ahl_camera.h aosp/vendor/ahl/hal/sensors/ahl_sensors.h aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h aosp/vendor/ahl/hal/gnss/ahl_location.h aosp/vendor/ahl/hal/radio/ahl_modem.h aosp/vendor/ahl/hal/fingerprint/ahl_fprint.h aosp/vendor/ahl/hal/nfc/ahl_nfc.h; [ $ARCH = x86_64 ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; }
   echo "args $MESON_ARGS" | sed "s|$C|C|g"
@@ -20,7 +20,6 @@ keytext() {
 build() {
   local B=$BUILD/native-$ARCH
   take_slots 1
-  [ $ARCH = x86_64 ] || printf "[constants]\nsysroot = '%s'\n" $SYSROOT > $BUILD/sysroot-$ARCH.ini
   if [ -d $B ]; then meson setup --reconfigure $B $R/native $MESON_ARGS --prefix=/ --libdir=lib > $LOG.setup
   else meson setup $B $R/native $MESON_ARGS --prefix=/ --libdir=lib > $LOG.setup; fi
   ninja -C $B -t clean > /dev/null   # a new key: every object anew. Sources of git archive have the commit's time, ninja would keep an older state's objects

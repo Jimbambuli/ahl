@@ -868,7 +868,11 @@ int dup(int fd) {
     return r;
 }
 int dup2(int fd, int to) {
+#ifdef SYS_dup2
     if (EARLY) return (int)syscall(SYS_dup2, fd, to);
+#else   // arm64: as bionic's dup2
+    if (EARLY) return fd != to ? (int)syscall(SYS_dup3, fd, to, 0) : syscall(SYS_fcntl, fd, F_GETFD) < 0 ? -1 : fd;
+#endif
     if (fd != to) dfd_drop(to);
     const int r = NEXT(dup2)(fd, to);
     if (r >= 0) dfd_copy(fd, r);

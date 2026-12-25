@@ -1,16 +1,16 @@
 # AOSP outputs for our own Java: the classes it is compiled against (framework and services with hidden API, public android.jar) and r8.
 # Tree: $X (repo checkout, android16-qpr2-release) with the security fixes of aosp/security, then the patches of aosp/patches/series, and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
-# Product: ahl_x86_64 (aosp/vendor/ahl/product), aosp_x86_64 without the device's 32-bit architecture.
+# Product: ahl_x86_64 or ahl_arm64 (components/arch.sh; aosp/vendor/ahl/product), aosp_x86_64 and aosp_arm64 without the device's 32-bit architecture.
 DEPS=""
-LUNCH=ahl_x86_64-bp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
-PRODUCT_OUT=out/target/product/ahl_x86_64
+LUNCH=$A_PRODUCT-bp4a-${AHL_BUILD_VARIANT:-user}   # the one place of the build type (user, as devices ship; a developer: AHL_BUILD_VARIANT=userdebug); device.sh and build take it from here
+PRODUCT_OUT=$A_OUT/target/product/$A_PRODUCT
 # javac's class jars of framework-minus-apex and services, by their paths in the intermediates
-FRAMEWORK_CLASSES=out/soong/.intermediates/frameworks/base/framework-minus-apex/android_common/combined/framework.jar
-SERVICES_CLASSES=out/soong/.intermediates/frameworks/base/services/services/android_common/combined/services.jar
-CONN_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
-CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
-WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
-STORAGE_CLASSES=out/soong/.intermediates/vendor/ahl/storage/ahl.storage-V2-java/android_common/javac/ahl.storage-V2-java.jar
+FRAMEWORK_CLASSES=$A_OUT/soong/.intermediates/frameworks/base/framework-minus-apex/android_common/combined/framework.jar
+SERVICES_CLASSES=$A_OUT/soong/.intermediates/frameworks/base/services/services/android_common/combined/services.jar
+CONN_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
+CONNT_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
+WIFI_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
+STORAGE_CLASSES=$A_OUT/soong/.intermediates/vendor/ahl/storage/ahl.storage-V2-java/android_common/javac/ahl.storage-V2-java.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES $STORAGE_CLASSES"
 # jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 8 GB for ninja itself, and AHL_KEEP_GB for the rest of the
 # machine, default 0), so the kernel's OOM killer does not end the m
@@ -20,7 +20,7 @@ aosp_jobs() {
 }
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if present)
 aosp_env() {
-  export HOME=$C/home XDG_CACHE_HOME=$C/home/.cache FORCE_BUILD_LLVM_COMPONENTS=true
+  export OUT_DIR=$A_OUT HOME=$C/home XDG_CACHE_HOME=$C/home/.cache FORCE_BUILD_LLVM_COMPONENTS=true
   export BUILD_USERNAME=ahl BUILD_HOSTNAME=ahl   # ro.build.user, ro.build.host and the build number (eng.USER): not this machine's
   export CC_WRAPPER=$(command -v ccache || true) CCACHE_DIR=${AHL_AOSP_CCACHE:-$C/ccache-aosp} CCACHE_MAXSIZE=${AHL_AOSP_CCACHE_SIZE:-80G}
   # compiler check by content (clang is 3.6 MB, the rest in libclang-cpp): the cache serves other trees of the same sources too
@@ -119,8 +119,8 @@ check_no_aosp_sed() {
 # $X/vendor/ahl is exactly our aosp/vendor/ahl: a module directory removed here leaves the tree too
 sync_vendor() {
   mkdir -p $X/vendor/ahl
-  rsync -rlc --delete --exclude=/webview/webview.apk $R/aosp/vendor/ahl/ $X/vendor/ahl/
-  ( source $R/components/webview.sh; webview_apk )
+  rsync -rlc --delete --exclude=/webview/webview-*.apk $R/aosp/vendor/ahl/ $X/vendor/ahl/
+  ( source $R/components/webview.sh; webview_apk $A_ISA )
 }
 build() {
   # the AOSP tree is shared by every build: patches, vendor sync, m and the output copy under one lock

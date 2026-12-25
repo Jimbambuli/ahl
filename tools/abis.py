@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""abis.py ROOT... [--except PATTERN ...]: AHL has 64-bit code alone. No ELF file of 32 bits or of a processor other than x86_64 and
-arm64 (translated code; and BPF programs) and no directory lib/x86, lib/armeabi* or lib/mips* is in ROOT, also inside APKs, APEXes and JARs at any
+"""abis.py ROOT... [--arch ARCH] [--except PATTERN ...]: AHL has 64-bit code alone. No ELF file of 32 bits or of a processor other than x86_64
+and arm64 (translated code; and BPF programs; --arch aarch64: than arm64) and no directory lib/x86, lib/armeabi* or lib/mips* is in ROOT, also inside APKs, APEXes and JARs at any
 depth. --except: a file (relative to its ROOT) that has one on purpose; a pattern without a finding is one itself. An APEX' image
 is not read: its files are also unpacked in the same world (/apex). One line per finding, exit 1 if there is one."""
 import argparse, fnmatch, io, os, re, struct, sys, zipfile
@@ -38,7 +38,10 @@ def main():
     p = argparse.ArgumentParser(usage=__doc__)
     p.add_argument('root', nargs='+')
     p.add_argument('--except', dest='allowed', action='append', default=[])
+    p.add_argument('--arch', choices=('x86_64', 'aarch64'), default='x86_64')
     a = p.parse_args()
+    if a.arch == 'aarch64':
+        del MACHINES[62]
     files, found, used = 0, [], set()
     for r in a.root:
         if not os.path.isdir(r):

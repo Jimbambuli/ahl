@@ -3,9 +3,11 @@
 #   SRC: the sources and the AppImage runtime (sources.sh, fetched by make-ahl). What a desktop may lack, or has with another soname, is built or
 #   taken from the Flatpak's SDK, whose programs run from glibc 2.39 on (checked below); the rest is the system's: glibc, the Vulkan driver, libva,
 #   PipeWire's and GLib's libraries, bash, coreutils, unzip.
-#   env AI_UPDATE: the update address in the AppImage (empty: none), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
+#   env AI_ARCH: the files' architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
+#   AI_UPDATE: the update address in the AppImage (empty: none), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
 set -e
-F=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=$(uname -m)
+F=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=${AI_ARCH:-$(uname -m)}
+. $H/../components/arch.sh || exit 2
 . $H/sources.sh
 [ -s $F/ahl/data/version ] || { echo "appimage: $F is not the Flatpak's files" >&2; exit 2; }
 A=$WK/AppDir; [ ! -e $A ] || rm -rf --one-file-system $A; mkdir -p $A
@@ -22,7 +24,7 @@ V=$(sed -n "s/^runtime-version: *'\?\([^']*\)'\?/\1/p" $H/../flatpak/$ID.yml)
 key=$(cat $H/sdk.sh $H/sources.sh $F/ahl/own/bin/ahl_vaapi_codec $H/../native/vaapi* $H/../aosp/vendor/ahl/hal/codec2/ahl_vaapi.h | sha256sum | cut -c1-16)
 S=$WK/sdk-$key
 if [ ! -f $S/done ]; then
-  [ ! -e $S ] || rm -rf --one-file-system $S; flatpak build-init $S $ID.Build org.freedesktop.Sdk org.freedesktop.Platform $V
+  [ ! -e $S ] || rm -rf --one-file-system $S; flatpak build-init --arch=$ARCH $S $ID.Build org.freedesktop.Sdk org.freedesktop.Platform $V
   cp $H/sdk.sh $S/files/; cp -r $H/../native $S/files/native; cp $H/../aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $S/files/native/; for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
   flatpak build --unshare=network $S bash /app/sdk.sh > $S/build.log 2>&1 || { tail -20 $S/build.log >&2; exit 1; }
   touch $S/done

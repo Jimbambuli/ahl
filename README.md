@@ -29,7 +29,7 @@ already there and current is kept (a build after a change rebuilds only what the
 
 ### Requirements
 
-- An x86_64 Linux machine. Tested on Fedora 45; the Debian/Ubuntu package names are given for reference.
+- An x86_64 Linux machine, for the arm64 runtime too (below). Tested on Fedora 45; the Debian/Ubuntu package names are given for reference.
 - Space: about 210 GB for a first build (measured: the AOSP tree 191 GB of it, its `out/` 69 GB, the sources with
   repo's data 122 GB; the store 2.6 GB, AOSP's ccache 5 GB, tools 1.3 GB), plus 2.7 GB for the Flatpak runtime and SDK in
   your user installation; 250 GB free recommended
@@ -76,6 +76,20 @@ Each patch has one purpose and says in its head what AOSP does, why that does no
 marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by its project and its name without the number
 (`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
+
+### For arm64
+
+`--arch aarch64` makes the runtime for arm64 on the same x86_64 machine. It is prepared, not yet a tested product. Everything of it is beside the x86_64
+one, so changing between the two builds nothing again: `work/tree-aarch64`, the store's `COMPONENT-aarch64`, AOSP's `out-arm64/` (as large as `out/`).
+
+```
+runtime/make-ahl setup --arch aarch64      # also the Flatpak SDK of aarch64, whose libraries the desktop side's programs are linked with
+runtime/make-ahl build --arch aarch64
+runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.flatpak (--format appimage: out/ahl-aarch64.AppImage too); needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
+```
+
+`make-ahl build --only native,venus` builds these components alone, and those they need, for either architecture. The names of the architectures
+are in `components/arch.sh`, the products in `aosp/vendor/ahl/product`: `ahl.mk` has what they share. arm64 has no translation of foreign code.
 
 ### The WebView
 

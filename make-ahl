@@ -1,5 +1,8 @@
 #!/bin/bash
 # make-ahl: AHL, the Flatpak io.github.Jimbambuli.AHL, built from this repository (README.md, "Building from source").
+# --arch x86_64|aarch64 with check, setup, webview, build, package, pages, sources: the architecture of the result (default: this machine's;
+#   components/arch.sh); aarch64 is made on an x86_64 machine, each with its own outputs beside each other. setup --arch aarch64 also fetches the
+#   Flatpak SDK of aarch64, whose libraries the desktop side's code is linked with; package runs that SDK with qemu-user (binfmt_misc)
 #   make-ahl check     the build machine: commands, libraries, free space, memory (nothing is written)
 #   make-ahl setup     check, then the pinned sources and tools: AOSP 16 with repo (aosp/manifest.xml and
 #                      aosp/local_manifests), the security fixes and our patches applied (aosp/security, aosp/patches), virglrenderer
@@ -8,10 +11,10 @@
 #   make-ahl webview [--finished]   optional: the WebView built from Chromium's sources here (components/webview/build.sh, docs/webview.md; about 75 GB,
 #                      an hour or more) and taken by every make-ahl build from then on, instead of the finished APK with the checksum in
 #                      components/webview.sh; ended at any time, the same command goes on. --finished: back to the finished APK
-#   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
+#   make-ahl build [--only a,b,c]   (--only: these components and what they need alone: aosp, device, venus, native, broker) the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
 #                      component already in the store is reused), then AHL Settings with Gradle
-#   make-ahl package [--format flatpak|appimage|all]   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak (the default);
-#                      appimage: ahl-x86_64.AppImage with its .zsync, made of the Flatpak's files (appimage/build.sh; the Flatpak is built with it)
+#   make-ahl package [--format flatpak|appimage|all]   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-ARCH.flatpak (the default);
+#                      appimage: ahl-ARCH.AppImage with its .zsync, made of the Flatpak's files (appimage/build.sh; the Flatpak is built with it)
 #   make-ahl pages     the update repository for GitHub Pages: ahl-VERSION-pages.tar in out/, only the last state of out/repo, signed again
 #                      (AHL_REPO_KEY); it hangs at the release, tools/github-pages.yml publishes it (README.md, "A release")
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
@@ -21,7 +24,7 @@
 #                      clean: AHL's results (the store, the tree, Meson's build dirs, the logs, the Flatpak's build and out/,
 #                        AHL Settings' Gradle outputs, the outputs of our modules in AOSP's out/); a build after it builds
 #                        every component again, AOSP's own parts incrementally
-#                      --all: also AOSP's out/ and the compiler caches (ccache): the next build is a first build, the
+#                      --all: also AOSP's out/ and out-arm64/ and the compiler caches (ccache): the next build is a first build, the
 #                        sources stay (no new download)
 #                      --sources: also the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the
 #                        Android SDK, Gradle's cache): only after a "yes" (or AHL_CLEAN_YES=1); the next setup downloads
@@ -39,10 +42,13 @@
 #   (docs/signing.md); AHL_REPO_KEY=FILE: the private OpenPGP key the Flatpak repository is signed with, needed for a release;
 #   AHL_REPO_URL: the address the repository will have (docs/signing.md). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
 set -eo pipefail
+ARCH=$(uname -m); A=(); while [ $# -gt 0 ]; do case $1 in --arch) ARCH=${2:?--arch x86_64 or aarch64}; shift;; *) A+=("$1");; esac; shift; done; set -- "${A[@]}"
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
 export AHL_WORK=${AHL_WORK:-$AHL_BASE/work}
 C=$AHL_WORK X=${AHL_AOSP:-$AHL_WORK/aosp64} TL=$AHL_BASE/tools O=$AHL_BASE/out
+. $R/components/arch.sh || exit 2
+T=$C/tree-$ARCH FPW=$C/flatpak$([ $ARCH = x86_64 ] || echo -$ARCH) AIW=$C/appimage$([ $ARCH = x86_64 ] || echo -$ARCH)   # the assembled tree, flatpak-builder's directory, the AppImage's
 SET=${AHL_SETTINGS:-$R/../settings}
 # AOSP's JDK 21 (pinned by aosp/manifest.xml): the broker's javac and d8, Gradle, keytool
 export AHL_JDK=${AHL_JDK:-$X/prebuilts/jdk/jdk21/linux-x86}
@@ -73,12 +79,12 @@ fetch() {
 
 # the AppImage of the Flatpak's files, with the address of its updates (the newest release on GitHub, a beta too); a release's with a signature beside it
 appimage() {
-  local f n=ahl-$(uname -m).AppImage D=$TL/appimage
+  local f n=ahl-$ARCH.AppImage D=$TL/appimage
   command -v mksquashfs > /dev/null || die "the AppImage needs mksquashfs (Fedora: squashfs-tools, Debian: squashfs-tools)"
   mkdir -p $D; . $R/appimage/sources.sh
-  for f in $AI_RUNTIME $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $(uname -m)"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
-  AI_UPDATE="gh-releases-zsync|Jimbambuli|ahl|latest-all|$n.zsync" bash $R/appimage/build.sh $C/flatpak/build/files $C/appimage $D || die "the AppImage was not built"
-  mv $C/appimage/$n $C/appimage/$n.zsync $O/; rm -f $O/$n.asc
+  for f in $AI_RUNTIME $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  AI_ARCH=$ARCH AI_UPDATE="gh-releases-zsync|Jimbambuli|ahl|latest-all|$n.zsync" bash $R/appimage/build.sh $FPW/build/files $AIW $D || die "the AppImage was not built"
+  mv $AIW/$n $AIW/$n.zsync $O/; rm -f $O/$n.asc
   [ -z "${AHL_REPO_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $FB_GPG_KEY -o $O/$n.asc $O/$n || die "the AppImage is not signed"
   say "AppImage: $O/$n"
 }
@@ -112,6 +118,10 @@ check() {
     echo "  Fedora:  sudo dnf install$(echo $fed | tr ' ' '\n' | sort -u | sed 's/^/ /' | tr -d '\n')" >&2
     echo "  Debian:  sudo apt install$(echo $deb | tr ' ' '\n' | sort -u | sed 's/^/ /' | tr -d '\n')" >&2
     return 1
+  fi
+  if [ $ARCH != $(uname -m) ]; then
+    for n in lld llvm-strip; do command -v $n > /dev/null || die "missing for $ARCH: $n (Fedora: lld llvm, Debian: lld llvm)"; done
+    grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-$ARCH || say "no qemu-user for $ARCH in binfmt_misc, which make-ahl package needs (Fedora: qemu-user-static, Debian: qemu-user-binfmt)"
   fi
   mkdir -p $AHL_BASE
   g=$(df -BG --output=avail $AHL_BASE | tail -1 | tr -dc 0-9); m=$(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo)
@@ -149,7 +159,8 @@ virgl_source() {
 }
 flatpak_sdk() {
   flatpak --user remote-add --if-not-exists flathub $FLATHUB
-  flatpak --user install -y --noninteractive flathub org.freedesktop.Platform//$FP_VER org.freedesktop.Sdk//$FP_VER
+  flatpak --user install -y --noninteractive --arch=$ARCH flathub org.freedesktop.Platform//$FP_VER org.freedesktop.Sdk//$FP_VER
+  [ $ARCH = $(uname -m) ] || bash $R/tools/sysroot-$ARCH.sh $FP_VER   # the libraries the build links with (build: SYSROOT)
   command -v flatpak-builder > /dev/null || flatpak --user install -y --noninteractive flathub org.flatpak.Builder
 }
 settings_tools() {
@@ -190,7 +201,7 @@ pw_include() {
 
 # --- webview: the user's own build of it, noted for components/webview.sh with the checksum pack wrote
 webview() {
-  local own=$C/src/webview/own-x86_64 B=$R/components/webview/build.sh f sum
+  local own=$C/src/webview/own-$A_ISA sha=WV_SHA256_$A_ISA B=$R/components/webview/build.sh f sum
   source $R/components/webview.sh
   case ${1:-} in
     --finished) rm -f $own $own.apk; say "make-ahl build takes the finished WebView $WV_VERSION again"; return 0;;
@@ -201,13 +212,13 @@ webview() {
   mkdir -p $C/src/webview
   bash $B check || exit 1
   say "WebView $WV_VERSION from Chromium's sources in $AHL_WEBVIEW_DIR"
-  bash $B fetch $WV_VERSION && bash $B gen && bash $B compile && bash $B pack > /dev/null || die "the WebView is not finished: run make-ahl webview again, it goes on where it stopped"
-  f=ahl-webview-$WV_VERSION-x86_64
+  bash $B fetch $WV_VERSION && bash $B gen $A_ISA && bash $B compile $A_ISA && bash $B pack $A_ISA > /dev/null || die "the WebView is not finished: run make-ahl webview again, it goes on where it stopped"
+  f=ahl-webview-$WV_VERSION-$A_ISA
   sum=$(awk -v f=$f.apk '$2 == f {print $1}' $AHL_WEBVIEW_DIR/release/$f-SHA256SUMS)
   cp --reflink=auto $AHL_WEBVIEW_DIR/release/$f.apk $own.apk.part
   echo "$sum  $own.apk.part" | sha256sum -c --status || die "$own.apk.part has not the checksum of $f-SHA256SUMS"
   rm -f $own; mv $own.apk.part $own.apk; echo "$WV_VERSION $sum" > $own
-  say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$([ $sum != $WV_SHA256_x86_64 ] || echo " (the same file as the finished one)")"
+  say "make-ahl build takes your own WebView $WV_VERSION from now on, sha256 $sum$([ "$sum" != "${!sha:-}" ] || echo " (the same file as the finished one)")"
   say "back to the finished APK: make-ahl webview --finished"
 }
 
@@ -244,18 +255,18 @@ repo_files() {
 pages() {
   local F=ahl.flatpakref S=$O/pages V U n r
   [ -f $O/$F ] && [ -f $O/repo/summary.sig ] || die "make-ahl package with AHL_REPO_KEY first"
-  U=$(sed -n 's/^Url=//p' $O/$F); BR=$(sed -n 's/^Branch=//p' $O/$F); V=$(cat $C/tree-x86_64/data/version)
+  U=$(sed -n 's/^Url=//p' $O/$F); BR=$(sed -n 's/^Branch=//p' $O/$F); V=$(cat $T/data/version)
   [[ $U != https://example.org/* ]] || die "$O/$F names the placeholder $U: make-ahl package with AHL_REPO_URL"
   [ -n "${AHL_REPO_KEY:-}" ] || die "the repository's summary is signed again: AHL_REPO_KEY=FILE"
   AHL_REPO_URL=$U repo_key
   grep -qxF "GPGKey=$(base64 -w0 $FB_GPG_PUBLIC)" $O/$F || die "AHL_REPO_KEY is not the key of $O/$F"
   rm -rf $S; mkdir -p $S; cp -a --reflink=auto $O/repo $S/repo; rm -rf $S/repo/deltas $S/repo/delta-indexes $S/repo/tmp/* $S/repo/state/*
   # the app alone: no debug symbols (${ID}.Debug), nobody's installation asks for them
-  for r in $(cd $S/repo/refs/heads && find app runtime -type f 2> /dev/null); do [[ $r == app/$ID/*/$BR ]] || rm $S/repo/refs/heads/$r; done
+  for r in $(cd $S/repo/refs/heads && find app runtime -type f 2> /dev/null); do [[ $r == app/$ID/$ARCH/$BR ]] || rm $S/repo/refs/heads/$r; done
   run_group flatpak build-update-repo --title=AHL --default-branch=$BR --prune --prune-depth=0 --gpg-sign=$FB_GPG_KEY --gpg-homedir=$FB_GPG_HOME $S/repo
   rm -f $S/repo/.lock
   cp $O/$F $O/ahl.flatpakrepo $S/; : > $S/.nojekyll
-  sed "s|@VERSION@|$V|; s|@SITE@|${U%/repo}|g" $R/tools/github-pages.html > $S/index.html
+  sed "s|@VERSION@|$V|; s|@SITE@|${U%/repo}|g; s|@ARCH@|$ARCH|g" $R/tools/github-pages.html > $S/index.html
   n=$(find $S -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
   say "pages: $(find $S -type f | wc -l) files, $((n / 1000000)) MB"
   [ $n -le 1000000000 ] || die "the site is larger than 1 GB, the limit of GitHub Pages"
@@ -286,9 +297,9 @@ remove() {
 clean() {
   local lvl=${1:-} p
   case $lvl in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
-  p="$C/store $C/tree-x86_64 $C/build $C/log $C/flatpak $C/flatpak-state $O \
-     $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl"
-  [ -z "$lvl" ] || p="$p $X/out $C/ccache $C/ccache-aosp"
+  p="$C/store $C/tree-x86_64 $C/tree-aarch64 $C/build $C/log $C/flatpak $C/flatpak-aarch64 $C/flatpak-state $O \
+     $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl $X/out-arm64/soong/.intermediates/vendor/ahl"
+  [ -z "$lvl" ] || p="$p $X/out $X/out-arm64 $C/ccache $C/ccache-aosp"
   [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home $AHL_BASE/chromium"
     say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 30 GB)"; }
   say "clean${lvl:+ $lvl}:"; AHL_CLEAN_ASK=$([ "$lvl" = --sources ] && echo 1) remove $p
@@ -308,11 +319,12 @@ case $1 in
   build)
     t=$(date +%s); pw_include
     [ -d $X/.repo ] || die "no AOSP tree at $X: make-ahl setup first"
-    bash $R/build --no-smoke
+    if [ "${2:-}" = --only ]; then bash $R/build --arch $ARCH --only "${3:?--only which components?}"; say "build done in $(( $(date +%s) - t )) s"; exit; fi
+    bash $R/build --arch $ARCH --no-smoke
     [ -d $SET/app ] || die "no AHL Settings at $SET (AHL_SETTINGS)"
     settings_key_env
     say "AHL Settings: Gradle"
-    V=$(cat $C/tree-x86_64/data/version)   # AHL's version (build: VERSION), AHL Settings' too
+    V=$(cat $T/data/version)   # AHL's version (build: VERSION), AHL Settings' too
     (cd $SET && AHL_VERSION=$V JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
       nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleRelease) || die "AHL Settings: Gradle failed"
     # not with grep -q: it ends the pipe early, and pipefail takes aapt2's SIGPIPE for a failure
@@ -321,55 +333,55 @@ case $1 in
     [[ $B == *"versionName='$V'"* ]] || die "AHL Settings: its versionName is not AHL's $V"
     [[ $B != *application-debuggable* ]] || die "AHL Settings: debuggable"
     mkdir -p $O; cp $A $O/ahl-settings.apk
-    say "build done in $(( $(date +%s) - t )) s: tree $C/tree-x86_64, AHL Settings $O/ahl-settings.apk";;
+    say "build done in $(( $(date +%s) - t )) s: tree $T, AHL Settings $O/ahl-settings.apk";;
   package)
     t=$(date +%s) FORMAT=flatpak
     [ "${2:-}" != --format ] || FORMAT=${3:-}
     case $FORMAT in flatpak|appimage|all) ;; *) die "package --format flatpak|appimage|all";; esac
-    [ -f $O/ahl-settings.apk ] && [ -d $C/tree-x86_64/broker ] || die "make-ahl build first"
+    [ -f $O/ahl-settings.apk ] && [ -d $T/broker ] || die "make-ahl build first"
     if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release
       [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
       [ -n "${AHL_REPO_KEY:-}" ] || die "a release's repository is signed: AHL_REPO_KEY=FILE (docs/signing.md)"
       if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
       else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi
       # the tree may be of a build without AHL_RELEASE: its device world's key says which WebView is in it
-      ( source $R/components/webview.sh; grep -qxF "webview $WV_SHA256_x86_64" ${AHL_STORE:-$C/store}/device-x86_64/$(sed -n 's/^device //p' $C/tree-x86_64/components.txt)/.keytext ) \
-        || die "not a release: the WebView in $C/tree-x86_64 is not the finished APK: make-ahl webview --finished, then make-ahl build"
-      AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $C/tree-x86_64 $O/ahl-settings.apk > $O/signatures.txt \
+      ( source $R/components/webview.sh; n=WV_SHA256_$A_ISA; grep -qxF "webview ${!n}" ${AHL_STORE:-$C/store}/device-$ARCH/$(sed -n 's/^device //p' $T/components.txt)/.keytext ) \
+        || die "not a release: the WebView in $T is not the finished APK: make-ahl webview --finished, then make-ahl build"
+      AHL_AOSP=$X python3 -I $R/tools/signatures.py --certs $AHL_SIGN_KEYS $T $O/ahl-settings.apk > $O/signatures.txt \
         || { grep '^RED' $O/signatures.txt >&2 || true; die "signatures: not a release ($O/signatures.txt)"; }
       other=$(find $O/repo/refs/heads/app -type f ! -path "*/$BR" 2> /dev/null || true)
       [ -z "$other" ] || die "$O/repo has another branch than $BR, of an earlier build: move or remove $O/repo"
     fi
     [ -z "${AHL_REPO_KEY:-}" ] || repo_key
     # without rofiles-fuse (no FUSE mount in a container or user namespace) flatpak-builder copies instead of hard-linking from its cache; the result is the same
-    mkdir -p $O; run_group env FB_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) FB_TRACE_PATHS="$AHL_BASE $C $X $R $SET" FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
-      bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
-    mv $C/flatpak/ahl-$(uname -m).flatpak $O/
+    mkdir -p $O; run_group env FB_ARCH=$ARCH FB_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) FB_TRACE_PATHS="$AHL_BASE $C $X $R $SET" FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
+      bash $R/flatpak/build.sh $T $FPW $BR
+    mv $FPW/ahl-$ARCH.flatpak $O/
     [ $FORMAT = flatpak ] || appimage
     [ -z "${AHL_REPO_KEY:-}" ] || repo_files
-    say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;
+    say "package done in $(( $(date +%s) - t )) s: $O/ahl-$ARCH.flatpak (branch $BR), repository $O/repo";;
   pages)
     t=$(date +%s); pages
-    say "pages done in $(( $(date +%s) - t )) s: $O/ahl-$(cat $C/tree-x86_64/data/version)-pages.tar (the site: $O/pages)";;
+    say "pages done in $(( $(date +%s) - t )) s: $O/ahl-$(cat $T/data/version)-pages.tar (the site: $O/pages)";;
   sources)
     t=$(date +%s)
-    [ -f $C/tree-x86_64/device/licenses/sources.tsv ] || die "make-ahl build first"
+    [ -f $T/device/licenses/sources.tsv ] || die "make-ahl build first"
     for d in $R $SET; do [ -z "$(git -C $d status --porcelain -- . 2>&1)" ] || die "$d is no git clone, or has uncommitted changes"; done
     eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_COMMIT)"
-    mkdir -p $C/src/chromium; python3 -I $R/tools/sources.py --aosp $X --world $C/tree-x86_64/device/licenses/sources.tsv $(for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || echo "--series ${s%/series}"; done) \
+    mkdir -p $C/src/chromium; python3 -I $R/tools/sources.py --aosp $X --world $T/device/licenses/sources.tsv $(for s in $R/aosp/security/*/series $R/aosp/patches/series; do [ ! -f $s ] || echo "--series ${s%/series}"; done) \
       --virgl $VR --virgl-commit $VR_COMMIT --virgl-patches $R/components/venus --repo runtime=$R --repo settings=$SET \
-      --webview $R/data/webview-sources.txt --webview-apk $C/tree-x86_64/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
-      --version "$(cat $C/tree-x86_64/data/version)" --out $O/sources
-    if [ -f $O/ahl-$(uname -m).AppImage ]; then   # what the AppImage has beside the Flatpak's files
+      --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
+      --version "$(cat $T/data/version)" --out $O/sources
+    if [ -f $O/ahl-$ARCH.AppImage ]; then   # what the AppImage has beside the Flatpak's files
       . $R/appimage/sources.sh; printf '\nThe AppImage (runtime/appimage): the released archives, unchanged\n' >> $O/sources/SOURCES.txt
       for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
       (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
     fi
     say "sources done in $(( $(date +%s) - t )) s: $O/sources";;
   install)
-    [ -f $O/ahl-$(uname -m).flatpak ] || die "make-ahl package first"
+    [ -f $O/ahl-$ARCH.flatpak ] || die "make-ahl package first"
     flatpak --user remote-add --if-not-exists flathub $FLATHUB
-    flatpak --user install -y --noninteractive --reinstall $O/ahl-$(uname -m).flatpak
+    flatpak --user install -y --noninteractive --reinstall $O/ahl-$ARCH.flatpak
     say "installed: flatpak run $ID//$BR";;
   *) sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2;;
 esac
