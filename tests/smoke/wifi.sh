@@ -95,6 +95,8 @@ A=$O/app.log
 chk "NetworkManager's saved Wi-Fi connection is WifiService's saved network (cmd netpolicy list wifi-networks: its SSID)" "grep -qx 'ahl-test;none' $O/netpolicy.txt && grep -q 'broker: wifi: saved networks 1\$' $O/broker1.log"
 chk "an app of target 28 with the location permission sees the saved network (getConfiguredNetworks before Q: SSID, NetworkManager's number)" \
   "grep -q 'SYS wifiold target 28 .* saved \"ahl-test\"/2\$' $A"
+chk "WifiManager's bands are the device's (NetworkManager's WirelessCapabilities: 2.4 and 5 GHz); none beyond Android's default without a device" \
+  "grep -q 'SYS wifiold bands 2.4 true 5 true 6 false 60 false' $A && grep -q 'SYS wifiold bands 2.4 [a-z]* 5 false 6 false 60 false' $O/off-app.log"
 chk "an app of target 28 cannot switch Wi-Fi off (setWifiEnabled false: the user restriction), the state stays enabled (3)" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 3 ' $A"
 chk "an app's scan goes to the desktop after each of Android's switches: Wi-Fi scanning, location, airplane mode, Wi-Fi ($(tr '\n' ',' < $O/scans.txt))" "[ \$(grep -c ' 1\$' $O/scans.txt) = 7 ] && [ \$(grep -c . $O/scans.txt) = 7 ]"
 chk "... no ClientModeManager of Android's own started, Wi-Fi stays on" "! grep -q 'Starting primary ClientModeManager' $O/logcat1.txt && grep -q 'Wifi is enabled' $O/switches-status.txt"

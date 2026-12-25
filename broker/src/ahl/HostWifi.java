@@ -93,6 +93,7 @@ final class HostWifi {
         List<ScanResult> scan = new ArrayList<>();
         StringBuilder scanKey = new StringBuilder();
         boolean any = false;
+        int bands = 0;
         try {
             if (bus != null) {
                 Map<String, Object> nm = bus.getAll(NM, NMP, NM);
@@ -100,9 +101,10 @@ final class HostWifi {
                 List<Map<String, Object>> devs = devices();
                 any = !devs.isEmpty();
                 for (Map<String, Object> dev : devs) {
+                    Map<String, Object> w = bus.getAll(NM, (String) dev.get("path"), WIRELESS);
+                    bands |= bands(HostNetwork.num(w.get("WirelessCapabilities")));
                     if (!radio || HostNetwork.num(dev.get("State")) < 30) continue;
                     state = WifiManager.WIFI_STATE_ENABLED;
-                    Map<String, Object> w = bus.getAll(NM, (String) dev.get("path"), WIRELESS);
                     scanKey.append(dev.get("path")).append(' ').append(w.get("LastScan")).append(' ');
                     for (Object ap : (Object[]) toArray(w.get("AccessPoints"))) {
                         try { scan.add(scanResult(bus.getAll(NM, (String) ap, NM + ".AccessPoint"))); }
@@ -119,11 +121,11 @@ final class HostWifi {
             saved();
         }
         HostNetwork.State c = state == WifiManager.WIFI_STATE_ENABLED ? connection : null;
-        String key = state + " " + c;
+        String key = state + " " + bands + " " + c;
         try {
             if (!key.equals(sent)) {
-                wifi.updateExternalWifiState(state, c == null ? null : NetworkAgents.wifiInfo(c), c == null ? null : dhcpInfo(c));
-                D.log("broker: wifi: state " + state + " connection " + (c == null ? null : c.iface));
+                wifi.updateExternalWifiState(state, bands, c == null ? null : NetworkAgents.wifiInfo(c), c == null ? null : dhcpInfo(c));
+                D.log("broker: wifi: state " + state + " connection " + (c == null ? null : c.iface) + " bands " + bands);
                 sent = key;
             }
             String sk = scanKey.toString();
@@ -133,6 +135,12 @@ final class HostWifi {
                 sentScan = sk;
             } else if (state != WifiManager.WIFI_STATE_ENABLED) sentScan = "";
         } catch (android.os.RemoteException e) { D.warn("broker: wifi: " + e); }
+    }
+
+    /** NetworkManager's NMDeviceWifiCapabilities as WifiScanner's bands; 60 GHz it does not know. A driver that tells no frequencies (FREQ_VALID, 0x100): none */
+    private static int bands(int caps) {
+        return ((caps & 0x200) != 0 ? android.net.wifi.WifiScanner.WIFI_BAND_24_GHZ : 0) | ((caps & 0x400) != 0 ? android.net.wifi.WifiScanner.WIFI_BAND_5_GHZ : 0)
+                | ((caps & 0x800) != 0 ? android.net.wifi.WifiScanner.WIFI_BAND_6_GHZ : 0);
     }
 
     private void saved() {
