@@ -23,6 +23,7 @@ build() {
   [ $ARCH = x86_64 ] || printf "[constants]\nsysroot = '%s'\n" $SYSROOT > $BUILD/sysroot-$ARCH.ini
   if [ -d $B ]; then meson setup --reconfigure $B $R/native $MESON_ARGS --prefix=/ --libdir=lib > $LOG.setup
   else meson setup $B $R/native $MESON_ARGS --prefix=/ --libdir=lib > $LOG.setup; fi
+  ninja -C $B -t clean > /dev/null   # a new key: every object anew. Sources of git archive have the commit's time, ninja would keep an older state's objects
   nice -n 19 ionice -c3 meson compile -C $B -j 4
   DESTDIR=$OUT meson install -C $B --no-rebuild --quiet
   # the VA-API helper's, the camera helper's, the sensors helper's, the Bluetooth helper's, the location helper's, the modem helper's and the fingerprint helper's sources for the Flatpak, which builds them against the
