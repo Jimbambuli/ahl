@@ -4,7 +4,7 @@
 #   drive PACKAGE ACTION...  appdrive.py on that app's windows (returns 1 on a FAIL)
 #   waitlog FILE REGEX [S]  wait until REGEX is in FILE (default 60 s)
 #   desktop_exec PACKAGE  run the Exec line of the app's desktop entry
-# The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, AHL_HWUI_RENDERER, LANG.
+# The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, LANG.
 # usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
 export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
