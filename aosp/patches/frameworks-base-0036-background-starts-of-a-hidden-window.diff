@@ -1,0 +1,214 @@
+No starts from the background for an app the host hides
+
+A desktop that shows the tasks as its windows can minimize one without a word
+to Android: the task stays, its activities resumed. For WindowManager the app
+was still a visible one that may start activities, and those came to the front
+of the desktop with the focus, while the user had sent the app away.
+
+setTaskHiddenByHost() tells WindowManager that the host shows nothing of a
+task. An app whose visible activities are all in such tasks is not visible for
+the background start checks and isUidForeground(), and the grace period after
+its last start or finish ends as with the home key. Starts within its own task
+stay allowed, as AOSP allows them for any app in the background, and so do all
+other exemptions (a notification's click, a binding of the system,
+SYSTEM_ALERT_WINDOW). If the host never calls it, all this is as in AOSP.
+
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -434,6 +434,9 @@
+     // This number will be assigned when we evaluate OOM scores for all visible tasks.
+     int mLayerRank = LAYER_RANK_INVISIBLE;
+ 
++    /** @see WindowManagerInternal#setTaskHiddenByHost */
++    boolean mHiddenByHost;
++
+     /** A 0~100 ratio to indicate the percentage of visible area on screen of a freeform task. */
+     int mNonOccludedFreeformAreaRatio;
+ 
+@@ -3675,6 +3678,22 @@
+         return true;
+     }
+ 
++    void setHiddenByHost(boolean hidden) {
++        if (mHiddenByHost == hidden) {
++            return;
++        }
++        mHiddenByHost = hidden;
++        forAllActivities(r -> {
++            if (r.hasProcess()) {
++                if (hidden) {
++                    r.app.endGracePeriod(SystemClock.uptimeMillis());
++                }
++                mTaskSupervisor.onProcessActivityStateChanged(r.app, true /* forceBatch */);
++            }
++        });
++        mTaskSupervisor.computeProcessActivityStateBatch();
++    }
++
+     void sendTaskFragmentParentInfoChangedIfNeeded() {
+         if (!isLeafTask()) {
+             // Only send parent info changed event for leaf task.
+diff --git a/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java b/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java
+--- a/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java
++++ b/services/core/java/com/android/server/wm/VisibleActivityProcessTracker.java
+@@ -77,10 +77,11 @@
+ 
+     /**
+      * Returns {@code true} if the uid has a process that contains an activity with
+-     * {@link ActivityRecord#mVisibleRequested} or {@link ActivityRecord#isVisible()} is true.
++     * {@link ActivityRecord#mVisibleRequested} or {@link ActivityRecord#isVisible()} is true, and
++     * the host of the display, if any, shows it.
+      */
+     boolean hasVisibleActivity(int uid) {
+-        return match(uid, WindowContainer.alwaysTruePredicate());
++        return match(uid, wpc -> !wpc.isHiddenByHost());
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+--- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
++++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+@@ -902,6 +902,13 @@
+     public abstract void setDisplayHostFocus(int displayId, int focus);
+ 
+     /**
++     * Sets whether the host shows nothing of a task's window, as one the user minimized. The task
++     * stays as it is, its activities resumed, but it does not make its app a visible one: what
++     * only such an app may do, as to start an activity in another task, its app may not for it.
++     */
++    public abstract void setTaskHiddenByHost(int taskId, boolean hidden);
++
++    /**
+      * @return The UI context of top focused display.
+      */
+     public abstract Context getTopFocusedDisplayUiContext();
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -136,6 +136,7 @@
+ import static com.android.server.wm.AppCompatConfiguration.LETTERBOX_BACKGROUND_APP_COLOR_BACKGROUND_FLOATING;
+ import static com.android.server.wm.AppCompatConfiguration.LETTERBOX_BACKGROUND_SOLID_COLOR;
+ import static com.android.server.wm.AppCompatConfiguration.LETTERBOX_BACKGROUND_WALLPAPER;
++import static com.android.server.wm.RootWindowContainer.MATCH_ATTACHED_TASK_ONLY;
+ import static com.android.server.wm.RootWindowContainer.MATCH_ATTACHED_TASK_OR_RECENT_TASKS;
+ import static com.android.server.wm.SensitiveContentPackages.PackageInfo;
+ import static com.android.server.wm.SurfaceAnimator.ANIMATION_TYPE_ALL;
+@@ -8733,6 +8734,16 @@
+             }
+         }
+ 
++        @Override
++        public void setTaskHiddenByHost(int taskId, boolean hidden) {
++            synchronized (mGlobalLock) {
++                final Task task = mRoot.anyTaskForId(taskId, MATCH_ATTACHED_TASK_ONLY);
++                if (task != null) {
++                    task.setHiddenByHost(hidden);
++                }
++            }
++        }
++
+         @Override
+         public Context getTopFocusedDisplayUiContext() {
+             synchronized (mGlobalLock) {
+diff --git a/services/core/java/com/android/server/wm/WindowProcessController.java b/services/core/java/com/android/server/wm/WindowProcessController.java
+--- a/services/core/java/com/android/server/wm/WindowProcessController.java
++++ b/services/core/java/com/android/server/wm/WindowProcessController.java
+@@ -356,6 +356,12 @@
+      */
+     private volatile int mActivityStateFlags = ACTIVITY_STATE_FLAG_MASK_MIN_TASK_LAYER;
+ 
++    /** Whether the host of the display shows none of the tasks with a visible activity of this. */
++    private volatile boolean mHiddenByHost;
++
++    /** When the user last sent a task of this away on the host, or this launched an activity there. */
++    private volatile long mLastHiddenByHostTime;
++
+     /**
+      * The most recent timestamp of when one of this process's stopped activities in a
+      * perceptible task became stopped. Written by window manager and read by activity manager.
+@@ -633,6 +639,14 @@
+         }
+         updateRapidActivityLaunch(r, launchTime, mLastActivityLaunchTime);
+         mLastActivityLaunchTime = launchTime;
++        if (r.getTask() != null && r.getTask().mHiddenByHost) {
++            endGracePeriod(launchTime);
++        }
++    }
++
++    /** What this started or finished until now allows no more starts, as after the home key. */
++    void endGracePeriod(long now) {
++        mLastHiddenByHostTime = now;
+     }
+ 
+     void updateRapidActivityLaunch(ActivityRecord r, long launchTime, long lastLaunchTime) {
+@@ -708,7 +722,7 @@
+                 mInfo.packageName, appSwitchState, checkConfiguration,
+                 hasActivityInVisibleTask(), inPinnedWindowingMode(),
+                 mInstrumentingWithBackgroundActivityStartPrivileges,
+-                mAtm.getLastStopAppSwitchesTime(),
++                Math.max(mAtm.getLastStopAppSwitchesTime(), mLastHiddenByHostTime),
+                 mLastActivityLaunchTime, mLastActivityFinishTime);
+     }
+ 
+@@ -870,6 +884,11 @@
+         return (mActivityStateFlags & ACTIVITY_STATE_FLAG_IS_VISIBLE) != 0;
+     }
+ 
++    /** @see WindowManagerInternal#setTaskHiddenByHost */
++    boolean isHiddenByHost() {
++        return mHiddenByHost;
++    }
++
+     boolean hasActivityInVisibleTask() {
+         return (mActivityStateFlags & ACTIVITY_STATE_FLAG_HAS_ACTIVITY_IN_VISIBLE_TASK) != 0;
+     }
+@@ -886,8 +905,10 @@
+         if (!hasVisibleActivities()) return false;
+         for (int i = mActivities.size() - 1; i >= 0; --i) {
+             final ActivityRecord activityRecord = mActivities.get(i);
++            final Task task = activityRecord.getTask();
+             if ((activityRecord.isVisible() || activityRecord.isVisibleRequested())
+-                    && !activityRecord.inPinnedWindowingMode()) {
++                    && !activityRecord.inPinnedWindowingMode()
++                    && (task == null || !task.mHiddenByHost)) {
+                 return true;
+             }
+         }
+@@ -1257,6 +1278,8 @@
+         ActivityRecord.State bestInvisibleState = DESTROYED;
+         boolean allStoppingFinishing = true;
+         boolean visible = false;
++        boolean hiddenByHost = false;
++        boolean shownByHost = false;
+         boolean hasResumedFreeform = false;
+         int minTaskLayer = Integer.MAX_VALUE;
+         int stateFlags = 0;
+@@ -1274,7 +1297,10 @@
+                 Slog.e(TAG, "Unexpected detached " + r + " in " + this);
+                 continue;
+             }
+-            if (task.mLayerRank != Task.LAYER_RANK_INVISIBLE) {
++            hiddenByHost |= task.mHiddenByHost;
++            shownByHost |= !task.mHiddenByHost && (r.isVisibleRequested()
++                    || (r.isVisible() && r.isState(RESUMED, PAUSING)));
++            if (task.mLayerRank != Task.LAYER_RANK_INVISIBLE && !task.mHiddenByHost) {
+                 stateFlags |= ACTIVITY_STATE_FLAG_HAS_ACTIVITY_IN_VISIBLE_TASK;
+             }
+             final ActivityRecord.State state = r.getState();
+@@ -1332,6 +1358,7 @@
+                 if ((mRemoteActivities.valueAt(i)[0] & REMOTE_ACTIVITY_FLAG_EMBEDDED_ACTIVITY) != 0
+                         && mRemoteActivities.keyAt(i).isVisibleRequested()) {
+                     stateFlags |= ACTIVITY_STATE_FLAG_IS_VISIBLE;
++                    shownByHost = true;
+                 }
+             }
+         }
+@@ -1360,6 +1387,7 @@
+             }
+         }
+         mActivityStateFlags = stateFlags;
++        mHiddenByHost = hiddenByHost && !shownByHost;
+         mPerceptibleTaskStoppedTimeMillis = perceptibleTaskStoppedTimeMillis;
+         mAtm.mActivityStateUpdater.setActivityStateAsync(this, stateFlags,
+                 perceptibleTaskStoppedTimeMillis);

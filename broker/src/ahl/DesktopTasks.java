@@ -134,6 +134,7 @@ final class DesktopTasks {
                     grown.remove(id);
                     placed.remove(id);
                     shownTasks.remove(id);
+                    hidden.remove(id);
                     homeFirst.remove(id);
                     shapeForgotten.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
@@ -173,6 +174,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
+                for (int h : hidden) hidden(h, false);
                 for (int d : dialogs) WindowBar.removed(d);
                 dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));
@@ -221,6 +223,7 @@ final class DesktopTasks {
                         WindowBar.dialog(id, Integer.parseInt(w[2]), w.length > 4 ? label(ctx, Integer.parseInt(w[4])) : systemLabel);
                     } else if (w[0].equals("gone") && id > 0) {   // no "blur" for a window that ends while active
                         if (active == id) active = 0;
+                        hidden(id, false);
                     } else if (w[0].equals("gone") && id < 0) {
                         dialogs.remove(id);
                         WindowBar.removed(id);
@@ -230,6 +233,7 @@ final class DesktopTasks {
                         java.util.List<String> st = java.util.Arrays.asList(w);
                         WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
                         states.put(id, line);
+                        hidden(id, st.contains("suspended"));
                         String pkg = pkgOf.get(id);
                         if (pkg != null && remembers(pkg)) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
                         if (pkg != null && st.contains("fullscreen")) forgetShape(id, pkg);
@@ -641,6 +645,14 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         kept = by;
         atm.setFocusedTask(by);
+    }
+
+    // tasks whose window the desktop does not show (minimized): Android keeps them resumed, their apps count as in the background
+    private static final java.util.Set<Integer> hidden = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void hidden(int id, boolean now) {
+        if (!(now ? hidden.add(id) : hidden.remove(id))) return;
+        com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).setTaskHiddenByHost(id, now);
     }
 
     private static int kept;   // the task that got the focus back from the last one started without the user

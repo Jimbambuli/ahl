@@ -432,6 +432,7 @@ struct WaylandFrameComposer::State {
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
+        bool suspended = false;    // the desktop shows nothing of it (KWin: minimized; Mutter: covered as well, after 3 s)
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
         std::string exportHandle;
         bool window() const { return toplevel != nullptr || layer != nullptr; }
@@ -1083,7 +1084,7 @@ const xdg_surface_listener kSurface = {surfaceConfigure};
 
 void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height, wl_array* states) {
     auto* t = static_cast<State::Task*>(data);
-    bool activated = false, maximized = false, fullscreen = false, tiled = false;
+    bool activated = false, maximized = false, fullscreen = false, tiled = false, suspended = false;
     const uint32_t* s = static_cast<const uint32_t*>(states->data);
     for (size_t i = 0; i < states->size / sizeof(uint32_t); i++) {
         switch (s[i]) {
@@ -1094,6 +1095,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
             case XDG_TOPLEVEL_STATE_TILED_RIGHT:
             case XDG_TOPLEVEL_STATE_TILED_TOP:
             case XDG_TOPLEVEL_STATE_TILED_BOTTOM: tiled = true; break;
+            case XDG_TOPLEVEL_STATE_SUSPENDED: suspended = true; break;
             default: break;
         }
     }
@@ -1114,7 +1116,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         const bool aspect = !t->system() && !maximized && !fullscreen && !tiled && t->st->aspects.count(t->id) != 0;
         const bool restated = width == t->st->logical(t->w) && height == t->st->logical(t->h);
         if (!aspect || !restated) t->askedW = width, t->askedH = height;
-        t->maximized = maximized, t->fullscreen = fullscreen, t->tiled = tiled;
+        t->maximized = maximized, t->fullscreen = fullscreen, t->tiled = tiled, t->suspended = suspended && !t->system();
         if (aspect && !restated && width > 0 && height > 0) {
             t->boxW = width, t->boxH = height;
             t->st->keepAspect(t);
@@ -1145,7 +1147,10 @@ void toplevelClose(void* data, xdg_toplevel*) {
     }
     t->st->tell("close %d", t->id);
 }
-const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose};   // xdg_wm_base v3
+void toplevelBounds(void*, xdg_toplevel*, int32_t, int32_t) {}
+void toplevelCapabilities(void*, xdg_toplevel*, wl_array*) {}
+const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose,
+                                         .configure_bounds = toplevelBounds, .wm_capabilities = toplevelCapabilities};   // xdg_wm_base v6
 
 // a layer's configure: acknowledged at once (its size is Android's, set with each commit); the first shows the window
 void layerConfigure(void* data, zwlr_layer_surface_v1* l, uint32_t serial, uint32_t, uint32_t) {
@@ -1972,7 +1977,7 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
     if (!strcmp(iface, wl_compositor_interface.name)) {
         st->compositor = static_cast<wl_compositor*>(bind(&wl_compositor_interface, 4));
     } else if (!strcmp(iface, xdg_wm_base_interface.name)) {
-        st->wm = static_cast<xdg_wm_base*>(bind(&xdg_wm_base_interface, 3));
+        st->wm = static_cast<xdg_wm_base*>(bind(&xdg_wm_base_interface, 6));
         xdg_wm_base_add_listener(st->wm, &kWm, st);
     } else if (!strcmp(iface, wp_viewporter_interface.name)) {
         st->viewporter = static_cast<wp_viewporter*>(bind(&wp_viewporter_interface, 1));
@@ -2718,12 +2723,13 @@ void State::setMinSize(Task* t) {
     ALOGI("hwc3-wayland: task %d: minimal size %dx%d", t->id, w, h);
 }
 
-// "state ID [maximized] [fullscreen] [tiled]": the desktop's states of the window, when they change (mu held)
+// "state ID [maximized] [fullscreen] [tiled] [suspended]": the desktop's states of the window, when they change (mu held)
 void State::tellState(Task* t) {
     std::string states;
     if (t->maximized) states += " maximized";
     if (t->fullscreen) states += " fullscreen";
     if (t->tiled) states += " tiled";
+    if (t->suspended) states += " suspended";
     if (states == t->toldState) return;
     t->toldState = states;
     tell("state %d%s", t->id, states.c_str());
@@ -3134,6 +3140,10 @@ void State::destroyToplevel(Task* t) {
     t->layerX = INT32_MIN, t->framed = false;
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
+    if (t->suspended) {   // (of picture-in-picture: what comes instead is shown)
+        t->suspended = false;
+        tellState(t);
+    }
     t->parent = 0, t->placedDx = INT32_MIN;
 }
 
@@ -3498,7 +3508,7 @@ void State::releaseHeld() {
 // bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
 // (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
-// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"; of a system dialog's window (ID
+// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [suspended]"; of a system dialog's window (ID
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
