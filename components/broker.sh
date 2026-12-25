@@ -2,7 +2,7 @@
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
-keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg; cc --version | head -1; head -2 $JDK/release; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
@@ -527,9 +527,11 @@ build() {
   mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gesturetest.apk $W/gamepad.apk $W/senstest.apk $W/loctest.apk $W/localetest.apk $W/usbtest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/fakeaurora.apk $W/web.apk $W/hwtest.apk $W/musictest.apk $W/clocktest.apk $W/sharetest.apk $W/printtest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/isophone.apk $W/isobluetooth.apk $W/isonfc.apk $W/isosystem.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/libdirxe.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_groups.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $W/audtest.apk $W/perftest.apk $W/fix.apk $OUT/
   # hello with a v4 signature (hello4.apk.idsig, tests/smoke/contract.sh)
   $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem --v4-signing-enabled true --out $OUT/hello4.apk $OUT/hello.apk
-  cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/tests/smoke/dexopt.sh $R/broker/ahl $R/data/system-services.txt $OUT/
+  cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/broker/host.sh $R/tests/smoke/dexopt.sh $R/broker/ahl $R/data/system-services.txt $OUT/
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/
+  # the D-Bus names of the Flatpak's manifest, for the native world's filter (host.sh)
+  sed -nE 's/^  - --(system-)?talk-name=/\1 /p' $R/flatpak/io.github.Jimbambuli.AHL.yml | sed 's/^system- /system /; s/^ /session /' > $OUT/dbus-names; [ -s $OUT/dbus-names ] || return 1
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
   cp $R/flatpak/io.github.Jimbambuli.AHL.svg $OUT/   # AHL's icon for the splash screen (ahl)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)

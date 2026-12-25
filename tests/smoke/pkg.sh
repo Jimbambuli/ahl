@@ -7,7 +7,7 @@
 # The broker gets no input devices, sound or camera unless the caller names them (AHL_INPUT, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, LANG.
 # usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
-export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
+export DBUS_SYSTEM_BUS_ADDRESS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
 W=${AHL_W:-1280} H=${AHL_H:-800}
 RUN=$O/run; [ -d $RUN ] && rmtree $RUN > /dev/null
 mkdir -p $RUN/xdg $RUN/home/.config $O/hooks; chmod 700 $RUN/xdg

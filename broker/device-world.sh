@@ -170,13 +170,7 @@ mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/
 # The desktop's folders (XDG) are user 0's Download, Documents, Pictures, Music and Movies unless AHL Settings switched one off:
 # the folder is then a symlink to the desktop's, shown by box.sh to the system's packages alone (apps reach it through
 # MediaProvider and friends, as scoped storage). The world's own folder is kept aside in storage/.world/0; nothing is copied;
-# none where the desktop has no such folder. AHL_FOLDERS: shown (ANDROID=DESKTOP:...); AHL_DESKTOP_DIRS: all there are
-xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
-  local n=XDG_$1_DIR v; v=${!n}
-  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
-  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
-  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
-}
+# none where the desktop has no such folder (layout.sh xdg_dir). AHL_FOLDERS: shown (ANDROID=DESKTOP:...); AHL_DESKTOP_DIRS: all there are
 AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
 for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents Pictures:PICTURES:pictures Music:MUSIC:music Movies:VIDEOS:videos; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
   d=$(xdg_dir $k); [ -z "$d" ] || AHL_DESKTOP_DIRS+=${AHL_DESKTOP_DIRS:+:}$n=$d

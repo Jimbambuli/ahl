@@ -55,6 +55,14 @@ ahl_clear_caches() {
   echo "ahl: the world's caches cleared" >> $AHL_LOG/broker.log
 }
 
+# a folder of the desktop's user
+xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
+  local n=XDG_$1_DIR v; v=${!n}
+  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
+  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
+  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
+}
+
 # FILE: keep it under 4 MB as logcat keeps its buffers: FILE -> FILE.1 -> FILE.2 (before a writer opens it anew)
 ahl_rotate() {
   [ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -gt 4194304 ] || return 0

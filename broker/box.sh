@@ -245,6 +245,11 @@ if [ "$role" = appzygote ]; then
     trap 'cd /data; chmod 0700 $PASS 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
   fi
+  # natively: in a cgroup of its own (host.sh), and before the broker's processes the kernel's choice when memory ends, an app before the system's packages
+  if [ -z "$FP" ]; then
+    [ -z "$AHL_CGROUP" ] || { mkdir -p $AHL_CGROUP/app-$uid && echo 0 > $AHL_CGROUP/app-$uid/cgroup.procs; } 2> /dev/null || true
+    o=$(( $(< /proc/self/oom_score_adj) + ${AHL_APP_SHARED:+-100} + 200 )); echo $(( o > 1000 ? 1000 : o )) > /proc/self/oom_score_adj
+  fi
   . $B/render-server.sh; render_server_start ${AHL_VIEW}venus-app-$uid   # ready below, when the sandbox takes its socket
   # /data/data holds user 0's credential protected data and /data/user/0 links to it, as in an app's mount namespace on a device (Zygote
   # isolateAppData), so that /data/data/PKG/... is the same file by either name; an older root's user/0 directory becomes data
