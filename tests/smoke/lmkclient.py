@@ -1,9 +1,9 @@
 #!/usr/bin/python3
-# lmkclient.py OUTDIR: a client of the world's lmkd in AMS's place for lmkdpressure.sh and lmkdswap.sh (beside the broker: world.sh, AHL_WORLD_IN): its own 100 MB processes registered at cached (900-950), previous (700), service (500), perceptible (200) and foreground (0) oom adj, plus lmkd's kill reports.
+# lmkclient.py OUTDIR: a client of the world's lmkd in AMS's place for lmkdpressure.sh and lmkdswap.sh (beside the broker: world.sh, AHL_WORLD_IN): its own 100 MB processes registered at cached (900-950), previous (700), service (500), perceptible (200), visible (100) and foreground (0) oom adj, plus lmkd's kill reports.
 # One line each half second in OUTDIR/client.txt until OUTDIR/client-stop: seconds, MemAvailable, MemFree, SwapFree in MB, memory pressure ("some", "full" avg10), who is alive.
 import os, select, socket, struct, sys, time
 O = sys.argv[1]
-ROLES = [("cached950", 950), ("cached920", 920), ("cached910", 910), ("cached900", 900), ("previous700", 700), ("service500", 500), ("perceptible200", 200), ("foreground0", 0)]
+ROLES = [("cached950", 950), ("cached920", 920), ("cached910", 910), ("cached900", 900), ("previous700", 700), ("service500", 500), ("perceptible200", 200), ("visible100", 100), ("foreground0", 0)]
 def mem():
     m = {}
     for l in open("/proc/meminfo"):

@@ -37,7 +37,7 @@ native dnsresolver     ConnectivityService's constructor takes IDnsResolver (Con
 #                       BPF maps with packages/modules/Connectivity without-the-bpf-filesystem
 native lmkd            AOSP's low memory killer daemon (init class core), unchanged but for one patch (system/memory/lmkd oom-scores-without-privileges): ProcessList's
 #                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
-#                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, and reports
+#                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, but none the user sees or hears, and reports
 #                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
 #                       ro.lmk.* of the product (ahl_x86_64.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
 native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),

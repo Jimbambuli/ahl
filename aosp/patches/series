@@ -137,3 +137,4 @@ system/memory/libmeminfo system-memory-libmeminfo-0002-smaps-from-a-descriptor.d
 system/memory/lmkd system-memory-lmkd-0001-oom-scores-without-privileges.diff
 system/memory/lmkd system-memory-lmkd-0002-no-memevents-without-bpf.diff
 system/memory/lmkd system-memory-lmkd-0003-full-swap-with-free-file-pages.diff
+system/memory/lmkd system-memory-lmkd-0004-perceptible-apps-spared.diff
