@@ -63,6 +63,11 @@ td Action $(sed -n 's/^NOTIFY \([0-9]*\) [^|]*|Calltest2 call from Berta|.*/\1/p
 c $Q hangup; await 10 app ended; sleep 1; mark
 c $P dialhold; await 10 app active; mark; c $Q ring; await 10 app ringing; sleep 1; td Action $(note Berta) action1; await 10 app 'telecom hold'; sleep 3; step held
 c $Q hangup; sleep 1; c $P hangup; sleep 2; dumpsys telecom > $O/telecom-end.txt 2>&1; dumpsys audio > $O/audio-end.txt 2>&1; step end
+# the desktop minimizes a call's window, the user goes on in another app: the call goes on, the app starts its services and the microphone anew; then a recording without a service
+window() { grep -aoE "hwc3-wayland: task [0-9]+: app ${1//./\\.} " $L | tail -1 | grep -oE '[0-9]+: app' | cut -d: -f1; }
+minimize() { local t=$(window $1); sh ahl.desktop_tasks request $t minimize >> $O/drive.txt 2>&1; await 10 grep -q "desktop tasks: state $t.* suspended" $O/broker.log && echo $1 >> $O/minimized.txt; }
+start call2 $Q/$P.Main; c $Q dial; await 15 app active; await 10 app microphone; rm -f $O/minimized.txt; minimize $Q; start call $P/.Main; c $Q later; mark; sleep 24; step minimized
+c $Q hangup; await 10 app ended; mark; c $P record; await 10 app microphone; minimize $P; mark; sleep 14; step recorded
 kill $REC; wait $REC 2>/dev/null
 world_stop; kill $MIC $NP 2>/dev/null
 python3 -I - $O <<'PY2' > $O/tones.txt
@@ -99,5 +104,8 @@ chk "a second app's call during one that cannot be held: Telecom's notification 
 chk "... answered there: the first ends, the second is active and has the microphone" "s switched 'telecom disconnect' && s switched 'telecom answer' && ge '$(hz switched voice)' 1 && s switched '^$(pid2) microphone [0-9]+ peak [0-9]{4}'"
 chk "... during one that can be held: it is held, the second has the microphone" "s held 'telecom hold' && s held 'answer ok' && s held '^$(pid2) microphone [0-9]+ peak [0-9]{4}'"
 chk "after all calls: none left in Telecom, the audio mode normal, no crash" "grep -q 'mCalls: *$' $O/telecom-end.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L"
+chk "a call whose window is minimized goes on ($(hz minimized voice) s of voice), its microphone is heard" "grep -qx $Q $O/minimized.txt && ge '$(hz minimized voice)' 15 && [ \$(sed '/ again/,\$d' $O/s-minimized.txt | grep -cE 'microphone [0-9]+ peak [0-9]{4}') -ge 10 ]"
+chk "... its app starts its services anew by itself, a music app's next title and the call's with the microphone" "s minimized 'player foreground next' && s minimized ' foreground\$' && ! s minimized 'again .*Exception' && [ \$(sed '1,/ again\$/d' $O/s-minimized.txt | grep -cE 'microphone [0-9]+ peak [0-9]{4}') -ge 5 ]"
+chk "a recording goes on in a minimized window" "grep -qx $P $O/minimized.txt && [ \$(grep -cE 'microphone [0-9]+ peak [0-9]{4}' $O/s-recorded.txt) -ge 20 ] && ! s recorded 'peak [0-9]{1,2}\$'"
 cat $O/tones.txt
 world_end
