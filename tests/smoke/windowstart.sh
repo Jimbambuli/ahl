@@ -117,16 +117,22 @@ for x in ${AHL_START_AGAIN-fullscreen:alone:finish-next freeform:alone:finish-ne
 # the home key while the app draws its first frame (the user works in hello): "TASK SHOWN FOCUSED" (shown on the screen, the desktop's focus ever there), then the user gets the
 # window back (KWin: as the task bar does; Mutter, which has none: the app's icon again): "TASK SHOWN FOCUS"
 early() {
+  # the activity's state and its process' (2: TOP) as Android has them
+  state() { timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/early-act.txt 2>&1
+    echo "$(grep -A60 "Hist .*/.Slow " $O/early-act.txt | grep -oE "state=[A-Z]+" | head -1 | cut -d= -f2) $(sh activity get-uid-state $(sh package list packages -U $FX 2>/dev/null | sed -n "s/^package:$FX uid://p" | tr -d '\r') 2>/dev/null | grep -oE '^[0-9]+' | head -1)" >> $O/early-state.txt; }
+  : > $O/early-state.txt
   local n t nm; policy smart; closeall; sh activity force-stop $FX > /dev/null 2>&1; config $FX session; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; t=; n=$(wc -l < $L)
   sh activity start-activity -n $FX/.Slow >> $O/starts.txt 2>&1; for i in $(seq 100); do t=$(tail -n +$((n + 1)) $L | grep -oE "slow create task [0-9]+" | head -1 | awk '{print $4}'); [ -n "$t" ] && break; sleep 0.1; done
   sh input keyevent KEYCODE_HOME > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: shown ${t:-none}( |\$)" 15; sleep 2; shot early
   nm=$(python3 -I $B/windowshot.py $O/shot-early.png 7f6f2f | awk '/^areas/ {print $2}'); echo "${t:-?} ${nm:-?} $(tail -n +$((n + 1)) $L | grep -cE "hwc3-wayland: -> broker: focus ${t:-none}\$") $(tail -n +$((n + 1)) $L | grep -cE "hwc3-wayland: -> broker: shown ${t:-none}( |\$)")" > $O/early.txt
+  state
   if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:0 > $O/early-drive.txt 2>&1
   else   # a launcher's window gets the focus, its token goes with the start
     $T/own/bin/testlaunch $FX > $O/early-launch.txt 2> $O/early-launch.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/early-launch.txt && break; sleep 0.1; done
     timeout 120 bash $B/box.sh am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $FX --extra token:s:$(sed -n 's/^token //p' $O/early-launch.txt) > $O/early-drive.txt 2>&1
     sh activity start-activity -n $FX/.Slow >> $O/starts.txt 2>&1; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
-  waitfor "hwc3-wayland: -> broker: focus ${t:-none}\$" 10; sleep 2; shot early-back; nm=$(python3 -I $B/windowshot.py $O/shot-early-back.png 7f6f2f | awk '/^areas/ {print $2}'); echo "${t:-?} ${nm:-?} $(focus)" >> $O/early.txt
+  waitfor "hwc3-wayland: -> broker: focus ${t:-none}\$" 10; sleep 2; shot early-back; nm=$(python3 -I $B/windowshot.py $O/shot-early-back.png 7f6f2f | awk '/^areas/ {print $2}'); echo "${t:-?} ${nm:-?} $(focus)" >> $O/early.txt; state
+  config $P session   # (KWin gives an app's window the minimized state of its last one)
 }
 [ -n "$AHL_START_ONLY" ] && [ $AHL_START_ONLY != early ] || early
 if [ -z "$AHL_START_ONLY" ]; then
@@ -178,7 +184,9 @@ fi
 if [ -s $O/early.txt ]; then
   read -r et es ef ew < $O/early.txt; read -r bt bs bf < <(sed -n 2p $O/early.txt)
   chk "the home key before the app's first frame: its window comes minimized, not on the screen and without the focus (task $et, areas on the screen $es, times focused $ef, window made $ew)" "[ '$es' = 0 ] && [ '$ef' = 0 ] && [ '$ew' = 1 ]"
-  chk "... the user gets it back: it is on the screen with the focus (task $bt, areas $bs, focus $bf)" "[ '$bs' -gt 0 ] && [ '$bf' = $bt ]"
+  read -r hs hp < $O/early-state.txt; read -r rs rp < <(sed -n 2p $O/early-state.txt)
+  chk "... and Android has the app behind the home screen: its activity is stopped, its process is not the top one (${hs:-?}, process state ${hp:-?})" "[ '$hs' = STOPPED ] && [ '${hp:-2}' -gt 2 ]"
+  chk "... the user gets it back: it is on the screen with the focus (task $bt, areas $bs, focus $bf), resumed ($rs, process state $rp)" "[ '$rs' = RESUMED ] && [ '$rp' = 2 ] && [ '$bs' -gt 0 ] && [ '$bf' = $bt ]"
 fi
 while read -r a z st n re sizes win; do   # an activity's size is there before it is made (a window that is not resizable grows by the world's caption then, Mutter)
   fits=1; IFS=, read -ra made <<< "$sizes"; bar=0; [[ $a == *Fixed ]] && bar=60
