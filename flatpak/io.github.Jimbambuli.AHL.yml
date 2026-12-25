@@ -68,11 +68,12 @@ modules:
   # the protocol. Its daemon and tools are left out
   - name: pcsc-lite
     buildsystem: simple
-    build-options: {strip: true, no-debuginfo: true}
+    build-options: {no-debuginfo: true}
     build-commands:
       - meson setup b --prefix=/app --libdir=lib -Dlibsystemd=false -Dlibudev=false -Dusb=false -Dserial=false -Dpolkit=false
       - ninja -C b libpcsclite.so.1 libpcsclite_real.so.1
-      - install -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1
+      # stripped by the SDK's own strip: flatpak-builder's `strip: true` runs the build machine's, which knows no other architecture
+      - install -s -Dm755 -t /app/lib b/libpcsclite.so.1 b/libpcsclite_real.so.1
       - install -Dm644 -t /app/share/doc/pcsc-lite COPYING
     sources:
       - {type: archive, url: 'https://pcsclite.apdu.fr/files/pcsc-lite-2.5.5.tar.xz', sha256: 388142b5908763afacbe8fff25f50f025c30a45697e1314e0a113f2e7e6eee4d}

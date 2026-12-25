@@ -87,7 +87,8 @@ splash_end() {
 }
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
-  for i in $(seq 300); do running || break; serving && { current && return 0; continue; }; sleep 0.1; done   # starting, ending (also after a crash), or replaced
+  # starting, ending (also after a crash), or replaced; one that serves did not fail, though it took longer than its start was waited for
+  for i in $(seq 300); do running || break; serving && { current && { rm -f $AHL_SHELL/failed; return 0; }; continue; }; sleep 0.1; done
   rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
   splash; newlog
   local bp; launch
