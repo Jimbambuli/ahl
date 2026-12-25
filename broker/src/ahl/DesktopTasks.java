@@ -105,6 +105,7 @@ final class DesktopTasks {
             // hidden by Android means minimized on the desktop; a task another one covers keeps its window
             @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> {
+                    if (!shownTasks.contains(i.taskId)) homeFirst.add(i.taskId);   // before its first frame: Android starts it all the same
                     if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
                     D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
                     send("minimize " + i.taskId);
