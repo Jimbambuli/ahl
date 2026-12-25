@@ -188,6 +188,7 @@ android.app.time.cts.TimeManagerTest#testTimeStateAndConfirmation
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReason_connectivity
 android.jobscheduler.cts.JobSchedulingTest#testPendingJobReasons_connectivity
 android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToSuggestionThenRemoveWithLingering
+android.app.cts.SystemFeaturesTest#testWifiFeature
 
 [the shared storage's lower file system is the desktop's, case-sensitive; a device's /data/media is casefolded (hal/README, CTS of the shared storage)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase
@@ -285,6 +286,7 @@ android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testWriteAndReadBlob
 android.app.appsearch.cts.app.AppSearchSessionBlobCtsTest#testWriteAndReadBlob_withoutCommit
 android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_visibleToConfig
 android.app.appsearch.cts.app.GlobalSearchSessionPlatformServiceCtsTest#testGlobalOpenBlobRead_visibleToGlobalReader
+com.android.cts.blob.BlobStoreManagerTest#testOpenSession_fromAnotherPkg
 
 [HID devices (AOSP's `hid` command) need /dev/uhid: real devices of the machine, which a test world does not make]
 android.hardware.input.cts.tests.AsusGamepadTest#testAllKeys
@@ -876,6 +878,10 @@ com.android.cts.tagging.TaggingSdk30Test#testHeapTaggingCompatFeatureEnabled
 com.android.cts.tagging.TaggingSdk30Test#testHeapZeroInitActivity
 com.android.cts.tagging.TaggingSdk30Test#testHeapZeroInitMemtagAsyncActivity
 com.android.cts.tagging.TaggingSdk30Test#testMemoryTagChecksCompatFeatureDisabledNonMTE
+android.security.cts.ZipPathValidatorHostTest#testLoadingApksWillNotCallZipPathValidator_changeEnabled
+android.security.cts.ZipPathValidatorHostTest#testNewZipFile_whenZipFileHasNormalAndDangerousEntriesAndChangeDisabled_doesNotThrow
+android.security.cts.ZipPathValidatorHostTest#testZipInputStreamGetNextEntry_whenZipFileHasDangerousEntriesAndChangeEnabled_throws
+android.security.cts.ZipPathValidatorHostTest#testZipInputStreamGetNextEntry_whenZipFileHasNormalEntriesAndChangeEnabled_doesNotThrow
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the domains and file contexts of apps and what only its policy refuses them]
 android.os.cts.uffdgc.UserfaultfdTest#selinuxEnabled
@@ -914,6 +920,32 @@ android.security.cts.SELinuxHostTest#testValidFileContexts
 android.security.cts.SELinuxHostTest#testVendorTypeViolators
 android.security.cts.SELinuxHostTest#testVzwOmaTriggerDomain
 android.security.cts.SELinuxHostTest#testWpaDomain
+android.security.cts.SELinuxHostTest#testAllDomainsEnforcing
+android.security.cts.SELinuxHostTest#testAospServiceContexts
+android.security.cts.SELinuxHostTest#testCoredomainViolators
+android.security.cts.SELinuxHostTest#testDebugfsTypeViolators
+android.security.cts.SELinuxHostTest#testDrmServerDomain
+android.security.cts.SELinuxHostTest#testGlobalEnforcing
+android.security.cts.SELinuxHostTest#testInitDomain
+android.security.cts.SELinuxHostTest#testInstalldDomain
+android.security.cts.SELinuxHostTest#testKeystoreDomain
+android.security.cts.SELinuxHostTest#testLogdDomain
+android.security.cts.SELinuxHostTest#testNetdDomain
+android.security.cts.SELinuxHostTest#testNoBugreportDenials
+android.security.cts.SELinuxHostTest#testNoExemptionsForUpdateInterfaces
+android.security.cts.SELinuxHostTest#testProcTypeViolators
+android.security.cts.SELinuxHostTest#testServicemanagerDomain
+android.security.cts.SELinuxHostTest#testSurfaceflingerDomain
+android.security.cts.SELinuxHostTest#testSystemServerDomain
+android.security.cts.SELinuxHostTest#testUeventdDomain
+android.security.cts.SELinuxHostTest#testValidPropertyContexts
+android.security.cts.SELinuxHostTest#testValidServiceContexts
+android.security.cts.SELinuxHostTest#testVoldDomain
+android.security.cts.SELinuxHostTest#testWatchdogdDomain
+android.security.cts.SELinuxHostTest#testZygoteDomain
+android.security.cts.SELinuxNeverallowRulesTest#testNeverallowRules
+android.security.cts.SELinuxNeverallowRulesTestVendor#testNeverallowRules
+android.security.SELinuxTargetSdkTest#testDex2oat
 
 [the clock is the desktop's: no NetworkTimeUpdateService (data/system-services.txt)]
 android.app.time.cts.NetworkTimeUpdateServiceSntpTest#testNetworkTimeUpdate
@@ -1137,6 +1169,9 @@ android.server.wm.keyguard.KeyguardTests#testUnoccludedRotationChange
 android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActivitiesWithShowWhenLocked
 android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActivitiesWithoutShowWhenLocked
 android.server.wm.taskfragment.SplitActivityLifecycleTest#testLaunchEmbeddedActivityWithShowWhenLocked
+android.virtualdevice.cts.applaunch.StreamedAppClipboardTest#streamedAppCanReadClipboard_hostDeviceIsLocked
+android.virtualdevice.cts.applaunch.StreamedAppClipboardTest#streamedAppCanWriteClipboard_hostDeviceIsLocked
+android.virtualdevice.cts.core.VirtualDeviceKeyguardTest#deviceIsSecureNotLocked
 
 [the home screen is "show the desktop" (ahl.DesktopTasks.home): it minimizes the windows. The shell's start of a minimized task shows its window again, but no user did it, so the desktop gives it no focus (testDashW); a minimized app does not enter picture-in-picture as it does when the user leaves it on a device (PinnedStackTests)]
 android.server.wm.am.AmStartOptionsTests#testDashW_Direct
@@ -1189,6 +1224,59 @@ record_cmd#no_dump_symbols
 record_cmd#group_option
 record_cmd#duration_option
 record_cmd#handle_SIGHUP
+cmd_api#native_app
+environment#SetPerfEventLimits
+record_cmd#add_meta_info_option
+record_cmd#app_option_for_debuggable_app
+record_cmd#app_option_for_profileable_app
+record_cmd#callchain_joiner_options
+record_cmd#check_trampoline_after_art_jni_methods
+record_cmd#child_process
+record_cmd#clockid_option
+record_cmd#compression_option
+record_cmd#cpu_clock_for_a_long_time
+record_cmd#cpu_percent_option
+record_cmd#dashdash
+record_cmd#delay_option
+record_cmd#device_meta_info
+record_cmd#donot_stop_when_having_targets
+record_cmd#event_option
+record_cmd#exclude_perf_option
+record_cmd#existing_threads
+record_cmd#exit_with_parent_option
+record_cmd#fp_callchain_sampling
+record_cmd#keep_failed_unwinding_result_option
+record_cmd#kernel_bug_making_zero_dyn_size
+record_cmd#kernel_symbol
+record_cmd#more_than_one_event_types
+record_cmd#multiple_freq_or_sample_period_option
+record_cmd#no_cut_samples_option
+record_cmd#post_unwind_option
+record_cmd#record_filter_options
+record_cmd#record_java_app
+record_cmd#record_meta_info_feature
+record_cmd#record_native_app
+record_cmd#record_process_name
+record_cmd#size_limit_option
+record_cmd#start_profiling_fd_option
+record_cmd#stop_when_no_more_targets
+record_cmd#symfs_option
+record_cmd#use_cmd_exit_code_option
+record_cmd#user_buffer_size_option
+stat_cmd#app_option_for_debuggable_app
+stat_cmd#app_option_for_profileable_app
+stat_cmd#duration_option
+stat_cmd#existing_processes
+stat_cmd#existing_threads
+stat_cmd#handle_SIGHUP
+stat_cmd#interval_only_values_option
+stat_cmd#interval_option
+stat_cmd#monitor_new_thread_option
+stat_cmd#no_options
+stat_cmd#per_core_option
+stat_cmd#per_thread_option
+stat_cmd#sort_option
+stat_cmd#stop_when_no_more_targets
 
 [aosp/security/2026-11 (mitigate BAL bypass via companion device manager): only an app in the foreground may associate a device; the test has no activity]
 android.companion.cts.core.AssociateTest#test_associate
@@ -1215,3 +1303,79 @@ android.os.cts.RemoteCallbackListTest#testDropCallbacksWhenFrozen
 
 [the displays have no HDR types, so no codec lists HDR10 profiles (CodecInfoTest#testHDRDisplayCapabilities), but the AV1 case wants every clip supported, an HDR10 one among them; the other cases pass]
 android.mediav2.cts.AdaptivePlaybackTest#testAdaptivePlayback
+
+[no library com.android.extensions.appfunctions (data/device-modules.txt), which the test's sidecar classes come from]
+android.app.appfunctions.cts.SidecarManagerTest#executeAppFunction_cancellationSignalReceived_unbind
+android.app.appfunctions.cts.SidecarManagerTest#executeAppFunction_platformManager_sidecarAppFunctionService_success
+android.app.appfunctions.cts.SidecarManagerTest#executeAppFunction_sidecarManager_platformAppFunctionService_success
+android.app.appfunctions.cts.SidecarManagerTest#executeAppFunction_sidecarManager_sidecarAppFunctionService_success
+android.app.appfunctions.cts.SidecarManagerTest#executeAppFunction_sidecarManager_verifyCallingPackageFromRequest
+android.app.appfunctions.cts.SidecarManagerTest#isAppFunctionEnabled_sidecar
+android.app.appfunctions.cts.SidecarManagerTest#setAppFunctionEnabled_sidecar
+
+[the desktop has no Keyboard Shortcuts Helper of SystemUI, which asks the activity for its shortcuts]
+android.app.cts.ActivityKeyboardShortcutsTest#testRequestShowKeyboardShortcuts
+
+[artd compiles no secondary dex files: its sandbox shows an app's files as artd's own, so its check of the owner refuses them ("Outputs' owner doesn't match the dex file"); to loosen it would be unsafe]
+android.compilation.cts.CompilationTest#testCompileSecondaryDex
+android.compilation.cts.CompilationTest#testCompileSecondaryDexUnsupportedClassLoader
+
+[no SettingsIntelligence and no QuickSearchBox (data/device-modules.txt): no search in Settings and no app for a web search]
+android.content.cts.AvailableIntentsTest#testSettingsSearchIntent
+android.content.cts.AvailableIntentsTest#testWebSearchPlainText
+
+[no fstab: the storage is directories of the desktop's user]
+fs_mgr#DefaultFstabContainsUserdata
+
+[no app InputDevices with Android's keyboard layouts (data/device-modules.txt): the keymap is the desktop's, so a virtual keyboard with a layout of its own stays QWERTY]
+android.hardware.input.cts.tests.virtualdevices.VirtualKeyboardLayoutTest#createVirtualKeyboard_layoutSelected
+android.hardware.input.cts.tests.virtualdevices.VirtualKeyboardLayoutTest#createVirtualKeyboard_layoutSelected_differentLayoutType
+
+[the kernel's network settings are the machine's, no init.rc of a device sets them (/proc/sys/net)]
+android.security.cts.ProcNetTest#testAcceptRaRtInfoMinMaxPlen
+android.security.cts.ProcNetTest#testMinAcqExpires
+android.security.cts.ProcNetTest#testProcSysctls
+android.security.cts.ProcNetTest#testRouterSolicitations
+
+[no VPN apps (data/device-modules.txt, VpnDialogs): the VPN is the desktop's, a tunnel needs CAP_NET_ADMIN]
+com.android.cts.net.HostsideVpnTests#testAlwaysMeteredVpnWithNonNullUnderlyingNetwork
+com.android.cts.net.HostsideVpnTests#testAlwaysMeteredVpnWithNullUnderlyingNetwork
+com.android.cts.net.HostsideVpnTests#testAppAllowed
+com.android.cts.net.HostsideVpnTests#testAppDisallowed
+com.android.cts.net.HostsideVpnTests#testAutomaticOnOffKeepaliveModeClose
+com.android.cts.net.HostsideVpnTests#testAutomaticOnOffKeepaliveModeNoClose
+com.android.cts.net.HostsideVpnTests#testB141603906
+com.android.cts.net.HostsideVpnTests#testBindToNetworkWithProxy
+com.android.cts.net.HostsideVpnTests#testBlockIncomingPackets
+com.android.cts.net.HostsideVpnTests#testDefault
+com.android.cts.net.HostsideVpnTests#testDownloadWithDownloadManagerDisallowed
+com.android.cts.net.HostsideVpnTests#testDropPacketToVpnAddress_WithDuplicatedAddress
+com.android.cts.net.HostsideVpnTests#testDropPacketToVpnAddress_WithoutDuplicatedAddress
+com.android.cts.net.HostsideVpnTests#testExcludedRoutes
+com.android.cts.net.HostsideVpnTests#testIncludedRoutes
+com.android.cts.net.HostsideVpnTests#testInterleavedRoutes
+com.android.cts.net.HostsideVpnTests#testNoProxy
+com.android.cts.net.HostsideVpnTests#testSetProxy
+com.android.cts.net.HostsideVpnTests#testSetProxyDisallowedApps
+com.android.cts.net.HostsideVpnTests#testSetVpnDefaultForUids
+com.android.cts.net.HostsideVpnTests#testSocketClosed
+com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNoUnderlyingNetwork
+com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNonNullUnderlyingNetwork
+com.android.cts.net.HostsideVpnTests#testVpnMeterednessWithNullUnderlyingNetwork
+
+[the kernel is the machine's: it need not have /proc/config.gz (Fedora's has not), which the test reads (KernelConfigTest.getDeviceConfig)]
+android.security.cts.KernelConfigTest#testConfigFsVerity
+android.security.cts.KernelConfigTest#testConfigHardwareMitigations
+android.security.cts.KernelConfigTest#testConfigROData
+android.security.cts.KernelConfigTest#testConfigStackProtectorStrong
+
+[the desktop's NetworkManager runs Wi-Fi (data/system-services.txt, step wifi): WifiService has no interface of its own, wificond or supplicant, so it neither connects to a suggestion or a mocked network nor scans at once]
+android.net.wifi.cts.ScanResultTest#testScanResultMatchesWifiInfo
+android.net.wifi.cts.ScanResultTest#testScanThrottling
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectSuggestionFailureWithOemPrivateNetCapability
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToOemPaidAndOemPrivateSuggestion
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToOemPrivateSuggestion
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToOemPrivateSuggestionFailure
+android.net.wifi.cts.WifiNetworkSuggestionTest#testConnectToSuggestionThenRemoveWithImmediateDisconnect
+android.net.wifi.mockwifi.cts.MockWifiTest#testMockPnoScanResultsOnMockWifi
+android.net.wifi.mockwifi.cts.MockWifiTest#testZeroLengthSubElementIEOnMockWifi
