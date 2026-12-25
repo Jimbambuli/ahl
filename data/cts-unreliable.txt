@@ -1,0 +1,11 @@
+# Tests that are red in one run and green in the next, on the same build and with the same selection, because of a race:
+# `cts result` names and counts them when they are red, but does not call them new. Add a test only with both runs seen.
+
+[looks for the text in the window's accessibility nodes right after its activity started, without waiting for it: at times none is found (IndexOutOfBoundsException: Index: 0). Four equal runs of the class on one build, each test red in 1 to 3 of them]
+android.accessibilityservice.cts.AccessibilityTextActionTest#testEditableTextView_shouldExposeAndRespondToImeEnterAction
+android.accessibilityservice.cts.AccessibilityTextActionTest#testEditableTextView_shouldExposeAndRespondToSetTextAction
+android.accessibilityservice.cts.AccessibilityTextActionTest#testImageSpan_accessibilityServiceShouldSeeContentDescription
+android.accessibilityservice.cts.AccessibilityTextActionTest#testTextLocation_testLocationBoundary_locationInWindowShouldBeLimitationLength
+android.accessibilityservice.cts.AccessibilityTextActionTest#testTextLocationsInWindow_withRequestPreparer_shouldHoldOffUntilReady
+android.accessibilityservice.cts.AccessibilityTextActionTest#testTextLocations_textViewShouldProvideWhenRequested
+android.accessibilityservice.cts.AccessibilityTextActionTest#testTextLocations_withUnresponsiveRequestPreparer_shouldTimeout
