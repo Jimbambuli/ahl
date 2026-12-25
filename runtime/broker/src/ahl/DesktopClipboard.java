@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** The desktop's clipboard (AHL draft 7.3 §9, 8.3 §7: wl_data_device). ClipboardService is unchanged and the world's only clipboard; the desktop's selection is one more participant in its clip, not a second store. */
+/** The desktop's clipboard (wl_data_device). ClipboardService is unchanged and the world's only clipboard; the desktop's selection is one more participant in its clip, not a second store. */
 final class DesktopClipboard {
     private DesktopClipboard() {}
 

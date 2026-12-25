@@ -200,9 +200,7 @@ final class DeviceLife {
             w.join(REST_MS);
         } catch (InterruptedException e) { }
         endCommands();
-        String bridge = Broker.sockDir + "/desktop.sock";
-        Rpc.stop(bridge);
-        new java.io.File(bridge).delete();
+        DesktopBridge.stop();
         Runtime.getRuntime().halt(0);
     }
     /** what ShutdownThread has written, without ActivityManager and windows */
@@ -221,6 +219,7 @@ final class DeviceLife {
         DesktopNotifications.endAll();
         new java.io.File(Broker.SHELL).delete();
         Rpc.stop(Broker.sockDir + "/shell.sock");
+        Commands.stop();
     }
     private static native int nLock(String path);
 

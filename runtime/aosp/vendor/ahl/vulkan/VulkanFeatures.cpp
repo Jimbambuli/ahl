@@ -4,7 +4,7 @@
 // GPU is the desktop's, which Vulkan in the world reaches through Mesa's Venus and the process's render server
 // (/dev/socket/venus): what it offers is known only when the world starts, and only Venus says what an app gets (its API
 // version, and formats such as ETC2 and ASTC that the render server emulates). broker/device-world.sh runs this program in
-// the world, with the render server of the broker, before the PackageManager reads the features (AHL 8.3 §8: no hardware
+// the world, with the render server of the broker, before the PackageManager reads the features (no hardware
 // feature that is not there).
 //
 // The values are those CTS derives (android.graphics.cts.VulkanFeaturesTest) from the same description of the devices

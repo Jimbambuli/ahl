@@ -20,12 +20,15 @@ printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; [ $C = kwin ] || sleep 1.5; }   # Mutter: smart gives a new window the focus, strict only one with a token
 policy smart
 if [ $C = kwin ]; then
-  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1000 > $O/kwin.log 2>&1 & KP=$!
+  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1000 --output-count 2 > $O/kwin.log 2>&1 & KP=$!
 else
-  GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1000 > $O/kwin.log 2>&1 & KP=$!
+  MUTTER_DEBUG=window-ops GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1000 --virtual-monitor 1600x1000 > $O/kwin.log 2>&1 & KP=$!
 fi
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
+# output N scale:X|rotation:left|none|enable|disable: the desktop's display settings change its Nth monitor; prints the monitors as they are then
+output() { if [ $C = kwin ]; then kscreen-doctor output.Virtual-$(($1 - 1)).${2/:/.}; kscreen-doctor -o | sed 's/\x1b\[[0-9;]*m//g' | grep -E "^Output|Geometry|enabled|disabled"; else python3 -I $B/mutteroutput.py $1 $2; fi; }
+sleep 1; output 2 disable > $O/monitors.log 2>&1   # (the second one is for monitors() alone)
 python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!
 python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 BUS=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; BUS=${BUS%%,*}
@@ -135,9 +138,60 @@ early() {
   config $P session   # (KWin gives an app's window the minimized state of its last one)
 }
 [ -n "$AHL_START_ONLY" ] && [ $AHL_START_ONLY != early ] || early
+# what the user gets of a window the desktop has minimized: "CASE TASK BESIDE SHOWN ATTENTION FOCUS" (SHOWN: not minimized, - on Mutter, which does not tell; ATTENTION: the desktop marked it in its task bar)
+window() { [ $C = kwin ] || { echo "- $(grep -c "Marking W[0-9]* ($2) as needing attention" $O/kwin.log)"; return; }; rm -f $O/kwin-dbus.log; python3 -I $B/appdrive.py $O $L $O $F $1 state: 2>&1 | sed -n 's/^STATE //p' | tail -1; }
+minimized() { sh ahl.desktop_tasks request $1 minimize > /dev/null 2>&1; sleep ${2:-1}; }
+token() { $T/own/bin/testlaunch $1 > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
+  timeout 120 bash $B/box.sh am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $1 --extra token:s:$(sed -n 's/^token //p' $O/token.txt) > /dev/null 2>&1; }
+# an app out of the user's sight starts activities by itself (fixtest's Later). LEAVE[-alone] (alone: no window of hello beside it) self (it moves its task to the back), first (the same in onCreate, then the home key), bar (the button of the
+# world's window bar), desktop (KWin's own button; Mutter: its key Super+H), soon (bar, right after its first frame), home (the home key), stays (it stays, the user works in hello); PLAN its starts (MS:KIND,... since it was made).
+# One line a start: "LEAVE KIND AT BAL WINDOW FOCUS": why Android allowed it (BLOCKED: it did not), the windows made since and whether one of them had the focus
+background() {
+  local w=$1 plan=$2 a n m x k at s e t back=; policy smart; closeall; sh activity force-stop $FX > /dev/null 2>&1; config $FX session; config $E session
+  [[ $w = *-alone ]] || open $P/.Main > /dev/null; case ${w%-alone} in self) back="--ei back 13000";; first) back="--ei back 0";; esac
+  n=$(wc -l < $L); sh activity start-activity -n $FX/.Later --es plan $plan $back >> $O/starts.txt 2>&1; a=$(newtask $n $FX); [[ $w = first* ]] || waitfor "hwc3-wayland: -> broker: shown ${a:-none}( |\$)" 20
+  case ${w%-alone} in first) sleep 1; sh input keyevent KEYCODE_HOME > /dev/null 2>&1;;
+    stays) sleep 2; clickon later 2a7f62 corner;;
+    soon) minimized $a 0;;
+    bar|desktop|home) sleep 10   # (beyond AOSP's grace period of 10 s after a start)
+      case ${w%-alone} in home) sh input keyevent KEYCODE_HOME;; bar) sh ahl.desktop_tasks request $a minimize;;
+        desktop) if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:1; else sh activity task focus $a; sleep 1; seat "key 125 1" "key 35 1" "sleep 40" "key 35 0" "key 125 0"; fi;; esac > /dev/null 2>&1;; esac
+  k=${plan##*,}; for i in $(seq 700); do tail -n +$((n + 1)) $L | grep -q "later starts ${k#*:} at ${k%:*}" && break; sleep 0.1; done; sleep 4; shot background-$w
+  if [[ $plan = *:own* ]]; then   # the user gets the window back (KWin: as the task bar does; Mutter: the app's icon)
+    if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:0 > /dev/null 2>&1; else token $FX; sh activity start-activity -n $FX/.Later >> $O/starts.txt 2>&1; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
+    for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "next create task $a\$" && break; sleep 0.1; done; sleep 1; shot background-$w-back; back=$(tail -n +$((n + 1)) $L | grep -c "next create task $a\$"); [ "$(focus)" = $a ] || back=0; fi
+  for x in ${plan//,/ }; do at=${x%:*} k=${x#*:}; s=$(tail -n +$((n + 1)) $L | grep -n "later starts $k at $at\$" | cut -d: -f1); [ -z "$s" ] && { echo "$w $k $at none 0 0" >> $O/background.txt; continue; }
+    s=$((n + s)); e=$(tail -n +$((s + 1)) $L | grep -n "later starts" | head -1 | cut -d: -f1); tail -n +$s $L | head -n ${e:-1000000} > $O/background-$w-$at.txt
+    t=$(grep -oE "hwc3-wayland: -> broker: shown [0-9]+" $O/background-$w-$at.txt | awk '{print $NF}'); m=0; for x in $t; do grep -qE "hwc3-wayland: -> broker: focus $x\$" $O/background-$w-$at.txt && m=1; done
+    [ $k = own ] && m=$back   # (own: whether it is there, with the focus, once the window is back)
+    echo "$w $k $at $(if grep -q 'Background activity launch blocked' $O/background-$w-$at.txt; then echo BLOCKED; else grep -E "START u0 .*(gamepad|\.fix/)" $O/background-$w-$at.txt | grep -oE "BAL_[A-Z_]+" | head -1 | grep . || echo none; fi) $(echo $t | wc -w) $m" >> $O/background.txt; done
+}
+: > $O/background.txt
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = background ]; then for x in ${AHL_START_BACKGROUND:-soon=8000:activity,10000:own,12000:context,14000:pending first-alone=5000:context home-alone=14000:dialog $([ $C = kwin ] && echo desktop=18000:activity) stays=8000:activity}; do background ${x%%=*} ${x#*=}; done; fi
+hidden() {
+  local t n o; policy smart; closeall
+  # a click opens an app whose window is minimized
+  t=$(open $E/.Main); minimized $t; o=$(open $FX/.Opener); waitfor "keyboard focus on task $o\$" 10; how other; policy strict; sleep 1; n=$(wc -l < $L); clickon hidden-click bf3f8f; sleep 4; echo "click $t $o $(window $E Gamepad) $(focus)" >> $O/hidden.txt
+  # an app Android lets start from the background (SYSTEM_ALERT_WINDOW) opens a dialog in its own minimized window: the user works in hello
+  policy smart; closeall; sh appops set $FX SYSTEM_ALERT_WINDOW allow; o=$(open $P/.Main); n=$(wc -l < $L); t=$(open "$FX/.Later --es plan 15000:dialog"); minimized $t; clickon hidden-hello 2a7f62 corner
+  for i in $(seq 200); do tail -n +$((n + 1)) $L | grep -q "later starts dialog" && break; sleep 0.1; done; sleep 4; shot hidden-dialog; echo "dialog $t $o $(window $FX "Fix Game") $(focus)" >> $O/hidden.txt; sh appops set $FX SYSTEM_ALERT_WINDOW default
+}
+# ahl start PACKAGE, the way the command line asks the broker (AHL_START_ACTIVATION: the launcher's token)
+ahlstart() { timeout 60 $B/ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
+# the user closes a minimized window (also: the world ends with it minimized), then opens the app again: ahl start in a terminal (shell, no token), from the launcher; back: from the launcher while it is minimized
+again_minimized() {
+  local t h n; for h in shell launcher back; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; [ $h = back ] || closeall; n=$(wc -l < $L)
+    if [ $h = shell ]; then ahlstart $P; else $T/own/bin/testlaunch $P > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
+      AHL_START_ACTIVATION=$(sed -n 's/^token //p' $O/token.txt) ahlstart $P; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
+    [ $h = back ] || t=$(newtask $n $P); sleep 3; shot closed-$h
+    echo "$h $t $(window $P Hello) $(focus) $(python3 -I $B/windowshot.py $O/shot-closed-$h.png 2a7f62 | awk '/^areas/ {print $2}')" >> $O/closed.txt; done
+}
+: > $O/hidden.txt; : > $O/closed.txt
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = hidden ]; then hidden; fi
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = closed ]; then again_minimized; fi
 if [ -z "$AHL_START_ONLY" ]; then
 # a click on a notification while hello is active: the notification service sends the token of its window (here testlaunch's) before the action
-both notify; for i in $(seq 100); do grep -q '|Open gamepad|' $O/notify.log && break; sleep 0.1; done
+both notify; minimized $A 0; for i in $(seq 100); do grep -q '|Open gamepad|' $O/notify.log && break; sleep 0.1; done
 policy smart
 $T/own/bin/testlaunch $E > $O/launch.txt 2> $O/launch.log & LP=$!; sleep 1
 [ $C = kwin ] && python3 -I $B/appdrive.py $O $L $O $F testlaunch minimize:0 > $O/drive.txt 2>&1
@@ -156,6 +210,23 @@ policy smart
 closeall; TX=$(open $P/.Main); waitfor "keyboard focus on task $TX\$" 10; sh ahl.desktop_tasks request $TX close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $TX\$" 10; sleep 1
 TY=$(open $E/.Main); waitfor "keyboard focus on task $TY\$" 10; FY=$(focus)
 fi
+# the user's monitors change: "upright SIZE TIMES", the first one turned (its size, how often the bridge told a scale); "again SCALE", unplugged, plugged in again and scaled (in 1/120)
+monitors() {
+  local n; policy smart; closeall; open $P/.Main > /dev/null; n=$(wc -l < $L); output 1 rotation:left > $O/monitor.txt 2>&1; sleep 3
+  echo "upright $(grep -oE '1000x1600' $O/monitor.txt | head -1 | grep . || echo ?) $(tail -n +$((n + 1)) $L | grep -c 'hwc3-wayland: -> broker: scale ')" >> $O/monitors.txt; cat $O/monitor.txt >> $O/monitors.log
+  { output 1 rotation:none; output 2 enable; sleep 2; output 1 disable; sleep 2; output 1 enable; sleep 2; n=$(wc -l < $L); output 1 scale:1.5; sleep 3; } >> $O/monitors.log 2>&1
+  echo "again $(tail -n +$((n + 1)) $L | grep -oE 'broker: scale [0-9]+' | tail -1 | awk '{print $3}' | grep . || echo ?)" >> $O/monitors.txt; { output 1 scale:1; output 2 disable; } >> $O/monitors.log 2>&1; sleep 2
+}
+# an app turns Android's display (user_rotation) and turns it back while another one still draws its first frame: "TASK SHOWN SIZE" of an app opened then
+turned() {
+  local n t; policy smart; closeall; sh settings put system user_rotation 1 > /dev/null 2>&1; sleep 2; n=$(wc -l < $L)
+  sh activity start-activity -n $FX/.Slow >> $O/starts.txt 2>&1; for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "slow create task" && break; sleep 0.1; done
+  sh settings put system user_rotation 0 > /dev/null 2>&1; sleep 8; t=$(open $E/.Main)
+  echo "${t:-?} $(grep -cE "hwc3-wayland: -> broker: shown ${t:-none}( |\$)" $L) $(timeout 60 bash $B/box.sh am cmd dumpsys window displays 2> /dev/null | grep -oE 'cur=[0-9x]+' | head -1)" >> $O/turned.txt
+}
+: > $O/monitors.txt; : > $O/turned.txt   # (last: they change the desktop, and without a display no window comes)
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = monitors ]; then monitors; fi
+if [ -z "$AHL_START_ONLY" ] || [ $AHL_START_ONLY = turned ]; then turned; fi
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
@@ -181,6 +252,23 @@ chk "apps the shell starts behind a task in the windowing mode fullscreen start 
 chk "a window opened after the active one was closed has the focus, none is given back to the closed one (closed $TX, new $TY, focus $FY)" "[ -n '$TY' ] && [ '$FY' = '$TY' ] && ! grep -q 'desktop tasks: task $TY started without the user' $O/broker.log"
 chk "placing a new window (within the start) leaves the start's action as it is: no wtf of ActionChain" "grep -q 'desktop tasks: task [0-9]* .* placed: ' $O/broker.log && ! grep -qE 'improperly balanced ActionChain|Improperly balanced ActionChain|double-close action-chain' $L"
 fi
+while read -r w k at bal n f; do   # what an app starts by itself
+  case $w:$k in
+    stays:*) chk "an app in the user's sight opens another one by itself, 8 s after its start: it may ($bal)" "[ $bal = BAL_ALLOW_VISIBLE_WINDOW ] && [ $n = 1 ]";;
+    *:own) chk "an app out of the user's sight goes on in its own window ($w, ${at%000} s): no window comes ($n), its activity is there when the user gets the window back ($f)" "[ ${f:-0} -gt 0 ] && [ $n = 0 ]";;
+    *) chk "an app out of the user's sight ($w) starts another one by itself ${at%000} s after its own start ($k): Android blocks it ($bal), no window comes ($n)" "[ $bal = BLOCKED ] && [ $n = 0 ]";;
+  esac
+done < $O/background.txt
+while read -r c t o s att f; do
+  case $c in
+    click) chk "a click opens an app whose window is minimized: it is back in front with the focus (task $t, focus $f, shown $s)" "[ '$f' = $t ] && [ '$s' != 0 ]";;
+    dialog) chk "an app starts a system dialog in its minimized window without the user: the desktop marks the window ($att), the focus stays ($f), it stays minimized ($s)" "[ ${att:-0} -ge 1 ] && [ '$f' = $o ] && [ '$s' != 1 ]";;
+  esac
+done < $O/hidden.txt
+while read -r h t s att f areas; do
+  chk "an app whose window was minimized $([ $h = back ] && echo "comes back from the launcher" || echo "when it closed is opened again") (ahl start, $h): its window is on the screen with the focus (task $t, areas $areas, focus $f)" "[ ${areas:-0} -gt 0 ] && [ '$f' = $t ]"
+done < $O/closed.txt
+[ -n "$AHL_START_ONLY" ] || chk "the cases of windows out of sight ran" "[ $(cat $O/background.txt $O/hidden.txt $O/closed.txt | wc -l) -ge 11 ]"
 if [ -s $O/early.txt ]; then
   read -r et es ef ew < $O/early.txt; read -r bt bs bf < <(sed -n 2p $O/early.txt)
   chk "the home key before the app's first frame: its window comes minimized, not on the screen and without the focus (task $et, areas on the screen $es, times focused $ef, window made $ew)" "[ '$es' = 0 ] && [ '$ef' = 0 ] && [ '$ew' = 1 ]"
@@ -200,6 +288,16 @@ while read -r w b c t shown f new; do   # an app goes on in its own window
     *) chk "the app goes on in its own window ($w, $b, $c): the window stays, shows it and has the focus (task $t, focus $f, new windows $new)" "[ $shown = 1 ] && [ '$f' = $t ] && [ $new = 0 ]";;
   esac
 done < $O/again.txt
+if [ -s $O/monitors.txt ]; then
+  read -r _ us ut < $O/monitors.txt; read -r _ as < <(sed -n 2p $O/monitors.txt)
+  chk "the monitor is turned upright ($us): its scale is what it was (told $ut times)" "[ '$us' = 1000x1600 ] && [ '$ut' = 0 ]"
+  chk "the first monitor, unplugged and plugged in again, gets another scale: the windows follow ($as/120)" "[ '$as' = $([ $C = kwin ] && echo 180 || echo 160) ]"
+fi
+if [ -s $O/turned.txt ]; then
+  read -r tt ts tc < $O/turned.txt
+  chk "Android's display turns back while an app still draws its first frame: it has its size again ($tc), an app opened then gets its window (task $tt)" "[ '$ts' != 0 ] && [ '$tc' = cur=1600x1000 ]"
+fi
+[ -n "$AHL_START_ONLY" ] || chk "the cases of the monitors and of the turned display ran" "[ $(cat $O/monitors.txt $O/turned.txt | wc -l) = 3 ]"
 [ $(cat $O/again.txt $O/shapes.txt | wc -l) -gt 20 ] || [ -n "${AHL_START_CASES:-}$AHL_START_ONLY" ] || chk "the cases of the starts in a window ran" false
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

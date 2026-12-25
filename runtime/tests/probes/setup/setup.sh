@@ -8,5 +8,5 @@ python3 -I $T/broker/nmfake.py $O/nm.ctl host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
 export GAPP=${4:+$(readlink -f $4)} GPKG=$5 SETUP_CHECK=$D/setupcheck.sh LANG=de_CH.UTF-8   # Aurora Store's places: as seen in this language
-AHL_STARTER_APK=$(readlink -f $3) AHL_HWUI_RENDERER=skiagl bash $T/broker/pkg.sh $T $O $D/setup-in.sh; r=$?
+AHL_STARTER_APK=$(readlink -f $3) bash $T/broker/pkg.sh $T $O $D/setup-in.sh; r=$?
 kill $NM; wait $NM 2> /dev/null; exit $r

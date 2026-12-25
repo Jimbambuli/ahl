@@ -1,4 +1,4 @@
-# smoke part settingsvals: what each setting, value and button of AHL Settings does (settingsvals.sh, KWin test session; R60). Needs AHL_SETTINGS_APK.
+# smoke part settingsvals: what each setting, value and button of AHL Settings does (settingsvals.sh, KWin test session). Needs AHL_SETTINGS_APK.
 group=2
 order=430
 limit=1200

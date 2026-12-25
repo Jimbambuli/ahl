@@ -4,7 +4,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.idtest"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
-    <uses-permission android:name="android.permission.INTERNET" />   <!-- the host's abstract sockets (AHL 8.3 §9) -->
+    <uses-permission android:name="android.permission.INTERNET" />   <!-- the host's abstract sockets -->
     <application android:label="Idtest" android:hasCode="true">
         <activity android:name=".Main" android:exported="true">
             <intent-filter>

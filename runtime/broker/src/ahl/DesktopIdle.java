@@ -11,7 +11,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** Android's display follows the desktop session (AHL draft 7.3 §4): while the session is active the display stays on; when the desktop goes idle, starts its screen saver or locks, PowerManagerService puts the display to sleep (goToSleep) and wakes it when the session is active again. */
+/** Android's display follows the desktop session: while the session is active the display stays on; when the desktop goes idle, starts its screen saver or locks, PowerManagerService puts the display to sleep (goToSleep) and wakes it when the session is active again. */
 final class DesktopIdle {
     static final String LOGIN = "org.freedesktop.login1", LOGIN_PATH = "/org/freedesktop/login1", SAVER = "org.freedesktop.ScreenSaver",
             SAVER_PATH = "/org/freedesktop/ScreenSaver", INHIBIT = "org.freedesktop.portal.Inhibit", NAME = "AHL",

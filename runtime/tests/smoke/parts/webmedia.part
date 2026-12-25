@@ -6,6 +6,6 @@ files="appdrive.py notifyd.py pkg.sh webmediatest.sh"
 # what the WebView plays and draws, and what it does not fetch on its own
 part() {
   T0=$(date +%s); O=$LOGD/smoke-webmedia
-  open_part webmedia || if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/webmediatest.sh > $O.txt 2>&1
+  open_part webmedia || if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/webmediatest.sh > $O.txt 2>&1
   then echo "webmedia ok $(( $(date +%s)-T0 )) s ($O)"; else echo "webmedia FAILED ($O.txt)"; cat $O.txt; failed webmedia; fi
 }

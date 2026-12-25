@@ -21,24 +21,28 @@ ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-
 }
-# ahl_expose [-ro] PATH (in a Flatpak): the flatpak-spawn --sandbox option giving the sub-sandbox PATH, by name where directly in the sandbox directory, else by descriptor
+# ahl_expose [-ro] PATH... (in a Flatpak): adds to the array fs the flatpak-spawn --sandbox options giving the sub-sandbox each PATH, by name where directly in the sandbox directory (told without a process), else by descriptor
 ahl_expose() {
-  local ro= p; [ "$1" = -ro ] && { ro=-ro; shift; }; p=$(readlink -f $1)
-  [ -n "$AHL_NAMES" ] || AHL_NAMES=$(readlink -f "$(sed -n 's/^instance-path=//p' /.flatpak-info)/sandbox")
-  if [ "${p%/*}" = "$AHL_NAMES" ]; then echo "--sandbox-expose$ro=${p##*/}"; else echo "--sandbox-expose-path$ro=$p"; fi
+  local ro= p; [ "$1" = -ro ] && { ro=-ro; shift; }
+  [ -n "$AHL_NAMES" ] || export AHL_NAMES=$(readlink -f "$(ahl_home)")
+  for p; do
+    [ ! -L $p ] && [ "${p%/*}" -ef "$AHL_NAMES" ] || p=$(readlink -f $p)
+    if [ "${p%/*}" -ef "$AHL_NAMES" ]; then fs+=("--sandbox-expose$ro=${p##*/}"); else fs+=("--sandbox-expose-path$ro=$p"); fi
+  done
 }
 # the default data directory: in a Flatpak the instance's sandbox directory, natively $XDG_DATA_HOME/ahl
 ahl_home() {
-  if [ -f /.flatpak-info ]; then echo "$(sed -n 's/^instance-path=//p' /.flatpak-info)/sandbox"; else echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; fi
+  local l; if [ -f /.flatpak-info ]; then while read -r l; do [[ $l != instance-path=* ]] || echo "${l#*=}/sandbox"; done < /.flatpak-info; else echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; fi
 }
 # The world's /data directories that sandboxes get beside the broker (global dalvik-cache, keychain, resource-cache, ...) are directly in the data directory, /data/X a link there; ahl_shared (no broker running) moves those of an earlier layout and makes the links.
 AHL_SHARED="dalvik-cache misc/keychain resource-cache misc/shared_relro"
 ahl_shared() {
-  local x t
+  local x t d=() l=()
   for x in $AHL_SHARED; do t=$AHL_HOME/${x##*/}
     if [ -d $AHL_SYS/$x ] && [ ! -L $AHL_SYS/$x ]; then rmdir $t 2> /dev/null || true; mv -T $AHL_SYS/$x $t; fi
-    mkdir -p $t ${AHL_SYS%/}/$(dirname $x); [ "$(readlink $AHL_SYS/$x)" = $t ] || ln -sfn $t $AHL_SYS/$x
+    d+=($t) l+=($t $AHL_SYS/$x)
   done
+  mkdir -p "${d[@]}"; $AHL_TREE/broker/links "${l[@]}"
 }
 # ahl_clear_caches: the world's caches while no broker runs (AHL Settings' «Clear the cache»): compiled code, the package manager's parsed-package cache, apps' cache and code_cache; app data stays
 ahl_clear_caches() {
@@ -49,6 +53,14 @@ ahl_clear_caches() {
     d=$(realpath -ms "$a/$l/$c"); [ -d "$d" ] && [ "$(readlink -f "$d")" = "$d" ] || continue
     find "$d" -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true; done; done; done
   echo "ahl: the world's caches cleared" >> $AHL_LOG/broker.log
+}
+
+# a folder of the desktop's user
+xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
+  local n=XDG_$1_DIR v; v=${!n}
+  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
+  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
+  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
 }
 
 # FILE: keep it under 4 MB as logcat keeps its buffers: FILE -> FILE.1 -> FILE.2 (before a writer opens it anew)

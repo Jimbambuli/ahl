@@ -4,6 +4,6 @@ group=3
 order=316
 files="rpcrace.py rpcrace.sh world.sh serving.sh pwprivate.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-rpcrace   # a client gone while it sets up its RPC session ends its session, never the broker (AHL 8.3 §5)
+  T0=$(date +%s); O=$LOGD/smoke-rpcrace   # a client gone while it sets up its RPC session ends its session, never the broker
   if guard $O env bash $TREE/broker/rpcrace.sh $TREE $O > $O.txt 2>&1; then echo "rpcrace  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "rpcrace  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed rpcrace; fi
 }

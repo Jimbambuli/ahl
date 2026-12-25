@@ -1,0 +1,5 @@
+#!/bin/bash
+# AHL's command line; the tree is where the image is mounted, or unpacked. AHL_CLI: what menu entries call (broker/ahl)
+H=$(dirname "$(readlink -f "$0")")
+export AHL_TREE=$H/ahl AHL_CLI=${APPIMAGE:-$H/AppRun}
+exec bash "$H/ahl/broker/ahl" "$@"

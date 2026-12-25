@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Locale;
 
-/** The desktop's settings that a device's user sets in Android's Settings (AHL 8.3 §4, §8): the broker sets them through the same AOSP interfaces as the Settings app, so the system services do and send what they do on a device. */
+/** The desktop's settings that a device's user sets in Android's Settings: the broker sets them through the same AOSP interfaces as the Settings app, so the system services do and send what they do on a device. */
 final class DesktopState {
     static final String TIMEDATE = "org.freedesktop.timedate1", TIMEDATE_PATH = "/org/freedesktop/timedate1",
             APPEARANCE = "org.freedesktop.appearance";

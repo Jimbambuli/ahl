@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** The broker's entry in the desktop session's autostart (AHL draft 7.3 §4): while something has to come back after the world's end, the session starts the broker (ahl boot). */
+/** The broker's entry in the desktop session's autostart: while something has to come back after the world's end, the session starts the broker (ahl boot). */
 final class Autostart {
     static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");

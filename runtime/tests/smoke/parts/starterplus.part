@@ -6,6 +6,6 @@ files="appdrive.py notifyd.py pkg.sh portalfake.py starterplustest.sh"
 # what the starter app needs beyond the part starter (SA6): a recording of a start, a web link, a pinned shortcut's desktop entry
 part() {
   T0=$(date +%s); O=$LOGD/smoke-starterplus
-  open_part starterplus || if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/starterplustest.sh > $O.txt 2>&1
+  open_part starterplus || if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/starterplustest.sh > $O.txt 2>&1
   then echo "starterplus ok $(( $(date +%s)-T0 )) s ($O)"; else echo "starterplus FAILED ($O.txt)"; cat $O.txt; failed starterplus; fi
 }

@@ -1,4 +1,4 @@
-// AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue; decision F-R26): AOSP's GNSS HAL interface (android.hardware.gnss,
+// AHL's GNSS HAL (GeoClue): AOSP's GNSS HAL interface (android.hardware.gnss,
 // IGnss/default), the world's GPS where it has one (ahl.Hals declares it with the feature android.hardware.location.gps
 // alone). LocationManagerService's GNSS provider (GnssLocationProvider, unchanged) starts and stops it as on a device; its
 // locations come from the location helper (native/location.c: the place set by hand in AHL Settings with the switch "also as

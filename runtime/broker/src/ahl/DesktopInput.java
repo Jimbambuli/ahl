@@ -8,7 +8,7 @@ import android.text.InputType;
 import android.view.inputmethod.EditorInfo;
 import java.nio.charset.StandardCharsets;
 
-/** The desktop's text input (AHL 8.3 §7: text-input-v3, §9: Android's IME replaced by the desktop's input). The world's only input method is AhlInputMethod's DesktopInputMethod, which this class feeds with the Wayland bridge's text and editor state. */
+/** The desktop's text input (text-input-v3: Android's IME replaced by the desktop's input). The world's only input method is AhlInputMethod's DesktopInputMethod, which this class feeds with the Wayland bridge's text and editor state. */
 final class DesktopInput {
     private DesktopInput() {}
 

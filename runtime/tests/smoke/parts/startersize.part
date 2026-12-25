@@ -6,6 +6,6 @@ files="appdrive.py notifyd.py pkg.sh startersizetest.sh"
 # the size of an app's windows from the command line (--size)
 part() {
   T0=$(date +%s); O=$LOGD/smoke-startersize
-  open_part startersize || if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/startersizetest.sh > $O.txt 2>&1
+  open_part startersize || if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/startersizetest.sh > $O.txt 2>&1
   then echo "startersize ok $(( $(date +%s)-T0 )) s ($O)"; else echo "startersize FAILED ($O.txt)"; cat $O.txt; failed startersize; fi
 }

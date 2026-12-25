@@ -1,0 +1,24 @@
+A task's rank follows its visibility
+
+RootWindowContainer.rankTaskLayers() runs when a task changes its place, but
+the rank also tells whether the task is visible. A task that stays where it is
+while it becomes invisible kept its rank, so its process counted as one with an
+activity in a visible task (WindowProcessController.hasActivityInVisibleTask()):
+it could start activities from the background (BAL_ALLOW_FOREGROUND). Seen with
+a task that moved itself to the back before its first frame and was hidden by
+the next home key. Rank the tasks anew when a leaf task's visibility changes.
+
+diff --git a/services/core/java/com/android/server/wm/Task.java b/services/core/java/com/android/server/wm/Task.java
+--- a/services/core/java/com/android/server/wm/Task.java
++++ b/services/core/java/com/android/server/wm/Task.java
+@@ -3667,6 +3667,10 @@
+     @Override
+     protected boolean onChildVisibleRequestedChanged(@Nullable WindowContainer child) {
+         if (!super.onChildVisibleRequestedChanged(child)) return false;
++        if (isLeafTask()) {
++            // Only the visible tasks have a rank, and the tasks may keep their order.
++            mRootWindowContainer.invalidateTaskLayers();
++        }
+         sendTaskFragmentParentInfoChangedIfNeeded();
+         return true;
+     }

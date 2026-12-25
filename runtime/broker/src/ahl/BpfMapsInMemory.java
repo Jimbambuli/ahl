@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/** ConnectivityService's BPF maps in memory (AHL draft 7.2 §4, §12): on a device bpfloader pins them in /sys/fs/bpf/net_shared and the kernel enforces them; here the maps live in this process and nothing is enforced by the kernel. */
+/** ConnectivityService's BPF maps in memory: on a device bpfloader pins them in /sys/fs/bpf/net_shared and the kernel enforces them; here the maps live in this process and nothing is enforced by the kernel. */
 final class BpfMapsInMemory {
     private BpfMapsInMemory() { }
 

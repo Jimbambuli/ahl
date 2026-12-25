@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * AHL's Bluetooth stack (AHL 8.3 §8, named exception Bluetooth): the service BluetoothManagerService binds in the place of
+ * AHL's Bluetooth stack (a deliberate deviation from a device: Bluetooth): the service BluetoothManagerService binds in the place of
  * AOSP's Bluetooth app (as com.android.bluetooth.btservice.AdapterService, the name it asks for). Linux has the adapter:
  * the desktop's BlueZ runs it. This service is Android's view of that adapter, through the Bluetooth helper (Helper,
  * Protocol), which alone talks to BlueZ:
@@ -456,7 +456,7 @@ public class StackService extends Service implements Helper.Listener {
 
     /**
      * A pairing this world made is removed at BlueZ (the device with it, as BlueZ has it). False, and nothing removed: a
-     * pairing of the desktop, which the helper keeps apart (decision of 15.12.2026), or none.
+     * pairing of the desktop, which the helper keeps apart, or none.
      */
     boolean removeBond(BluetoothDevice device) {
         Protocol.Device d = device(device);

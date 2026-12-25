@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** AOSP's system services of services.jar, started by SystemServiceManager in SystemServer's order as data/system-services.txt names them (AHL draft 7.2 §4). */
+/** AOSP's system services of services.jar, started by SystemServiceManager in SystemServer's order as data/system-services.txt names them. */
 final class SystemServices {
     static android.content.Context ctx;
     private static com.android.server.SystemServiceManager ssm;
@@ -521,6 +521,8 @@ final class SystemServices {
         });
         // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential. AHL: the product's upgrade steps of the settings of an older world.
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
+        // Android's colors from the desktop's accent color, before the first app
+        steps.put("desktoptheme", () -> DesktopTheme.start(ctx));
         steps.put("boot", () -> {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},

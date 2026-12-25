@@ -1,6 +1,6 @@
 package ahl;
 
-/** The memory of the processes the system zygote forks, as ActivityManagerService measures it (AHL draft 8.3 §6.4): Debug.getMemoryInfo and getPss read /proc/PID/smaps, which a Flatpak's kernel refuses this process, so each sandbox's processes hand over a descriptor of their own smaps on a socket served here. */
+/** The memory of the processes the system zygote forks, as ActivityManagerService measures it: Debug.getMemoryInfo and getPss read /proc/PID/smaps, which a Flatpak's kernel refuses this process, so each sandbox's processes hand over a descriptor of their own smaps on a socket served here. */
 final class ProcessMemory {
     static String serve(String name) {
         String path = Broker.sockDir + "/" + name + ".smaps";

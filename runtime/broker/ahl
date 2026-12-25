@@ -9,9 +9,10 @@
 #          --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
 #          ARGS                          an intent, as the arguments of Android's `am start`
 #        ahl [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
-#        ahl --setup-aurora | --setup-microg | --setup-auth | --version | --help
+#        ahl --setup-aurora | --setup-microg | --setup-auth | --setup-sandbox | --version | --help
 #        (--setup-auth: once, with sudo: polkit's action of AHL on the host, so that the desktop's password confirms a key of
 #        Android where the desktop has no fingerprint reader; in a Flatpak it prints the command for the host)
+#        (--setup-sandbox: once, with sudo, where Ubuntu's AppArmor keeps AHL from its sandboxes: a profile for this file; not in a Flatpak)
 #        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
@@ -29,13 +30,17 @@
 set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
 D=${XDG_DATA_HOME:-$HOME/.local/share}
-. $T/broker/layout.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
+. $T/broker/layout.sh; . $T/broker/host.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
 # In a Flatpak the portal passes a sub-sandbox the directories in the sandbox directory by name (layout.sh: ahl_expose); others each take a descriptor, over the session bus's limit of 16 per message
 if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
   [ "$(readlink -m "$W")" = "$(readlink -m "$(ahl_home)")" ] || { echo "ahl: AHL_HOME ($W) is not the Flatpak's sandbox directory $(ahl_home): in the Flatpak the data directory is that one (unset AHL_HOME)" >&2; exit 1; }
   W=$(ahl_home); ahl_layout $W   # by that path (the sub-sandboxes have no other)
 fi
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
+# an AppImage (AHL_CLI: its file): what menu entries call is a link to it beside the data directory, which every start sets anew, so that they outlast a new name or
+# place of the file; the world does not reach the link. Its own programs before the system's
+CLI=$AHL_CLI; if [ -n "$CLI" ] && [ ! -f /.flatpak-info ]; then CLI=$W.AppImage; mkdir -p ${W%/*}; [ "$(readlink "$CLI")" = "$AHL_CLI" ] || ln -sfn "$AHL_CLI" "$CLI"; fi
+[ ! -d $T/bin ] || export PATH=$(readlink -f $T/bin):$PATH
 STARTER=io.github.jimbambuli.ahl.settings VERSION=$(cat $T/data/version 2> /dev/null || echo unknown) ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }
 # a broker serves: its socket is there and its process lives (it holds run/alive.lock); a crashed one leaves the socket, and its sandbox holding broker.lock ends only a while later
@@ -63,7 +68,7 @@ newlog() {
   for f in $AHL_LOG/broker.log $AHL_LOG/*.*.log; do [ ! -s "$f" ] || { mv -f "$f" "$f.1"; rm -f "$f.2"; }; done
   : > $AHL_LOG/broker.log
 }
-start_broker() { short_enough; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
+start_broker() { short_enough; [ -f /.flatpak-info ] || host_ready || failed 1 "$HOST_MISSING"; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
 # The splash screen (native/splash.c) while the world starts, until the app's first window; not without a display or when switched off in app-config. AHL_SPLASH=0: none (tests).
 SHOW= SPLASH=
@@ -83,7 +88,7 @@ splash_end() {
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   for i in $(seq 300); do running || break; serving && { current && return 0; continue; }; sleep 0.1; done   # starting, ending (also after a crash), or replaced
-  rm -f $W/run/sock/shell.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
+  rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
   splash; newlog
   local bp; launch
   export AHL_WAIT=1
@@ -93,14 +98,9 @@ start_broker_locked() {
 launch() {
   local fs v what=${1:-broker}
   if [ -f /.flatpak-info ]; then
-    # the new instance has this one's rights but not every variable: only what the session, Flatpak and graphics drivers need
+    # the new instance has this one's rights but not every variable (host.sh)
     fs=(--directory=/)
-    for v in $(compgen -e); do case $v in
-      XDG_ACTIVATION_TOKEN) fs+=("--unset-env=$v");;   # this command's
-      AHL_*) fs+=("--env=$v=${!v}");;
-      HOME|PATH|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_*|TZ|WAYLAND_DISPLAY|XDG_*|HOST_XDG_*|FLATPAK_*|DBUS_*|PULSE_SERVER|LD_LIBRARY_PATH|container) ;;
-      ALSA_*|GST_*|GI_*|PYTHONUSERBASE|MESA_*|LIBGL_*|GALLIUM_*|LIBVA_*|VK_*|DRI_PRIME|__EGL_*|__GL*|__NV*|__VK_*) ;;
-      *) fs+=("--unset-env=$v");; esac; done
+    for v in $(compgen -e); do if ! session_env $v; then fs+=("--unset-env=$v"); elif [[ $v == AHL_* ]]; then fs+=("--env=$v=${!v}"); fi; done
     setsid flatpak-spawn "${fs[@]}" bash $AHL_B/ahl $what "$(readlink /proc/self/ns/pid)" > /dev/null 2>> $AHL_LOG/broker.log < /dev/null 8>&- 9>&- &
   else env -u XDG_ACTIVATION_TOKEN setsid bash $AHL_B/ahl $what > /dev/null 2>> $AHL_LOG/broker.log < /dev/null 8>&- 9>&- &
   fi
@@ -142,29 +142,16 @@ run_broker() {
   local v
   [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
   if [ -f /.flatpak-info ]; then v=portal; else v=$D; fi
-  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$v} AHL_CLI=$T/broker/ahl   # the tree's path (its store dir changes with each build)
+  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$v} AHL_CLI=${CLI:-$T/broker/ahl}   # the tree's path (its store dir changes with each build)
   # the session's autostart (ahl.Autostart): XDG autostart natively, the Background portal in a Flatpak
   if [ -f /.flatpak-info ]; then v=portal; else v=${XDG_CONFIG_HOME:-$HOME/.config}/autostart; fi
   export AHL_AUTOSTART=${AHL_AUTOSTART-$v}
   for v in AHL_PIPEWIRE AHL_DESKTOP_DATA AHL_AUTOSTART; do [ -z "${!v}" ] && unset $v; done
   export HOSTNAME   # the machine's name, as bash has it: a recording leaves it out (ahl.Recording)
   version > $W/run/version; rm -f $W/run/update
-  # the broker in the device world: in this sandbox in a Flatpak, natively in one of its own (world_sandbox)
+  # the broker in the device world: in this sandbox in a Flatpak, natively in one of its own (host.sh)
   if [ -f /.flatpak-info ]; then bash $AHL_B/device-world.sh || true   # waited for: its sandbox ends with this process
   else world_sandbox || true; fi
-}
-
-# Natively the device world gets a sandbox like the Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker checks namespaces by realpath), the host's user files, /sys and passed-on devices; own pid namespace, ends with the broker.
-world_sandbox() {
-  local e r d sb=(bwrap --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
-    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc
-    --bind /sys /sys)
-  for d in /home /run /var /tmp /opt /srv /mnt /media; do sb+=(--bind-try $d $d); done
-  [ "${AHL_AUTOSTART#/}" = "$AHL_AUTOSTART" ] || { mkdir -p "$AHL_AUTOSTART" && sb+=(--bind "$AHL_AUTOSTART" "$AHL_AUTOSTART"); }
-  for d in /dev/dri /dev/input /dev/snd /dev/udmabuf /dev/net/tun; do sb+=(--dev-bind-try $d $d); done
-  for e in $T/*; do r=$(readlink -f $e); sb+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && sb+=(--ro-bind $r $r); done
-  # its bwrap ignores SIGTERM, which would end the world with it at once; device-world.sh has the default again
-  ( trap '' TERM; exec "${sb[@]}" --setenv AHL_TREE /app/ahl --setenv AHL_HOME $W env --default-signal=TERM bash /app/ahl/broker/device-world.sh )
 }
 
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox; in a Flatpak they are in another pid namespace (flatpak kill)
@@ -173,11 +160,14 @@ kill_broker() {
   [ -z "$p" ] || { echo "ahl: the broker does not answer, killed" >&2; kill -9 $p 2> /dev/null || true; }
 }
 
+# the start of an app needs no shell process: the broker runs it (ahl.Commands), but one with a file (its standard input), and that of an earlier version
+direct() { case $1 in start) [[ $3 != /* && $3 != file:* ]];; shortcut) ;; *) false;; esac && { [ -n "$AHL_WAIT" ] || [ -S $sock ]; }; }
 # its log: the last run of each command. 69: the broker ended meanwhile. 68: no broker took the command (the one found had just ended): then this command starts the services anew and runs again
 cmd() {
-  local rc try
+  local rc try sock=$W/run/sock/ahl.sock
   for try in 1 2 3; do rc=0
-    env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    if direct "$@"; then $AHL_B/ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    else env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?; fi
     [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
     started; WAITER=; exec 9>&-; sleep 0.2; start_broker
   done
@@ -283,7 +273,7 @@ options() {
     --allow-old-target) ALLOW_OLD=1;;
     --purge) purge=1;;
     --install|--remove) { [ -z "$mode" ] && [ $# -gt 1 ]; } || wrong "$1 needs one argument"; mode=$1 arg=$2; shift;;
-    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
+    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--setup-sandbox|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
     -h|--help) usage; exit 0;;
     -*) wrong "unknown option $1";;
     *) break;;
@@ -301,6 +291,7 @@ options() {
     --remove) start_broker; cmd uninstall "${keep[@]}" "$arg";;
     --remove-all) start_broker; cmd remove-all "${keep[@]}";;
     --setup-auth) setup_auth;;
+    --setup-sandbox) setup_sandbox;;
     --setup-*) start_broker; setup ${mode#--setup-};;
     *)
       [ $# -gt 0 ] || wrong "no APK given"
@@ -330,6 +321,7 @@ case $1 in
     exec 7> $W/broker.lock; flock -n 7 || exit 1
     trap : TERM   # systemd ends a session's or an app's scope with SIGTERM to all: the broker writes first, this one ends with it
     rm -f $AHL_RUN/restart
+    [ -f /.flatpak-info ] || host_scope
     run_broker
     # the world restarted (AHL Settings): anew, with the starter app shown
     while r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
@@ -344,7 +336,8 @@ case $1 in
     exec 7> $W/broker.lock; flock 7; exec 6>&-
     trap : TERM   # as broker
     [ "$(cat $W/run/update 2>/dev/null)" = "$(version)" ] || exit 0   # stopped meanwhile, or another version is newer
-    newlog; run_broker
+    newlog; [ -f /.flatpak-info ] || host_scope
+    run_broker
     # whatever the broker left (lost sub-sandboxes) ends with it: everything in this pid namespace
     if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
   boot) AHL_BOOT=1 start_broker; started;;

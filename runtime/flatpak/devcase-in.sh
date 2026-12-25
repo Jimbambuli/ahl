@@ -499,7 +499,7 @@ case $C in
     for i in $(seq 200); do grep -qE 'hwc3-wayland: task -[0-9]+: first frame' $O/logcat.txt && break; sleep 0.1; done; sleep 2; foc dialog
     app $A/contract.apk io.github.jimbambuli.ahl.contract
     for i in $(seq 300); do grep -qs 'CONTRACT details started' $O/logcat.txt && break; sleep 0.1; done; sleep 3; foc beside;;
-  zygend)   # an app's zygote and portal sub-sandbox end with its last process, the next start starts them anew (AHL 8.3 §6.4)
+  zygend)   # an app's zygote and portal sub-sandbox end with its last process, the next start starts them anew
     zc() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2> /dev/null | grep -q '^zygote64' && echo $p; done | wc -l; }   # zygotes
     app $A/hello.apk io.github.jimbambuli.ahl.hello; zc > $O/zc1.txt
     sh activity force-stop io.github.jimbambuli.ahl.hello

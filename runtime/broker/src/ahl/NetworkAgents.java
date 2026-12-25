@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The desktop's networks as NetworkAgents of a NetworkProvider (AHL 8.3 §9): a NetworkAgent maps each NetworkManager network, as a device's Wi-Fi or Ethernet service registers its networks with the unchanged ConnectivityService. */
+/** The desktop's networks as NetworkAgents of a NetworkProvider: a NetworkAgent maps each NetworkManager network, as a device's Wi-Fi or Ethernet service registers its networks with the unchanged ConnectivityService. */
 final class NetworkAgents {
     private final Context ctx;
     private final Handler handler;

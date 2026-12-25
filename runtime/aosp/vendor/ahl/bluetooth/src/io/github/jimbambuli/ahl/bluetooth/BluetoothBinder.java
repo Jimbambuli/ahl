@@ -224,7 +224,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
         Protocol.Device d = mService.device(device); return d == null || d.alias.isEmpty() ? null : d.alias;
     }
     /** A device's alias is the desktop's: refused after AOSP's checks, also for an app with a companion device association
-     *  (a named rejection, decision of 17.12.2026: the name the user gave a device is the desktop's) */
+     *  (a named rejection: the name the user gave a device is the desktop's) */
     @Override public int setRemoteAlias(BluetoothDevice device, String name, AttributionSource attributionSource) {
         if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, "setRemoteAlias")) return BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ALLOWED;
         if (name != null && name.isEmpty()) throw new IllegalArgumentException("alias cannot be the empty string");

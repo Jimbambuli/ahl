@@ -23,8 +23,7 @@
 // sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), the shell a third
 // one (below), other apps none.
 // The sandbox of the system's packages (box.sh appzygote: one for all of them, their processes under one kernel uid) has
-// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decisions P1 of 18.12.2026
-// and 20.12.2026: the phone process, AOSP's TeleService of the uid radio, and the uid system's apps, Settings, set
+// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (the phone process, AOSP's TeleService of the uid radio, and the uid system's apps, Settings, set
 // properties as on a device). A sender there
 // has no context of its own: its environment is not read. Its context is the one seapp_contexts gives its Android uid, which
 // the broker knows by its record of the process' fork (ahl.Hals: the control socket's question ahl.context_of, the pid as
@@ -32,7 +31,7 @@
 // and system (user=system seinfo=platform domain=system_app) alone; every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
 // checks as above, on that context.
 // The shell's sandbox (box.sh am: every process in it is the shell, uid 2000) has the socket /dev/socket/PROP_SERVICE_NAME_shell
-// at its /dev/socket/PROP_SERVICE_NAME (owner's decision of 21.12.2026): its senders have the context seapp_contexts gives
+// at its /dev/socket/PROP_SERVICE_NAME: its senders have the context seapp_contexts gives
 // the shell (user=shell domain=shell), and init's checks as above decide (AOSP's policy: debug.*, log.tag.* ...).
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.

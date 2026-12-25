@@ -3,9 +3,9 @@ Wifi: Wi-Fi that another system runs
 Android's Wi-Fi service drives the radio itself. In AHL the desktop's network
 manager does. With config_wifiExternallyManaged no ClientModeManager is
 started. A service of that other system (IExternalWifiController) reports
-state, connection, scan results and saved networks, which the framework gives
-to apps with the usual broadcasts, and takes scan requests. The default is
-false.
+state, bands, connection, scan results and saved networks, which the framework
+gives to apps with the usual broadcasts, and takes scan requests. The default
+is false.
 
 diff --git a/framework/java/android/net/wifi/IExternalWifiController.aidl b/framework/java/android/net/wifi/IExternalWifiController.aidl
 new file mode 100644
@@ -58,7 +58,7 @@ diff --git a/framework/java/android/net/wifi/IWifiManager.aidl b/framework/java/
 +
 +    void setExternalWifiController(in IExternalWifiController controller);
 +
-+    void updateExternalWifiState(int wifiState, in WifiInfo wifiInfo, in DhcpInfo dhcpInfo);
++    void updateExternalWifiState(int wifiState, int bands, in WifiInfo wifiInfo, in DhcpInfo dhcpInfo);
 +
 +    void updateExternalScanResults(in List<ScanResult> scanResults, boolean succeeded);
 +
@@ -90,7 +90,52 @@ diff --git a/service/ServiceWifiResources/res/values/overlayable.xml b/service/S
 diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/service/java/com/android/server/wifi/ActiveModeWarden.java
 --- a/service/java/com/android/server/wifi/ActiveModeWarden.java
 +++ b/service/java/com/android/server/wifi/ActiveModeWarden.java
-@@ -3069,6 +3069,16 @@ public class ActiveModeWarden {
+@@ -1497,8 +1497,15 @@ public class ActiveModeWarden {
+         return true;
+     }
+ 
++    /** Another system runs the Wi-Fi radio: no ClientModeManager, whatever the toggles say. */
++    private boolean isWifiExternallyManaged() {
++        return mResourceCache.getBoolean(R.bool.config_wifiExternallyManaged);
++    }
++
+     private ActiveModeManager.ClientRole getRoleForPrimaryOrScanOnlyClientModeManager() {
+-        if (mSettingsStore.isWifiToggleEnabled()) {
++        if (isWifiExternallyManaged()) {
++            return null;
++        } else if (mSettingsStore.isWifiToggleEnabled()) {
+             return ROLE_CLIENT_PRIMARY;
+         } else if (mWifiController.shouldEnableScanOnlyMode()) {
+             return ROLE_CLIENT_SCAN_ONLY;
+@@ -2226,7 +2233,8 @@ public class ActiveModeWarden {
+                     // (getConfigWiFiDisableInECBM == true), don't use the
+                     // generic method to handle toggle change since that may put wifi in
+                     // connectivity mode (since wifi toggle may actually be on underneath)
+-                    if (getCurrentState() == mDisabledState && scanInProgress) {
++                    if (getCurrentState() == mDisabledState && scanInProgress
++                            && !isWifiExternallyManaged()) {
+                         // go to scan only mode.
+                         startScanOnlyClientModeManager(requestorWs);
+                         transitionTo(mEnabledState);
+@@ -2387,7 +2395,7 @@ public class ActiveModeWarden {
+ 
+         private boolean shouldEnableSta() {
+             return (mSettingsStore.isWifiToggleEnabled() || shouldEnableScanOnlyMode())
+-                    && !mSettingsStore.isSatelliteModeOn();
++                    && !mSettingsStore.isSatelliteModeOn() && !isWifiExternallyManaged();
+         }
+ 
+         private void handleStaToggleChangeInDisabledState(WorkSource requestorWs) {
+@@ -3022,7 +3030,7 @@ public class ActiveModeWarden {
+         return (mBandsSupported.get() & band) != 0;
+     }
+ 
+-    private void setBandSupported(@WifiScanner.WifiBand int bands) {
++    void setBandSupported(@WifiScanner.WifiBand int bands) {
+         mBandsSupported.set(bands);
+         saveStaBandsToConfigStoreIfNecessary(bands);
+         if (mVerboseLoggingEnabled) {
+@@ -3069,6 +3077,16 @@ public class ActiveModeWarden {
          }
      }
  
@@ -111,7 +156,7 @@ diff --git a/service/java/com/android/server/wifi/ExternallyManagedWifi.java b/s
 new file mode 100644
 --- /dev/null
 +++ b/service/java/com/android/server/wifi/ExternallyManagedWifi.java
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,171 @@
 +/*
 + * Copyright (C) 2026 Jimbambuli
 + *
@@ -187,10 +232,13 @@ new file mode 100644
 +    }
 +
 +    /**
-+     * The state the external system reports: one of WIFI_STATE_*, the connection (null: not
-+     * connected) and its DHCP info. Sends what a primary ClientModeManager sends when they change.
++     * The state the external system reports: one of WIFI_STATE_*, the bands its device has, the
++     * connection (null: not connected) and its DHCP info. Sends what a primary ClientModeManager
++     * sends when they change.
 +     */
-+    public void update(int wifiState, @Nullable WifiInfo wifiInfo, @Nullable DhcpInfo dhcpInfo) {
++    public void update(int wifiState, int bands, @Nullable WifiInfo wifiInfo,
++            @Nullable DhcpInfo dhcpInfo) {
++        mActiveModeWarden.setBandSupported(bands);
 +        if (wifiState != WIFI_STATE_ENABLED) wifiInfo = null;
 +        int previousState = mWifiState;
 +        WifiInfo previousInfo = mWifiInfo;
@@ -423,7 +471,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
          mSettingsStore = mWifiInjector.getWifiSettingsStore();
          mPowerManager = mContext.getSystemService(PowerManager.class);
          mAppOps = (AppOpsManager) mContext.getSystemService(Context.APP_OPS_SERVICE);
-@@ -3900,7 +3903,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -3913,7 +3916,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
          }
          int finalTargetConfigUid = targetConfigUid;
          List<WifiConfiguration> configs = mWifiThreadRunner.call(
@@ -433,7 +481,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
                  Collections.emptyList(), TAG + "#getConfiguredNetworks");
          if (isTargetSdkLessThanQOrPrivileged && !callerNetworksOnly) {
              return new ParceledListSlice<>(
-@@ -3964,7 +3968,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -3977,7 +3981,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
              mLog.info("getPrivilegedConfiguredNetworks uid=%").c(callingUid).flush();
          }
          List<WifiConfiguration> configs = mWifiThreadRunner.call(
@@ -443,7 +491,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
                  Collections.emptyList(), TAG + "#getPrivilegedConfiguredNetworks");
          return new ParceledListSlice<>(
                  WifiConfigurationUtil.convertMultiTypeConfigsToLegacyConfigs(configs, false));
-@@ -5817,6 +5822,67 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -5830,6 +5835,69 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                          standard), false, TAG + "#isWifiStandardSupported");
      }
  
@@ -462,17 +510,19 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
 +    }
 +
 +    /**
-+     * Wi-Fi that another system runs (config_wifiExternallyManaged): its state, connection (null:
-+     * not connected) and DHCP info. Only for the network stack.
++     * Wi-Fi that another system runs (config_wifiExternallyManaged): its state, the bands of its
++     * device (WifiScanner.WIFI_BAND_*), connection (null: not connected) and DHCP info. Only for the
++     * network stack.
 +     */
 +    @Override
-+    public void updateExternalWifiState(int wifiState, WifiInfo wifiInfo, DhcpInfo dhcpInfo) {
++    public void updateExternalWifiState(int wifiState, int bands, WifiInfo wifiInfo,
++            DhcpInfo dhcpInfo) {
 +        enforceNetworkStackPermission();
 +        if (mExternallyManagedWifi == null) {
 +            throw new UnsupportedOperationException("Wi-Fi is not externally managed");
 +        }
 +        mWifiThreadRunner.post(
-+                () -> mExternallyManagedWifi.update(wifiState, wifiInfo, dhcpInfo),
++                () -> mExternallyManagedWifi.update(wifiState, bands, wifiInfo, dhcpInfo),
 +                TAG + "#updateExternalWifiState");
 +    }
 +
@@ -511,7 +561,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
      /**
       * Return the DHCP-assigned addresses from the last successful DHCP request,
       * if any.
-@@ -5831,6 +5897,10 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -5844,6 +5912,10 @@ public class WifiServiceImpl extends IWifiManager.Stub {
          if (mVerboseLoggingEnabled) {
              mLog.info("getDhcpInfo uid=%").c(callingUid).flush();
          }

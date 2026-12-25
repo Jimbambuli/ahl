@@ -1,4 +1,4 @@
-// AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue): AOSP's GNSS HAL interface, IGnss/default, whose locations are the desktop's,
+// AHL's GNSS HAL (GeoClue): AOSP's GNSS HAL interface, IGnss/default, whose locations are the desktop's,
 // from the location helper (native/location.c, glibc: GeoClue through the location portal), which starts it with its socket
 // (ahl_location.h). A process in a sandbox of its own, no bus.
 

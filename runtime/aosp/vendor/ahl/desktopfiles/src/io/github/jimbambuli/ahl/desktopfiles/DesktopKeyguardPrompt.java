@@ -25,6 +25,7 @@ public final class DesktopKeyguardPrompt extends Activity {
         super.onCreate(b);
         setTaskDescription(new ActivityManager.TaskDescription(getString(getResources().getIdentifier("screen_lock", "string", "android"))));   // the desktop's window title (else the app's label); the framework's private string
         if (b != null) return;   // recreated: the prompt in it is still there
+        if (!DesktopKeyguard.locked(this)) { end(false); return; }
         Intent i = getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent(null, null);
         if (i == null) { end(false); return; }   // no credential (any more)
         try { startActivityForResult(i, CONFIRM); }

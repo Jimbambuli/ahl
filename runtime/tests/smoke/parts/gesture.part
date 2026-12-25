@@ -1,4 +1,4 @@
-# smoke part gesture: the desktop's touch gestures for an app (gesture.sh, a KWin test session; owner 19.12.2026, R28): the
+# smoke part gesture: the desktop's touch gestures for an app (gesture.sh, a KWin test session): the
 # left button held a long press, Ctrl + wheel a pinch and Ctrl + Shift + wheel a turn of two fingers around the pointer, a
 # touchpad's pinch (gestureproxy.py) the same, its swipe and hold no app's, Shift + wheel the wheel, the app's setting off.
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
