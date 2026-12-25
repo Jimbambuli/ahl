@@ -91,6 +91,8 @@ bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 
 # locked again by the display's sleep, the process ends: still locked, until the PIN
 key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg | grep -q showing"; kg > $O/b-kg-relocked.txt
 key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
+# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing
+app_kill $DF; await 30 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
@@ -273,6 +275,7 @@ chk "world 2: ... Android locked by them, as a device (lockNow), and the keyguar
 chk "world 2: the dialog's process ended while it showed: the app gets a cancel" "stepped b-dialog-died"
 chk "world 2: locked by the display's sleep, the process ended: still locked, Android's prompt, the PIN unlocks" \
   "grep -q 'showing true.*relocked true' $O/b-kg-relocked.txt && stepped b-relocked-prompt && grep -q 'showing false' $O/b-kg-confirmed.txt"
+chk "world 2: ... the process ended right after the PIN: no second prompt, unlocked" "grep -q ResumedActivity $O/b-after-confirmed.txt && ! grep -q 'DesktopKeyguardPrompt\|ConfirmLockPassword\|ConfirmDeviceCredential\|DesktopBiometricPrompt' $O/b-after-confirmed.txt && [ \$(grep -c 'showing false' $O/b-kg-confirmed.txt) = 2 ]"
 chk "world 2: the prompts' windows have their own titles on the desktop (Screen lock, the app's title), not the package's label" \
   "grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Screen lock ' $O/b-broker.log && grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Key ' $O/b-broker.log"
 chk "world 3: the prompt cancelled: the start ends locked, the user stays locked" \
