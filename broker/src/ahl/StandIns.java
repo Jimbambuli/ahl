@@ -3,7 +3,9 @@ package ahl;
 /**
  * Stand-ins of the device-ART broker for native services and HAL instances that AHL does not run yet
  * (data/system-services.txt names each and why): a method the line names (zero:M,N,... or zero:*) answers with zero values,
- * every other fails with EX_UNSUPPORTED_OPERATION, so that the caller sees the gap. Installd, Vold, Netstats and Netd answer more.
+ * every other one is named there as refused and fails as the native service would (ServiceSpecificException), which its callers in
+ * the system handle. Installd, Vold, Netstats and Netd answer more; Netstats, which apps reach, refuses nothing.
+ * tools/standin-list.py checks at the build that no method is missing.
  */
 final class StandIns {
     private static final java.util.Set<String> SEEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -39,10 +41,10 @@ final class StandIns {
             if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags);
             String m = method(getInterfaceDescriptor(), code);
             boolean answered = zero == null || zero.contains(m);
-            if (SEEN.add(name + "/" + code)) D.log("stand-in: " + name + " " + m + " from uid " + getCallingUid() + (answered ? "" : ": unsupported"));
+            if (SEEN.add(name + "/" + code)) D.log("stand-in: " + name + " " + m + " from uid " + getCallingUid() + (answered ? "" : ": refused"));
             if (reply == null) return true;   // oneway
             if (!answered) {
-                reply.writeException(new UnsupportedOperationException("AHL stand-in " + name + ": " + m + " is not implemented"));
+                reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.EOPNOTSUPP, name + ": " + m));
                 return true;
             }
             // 8 zero bytes read as 0, false, null, an empty array or 0L (a Java proxy reads zeros past the end anyway)
@@ -140,6 +142,12 @@ final class StandIns {
                 data.enforceInterface("android.os.IVold");
                 reply.writeNoException();
                 reply.writeLong(new java.io.File("/data").getTotalSpace());
+                return true;
+            }
+            if (m.equals("getStorageRemainingLifetime")) {   // unknown, as vold without the health HAL's data
+                data.enforceInterface("android.os.IVold");
+                reply.writeNoException();
+                reply.writeInt(-1);
                 return true;
             }
             if (!m.equals("prepareUserStorage")) return super.onTransact(code, data, reply, flags);
@@ -405,9 +413,11 @@ final class StandIns {
     }
 
     /** netstats as far as TrafficStats needs it: NetworkStatsService lives in service-connectivity, whose native library needs
-     *  BPF, so nothing is counted and every statistic is TrafficStats.UNSUPPORTED. Every other call as a stand-in */
+     *  BPF, so nothing is counted per app (TrafficStats.UNSUPPORTED); the total and an interface's come from the kernel (HostTraffic).
+     *  Every other call as a stand-in */
     static final class Netstats extends StandIn {
         private final String descriptor;
+        private final java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method(descriptor, code);
@@ -443,8 +453,40 @@ final class StandIns {
                 reply.writeNoException();
                 return true;
             }
-            if (!m.equals("getRateLimitCacheConfig") && !m.equals("getUidStatsForTransport") && !(m.startsWith("get") && m.endsWith("Stats") && !m.equals("getDataLayerSnapshotForUid")))
-                return super.onTransact(code, data, reply, flags);
+            if (m.equals("registerUsageCallback")) {   // NetworkStatsService's checks and a request to unregister; no traffic, so no call
+                data.enforceInterface(descriptor);
+                String pkg = java.util.Objects.requireNonNull(data.readString(), "calling package is null");
+                android.net.DataUsageRequest q = java.util.Objects.requireNonNull(data.readTypedObject(android.net.DataUsageRequest.CREATOR), "DataUsageRequest is null");
+                java.util.Objects.requireNonNull(q.template, "NetworkTemplate is null");
+                java.util.Objects.requireNonNull(data.readStrongBinder(), "callback is null");
+                String[] own = SystemServices.ctx.getPackageManager().getPackagesForUid(getCallingUid());
+                if (own == null || !java.util.Arrays.asList(own).contains(pkg)) throw new SecurityException(pkg + " does not belong to uid " + getCallingUid());
+                reply.writeNoException();
+                reply.writeTypedObject(new android.net.DataUsageRequest(requests.incrementAndGet(), q.template, q.thresholdInBytes), 0);
+                return true;
+            }
+            if (m.equals("getDataLayerSnapshotForUid")) {   // hidden API of old apps: nothing counted
+                data.enforceInterface(descriptor);
+                reply.writeNoException();
+                reply.writeTypedObject(new android.net.NetworkStats(android.os.SystemClock.elapsedRealtime(), 0), 0);
+                return true;
+            }
+            if (m.equals("getMobileIfaces")) {
+                data.enforceInterface(descriptor);
+                reply.writeNoException();
+                reply.writeStringArray(HostTraffic.mobile());
+                return true;
+            }
+            long[] counts = null;   // StatsResult's: received bytes and packets, sent bytes and packets
+            if (m.equals("getTotalStats")) counts = HostTraffic.total();
+            else if (m.equals("getIfaceStats")) {
+                data.enforceInterface(descriptor);
+                counts = HostTraffic.of(java.util.Objects.requireNonNull(data.readString()));
+            }
+            switch (m) {
+                case "getRateLimitCacheConfig": case "getUidStatsForTransport": case "getUidStats": case "getIfaceStats": case "getTotalStats": break;
+                default: return super.onTransact(code, data, reply, flags);
+            }
             try {
                 Class<?> r = null;
                 for (java.lang.reflect.Method x : Class.forName(descriptor).getMethods()) if (x.getName().equals(m)) r = x.getReturnType();
@@ -455,8 +497,9 @@ final class StandIns {
                 Object[] a = new Object[c.getParameterCount()];
                 for (int i = 0; i < a.length; i++) a[i] = c.getParameterTypes()[i] == long.class ? -1L : c.getParameterTypes()[i] == int.class ? (Object) 0 : c.getParameterTypes()[i] == boolean.class ? (Object) false : null;
                 c.setAccessible(true);
+                if (counts != null) for (int i = 0; i < a.length; i++) a[i] = counts[i];
                 Object o = c.newInstance(a);
-                if (SEEN.add("netstats/" + m)) D.log("stand-in: netstats " + m + ": " + o);
+                if (SEEN.add("netstats/" + m)) D.log("stand-in: netstats " + m + (counts == null ? ": " + o : ": the kernel's counters"));
                 reply.writeNoException();
                 reply.writeTypedObject((android.os.Parcelable) o, 0);
                 return true;

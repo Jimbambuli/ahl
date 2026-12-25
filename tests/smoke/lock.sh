@@ -74,14 +74,16 @@ bprompt credentialoptions1; tap id/fallback_button BiometricPrompt; step b-optio
 bprompt credentialoptions2; tap id/fallback_button BiometricPrompt; sleep 1; shot credentialpage; tap ImageButton BiometricPrompt; sleep 1; tap id/fallback_button BiometricPrompt; sleep 1
 tap Button#2 BiometricPrompt; step b-option2 'DEV bio option 1'; sleep 1
 bprompt credentiallist; tap id/button_fallback BiometricPrompt; sleep 1; shot credentiallistpage; tap Button#1 BiometricPrompt; sleep 1; shot credentiallistpin; text 1234; key ENTER; step b-list 'DEV bio succeeded 1'
-# wrong PINs in the dialog: told and counted (DevicePolicyManagerService), after five LockSettingsService's timeout; the right one then
+# wrong PINs in the dialog: told and counted (DevicePolicyManagerService)
 dlg() { dumpsys activity $DF/.DesktopBiometricPrompt 2>/dev/null | grep -a '^ *message: '; }
 wrong() { text $1; key ENTER; await 10 eval "dlg | grep -q '$2'" && echo "b-wrong-$1 ok" >> $O/steps.txt; }
 bprompt credential; wrong 0001 'Wrong PIN'; shot wrongpin; ls -l $AHL_SYS/system/device_policies.xml > $O/b-attempts.txt; grep -ac failed-password-attempts $AHL_SYS/system/device_policies.xml >> $O/b-attempts.txt
-for i in 2 3 4; do wrong 000$i 'Wrong PIN'; sleep 1; done; wrong 0005 'Too many incorrect attempts'; shot timeout; dlg > $O/b-timeout.txt
-await 90 eval "! dlg | grep -q 'Too many'"; sleep 1; text 1234; key ENTER; step b-after-timeout 'DEV bio succeeded 1'; sleep 1
-# five failed attempts lock the device too (AOSP's AuthenticationPolicyService: lockNow); the keyguard's prompt unlocks it
-kg > $O/b-kg-five.txt; sh window dismiss-keyguard > /dev/null 2>&1 & reprompt && { sleep 1; text 1234; key ENTER; }; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/b-kg-five.txt
+for i in 2 3 4; do wrong 000$i 'Wrong PIN'; sleep 1; done
+# the fifth locks the device (AOSP's AuthenticationPolicyService: lockNow): the app hears the end of its dialog, the keyguard's prompt is there at once,
+# without the start of an app, and counts LockSettingsService's timeout down; then the right PIN unlocks
+text 0005; key ENTER; step b-five-app 'DEV bio error' 20; await 20 eval "kg | grep -q 'prompting true'"; kg > $O/b-kg-five.txt
+reprompt; await 10 eval "dlg | grep -q 'Too many incorrect attempts'" && echo "b-wrong-0005 ok" >> $O/steps.txt; shot timeout; dlg > $O/b-timeout.txt
+await 90 eval "! dlg | grep -q 'Too many'"; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'" && echo "b-after-timeout ok" >> $O/steps.txt; kg >> $O/b-kg-five.txt; sleep 1
 ended pin
 # the dialog's process ends while it shows: the app hears that it is cancelled
 bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 3
@@ -265,8 +267,8 @@ chk "world 2: the credential alone with fallback options: one a button, two a pa
 for n in nolock:1 pin:2; do chk "world ${n#*:}: the process of the keyguard and the dialogs ended ($([ $n = nolock:1 ] && echo no screen lock || echo a PIN, unlocked)): it is back, Android not locked, an activity and a dialog of the package installer show" \
   "f=$O/crash-${n%:*}.txt; grep -qx died \$f && grep -q 'keyguard showing false' \$f && grep -q 'mKeyguardShowing=false' \$f && grep -qx 'activity started' \$f && grep -qx 'dialog shown' \$f"; done
 chk "world 2: a wrong PIN in the dialog: told, counted, the process lives (shot-wrongpin.png)" "stepped b-wrong-0001 && [ \"\$(tail -1 $O/b-attempts.txt)\" = 1 ] && ! grep -aq 'FATAL EXCEPTION: credential' $O/b-log/$DF*.log"
-chk "world 2: ... five of them: a timeout counted down (shot-timeout.png), then the right PIN" "stepped b-wrong-0004 && stepped b-wrong-0005 && stepped b-after-timeout"
-chk "world 2: ... Android locked by them, as a device (lockNow), until the keyguard's prompt" "grep -q 'showing true.*relocked true' $O/b-kg-five.txt && tail -1 $O/b-kg-five.txt | grep -q 'showing false'"
+chk "world 2: ... five of them: a timeout counted down (shot-timeout.png), then the right PIN" "stepped b-wrong-0004 && stepped b-five-app && stepped b-wrong-0005 && stepped b-after-timeout"
+chk "world 2: ... Android locked by them, as a device (lockNow), and the keyguard's prompt there at once" "grep -q 'showing true.*prompting true relocked true' $O/b-kg-five.txt && tail -1 $O/b-kg-five.txt | grep -q 'showing false'"
 chk "world 2: the dialog's process ended while it showed: the app gets a cancel" "stepped b-dialog-died"
 chk "world 2: locked by the display's sleep, the process ended: still locked, Android's prompt, the PIN unlocks" \
   "grep -q 'showing true.*relocked true' $O/b-kg-relocked.txt && stepped b-relocked-prompt && grep -q 'showing false' $O/b-kg-confirmed.txt"

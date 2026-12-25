@@ -1,11 +1,11 @@
 """Test tool of net2.sh, in its router namespace: a web server on port 7000 of every address that answers with the
-client's address (which network a connection came over), and a DNS server on each network's resolver address (argv:
+client's address (which network a connection came over; /bytes/N: with N bytes), and a DNS server on each network's resolver address (argv:
 ADDRESS=ANSWER ...) that gives who.test the ANSWER of that network and nothing else."""
 import http.server, socket, socketserver, struct, sys, threading
 
 class Who(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        b = self.client_address[0].encode()
+        b = bytes(int(self.path[7:])) if self.path.startswith('/bytes/') else self.client_address[0].encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def log_message(self, *a): pass
 

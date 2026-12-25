@@ -75,6 +75,7 @@ final class NetworkAgents {
     }
 
     private void apply(List<HostNetwork.State> states) {
+        HostTraffic.networks(states);
         Map<String, HostNetwork.State> now = new HashMap<>();
         HostNetwork.State w = null;
         for (HostNetwork.State s : states) {

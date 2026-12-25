@@ -1,0 +1,63 @@
+lmkd: perceptible apps can be spared
+
+When memory runs out lmkd kills down to the foreground app. On a desktop
+several apps are visible, and the memory may be another program's. The property
+ro.lmk.kill_min_score is the lowest oom adj it kills for any reason. With low
+swap and nothing left to kill, poll at the long interval.
+
+diff --git a/lmkd.cpp b/lmkd.cpp
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -223,6 +223,7 @@
+ static int swap_compression_ratio_div;
+ static bool relaxed_available_memory;
+ static int lowmem_min_oom_score;
++static int kill_min_score;
+ static struct psi_threshold psi_thresholds[VMPRESS_LEVEL_COUNT] = {
+     { PSI_SOME, 70 },    /* 70ms out of 1sec for partial stall */
+     { PSI_SOME, 100 },   /* 100ms out of 1sec for partial stall */
+@@ -2568,6 +2569,8 @@
+     int killed_size = 0;
+     bool choose_heaviest_task = kill_heaviest_task;
+ 
++    min_score_adj = std::max(min_score_adj, kill_min_score);
++
+     for (i = OOM_SCORE_ADJ_MAX; i >= min_score_adj; i--) {
+         struct proc *procp;
+ 
+@@ -2778,6 +2781,7 @@
+     enum zone_watermark wmark = WMARK_NONE;
+     char kill_desc[LINE_MAX];
+     bool cut_thrashing_limit = false;
++    bool no_victim = false;
+     int min_score_adj = 0;
+     int swap_util = 0;
+     int64_t swap_low_threshold;
+@@ -3133,6 +3137,8 @@
+                  */
+                 thrashing_limit = (thrashing_limit * (100 - thrashing_limit_decay_pct)) / 100;
+             }
++        } else {
++            no_victim = true;
+         }
+     }
+ 
+@@ -3155,8 +3161,8 @@
+     }
+ 
+     /* Decide the polling interval */
+-    if (swap_is_low || killing) {
+-        /* Fast polling during and after a kill or when swap is low */
++    if ((swap_is_low && !no_victim) || killing) {
++        /* Fast polling during and after a kill or when swap is low and something is left to kill */
+         poll_params->polling_interval_ms = PSI_POLL_PERIOD_SHORT_MS;
+     } else {
+         /* By default use long intervals */
+@@ -4227,6 +4233,7 @@
+     lowmem_min_oom_score =
+             std::max(PERCEPTIBLE_APP_ADJ + 1,
+                      GET_LMK_PROPERTY(int32, "lowmem_min_oom_score", DEF_LOWMEM_MIN_SCORE));
++    kill_min_score = GET_LMK_PROPERTY(int32, "kill_min_score", 0);
+ 
+     reaper.enable_debug(debug_process_killing);
+ 

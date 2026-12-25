@@ -220,9 +220,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # desktop the memory is mostly taken by programs that are not the world's, and while the machine has swap left the
 # kernel swaps (measured on a machine of 24 GB with a program taking all RAM and half the swap: the four cached processes
 # ended, the others lived, nothing else ended). When the machine is about to run out of memory lmkd also ends the
-# previous app, services, perceptible apps and the foreground app, the highest oom adj first (Owner 17.12.2026), before
-# the kernel's OOM killer or systemd-oomd end the whole world: AOSP's rules for that, with their defaults: free swap
-# below 10 % (swap_free_low_percentage) with the watermarks breached, down to the foreground at the min watermark;
+# previous app and services, the highest oom adj first, but no app the user sees or hears (kill_min_score 201, above
+# PERCEPTIBLE_APP_ADJ; Owner 25.12.2026): on a desktop several windows are open, and other programs may have filled the
+# memory. What is left is the kernel's to decide. AOSP's rules for that, with their defaults: free swap
+# below 10 % (swap_free_low_percentage) with the watermarks breached;
 # that swap counts as low only if the free pages and the file pages (not dirty) together do not reach the high watermark
 # either (system/memory/lmkd full-swap-with-free-file-pages, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
 # thrashing above 3 times the limit (thrashing_limit_critical); and AOSP's switch for a stalled machine
@@ -231,8 +232,8 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # (swap_compression_ratio 0): with lmkd's default (1) it counts at most the RAM that is easily available, as for
 # compressed swap in RAM, and a desktop's zram (Fedora's default) then looks low as soon as the RAM is, which ended every
 # process within a second at the first breach with 8 of 8 GB swap free (same machine). Measured with the swap filled
-# (same machine, tests/hardware/lmkdpressure.sh): the previous app, the service, the perceptible and the foreground app
-# ended in this order for low swap, the world lived on, neither the kernel nor systemd-oomd ended anything. The rest:
+# (same machine, tests/hardware/lmkdpressure.sh, before kill_min_score): the previous app, the service, the perceptible
+# and the foreground app ended in this order for low swap, the world lived on, neither the kernel nor systemd-oomd ended anything. The rest:
 # lmkd's defaults of a device that is not low on RAM.
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.lmk.psi_window_size_ms=2000 \
@@ -240,6 +241,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.lmk.psi_complete_stall_ms=0 \
     ro.lmk.swap_compression_ratio=0 \
     ro.lmk.pressure_after_kill_min_score=701 \
+    ro.lmk.kill_min_score=201 \
     ro.lmk.stall_limit_critical=70
 # Android's media volume starts at its full level (AHL draft 7.3 §7, decision 9: bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
