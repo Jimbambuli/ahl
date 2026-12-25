@@ -158,6 +158,10 @@ CtsWrapHwasanTestCases
 CtsWrapWrapDebugTestCases
 CtsWrapWrapDebugMallocDebugTestCases
 
+[skip: no test that runs in this suite: the only one is ignored by AOSP (b/442540383), or the package reports none]
+CtsGameFrameRateTestCases
+CtsSelinuxEphemeralTestCases
+
 [option: Tradefed's checks between modules that do not fit: SELinux is not enforced, a crash of a system service restarts the whole world, and the baseline settings are those of Google's lab]
 --skip-system-status-check com.android.tradefed.suite.checker.SystemServerStatusChecker
 --skip-system-status-check com.android.tradefed.suite.checker.DeviceBaselineChecker
