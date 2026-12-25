@@ -389,4 +389,4 @@ standin netd android.net.INetd zero:isAlive,registerUnsolicitedEventListener,net
 #                       bandwidthEnableDataSaver: its zero is netd's false (not done); NetworkManagementService would not catch an exception
 #                       strictUidCleartextPenalty: a failure would end each app whose StrictMode.VmPolicy detects cleartext traffic (detectAll); nothing is detected
 #                       ipSecSetEncapSocketOwner: no traffic is counted for the owner
-standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)
+standin netstats android.net.INetworkStatsService zero:getMobileIfaces,registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)
