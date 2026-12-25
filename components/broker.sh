@@ -15,6 +15,7 @@ build() {
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
   # AOSP's color library (ahl.DesktopTheme): the shipped services.jar keeps only an emptied Shades of it, which nothing here uses
+  mkdir -p $OUT/licenses; cp $X/external/libmonet/LICENSE $OUT/licenses/libmonet
   mkdir -p $W/monet; unzip -qo $S/services-classes.jar 'com/android/systemui/monet/*' 'com/google/ux/material/libmonet/*' -x '*/Shades.class' '*/libmonet/quantize/*' '*/libmonet/score/*' '*/libmonet/blend/*' -d $W/monet
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
     $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class') $S/ahl-storage.jar

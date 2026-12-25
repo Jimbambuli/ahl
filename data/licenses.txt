@@ -53,6 +53,9 @@ file share/*                        ahl
 text virglrenderer   ahl/venus/licenses/COPYING
 text android-robot   ahl/data/android-robot.txt
 text pcsc-lite       share/doc/pcsc-lite/COPYING
+# AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0
+text external/libmonet            ahl/broker/licenses/libmonet
+text frameworks/libs/systemui     ahl/broker/licenses/libmonet
 
 # directories of AOSP without a licence in their Android.bp: their own text, or the Apache License 2.0 their files' headers name
 package build/release                                          build/soong/licenses/LICENSE
