@@ -300,7 +300,7 @@ PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:ods
 # only the broker holds AHL_RUN/alive.lock (fd 6, not inherited): its sockets stay behind when it crashes, so a command in that
 # time sees no broker, waits for this sandbox to end and starts the next one (ahl start_broker)
 ( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
-  PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
+  PATH=$([ ! -d $T/bin ] || echo $T/bin:)/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; trap : TERM   # SIGTERM (to all at a session's end): the wait returns, the broker writes and ends as below

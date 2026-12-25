@@ -63,6 +63,11 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
     "grep -q granted $O/thread.txt && [ \"\$(sed -n 's/^thread //p' $O/thread.txt)\" = \"\$(sed -n 's/.*in-world //p' $O/rtkit.txt | tail -1)\" ]"
   in_world python3 -I /app/ahl/broker/hostboxportal.py open > $O/open.txt 2>&1; D=$(sed -n 's#^uri file://##p' $O/open.txt)
   chk "a file picked in the desktop's dialog is a document, not its path ($D)" "[[ '$D' == */doc/* ]] && [ \"\$(cat $R$D)\" = $M ]"
+  $CLI list > /dev/null 2>&1; chk "the next command finds the same world" "[ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
+  if [ -n "$AHL_TEST_CLI" ]; then   # an AppImage under a new name: the menu entries follow
+    ln "$AHL_TEST_CLI" $O/moved.AppImage && $O/moved.AppImage list > /dev/null 2>&1; pkill -f "^$P\$"; sleep 2; desktop_exec $P > $O/entry.txt 2>&1
+    chk "an AppImage under a new name: the entry starts the app with it" "[ \"\$(readlink $AHL_HOME.AppImage)\" = $O/moved.AppImage ] && pgrep -f '^$P\$' > /dev/null && [ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"
+  fi
   chk "a kernel out of memory takes an app before the broker" "[ $(cat /proc/$(pgrep -f "^$P" | head -1)/oom_score_adj) -gt $(cat /proc/$BP/oom_score_adj) ]"
 fi
 $CLI stop > /dev/null 2>&1

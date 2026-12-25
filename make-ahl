@@ -10,7 +10,8 @@
 #                      components/webview.sh; ended at any time, the same command goes on. --finished: back to the finished APK
 #   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
 #                      component already in the store is reused), then AHL Settings with Gradle
-#   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
+#   make-ahl package [--format flatpak|appimage|all]   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak (the default);
+#                      appimage: ahl-x86_64.AppImage with its .zsync, made of the Flatpak's files (appimage/build.sh; the Flatpak is built with it)
 #   make-ahl pages     the update repository for GitHub Pages: ahl-VERSION-pages.tar in out/, only the last state of out/repo, signed again
 #                      (AHL_REPO_KEY); it hangs at the release, tools/github-pages.yml publishes it (README.md, "A release")
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
@@ -68,6 +69,18 @@ fetch() {
   [[ $1 == *format=TEXT ]] && { base64 -d < "$2.part" > "$2.dec" && mv "$2.dec" "$2.part"; }
   echo "$3  $2.part" | sha256sum -c --status || die "checksum of $1 is not $3"
   mv "$2.part" "$2"
+}
+
+# the AppImage of the Flatpak's files, with the address of its updates (the newest release on GitHub, a beta too); a release's with a signature beside it
+appimage() {
+  local f n=ahl-$(uname -m).AppImage D=$TL/appimage
+  command -v mksquashfs > /dev/null || die "the AppImage needs mksquashfs (Fedora: squashfs-tools, Debian: squashfs-tools)"
+  mkdir -p $D; . $R/appimage/sources.sh
+  for f in $AI_RUNTIME $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $(uname -m)"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  AI_UPDATE="gh-releases-zsync|Jimbambuli|ahl|latest-all|$n.zsync" bash $R/appimage/build.sh $C/flatpak/build/files $C/appimage $D || die "the AppImage was not built"
+  mv $C/appimage/$n $C/appimage/$n.zsync $O/; rm -f $O/$n.asc
+  [ -z "${AHL_REPO_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $FB_GPG_KEY -o $O/$n.asc $O/$n || die "the AppImage is not signed"
+  say "AppImage: $O/$n"
 }
 
 # --- check
@@ -310,7 +323,9 @@ case $1 in
     mkdir -p $O; cp $A $O/ahl-settings.apk
     say "build done in $(( $(date +%s) - t )) s: tree $C/tree-x86_64, AHL Settings $O/ahl-settings.apk";;
   package)
-    t=$(date +%s)
+    t=$(date +%s) FORMAT=flatpak
+    [ "${2:-}" != --format ] || FORMAT=${3:-}
+    case $FORMAT in flatpak|appimage|all) ;; *) die "package --format flatpak|appimage|all";; esac
     [ -f $O/ahl-settings.apk ] && [ -d $C/tree-x86_64/broker ] || die "make-ahl build first"
     if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release
       [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
@@ -330,6 +345,7 @@ case $1 in
     mkdir -p $O; run_group env FB_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) FB_TRACE_PATHS="$AHL_BASE $C $X $R $SET" FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
       bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
     mv $C/flatpak/ahl-$(uname -m).flatpak $O/
+    [ $FORMAT = flatpak ] || appimage
     [ -z "${AHL_REPO_KEY:-}" ] || repo_files
     say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;
   pages)
