@@ -137,7 +137,7 @@ early() {
 [ -n "$AHL_START_ONLY" ] && [ $AHL_START_ONLY != early ] || early
 # what the user gets of a window the desktop has minimized: "CASE TASK BESIDE SHOWN ATTENTION FOCUS" (SHOWN: not minimized, - on Mutter, which does not tell; ATTENTION: the desktop marked it in its task bar)
 window() { [ $C = kwin ] || { echo "- $(grep -c "Marking W[0-9]* ($2) as needing attention" $O/kwin.log)"; return; }; rm -f $O/kwin-dbus.log; python3 -I $B/appdrive.py $O $L $O $F $1 state: 2>&1 | sed -n 's/^STATE //p' | tail -1; }
-minimized() { sh ahl.desktop_tasks request $1 minimize > /dev/null 2>&1; sleep ${2:-5}; }   # (Mutter tells a window is not shown after 3 s)
+minimized() { sh ahl.desktop_tasks request $1 minimize > /dev/null 2>&1; sleep ${2:-1}; }
 token() { $T/own/bin/testlaunch $1 > $O/token.txt 2> $O/token.log & LP=$!; for i in $(seq 100); do grep -q '^token ' $O/token.txt && break; sleep 0.1; done
   timeout 120 bash $B/box.sh am cmd content call --uri content://io.github.jimbambuli.ahl.appconfig --method activation --arg $1 --extra token:s:$(sed -n 's/^token //p' $O/token.txt) > /dev/null 2>&1; }
 # an app out of the user's sight starts activities by itself (fixtest's Later). LEAVE[-alone] (alone: no window of hello beside it) self (it moves its task to the back), first (the same in onCreate, then the home key), bar (the button of the
@@ -154,10 +154,13 @@ background() {
       case ${w%-alone} in home) sh input keyevent KEYCODE_HOME;; bar) sh ahl.desktop_tasks request $a minimize;;
         desktop) if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:1; else sh activity task focus $a; sleep 1; seat "key 125 1" "key 35 1" "sleep 40" "key 35 0" "key 125 0"; fi;; esac > /dev/null 2>&1;; esac
   k=${plan##*,}; for i in $(seq 700); do tail -n +$((n + 1)) $L | grep -q "later starts ${k#*:} at ${k%:*}" && break; sleep 0.1; done; sleep 4; shot background-$w
+  if [[ $plan = *:own* ]]; then   # the user gets the window back (KWin: as the task bar does; Mutter: the app's icon)
+    if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:0 > /dev/null 2>&1; else token $FX; sh activity start-activity -n $FX/.Later >> $O/starts.txt 2>&1; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
+    for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "Displayed ${FX//./\\.}/.Next" && break; sleep 0.1; done; sleep 1; shot background-$w-back; back=$(tail -n +$((n + 1)) $L | grep -c "Displayed ${FX//./\\.}/.Next"); [ "$(focus)" = $a ] || back=0; fi
   for x in ${plan//,/ }; do at=${x%:*} k=${x#*:}; s=$(tail -n +$((n + 1)) $L | grep -n "later starts $k at $at\$" | cut -d: -f1); [ -z "$s" ] && { echo "$w $k $at none 0 0" >> $O/background.txt; continue; }
     s=$((n + s)); e=$(tail -n +$((s + 1)) $L | grep -n "later starts" | head -1 | cut -d: -f1); tail -n +$s $L | head -n ${e:-1000000} > $O/background-$w-$at.txt
     t=$(grep -oE "hwc3-wayland: -> broker: shown [0-9]+" $O/background-$w-$at.txt | awk '{print $NF}'); m=0; for x in $t; do grep -qE "hwc3-wayland: -> broker: focus $x\$" $O/background-$w-$at.txt && m=1; done
-    [ $k = own ] && m=$(grep -c "next create task" $O/background-$w-$at.txt)   # (own: whether it was made)
+    [ $k = own ] && m=$back   # (own: whether it is there, with the focus, once the window is back)
     echo "$w $k $at $(if grep -q 'Background activity launch blocked' $O/background-$w-$at.txt; then echo BLOCKED; else grep -E "START u0 .*(gamepad|\.fix/)" $O/background-$w-$at.txt | grep -oE "BAL_[A-Z_]+" | head -1 | grep . || echo none; fi) $(echo $t | wc -w) $m" >> $O/background.txt; done
 }
 : > $O/background.txt
@@ -228,7 +231,7 @@ fi
 while read -r w k at bal n f; do   # what an app starts by itself
   case $w:$k in
     stays:*) chk "an app in the user's sight opens another one by itself, 8 s after its start: it may ($bal)" "[ $bal = BAL_ALLOW_VISIBLE_WINDOW ] && [ $n = 1 ]";;
-    *:own) chk "an app out of the user's sight goes on in its own window ($w, ${at%000} s): its activity is made ($f), no window comes ($n)" "[ $f = 1 ] && [ $n = 0 ]";;
+    *:own) chk "an app out of the user's sight goes on in its own window ($w, ${at%000} s): no window comes ($n), its activity is there when the user gets the window back ($f)" "[ ${f:-0} -gt 0 ] && [ $n = 0 ]";;
     *) chk "an app out of the user's sight ($w) starts another one by itself ${at%000} s after its own start ($k): Android blocks it ($bal), no window comes ($n)" "[ $bal = BLOCKED ] && [ $n = 0 ]";;
   esac
 done < $O/background.txt

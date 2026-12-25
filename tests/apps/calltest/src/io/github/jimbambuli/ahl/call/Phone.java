@@ -116,6 +116,9 @@ class Phone {
                 }
                 case "close": if (Main.shown != null) Main.shown.finishAndRemoveTask(); break;
                 case "music": music(); break;
+                case "record": sound(true); break;
+                // by the app itself, beyond the grace period of the broadcast: the call's service and microphone anew, a music app's next title
+                case "later": new android.os.Handler(c.getMainLooper()).postDelayed(this::again, 15000); break;
             }
         } catch (Exception e) { log(what + " " + e); }
     }
@@ -176,6 +179,19 @@ class Phone {
         log("active");
         c.startForegroundService(new Intent(c, Ongoing.class));
         sound(true);
+    }
+    private void again() {
+        sound(false);
+        c.stopService(new Intent(c, Ongoing.class));
+        c.stopService(new Intent(c, Player.class));
+        new android.os.Handler(c.getMainLooper()).postDelayed(() -> {
+            log("again");
+            try {
+                c.startForegroundService(new Intent(c, Player.class).putExtra("title", "next"));
+                c.startForegroundService(new Intent(c, Ongoing.class));
+            } catch (RuntimeException e) { log("again " + e); }
+            sound(true);
+        }, 1500);
     }
     private void over() { control = null; ended(); }
     void ended() {
