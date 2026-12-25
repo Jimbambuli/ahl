@@ -1212,3 +1212,6 @@ android.localemanager.cts.LocaleManagerOverrideLocaleConfigTest#testSetOverrideL
 
 [no freezer (data/system-services.txt) and no frozen state in RPC binder: IBinder.addFrozenStateChangeCallback throws UnsupportedOperationException, as its documentation allows]
 android.os.cts.RemoteCallbackListTest#testDropCallbacksWhenFrozen
+
+[the displays have no HDR types, so no codec lists HDR10 profiles (CodecInfoTest#testHDRDisplayCapabilities), but the AV1 case wants every clip supported, an HDR10 one among them; the other cases pass]
+android.mediav2.cts.AdaptivePlaybackTest#testAdaptivePlayback

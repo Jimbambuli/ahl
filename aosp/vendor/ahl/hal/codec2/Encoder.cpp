@@ -37,15 +37,16 @@ using ::aidl::android::hardware::graphics::common::PlaneLayoutComponentType;
 namespace {
 
 // the picture sizes the component offers: those the GPU's encoder takes (VaapiControl::encoderLimits: AMD's VCN takes
-// H.264 from 128x128, HEVC from 130x128), within 128x128 to 4096x2160 (media_codecs.xml)
+// H.264 from 128x128, HEVC from 130x128), within 128x128 to 4096x4096; the list
+// (media_codecs.xml) has them in both orientations, 4096x2160 blocks at most
 constexpr uint32_t kMinSize = 128;
-constexpr uint32_t kMaxWidth = 4096, kMaxHeight = 2160;
+constexpr uint32_t kMaxSize = 4096;
 uint32_t even(uint32_t v) { return (v + 1u) & ~1u; }   // the sizes are even (4:2:0)
 VaapiControl::Limits sizes(const EncoderKind& kind) {
-    VaapiControl::Limits l = {kMinSize, kMinSize, kMaxWidth, kMaxHeight}, gpu;
+    VaapiControl::Limits l = {kMinSize, kMinSize, kMaxSize, kMaxSize}, gpu;
     if (VaapiControl::get().encoderLimits(kind.kind, &gpu)) {
         l = {even(std::max(kMinSize, gpu.minWidth)), even(std::max(kMinSize, gpu.minHeight)),
-             std::min(kMaxWidth, gpu.maxWidth & ~1u), std::min(kMaxHeight, gpu.maxHeight & ~1u)};
+             std::min(kMaxSize, gpu.maxWidth & ~1u), std::min(kMaxSize, gpu.maxHeight & ~1u)};
     }
     return l;
 }
