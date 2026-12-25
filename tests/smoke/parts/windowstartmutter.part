@@ -1,7 +1,7 @@
 # smoke part windowstartmutter: the part windowstart (windowstart.sh) in a test session of GNOME's compositor (mutter --headless)
 group=1
 order=274
-limit=600
+limit=800
 files="appdrive.py mutterseat.py notifyd.py portalfake.py windowstart.sh windowshot.py serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowstartmutter

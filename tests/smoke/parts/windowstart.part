@@ -1,7 +1,7 @@
 # smoke part windowstart: the focus after an app, a notification or the shell opened a window (windowstart.sh, KWin). build sources it in its group in the order of `order`
 group=2
 order=274
-limit=600
+limit=800
 files="appdrive.py mutterseat.py notifyd.py portalfake.py windowstart.sh windowshot.py serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowstart

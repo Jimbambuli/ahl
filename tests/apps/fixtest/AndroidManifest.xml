@@ -7,6 +7,9 @@
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <application android:label="Fix Game" android:hasCode="true" android:appCategory="game" android:isGame="true">
         <activity android:name=".Game" android:exported="true" android:resizeableActivity="false"
             android:screenOrientation="sensorLandscape" android:launchMode="singleTask"
@@ -38,6 +41,7 @@
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <activity android:name=".Opener" android:exported="true" android:taskAffinity=".opener" />
         <activity android:name=".Slow" android:exported="true" android:taskAffinity=".slow" />
+        <activity android:name=".Later" android:exported="true" android:taskAffinity=".later" />
         <activity android:name=".Next" android:taskAffinity=".opener" />
         <!-- shapes of activities that handle no configuration change (Shape.java) -->
         <activity android:name=".Shape$Plain" android:exported="true" android:taskAffinity=".shape" />
