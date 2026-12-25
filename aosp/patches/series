@@ -19,6 +19,7 @@ external/minigbm external-minigbm-0002-udmabuf-layout-of-the-gpu.diff
 external/minigbm external-minigbm-0003-dataspace-of-a-buffer.diff
 external/selinux external-selinux-0001-userspace-policy.diff
 external/wayland-protocols external-wayland-protocols-0001-pointer-gestures-3.diff
+external/wayland-protocols external-wayland-protocols-0002-xdg-shell-7.diff
 frameworks/av frameworks-av-0001-camera-client-pid.diff
 frameworks/av frameworks-av-0002-media-resources-client-pid.diff
 frameworks/av frameworks-av-0003-clients-on-the-bus-of-their-mix.diff
@@ -60,6 +61,8 @@ frameworks/base frameworks-base-0031-thermal-listener-outlives-its-manager.diff
 frameworks/base frameworks-base-0032-window-transaction-within-an-action.diff
 frameworks/base frameworks-base-0033-caller-of-an-rpc-transaction.diff
 frameworks/base frameworks-base-0034-fs-verity-of-the-apps-file-system.diff
+frameworks/base frameworks-base-0035-rank-of-a-task-that-hides.diff
+frameworks/base frameworks-base-0036-background-starts-of-a-hidden-window.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-from-the-hosts-libc.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-program-path-apart-from-argv0.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0003-no-dlopen-after-a-guest-fork.diff
