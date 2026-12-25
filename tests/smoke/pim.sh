@@ -38,7 +38,7 @@ done
 no "no failure" 'FAILED' $L; no "... in the other app" 'FAILED' $L2
 # installd's setAppQuota at every installation, not the providers'
 grep -v 'stand-in: installd setAppQuota ' $O/broker.log > $O/broker-nq.log
-no "the providers run without a stand-in's method missing" 'stand-in: .* unsupported' $O/broker-nq.log
+no "the providers run without a stand-in's method missing" 'stand-in: (installd|vold|storaged|netstats) .*: refused' $O/broker-nq.log
 c "ACTION_PICK: the Contacts app lists the contact, the pick comes back" 'PIM result 1 -1 content://com.android.contacts/contacts/lookup/' $O/app.log
 c "... read through the returned Uri (its grant)" 'PIM picked content://com.android.contacts/[^ ]+ name Anna Sample' $O/app.log
 world_end
