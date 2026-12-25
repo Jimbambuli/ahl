@@ -107,11 +107,12 @@ compile() {
 }
 
 pack() {
-  local v a g f to url c lic path tree n; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
+  local v a g f to url c lic path tree n u=$O/lib.unstripped/libwebviewchromium.so; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
   [ "$(git -C $S status --porcelain --untracked-files=no | wc -l)" = 0 ] || die "$S has changes"
+  [ $A != arm64 ] || u=$O/android_clang_arm64_webview/lib.unstripped/libwebviewchromium.so   # there Chromium has a toolchain for the WebView's own profile
   mkdir -p $W/release; cp $O/apks/SystemWebView64.apk $W/release/$a; cp $O/args.gn $W/release/$g
-  n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $O/lib.unstripped/libwebviewchromium.so | sed -n 's/.*Build ID: //p')
-  [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $O/lib.unstripped/libwebviewchromium.so > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
+  n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $u | sed -n 's/.*Build ID: //p')
+  [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $u > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
   echo "$n  $a" >> $W/symbols/index.txt; sort -u -o $W/symbols/index.txt $W/symbols/index.txt
   (cd $W/release && sha256sum $a $g > ahl-webview-$v-$A-SHA256SUMS)
   echo "components/webview.sh:"
