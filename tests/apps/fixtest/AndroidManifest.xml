@@ -37,6 +37,7 @@
         <activity android:name=".Clip" android:exported="true" android:supportsPictureInPicture="true" android:taskAffinity=".clip"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <activity android:name=".Opener" android:exported="true" android:taskAffinity=".opener" />
+        <activity android:name=".Slow" android:exported="true" android:taskAffinity=".slow" />
         <activity android:name=".Next" android:taskAffinity=".opener" />
         <!-- shapes of activities that handle no configuration change (Shape.java) -->
         <activity android:name=".Shape$Plain" android:exported="true" android:taskAffinity=".shape" />
