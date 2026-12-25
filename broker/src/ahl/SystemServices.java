@@ -521,6 +521,8 @@ final class SystemServices {
         });
         // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential. AHL: the product's upgrade steps of the settings of an older world.
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
+        // Android's colors from the desktop's accent color, before the first app
+        steps.put("desktoptheme", () -> DesktopTheme.start(ctx));
         steps.put("boot", () -> {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},

@@ -1,0 +1,11 @@
+# smoke part accent: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=143
+limit=600
+files="accent.sh portalfake.py world.sh viewdump.py serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-accent   # Android's colors follow the desktop's accent color, at run time and at the next start
+  if guard $O env bash $TREE/broker/accent.sh $TREE $O > $O.txt 2>&1; then echo "accent   ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "accent   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed accent; fi
+}
