@@ -159,7 +159,7 @@ background() {
   k=${plan##*,}; for i in $(seq 700); do tail -n +$((n + 1)) $L | grep -q "later starts ${k#*:} at ${k%:*}" && break; sleep 0.1; done; sleep 4; shot background-$w
   if [[ $plan = *:own* ]]; then   # the user gets the window back (KWin: as the task bar does; Mutter: the app's icon)
     if [ $C = kwin ]; then python3 -I $B/appdrive.py $O $L $O $F $FX minimize:0 > /dev/null 2>&1; else token $FX; sh activity start-activity -n $FX/.Later >> $O/starts.txt 2>&1; sleep 1; kill $LP; wait $LP 2>/dev/null; fi
-    for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "Displayed ${FX//./\\.}/.Next" && break; sleep 0.1; done; sleep 1; shot background-$w-back; back=$(tail -n +$((n + 1)) $L | grep -c "Displayed ${FX//./\\.}/.Next"); [ "$(focus)" = $a ] || back=0; fi
+    for i in $(seq 100); do tail -n +$((n + 1)) $L | grep -q "next create task $a\$" && break; sleep 0.1; done; sleep 1; shot background-$w-back; back=$(tail -n +$((n + 1)) $L | grep -c "next create task $a\$"); [ "$(focus)" = $a ] || back=0; fi
   for x in ${plan//,/ }; do at=${x%:*} k=${x#*:}; s=$(tail -n +$((n + 1)) $L | grep -n "later starts $k at $at\$" | cut -d: -f1); [ -z "$s" ] && { echo "$w $k $at none 0 0" >> $O/background.txt; continue; }
     s=$((n + s)); e=$(tail -n +$((s + 1)) $L | grep -n "later starts" | head -1 | cut -d: -f1); tail -n +$s $L | head -n ${e:-1000000} > $O/background-$w-$at.txt
     t=$(grep -oE "hwc3-wayland: -> broker: shown [0-9]+" $O/background-$w-$at.txt | awk '{print $NF}'); m=0; for x in $t; do grep -qE "hwc3-wayland: -> broker: focus $x\$" $O/background-$w-$at.txt && m=1; done
