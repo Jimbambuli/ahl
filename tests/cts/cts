@@ -349,7 +349,7 @@ def run(a):
 # results
 
 class Module:
-    def __init__(self, name): self.name, self.done, self.why, self.tests, self.missing = name, True, '', {}, False
+    def __init__(self, name): self.name, self.done, self.why, self.tests, self.missing, self.unready = name, True, '', {}, False, []
 
     def state(self):
         if self.missing or not self.done: return 'UNFINISHED'
@@ -366,7 +366,9 @@ def read(run):
             mod = out.setdefault(m.get('name'), Module(m.get('name')))
             mod.done &= m.get('done') == 'true'
             for r in m.iter('Reason'): mod.why = r.get('message', '')
+            unready = set(re.findall(r"invalid method 'null' \(([\w.$]+)", mod.why))   # @BeforeClass failed: no test of the class ran, which Tradefed's merging of runs calls a pass
             for case in m.iter('TestCase'):
+                if case.get('name') in unready: mod.unready.append(case.get('name')); continue
                 for t in case.iter('Test'):
                     r = 'ok' if t.get('result') == 'pass' else 'skip' if t.get('result') in ('ASSUMPTION_FAILURE', 'IGNORED') or t.get('skipped') == 'true' else 'FAIL'
                     mod.tests[f'{case.get("name")}#{t.get("name")}'] = r, html.unescape(t.findtext('.//StackTrace') or '').strip()
@@ -414,6 +416,7 @@ def result(a):
         count[state] = count.get(state, 0) + 1; problems += len(new) + len(fixed) + (state == 'UNFINISHED')
         print(f'{state:<10} {m.name}: {n["ok"]} passed, {n["FAIL"]} failed ({len(red) - len(new)} known, {len(new)} new), {n["skip"]} skipped')
         if state == 'UNFINISHED': print(f'  {"no result: not run" if m.missing else m.why.splitlines()[0] if m.why else "ended before its last test"}')
+        for c in m.unready: print(f'  did not run, its @BeforeClass failed: {c}')
         for t in sorted(new): print(f'  new red    {t}')
         for t in sorted(fixed): print(f'  passes, but is in data/cts-exceptions.txt: {t}')
     print('cts: ' + ', '.join(f'{v} {k}' for k, v in sorted(count.items())) + f'; {problems} problems')
