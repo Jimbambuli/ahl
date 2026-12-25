@@ -152,7 +152,7 @@ chk "the gestures beside it: Ctrl + wheel is one stroke of the gesture touch scr
 chk "the app's setting \"mouse as touch\": a click a finger of the pointer's device, a touch the touch screen's" \
   "grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
 chk "the world's features at a start without touch on the seat: faketouch, no touchscreen (the seat helper: '$(cat $O/seat-before.txt)')" \
-  "grep -qx 'feature:android.hardware.faketouch' $O/features.txt && ! grep -q '^feature:android.hardware.touchscreen' $O/features.txt && [ ! -s $O/seat-before.txt ]"
+  "grep -qx 'feature:android.hardware.faketouch' $O/features.txt && ! grep -q '^feature:android.hardware.touchscreen' $O/features.txt && grep -q '^scale ' $O/seat-before.txt && ! grep -qx touch $O/seat-before.txt"
 chk "... the seat helper once the seat has touch: '$(cat $O/seat-after.txt 2>/dev/null)'" "grep -qx touch $O/seat-after.txt"
 [ $C = kwin ] && chk "a world that starts while the seat has touch: the feature touchscreen, faketouch beside it, no multitouch level" \
   "grep -qx 'feature:android.hardware.touchscreen' $O/features2.txt && grep -qx 'feature:android.hardware.faketouch' $O/features2.txt && ! grep -q '^feature:android.hardware.touchscreen.multitouch' $O/features2.txt"

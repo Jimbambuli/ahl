@@ -105,6 +105,15 @@ if [ -n "$Hh" ]; then
     input abs $((CX + 100)) $CY sleep 300
     mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep smallside
   fi
+  # another density than 160 dpi per logical pixel: a window of 660 dp has AOSP's larger minimum scaling span, below 600 logical pixels
+  sh window density 134 > $O/config-density.txt 2>&1; shell config put $P size 1100x660 >> $O/config-density.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1
+  shell start $P > $O/start3.txt 2>&1; waitfor "hwc3-wayland: task [0-9]+: app $P " 20 3; T3=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
+  waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; waitfor "hwc3-wayland: task $T3: the mouse's shortcuts are touch gestures" 5; sleep 2
+  shot dense; read -r X3 Y3 W3 H3 < <(area dense)
+  if [ -n "$H3" ]; then
+    input abs $((X3 + W3 / 2)) $((Y3 + H3 / 2)) sleep 300
+    mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep densein
+  fi
 fi
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
@@ -147,7 +156,8 @@ chk "Ctrl + Shift + two detents down: the two fingers turn 30 degrees clockwise 
 chk "a touchpad's pinch (scale 1.5, rotation 10 times one degree): one stroke of two fingers, turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch turn)' 10 0.5"
 chk "... ScaleGestureDetector's factor 1.5 ($(product pinch))" "scaled pinch 1.5"
 chk "both windows' minimum scaling spans are AOSP's, from sw600dp on 32 mm and below 27 mm: $(grep -o 'window sw.*' $L | tr '\n' ',')" \
-  "[ \"\$(grep -o 'window sw.*' $L | awk '{print (\$3 >= 600), \$NF}' | tr '\n' ' ')\" = '1 403 0 340 ' ]"
+  "[ \"\$(grep -o 'window sw.*' $L | awk '{print (\$3 >= 600), \$NF}' | tr '\n' ' ')\" = '1 403 0 340 1 403 ' ]"
+chk "134 dpi set in Android: the window (${W3:-?}x${H3:-?}) of 660 dp, Ctrl + two detents up: 1.5625 ($(product densein))" "[ '${H3:-999}' -lt 600 ] && scaled densein 1.5625"
 chk "the phone's window, Ctrl + two detents up: 1.5625 ($(product smallin)), one stroke at the pointer" "scaled smallin 1.5625 && [ \$(strokes smallin) = 1 ] && order smallin"
 chk "... one detent down: 0.8 ($(product smallout)), one stroke" "scaled smallout 0.8 && [ \$(strokes smallout) = 1 ] && order smallout"
 chk "... five detents up, more than one stroke has room for: 3.0518 over $(strokes smallfar) strokes ($(product smallfar))" "scaled smallfar 3.0518 && [ \$(strokes smallfar) -ge 2 ]"

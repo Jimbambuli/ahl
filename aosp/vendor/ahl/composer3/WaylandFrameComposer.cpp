@@ -586,9 +586,11 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, std::pair<std::string, std::string>> told;
     std::map<int32_t, Asked> asked;   // activations of windows not yet configured
     std::string systemAppId, systemTitle;   // the system dialogs' windows' (the broker's "system APPID TITLE")
-    // the tasks' minimal sizes (the broker's "minsize ID W H", display pixels): their windows' (xdg_toplevel.set_min_size)
+    // the tasks' minimal sizes (the broker's "minsize ID W H DPI", display pixels): their windows' (xdg_toplevel.set_min_size)
     std::map<int32_t, std::pair<int32_t, int32_t>> minSizes;
     void setMinSize(Task* t);
+    std::map<int32_t, int32_t> densities;   // ... and their densities (DPI): a dp is no logical pixel of the desktop
+    double pixelsPerDp(int32_t id) const;
     // picture-in-picture: the broker's "pip ID on|off" (a task in Android's pinned mode): a layer above the windows where the
     // compositor has layers, else its toplevel as it is (the user's "Always on Top" of the desktop's window menu)
     std::set<int32_t> pips;
@@ -2256,11 +2258,15 @@ double State::fingersRoom(double cx, double cy, double a) {
     const double c = std::fabs(std::cos(a)), s = std::fabs(std::sin(a));
     return std::min(c > 1e-6 ? rx / c : 1e9, s > 1e-6 ? ry / s : 1e9);
 }
+double State::pixelsPerDp(int32_t id) const {
+    auto it = densities.find(id);
+    return it != densities.end() ? it->second / 160.0 : scale;
+}
 // the least radius AOSP's detector scales at in the window of two.task (and a pixel for rounding)
 double State::fingersLow() {
     std::scoped_lock l(mu);
     auto it = tasks.find(two.task);
-    const bool large = it != tasks.end() && std::min(it->second->w, it->second->h) / scale >= kLargeSwDp;
+    const bool large = it != tasks.end() && std::min(it->second->w, it->second->h) / pixelsPerDp(two.task) >= kLargeSwDp;
     return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * kNoOpDpi / 2 + 1;
 }
 // both fingers r from the centre of two.at: down (new tracking ids) or moved there
@@ -2308,7 +2314,12 @@ void State::fingersStep(int64_t now) {
         fingersEnd("the centre is off the window");
         return;
     }
-    const double low = std::min(fingersLow(), room), slop = kSpanSlopDp * scale / 2 + 1;
+    double dp;
+    {
+        std::scoped_lock l(mu);
+        dp = pixelsPerDp(two.task);
+    }
+    const double low = std::min(fingersLow(), room), slop = kSpanSlopDp * dp / 2 + 1;
     const bool tight = room < low + 2 * slop;   // no room to scale in: one stroke, as far as it goes
     const double shown = two.at.zoom;
     two.at = two.to;
@@ -3865,9 +3876,10 @@ void State::taskLine(const std::string& line) {
         return;
     }
     int32_t w = 0, h = 0;
-    if (sscanf(line.c_str(), "minsize %d %d %d", &id, &w, &h) == 3) {   // the task's minimal size: its window's
+    if (int32_t dpi = 0; sscanf(line.c_str(), "minsize %d %d %d %d", &id, &w, &h, &dpi) >= 3) {   // the task's minimal size: its window's
         std::unique_lock l(mu);
         minSizes[id] = {w, h};
+        if (dpi > 0) densities[id] = dpi;
         auto it = tasks.find(id);
         if (it != tasks.end() && it->second->toplevel != nullptr) {
             setMinSize(it->second.get());
