@@ -119,6 +119,10 @@ if [ $C = kwin ]; then   # Plasma's accent colour on the active title bar ([Gene
   bwait "desktop look \(changed .*\): kde light, .* on #ff3daee9" 10; sleep 2; shot accent; ACCENT=$(px accent $((X + W / 2)) $((TOP + 2)))
   LOOKX= look; bwait "desktop look \(changed .*\): kde light, .* on #ffdee0e2" 10 2; sleep 2
 fi
+# Android's colors from the desktop's accent color at run time (ahl.DesktopTheme; more in accent.sh), and Android's own again
+LOOKX="org.freedesktop.appearance accent-color (ddd) 0.1 0.7 0.2" look; bwait "desktop theme: overlays of ff1ab333 TONAL_SPOT" 10; waitfor "HELLO palette " 10 $(( $(n "HELLO palette ") + 1 )); sleep 2; shot palette
+PAL=$(grep -oE "HELLO palette [0-9a-f]+" $L | tail -1 | cut -d' ' -f3)
+LOOKX="org.freedesktop.appearance accent-color (ddd) -1 -1 -1" look; bwait "desktop theme: no overlays" 10; LOOKX=; sleep 2
 
 # the nav bar as narrow as the caption
 shell config put $P bar nav > $O/config-nav.txt 2>&1
@@ -172,6 +176,7 @@ echo "compositor $C" >> $O/summary.txt
 LOOK=$(grep -oE "desktop look \(read\): .*" $O/broker.log | head -1)
 STYLE=$(grep -oE "$CAPL [a-z]+ \(light, buttons [0-9]+ px: [a-z]+(,[a-z]+)*" $O/broker.log | head -1 | sed 's/.*style //')
 echo "info $LOOK" >> $O/summary.txt
+chk "the desktop's accent color (green) at run time: hello, running, has a green palette (accent1 500 #$PAL)" "[[ '$PAL' =~ ^[0-9a-f]{6}\$ ]] && [ \$((16#${PAL:2:2})) -gt \$((16#${PAL:0:2})) ] && [ \$((16#${PAL:2:2})) -gt \$((16#${PAL:4:2})) ]"
 if [ $C = kwin ]; then
   chk "the desktop's look from the Settings portal: KDE (Breeze), light, Noto Sans 10, the order of button-layout" "grep -qE 'desktop look \(read\): kde light, bar [0-9]+ dp, .* title Noto Sans 13.3 dp \\(/usr/[^)]+\\), colors #ff232629 on #ffdee0e2, inactive #ff232629 on #ffeff0f1, buttons icon,close:minimize,maximize' $O/broker.log"
   KH=$(grep -oE 'kde light, bar [0-9]+ dp' $O/broker.log | head -1 | grep -oE '[0-9]+')

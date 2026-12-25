@@ -263,6 +263,8 @@ step ready              :3107-3474 lock settings ready, the system context's con
 #                       (:3297) and HealthConnectManagerService (:3301; its app HealthConnectController is in its APEX);
 #                       after phase 600 TetheringManager's service (:3496-3509), in this process (packages/modules/Connectivity tethering-in-the-system-process): it
 #                       answers "not supported" (ro.tether.denied), sharing the network is the desktop's
+step desktoptheme       AHL: the desktop's accent color (Settings portal accent-color) as the preset color of the theme setting, and that setting's
+#                       color overlays as SystemUI's ThemeOverlayController makes them, with AOSP's monet: ahl.DesktopTheme
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
 #                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
@@ -331,7 +333,8 @@ absent AdServicesManagerService,OnDevicePersonalizationSystemService advertising
 absent OnDeviceIntelligenceManagerService,WearableSensingManagerService no provider configured
 absent MusicRecognitionManagerService,AmbientContextManagerService,AppPredictionManagerService,ContentSuggestionsManagerService,SearchUiManagerService,SmartspaceManagerService,ContextualSearchManagerService,WallpaperEffectsGenerationManagerService,TranslationManagerService,SystemCaptionsManagerService,ContentCaptureManagerService,AttentionManagerService,RotationResolverManagerService no provider configured: SystemServer does not start them either
 absent ConsumerIrService,BroadcastRadioService,BackupManagerService,ContextHubSystemService,HdmiControlService,TvInputManagerService,TvInteractiveAppManagerService,TunerResourceManagerService,LowpanService,RttService,WifiAwareService,WifiP2pService,UsdService,UwbService,DeviceLockService feature not declared: SystemServer does not start them either
-absent ThemeManagerService,TaskContinuityManagerService,UniversalClipboardService,AnomalyDetectorService,UprobeStatsService,UserRecoveryManagerService,WatchRangingService flag off: SystemServer does not start them either
+absent ThemeManagerService flag off, and it makes no overlays yet (it only tells listeners of the setting): ahl.DesktopTheme
+absent TaskContinuityManagerService,UniversalClipboardService,AnomalyDetectorService,UprobeStatsService,UserRecoveryManagerService,WatchRangingService flag off: SystemServer does not start them either
 absent BitmapOffloadService its only client, NotificationManagerService, has the flag for it off
 absent DynamicCodeLoggingService,SelinuxAuditLogsService daily jobs that log for the maker
 absent PruneInstantAppsJobService no instant apps

@@ -37,6 +37,7 @@ file ahl/device/vendor/bin/hw/android.hardware.graphics.composer3-service.ranchu
 file ahl/device/vendor/lib64/hw/vulkan.virtio.so                     external/mesa3d prebuilts/clang/host/linux-x86
 
 # beside the world
+file ahl/broker/broker.dex ahl frameworks/libs/systemui external/libmonet
 file ahl/broker/*.svg               ahl android-robot
 file ahl/broker/*                   ahl
 file ahl/own/*                      ahl

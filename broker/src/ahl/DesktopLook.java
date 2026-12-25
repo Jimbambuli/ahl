@@ -294,7 +294,7 @@ final class DesktopLook {
             return p.length >= 3 ? a << 24 | Integer.parseInt(p[0].trim()) << 16 | Integer.parseInt(p[1].trim()) << 8 | Integer.parseInt(p[2].trim()) : null;
         } catch (NumberFormatException e) { return null; }
     }
-    private static Integer accent(Object[] v) {
+    static Integer accent(Object[] v) {
         int c = 0xff;
         for (int i = 0; i < 3; i++) {
             double d = v.length > i && v[i] instanceof Number ? ((Number) v[i]).doubleValue() : -1;
