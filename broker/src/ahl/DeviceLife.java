@@ -221,6 +221,7 @@ final class DeviceLife {
         DesktopNotifications.endAll();
         new java.io.File(Broker.SHELL).delete();
         Rpc.stop(Broker.sockDir + "/shell.sock");
+        Commands.stop();
     }
     private static native int nLock(String path);
 
