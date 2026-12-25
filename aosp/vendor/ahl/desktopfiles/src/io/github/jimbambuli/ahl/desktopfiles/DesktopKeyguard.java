@@ -74,6 +74,12 @@ public final class DesktopKeyguard extends Service {
 
     static synchronized DesktopKeyguard get() { return instance; }
 
+    /** the user is locked, asked without the service: a prompt Android starts again after this process ended is not wanted once its answer was there */
+    static boolean locked(Context c) {
+        return c.createDeviceProtectedStorageContext().getSharedPreferences("keyguard", MODE_PRIVATE).getBoolean("relocked", false)
+                || !c.getSystemService(UserManager.class).isUserUnlocked();
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         lpu = new LockPatternUtils(this);

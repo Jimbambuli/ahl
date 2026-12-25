@@ -310,6 +310,7 @@ public class Main extends Activity {
         Thread.sleep(500);
         StringBuilder b = new StringBuilder();
         for (android.net.wifi.WifiConfiguration w : wm.getConfiguredNetworks()) b.append(' ').append(w.SSID).append('/').append(w.networkId);
+        log("wifiold bands 2.4 " + wm.is24GHzBandSupported() + " 5 " + wm.is5GHzBandSupported() + " 6 " + wm.is6GHzBandSupported() + " 60 " + wm.is60GHzBandSupported());
         log("wifiold target " + c.getApplicationInfo().targetSdkVersion + " setWifiEnabled " + off + " state " + state + " enable " + on
                 + " state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled() + " saved" + b);
     }
