@@ -11,8 +11,11 @@ sh package list features > $O/features.txt 2>&1
 # a new world has its default sounds once MediaProvider's first scan of the system's is done (RingtoneManager.ensureDefaultRingtones), as a device after its first boot
 sound() { case "$(sh settings get system notification_sound 2> /dev/null)" in content:*) ;; *) return 1;; esac; }
 await 30 sound
+# received bytes of the computer's hardware interfaces (a bridge over one, containers, VPNs and loopback apart)
+hw_rx() { local n=0 l; while read -r l; do l=${l/:/ }; set -- $l; [ -e /sys/class/net/$1/device ] && n=$((n + $2)); done < <(tail -n +3 /proc/net/dev); echo $n; }
+RX0=$(hw_rx)
 start main $P/.Main
-waitfor 'CONTRACT details (started|failed)' 30
+waitfor 'CONTRACT details (started|failed)' 30; RX1=$(hw_rx)
 waitfor 'Displayed com.android.settings/' 30
 sleep 2
 spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1   # Settings' page as the desktop shows it (for a look, not checked)
@@ -46,8 +49,11 @@ chk "canonical paths of the partitions' files are below their mount points, as o
 chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
 chk "TetheringManager answers: no kind of tethering is supported, startTethering is refused (14: an app may not), no process of its own" \
   "grep -q 'CONTRACT tethering onTetheringSupported \[false\]' $O/app.log && grep -qE 'CONTRACT tethering onTetheringFailed \[14\]' $O/app.log && ! grep -q 'Start proc .*com.android.networkstack' $L"
-chk "TrafficStats: mobile counters 0 (no mobile data), the others -1 (nothing counted); a usage callback registers and unregisters" \
-  "grep -q 'CONTRACT traffic mobile 0 0 0 0\$' $O/app.log && grep -q 'CONTRACT traffic total -1 uid -1\$' $O/app.log && grep -q 'CONTRACT traffic callback true' $O/app.log"
+chk "TrafficStats: mobile counters 0 (no mobile data), the app's own -1 (not counted); a usage callback registers and unregisters" \
+  "grep -q 'CONTRACT traffic mobile 0 0 0 0\$' $O/app.log && grep -q 'CONTRACT traffic total [0-9]* uid -1\$' $O/app.log && grep -q 'CONTRACT traffic callback true' $O/app.log"
+RX=$(sed -n 's/.*CONTRACT traffic total \([0-9]*\) .*/\1/p' $O/app.log | head -1)
+if [ "$RX0" = 0 ]; then echo "note TrafficStats' total: no hardware interface here" >> $O/summary.txt
+else chk "... the total is what the computer's hardware interfaces received since its start ($RX0 to $RX1 bytes: $RX)" "[ -n '$RX' ] && [ '$RX' -ge $RX0 ] && [ '$RX' -le $RX1 ]"; fi
 chk "... no stand-in refuses a call of an app" "! grep -qE 'stand-in: .* from uid [1-9][0-9]{4,}: refused' $O/broker.log"
 chk "ECDH with a key of the keystore: both sides have the same secret" "grep -q 'CONTRACT agreement true' $O/app.log"
 chk "UserDictionary's provider is there; KeyChain's install intent has its activity (CertInstaller)" "grep -q 'CONTRACT words true' $O/app.log && grep -q 'CONTRACT install certificate .*com.android.certinstaller' $O/app.log"

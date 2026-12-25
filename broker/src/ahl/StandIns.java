@@ -413,7 +413,8 @@ final class StandIns {
     }
 
     /** netstats as far as TrafficStats needs it: NetworkStatsService lives in service-connectivity, whose native library needs
-     *  BPF, so nothing is counted and every statistic is TrafficStats.UNSUPPORTED. Every other call as a stand-in */
+     *  BPF, so nothing is counted per app (TrafficStats.UNSUPPORTED); the total and an interface's come from the kernel (HostTraffic).
+     *  Every other call as a stand-in */
     static final class Netstats extends StandIn {
         private final String descriptor;
         private final java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
@@ -470,6 +471,18 @@ final class StandIns {
                 reply.writeTypedObject(new android.net.NetworkStats(android.os.SystemClock.elapsedRealtime(), 0), 0);
                 return true;
             }
+            if (m.equals("getMobileIfaces")) {
+                data.enforceInterface(descriptor);
+                reply.writeNoException();
+                reply.writeStringArray(HostTraffic.mobile());
+                return true;
+            }
+            long[] counts = null;   // StatsResult's: received bytes and packets, sent bytes and packets
+            if (m.equals("getTotalStats")) counts = HostTraffic.total();
+            else if (m.equals("getIfaceStats")) {
+                data.enforceInterface(descriptor);
+                counts = HostTraffic.of(java.util.Objects.requireNonNull(data.readString()));
+            }
             switch (m) {
                 case "getRateLimitCacheConfig": case "getUidStatsForTransport": case "getUidStats": case "getIfaceStats": case "getTotalStats": break;
                 default: return super.onTransact(code, data, reply, flags);
@@ -484,8 +497,9 @@ final class StandIns {
                 Object[] a = new Object[c.getParameterCount()];
                 for (int i = 0; i < a.length; i++) a[i] = c.getParameterTypes()[i] == long.class ? -1L : c.getParameterTypes()[i] == int.class ? (Object) 0 : c.getParameterTypes()[i] == boolean.class ? (Object) false : null;
                 c.setAccessible(true);
+                if (counts != null) for (int i = 0; i < a.length; i++) a[i] = counts[i];
                 Object o = c.newInstance(a);
-                if (SEEN.add("netstats/" + m)) D.log("stand-in: netstats " + m + ": " + o);
+                if (SEEN.add("netstats/" + m)) D.log("stand-in: netstats " + m + (counts == null ? ": " + o : ": the kernel's counters"));
                 reply.writeNoException();
                 reply.writeTypedObject((android.os.Parcelable) o, 0);
                 return true;
