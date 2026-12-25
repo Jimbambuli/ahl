@@ -32,7 +32,7 @@ final class Rpc {
     /** The datagram socket at path on which an app sandbox's processes hand over a descriptor of their /proc/self/smaps (ProcessMemory): kept for Debug.getMemoryInfo and getPss while the fork record (forked) names that process. */
     static native boolean serveSmaps(String path);
     static native void stopSmaps(String path);
-    /** Thread priority (Priority): thread tid of process pid to niceness prio; what happened, "error ..." (no such thread), or null (jni/prio.c not preloaded). */
+    /** Thread priority (Priority): thread tid of process pid to niceness prio; what happened, "error ..." (no such thread), or null (jni/prio_device.c not preloaded). */
     static native String raise(int pid, int tid, int prio);
     /** servicemanager's Access::canFind for a caller of SELinux context ctx: the context of service name (service_contexts) against AOSP's compiled policy (AHL_SELINUX_POLICY). */
     static native boolean mayFind(String ctx, String name);

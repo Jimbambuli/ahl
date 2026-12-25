@@ -34,8 +34,27 @@ of the device world.
 3. A smoke part that shows the AOSP service answering from the HAL (tests/smoke/modules.sh `hal`), and the CTS module
    of the subsystem.
 
-A HAL that needs Linux libraries (glibc: PipeWire, D-Bus) is not an unchanged device binary; it is AHL's own
-implementation of the AIDL interface and needs its own decision on how it is built.
+A HAL that needs Linux libraries (glibc: PipeWire, D-Bus) has two parts: a program or library of the device build (bionic)
+in the HAL's sandbox, and a small helper (glibc, `native/`) outside it, which has the desktop's side, starts the HAL and hands it
+a socket (`box.sh hal`). The parts below are of this kind.
+
+## A HAL of AHL's own on AOSP's library: the audio HAL
+
+AOSP's reference audio HAL (`libaudioserviceexampleimpl`, unchanged) with a primary module of AHL's (`hal/audio`), a program of
+the vendor APEX `com.android.hardware.audio` in the reference HAL's place (patch `hardware/interfaces audio-apex-with-ahl-hal`).
+
+| On a device | In AHL |
+|---|---|
+| the sound card's driver (tinyalsa) | the audio helper `ahl_audio` (`native/audio.c`): streams of the desktop's PipeWire, one client per process and one per app on an app bus; socket for open, close, pause (`ahl_audio.h`) |
+| the card's buffer in memory and its interrupt | per stream a ring in shared memory (a sealed memfd): PipeWire's real-time callback takes from it or fills it and wakes the HAL by a futex, so the sound server's clock paces the HAL; the position of its last cycle is there, too |
+| a USB or HDMI device comes and goes | the helper tells the HAL the sound server's devices, the HAL the broker (`ahl.AudioDevices`), which connects them at AudioService |
+| - | whose an app bus is: the HAL asks the broker (`ahl.AudioDevices`, `ahl.AppAudio`) when a stream starts there, and names the stream as that app |
+
+The sound server ends: the HAL plays to nothing in real time (or records silence) until the stream's next start. The helper
+ends: the HAL ends with it and init's rule for its service starts it again, with audioserver.
+
+Named limit: the HAL's stream threads keep the desktop's normal priority. They are in the HAL's own pid namespace, whose
+threads the Realtime portal does not take; PipeWire's data thread in the helper asks for itself (module-rt).
 
 ## A HAL that reads a kernel device: the camera
 
@@ -329,7 +348,7 @@ The audio HAL's input streams record the desktop's default source at its sound s
 The feature `android.hardware.microphone` is the product's on every desktop (`ahl_desktop.xml`, as AOSP's PC device declares
 it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus of round R24 lack it). A desktop without a source (no
 microphone, no `Audio/Source` node at the sound server) is a device whose microphone hears nothing: a record stream there
-records silence at its own rate (`native/pipewire.c`, the stream not linked and no source to link it to), not an error; a
+records silence at its own rate (`native/audio.c`, the stream not linked and no source to link it to), not an error; a
 source that comes is linked by the desktop's session manager and its sound follows in the same stream. Without a sound server
 at all the input stream fails as before (as an audio HAL without its card).
 

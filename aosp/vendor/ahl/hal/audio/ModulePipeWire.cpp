@@ -4,10 +4,8 @@
 #include <Utils.h>
 
 #include <aidl/android/media/audio/common/AudioDeviceAddress.h>
-#include <aidl/android/media/audio/common/Int.h>
 
 #include "AppBuses.h"
-#include "HalAdapterVendorExtension.h"
 #include "ModulePipeWire.h"
 #include "StreamPipeWire.h"
 #include "core-impl/StreamMmapStub.h"
@@ -30,7 +28,6 @@ using aidl::android::media::audio::common::AudioPortConfig;
 using aidl::android::media::audio::common::AudioPortDeviceExt;
 using aidl::android::media::audio::common::AudioPortExt;
 using aidl::android::media::audio::common::AudioPortMixExt;
-using aidl::android::media::audio::common::Int;
 using aidl::android::media::audio::common::MicrophoneInfo;
 
 namespace aidl::android::hardware::audio::core {
@@ -115,7 +112,7 @@ int32_t ModulePipeWire::getNominalLatencyMs(const AudioPortConfig& portConfig) {
     return frames > 0 ? (frames * 1000 + rate - 1) / rate : Module::getNominalLatencyMs(portConfig);
 }
 
-// A desktop's device that came (AudioDevices.h: a USB headset, an HDMI sink) plays and records through the primary mix
+// A desktop's device that came (Broker.h: a USB headset, an HDMI sink) plays and records through the primary mix
 // ports, whose profiles are fixed: its port keeps the configuration's dynamic profiles, as an analog wired headset's
 // (Module::connectExternalDevice, case 2). The sound server converts to the device's own format.
 ndk::ScopedAStatus ModulePipeWire::populateConnectedDevicePort(AudioPort* audioPort, int32_t) {
@@ -175,37 +172,6 @@ std::unique_ptr<Module::Configuration> ModulePipeWire::withAppBuses(std::unique_
         c.routes.push_back(std::move(route));
     }
     return std::move(config);
-}
-
-// "ahl.app.<bus>", "ahl.label.<bus>" (HalAdapterVendorExtension): the app the broker routes to the bus now and its names on
-// the desktop; the others as Module has them
-ndk::ScopedAStatus ModulePipeWire::setVendorParameters(const std::vector<VendorParameter>& in_parameters,
-                                                       bool in_async) {
-    constexpr std::string_view kPrefix = ahl::HalAdapterVendorExtension::kAppParameterPrefix;
-    constexpr std::string_view kLabel = ahl::HalAdapterVendorExtension::kLabelParameterPrefix;
-    std::vector<VendorParameter> others;
-    for (const auto& p : in_parameters) {
-        if (p.id.compare(0, kLabel.size(), kLabel) == 0) {
-            std::optional<::aidl::android::media::audio::common::AudioDeviceAddress> a;
-            if (p.ext.getParcelable(&a) != STATUS_OK || !a.has_value() ||
-                a->getTag() != ::aidl::android::media::audio::common::AudioDeviceAddress::Tag::id) {
-                return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
-            }
-            ahl::setLabelOfBus(p.id.substr(kLabel.size()), a->get<::aidl::android::media::audio::common::AudioDeviceAddress::Tag::id>());
-            continue;
-        }
-        if (p.id.compare(0, kPrefix.size(), kPrefix) != 0) {
-            others.push_back(p);
-            continue;
-        }
-        std::optional<Int> uid;
-        if (p.ext.getParcelable(&uid) != STATUS_OK || !uid.has_value()) {
-            return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
-        }
-        ahl::setAppOfBus(p.id.substr(kPrefix.size()), uid->value);
-        LOG(INFO) << __func__ << ": " << p.id.substr(kPrefix.size()) << " is app uid " << uid->value;
-    }
-    return others.empty() ? ndk::ScopedAStatus::ok() : Module::setVendorParameters(others, in_async);
 }
 
 }  // namespace aidl::android::hardware::audio::core

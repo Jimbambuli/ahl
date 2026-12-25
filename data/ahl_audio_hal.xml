@@ -1,6 +1,5 @@
 <!-- The instances the audio HAL of AHL adds (data/ahl_audio_hal.rc): the modules of AOSP's reference HAL that its default
-     configuration has (primary as "default" on PipeWire, remote submix), its configuration, and the vendor parameter
-     adapter that audioserver's libaudiohal looks up as IHalAdapterVendorExtension/default (DevicesFactoryHalAidl.cpp). -->
+     configuration has (primary as "default" on PipeWire, remote submix), and its configuration. -->
 <manifest version="1.0" type="device">
     <hal format="aidl">
         <name>android.hardware.audio.core</name>
@@ -8,9 +7,5 @@
         <fqname>IModule/default</fqname>
         <fqname>IModule/r_submix</fqname>
         <fqname>IConfig/default</fqname>
-    </hal>
-    <hal format="aidl">
-        <name>android.media.audio</name>
-        <fqname>IHalAdapterVendorExtension/default</fqname>
     </hal>
 </manifest>

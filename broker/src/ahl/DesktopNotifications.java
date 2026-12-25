@@ -348,7 +348,7 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     /** Whether Android may play the sound itself: only where the desktop's Do Not Disturb holds for it. */
     static synchronized boolean mayPlay() {
-        if (PORTAL) return DesktopTasks.KDE;   // no portal tells it; KDE mutes the streams of notifications (media.role, native/pipewire.c)
+        if (PORTAL) return DesktopTasks.KDE;   // no portal tells it; KDE mutes the streams of notifications (media.role, native/audio.c)
         try { return Boolean.FALSE.equals(bus().get(SERVICE, PATH, SERVICE, "Inhibited")); }
         catch (Dbus.Error e) { closed(e); return false; }
     }

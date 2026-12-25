@@ -8,10 +8,10 @@ final class Svc {
             "ahl.thread_priority", "ahl.storage"};
     /** Found by an isolated process (isolated_app_all.te): activity, display, package (handed over at start); AHL's thread priority service. */
     static final String[] ISOLATED = {"activity", "display", "ahl.thread_priority"};
-    /** Not found by an app (the system's alone): artd, apex, keymint, authorization, dnsresolver, audio HAL, network_watchlist; AHL's desktop bridge and window bar service. */
+    /** Not found by an app (the system's alone): artd, apex, keymint, authorization, dnsresolver, audio HAL, network_watchlist; AHL's audio devices and window bar service. */
     static final String[] SYSTEM = {"artd", "apexservice", "android.hardware.security.keymint.IKeyMintDevice/default",
             "android.security.authorization", "dnsresolver", "android.hardware.audio.core.IModule/default", "network_watchlist",
-            "ahl.desktop", "ahl.desktop_tasks"};
+            "ahl.audio_devices", "ahl.desktop_tasks"};
 
     static String probe(String who, String... names) {
         StringBuilder r = new StringBuilder();

@@ -19,8 +19,7 @@ finish-args:
   - --device=input
   # the broker (ConnectivityService) and apps holding INTERNET; apps without it get --no-network
   - --share=network
-  # the desktop's PipeWire: the audio HAL's streams and the MIDI devices (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
-  # through the Realtime portal
+  # the desktop's PipeWire: the audio HAL's streams and the MIDI devices (ahl names it to the broker as AHL_PIPEWIRE)
   - --filesystem=xdg-run/pipewire-0
   # the desktop's folders Download, Documents, Pictures, Music and Videos as Android's (broker/device-world.sh, each switched
   # in AHL Settings): only the system's packages see them (MediaProvider, DownloadProvider, the file picker's provider), apps
@@ -87,9 +86,9 @@ modules:
       # the render server of its processes with the GPU (components/venus.sh, broker/box.sh hal)
       - cp -a venus /app/ahl/
       - if [ -d starter ]; then cp -a starter /app/ahl/; fi
-      # our code that links the desktop side's libraries (the bridge's GIO, the VA-API helper's FFmpeg and libva) against the
+      # our code that links the desktop side's libraries (the desktop helper's GIO, the audio helper's PipeWire, the VA-API helper's FFmpeg and libva) against the
       # runtime's (flatpak/src/hostlibs.sh)
-      - sh hostlibs.sh /app/ahl && rm -r /app/ahl/broker/flatpak-src /app/ahl/own/flatpak-src
+      - sh hostlibs.sh /app/ahl && rm -r /app/ahl/own/flatpak-src
       # the test apps of the tree (components/broker.sh from tests/apps, for the smoke parts and flatpak/devcase.sh) are not
       # part of the product
       - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete && rm -r /app/ahl/broker/test

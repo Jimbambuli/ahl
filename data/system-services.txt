@@ -16,8 +16,8 @@ native gatekeeperd     LockSettingsService's credentials (IGateKeeperService): e
 #                       non-secure software gatekeeper, class early_hal, started when gatekeeperd asks for it), whose authentication
 #                       tokens keystore2 takes (the HAL's shared secret with KeyMint); its directory /data/misc/gatekeeper
 native mediametrics    audioserver asks for media.metrics at its start and waits 5 s for it (AudioFlinger's and AudioService's metrics)
-native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
-#                       on PipeWire) starts when audioserver asks for it
+native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal,
+#                       its helper on PipeWire) starts when audioserver asks for it
 native idmap2d         OverlayManagerService (step overlay) asks it for the idmaps of overlays and the fabricated overlays
 #                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). As on a device
 #                       IdmapDaemon stops it 10 s after its last use and starts it again when it needs it (ctl.stop, ctl.start

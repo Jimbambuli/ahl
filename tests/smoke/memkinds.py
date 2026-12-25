@@ -28,8 +28,8 @@ def group(g, role, cmd, sysg):
     if "ahl_property_area" in cmd: return "property area", "ahl_property_area"
     if g != "world":
         return ("system packages" if g in sysg else "Apps"), ("zygote " + g if role == "zygote" else "bwrap " + g if role == "sandbox" else c)
-    if "/bin/hw/" in cmd or "ahl_audio_hal" in cmd or "ahl_vaapi" in cmd: return "HALs", c.split("/")[-1]
-    if c in ("bwrap", "bash", "/system/bin/sleep", "sleep", "/system/bin/logcat") or "ahl_desktop_bridge" in cmd or "device-world" in cmd:
+    if "/bin/hw/" in cmd or "ahl_audio" in cmd or "ahl_vaapi" in cmd: return "HALs", c.split("/")[-1]
+    if c in ("bwrap", "bash", "/system/bin/sleep", "sleep", "/system/bin/logcat") or "/ahl_desktop" in cmd or "device-world" in cmd:
         return "broker helpers", c.split("/")[-1]
     return "native services", c.split("/")[-1]
 
