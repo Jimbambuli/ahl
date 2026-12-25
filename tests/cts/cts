@@ -360,6 +360,8 @@ def read(run):
                     mod.tests[f'{case.get("name")}#{t.get("name")}'] = r, html.unescape(t.findtext('.//StackTrace') or '').strip()
     not_here = {n for d in stages for f in d.glob('logs/*/inv_*/host_log_*') for n in   # a module that asks for a feature the device has not: no result of it
                 re.findall(r'module_controller applied and module \S+ (\S+) should not run', f.read_text(errors='replace'))}
+    for m in out.values():   # Tradefed calls a module done whose tests a crash took away, after a retry even without an error
+        if not m.tests and m.done and m.name not in not_here: m.done, m.why = False, 'done, but without a single test'
     plan = run / 'run.json' if (run / 'run.json').exists() else run.parent / 'run.json'
     if plan.exists():
         for kind, names in json.loads(plan.read_text()).items():
