@@ -230,13 +230,22 @@ def available():
     return int(re.search(r'MemAvailable: +(\d+)', Path('/proc/meminfo').read_text())[1]) / 2 ** 20
 
 
-def guard(limit, stages, end):
-    """Ends the run, in order as ^C does, before the machine has less than limit GB available: others work on it. At half the limit its processes are killed; --resume goes on after both."""
-    while available() >= limit: time.sleep(1)
-    print(f'cts: less than {limit:g} GB of memory available: the run ends (cts run --resume goes on)', flush=True); end()
-    for p in list(DUMPS): p.kill()
+def disk(path): return shutil.disk_usage(next(p for p in (path, *path.parents) if p.exists()))
+
+
+def shortage(memory, disks, part=1):
+    """What the machine has less of than part of the limits (GB): the memory, or a disk of [(path, limit)]; None: nothing"""
+    if available() < memory * part: return f'{memory * part:.0f} GB of memory'
+    return next((f'{limit * part:.0f} GB on the disk of {path}' for path, limit in disks if disk(path).free / 2 ** 30 < limit * part), None)
+
+
+def guard(memory, disks, stages, end):
+    """Ends the run, in order as ^C does, before the machine runs short of memory or disk: others work on it. At half a limit its processes are killed; --resume goes on after both."""
+    while not (what := shortage(memory, disks)): time.sleep(1)
+    print(f'cts: less than {what} free: the run ends (cts run --resume goes on)', flush=True); end()
     while True:
-        if available() < limit / 2:
+        for p in list(DUMPS): p.kill()
+        if shortage(memory, disks, 0.5):
             for s in list(stages.values()):
                 if s.process and s.process.poll() is None: os.killpg(s.process.pid, signal.SIGKILL)
         time.sleep(1)
@@ -299,11 +308,14 @@ def run(a):
         ended.set()
         for s in list(stages.values()):
             if s.process and s.process.poll() is None: s.process.terminate()
-    threading.Thread(target=guard, args=(a.min_free, stages, end), daemon=True).start()
+    out = (a.resume or a.out or CTS / 'runs' / time.strftime('%Y%m%d-%H%M%S')).resolve()
+    disks = [(p, min(disk(p).total / 2 ** 30 / 10, 50)) for p in (out, CTS, Path('/tmp'))]   # the worlds' data, the suite, a tmpfs in the memory
+    if a.min_disk is not None: disks[0] = out, a.min_disk
+    threading.Thread(target=guard, args=(a.min_free, disks, stages, end), daemon=True).start()
     if resume:
-        out = a.resume.resolve(); plan = json.loads((out / 'run.json').read_text())
+        plan = json.loads((out / 'run.json').read_text())
     else:
-        out = (a.out or CTS / 'runs' / time.strftime('%Y%m%d-%H%M%S')).resolve(); names = select(a, lists); plan = {}
+        names = select(a, lists); plan = {}
         if (out / 'run.json').exists(): sys.exit(f'cts: {out} has a run (--resume)')
         if len(os.fsencode(out / f'{max(KINDS, key=len)}/w{a.worlds}/run/ahl')) > 78: sys.exit(f'cts: {out}: too long a path for the sockets of its worlds, name a shorter one (--out)')
         for n in names: plan.setdefault(next((k for k in KINDS[1:] if match(n.split(':')[0], lists.get(k, []))), 'plain'), []).append(n)
@@ -449,6 +461,7 @@ def main():
     r.add_argument('--out', type=Path, metavar='RUN', help='directory of the run (default: a new one in work/cts/runs)')
     r.add_argument('--resume', type=Path, metavar='RUN', help='go on with a run that was ended')
     r.add_argument('--min-free', type=float, default=os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') / 2 ** 32, metavar='GB', help='end the run when the machine has less memory available (default: a quarter of its memory, %(default).0f GB)')
+    r.add_argument('--min-disk', type=float, metavar='GB', help="end the run when the disk of RUN has less free (default: a tenth of it, at most 50 GB; so too for the suite's disk and /tmp)")
     r.add_argument('--failed', action='store_true', help='with --resume: the failed tests again too')
     r.add_argument('modules', nargs='*', metavar='MODULE[:CLASS[#METHOD]]'); r.set_defaults(f=run)
     x = s.add_parser('result', help='each module against data/cts-exceptions.txt'); x.add_argument('run', nargs='?', type=Path); x.set_defaults(f=result)

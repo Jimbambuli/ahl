@@ -82,7 +82,9 @@ configurations name it (`art`, `framework`, `media`, `security` and so on). Pref
 ./cts run --resume RUN --failed   # the failed tests too
 ```
 
-The run ends itself in the same way when the machine has less than a quarter of its memory available (`--min-free GB`).
+The run ends itself in the same way when the machine has less than a quarter of its memory available (`--min-free GB`) or less
+than a tenth, at most 50 GB, of a disk it uses (`--min-disk GB`). Tests that would fill the machine's memory or disk on purpose are left
+out (`data/cts-modules.txt`): on a device both are the test's alone, here they are the desktop's too.
 
 This is Tradefed's own `retry`. It goes on behind the last finished module (a module that was running starts again), and its
 result contains the earlier ones. The tree must be the same: Tradefed compares the build fingerprint.
