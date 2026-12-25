@@ -1458,3 +1458,6 @@ android.keystore.cts.KeyAgreementTest#testGenerateSecret_withoutSecondPartyKey_f
 android.keystore.cts.KeyAgreementTest#testDoPhase_multiparty_fails
 android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_withSecp256AndSecp224
 android.keystore.cts.KeyAgreementTest#testDoPhase_withDifferentCurveKey_fails_withX25519AndSecp224
+
+[an activity started with the type HOME is taken for the home screen, which is the desktop itself (ahl.DesktopTasks): it has no window, so none has the focus]
+android.server.wm.activity.StartActivityTests#testNormalActivityCanNotSetActivityType
