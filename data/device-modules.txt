@@ -1,4 +1,4 @@
-# The device world (components/device.sh): modules of the device build (bionic x86_64) whose installed files, with
+# The device world (components/device.sh): modules of the device build (bionic) whose installed files, with
 # everything they install along (shared libraries, required modules), make /system, /vendor and /apex of the device-ART
 # path. Taken from the probes that ran on it: FW1 (broker, test list, SurfaceFlinger, audioserver,
 # logd), P6h (the services of the switch-on list up to hello's onResume), F1/G2a (composer, input, Venus), KS (keystore2).
@@ -33,7 +33,7 @@ libFFTEm
 # the system's public libraries (libnativeloader: what an app's native code may link, e.g. the WebView provider's libandroid;
 # it preloads each, so every one the file names is there)
 public.libraries.android.txt
-libamidi libcamera2ndk libOpenMAXAL libOpenSLES libRS libstdc++
+libaaudio libamidi libcamera2ndk libOpenMAXAL libOpenSLES libRS libstdc++
 # the WebView provider (Chromium's, components/webview.sh, as AOSP's module webview; product app; its field trials off) and the feature that has the
 # system start WebViewUpdateService and apps use a WebView (SystemServer, WebViewFactory.isWebViewSupported)
 webview sysconfig_ahl_webview android.software.webview.prebuilt.xml
@@ -287,6 +287,7 @@ absent system/bin/init,system/bin/ueventd,system/bin/watchdogd,system/bin/servic
 absent system/etc/init/*,system/system_ext/etc/init/*,system/system_ext/etc/gsi/*,system/etc/ueventd.rc,system/etc/fstab.postinstall init's scripts of services the world does not start; those it starts are there (data/system-services.txt)
 absent system/bin/vold,system/bin/vold_prepare_subdirs,system/bin/vdc,system/bin/secdiscard,system/bin/sdcard,system/bin/installd,system/bin/migrate_legacy_obb_data,system/bin/storaged,system/etc/vintf/manifest/* no vold, installd, netd and suspend service: stand-ins (data/system-services.txt)
 absent system/bin/apexd,system/bin/apexd-lsof.sh,system/bin/otapreopt_script,system/bin/cppreopts.sh,system/bin/preloads_copy.sh,system/bin/preopt2cachename,system/bin/odsign,system/bin/idmap2,system/apex/com.android.apex.cts.shim.apex APEXes are unpacked in the build; the boot image is device-world.sh's
+only aarch64 absent system/lib64/hwasan/*,system/lib64/bootstrap/hwasan/*,system/lib64/libclang_rt.hwasan-*,system/lib64/bootstrap/libclang_rt.hwasan-* HWASan: for apps built with it to find memory errors, none that is published
 absent system/bin/blkid,system/bin/e2*,system/bin/*f2fs*,system/bin/fsck*,system/bin/mk*fs*,system/bin/mke2fs,system/bin/newfs_msdos,system/bin/resize*,system/bin/tune2fs,system/bin/sgdisk,system/bin/dmctl,system/bin/dump.erofs,system/etc/mke2fs.conf tools for file systems and partitions of a device
 absent system/bin/update_engine,system/bin/update_verifier,system/bin/gsi*,system/bin/snapuserd,system/bin/lpdump*,system/bin/uncrypt,system/bin/recovery-*,system/bin/misctrl,system/bin/mtectrl,system/bin/kcmdlinectrl,system/bin/tradeinmode,system/bin/bootstat,system/framework/tradeinmode.jar,system/etc/security/otacerts.zip updates, boot slots and recovery of a device
 absent system/bin/bootanimation,system/bin/charger,system/bin/blank_screen,system/etc/res/* the screen of a starting or charging device; AHL's start has its own (native/splash.c)
