@@ -435,6 +435,7 @@ struct WaylandFrameComposer::State {
         std::string sessionName;   // its name there; empty: it is in none
         // away: the user sent the window away (minimized), a covered one is not (updateAway)
         bool away = false, suspended = false, entered = false;
+        bool attention = false;    // the desktop's attention is wanted once it is away (attention)
         int32_t onOutputs = 0;     // the outputs it is on (wl_surface.enter, leave)
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
         std::string exportHandle;
@@ -1106,6 +1107,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
             default: break;
         }
     }
+    if (activated) t->attention = false;
     if (activated != t->activated) {
         t->activated = activated;
         if (activated) t->st->activeTask = t->id;
@@ -3062,6 +3064,7 @@ void State::updateAway(Task* t) {
     t->away = away;
     tellState(t);
     keepPlace(t);
+    if (away && t->attention) attention(t->id);
 }
 
 // KWin keeps with a window's place that it was minimized, and starts the app's next window minimized, whatever token opens
@@ -3306,7 +3309,9 @@ void State::askToken(int32_t id, int32_t by, bool grace) {
 // where no window is active it shows it
 void State::attention(int32_t id) {
     auto it = tasks.find(id);
-    if (activation == nullptr || it == tasks.end() || it->second->toplevel == nullptr || !it->second->away) return;
+    if (activation == nullptr || it == tasks.end() || it->second->toplevel == nullptr) return;
+    it->second->attention = !it->second->away;   // (it is on its way out)
+    if (!it->second->away) return;
     ALOGI("hwc3-wayland: task %d: attention asked of the desktop", id);
     if (kwin) {
         xdg_activation_v1_activate(activation, "no-input", it->second->surface);

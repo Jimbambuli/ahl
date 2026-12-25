@@ -108,7 +108,7 @@ final class DesktopTasks {
                     if (!shownTasks.contains(i.taskId)) homeFirst.add(i.taskId);   // before its first frame: Android starts it all the same
                     if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
                     D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
-                    send("minimize " + i.taskId);
+                    minimize(i.taskId);
                     if (i.taskId == kept) left(atm, i.taskId);
                 });
             }
@@ -135,6 +135,7 @@ final class DesktopTasks {
                     placed.remove(id);
                     shownTasks.remove(id);
                     hidden.remove(id);
+                    leaving.remove(id);
                     homeFirst.remove(id);
                     shapeForgotten.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
@@ -264,6 +265,7 @@ final class DesktopTasks {
                     } else if (w[0].equals("focus")) {
                         active = id;
                         wanted = 0;
+                        leaving.remove(id);
                         TASKS.execute(() -> kept = 0);
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
@@ -632,7 +634,7 @@ final class DesktopTasks {
             return;
         }
         // nobody sees what starts in a window the desktop does not show: another app's dialog there, or an app that wants to the front
-        final boolean unseen = hidden.contains(id) && (front || caller != uid(ctx, pkg));
+        final boolean unseen = (hidden.contains(id) || leaving.contains(id)) && (front || caller != uid(ctx, pkg));
         if (b == null || b.taskId == id) { if (unseen) send("attention " + id); return; }
         final int by = b.taskId;
         // the app goes on to its next activity before its window is active (PackageInstaller): still the wanted start
@@ -653,6 +655,14 @@ final class DesktopTasks {
 
     // tasks whose window the desktop does not show (minimized): Android keeps them resumed, their apps count as in the background
     private static final java.util.Set<Integer> hidden = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    // tasks whose window the desktop was asked to minimize, until it is active again: it tells of it later (KWin 0.3 s)
+    private static final java.util.Set<Integer> leaving = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void minimize(int id) {
+        leaving.add(id);
+        send("minimize " + id);
+    }
 
     private static void hidden(int id, boolean now) {
         if (!(now ? hidden.add(id) : hidden.remove(id))) return;
@@ -685,7 +695,7 @@ final class DesktopTasks {
         int n = 0;
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
             if (e.getValue().startsWith("app ")) {
-                send("minimize " + e.getKey());
+                minimize(e.getKey());
                 if (!shownTasks.contains(e.getKey())) homeFirst.add(e.getKey());
                 n++;
             }
@@ -731,7 +741,8 @@ final class DesktopTasks {
                 if (what.equals("close")) {
                     long token = Binder.clearCallingIdentity();
                     try { close(served, id); } finally { Binder.restoreCallingIdentity(token); }
-                } else send(line);
+                } else if (what.equals("minimize")) minimize(id);
+                else send(line);
                 return true;
             }).get(5, java.util.concurrent.TimeUnit.SECONDS);
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
