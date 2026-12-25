@@ -268,7 +268,7 @@ android.hardware.nfc-service.ahl ahl_libnfc-nci.conf
 # Its binfmt_misc entries (arm64_dyn, arm64_exe) too: on a device init registers arm64 programs with the kernel by them
 # (berberis.rc, left out: no process of the world may write /proc/sys/fs/binfmt_misc); libahl_d_appzygote applies them at
 # an app's execve
-ld.config.arm64.txt arm64_dyn arm64_exe
+only x86_64 ld.config.arm64.txt arm64_dyn arm64_exe
 # the equalizer page of music apps (handheld_system.mk; ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL): effects of the app's own session
 MusicFX
 # the calls of apps that make their own (handheld_system.mk): AOSP's Telecom, in the system server; no dialer, so no blocked numbers
@@ -308,7 +308,7 @@ absent system/lib64/android.hardware.radio.deprecated@1.0.so,system/lib64/androi
 absent system/lib64/android.hardware.security.secureclock-V1-cpp.so,system/lib64/android.hardware.usb.gadget-V1-ndk.so,system/lib64/android.hardware.usb.gadget@1.0.so,system/lib64/android.system.keystore2-V1-cpp.so,system/lib64/android.system.net.netd-V1-ndk.so,system/lib64/android.system.net.netd@1.0.so,system/lib64/android.system.net.netd@1.1.so,system/lib64/apex_aidl_interface-cpp.so libraries of programs named here alone
 absent system/lib64/device_policy_aconfig_flags_c_lib.so,system/lib64/dnsresolver_aidl_interface-V7-cpp.so,system/lib64/drm/libfwdlockengine.so,system/lib64/dropboxmanager_aidl-cpp.so,system/lib64/gsi_aidl_interface-cpp.so,system/lib64/heapprofd_client.so,system/lib64/liballoctop.dylib.so,system/lib64/libandroid_gui.dylib.so libraries of programs named here alone
 absent system/lib64/libaudio-resampler.so,system/lib64/libaudiopolicyengineconfigurable.so,system/lib64/libbinder_ndk_sys.dylib.so,system/lib64/libbinder_rs.dylib.so,system/lib64/libbinderwrapper.so,system/lib64/libboot_control_client.so,system/lib64/libbootanimation.so,system/lib64/libbootloader_message.so libraries of programs named here alone
-absent system/lib64/libbrillo-binder.so,system/lib64/libbrillo-stream.so,system/lib64/libbrillo.so,system/lib64/libcgrouprc.so,system/lib64/libclang_rt.asan-x86_64-android.so,system/lib64/libcrypto_utils.so,system/lib64/libcups.so,system/lib64/libcurl.so libraries of programs named here alone
+absent system/lib64/libbrillo-binder.so,system/lib64/libbrillo-stream.so,system/lib64/libbrillo.so,system/lib64/libcgrouprc.so,system/lib64/libclang_rt.asan-*-android.so,system/lib64/libcrypto_utils.so,system/lib64/libcups.so,system/lib64/libcurl.so libraries of programs named here alone
 absent system/lib64/libdowncast_rs.dylib.so,system/lib64/libdrm.so,system/lib64/libdumpstateaidl.so,system/lib64/libdumpstateutil.so,system/lib64/libdumputils.so,system/lib64/libext2_blkid.so,system/lib64/libext2_com_err.so,system/lib64/libext2_e2p.so libraries of programs named here alone
 absent system/lib64/libext2_misc.so,system/lib64/libext2_quota.so,system/lib64/libext2_uuid.so,system/lib64/libext2fs.so,system/lib64/libext4_utils.so,system/lib64/libf2fs_sparseblock.so,system/lib64/libfec.so,system/lib64/libfs_mgr.so libraries of programs named here alone
 absent system/lib64/libincident.so,system/lib64/libincidentpriv.so,system/lib64/libfs_mgr_binder.so,system/lib64/libfsverity.so,system/lib64/libgui_aidl_types_rs.dylib.so,system/lib64/libhidl-gen-hash.so,system/lib64/libhidl-gen-utils.so,system/lib64/libhidltransport.so,system/lib64/libhwbinder.so,system/lib64/libiprouteutil.so libraries of programs named here alone

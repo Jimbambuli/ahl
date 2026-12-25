@@ -1,6 +1,6 @@
 """The licence texts of what AHL delivers. Every delivered file has a licence, else the build ends.
 
-licenses.py world --aosp X --out DEVICE --map data/licenses.txt --brotli PROGRAM --manifest FILE [--manifest FILE ...]
+licenses.py world --aosp X --soong OUT --product PRODUCT --out DEVICE --map data/licenses.txt --brotli PROGRAM --manifest FILE [--manifest FILE ...]
   (components/device.sh) the Android world DEVICE from AOSP's own licence metadata: Soong's compliance-metadata.db (module, licence,
   static dependencies of every installed file) and the meta_lic of each APEX. Writes DEVICE/system/etc/NOTICE.xml.gz, which Android's
   Settings show, and DEVICE/licenses: NOTICE.txt, files.tsv, sources.tsv, the credits of the WebView.
@@ -13,8 +13,6 @@ import argparse, collections, csv, fnmatch, glob, gzip, hashlib, html, os, re, s
 import xml.etree.ElementTree as ET
 
 ID, HOME = 'io.github.Jimbambuli.AHL', 'https://github.com/Jimbambuli/ahl'
-SOONG = 'out/soong/.intermediates/'
-PRODUCT, HOST = 'out/target/product/ahl_x86_64/', 'out/host/linux-x86/'
 FREE = {'notice', 'permissive', 'unencumbered'}                                       # no more than the text itself
 SHARE = {'reciprocal', 'restricted', 'restricted_if_statically_linked'}              # with the source code
 errors = collections.OrderedDict()
@@ -89,9 +87,9 @@ class Notices:
 
 class Soong:
     """AOSP's licence metadata of the product"""
-    def __init__(self, m, db):
-        self.map = m
-        c = sqlite3.connect('file:%s?mode=ro' % db, uri=True)
+    def __init__(self, m, out, product):
+        self.map, self.out, self.dir = m, out + '/', out + '/soong/.intermediates/'
+        c = sqlite3.connect('file:%s/soong/compliance-metadata/%s/compliance-metadata.db?mode=ro' % (out, product), uri=True)
         c.row_factory = sqlite3.Row
         self.installed, self.built, self.byname, self.lic, self.kind, self.pkg = {}, {}, {}, {}, {}, {}
         for r in c.execute('select * from modules'):
@@ -114,7 +112,7 @@ class Soong:
         """of a file a module was linked with: by its built files, else by its path in the intermediates (package/module/variant/...)"""
         if f in self.built:
             return self.built[f]
-        w = f[len(SOONG):].split('/') if f.startswith(SOONG) else []
+        w = f[len(self.dir):].split('/') if f.startswith(self.dir) else []
         for i in range(len(w) - 1, 0, -1):
             r = self.byname.get(('/'.join(w[:i]), w[i]))
             if r:
@@ -134,7 +132,7 @@ class Soong:
                 s = self.module_of(f)
                 if s:
                     todo.append(s)
-                elif f.startswith('out/'):
+                elif f.startswith(self.out):
                     error('no module for a linked file', f)
                 else:
                     out.add((os.path.dirname(f), ''))
@@ -231,7 +229,8 @@ def world(a):
     m, out, notices, share, table = read_map(a.map), os.path.abspath(a.out), Notices(), collections.defaultdict(set), []
     prj, read = projects(a.manifest), {}
     os.chdir(a.aosp)
-    s = Soong(m, 'out/soong/compliance-metadata/ahl_x86_64/compliance-metadata.db')
+    s = Soong(m, a.soong, a.product)
+    product, host = '%s/target/product/%s/' % (a.soong, a.product), a.soong + '/host/linux-x86/'
 
     def project(path):
         if (path + '/').startswith('vendor/ahl/'):
@@ -263,7 +262,7 @@ def world(a):
         top = f.split('/')[0]
         if top in ('test', 'licenses', 'apex') or f.startswith('.') or f == 'system/etc/NOTICE.xml.gz':
             continue                                                                  # test: not delivered; apex: the packages, unpacked
-        q = HOST + f[5:] if top == 'host' else PRODUCT + f
+        q = host + f[5:] if top == 'host' else product + f
         r, k, o = s.installed.get(q), s.make.get(q), mapped(m['file'], 'ahl/device/' + f)
         if o and o[0].startswith('module:'):
             r, o = s.byname[tuple(o[0][7:].rsplit(':', 1))], None
@@ -286,7 +285,7 @@ def world(a):
             n, parts = r['name'], set()
             built = next(x for x in r['built_files'].split() if x.endswith('.apex'))
             for p in meta_lic(os.path.dirname(built) + '/meta_lic'):
-                x, d = s.module_of(p), os.path.dirname(p[len(SOONG):])
+                x, d = s.module_of(p), os.path.dirname(p[len(s.dir):])
                 while not x and not os.path.isdir(d):                                 # a module type without metadata: its directory
                     d = os.path.dirname(d)
                 parts.add((x['package'], x['licenses']) if x else (d, ''))
@@ -363,7 +362,7 @@ def main():
     p = argparse.ArgumentParser(usage=__doc__)
     sub = p.add_subparsers(dest='what', required=True)
     w = sub.add_parser('world')
-    for x in ('aosp', 'out', 'map', 'brotli'):
+    for x in ('aosp', 'soong', 'product', 'out', 'map', 'brotli'):
         w.add_argument('--' + x, required=True)
     w.add_argument('--manifest', action='append', required=True)
     v = sub.add_parser('app')
