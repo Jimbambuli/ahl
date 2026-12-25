@@ -19,6 +19,7 @@ struct DecoderKind {
     std::vector<C2Config::level_t> levels;
     std::vector<C2Config::profile_t> profiles10;   // added where the GPU decodes 10 bit of the type
     bool skipsCodecConfig;   // the codec specific data is no bitstream (VP9's and AV1's): AOSP's decoders skip it
+    uint32_t step;           // of the picture sizes: VP9 and AV1 have odd ones too
 };
 
 // the decoders this HAL has; the store lists those the VA-API helper decodes

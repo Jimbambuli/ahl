@@ -97,6 +97,7 @@ final class Fuse {
     final String volume;
     final int user;
     private final FileDescriptor k;
+    private final Runnable lost;
     private final Object out = new Object();
     private final AtomicLong uniques = new AtomicLong();
     private final Map<Long, Call> calls = new ConcurrentHashMap<>();
@@ -108,8 +109,9 @@ final class Fuse {
     private final Map<Long, Inode> inodes = new HashMap<>();   // the cache (with this)
     private final LinkedHashMap<Dentry, Boolean> lru = new LinkedHashMap<>(64, 0.75f, true);
 
-    Fuse(String volume, int user, FileDescriptor k) throws ErrnoException, java.net.SocketException {
-        this.volume = volume; this.user = user; this.k = k;
+    /** lost: the daemon's end closed before close() */
+    Fuse(String volume, int user, FileDescriptor k, Runnable lost) throws ErrnoException, java.net.SocketException {
+        this.volume = volume; this.user = user; this.k = k; this.lost = lost;
         inodes.put(1L, root);
         Thread t = new Thread(this::receive, "fuse " + volume);
         t.setDaemon(true);
@@ -144,6 +146,8 @@ final class Fuse {
         try { Os.shutdown(k, OsConstants.SHUT_RDWR); } catch (ErrnoException e) { }
         try { Os.close(k); } catch (ErrnoException e) { }
     }
+
+    boolean ended() { return dead; }
 
     private void end() {
         dead = true;
@@ -246,9 +250,11 @@ final class Fuse {
         } catch (ErrnoException | java.net.SocketException e) {
             if (!dead) D.warn("fuse " + volume + ": " + e);
         }
-        if (!dead) D.warn("fuse " + volume + ": the daemon's end of the session closed");
+        final boolean closed = dead;
+        if (!closed) D.warn("fuse " + volume + ": the daemon's end of the session closed");
         SESSIONS.remove(user, this);
         end();
+        if (!closed) lost.run();
     }
 
     /** a reply that came after its caller gave up: what it took is given back, as the kernel does for an interrupted call */

@@ -1,11 +1,13 @@
 package io.github.jimbambuli.ahl.desktopfiles;
 
+import android.app.ActivityTaskManager;
 import android.app.Service;
 import android.app.trust.TrustManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -40,8 +42,10 @@ import java.util.List;
  * credential prompt (DesktopKeyguardPrompt: Settings' ConfirmDeviceCredentialActivity), shown when WindowManager asks to
  * dismiss the keyguard (the shell's start of an app) and when the display wakes locked, as a device shows its bouncer.
  * The state goes to WindowManager (IKeyguardStateCallback) and to TrustManagerService (isDeviceLocked, keystore's device
- * lock), as KeyguardViewMediator.setShowingLocked; ActivityTaskManager's lock screen is not set (the prompt is a window of
- * the desktop, not a lock screen over Android's tasks).
+ * lock), as KeyguardViewMediator.setShowingLocked; ActivityTaskManager's lock screen is never shown (the prompt is a window of
+ * the desktop, not a lock screen over Android's tasks). When this process ends, WindowManager assumes a showing lock screen
+ * (KeyguardServiceDelegate.onServiceDisconnected) and binds the service again, which then takes that back; a keyguard that
+ * showed since the display's sleep shows again.
  */
 public final class DesktopKeyguard extends Service {
     private static DesktopKeyguard instance;
@@ -49,6 +53,7 @@ public final class DesktopKeyguard extends Service {
     private final List<IKeyguardDismissCallback> dismisses = new ArrayList<>();
     private LockPatternUtils lpu;
     private boolean showing, externallyEnabled = true, prompting, relocked, asking;
+    private SharedPreferences state;   // relocked, for the service's next process
     private Messenger desktopKey;   // the broker's (ahl.DesktopKey), while the screen lock is the desktop's key
     static final String ACTION_KEY = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_KEY";   // the broker's binding
     static final int ASK_UNLOCK = 1, TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3, OWN = 1, RECOVER = 2;   // ahl.DesktopKey's
@@ -71,9 +76,11 @@ public final class DesktopKeyguard extends Service {
     @Override public void onCreate() {
         super.onCreate();
         lpu = new LockPatternUtils(this);
+        state = createDeviceProtectedStorageContext().getSharedPreferences("keyguard", MODE_PRIVATE);
+        relocked = state.getBoolean("relocked", false);   // (left from an earlier world: the user is locked then anyway)
         synchronized (DesktopKeyguard.class) { instance = this; }
         registerReceiver(new BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent i) { update("user unlocked"); }
+            @Override public void onReceive(Context c, Intent i) { synchronized (DesktopKeyguard.this) { relocked(false); update("user unlocked"); } }
         }, new IntentFilter(Intent.ACTION_USER_UNLOCKED), Context.RECEIVER_NOT_EXPORTED);
         update("created");
     }
@@ -95,7 +102,7 @@ public final class DesktopKeyguard extends Service {
             told = true;
             main.removeCallbacks(untold);
             desktopKey = m.what == TELL_OWN ? null : m.replyTo;
-            if (m.what == TELL_UNLOCKED) { relocked = false; update("unlocked with the desktop's key"); }
+            if (m.what == TELL_UNLOCKED) { relocked(false); update("unlocked with the desktop's key"); }
             if (first && showing && !dismisses.isEmpty()) dismiss(null);
         }
         return true;
@@ -105,8 +112,14 @@ public final class DesktopKeyguard extends Service {
     /** KeyguardViewMediator.doKeyguardLocked: the display sleeps (or lockNow), a secured user is locked again */
     private synchronized void lock(String why) {
         if (!secure() || relocked) return;
-        relocked = true;
+        relocked(true);
         update(why);
+    }
+
+    private void relocked(boolean on) {
+        if (relocked == on) return;
+        relocked = on;
+        state.edit().putBoolean("relocked", on).commit();
     }
 
     /** the broker's answer to ASK_UNLOCK: unlocked with the desktop's key; not (the desktop locked, no secret): the keyguard
@@ -115,7 +128,7 @@ public final class DesktopKeyguard extends Service {
     private boolean answered(Message m) {
         synchronized (this) {
             asking = false;
-            if (m.arg1 == 1) { relocked = false; update("unlocked with the desktop's key"); return true; }
+            if (m.arg1 == 1) { relocked(false); update("unlocked with the desktop's key"); return true; }
             if (m.arg2 == OWN) { desktopKey = null; if (showing) prompt(); return true; }
             if (m.arg2 == RECOVER && showing) { recovery(); return true; }
             Log.i(DesktopOpen.TAG, "keyguard: the desktop's key did not unlock, the user stays locked");
@@ -131,7 +144,7 @@ public final class DesktopKeyguard extends Service {
     /** shows while the secured user is locked (UserController: RUNNING_LOCKED until LockSettingsService unlocks it) */
     synchronized void update(String why) {
         boolean s = secure() && (relocked || !getSystemService(UserManager.class).isUserUnlocked(UserHandle.of(user)));
-        if (!secure()) relocked = false;
+        if (!secure()) relocked(false);
         if (s != showing) {
             showing = s;
             Log.i(DesktopOpen.TAG, "keyguard: " + (s ? "showing" : "gone") + " (" + why + ")");
@@ -154,7 +167,7 @@ public final class DesktopKeyguard extends Service {
     /** the prompt ended: confirmed (the user unlocks) or not */
     synchronized void prompted(boolean confirmed) {
         prompting = false;
-        if (confirmed) relocked = false;
+        if (confirmed) relocked(false);
         update(confirmed ? "credential confirmed" : "prompt ended");
         if (!showing) return;
         Log.i(DesktopOpen.TAG, "keyguard: credential not confirmed, the user stays locked");
@@ -211,6 +224,9 @@ public final class DesktopKeyguard extends Service {
     private final IKeyguardService.Stub binder = new IKeyguardService.Stub() {
         @Override public void addStateMonitorCallback(IKeyguardStateCallback cb) {
             synchronized (DesktopKeyguard.this) { callbacks.add(cb); update("monitor"); tell(cb); }
+            // bound anew: what WindowManager and TrustManagerService assumed without the service
+            try { ActivityTaskManager.getService().setLockScreenShown(false, false); } catch (RemoteException e) { /* the system ends */ }
+            getSystemService(TrustManager.class).reportKeyguardShowingChanged();
         }
         /** KeyguardViewMediator.verifyUnlock (KeyguardManager.exitKeyguardSecurely) */
         @Override public void verifyUnlock(IKeyguardExitCallback cb) {

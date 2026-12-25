@@ -37,6 +37,20 @@
         <activity android:name=".Clip" android:exported="true" android:supportsPictureInPicture="true" android:taskAffinity=".clip"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
         <activity android:name=".Opener" android:exported="true" android:taskAffinity=".opener" />
+        <activity android:name=".Slow" android:exported="true" android:taskAffinity=".slow" />
+        <activity android:name=".Next" android:taskAffinity=".opener" />
+        <!-- shapes of activities that handle no configuration change (Shape.java) -->
+        <activity android:name=".Shape$Plain" android:exported="true" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$Portrait" android:exported="true" android:screenOrientation="portrait" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$Landscape" android:exported="true" android:screenOrientation="landscape" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$Sensor" android:exported="true" android:screenOrientation="sensorLandscape" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$PortraitFixed" android:exported="true" android:screenOrientation="portrait" android:resizeableActivity="false" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$LandscapeFixed" android:exported="true" android:screenOrientation="landscape" android:resizeableActivity="false" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$PortraitMax" android:exported="true" android:screenOrientation="portrait" android:maxAspectRatio="1.3" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$Asks" android:exported="true" android:taskAffinity=".shape" />
+        <activity android:name=".Shape$Least" android:exported="true" android:taskAffinity=".shape">
+            <layout android:defaultWidth="700dp" android:defaultHeight="420dp" android:minWidth="640dp" android:minHeight="400dp" />
+        </activity>
         <receiver android:name=".Cmd" android:exported="true" />
     </application>
 </manifest>

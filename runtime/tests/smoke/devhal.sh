@@ -72,6 +72,8 @@ timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 25 late window > $O/rpcpeer.
 exec 8>&-; wait $RP; echo "rc $?" >> $O/rpcserve.txt; rm -f $O/rpcserve.in
 chk "RPC binder: calls with a reply are answered while a oneway call is handled, the oneway calls arrive in order" "grep -q '^rpcbinder oneway: .* (held throughout: yes); 64 of 64 notes, in order' $O/rpcbinder.txt"
 chk "RPC binder: ... the same while the session adds connections" "grep -q '^rpcbinder oneway while the session grows: .* (held throughout: yes); 64 of 64 notes, in order' $O/rpcbinder.txt"
+chk "RPC binder: a service that keeps no reference calls a binder oneway, which it is given again and again: all calls arrive, in their order; also with a call with a reply behind them, and given by two threads at once" \
+  "[ \$(grep -c '^rpcbinder renewed.*: 128 of 128 oneway calls arrived, 0 beside another one, 0 out of turn' $O/rpcbinder.txt) = 2 ] && grep -q '^rpcbinder renewed at once: .*: all oneway calls arrived' $O/rpcbinder.txt"
 chk "RPC binder: a service gets its caller's SELinux context, over a forwarding process the original caller's; none for a caller without one" \
   "grep -qF \"rpcbinder callers: direct '1000 u:r:middle:s0'; over a forwarding process '1001 u:r:far:s0:c1,c2', oneway '1001 u:r:far:s0:c1,c2', without a context '1001 -', not trusted '1000 u:r:middle:s0'\" $O/rpcbinder.txt"
 chk "RPC binder: a oneway call to another binder beside a held oneway call is handled at once" "grep -q '^rpcbinder oneway to another binder beside a held oneway call, in a session at its start: handled at once' $O/rpcbinder.txt"

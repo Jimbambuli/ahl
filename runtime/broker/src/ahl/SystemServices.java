@@ -155,6 +155,7 @@ final class SystemServices {
         steps.put("setsys", () -> {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
             ams.setSystemProcess();
+            compat.registerPackageReceiver(ctx);   // the shell's overrides of an app are checked again when it is installed or updated
         });
         steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
         steps.put("resources", () -> {
@@ -178,8 +179,10 @@ final class SystemServices {
         steps.put("rollback", () -> ssm.startService(com.android.server.rollback.RollbackManagerService.class));
         steps.put("tombstones", () -> ssm.startService(com.android.server.os.NativeTombstoneManagerService.class));
         steps.put("gpu", () -> ssm.startService("com.android.server.gpu.GpuService"));
-        steps.put("keyattestation", () -> android.os.ServiceManager.addService("sec_key_att_app_id_provider",
-                new com.android.server.security.KeyAttestationApplicationIdProviderService(ctx)));
+        steps.put("keyattestation", () -> {
+            ssm.updateOtherServicesStartIndex();   // startOtherServices begins: from here on a further user's start runs in parallel
+            android.os.ServiceManager.addService("sec_key_att_app_id_provider", new com.android.server.security.KeyAttestationApplicationIdProviderService(ctx));
+        });
         steps.put("keychain", () -> ssm.startService("com.android.server.security.KeyChainSystemService"));
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
@@ -210,7 +213,8 @@ final class SystemServices {
         steps.put("wms", () -> {
             ssm.startBootPhase(trace, SystemService.PHASE_WAIT_FOR_SENSOR_SERVICE);
             wm = com.android.server.wm.WindowManagerService.main(ctx, input, true, new com.android.server.policy.PhoneWindowManager(), atm);
-            android.os.ServiceManager.addService(android.content.Context.WINDOW_SERVICE, wm);
+            android.os.ServiceManager.addService(android.content.Context.WINDOW_SERVICE, wm, false,
+                    1 | 1 << 1 | 1 << 4 /* DUMP_FLAG_PRIORITY_CRITICAL, _HIGH, DUMP_FLAG_PROTO */);
             ams.setWindowManager(wm);
             wm.onInitReady();
             input.setWindowManagerCallbacks(wm.getInputManagerCallback());
@@ -448,6 +452,11 @@ final class SystemServices {
             ssm.startBootPhase(trace, SystemService.PHASE_LOCK_SETTINGS_READY);
             ssm.startBootPhase(trace, SystemService.PHASE_SYSTEM_SERVICES_READY);
             wm.systemReady();
+            // the system context before the configuration change of wm.systemReady reaches it
+            android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+            ctx.getDisplay().getMetrics(metrics);
+            ctx.getResources().updateConfiguration(wm.computeNewConfiguration(android.view.Display.DEFAULT_DISPLAY), metrics);
+            if (ctx.getTheme().getChangingConfigurations() != 0) ctx.getTheme().rebase();
             ssm.startService(com.android.server.policy.PermissionPolicyService.class);
             pms.systemReady();
             display.systemReady(false);
@@ -464,16 +473,21 @@ final class SystemServices {
                 try { hardwarePackages(); }
                 catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
+                try { ams.setAppOpsPolicy(new com.android.server.policy.AppOpsPolicy(ctx)); }
+                catch (Throwable e) { D.warn("system services: app ops policy: " + android.util.Log.getStackTraceString(e)); }
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
                         : com.android.server.SystemServerInitThreadPool.submit(webView::prepareWebViewInSystemServer, "WebViewFactoryPreparation");
+                java.util.concurrent.CountDownLatch np = null;
                 try {
-                    java.util.concurrent.CountDownLatch np = networkPolicy.networkScoreAndNetworkManagementServiceReady();
                     networkManagement.systemReady();
-                    networkPolicy.systemReady(np);
+                    np = networkPolicy.networkScoreAndNetworkManagementServiceReady();
+                    ctx.getSystemService(android.net.ConnectivityManager.class).systemReady();
                 } catch (Throwable e) { D.warn("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
                 try { if (vpnManager != null) vpnManager.systemReady(); }
                 catch (Throwable e) { D.warn("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
+                try { networkPolicy.systemReady(np); }
+                catch (Throwable e) { D.warn("system services: network policy ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
                 try {
@@ -541,9 +555,13 @@ final class SystemServices {
 
     /** SystemServer.run's setup (SystemServer.java:968-1031) as far as the services need it */
     private static void context() throws Throwable {
+        android.content.pm.PackageItemInfo.forceSafeLabels();
+        android.os.BaseBundle.setShouldDefuse(true);   // a Bundle of an app that does not unparcel here is empty, no exception in the service
+        android.os.Parcel.setStackTraceParceling(true);
         android.app.ActivityThread at = android.app.ActivityThread.systemMain();
         ctx = at.getSystemContext();
         ctx.setTheme(com.android.internal.R.style.Theme_DeviceDefault_System);
+        at.getSystemUiContext().setTheme(com.android.internal.R.style.Theme_DeviceDefault_System);
         android.app.ActivityThread.initializeMainlineModules();
         ssm = new com.android.server.SystemServiceManager(ctx);
         LocalServices.addService(com.android.server.SystemServiceManager.class, ssm);

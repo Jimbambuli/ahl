@@ -168,7 +168,7 @@ int32_t VaapiSession::decode(const uint8_t* data, uint32_t size, uint64_t tag, b
         if (m.type == AHL_VAAPI_DONE) return m.status;
         if (m.type != AHL_VAAPI_FRAME) return -EPROTO;
         out->push_back({m.id, m.width, m.height, m.tag, (m.flags & AHL_VAAPI_FLAG_FRAME_10BIT) != 0u,
-                        {m.primaries, m.transfer, m.matrix, m.range}});
+                        {m.primaries, m.transfer, m.matrix, m.range}, m.hdr});
     }
 }
 

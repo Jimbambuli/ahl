@@ -30,7 +30,7 @@ enum ahl_vaapi_type {
     AHL_VAAPI_INPUT = 3,   /* session: a memfd (fd) of size bytes for the bitstream; no reply */
     AHL_VAAPI_DECODE = 4,  /* session: size bytes at the start of the input memfd, tag, flags; replies FRAME ..., then DONE */
     AHL_VAAPI_FRAME = 5,   /* helper: a decoded picture: id, the tag of its input, width, height, flags (FRAME_10BIT),
-                              its colour description (primaries, transfer, matrix, range) */
+                              its colour description (primaries, transfer, matrix, range), its HDR10 metadata (hdr) */
     AHL_VAAPI_OUTPUT = 6,  /* session: picture id into the dma-buf (fd: NV12, or P010 with flags OUTPUT_P010; offset/pitch
                               of Y and CbCr); reply DONE. Without fd the picture is dropped (no reply) */
     AHL_VAAPI_FLUSH = 7,   /* session: all pictures dropped, the decoder starts over; reply DONE */
@@ -66,6 +66,14 @@ enum ahl_vaapi_type {
 
 enum ahl_vaapi_rate { AHL_VAAPI_RATE_VBR = 0, AHL_VAAPI_RATE_CBR = 1, AHL_VAAPI_RATE_CQP = 2 };
 
+/* the static HDR metadata in the units of CTA-861.3 and HEVC's SEI message: x, y of red, green, blue and white in 1/50000,
+ * luminances in 1/10000 cd/m2, light levels in cd/m2 */
+typedef struct ahl_vaapi_hdr {
+    uint16_t xy[4][2];
+    uint32_t max_luminance, min_luminance;
+    uint16_t max_cll, max_fall;
+} ahl_vaapi_hdr;
+
 typedef struct ahl_vaapi_msg {
     uint32_t type;
     int32_t status;      /* OPEN: the kind; DONE: 0 or -errno; PROBE's DONE: the mask */
@@ -82,4 +90,5 @@ typedef struct ahl_vaapi_msg {
      * (a setting): the one the stream's VUI says. The code points of ITU-T H.273 (2: unspecified), range 0 unknown,
      * 1 limited, 2 full */
     uint8_t primaries, transfer, matrix, range;
+    ahl_vaapi_hdr hdr;   /* FRAME: of the bitstream (SEI messages, metadata OBUs), all 0 without */
 } ahl_vaapi_msg;

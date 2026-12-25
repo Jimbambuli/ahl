@@ -12,6 +12,18 @@
  *
  * NAMED DEVIATION: FFmpeg's VA-API encoders take the bit rate and frame rate only when they open, VA-API with every picture.
  * This program's vaEndPicture, which libavcodec calls, adds the changed rates to the picture; goes away when FFmpeg does it.
+ *
+ * NAMED DEVIATION: FFmpeg makes a new VA-API context when the picture size of a VP9 stream changes, Mesa's (radeonsi) has the
+ * references in the context: a picture predicted from one of another size (WebRTC's streams have them) came out as garbage.
+ * This program's vaDestroyContext keeps a VP9 decoder's context for the next vaCreateContext; goes away when FFmpeg keeps it.
+ *
+ * NAMED DEVIATION: FFmpeg's AV1 decoder keeps its surfaces when a sequence of another size or bit depth begins (av1dec.c,
+ * get_pixel_format: the format is VA-API already): larger pictures failed, 10-bit ones went into 8-bit surfaces and ended this
+ * process; and it keeps the HDR metadata of the sequence before. A new sequence header flushes it and takes the format from it
+ * first, so that it asks again; goes away when FFmpeg compares.
+ *
+ * NAMED DEVIATION: FFmpeg's HEVC decoder keeps an alternative transfer SEI message (HLG's) for all later sequences. Before
+ * each SPS one that names none is put in; the stream's own follows it. Goes away when FFmpeg ends it with its sequence.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -36,6 +48,7 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 #include <libavutil/hwcontext_vaapi.h>
+#include <libavutil/mastering_display_metadata.h>
 #include <va/va.h>
 #include <va/va_drmcommon.h>
 #include <va/va_vpp.h>
@@ -183,13 +196,42 @@ typedef struct session {
     uint32_t next_id;
     VAConfigID vpp_config;
     VAContextID vpp;
+    int32_t keeps;          /* a VP9 decoder on Mesa: its context outlives a change of the picture size (see the head) */
+    VAContextID kept;       /* that context while FFmpeg has none */
+    int32_t profile;        /* the profile it is for */
+    uint8_t sequence[128];  /* an AV1 decoder's last sequence header OBU */
+    uint32_t sequence_size;
 } session;
+
+static __thread session* keeper;   /* the session FFmpeg decodes for in this thread, if it keeps its context */
 
 static enum AVPixelFormat hw_format(AVCodecContext* ctx, const enum AVPixelFormat* formats) {
     (void)ctx;
     for (const enum AVPixelFormat* f = formats; *f != AV_PIX_FMT_NONE; f++) if (*f == AV_PIX_FMT_VAAPI) return *f;
     LOG("the stream needs a format VA-API does not decode\n");
     return AV_PIX_FMT_NONE;
+}
+
+VAStatus vaDestroyContext(VADisplay d, VAContextID c) {
+    static VAStatus (*next)(VADisplay, VAContextID);
+    if (next == NULL) next = (VAStatus (*)(VADisplay, VAContextID))dlsym(RTLD_NEXT, "vaDestroyContext");
+    if (keeper == NULL || keeper->kept != VA_INVALID_ID) return next(d, c);
+    keeper->kept = c;
+    return VA_STATUS_SUCCESS;
+}
+
+VAStatus vaCreateContext(VADisplay d, VAConfigID config, int w, int h, int flag, VASurfaceID* targets, int n, VAContextID* out) {
+    static VAStatus (*next)(VADisplay, VAConfigID, int, int, int, VASurfaceID*, int, VAContextID*);
+    if (next == NULL) next = (VAStatus (*)(VADisplay, VAConfigID, int, int, int, VASurfaceID*, int, VAContextID*))dlsym(RTLD_NEXT, "vaCreateContext");
+    session* s = keeper;
+    if (s != NULL && s->kept != VA_INVALID_ID) {
+        const VAContextID kept = s->kept;
+        if (s->profile == s->ctx->profile) { s->kept = VA_INVALID_ID; *out = kept; return VA_STATUS_SUCCESS; }
+        vaDestroyContext(d, kept);   /* of another profile: s->kept is set, so for real */
+        s->kept = VA_INVALID_ID;
+    }
+    if (s != NULL) s->profile = s->ctx->profile;
+    return next(d, config, w, h, flag, targets, n, out);
 }
 
 static int32_t open_decoder(session* s) {
@@ -199,11 +241,34 @@ static int32_t open_decoder(session* s) {
     s->ctx->get_format = hw_format;
     s->ctx->extra_hw_frames = 8;   /* pictures the HAL has not taken yet */
     s->ctx->thread_count = 1;
+    const char* vendor = vaQueryVendorString(display());
+    s->keeps = s->kind == AHL_VAAPI_VP9 && vendor != NULL && strstr(vendor, "Mesa") != NULL;
     return avcodec_open2(s->ctx, c, NULL) < 0 ? -EINVAL : 0;
 }
 
 static void drop_pictures(session* s) {
     for (uint32_t i = 0; i < MAX_PICTURES; i++) av_frame_free(&s->pictures[i]);
+}
+
+/* the frame's HDR metadata; FFmpeg gives a stream's to each picture they are for */
+static void hdr_metadata(const AVFrame* f, ahl_vaapi_hdr* h) {
+    const AVFrameSideData* d = av_frame_get_side_data(f, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
+    if (d != NULL) {
+        const AVMasteringDisplayMetadata* m = (const AVMasteringDisplayMetadata*)d->data;
+        for (uint32_t i = 0; m->has_primaries && i < 8; i++) {
+            const double v = av_q2d(i < 6 ? m->display_primaries[i / 2][i % 2] : m->white_point[i % 2]);
+            h->xy[i / 2][i % 2] = (uint16_t)((v < 1 ? v * 50000 : 50000) + 0.5);
+        }
+        if (m->has_luminance) {
+            h->max_luminance = (uint32_t)(av_q2d(m->max_luminance) * 10000 + 0.5);
+            h->min_luminance = (uint32_t)(av_q2d(m->min_luminance) * 10000 + 0.5);
+        }
+    }
+    if ((d = av_frame_get_side_data(f, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL)) != NULL) {
+        const AVContentLightMetadata* l = (const AVContentLightMetadata*)d->data;
+        h->max_cll = (uint16_t)l->MaxCLL;
+        h->max_fall = (uint16_t)l->MaxFALL;
+    }
 }
 
 static int32_t receive(session* s) {
@@ -219,17 +284,66 @@ static int32_t receive(session* s) {
                            .flags = frames->sw_format == AV_PIX_FMT_P010 ? AHL_VAAPI_FLAG_FRAME_10BIT : 0u,
                            .primaries = (uint8_t)f->color_primaries, .transfer = (uint8_t)f->color_trc,
                            .matrix = (uint8_t)f->colorspace, .range = (uint8_t)f->color_range};
+        /* VP9 names a whole colour space, FFmpeg gives only its matrix: BT.709, BT.601 (625, 525) or BT.2020 */
+        if (s->kind == AHL_VAAPI_VP9 && m.primaries == AVCOL_PRI_UNSPECIFIED
+                && (m.matrix == AVCOL_SPC_BT709 || m.matrix == AVCOL_SPC_BT470BG || m.matrix == AVCOL_SPC_SMPTE170M || m.matrix == AVCOL_SPC_BT2020_NCL))
+            m.primaries = m.matrix;   /* H.273 has the same number for both */
+        hdr_metadata(f, &m.hdr);
         if (send_msg(s->sock, &m, -1) != 0) return -EPIPE;
     }
 }
 
-static int32_t decode(session* s, const ahl_vaapi_msg* m) {
+/* whether the temporal unit has a sequence header other than the last one */
+static int32_t new_sequence(session* s, const uint8_t* p, uint32_t size) {
+    for (uint32_t at = 0; at < size;) {
+        const uint32_t type = p[at] >> 3 & 15u, head = 1u + (p[at] >> 2 & 1u);
+        const int32_t sized = p[at] & 2u;
+        uint64_t n = 0;
+        uint32_t o = at + head;
+        for (uint32_t shift = 0; sized && o < size && shift < 56u; shift += 7) {   /* leb128 */
+            n |= (uint64_t)(p[o] & 127u) << shift;
+            if ((p[o++] & 128u) == 0) break;
+        }
+        if (o > size) return 0;
+        if (!sized || n > size - o) n = size - o;
+        if (type == 1u) {   /* OBU_SEQUENCE_HEADER */
+            if (n == s->sequence_size && memcmp(s->sequence, p + o, n) == 0) return 0;
+            s->sequence_size = n <= sizeof s->sequence ? (uint32_t)n : 0u;
+            memcpy(s->sequence, p + o, s->sequence_size);
+            return 1;
+        }
+        at = o + (uint32_t)n;
+    }
+    return 0;
+}
+
+/* whether an SPS is among the NAL units before the first slice (Annex B) */
+static int32_t has_sps(const uint8_t* p, uint32_t size) {
+    for (uint32_t i = 0; i + 3 < size; i++) {
+        if (p[i] != 0 || p[i + 1] != 0 || p[i + 2] != 1) continue;
+        const uint32_t type = p[i + 3] >> 1 & 63u;
+        if (type == 33u) return 1;
+        if (type < 32u) return 0;
+        i += 3;
+    }
+    return 0;
+}
+
+static int32_t decode_input(session* s, const ahl_vaapi_msg* m) {
     if (m->size > s->in_size) return -EINVAL;
     int32_t r = 0;
     if (m->size > 0) {
+        /* prefix SEI message 147, alternative_transfer_characteristics, 2: unspecified */
+        static const uint8_t no_transfer[] = {0, 0, 0, 1, 39 << 1, 1, 147, 1, 2, 0x80};
+        const uint32_t head = s->kind == AHL_VAAPI_HEVC && has_sps(s->in, m->size) ? sizeof no_transfer : 0u;
         AVPacket* p = av_packet_alloc();
-        if (p == NULL || av_new_packet(p, (int32_t)m->size) < 0) { av_packet_free(&p); return -ENOMEM; }
-        memcpy(p->data, s->in, m->size);
+        if (p == NULL || av_new_packet(p, (int32_t)(head + m->size)) < 0) { av_packet_free(&p); return -ENOMEM; }
+        memcpy(p->data, no_transfer, head);
+        memcpy(p->data + head, s->in, m->size);
+        if (s->kind == AHL_VAAPI_AV1 && new_sequence(s, p->data, m->size)) {
+            avcodec_flush_buffers(s->ctx);   /* every picture before is out */
+            s->ctx->pix_fmt = AV_PIX_FMT_NONE;
+        }
         p->pts = (int64_t)m->tag;
         r = avcodec_send_packet(s->ctx, p);
         av_packet_free(&p);
@@ -243,6 +357,13 @@ static int32_t decode(session* s, const ahl_vaapi_msg* m) {
         avcodec_flush_buffers(s->ctx);   /* ready for more input after the end */
     }
     return 0;
+}
+
+static int32_t decode(session* s, const ahl_vaapi_msg* m) {
+    keeper = s->keeps ? s : NULL;
+    const int32_t r = decode_input(s, m);
+    keeper = NULL;
+    return r;
 }
 
 /* a VA surface on the linear dma-buf fd, one layer per plane (DRM PRIME 2: layers[i] format, offset[i], pitch[i]); 0 or -errno */
@@ -299,10 +420,13 @@ static int32_t output(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     const int32_t p010 = (m->flags & AHL_VAAPI_FLAG_OUTPUT_P010) != 0;
     const uint32_t layers[2] = {p010 ? DRM_R16 : DRM_R8, p010 ? DRM_GR1616 : DRM_GR88};
     VASurfaceID dst;
+    /* an odd size is copied up to the even one (if the buffer has the room), else the video processor scales the chroma plane */
+    const uint32_t w = (m->width + 1u) & ~1u;
+    const uint32_t h = m->offset[1] >= m->offset[0] + m->pitch[0] * (m->height + 1u) ? (m->height + 1u) & ~1u : m->height;
     int32_t r = import_surface(fd, p010 ? VA_FOURCC_P010 : VA_FOURCC_NV12, p010 ? VA_RT_FORMAT_YUV420_10 : VA_RT_FORMAT_YUV420,
-                               m->width, m->height, 2, layers, m->offset, m->pitch, &dst);
+                               w, h, 2, layers, m->offset, m->pitch, &dst);
     if (r != 0) return r;
-    r = vpp_copy(s, (VASurfaceID)(uintptr_t)f->data[3], dst, (uint32_t)f->width, (uint32_t)f->height);
+    r = vpp_copy(s, (VASurfaceID)(uintptr_t)f->data[3], dst, w, h);
     vaDestroySurfaces(display(), &dst, 1);
     av_frame_free(&s->pictures[m->id]);
     return r;
@@ -504,6 +628,7 @@ end:
     drop_pictures(s);
     if (s->vpp != VA_INVALID_ID) { vaDestroyContext(display(), s->vpp); vaDestroyConfig(display(), s->vpp_config); }
     close_encoder(s);
+    if (s->kept != VA_INVALID_ID) vaDestroyContext(display(), s->kept);
     if (s->in != NULL) munmap(s->in, s->in_size);
     close(s->sock);
     free(s);
@@ -586,7 +711,7 @@ static int32_t open_session(uint32_t kind, int32_t encoder, int32_t* out) {
         return 0;
     }
     session* s = calloc(1, sizeof *s);
-    s->sock = sv[1]; s->kind = kind; s->vpp = VA_INVALID_ID;
+    s->sock = sv[1]; s->kind = kind; s->vpp = s->kept = VA_INVALID_ID;
     int32_t r = open_decoder(s);
     pthread_t t;
     atomic_fetch_add(&decoder_sessions, 1u);
@@ -635,7 +760,7 @@ static int32_t encoder_main(uint32_t kind, pid_t parent) {
     if (kind >= AHL_VAAPI_KINDS || !(probe() & (1u << (AHL_VAAPI_ENCODES + kind)))) return 1;
     session* s = calloc(1, sizeof *s);
     if (s == NULL) return 1;
-    s->sock = AHL_VAAPI_SESSION_FD; s->kind = kind; s->encoder = 1; s->vpp = VA_INVALID_ID;
+    s->sock = AHL_VAAPI_SESSION_FD; s->kind = kind; s->encoder = 1; s->vpp = s->kept = VA_INVALID_ID;
     serve_session(s);   /* an encoder opens with its first picture's settings */
     return 0;
 }

@@ -1,0 +1,22 @@
+ART Service: snapshot-profile's directory is the system server's own
+
+`pm snapshot-profile` writes to /data/misc/profman only if init made it:
+owner system, group shell, closed to others. In AHL the whole world runs as one
+user of the host, and nothing in it can give a file another group. Ask that the
+directory is the system server's own and closed to others; the shell's sandbox
+shows it to the shell alone.
+
+diff --git a/libartservice/service/java/com/android/server/art/ArtShellCommand.java b/libartservice/service/java/com/android/server/art/ArtShellCommand.java
+--- a/libartservice/service/java/com/android/server/art/ArtShellCommand.java
++++ b/libartservice/service/java/com/android/server/art/ArtShellCommand.java
+@@ -1296,8 +1296,8 @@
+             @NonNull ParcelFileDescriptor fd, @NonNull String outputRelativePath) {
+         try {
+             StructStat st = Os.stat(PROFILE_DEBUG_LOCATION);
+-            if (st.st_uid != Process.SYSTEM_UID || st.st_gid != Process.SHELL_UID
+-                    || (st.st_mode & 0007) != 0) {
++            // The system server's own; a host's user without rights cannot give it the shell's group.
++            if (st.st_uid != Os.getuid() || (st.st_mode & 0007) != 0) {
+                 throw new RuntimeException(
+                         String.format("%s has wrong permissions: uid=%d, gid=%d, mode=%o",
+                                 PROFILE_DEBUG_LOCATION, st.st_uid, st.st_gid, st.st_mode));

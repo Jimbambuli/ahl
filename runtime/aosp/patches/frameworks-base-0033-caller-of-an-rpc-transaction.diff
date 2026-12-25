@@ -1,0 +1,62 @@
+Binder: the caller of an RPC transaction whose session knows it
+
+execTransact() leaves out what it does for a caller when the Parcel is RPC
+binder's: the uid as the thread's work source, the heavy hitter watcher and the
+collection of noted app-ops for the reply. An app's setOnOpNotedCallback() then
+never hears of the accesses its own calls caused (onNoted), only of
+asynchronous ones.
+
+In AHL RPC binder is the only binder, and its sessions know their peer
+(frameworks/native rpc-caller-identity). Such a transaction is attributed like
+one of the kernel's binder. One of a session without an identity is not, as
+before.
+
+diff --git a/core/java/android/os/Binder.java b/core/java/android/os/Binder.java
+--- a/core/java/android/os/Binder.java
++++ b/core/java/android/os/Binder.java
+@@ -348,6 +348,10 @@
+     @CriticalNative
+     public static final native int getCallingUid();
+ 
++    /** The caller of the RPC transaction this thread serves, -1 if its session does not know it. */
++    @CriticalNative
++    private static native int getRpcCallingUid();
++
+     /**
+      * Returns {@code true} if the current thread is currently executing an
+      * incoming transaction.
+@@ -1422,8 +1426,8 @@
+         // also this attribution logic should move to native code - it only works
+         // for Java now
+         //
+-        // This attribution support is not generic and therefore not support in RPC mode
+-        final int callingUid = data.isForRpc() ? -1 : Binder.getCallingUid();
++        // In RPC mode only a session that knows its peer's identity supports this attribution
++        final int callingUid = data.isForRpc() ? getRpcCallingUid() : Binder.getCallingUid();
+         final long origWorkSource = callingUid == -1
+                 ? -1 : ThreadLocalWorkSource.setUid(callingUid);
+ 
+diff --git a/core/jni/android_util_Binder.cpp b/core/jni/android_util_Binder.cpp
+--- a/core/jni/android_util_Binder.cpp
++++ b/core/jni/android_util_Binder.cpp
+@@ -1180,6 +1180,11 @@
+     return IPCThreadState::self()->getCallingUid();
+ }
+ 
++static jint android_os_Binder_getRpcCallingUid(CRITICAL_JNI_PARAMS) {
++    const IPCThreadState* state = IPCThreadState::self();
++    return state->isServingKnownCaller() ? state->getCallingUid() : -1;
++}
++
+ static jboolean android_os_Binder_isDirectlyHandlingTransactionNative(CRITICAL_JNI_PARAMS) {
+     return getCurrentServingCall() == BinderCallType::BINDER;
+ }
+@@ -1291,6 +1296,8 @@
+     { "getCallingPid", "()I", (void*)android_os_Binder_getCallingPid },
+     // @CriticalNative
+     { "getCallingUid", "()I", (void*)android_os_Binder_getCallingUid },
++    // @CriticalNative
++    { "getRpcCallingUid", "()I", (void*)android_os_Binder_getRpcCallingUid },
+     // @CriticalNative
+     { "isDirectlyHandlingTransactionNative", "()Z",
+         (void*)android_os_Binder_isDirectlyHandlingTransactionNative },

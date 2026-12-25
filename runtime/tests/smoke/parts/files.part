@@ -3,7 +3,7 @@
 group=2
 order=294
 limit=600   # s, guard's bound (default 300)
-files="files.sh world.sh serving.sh pwprivate.sh"
+files="files.sh fusesession.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-files
   if guard $O env bash $TREE/broker/files.sh $TREE $O > $O.txt 2>&1; then echo "files    ok $(( $(date +%s)-T0 )) s ($O)"; else echo "files    FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed files; fi

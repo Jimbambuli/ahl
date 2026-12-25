@@ -11,4 +11,9 @@
     <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"ખોટી પૅટર્ન"</string>
     <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"ખોટો પાસવર્ડ"</string>
     <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"ઘણા વધારે ખોટા પ્રયત્નો. \n <xliff:g id="NUMBER">%d</xliff:g> સેકંડમાં ફરી પ્રયાસ કરો."</string>
+    <string name="accessibility_back" msgid="6530104400086152611">"પાછળ"</string>
+    <string name="biometric_dialog_logo" msgid="7681107853070774595">"ઍપનો લોગો"</string>
+    <string name="biometric_dialog_content_view_more_options_button" msgid="2663810393874865475">"વધુ વિકલ્પો"</string>
+    <string name="biometric_dialog_fallback_title" msgid="2337887849267443214">"કોઈ અન્ય રીતે ચકાસણી કરો"</string>
+    <string name="biometric_dialog_fallback_button" msgid="7808939083554391449">"કોઈ અન્ય રીતે ચકાસણી કરો"</string>
 </resources>

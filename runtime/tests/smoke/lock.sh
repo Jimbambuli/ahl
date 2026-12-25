@@ -17,12 +17,26 @@ run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.
 ustate() { sh activity get-started-user-state 0 2>&1 | grep -v '^D connected' | tail -1; }   # user 0's state (UserController)
 kg() { dumpsys activity service $KG 2>&1 | grep -a '^ *keyguard showing'; }
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
+DF=io.github.jimbambuli.ahl.desktopfiles
+focus() { await ${2:-30} eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*$1'"; }
+# the process with the keyguard and the dialogs ends (killed, as when memory runs out) and comes back; then WindowManager's keyguard, the service's,
+# an activity's start, a dialog of the package installer: OUTDIR/crash-NAME.txt
+ended() {   # NAME
+  local n=$(grep -ac "Process $DF .*has died" $L); app_kill $DF; await 30 eval "[ \$(grep -ac 'Process $DF .*has died' $L) -gt $n ]" && echo "died" > $O/crash-$1.txt
+  await 30 eval "kg | grep -q showing"; sleep 2; { kg; dumpsys activity activities | grep -a 'mKeyguardShowing='; } >> $O/crash-$1.txt
+  mark; run finish; since_wait 'cmd finish' && echo "activity started" >> $O/crash-$1.txt
+  sh activity start-activity -a android.intent.action.DELETE -d package:$P >> $O/drive.txt 2>&1; await 15 eval "dumpsys activity activities 2>/dev/null | grep -q 'topResumedActivity=.*UninstallLaunch'" && echo "dialog shown" >> $O/crash-$1.txt; shot crash-$1; key BACK; sleep 1
+}
+since_wait() { local i; for i in $(seq 150); do since | grep -q "$1" && return 0; sleep 0.1; done; return 1; }
+# the keyguard's prompt once the user is unlocked: Settings' ConfirmDeviceCredentialActivity asks with BiometricPrompt
+reprompt() { focus BiometricPrompt 60; }
 prompt() { await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*ConfirmLockPassword'"; }
 
-WORLD_MAX_S=200 world_start
+WORLD_MAX_S=260 world_start
 install_apks $B/dev.apk
 ustate > $O/a-ustate.txt
 mark; run keystate,keymake,keyuse; step a-made 'DEV done keyuse' 30; since > $O/a-nolock.txt
+ended nolock
 sh lock_settings set-pin 1234 > $O/a-setpin.txt 2>&1
 sh lock_settings get-disabled > /dev/null 2>&1
 mark; run keystate,keymake,keyuse; step a-made2 'DEV done keyuse' 30; since > $O/a-keys.txt
@@ -36,7 +50,7 @@ dumpsys lock_settings > $O/a-locksettings.txt 2>&1
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 
-WH=$H WORLD_MAX_S=240 world_start
+WH=$H WORLD_MAX_S=500 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ustate > $O/b-ustate.txt; kg > $O/b-kg.txt
 mark; sh activity start-activity -W -n $P/io.github.jimbambuli.ahl.dev.Main > $O/b-start-locked.txt 2>&1
@@ -54,6 +68,26 @@ mark; run keyprompt
 await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'" && echo "b-credential ok" >> $O/steps.txt
 sleep 1; shot credential; text 1234; key ENTER
 step b-prompt-op 'DEV key prompt op = ' 30; since > $O/b-keyprompt.txt
+# the credential alone with the app's fallback options: one is a button beside it, two have a page; with a list first the list, then the PIN
+bprompt() { mark; run 1000,bio$1; await 30 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'"; sleep 1; shot $1; }
+bprompt credentialoptions1; tap id/fallback_button BiometricPrompt; step b-option1 'DEV bio option 0'; sleep 1
+bprompt credentialoptions2; tap id/fallback_button BiometricPrompt; sleep 1; shot credentialpage; tap ImageButton BiometricPrompt; sleep 1; tap id/fallback_button BiometricPrompt; sleep 1
+tap Button#2 BiometricPrompt; step b-option2 'DEV bio option 1'; sleep 1
+bprompt credentiallist; tap id/button_fallback BiometricPrompt; sleep 1; shot credentiallistpage; tap Button#1 BiometricPrompt; sleep 1; shot credentiallistpin; text 1234; key ENTER; step b-list 'DEV bio succeeded 1'
+# wrong PINs in the dialog: told and counted (DevicePolicyManagerService), after five LockSettingsService's timeout; the right one then
+dlg() { dumpsys activity $DF/.DesktopBiometricPrompt 2>/dev/null | grep -a '^ *message: '; }
+wrong() { text $1; key ENTER; await 10 eval "dlg | grep -q '$2'" && echo "b-wrong-$1 ok" >> $O/steps.txt; }
+bprompt credential; wrong 0001 'Wrong PIN'; shot wrongpin; ls -l $AHL_SYS/system/device_policies.xml > $O/b-attempts.txt; grep -ac failed-password-attempts $AHL_SYS/system/device_policies.xml >> $O/b-attempts.txt
+for i in 2 3 4; do wrong 000$i 'Wrong PIN'; sleep 1; done; wrong 0005 'Too many incorrect attempts'; shot timeout; dlg > $O/b-timeout.txt
+await 90 eval "! dlg | grep -q 'Too many'"; sleep 1; text 1234; key ENTER; step b-after-timeout 'DEV bio succeeded 1'; sleep 1
+# five failed attempts lock the device too (AOSP's AuthenticationPolicyService: lockNow); the keyguard's prompt unlocks it
+kg > $O/b-kg-five.txt; sh window dismiss-keyguard > /dev/null 2>&1 & reprompt && { sleep 1; text 1234; key ENTER; }; await 20 eval "kg | grep -q 'showing false'"; kg >> $O/b-kg-five.txt
+ended pin
+# the dialog's process ends while it shows: the app hears that it is cancelled
+bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 3
+# locked again by the display's sleep, the process ends: still locked, until the PIN
+key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg | grep -q showing"; kg > $O/b-kg-relocked.txt
+key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
@@ -226,6 +260,16 @@ chk "world 2: after the prompt the keys work (its token), the device is not lock
   "grep -q 'key state secure true locked false' $O/b-keys.txt && grep -q 'key use auth = ok 32' $O/b-keys.txt && grep -q 'key use udr = ok 32' $O/b-keys.txt"
 chk "world 2: BiometricPrompt with the device credential: the PIN in the desktop's dialog, the key of each use works with its token" \
   "stepped b-credential && grep -q 'key prompt succeeded 1' $O/b-keyprompt.txt && grep -q 'key prompt op = 32' $O/b-keyprompt.txt"
+chk "world 2: the credential alone with fallback options: one a button, two a page; with a list the list first (shot-credential*.png)" \
+  "stepped b-option1 && stepped b-option2 && stepped b-list"
+for n in nolock:1 pin:2; do chk "world ${n#*:}: the process of the keyguard and the dialogs ended ($([ $n = nolock:1 ] && echo no screen lock || echo a PIN, unlocked)): it is back, Android not locked, an activity and a dialog of the package installer show" \
+  "f=$O/crash-${n%:*}.txt; grep -qx died \$f && grep -q 'keyguard showing false' \$f && grep -q 'mKeyguardShowing=false' \$f && grep -qx 'activity started' \$f && grep -qx 'dialog shown' \$f"; done
+chk "world 2: a wrong PIN in the dialog: told, counted, the process lives (shot-wrongpin.png)" "stepped b-wrong-0001 && [ \"\$(tail -1 $O/b-attempts.txt)\" = 1 ] && ! grep -aq 'FATAL EXCEPTION: credential' $O/b-log/$DF*.log"
+chk "world 2: ... five of them: a timeout counted down (shot-timeout.png), then the right PIN" "stepped b-wrong-0004 && stepped b-wrong-0005 && stepped b-after-timeout"
+chk "world 2: ... Android locked by them, as a device (lockNow), until the keyguard's prompt" "grep -q 'showing true.*relocked true' $O/b-kg-five.txt && tail -1 $O/b-kg-five.txt | grep -q 'showing false'"
+chk "world 2: the dialog's process ended while it showed: the app gets a cancel" "stepped b-dialog-died"
+chk "world 2: locked by the display's sleep, the process ended: still locked, Android's prompt, the PIN unlocks" \
+  "grep -q 'showing true.*relocked true' $O/b-kg-relocked.txt && stepped b-relocked-prompt && grep -q 'showing false' $O/b-kg-confirmed.txt"
 chk "world 2: the prompts' windows have their own titles on the desktop (Screen lock, the app's title), not the package's label" \
   "grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Screen lock ' $O/b-broker.log && grep -q 'desktop tasks: told app [0-9]* [^ ]*desktopfiles Key ' $O/b-broker.log"
 chk "world 3: the prompt cancelled: the start ends locked, the user stays locked" \

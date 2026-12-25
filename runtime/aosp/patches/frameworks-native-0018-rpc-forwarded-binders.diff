@@ -317,16 +317,16 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  RpcState::RpcState() {}
  RpcState::~RpcState() {}
  
-@@ -367,6 +580,8 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
-     // device global binders in the RPC world).
+@@ -368,6 +581,8 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
      it->second.binder = *out = BpBinder::PrivateAccessor::create(session, it->first);
      it->second.timesRecd = 1;
+     it->second.asyncNumber = mNextAsyncSeries++ << kAsyncSeriesShift;
 +    // Its obituary came first: dead from the start.
 +    if (mDeadAddresses.erase(address) != 0) (*out)->remoteBinder()->sendObituary();
      return OK;
  }
  
-@@ -828,11 +1043,16 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -829,11 +1044,16 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
      Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
                                                                  rpcFields->mObjectPositions.size()};
  
@@ -344,7 +344,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
                          "Too much data %zu", data.dataSize());
  
      if (bodySize >= binder::kRpcTransactionLimitBytes - sizeof(RpcWireHeader)) {
-@@ -860,12 +1080,19 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -861,12 +1081,19 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
              // bodySize didn't overflow => this cast is safe
              .parcelDataSize = static_cast<uint32_t>(data.dataSize()),
      };
@@ -364,7 +364,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      };
      std::optional<SmallFunction<status_t()>> altPoll = std::nullopt;
      struct {
-@@ -1175,6 +1402,9 @@ status_t RpcState::processCommand(
+@@ -1176,6 +1403,9 @@ status_t RpcState::processCommand(
          case RPC_COMMAND_DEC_STRONG:
              result = processDecStrong(connection, session, command);
              break;
@@ -513,8 +513,8 @@ diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
      [[nodiscard]] status_t doDecStrong(const sp<RpcSession>& session, uint64_t address,
                                         uint32_t amount);
  
-@@ -332,6 +353,8 @@ private:
-     uint32_t mNextId = 0;
+@@ -335,6 +356,8 @@ private:
+     uint64_t mNextAsyncSeries = 0;
      // binders known by both sides of a session
      std::map<uint64_t, BinderNode> mNodeForAddress;
 +    // addresses whose obituary came before the binder itself
@@ -560,7 +560,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      LIBBINDER_EXPORTED FileDescriptorTransportMode getFileDescriptorTransportMode();
  
      /**
-@@ -445,6 +459,7 @@ private:
+@@ -446,6 +460,7 @@ private:
      std::atomic<uint64_t> mCaller = 0;
      std::atomic<const char*> mCallerSid = nullptr;
      std::atomic<bool> mHasCaller = false;

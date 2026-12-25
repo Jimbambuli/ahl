@@ -5,7 +5,8 @@
 # OUTDIR/home, never the user's): Download, Pictures (with desktop.png), Music and Videos, read and written as the world's
 # (R37, R74). The file picker (DocumentsUI, ExternalStorageProvider): a text file of Download picked at that folder, changed,
 # saved, its access kept; the world anew on its data: opened again with the kept access only. Pictures and videos picked in Gallery2, a sound
-# with AhlDesktopFiles' AudioPicker (ACTION_PICK), each cancelled once. Free space as an app store asks.
+# with AhlDesktopFiles' AudioPicker (ACTION_PICK), each cancelled once. Free space as an app store asks. The volume mounted anew
+# when its FUSE session ended (fusesession.py).
 # DownloadManager into Download is part download's; what the removed path's files.sh did besides is named in new-path-open.txt
 # (files-other, files-web, files-download: its gui.sh drove DocumentsUI by the views' texts, which the world's view dump has not).
 # usage: files.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -61,6 +62,17 @@ m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:
 # the world anew on its data: the kept access alone opens it
 WKEEP=1 world_stop; world_start
 m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30; since $m $O/reopen.log
+# the volume's FUSE session (R164): a second mount of the mounted volume, as StorageManagerService asks when its reset meets the
+# user's unlock; MediaProvider killed; the session alone lost, which StorageManagerService does not see. After each the shell reads the volume
+install_apks $B/shell.apk
+shrun() { echo "$1 $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
+sessions() { [ $(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge $1 ]; }
+fusesession() { python3 -I $(dirname $(readlink -f $0))/fusesession.py $BW $1 2>&1 | tail -1; }
+volume() { shrun $1-state "sm list-volumes emulated"; shrun $1-read "cat /sdcard/Download/note.txt"; }
+: > $O/session.txt; await 60 sessions 1; shrun mount "sm mount emulated;0"; volume twice
+for i in kill lose; do n=$(grep -c 'FUSE session, MediaProvider' $O/broker.log); t=$SECONDS
+  echo "$i-pid $(fusesession $i)" >> $O/session.txt
+  await 60 sessions $((n + 1)) && echo "note the volume mounted anew $((SECONDS - t)) s after: $i" >> $O/times.txt; sleep 1; volume $i; echo "$i-then $(fusesession pid)" >> $O/session.txt; done
 grep -a 'FATAL EXCEPTION' -A3 $L > $O/fatal.txt
 world_stop
 
@@ -104,6 +116,10 @@ c "file picker: a file of the desktop's Download picked (a tap on its row), read
 c "... ExternalStorageProvider's descriptor \"r\" of it stays read only in the app (RoFd, AHL 8.3 §15)" 'FILES RO saf result PASS' $O/pick.log
 chk "... the change is in the desktop's file" "printf 'hello\n+edited\n' | cmp -s - $DL/note.txt"
 c "... the world anew on its data: opened again with the kept access" 'FILES reopen kept true read hello\|\+edited\|' $O/reopen.log
+for i in "twice:asked to mount again, the volume stays mounted" "kill:MediaProvider killed: the volume is mounted anew" "lose:its FUSE session alone lost: the volume is mounted anew"; do
+  chk "${i#*:}, its files read" "grep -q '^${i%%:*}-state run=emulated;0 mounted' $O/session.txt && grep -q '^${i%%:*}-read run=hello +edited\$' $O/session.txt"; done
+chk "... that mount was asked for and refused" "grep -aq 'vold: emulated;0 is mounted (code 16)' $L"
+chk "... the session was lost with its process alive" "[[ \$(sed -n 's/^lose-pid //p' $O/session.txt) =~ ^[0-9]+\$ ]] && [ \$(sed -n 's/^lose-pid //p' $O/session.txt) = \$(sed -n 's/^lose-then //p' $O/session.txt) ]"
 c "a picture picked with ACTION_PICK (Gallery2), read by the app with the pick's grant alone" 'FILES media content://media/[^ ]+ image 1x1' $O/media.log
 c "... \"Cancel\" in its action bar, without a touchscreen: RESULT_CANCELED" 'FILES media nothing 0' $O/mediacancel.log
 c "a video picked with ACTION_PICK (Gallery2), read with the pick's grant alone" 'FILES video content://media/[^ ]+ title desk-clip [1-9][0-9]* ms video/mp4 read [1-9][0-9]* write refused permission false' $O/video.log

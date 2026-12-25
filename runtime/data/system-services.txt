@@ -40,6 +40,8 @@ native lmkd            AOSP's low memory killer daemon (init class core), unchan
 #                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, and reports
 #                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
 #                       ro.lmk.* of the product (ahl_x86_64.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
+native tombstoned      an app's ANR report: ActivityManagerService asks it for the app's Java threads (SIGQUIT, /dev/socket/tombstoned_java_trace),
+#                       kept in /data/anr and told by ApplicationExitInfo.getTraceInputStream; knows an app by its pid (box.sh hal)
 step ctx                run() :968-1031 (system context, SystemServiceManager, Perfetto :846, start count :851, fonts :990)
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
 step art                startBootstrapServices :1187 ArtModuleServiceInitializer
@@ -60,7 +62,7 @@ step pms                :1357-1382 DomainVerificationService, PackageManagerServ
 step systemzygote       AHL: the zygote of the system's packages is started here, on a thread of its own (init's "start zygote" beside system_server):
 #                       its sandbox needs the packages' names and data directories (ahl.SystemZygote.startSystem)
 step users              :1397 UserManagerService
-step setsys             :1403, :1408 AttributeCache, setSystemProcess
+step setsys             :1403, :1408, :1412 AttributeCache, setSystemProcess, PlatformCompat's package receiver
 step overlay            :1425-1426 OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
 #                       overlays when its process starts, ThemeOverlayManager; without the service it crashes)
 step resources          :1430 ResourcesManagerService ("resources", `cmd resources dump`)
@@ -254,7 +256,7 @@ step selectiontoolbar   :3085 SelectionToolbarManagerService: apps draw their ow
 step appbinding         :3090 AppBindingService (keeps the default SMS app's service bound)
 step mediacommunication :3292-3293 MediaCommunicationService (service-media-s.jar)
 step sensitivecontent   :3311-3316 SensitiveContentProtectionManagerService (a window with sensitive content during a screen capture)
-step ready              :3107-3474 lock settings ready, boot phases 480-600, PermissionPolicyService, SafetyCenterService after phase 520
+step ready              :3107-3474 lock settings ready, the system context's configuration, AppOpsPolicy, boot phases 480-600, PermissionPolicyService, SafetyCenterService after phase 520
 #                       (:3278-3280; AccessibilityManagerService asks it at phase 600), systemReady of the services; before phase 520
 #                       GameManagerService (:3246-3248, "game": an app's GameManager), after it AppSearch (:3282-3283, "app_search")
 #                       before phase 520 RangingService (:3260-3272; the feature bluetooth_le), after it AppCompatOverridesService
@@ -337,6 +339,31 @@ absent IsolatedCompilationService compilation in a virtual machine: the property
 absent TvRemoteService,MediaQualityService only on a TV
 absent ThermalObserver,DisplayOffloadService,WearPowerService,HealthService,SystemStateDisplayService,WearConnectivityService,WearDisplayService,WearDebugService,WearTimeService,WearSettingsService,ModeManagerService,WristOrientationService,WearGestureService,WearInputService only on a watch
 absent CarServiceHelperService,IoTSystemService,ArcSystemHealthService,ArcPersistentDataBlockService only in a car, on an embedded device or in ChromeOS
+# What SystemServer calls beside the starts, and is not called here: "omits CALL,CALL reason" (tools/service-list.py checks both)
+omits Watchdog.pauseWatchingCurrentThread,Watchdog.resumeWatchingCurrentThread,Watchdog.registerSettingsObserver the Watchdog does not run: it would end the world after 60 s without an answer (open: whether it should)
+omits startObservingNativeCrashes crash_dump tells it of a native crash at /data/system, which an app's sandbox has not: ActivityManagerService sees the process end by its signal
+omits frozenBinderTransactionDetected,Binder.setTransactionCallback no process is frozen: the freezer needs a cgroup of its own
+omits Binder.setWarnOnBlocking,Binder.setGlobalInheritRt,BinderInternal.disableBackgroundScheduling,BinderInternal.setMaxThreads for the kernel's binder: the world's is libbinder's RPC
+omits setupSchedulerPolicies,Process.setThreadPriority thread groups and priorities the kernel refuses an unprivileged process
+omits detectSafeMode,setSafeMode,enterSafeMode,showSafeModeOverlay,setAirplaneMode no safe mode: a world has no keys held at its start
+omits RuntimeInit.setDefaultApplicationWtfHandler,schedulePendingSystemServerWtfs,StrictMode.initVmDefaults,VMDebug.isDebuggingEnabled,VMRuntime.addPostCleanupCallback,Debug.attachJvmtiAgent,Debug.waitForDebugger,Environment.setUserRequired reports of the platform's own errors to its developers
+omits SQLiteCompatibilityWalFlags.reset flags for devices upgraded from Android 8; without init they are read when the settings are there
+omits VMRuntime.getRuntime the broker's heap is set at its start
+omits Build.ensureFingerprintProperty,SystemTimeZone.initializeTimeZoneSettingsIfRequired the world's properties are made before its start (device-world.sh)
+omits Typeface.loadPreinstalledSystemFontMap FontManagerService does it (step fonts)
+omits Trace.registerWithPerfetto needs traced, which does not run here
+omits setStartInfo,isFirstBoot,isDeviceUpgrading,updateMetricsIfNeeded,OdsignStatsLogger.triggerStatsWrite,LogMteState.register statistics of a device's starts and updates
+omits performFstrimIfNeeded the disk is the desktop's
+omits ShutdownThread.rebootOrShutdown a shutdown left over from the last start: the world ends with AHL
+omits getGlobalLock,sealStartedServices for SystemServer's own later steps
+omits CommunalProfileInitializer.removeCommunalProfileIfPresent,UserManager.isCommunalProfileEnabled,HsumBootUserInitializer.getDumpable no communal profile, no headless system user
+omits ZYGOTE_PROCESS.preloadDefault the zygote for 32 bit: none
+omits CrashRecoveryAdaptor.initializeCrashrecoveryModuleService,CrashRecoveryAdaptor.packageWatchdogNoteBoot,CrashRecoveryAdaptor.rescuePartyRegisterHealthObserver CrashRecoveryModule above
+omits ApexManager.getApexSystemServices ApexSystemServices above
+omits setWiredAccessoryCallbacks,setDevicePolicySafetyChecker,setContentCaptureManager of services absent above
+omits AppFunctionManagerConfiguration.isSupported true here
+omits updateSystemUiContext for a display inset by property: none
+omits getSystemUiServiceComponent no SystemUI: wm.onSystemUiStarted alone
 #
 # Stand-ins (named gaps, draft 7.2 §4): NAME DESCRIPTOR zero:METHODS, then why. The methods of zero: (comma-separated, * for
 # all) are answered without an exception and with zero values, every other one with EX_UNSUPPORTED_OPERATION (draft 7.2 §4:

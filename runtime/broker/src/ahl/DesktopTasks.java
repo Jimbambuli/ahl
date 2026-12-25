@@ -90,7 +90,11 @@ final class DesktopTasks {
             }
             // a task's activity type is known once its activity is in it: by the next change
             @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); }); }
-            @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
+            @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) {
+                // a new task comes to the front with its activity in it, not started yet: placed now it is made once, at its size
+                placeFirst(atm, i.taskId);
+                TASKS.execute(() -> tellUntold(atm, ctx));
+            }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> {
                     if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx);
@@ -129,6 +133,7 @@ final class DesktopTasks {
                     grown.remove(id);
                     placed.remove(id);
                     shownTasks.remove(id);
+                    homeFirst.remove(id);
                     shapeForgotten.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
@@ -155,7 +160,7 @@ final class DesktopTasks {
                 final int id = task.taskId, caller = info.getRealCallingUid();
                 final String pkg = a.packageName, clicked = clickToken.get();
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
-                if (!home) placeFirst(atm, id);
+                if (!home) placeFirst(atm, id);   // (a new task that did not come to the front)
                 // now: the app may end the active task right after its start
                 final ActivityManager.RunningTaskInfo by = home ? null : activeTask(atm);
                 TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked); });
@@ -202,7 +207,10 @@ final class DesktopTasks {
                         Splash.tell("done");
                         shownTasks.add(id);
                         final int shownId = id;
-                        TASKS.execute(() -> grow(atm, shownId));
+                        TASKS.execute(() -> {
+                            grow(atm, shownId);
+                            if (homeFirst.remove(shownId)) toBack(atm, shownId, "home came before its first frame");
+                        });
                     } else if (w[0].equals("close") && id < 0) {
                         closeDialog(id);
                     } else if (w[0].equals("close")) {
@@ -366,6 +374,8 @@ final class DesktopTasks {
     // per task (TASKS): grown by the world's bars, first window shown, was fullscreen (next window starts at the screen's ratio)
     private static final java.util.Set<Integer> grown = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<Integer> placed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // (TASKS) tasks the home screen came before without a frame yet: Android starts them behind it, their activity stops once drawn
+    private static final java.util.Set<Integer> homeFirst = new java.util.HashSet<>();
     private static final java.util.Set<Integer> shownTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<Integer> shapeForgotten = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** the app bounds of a non-resizable app's task at b with the world's bars (WindowBar.fit); null: no such app */
@@ -611,6 +621,7 @@ final class DesktopTasks {
         if (token != null) {
             D.log("desktop tasks: task " + id + " started from " + (clicked == null ? "the launcher" : "a notification") + " (its activation token)");
             send("activate " + id + " " + token);
+            homeFirst.remove(id);
             wanted = id;
             return;
         }
@@ -624,7 +635,7 @@ final class DesktopTasks {
         // the shell's start the keyguard prompt held up: the user confirmed the credential there
         boolean prompt = caller == android.os.Process.SHELL_UID && b.baseActivity != null
                 && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
-        if (uid == caller || prompt) { send("launched " + id + " " + by); wanted = id; return; }
+        if (uid == caller || prompt) { send("launched " + id + " " + by); homeFirst.remove(id); wanted = id; return; }
         // nothing shows the user wants it: the focus stays with the desktop's active window
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         kept = by;
@@ -638,7 +649,14 @@ final class DesktopTasks {
         kept = 0;
         ActivityManager.RunningTaskInfo i = info(atm, id);
         if (i == null || !i.isVisible) return;
-        D.log("desktop tasks: task " + id + " had left when it got the focus back: to the back again");
+        toBack(atm, id, "had left when it got the focus back");
+    }
+
+    /** the task behind all others in Android: its activity stops there */
+    private static void toBack(com.android.server.wm.ActivityTaskManagerService atm, int id, String why) {
+        ActivityManager.RunningTaskInfo i = info(atm, id);
+        if (i == null) return;
+        D.log("desktop tasks: task " + id + ": " + why + ": to the back");
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.reorder(i.token, false);
         try { atm.getWindowOrganizerController().applyTransaction(wct); }
@@ -649,7 +667,11 @@ final class DesktopTasks {
     private static void home(int id) {
         int n = 0;
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
-            if (e.getValue().startsWith("app ")) { send("minimize " + e.getKey()); n++; }
+            if (e.getValue().startsWith("app ")) {
+                send("minimize " + e.getKey());
+                if (!shownTasks.contains(e.getKey())) homeFirst.add(e.getKey());
+                n++;
+            }
         D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps minimized");
     }
 

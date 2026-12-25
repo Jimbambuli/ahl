@@ -94,6 +94,12 @@ await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] |
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 
+# app_kill PACKAGE: SIGKILL to that app's process of this world alone (a descendant of its sandbox), as the kernel's when memory runs out
+app_kill() {
+  local p q; for p in $(pgrep -f "^$1\$"); do q=$p
+    while [ "${q:-0}" -gt 1 ]; do [ "$q" = "$BW" ] && { kill -KILL $p; return; }; q=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$q/status 2> /dev/null); done; done
+  echo "app_kill $1: no such process" >> $O/drive.txt; return 1
+}
 # start NAME COMPONENT [INTENT-ARGS]: am start -W; OUTDIR/start-NAME.txt, the time to its first frame (TotalTime) in the summary
 start() {
   local n=$1; shift; sh activity start-activity -W -n "$@" > $O/start-$n.txt 2>&1

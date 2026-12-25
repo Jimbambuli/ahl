@@ -552,6 +552,7 @@ case $C in
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;
   links) LINKS_APKS=$A bash $O/links.sh in $O;;
   datapath) DATAPATH_APKS=$A bash $O/datapath.sh in $O;;
+  anr) ANR_APKS=$A bash $O/anr.sh in $O;;
   lazyend) LAZYEND_APKS=$A bash $O/lazyend.sh in $O;;
   lmkd) LMKD_APKS=$A bash $O/lmkd.sh in $O;;
   rpcrace) bash $O/rpcrace.sh in $O;;

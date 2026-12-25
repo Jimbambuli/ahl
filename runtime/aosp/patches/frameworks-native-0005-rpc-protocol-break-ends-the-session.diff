@@ -10,7 +10,7 @@ A fault of AOSP's own, independent of AHL.
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -239,13 +239,16 @@ status_t RpcState::flushExcessBinderRefs(const sp<RpcSession>& session, uint64_t
+@@ -240,13 +240,16 @@ status_t RpcState::flushExcessBinderRefs(const sp<RpcSession>& session, uint64_t
  
      auto it = mNodeForAddress.find(address);
  
@@ -31,16 +31,18 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      // For a local binder, we only need to know that we sent it. Now that we
      // have an sp<> for this call, we don't need anything more. If the other
      // process is done with this binder, it needs to know we received the
-@@ -885,6 +888,8 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
-         RpcMutexUniqueLock _l(mNodeMutex);
-         if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
-         auto it = mNodeForAddress.find(addr);
+@@ -891,8 +894,8 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+             (it == mNodeForAddress.end() || it->second.binder.unsafe_get() != proxy)) {
+             return OK;
+         }
+-        LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
+-                            "Sending dec strong on unknown address %" PRIu64, addr);
 +        // A local binder's counts, released meanwhile (flushExcessBinderRefs looked without the lock).
-+        if (it == mNodeForAddress.end() && proxy == nullptr) return OK;
-         LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
-                             "Sending dec strong on unknown address %" PRIu64, addr);
-         // A replaced proxy: the refcounts are the new one's.
-@@ -1002,10 +1007,11 @@ status_t RpcState::processCommand(
++        if (it == mNodeForAddress.end()) return OK;
+ 
+         LOG_ALWAYS_FATAL_IF(it->second.timesRecd < target, "Can't dec count of %zu to %zu.",
+                             it->second.timesRecd, target);
+@@ -1006,10 +1009,11 @@ status_t RpcState::processCommand(
              return DEAD_OBJECT;
      }
  
@@ -56,20 +58,20 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      }
      return result;
  }
-@@ -1101,13 +1107,19 @@ processTransactInternalTailCall:
+@@ -1105,12 +1109,18 @@ processTransactInternalTailCall:
          } else if (oneway) {
              RpcMutexUniqueLock _l(mNodeMutex);
              auto it = mNodeForAddress.find(addr);
--            if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
+-            if (const uint64_t series = transaction->asyncNumber >> kAsyncSeriesShift;
+-                series != it->second.asyncNumber >> kAsyncSeriesShift) {
 +            if (it == mNodeForAddress.end()) {
 +                // released by the far side on another connection since onBinderEntering
 +                ALOGE("Binder released during transaction. Bad client? %" PRIu64, addr);
 +                replyStatus = BAD_VALUE;
-+            } else if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
-                 // Number 0 again: the sender's node for it is a new one.
-                 ALOGW("Oneway numbering of %" PRIu64 " starts over at 0 (expected %" PRIu64 ", %zu pending)", addr,
-                       it->second.asyncNumber, it->second.asyncTodo.size());
-                 it->second.asyncNumber = 0;
++            } else if (const uint64_t series = transaction->asyncNumber >> kAsyncSeriesShift;
++                       series != it->second.asyncNumber >> kAsyncSeriesShift) {
+                 // The sender's node is a new one, whose calls may overtake each other as any.
+                 it->second.asyncNumber = series << kAsyncSeriesShift;
              }
 -            if (it->second.binder.promote() != target) {
 +            if (replyStatus != OK) {
@@ -78,7 +80,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
                  ALOGE("Binder became invalid during transaction. Bad client? %" PRIu64, addr);
                  replyStatus = BAD_VALUE;
              } else if (transaction->asyncNumber != it->second.asyncNumber) {
-@@ -1444,7 +1456,8 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
+@@ -1447,7 +1457,8 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
          return BAD_VALUE;
      }
  
@@ -88,7 +90,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          ALOGE("Record of sending binder %zu times, but requested decStrong for %" PRIu64
                " of %u. Terminating!",
                it->second.timesSent, addr, amount);
-@@ -1516,13 +1529,20 @@ sp<IBinder> RpcState::tryEraseNode(const sp<RpcSession>& session, RpcMutexUnique
+@@ -1519,13 +1530,20 @@ sp<IBinder> RpcState::tryEraseNode(const sp<RpcSession>& session, RpcMutexUnique
      bool shouldShutdown = false;
  
      sp<IBinder> ref;

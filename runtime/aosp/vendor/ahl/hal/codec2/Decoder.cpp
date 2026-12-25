@@ -17,7 +17,9 @@
 #include <ui/GraphicBufferMapper.h>
 
 #include <cerrno>
+#include <cstring>
 #include <memory>
+#include <optional>
 
 #include "Vaapi.h"
 
@@ -30,6 +32,7 @@ namespace {
 
 constexpr size_t kMinInputBufferSize = 2 * 1024 * 1024;
 constexpr uint32_t kDefaultOutputDelay = 8;
+constexpr ahl_vaapi_hdr kNoHdr = {};
 constexpr uint32_t kMaxOutputDelay = 34;   // as c2.android.avc.decoder: 16 frames as 32 fields, and 2 more
 
 // whether the GPU decodes 10-bit streams of the kind (the helper's mask)
@@ -65,14 +68,15 @@ public:
         addParameter(DefineParam(mAttrib, C2_PARAMKEY_COMPONENT_ATTRIBUTES)
                 .withConstValue(new C2ComponentAttributesSetting(C2Component::ATTRIB_IS_TEMPORAL))
                 .build());
+        const uint32_t step = kind.step;
         addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
                 .withDefault(new C2StreamPictureSizeInfo::output(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(2, 4096, 2), C2F(mSize, height).inRange(2, 4096, 2)})
+                .withFields({C2F(mSize, width).inRange(step, 4096, step), C2F(mSize, height).inRange(step, 4096, step)})
                 .withSetter(SizeSetter)
                 .build());
         addParameter(DefineParam(mMaxSize, C2_PARAMKEY_MAX_PICTURE_SIZE)
                 .withDefault(new C2StreamMaxPictureSizeTuning::output(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(2, 4096, 2), C2F(mSize, height).inRange(2, 4096, 2)})
+                .withFields({C2F(mSize, width).inRange(step, 4096, step), C2F(mSize, height).inRange(step, 4096, step)})
                 .withSetter(MaxPictureSizeSetter, mSize)
                 .build());
         addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
@@ -122,8 +126,27 @@ public:
                 .withDefault(new C2StreamColorAspectsInfo::output(0u, C2Color::RANGE_UNSPECIFIED,
                         C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
                 .withFields(fields(mColorAspects))
-                .withSetter(ColorAspectsSetter, mDefaultColorAspects, mCodedColorAspects)
+                .withSetter(kind.kind == AHL_VAAPI_VP9 ? ColorAspectsSetter<true> : ColorAspectsSetter<false>, mDefaultColorAspects, mCodedColorAspects)
                 .build());
+        if (decodes10Bit(kind)) {   // the HDR10 metadata, as C2SoftDav1dDec has them
+            helper->addStructDescriptors<C2MasteringDisplayColorVolumeStruct, C2ColorXyStruct>();
+            addParameter(DefineParam(mHdrStaticInfo, C2_PARAMKEY_HDR_STATIC_INFO)
+                    .withDefault(new C2StreamHdrStaticInfo::output(0u, C2HdrStaticMetadataStruct{}))
+                    .withFields({C2F(mHdrStaticInfo, mastering.red.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.red.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.green.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.green.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.blue.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.blue.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.white.x).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.white.y).inRange(0, 1),
+                                 C2F(mHdrStaticInfo, mastering.maxLuminance).inRange(0, 65535),
+                                 C2F(mHdrStaticInfo, mastering.minLuminance).inRange(0, 6.5535),
+                                 C2F(mHdrStaticInfo, maxCll).inRange(0, 0xffff),
+                                 C2F(mHdrStaticInfo, maxFall).inRange(0, 0xffff)})
+                    .withSetter(HdrStaticInfoSetter)
+                    .build());
+        }
         addParameter(DefineParam(mPixelFormat, C2_PARAMKEY_PIXEL_FORMAT)
                 .withDefault(new C2StreamPixelFormatInfo::output(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
                 .withFields({C2F(mPixelFormat, value).oneOf(pixelFormats)})
@@ -133,6 +156,7 @@ public:
 
     std::shared_ptr<C2StreamPixelFormatInfo::output> getPixelFormat_l() const { return mPixelFormat; }
     std::shared_ptr<C2StreamColorAspectsInfo::output> getColorAspects_l() const { return mColorAspects; }
+    std::shared_ptr<C2StreamHdrStaticInfo::output> getHdrStaticInfo_l() const { return mHdrStaticInfo; }   // none: no 10 bit
 
     template <typename T>
     static C2R AspectsSetter(bool, C2P<T>& me) {
@@ -142,13 +166,31 @@ public:
         if (me.v.matrix > C2Color::MATRIX_OTHER) me.set().matrix = C2Color::MATRIX_OTHER;
         return C2R::Ok();
     }
+    // clientFirst: VP9 names no primaries and transfer and only some matrices, the container is exact (C2SoftVpxDec takes the client's
+    // alone); the others: the bitstream's, where it says any
+    template <bool clientFirst>
     static C2R ColorAspectsSetter(bool, C2P<C2StreamColorAspectsInfo::output>& me,
                                   const C2P<C2StreamColorAspectsTuning::output>& def,
                                   const C2P<C2StreamColorAspectsInfo::input>& coded) {
-        me.set().range = coded.v.range == C2Color::RANGE_UNSPECIFIED ? def.v.range : coded.v.range;
-        me.set().primaries = coded.v.primaries == C2Color::PRIMARIES_UNSPECIFIED ? def.v.primaries : coded.v.primaries;
-        me.set().transfer = coded.v.transfer == C2Color::TRANSFER_UNSPECIFIED ? def.v.transfer : coded.v.transfer;
-        me.set().matrix = coded.v.matrix == C2Color::MATRIX_UNSPECIFIED ? def.v.matrix : coded.v.matrix;
+        const C2ColorAspectsStruct& a = clientFirst ? static_cast<const C2ColorAspectsStruct&>(def.v) : coded.v;
+        const C2ColorAspectsStruct& b = clientFirst ? static_cast<const C2ColorAspectsStruct&>(coded.v) : def.v;
+        me.set().range = a.range == C2Color::RANGE_UNSPECIFIED ? b.range : a.range;
+        me.set().primaries = a.primaries == C2Color::PRIMARIES_UNSPECIFIED ? b.primaries : a.primaries;
+        me.set().transfer = a.transfer == C2Color::TRANSFER_UNSPECIFIED ? b.transfer : a.transfer;
+        me.set().matrix = a.matrix == C2Color::MATRIX_UNSPECIFIED ? b.matrix : a.matrix;
+        return C2R::Ok();
+    }
+
+    static C2R HdrStaticInfoSetter(bool, C2P<C2StreamHdrStaticInfo::output>& me) {
+        auto& m = me.set().mastering;
+        for (C2ColorXyStruct* c : {&m.red, &m.green, &m.blue, &m.white}) {
+            c->x = c2_min(c->x, 1.f);
+            c->y = c2_min(c->y, 1.f);
+        }
+        m.maxLuminance = c2_min(m.maxLuminance, 65535.f);
+        m.minLuminance = c2_min(m.minLuminance, 6.5535f);
+        me.set().maxCll = c2_min(me.v.maxCll, 65535.f);
+        me.set().maxFall = c2_min(me.v.maxFall, 65535.f);
         return C2R::Ok();
     }
 
@@ -188,7 +230,23 @@ private:
     std::shared_ptr<C2StreamColorAspectsTuning::output> mDefaultColorAspects;
     std::shared_ptr<C2StreamColorAspectsInfo::input> mCodedColorAspects;
     std::shared_ptr<C2StreamColorAspectsInfo::output> mColorAspects;
+    std::shared_ptr<C2StreamHdrStaticInfo::output> mHdrStaticInfo;
 };
+
+// the HDR metadata of a picture as Codec2 has them
+C2HdrStaticMetadataStruct hdrInfo(const ahl_vaapi_hdr& h) {
+    C2HdrStaticMetadataStruct s{};
+    C2ColorXyStruct* const xy[4] = {&s.mastering.red, &s.mastering.green, &s.mastering.blue, &s.mastering.white};
+    for (uint32_t i = 0; i < 4u; i++) {
+        xy[i]->x = static_cast<float>(h.xy[i][0] / 50000.0);
+        xy[i]->y = static_cast<float>(h.xy[i][1] / 50000.0);
+    }
+    s.mastering.maxLuminance = static_cast<float>(h.max_luminance / 10000.0);
+    s.mastering.minLuminance = static_cast<float>(h.min_luminance / 10000.0);
+    s.maxCll = h.max_cll;
+    s.maxFall = h.max_fall;
+    return s;
+}
 
 // The dma-buf of a graphic block and the plane layout of its gralloc buffer, if it is linear NV12 or, with p010, P010 (what
 // the helper writes): Y in the first plane, Cb and Cr interleaved in the second
@@ -234,17 +292,16 @@ public:
 
 protected:
     c2_status_t onInit() override {
-        {
-            Intf::Lock lock = mIntf->lock();
-            mPixelFormatInfo = mIntf->getPixelFormat_l();
-        }
         mP010 = isHalPixelFormatSupported((AHardwareBuffer_Format)HAL_PIXEL_FORMAT_YCBCR_P010);
         mSession = std::make_unique<VaapiSession>(mKind.kind, false);
         // C2_NO_MEMORY with too many decoders: MediaCodec has one of a less important app reclaimed, or tells the app
         return mSession->ok() ? C2_OK : mSession->error() == -ENOSPC ? C2_NO_MEMORY : C2_CORRUPTED;
     }
-    c2_status_t onStop() override { return onFlush_sm(); }
-    void onReset() override { (void)onFlush_sm(); }
+    c2_status_t onStop() override {
+        forgetOutput();
+        return onFlush_sm();
+    }
+    void onReset() override { (void)onStop(); }
     void onRelease() override { mSession.reset(); }
     c2_status_t onFlush_sm() override {
         mSignalledError = false;
@@ -306,6 +363,32 @@ protected:
     }
 
 private:
+    // the next picture is the first of a client's configuration
+    void forgetOutput() {
+        mClientFormat.reset();
+        mWidth = mHeight = 0;
+        mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;
+        mColourKnown = false;
+    }
+
+    // what the client configured; the component itself changes both parameters with the stream
+    void readClient() {
+        Intf::Lock lock = mIntf->lock();
+        mClientFormat = mIntf->getPixelFormat_l()->value;
+        const auto hdr = mIntf->getHdrStaticInfo_l();
+        mClientHdr = hdr ? static_cast<const C2HdrStaticMetadataStruct&>(*hdr) : C2HdrStaticMetadataStruct{};
+        mHdr = mClientHdr;
+    }
+
+    // sets p of the interface; it goes to the client with the picture it is for
+    template <typename T>
+    bool update(T& p, std::vector<std::shared_ptr<C2Param>>* updates) {
+        std::vector<std::unique_ptr<C2SettingResult>> failures;
+        if (mIntf->config({&p}, C2_MAY_BLOCK, &failures) != C2_OK) return false;
+        updates->push_back(C2Param::Copy(p));
+        return true;
+    }
+
     void fail(const std::unique_ptr<C2Work>& work, c2_status_t err) {
         mSignalledError = true;
         work->workletsProcessed = 1u;
@@ -323,18 +406,18 @@ private:
     // picture p into a block of the pool, to the work of its input (the current one, or a pending one)
     bool output(const VaapiSession::Picture& p, const std::unique_ptr<C2Work>& work,
                 const std::shared_ptr<C2BlockPool>& pool) {
+        std::vector<std::shared_ptr<C2Param>> updates;
+        if (!mClientFormat) readClient();
         if (p.width != mWidth || p.height != mHeight) {
             mWidth = p.width;
             mHeight = p.height;
             C2StreamPictureSizeInfo::output size(0u, mWidth, mHeight);
-            std::vector<std::unique_ptr<C2SettingResult>> failures;
-            if (mIntf->config({&size}, C2_MAY_BLOCK, &failures) != C2_OK) {
+            if (!update(size, &updates)) {
                 ALOGE("cannot set the picture size %ux%u", mWidth, mHeight);
                 mSession->drop(p);
                 if (work) fail(work, C2_CORRUPTED);
                 return false;
             }
-            if (work) work->worklets.front()->output.configUpdate.push_back(C2Param::Copy(size));
         }
         // the bitstream's colour description, when it changes, as the coded aspects (C2SoftAvcDec does so from the VUI)
         if (!mColourKnown || !(p.colour == mColour)) {
@@ -352,20 +435,24 @@ private:
             std::vector<std::unique_ptr<C2SettingResult>> failures;
             (void)mIntf->config({&coded}, C2_MAY_BLOCK, &failures);
         }
+        // the bitstream's HDR metadata, or the client's (the container's) where it has none
+        const C2HdrStaticMetadataStruct hdr = memcmp(&p.hdr, &kNoHdr, sizeof kNoHdr) == 0 ? mClientHdr : hdrInfo(p.hdr);
+        if (decodes10Bit(mKind) && memcmp(&hdr, &mHdr, sizeof hdr) != 0) {
+            C2StreamHdrStaticInfo::output info(0u, hdr);
+            if (update(info, &updates)) mHdr = hdr;
+        }
         // a 10-bit picture as P010 if the client asked for it or for a surface and gralloc has it (C2SoftGav1Dec does so),
         // else rounded to 8 bit
-        const bool p010 = p.tenBit && mP010 && mPixelFormatInfo->value != HAL_PIXEL_FORMAT_YCBCR_420_888;
+        const bool p010 = p.tenBit && mP010 && *mClientFormat != HAL_PIXEL_FORMAT_YCBCR_420_888;
         const uint32_t format = p010 ? HAL_PIXEL_FORMAT_YCBCR_P010 : HAL_PIXEL_FORMAT_YCBCR_420_888;
         if (format != mHalPixelFormat) {
             C2StreamPixelFormatInfo::output pixelFormat(0u, format);
-            std::vector<std::unique_ptr<C2SettingResult>> failures;
-            if (mIntf->config({&pixelFormat}, C2_MAY_BLOCK, &failures) != C2_OK) {
+            if (!update(pixelFormat, &updates)) {
                 ALOGE("cannot set the pixel format 0x%x", format);
                 mSession->drop(p);
                 if (work) fail(work, C2_CORRUPTED);
                 return false;
             }
-            if (work) work->worklets.front()->output.configUpdate.push_back(C2Param::Copy(pixelFormat));
             mHalPixelFormat = format;
         }
         if (!mPoolLogged) {
@@ -381,7 +468,8 @@ private:
         }
         std::shared_ptr<C2GraphicBlock> block;
         const C2MemoryUsage usage = {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE};
-        c2_status_t err = pool->fetchGraphicBlock(mWidth, mHeight, format, usage, &block);
+        // an odd size in a block of the even one, with room for its last chroma samples; the crop is the picture's
+        c2_status_t err = pool->fetchGraphicBlock((mWidth + 1u) & ~1u, (mHeight + 1u) & ~1u, format, usage, &block);
         int32_t fd = -1;
         uint32_t offset[2], pitch[2];
         if (err == C2_OK && !yuvLayout(*block, p010, &fd, offset, pitch)) {
@@ -401,7 +489,11 @@ private:
             Intf::Lock lock = mIntf->lock();
             buffer->setInfo(mIntf->getColorAspects_l());
         }
-        auto fill = [buffer](const std::unique_ptr<C2Work>& w) {
+        auto announce = [updates](const std::unique_ptr<C2Work>& w) {
+            for (const auto& u : updates) w->worklets.front()->output.configUpdate.push_back(C2Param::Copy(*u));
+        };
+        auto fill = [buffer, announce](const std::unique_ptr<C2Work>& w) {
+            announce(w);
             w->worklets.front()->output.flags = (C2FrameData::flags_t)0;
             w->worklets.front()->output.buffers.clear();
             w->worklets.front()->output.buffers.push_back(buffer);
@@ -412,7 +504,8 @@ private:
             if ((work->input.flags & C2FrameData::FLAG_END_OF_STREAM) != 0) {
                 // the picture of the last input: sent ahead, the work itself ends the stream (C2SoftAvcDec does so)
                 const C2WorkOrdinalStruct ordinal = work->input.ordinal;
-                cloneAndSend(p.tag, work, [buffer, ordinal](const std::unique_ptr<C2Work>& w) {
+                cloneAndSend(p.tag, work, [buffer, ordinal, announce](const std::unique_ptr<C2Work>& w) {
+                    announce(w);
                     w->worklets.front()->output.flags = C2FrameData::FLAG_INCOMPLETE;
                     w->worklets.front()->output.buffers.clear();
                     w->worklets.front()->output.buffers.push_back(buffer);
@@ -432,7 +525,8 @@ private:
     const DecoderKind& mKind;
     const std::shared_ptr<Intf> mIntf;
     std::unique_ptr<VaapiSession> mSession;
-    std::shared_ptr<C2StreamPixelFormatInfo::output> mPixelFormatInfo;
+    std::optional<uint32_t> mClientFormat;   // the pixel format the client configured; none: not read yet
+    C2HdrStaticMetadataStruct mClientHdr{}, mHdr{};
     bool mP010 = false;
     bool mPoolLogged = false;
     uint32_t mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;
@@ -453,25 +547,25 @@ const std::vector<DecoderKind>& decoderKinds() {
              {C::LEVEL_AVC_5_2, C::LEVEL_AVC_1, C::LEVEL_AVC_1B, C::LEVEL_AVC_1_1, C::LEVEL_AVC_1_2, C::LEVEL_AVC_1_3,
               C::LEVEL_AVC_2, C::LEVEL_AVC_2_1, C::LEVEL_AVC_2_2, C::LEVEL_AVC_3, C::LEVEL_AVC_3_1, C::LEVEL_AVC_3_2,
               C::LEVEL_AVC_4, C::LEVEL_AVC_4_1, C::LEVEL_AVC_4_2, C::LEVEL_AVC_5, C::LEVEL_AVC_5_1},
-             {}, false},
+             {}, false, 2},
             {"c2.ahl.hevc.decoder", MEDIA_MIMETYPE_VIDEO_HEVC, AHL_VAAPI_HEVC,   // C2SoftHevcDec.cpp
              {C::PROFILE_HEVC_MAIN, C::PROFILE_HEVC_MAIN_STILL},
              {C::LEVEL_HEVC_MAIN_5_1, C::LEVEL_HEVC_MAIN_1, C::LEVEL_HEVC_MAIN_2, C::LEVEL_HEVC_MAIN_2_1,
               C::LEVEL_HEVC_MAIN_3, C::LEVEL_HEVC_MAIN_3_1, C::LEVEL_HEVC_MAIN_4, C::LEVEL_HEVC_MAIN_4_1,
               C::LEVEL_HEVC_MAIN_5, C::LEVEL_HEVC_MAIN_5_2, C::LEVEL_HEVC_HIGH_4, C::LEVEL_HEVC_HIGH_4_1,
               C::LEVEL_HEVC_HIGH_5, C::LEVEL_HEVC_HIGH_5_1, C::LEVEL_HEVC_HIGH_5_2},
-             {C::PROFILE_HEVC_MAIN_10}, false},
+             {C::PROFILE_HEVC_MAIN_10}, false, 2},
             {"c2.ahl.vp9.decoder", MEDIA_MIMETYPE_VIDEO_VP9, AHL_VAAPI_VP9,   // C2SoftVpxDec.cpp
              {C::PROFILE_VP9_0},
              {C::LEVEL_VP9_5, C::LEVEL_VP9_1, C::LEVEL_VP9_1_1, C::LEVEL_VP9_2, C::LEVEL_VP9_2_1, C::LEVEL_VP9_3,
               C::LEVEL_VP9_3_1, C::LEVEL_VP9_4, C::LEVEL_VP9_4_1},
-             {C::PROFILE_VP9_2}, true},
+             {C::PROFILE_VP9_2}, true, 1},
             {"c2.ahl.av1.decoder", MEDIA_MIMETYPE_VIDEO_AV1, AHL_VAAPI_AV1,   // C2SoftGav1Dec.cpp
              {C::PROFILE_AV1_0},
              {C::LEVEL_AV1_2_1, C::LEVEL_AV1_2, C::LEVEL_AV1_2_2, C::LEVEL_AV1_2_3, C::LEVEL_AV1_3, C::LEVEL_AV1_3_1,
               C::LEVEL_AV1_3_2, C::LEVEL_AV1_3_3, C::LEVEL_AV1_4, C::LEVEL_AV1_4_1, C::LEVEL_AV1_4_2,
               C::LEVEL_AV1_4_3, C::LEVEL_AV1_5, C::LEVEL_AV1_5_1, C::LEVEL_AV1_5_2, C::LEVEL_AV1_5_3},
-             {}, true},   // AV1 profile 0 has 8 and 10 bit
+             {}, true, 1},   // AV1 profile 0 has 8 and 10 bit
     };
     return kinds;
 }
