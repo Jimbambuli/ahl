@@ -1005,7 +1005,7 @@ final class DesktopTasks {
         return new int[] {Math.max(min[0], Math.min(most[0], w)), Math.max(min[1], Math.min(most[1], h))};
     }
 
-    /** The app's next window for AHL Settings, {width, height} in the desktop's logical pixels: "start", "least", "most", "screen"; whether the desktop leaves its size to it ("sized") and opens it where it was ("placed"). Without them: an app with no window of its own. */
+    /** The app's next window for AHL Settings, {width, height} in the screen's pixels: "start", "least", "most", "screen"; whether the desktop leaves its size to it ("sized") and opens it where it was ("placed"). Without them: an app with no window of its own. */
     static void window(android.content.Context ctx, String pkg, android.os.Bundle r) {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
         android.content.Intent launch = pm.getLaunchIntentForPackage(pkg);
@@ -1018,11 +1018,10 @@ final class DesktopTasks {
         boolean resizeable = android.content.pm.ActivityInfo.isResizeableMode(a.resizeMode) || a.supportsPictureInPicture();
         int[] start = startSize(AppConfig.get(pkg, "size"), resizeable, a, m.density, min, m.widthPixels, m.heightPixels);
         if (start == null) start = defaultSize(a, m.density, m.widthPixels, m.heightPixels);
-        float s = DesktopDensity.scale();
-        r.putIntArray("start", new int[] {Math.round(start[0] / s), Math.round(start[1] / s)});
-        r.putIntArray("least", new int[] {(int) Math.ceil(min[0] / s), (int) Math.ceil(min[1] / s)});
-        r.putIntArray("most", new int[] {(int) (most[0] / s), (int) (most[1] / s)});
-        r.putIntArray("screen", new int[] {Math.round(m.widthPixels / s), Math.round(m.heightPixels / s)});
+        r.putIntArray("start", start);
+        r.putIntArray("least", min);
+        r.putIntArray("most", most);
+        r.putIntArray("screen", new int[] {m.widthPixels, m.heightPixels});
         r.putBoolean("sized", !maximizes);
         r.putBoolean("placed", restoresPlace && !maximizes);
     }
@@ -1050,13 +1049,12 @@ final class DesktopTasks {
                 l.height > 0 ? l.height : l.heightFraction > 0 ? (int) (height * l.heightFraction) : h};
     }
 
-    /** the size of the app's next window, in the desktop's logical pixels, as AppConfig keeps it (dp) */
+    /** the size of the app's next window, in the screen's pixels, as AppConfig keeps it (dp) */
     static String size(android.content.Context ctx, int width, int height) {
         android.util.DisplayMetrics m = new android.util.DisplayMetrics();
         ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealMetrics(m);
         java.text.DecimalFormat f = new java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT));
-        double dp = DesktopDensity.scale() / m.density;
-        return f.format(width * dp) + "x" + f.format(height * dp);
+        return f.format(width / (double) m.density) + "x" + f.format(height / (double) m.density);
     }
 
     /** Picture-in-picture as WMShell's PiP places it: bottom right, 16 dp from the edges, shorter edge 23 % of the display's (at least 108 dp), at the app's aspect ratio within 1:2.39 to 2.39:1 (none: 16:9) */
