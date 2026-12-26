@@ -53,7 +53,7 @@ final class DeviceLife {
         }
         if (update && reason.isEmpty()) reason = end(true);
         String said = (reason.isEmpty() ? "nothing to do" : "stays, " + reason) + (boot ? "; with the session" : "");
-        if (!said.equals(lastReason)) D.log("broker: " + said);
+        if (!said.equals(lastReason)) D.warn("broker: " + said);   // (always logged: why the world stays)
         lastReason = said;
         long now = SystemClock.elapsedRealtime();
         if (!reason.isEmpty()) { quietSince = 0; return; }

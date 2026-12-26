@@ -109,7 +109,7 @@ host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
 
 # world_sandbox: the device world in a sandbox as the Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker
 # checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
-# Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire, pcscd, sensord and the filtered buses.
+# Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 world_sandbox() {
   local e r d v k n x on off=() w=$(readlink -f $W) run=$XDG_RUNTIME_DIR doc ins
   export AHL_INSTANCE=ahl-$$
@@ -125,7 +125,7 @@ world_sandbox() {
   r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
   # the desktop's sockets
   sb+=(--perms 0700 --dir "$run"); v=$WAYLAND_DISPLAY; [ -z "$v" ] || [ "${v#/}" != "$v" ] || v=$run/$v
-  for d in "$v" "$AHL_PIPEWIRE" /run/pcscd/pcscd.comm /run/sensord.sock; do [ -S "$d" ] && sb+=(--bind "$d" "$d"); done
+  for d in "$v" "$AHL_PIPEWIRE" "$AHL_PULSE" /run/pcscd/pcscd.comm /run/sensord.sock; do [ -S "$d" ] && sb+=(--bind "$d" "$d"); done
   # the document portal's files of AHL, at the host's path and at Flatpak's
   doc=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null |
     sed -n "s/^(b\?'\(.*[^\\]\)\(\\\\x00\)\?',)$/\1/p")

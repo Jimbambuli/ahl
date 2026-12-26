@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "windowmode": freeform windows of Android apps as in AOSP 16 desktop windowing (KWin --virtual or Mutter --headless, own test session).
-# Covers games (non-resizable, scaled, aspect ratio kept), fullscreen, bars, remembered size per app, phone/tablet mode, PiP, crashes, many windows.
+# Covers games (non-resizable, scaled, aspect ratio kept), fullscreen, bars, remembered size per app, start sizes, PiP, crashes, many windows.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; FX=io.github.jimbambuli.ahl.fix; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowmode.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -150,19 +150,20 @@ nm=$(grep -cE "hwc3-wayland: -> broker: state $T2 maximized" $L)
 if [ $C = kwin ]; then drive "maximize:1" >> $O/drive.txt 2>&1; else combo 56 68 > /dev/null 2>&1; fi
 waitfor "hwc3-wayland: -> broker: state $T2 maximized" 10 $((nm + 1)); sleep 3
 dump max; shot max; bands max; read -r XM YM WM HM < <(at $T2)
-# 5. phone mode, then tablet mode (each a new window)
+timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
+# 5. a phone's size, then a tablet's (each a new window)
 gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
-gone $T2; config put $FX window phone > $O/config-phone.txt 2>&1; sleep 1
+gone $T2; config put $FX size 412x732 > $O/config-phone.txt 2>&1; sleep 1
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video > $O/start-3.txt 2>&1   # (a resizable activity: a phone's screen)
 T3=$(newtask $NL); [ -n "$T3" ] && waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 30; sleep 2
 read -r X5 Y5 W5 H5 < <(at ${T3:-$T2}); shot phone 3a8fc0
 grep -oE "video create task .*" $L | tail -1 > $O/phone-config.txt
-[ -n "$T3" ] && gone $T3; config put $FX window tablet > $O/config-tablet.txt 2>&1; sleep 1
+[ -n "$T3" ] && gone $T3; config put $FX size 1280x800 > $O/config-tablet.txt 2>&1; sleep 1
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video > $O/start-4.txt 2>&1
 T4=$(newtask $NL); [ -n "$T4" ] && waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 30; sleep 2
 read -r X6 Y6 W6 H6 < <(at ${T4:-$T2}); shot tablet 3a8fc0
 grep -oE "video create task .*" $L | tail -1 > $O/tablet-config.txt
-config put $FX window > /dev/null 2>&1; [ -n "$T4" ] && gone $T4
+config put $FX size > /dev/null 2>&1; [ -n "$T4" ] && gone $T4
 # 6. picture-in-picture: a small window above the game's
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video --ez pip true > $O/start-pip.txt 2>&1
 waitfor "FIX +: video pip true" 20; sleep 3; dump pip; shot pip 3a8fc0
@@ -359,14 +360,16 @@ chk "... the bars changed (back, nav, back) without an exception of theirs" "! g
 chk "... the bar nav (${WN}x$HN, a navigation bar of ${NAVH:-?} px, caption ${CAPN:-0} px): the game from the caption or the window's top to the navigation bar, whole ($FN)" "[ -n '$NAVH' ] && [ '$RN' = 0 ]"
 chk "dragged upright (${WB}x$HB, the right edge $DX px to the left; $UP sizes asked upright, $(head -1 $O/aspect-port.txt | cut -d' ' -f4-6) first): the window stays across at the game's aspect ratio (${WU}x$HU), the game fills it below the caption, no band ($FU)" "[ -n '$HB' ] && [ \$(( WB - DX )) -lt '$HB' ] && [ -s $O/aspect-port.txt ] && [ -n '$HU' ] && [ '$WU' -gt '$HU' ] && [ '$RU' = 0 ] && near \$(( WU * 1000 / (HU - ${CAP:-0}) )) \$(( GVW * 1000 / GVH )) 0.015"
 chk "started again, maximized (${WM}x$HM, the desktop's size): the game scaled into it, below the caption, a band beside it ($FM)" "[ '$WM' = 1600 ] && [ '$HM' = 1000 ] && [ '$RM' = 0 ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-max.txt && [ -n '$MR' ] && [ \$(( MR - ML + 1 )) -lt \$(( WM - 16 )) ]"
+BARS=$(python3 -I -c 'import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert("RGB"); l, r = map(int, sys.argv[2:]); print(*("%02x%02x%02x" % i.getpixel((x, i.height // 2)) for x in (l // 2, (r + i.width) // 2)))' $O/shot-max.png ${ML:-0} ${MR:-0} 2>&1 | tail -1)
+chk "... the bands are WindowManager's black bars, not a hole in the window ($BARS)" "[ '$BARS' = '000000 000000' ] && grep -q 'Letterbox - left' $O/layers-max.txt && grep -q 'Letterbox - right' $O/layers-max.txt"
 chk "started again after a fullscreen window: across at the screen's ratio (KWin's session restores its size: ${W4}x$H4, $(arat $W4 $H4) below the caption)" "rat '$(arat $W4 $H4)' 1.6 0.03 && [ '$W4' -gt '$H4' ]"
 chk "a remembered size is the game's own size from the start, not scaled: its view ${GVQ} is the window below the caption (${QW3}x$QH3), no size compatibility scale" "[ '$GVQ' = '${QW3}x$((QH3 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-square2.txt"
 read -r PX1 PY1 _ _ < <(geo 1); read -r PX2 PY2 _ _ < <(geo 2)
 # KWin restored it: its session and the window told restored
 [ $C = kwin ] && chk "under KDE its place as well (xdg-session-management, restored by KWin): closed at ${PX1:-?},${PY1:-?}, again at ${PX2:-?},${PY2:-?}" "grep -qE 'hwc3-wayland: task $T2: window \"main\" of .*session of the desktop' $L && grep -q 'hwc3-wayland: task $T2: the desktop puts its window where the app.s was' $L && [ -n '$PX2' ] && [ '$PX1' = '$PX2' ] && [ '$PY1' = '$PY2' ]"
 [ $C = mutter ] && chk "under GNOME no session of the desktop is asked for (Mutter restores more than the place)" "! grep -q 'session of the desktop' $L && ! grep -q 'desktop tasks: session ' $O/broker.log"
-chk "phone mode: a portrait window (${W5}x$H5), the app sees a phone's screen ($(tail -1 $O/phone-config.txt))" "[ -n '$H5' ] && [ '$H5' -gt '$W5' ] && grep -qE 'sw (3[0-9][0-9]|4[0-4][0-9]) ' $O/phone-config.txt"
-chk "tablet mode: a landscape window (${W6}x$H6), the app sees a tablet's screen ($(tail -1 $O/tablet-config.txt))" "[ -n '$W6' ] && [ '$W6' -gt '$H6' ] && grep -qE 'sw ([6-9][0-9][0-9]) ' $O/tablet-config.txt"
+chk "a phone's size: a portrait window (${W5}x$H5), the app sees a phone's screen ($(tail -1 $O/phone-config.txt))" "[ -n '$H5' ] && [ '$H5' -gt '$W5' ] && grep -qE 'sw (3[0-9][0-9]|4[0-4][0-9]) ' $O/phone-config.txt"
+chk "a tablet's size: a landscape window (${W6}x$H6), the app sees a tablet's screen ($(tail -1 $O/tablet-config.txt))" "[ -n '$W6' ] && [ '$W6' -gt '$H6' ] && grep -qE 'sw ([6-9][0-9][0-9]) ' $O/tablet-config.txt"
 chk "picture-in-picture: the video's task is pinned, a small window of 16:9 (${PW}x$PH; picture ${QW}x$QH)" "grep -qE 'FIX +: video pip true' $L && [ -n '$PH' ] && [ '$PW' -lt 800 ] && near \$(( PW * 1000 / PH )) 1778 0.03"
 [ $C = kwin ] && chk "... above the other windows (KWin: a layer surface)" "grep -q 'hwc3-wayland: task $TP: .*layer surface' $L"
 chk "... a click shows Android's controls of it, the app's action runs from them" "grep -q 'picture-in-picture controls shown' $O/broker.log && grep -qE 'FIX +: pip action' $L"

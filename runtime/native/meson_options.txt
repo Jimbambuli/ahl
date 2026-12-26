@@ -1,1 +1,1 @@
-option('pw_include', type: 'string', value: '', description: 'include directory with pipewire-0.3 and spa-0.2 (PipeWire headers) where pkg-config has none')
+option('pw_include', type: 'string', value: '', description: 'include directory with pipewire-0.3, spa-0.2 and pulse (headers of PipeWire and PulseAudio) where pkg-config has none')

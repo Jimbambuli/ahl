@@ -9,7 +9,7 @@ android/sources.tsv           the projects with parts under a licence that asks 
 android/webview-credits.html.gz   the parts of the Chromium WebView
 
 In AHL the same texts are in Android's Settings (About > Legal information > Third-party licenses) and in AHL Settings (About AHL).
-The desktop's libraries (GTK, FFmpeg, PipeWire, Mesa's drivers of the desktop) are not in this Flatpak: they are those of the
+The desktop's libraries (GTK, FFmpeg, PipeWire, libpulse, Mesa's drivers of the desktop) are not in this Flatpak: they are those of the
 runtime org.freedesktop.Platform, which has their licences in its own share/licenses.
 
 The source code

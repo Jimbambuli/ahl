@@ -1,11 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="24 6 464 464" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="24 14 464 464" role="img" aria-labelledby="title">
   <title id="title">AHL (symbolic)</title>
   <style id="current-color-scheme" type="text/css">
     .ColorScheme-Text { color: #2e3436; }
   </style>
-  <!-- the same head in one colour of the theme's: the eyes and the beak are cut out -->
+  <!-- the same head in one colour of the theme's: the face is cut out, the eyes and the beak stand in it -->
   <g class="ColorScheme-Text" fill="currentColor">
-    <path d="M163.78 169.87 L117.78 91.87 A16 16 0 0 0 90.22 108.13 L136.22 186.13 Z M375.78 186.13 L421.78 108.13 A16 16 0 0 0 394.22 91.87 L348.22 169.87 Z"/>
-    <path fill-rule="evenodd" d="M256 142 C136 142 40 232 40 352 L40 384 C40 412 58 430 86 430 L426 430 C454 430 472 412 472 384 L472 352 C472 232 376 142 256 142 Z M132 282 a40 40 0 1 0 80 0 a40 40 0 1 0 -80 0 Z M300 282 a40 40 0 1 0 80 0 a40 40 0 1 0 -80 0 Z M157 288 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M311 288 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M256 316 C286 316 316 334 316 349 C316 368 281 392 256 392 C231 392 196 368 196 349 C196 334 226 316 256 316 Z"/>
+    <path d="M199.84 107.08 L169.84 47.08 A11 11 0 0 0 150.16 56.92 L180.16 116.92 Z M331.84 116.92 L361.84 56.92 A11 11 0 0 0 342.16 47.08 L312.16 107.08 Z M136 44 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 Z M336 44 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 Z"/>
+    <path fill-rule="evenodd" d="M256 92 C146 92 72 180 72 292 C72 392 146 452 256 452 C366 452 440 392 440 292 C440 180 366 92 256 92 Z M256 236 C236 196 200 180 168 184 C126 190 106 232 108 284 C112 366 176 424 256 424 C336 424 400 366 404 284 C406 232 386 190 344 184 C312 180 276 196 256 236 Z M164 276 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M304 276 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z"/>
+    <path d="M256 296 C284 296 312 312 312 326 C312 344 280 366 256 366 C232 366 200 344 200 326 C200 312 228 296 256 296 Z"/>
   </g>
 </svg>

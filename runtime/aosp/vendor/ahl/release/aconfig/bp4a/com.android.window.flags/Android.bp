@@ -6,6 +6,9 @@
 // polish_close_wallpaper_includes_open_change: an app that finishes its last activity and starts the next one goes on in its
 // window. Without it finishing brings the home screen to the front at once, and a start within a freeform task does not
 // bring the task back (ActivityStarter): the next activity stays behind the home screen, never started.
+//
+// app_compat_refactoring off: WindowManager itself draws the black bars beside an app that does not fill its task and takes
+// the touches on them. With it they are WMShell's, which does not run here: the desktop showed through the window.
 aconfig_values {
     name: "aconfig-values-vendor_ahl_release-bp4a-com.android.window.flags-all",
     package: "com.android.window.flags",

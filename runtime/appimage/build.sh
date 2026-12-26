@@ -2,7 +2,7 @@
 # build.sh FILES WORK SRC: AHL as an AppImage from the finished Flatpak's files (flatpak/build.sh: WORK/build/files): WORK/ahl-ARCH.AppImage and its .zsync
 #   SRC: the sources and the AppImage runtime (sources.sh, fetched by make-ahl). What a desktop may lack, or has with another soname, is built or
 #   taken from the Flatpak's SDK, whose programs run from glibc 2.39 on (checked below); the rest is the system's: glibc, the Vulkan driver, libva,
-#   PipeWire's and GLib's libraries, bash, coreutils, unzip.
+#   PipeWire's, PulseAudio's and GLib's libraries, bash, coreutils, unzip.
 #   env AI_ARCH: the files' architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
 #   AI_UPDATE: the update address in the AppImage (empty: none), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
 set -e

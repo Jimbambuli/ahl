@@ -1,5 +1,5 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1'])
-# Own C code of the runtime outside the AOSP tree: the audio HAL's audio helper, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
+# Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
 # camera helper, the sensors HAL's sensors helper, the Bluetooth helper, the MIDI helper and the test tools.
 
 cc = meson.get_compiler('c')
@@ -29,8 +29,18 @@ endif
 # the audio helper of the audio HAL (aosp/vendor/ahl/hal/audio, protocol ahl_audio.h): its streams on the desktop's PipeWire; not
 # built without it
 if pipewire.found()
-  executable('ahl_audio', 'audio.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
+  executable('ahl_audio', 'audio.c', 'audio_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
              dependencies: [pipewire, dependency('threads')], install: true)
+endif
+
+# the same where the desktop has PulseAudio and no PipeWire; headers as PipeWire's
+pulse = dependency('libpulse', required: false)
+if not pulse.found() and get_option('pw_include') != '' and cc.has_header('pulse/pulseaudio.h', args: ['-I' + get_option('pw_include')])
+  pulse = declare_dependency(compile_args: ['-idirafter', get_option('pw_include')], link_args: ['-l:libpulse.so.0'])
+endif
+if pulse.found()
+  executable('ahl_audio_pulse', 'audio_pulse.c', 'audio_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
+             dependencies: pulse, install: true)
 endif
 
 # test tools: input driver (org_kde_kwin_fake_input) and test input method (KWin --inputmethod)

@@ -7,7 +7,7 @@
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
 #   box.sh reader SOCK                   the reader (device-world.sh), read-only views of the storage and the apps' data, see below
 # env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: ahl_audio, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint, ahl_nfc),
-#   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio and the camera helper)
+#   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio and the camera helper), AHL_PULSE (its PulseAudio, where it has no PipeWire)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
 if [ -f /.flatpak-info ]; then FP=1 W=/app/ahl
@@ -60,10 +60,12 @@ if [ "$role" = hal ]; then
   # the Codec2 HAL (AHL_HAL_VAAPI): its VA-API helper (glibc, outside the sandbox, with /dev/dri) starts it with the control socket at
   # fd 9 and ends with it; without the helper the HAL lists no decoders
   va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_vaapi ] && va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9)
-  # the audio HAL (AHL_HAL_AUDIO): its audio helper (glibc, outside the sandbox: PipeWire, only where the launcher names it) starts it with
-  # its socket at fd 9; without the helper every stream plays to nothing
+  # the audio HAL (AHL_HAL_AUDIO): its audio helper (glibc, outside the sandbox: PipeWire, or PulseAudio where
+  # there is none, only what the launcher names) starts it with its socket at fd 9; without the helper every stream plays to nothing
   [ -n "$AHL_HAL_AUDIO" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_audio ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $AHL_N/bin/ahl_audio 9)
+  [ -n "$AHL_HAL_AUDIO" ] && [ -z "$IN" ] && [ -z "$AHL_PIPEWIRE" ] && [ -n "$AHL_PULSE" ] && [ -x $AHL_N/bin/ahl_audio_pulse ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH PULSE_SERVER=unix:$AHL_PULSE $AHL_N/bin/ahl_audio_pulse 9)
   # the camera HAL (AHL_HAL_CAMERA): its camera helper (glibc, outside the sandbox: PipeWire, the camera portal) starts it with the socket
   # of its capture devices at fd 9; without the helper the HAL has no cameras
   [ -n "$AHL_HAL_CAMERA" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_camera ] &&

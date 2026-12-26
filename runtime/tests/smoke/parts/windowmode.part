@@ -1,5 +1,5 @@
 # smoke part windowmode: apps' windows as on a desktop of Android (windowmode.sh, KWin): a game that is not resizable in a free
-# window with AOSP's size compatibility, fullscreen (F11, the desktop's), per app remembered and phone/tablet mode,
+# window with AOSP's size compatibility, fullscreen (F11, the desktop's), per app remembered and set sizes,
 # picture-in-picture, no crash told for a window closed. build sources it in its group in the order of `order`
 group=2
 order=267
