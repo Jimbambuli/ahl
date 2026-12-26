@@ -42,6 +42,7 @@ export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 config() { timeout 120 bash $B/box.sh am cmd config "$@"; }   # the starter's settings of an app (AppConfig)
 L=$O/logcat.txt
+DPI=$(sh window density 2>/dev/null | sed -n 's/^Override density: //p; s/^Physical density: //p' | tail -1); DPI=${DPI:-160}   # the display's density: dp are DPI/160 px
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 newtask() { local n=$1 v; for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app $FX " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], p[2], s[1], s[2]}'; }
@@ -318,7 +319,7 @@ chk "each of ${AHL_START_REPEAT:-5} starts of the game is made at the size its w
 echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${AW2}x$AH2); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop: the task takes the size, the app keeps its own (size compatibility: scaled)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
-GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk '{print $6}'); GVW=${GV1%x*} GVH=${GV1#*x}   # its own size (160 dpi)
+GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk '{print $6}'); GVW=$(( (${GV1%x*}+0) * DPI / 160 )) GVH=$(( (${GV1#*x}+0) * DPI / 160 ))   # its own size, dp to px
 CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 INV=$(awk -v w=$W2 -v h=$H2 -v gw=$GVW -v gh=$GVH -v c=${CAP:-0} 'BEGIN {s = w / gw; if ((h - c) / gh < s) s = (h - c) / gh; if (gw > 0 && s > 0) printf "%d %d", 1000 / s, gw * s}')   # 1/scale in 1000ths, the picture's width: the app scaled into the task below the caption
 chk "... scaled, its configuration kept (no onConfigurationChanged: $NC2), the picture at its scale into the window below the caption (${AW2} px wide of ${INV#* })" "[ '$NC2' = 0 ] && [ -n '$AW2' ] && [ \$(( ${INV#* } - AW2 )) -le 8 ] && [ \$(( ${INV#* } - AW2 )) -ge -8 ]"
@@ -390,7 +391,7 @@ chk "after a fullscreen window the next one has the screen's ratio again (${RW}x
 chk "no step between its own size and a scaled one: the window follows the pointer's sizes in steps of at most 40 px (the largest: $MAXSTEP px over $(wc -l < $O/steps.txt) sizes)" "[ \$(wc -l < $O/steps.txt) -gt 8 ] && [ '$MAXSTEP' -le 40 ]"
 RT=$(cut -d'|' -f1 $O/remembered.txt); RG=$(cut -d'|' -f2 $O/remembered.txt)
 read -r GX GY GW GH < <(echo "$RG" | awk '{print $(NF-6), $(NF-5), $(NF-4), $(NF-3)}')
-chk "a window with a remembered size (1100x800 dp) is made at it from the start (its toplevel ${RT:-?}), not at WindowManager's first size" "[ '${RT%x*}' = 1100 ] && [ '${RT#*x}' -ge 800 ]"
+chk "a window with a remembered size (1100x800 dp, $(( 1100 * DPI / 160 )) px wide) is made at it from the start (its toplevel ${RT:-?}), not at WindowManager's first size" "[ \$(( ${RT%x*} - 1100 * $DPI / 160 )) -le 1 ] && [ \$(( ${RT%x*} - 1100 * $DPI / 160 )) -ge -1 ] && [ '${RT#*x}' -ge $(( 800 * DPI / 160 )) ]"
 [ $C = kwin ] && chk "the desktop places it within the screen (client ${GW:-?}x${GH:-?} at ${GX:-?},${GY:-?} of 1600x1000)" "[ -n '$GX' ] && [ $((${GX:-0} + ${GW:-9999})) -le 1600 ] && [ $((${GY:-0} + ${GH:-9999})) -le 1000 ] && [ ${GX:-0} -ge 0 ] && [ ${GY:-0} -ge 0 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

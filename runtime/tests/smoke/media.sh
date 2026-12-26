@@ -5,7 +5,7 @@
 P=io.github.jimbambuli.ahl.mediatest
 world_pipewire
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
-install_apks $B/mediatest.apk
+install_apks $B/mediatest.apk; added $P
 M=$H/apps/$P/ce/files; mkdir -p $M   # the app's getFilesDir
 F="ffmpeg -hide_banner -loglevel error -y"
 Q="color=black:s=640x480:r=30:d=3,drawbox=x=0:y=0:w=320:h=240:color=red:t=fill,drawbox=x=320:y=0:w=320:h=240:color=lime:t=fill"

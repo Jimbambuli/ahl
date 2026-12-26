@@ -1,18 +1,25 @@
 WebView: the APK of AHL
 
 AOSP's prebuilt is not meant for users and has known security holes. Take the
-APK AHL builds from Chromium's sources (vendor/ahl/webview), for x86_64 alone,
-with the optional libraries its manifest names.
+APK AHL builds from Chromium's sources (vendor/ahl/webview), for arm64 and x86_64
+alone, with the optional libraries its manifest names.
 
 diff --git a/Android.bp b/Android.bp
 --- a/Android.bp
 +++ b/Android.bp
-@@ -66,14 +66,14 @@ webview_app_import {
+@@ -60,20 +60,20 @@ webview_app_import {
+                     apk: "%s/arm/webview.apk",
+                 },
+                 arm64: {
+-                    apk: "%s/arm64/webview.apk",
++                    apk: ":ahl_webview_apk_arm64",
+                 },
+                 x86: {
                      apk: "%s/x86/webview.apk",
                  },
                  x86_64: {
 -                    apk: "%s/x86_64/webview.apk",
-+                    apk: ":ahl_webview_apk",
++                    apk: ":ahl_webview_apk_x86_64",
                  },
              },
          },

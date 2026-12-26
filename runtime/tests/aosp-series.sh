@@ -21,14 +21,14 @@ mkpatch one A "sed -i s/a2/a2-A/ a"
 mkpatch one B "printf 'class Extra {}\n' > Extra.java"
 mkpatch two C "sed -i s/b2/b2-C/ b; mkdir -p sub/dir; printf 'class New {}\n' > sub/dir/New.java"
 runtime() {   # DIR SERIES-LINE...: a runtime checkout of DIR with this series
-  mkdir -p $1/components $1/aosp/patches; cp $RT/components/aosp.sh $1/components/; cp $T/patches/*.diff $1/aosp/patches/
+  mkdir -p $1/components $1/aosp/patches; cp $RT/components/{aosp,arch}.sh $1/components/; cp $T/patches/*.diff $1/aosp/patches/
   local d=$1; shift; printf '%s\n' "$@" > $d/aosp/patches/series; }
 runtime $T/AB "one A.diff" "one B.diff" "two C.diff"
 runtime $T/A "one A.diff" "two C.diff"
 runtime $T/ABno2 "one A.diff" "one B.diff"
 tree() { mkdir -p $1; for p in one two; do git clone -q $T/up/$p $1/$p; done; }
 apply() {   # TREE SERIES
-  ( set -eo pipefail; R=$T/$2 X=$1 C=$T; source $R/components/aosp.sh; apply_series ) > $T/apply.log 2>&1; }   # as build runs it
+  ( set -eo pipefail; R=$T/$2 X=$1 C=$T ARCH=x86_64; source $R/components/arch.sh; source $R/components/aosp.sh; apply_series ) > $T/apply.log 2>&1; }   # as build runs it
 # the files of a tree outside .git with their content, files not ours (FOREIGN) left out
 state() { (cd $1 && find . -path '*/.git' -prune -o -type f -print | grep -v -x -F -f <(printf '%s\n' ${FOREIGN:-/}) | LC_ALL=C sort | xargs sha1sum); }
 # its directories, those holding a file not ours left out

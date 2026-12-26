@@ -95,9 +95,10 @@ final class DesktopState {
 
     static android.os.Bundle display() {
         android.os.Bundle r = new android.os.Bundle();
-        String d = last("dark"), s = last("scale");
+        String d = last("dark"), s = last("scale"), n = last("density");
         r.putString("dark", d == null ? "" : d);
         r.putString("scale", s == null ? "" : s);
+        r.putString("density", n == null ? "" : n);
         return r;
     }
 

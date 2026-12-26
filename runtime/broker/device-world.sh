@@ -155,7 +155,7 @@ mkdir -p $AHL_SYS/resource-cache
 [ -d $AHL_SYS/user/0 ] && [ ! -L $AHL_SYS/user/0 ] && [ ! -e $AHL_SYS/data ] && mv -T $AHL_SYS/user/0 $AHL_SYS/data
 mkdir -p $AHL_SYS/data $AHL_SYS/user; [ -L $AHL_SYS/user/0 ] || ln -s ../data $AHL_SYS/user/0
 # the global dalvik-cache of its ISA, where artd writes the code of read-only partitions; the broker is the system server without a zygote
-mkdir -p $AHL_SYS/dalvik-cache/x86_64; chmod 0711 $AHL_SYS/dalvik-cache/x86_64
+ISA=$(uname -m); ISA=${ISA/aarch64/arm64}; mkdir -p $AHL_SYS/dalvik-cache/$ISA; chmod 0711 $AHL_SYS/dalvik-cache/$ISA
 # the APEXes' data directories, which apexd and vold make on a device and modules assume (WifiConfigStore.createFile)
 VD=(); for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
   VD+=($AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n); done; mkdir -p "${VD[@]}"
