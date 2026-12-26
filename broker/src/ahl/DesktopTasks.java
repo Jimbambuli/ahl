@@ -257,7 +257,7 @@ final class DesktopTasks {
                                 DesktopDisplay.awaitTurned();
                                 int[] size = sizes.remove(task);
                                 long t2 = Binder.clearCallingIdentity();
-                                try { if (size != null) resize(atm, task, size[0], size[1]); }
+                                try { if (size != null) resize(atm, task, size[0], size[1], true); }
                                 catch (RuntimeException e) {   // the size stays: the bridge's resize is answered
                                     D.warn("desktop tasks: resize " + task + ": " + e);
                                     send("kept " + task);
@@ -1155,16 +1155,16 @@ final class DesktopTasks {
         return back ? before : me.taskId;
     }
 
-    /** the desktop's size of the window (W x H) is the task's, within the display */
-    private static void resize(com.android.server.wm.ActivityTaskManagerService atm, int id, int width, int height) {
+    /** the desktop's size of the window (W x H) is the task's, within the display; answer: the bridge waits for one (another "kept" would answer the desktop's configure before the app drew its size) */
+    private static void resize(com.android.server.wm.ActivityTaskManagerService atm, int id, int width, int height, boolean answer) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
-        if (!freeform(me)) { send("kept " + id); return; }
+        if (!freeform(me)) { if (answer) send("kept " + id); return; }
         Rect b = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
         int[] min = minSize(me);
         Rect to = new Rect(b.left, b.top, b.left + Math.max(min[0], Math.min(width, max.width())),
                 b.top + Math.max(min[1], Math.min(height, max.height())));
         to.offset(Math.min(0, max.right - to.right), Math.min(0, max.bottom - to.bottom));
-        if (to.equals(b)) { send("kept " + id); return; }
+        if (to.equals(b)) { if (answer) send("kept " + id); return; }
         D.log("desktop tasks: task " + id + " " + b.toShortString() + " resized: " + to.toShortString());
         windowed.put(id, new Rect(to));
         String st = states.getOrDefault(id, "");
@@ -1182,7 +1182,7 @@ final class DesktopTasks {
             catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
         }
         // the bridge may tell the desktop's next size while the app draws this one: the task follows each frame of a drag
-        send("applied " + id);
+        if (answer) send("applied " + id);
     }
 
     /** The display has another size: a window the desktop sizes gets the size asked for (the display before may have cut it), any other stays within the display */
@@ -1193,7 +1193,7 @@ final class DesktopTasks {
                 String st = states.getOrDefault(i.taskId, "");
                 int[] a = st.contains("maximized") || st.contains("fullscreen") || st.contains("tiled") ? asked.get(i.taskId) : null;
                 Rect b = i.configuration.windowConfiguration.getBounds();
-                try { resize(served, i.taskId, a != null ? a[0] : b.width(), a != null ? a[1] : b.height()); }
+                try { resize(served, i.taskId, a != null ? a[0] : b.width(), a != null ? a[1] : b.height(), false); }
                 catch (RuntimeException e) { D.warn("desktop tasks: task " + i.taskId + " on the turned display: " + e); }
             }
         });
