@@ -46,28 +46,27 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
     /** The list's pages; a planned one is not shown yet. */
     enum Section {
-        APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, true, false),
-        LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, true, false),
-        INPUT(R.id.page_input, R.string.page_input, R.drawable.ic_page_input, false, false),
-        DEVICES(R.id.page_devices, R.string.page_devices, R.drawable.ic_page_devices, false, false),
-        DISPLAY(R.id.page_display, R.string.page_display, R.drawable.ic_page_display, true, false),
-        PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, false, false),
-        GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, true, false),
-        DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false, false),
-        PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, true, false),
-        TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, false, false),
-        STORAGE(R.id.page_storage, R.string.page_storage, R.drawable.ic_page_storage, true, false),
-        UPDATES(R.id.page_updates, R.string.page_updates, R.drawable.ic_page_updates, false, false),
-        ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, true, false);
+        APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, false),
+        LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, false),
+        INPUT(R.id.page_input, R.string.page_input, R.drawable.ic_page_input, false),
+        DEVICES(R.id.page_devices, R.string.page_devices, R.drawable.ic_page_devices, false),
+        DISPLAY(R.id.page_display, R.string.page_display, R.drawable.ic_page_display, false),
+        PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, false),
+        GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, false),
+        DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false),
+        PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, false),
+        TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, false),
+        STORAGE(R.id.page_storage, R.string.page_storage, R.drawable.ic_page_storage, false),
+        UPDATES(R.id.page_updates, R.string.page_updates, R.drawable.ic_page_updates, false),
+        ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, false);
 
         final int id, title, icon;
-        final boolean group, planned;
+        final boolean planned;
 
-        Section(int id, int title, int icon, boolean group, boolean planned) {
+        Section(int id, int title, int icon, boolean planned) {
             this.id = id;
             this.title = title;
             this.icon = icon;
-            this.group = group;
             this.planned = planned;
         }
     }
@@ -144,7 +143,7 @@ public class MainActivity extends AppCompatActivity {
         });
         pageView = findViewById(R.id.page);
         pageTitle = findViewById(R.id.page_title);
-        ((TextView) findViewById(R.id.head_version)).setText(getString(R.string.head_version, versionName()));
+        ((TextView) findViewById(R.id.head_version)).setText(getString(R.string.head_version, ahlVersion()));
         findViewById(R.id.back).setOnClickListener(v -> goBack());
         panes.setOnDragListener(this::onDrag);
         nav();
@@ -194,13 +193,13 @@ public class MainActivity extends AppCompatActivity {
 
     private void nav() {
         LinearLayout nav = findViewById(R.id.nav);
-        boolean first = true;
         for (Section s : Section.values()) {
             if (s.planned) continue;
+            if (s == Section.ABOUT) Ui.line(nav);
             LinearLayout r = new LinearLayout(this);
             r.setId(s.id);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setMinimumHeight(Ui.dp(this, 52));
+            r.setMinimumHeight(Ui.size(this, R.dimen.nav_row));
             r.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 24), 0);
             r.setBackgroundResource(R.drawable.nav_background);
             r.setFocusable(true);
@@ -209,15 +208,12 @@ public class MainActivity extends AppCompatActivity {
             icon.setImageResource(s.icon);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
-            TextView t = Ui.text(this, getString(s.title), com.google.android.material.R.attr.textAppearanceLabelLarge);
+            TextView t = Ui.text(this, getString(s.title), com.google.android.material.R.attr.textAppearanceBodyLarge);
             t.setPadding(Ui.dp(this, 12), 0, 0, 0);
             r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             r.setOnClickListener(v -> open(s, true));
             r.setTag(s);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = !first && s.group ? Ui.dp(this, 12) : 0;
-            first = false;
-            nav.addView(r, lp);
+            nav.addView(r, new LinearLayout.LayoutParams(-1, -2));
             navRows.add(r);
         }
     }
@@ -375,6 +371,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** AHL's version, as installed; an older runtime does not tell it */
+    String ahlVersion() {
+        String v = prop("version");
+        return v.equals(getString(R.string.unknown)) ? versionName() : v;
+    }
+
+    /** this app's version */
     String versionName() {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
