@@ -3,6 +3,7 @@ package io.github.jimbambuli.ahl.settings;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.database.ContentObserver;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.format.DateUtils;
@@ -26,10 +27,19 @@ final class AppDetailPage extends Page {
     private Apps.App app;
     private LinearLayout column, own;
     private TextView state;
+    private WindowSize size;  // null: not the app's to choose
+    private MaterialSwitch remember, place, full;
+    private final ContentObserver changes;
 
     AppDetailPage(MainActivity activity, Apps.App app) {
         super(activity);
         this.app = app;
+        changes = new ContentObserver(activity.ui) {
+            @Override
+            public void onChange(boolean self, Uri uri) {
+                if (uri == null || uri.getLastPathSegment() == null || uri.getLastPathSegment().equals(AppDetailPage.this.app.pkg())) follow();
+            }
+        };
     }
 
     @Override
@@ -48,11 +58,14 @@ final class AppDetailPage extends Page {
         NestedScrollView page = Ui.page(a);
         column = Ui.column(page);
         fill();
+        a.settings.unwatch(changes);  // (shown again: once)
+        a.settings.watch(changes);
         return page;
     }
 
     @Override
     void gone() {
+        a.settings.unwatch(changes);
         if (app.pkg().equals(a.selected)) a.selected(null);
     }
 
@@ -110,15 +123,15 @@ final class AppDetailPage extends Page {
         start.setId(R.id.app_start);
         start.setText(R.string.start);
         start.setOnClickListener(v -> start());
-        buttons.addView(start);
+        if (Apps.has(a, app.pkg(), Apps.Part.START)) buttons.addView(start);
         MaterialButton uninstall = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         uninstall.setId(R.id.uninstall);
         uninstall.setText(R.string.uninstall);
         uninstall.setOnClickListener(v -> a.openSystemPage(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg()))));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
         gap.setMarginStart(Ui.dp(a, 8));
-        buttons.addView(uninstall, gap);
-        column.addView(buttons);
+        if (Apps.has(a, app.pkg(), Apps.Part.UNINSTALL)) buttons.addView(uninstall, gap);
+        if (buttons.getChildCount() > 0) column.addView(buttons);
 
         LinearLayout facts = Ui.card(column);
         Ui.fact(facts, a.getString(R.string.version), p.versionName + " (" + p.getLongVersionCode() + ")");
@@ -148,7 +161,7 @@ final class AppDetailPage extends Page {
         }
         Ui.android(a, android, R.id.notifications, a.getString(R.string.notifications), null,
                 new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.pkg()));
-        if (requests(p, "android.permission.REQUEST_INSTALL_PACKAGES") && !app.pkg().equals(a.getPackageName())) {
+        if (requests(p, "android.permission.REQUEST_INSTALL_PACKAGES") && Apps.has(a, app.pkg(), Apps.Part.INSTALL_OTHERS)) {
             Ui.android(a, android, R.id.install_other_apps, a.getString(R.string.install_other_apps), null,
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.pkg())));
         }
@@ -204,56 +217,40 @@ final class AppDetailPage extends Page {
     }
 
     private void settings(AppSettings s) {
-        Ui.heading(own, R.string.app_window);
-        LinearLayout window = Ui.card(own);
-        if (s.menuEntry() != null) {
-            MaterialSwitch entry = Ui.toggle(window, a.getString(R.string.menu_entry), a.getString(R.string.menu_entry_hint),
-                    s.menuEntry(), null);
-            entry.setOnCheckedChangeListener((x, on) -> {
-                entry.setEnabled(false);
-                a.message(a.getString(R.string.menu_updating));
-                MainActivity.config.execute(() -> {
-                    Boolean now = a.settings.menu(app.pkg(), on);
-                    a.ui.post(() -> {
-                        if (now == null) a.message(a.getString(R.string.menu_failed, app.label()));
-                        refill();
-                    });
-                });
-            });
+        AppSettings.Window w = s.window();
+        size = null;
+        remember = place = full = null;
+        if (w != null && w.sized()) {
+            Ui.heading(own, R.string.app_window);
+            LinearLayout card = Ui.card(own);
+            TextView start = Ui.text(a, a.getString(R.string.window_start_size), com.google.android.material.R.attr.textAppearanceTitleSmall);
+            start.setTextColor(Ui.color(a, androidx.appcompat.R.attr.colorPrimary));
+            start.setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 16), Ui.dp(a, 8));
+            card.addView(start);
+            size = new WindowSize(a, (width, height) -> MainActivity.config.execute(() -> {
+                a.settings.size(app.pkg(), width, height);
+                a.ui.post(this::follow);  // the runtime may turn it to the app's shape
+            }));
+            size.show(w);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 12));
+            card.addView(size, lp);
+            LinearLayout rows = group(card);
+            remember = Ui.toggle(rows, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(),
+                    on -> save("remember", on ? null : "off"));
+            if (w.placed()) {
+                place = Ui.toggle(plain(rows), a.getString(R.string.window_place), a.getString(R.string.window_place_hint), s.place(),
+                        on -> save("place", on ? null : "off"));
+            }
+            full = Ui.toggle(plain(rows), a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint), s.fullscreen(),
+                    on -> save("fullscreen", on ? "1" : null));
         }
-        String[] barValues = new String[AppSettings.BARS.length + 1];
-        barValues[0] = "";  // none of its own: the one of all apps (Display)
-        System.arraycopy(AppSettings.BARS, 0, barValues, 1, AppSettings.BARS.length);
-        String[] barLabels = new String[barValues.length];
-        barLabels[0] = a.getString(R.string.bar_default);
-        for (int i = 1; i < barValues.length; i++) barLabels[i] = a.getString(AppSettings.BAR_LABELS[i - 1]);
-        radio(window, a.getString(R.string.window_bar), barLabels, barValues, s.bar() == null ? "" : s.bar(),
-                v -> save("bar", v.isEmpty() ? null : v));
-        // a desktop window (any size), or a phone/tablet screen (fixed size, as ChromeOS)
-        String[] modeValues = new String[AppSettings.WINDOWS.length + 1];
-        modeValues[0] = "";
-        System.arraycopy(AppSettings.WINDOWS, 0, modeValues, 1, AppSettings.WINDOWS.length);
-        String[] modeLabels = new String[modeValues.length];
-        modeLabels[0] = a.getString(R.string.window_desktop);
-        for (int i = 1; i < modeValues.length; i++) modeLabels[i] = a.getString(AppSettings.WINDOW_LABELS[i - 1]);
-        radio(window, a.getString(R.string.window_mode), modeLabels, modeValues, s.window() == null ? "" : s.window(),
-                v -> save("window", v.isEmpty() ? null : v));
-        // fullscreen at start only works together with remembering the window
-        MaterialSwitch full = Ui.toggle(window, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint),
-                s.remember() && s.fullscreen(), on -> save("fullscreen", on ? "1" : null));
-        if (!s.remember()) {
-            View row = (View) full.getParent();
-            row.setEnabled(false);
-            row.setClickable(false);
-            row.setAlpha(0.5f);
-            full.setEnabled(false);
+        boolean entry = s.menuEntry() != null && Apps.has(a, app.pkg(), Apps.Part.MENU_ENTRY), bar = Apps.has(a, app.pkg(), Apps.Part.BAR);
+        if (entry || bar) {
+            LinearLayout card = Ui.card(own);
+            if (entry) menuEntry(card, s);
+            if (bar) bar(card, s);
         }
-        Ui.toggle(window, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(), on -> {
-            save("remember", on ? null : "off");
-            refill();
-        });
-        Ui.toggle(window, a.getString(R.string.window_place), a.getString(R.string.window_place_hint), s.place(),
-                on -> save("place", on ? null : "off"));
 
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);
@@ -261,6 +258,7 @@ final class AppDetailPage extends Page {
         Ui.toggle(input, a.getString(R.string.mouse_gestures), a.getString(R.string.mouse_gestures_hint), s.gestures(),
                 on -> save("gestures", on ? null : "0"));
 
+        if (!Apps.has(a, app.pkg(), Apps.Part.DEBUG)) return;
         Ui.heading(own, R.string.debug);
         LinearLayout debugCard = Ui.card(own);
         String debugApp = Apps.debugApp(a);
@@ -275,6 +273,71 @@ final class AppDetailPage extends Page {
                     if (!done) a.message(a.getString(R.string.debug_app_failed, app.label()));
                     refill();
                 });
+            });
+        });
+    }
+
+    /** The card's next rows, set apart by one line. */
+    private LinearLayout group(LinearLayout card) {
+        com.google.android.material.divider.MaterialDivider d = new com.google.android.material.divider.MaterialDivider(a);
+        d.setDividerInsetStart(Ui.dp(a, 16));
+        d.setDividerInsetEnd(Ui.dp(a, 16));
+        card.addView(d, new LinearLayout.LayoutParams(-1, -2));
+        return plain(card);
+    }
+
+    /** A place for a row without a line above it. */
+    private LinearLayout plain(LinearLayout card) {
+        LinearLayout rows = new LinearLayout(a);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        card.addView(rows, new LinearLayout.LayoutParams(-1, -2));
+        return rows;
+    }
+
+    private void menuEntry(LinearLayout card, AppSettings s) {
+        MaterialSwitch entry = Ui.toggle(card, a.getString(R.string.menu_entry), a.getString(R.string.menu_entry_hint),
+                s.menuEntry(), null);
+        entry.setOnCheckedChangeListener((x, on) -> {
+            entry.setEnabled(false);
+            a.message(a.getString(R.string.menu_updating));
+            MainActivity.config.execute(() -> {
+                Boolean now = a.settings.menu(app.pkg(), on);
+                a.ui.post(() -> {
+                    if (now == null) a.message(a.getString(R.string.menu_failed, app.label()));
+                    refill();
+                });
+            });
+        });
+    }
+
+    private void bar(LinearLayout card, AppSettings s) {
+        String[] values = new String[AppSettings.BARS.length + 1];
+        values[0] = "";  // none of its own: the one of all apps (Display)
+        System.arraycopy(AppSettings.BARS, 0, values, 1, AppSettings.BARS.length);
+        String[] labels = new String[values.length];
+        labels[0] = a.getString(R.string.bar_default);
+        for (int i = 1; i < values.length; i++) labels[i] = a.getString(AppSettings.BAR_LABELS[i - 1]);
+        radio(card, a.getString(R.string.window_bar), labels, values, s.bar() == null ? "" : s.bar(),
+                v -> save("bar", v.isEmpty() ? null : v));
+    }
+
+    /** The window's settings as they are by now: a window that closed left its size, the desktop changed. */
+    private void follow() {
+        MainActivity.config.execute(() -> {
+            AppSettings s = a.settings.get(app.pkg());
+            a.ui.post(() -> {
+                if (s == null || a.isDestroyed() || a.page() != this || own == null || own.getChildCount() == 0) return;
+                AppSettings.Window w = s.window();
+                boolean sized = w != null && w.sized();
+                if (sized != (size != null) || sized && w.placed() != (place != null)) {
+                    own.removeAllViews();
+                    settings(s);
+                    return;
+                }
+                if (sized) size.show(w);
+                if (remember != null) remember.setChecked(s.remember());
+                if (place != null) place.setChecked(s.place());
+                if (full != null) full.setChecked(s.fullscreen());
             });
         });
     }

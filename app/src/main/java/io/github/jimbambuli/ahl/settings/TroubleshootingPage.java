@@ -328,7 +328,7 @@ final class TroubleshootingPage extends Page {
         String audio = modules.isEmpty() ? "–" : String.join(", ", modules);
         b.append(a.getString(R.string.trouble_sound)).append(": ").append(audio);
         java.util.List<String> limits = a.settings.limits(a.getPackageName());
-        if (limits != null && limits.contains("sound")) b.append(" (").append(a.getString(R.string.trouble_no_pipewire)).append(')');
+        if (limits != null && limits.contains("sound")) b.append(" (").append(a.getString(R.string.trouble_no_sound_server)).append(')');
         return b.toString();
     }
 

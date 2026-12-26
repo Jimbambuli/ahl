@@ -76,7 +76,7 @@
     <string name="setup_reason_other">ein Fehler ist aufgetreten</string>
     <string name="missing_features">%1$s setzt %2$s voraus, was dieses System nicht hat. Die App funktioniert möglicherweise nicht.</string>
     <string name="limits">AHL läuft mit Einschränkungen: %1$s.</string>
-    <string name="limit_sound">kein Ton (kein PipeWire)</string>
+    <string name="limit_sound">kein Ton (weder PipeWire noch PulseAudio)</string>
     <string name="limit_gpu">keine Grafikbeschleunigung (keine GPU)</string>
     <string name="limit_portal">das Desktop-Portal antwortet nicht</string>
     <string name="limit_isolated">reduzierter Schutz isolierter Prozesse</string>
@@ -198,18 +198,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">Im Anwendungsmenü des Desktops</string>
     <string name="app_window">Fenster</string>
-    <string name="window_mode">Fenstergrösse</string>
-    <string name="window_desktop">Ein Fenster des Desktops, beliebige Grösse</string>
-    <string name="window_phone">Handy, hochkant</string>
-    <string name="window_phone_land">Handy, quer</string>
-    <string name="window_tablet">Tablet, quer</string>
-    <string name="window_tablet_port">Tablet, hochkant</string>
-    <string name="window_fullscreen">Beim Start im Vollbild</string>
-    <string name="window_fullscreen_hint">F11 schaltet das Vollbild im Fenster ein und aus</string>
+    <string name="window_start_size">Grösse beim Start</string>
+    <string name="window_width">Breite</string>
+    <string name="window_height">Höhe</string>
+    <string name="window_keep_ratio">Seitenverhältnis festhalten</string>
+    <string name="window_screen">Bildschirm %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (etwa %2$s)</string>
+    <string name="window_fullscreen">Im Vollbild starten</string>
+    <string name="window_fullscreen_hint">F11 schaltet um</string>
     <string name="window_remember">Grösse merken</string>
-    <string name="window_remember_hint">Das Fenster öffnet sich in der Grösse wie beim Schliessen, im Vollbild, wenn es das war</string>
-    <string name="window_place">Lage merken (KDE)</string>
-    <string name="window_place_hint">Nur unter KDE Plasma; GNOME legt neue Fenster selbst hin</string>
+    <string name="window_remember_hint">Beim Schliessen übernommen, oben sichtbar</string>
+    <string name="window_place">Lage merken</string>
+    <string name="window_place_hint">Öffnet sich dort, wo es zuletzt war</string>
     <string name="pip_close">Schliessen</string>
     <string name="pip_expand">Ganzes Fenster</string>
     <string name="app_gestures">Gesten und Eingabe</string>
@@ -324,8 +324,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), gemeinfrei</string>
     <string name="about_osm">Detailkarte und Ortssuche</string>
     <string name="about_osm_text">© OpenStreetMap-Mitwirkende, Daten unter der Open Database License (ODbL); Kartenkacheln und Nominatim der OpenStreetMap Foundation</string>
-    <string name="about_robot">Android-Roboter</string>
-    <string name="about_robot_text">Der Android-Roboter wurde aus einem von Google erstellten und geteilten Werk reproduziert oder verändert und wird gemäss den Bedingungen der Creative Commons 3.0 Attribution License verwendet.</string>
     <string name="about_trademark">Android ist eine Marke von Google LLC.</string>
     <string name="location_detailed_map">Detailkarte (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Lädt die Kartenkacheln des gezeigten Ausschnitts von den Servern von OpenStreetMap. Aus: nur die Weltkarte der App, nichts aus dem Netzwerk.</string>
@@ -405,7 +403,7 @@
     <string name="trouble_paths">Grafik und Ton</string>
     <string name="trouble_graphics">Grafik</string>
     <string name="trouble_sound">Ton</string>
-    <string name="trouble_no_pipewire">kein PipeWire</string>
+    <string name="trouble_no_sound_server">weder PipeWire noch PulseAudio</string>
     <string name="trouble_features">Funktionen</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Entwickleroptionen</string>

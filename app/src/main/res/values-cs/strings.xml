@@ -80,7 +80,7 @@
     <string name="setup_reason_other">došlo k chybě</string>
     <string name="missing_features">%1$s vyžaduje %2$s, které tento systém nemá. Aplikace nemusí fungovat.</string>
     <string name="limits">AHL běží s omezeními: %1$s.</string>
-    <string name="limit_sound">žádný zvuk (chybí PipeWire)</string>
+    <string name="limit_sound">žádný zvuk (chybí PipeWire i PulseAudio)</string>
     <string name="limit_gpu">žádná grafická akcelerace (chybí GPU)</string>
     <string name="limit_portal">portál pracovní plochy neodpovídá</string>
     <string name="limit_isolated">omezená ochrana izolovaných procesů</string>
@@ -202,18 +202,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">V nabídce aplikací pracovní plochy</string>
     <string name="app_window">Okno</string>
-    <string name="window_mode">Velikost okna</string>
-    <string name="window_desktop">Okno plochy, libovolná velikost</string>
-    <string name="window_phone">Telefon, na výšku</string>
-    <string name="window_phone_land">Telefon, na šířku</string>
-    <string name="window_tablet">Tablet, na šířku</string>
-    <string name="window_tablet_port">Tablet, na výšku</string>
-    <string name="window_fullscreen">Při spuštění na celou obrazovku</string>
-    <string name="window_fullscreen_hint">F11 v okně zapíná a vypíná celou obrazovku</string>
+    <string name="window_start_size">Velikost při spuštění</string>
+    <string name="window_width">Šířka</string>
+    <string name="window_height">Výška</string>
+    <string name="window_keep_ratio">Zachovat poměr stran</string>
+    <string name="window_screen">Obrazovka %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (asi %2$s)</string>
+    <string name="window_fullscreen">Spustit na celou obrazovku</string>
+    <string name="window_fullscreen_hint">F11 přepíná</string>
     <string name="window_remember">Pamatovat si velikost</string>
-    <string name="window_remember_hint">Okno se otevře ve velikosti, jakou mělo při zavření, a na celou obrazovku, pokud tak bylo</string>
-    <string name="window_place">Pamatovat si polohu (KDE)</string>
-    <string name="window_place_hint">Jen v KDE Plasma; GNOME umisťuje nová okna samo</string>
+    <string name="window_remember_hint">Převezme se při zavření, zobrazí se nahoře</string>
+    <string name="window_place">Pamatovat si polohu</string>
+    <string name="window_place_hint">Otevře se tam, kde bylo naposledy</string>
     <string name="pip_close">Zavřít</string>
     <string name="pip_expand">Celé okno</string>
     <string name="app_gestures">Gesta a vstup</string>
@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), volné dílo</string>
     <string name="about_osm">Podrobná mapa a hledání míst</string>
     <string name="about_osm_text">© přispěvatelé OpenStreetMap, data pod licencí Open Database License (ODbL); mapové dlaždice a Nominatim od OpenStreetMap Foundation</string>
-    <string name="about_robot">Android robot</string>
-    <string name="about_robot_text">Android robot je převzat nebo upraven z díla vytvořeného a sdíleného společností Google a používá se podle podmínek licence Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android je ochranná známka společnosti Google LLC.</string>
     <string name="location_detailed_map">Podrobná mapa (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Načítá mapové dlaždice zobrazené části ze serverů OpenStreetMap. Vypnuto: jen mapa světa z aplikace, nic ze sítě.</string>
@@ -409,7 +407,7 @@
     <string name="trouble_paths">Grafika a zvuk</string>
     <string name="trouble_graphics">Grafika</string>
     <string name="trouble_sound">Zvuk</string>
-    <string name="trouble_no_pipewire">bez PipeWire</string>
+    <string name="trouble_no_sound_server">bez PipeWire ani PulseAudio</string>
     <string name="trouble_features">Funkce</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Možnosti pro vývojáře</string>

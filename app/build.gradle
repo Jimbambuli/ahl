@@ -97,7 +97,7 @@ abstract class LicenceAssets extends DefaultTask {
     @TaskAction void write() {
         File out = new File(outputDir.get().asFile, "licenses")
         out.deleteDir(); out.mkdirs()
-        List<String> index = ["AHL Settings\tGPL-3.0.txt", "Material Icons (Google)\tApache-2.0.txt", "The Android robot\tandroid-robot.txt"]
+        List<String> index = ["AHL Settings\tGPL-3.0.txt", "Material Icons (Google)\tApache-2.0.txt"]
         libraries.get().each { id ->
             List<String> l = licences(id)
             if (!l || !l.every { TEXTS[it] }) throw new GradleException("licences: " + id + ": no text for " + l)

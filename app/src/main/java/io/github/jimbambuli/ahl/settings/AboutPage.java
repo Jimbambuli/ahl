@@ -84,7 +84,6 @@ final class AboutPage extends Page {
         Ui.fact(credits, a.getString(R.string.about_natural_earth), a.getString(R.string.about_natural_earth_text));
         Ui.row(credits, a.getString(R.string.about_osm), a.getString(R.string.about_osm_text), null, v ->
                 a.openSystemPage(new Intent(Intent.ACTION_VIEW, Uri.parse(MapTiles.COPYRIGHT))));
-        Ui.fact(credits, a.getString(R.string.about_robot), a.getString(R.string.about_robot_text));
         Ui.note(credits, a.getString(R.string.about_trademark));
 
         return page;

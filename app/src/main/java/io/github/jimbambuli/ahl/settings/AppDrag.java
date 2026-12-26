@@ -75,7 +75,7 @@ final class AppDrag implements View.OnTouchListener, View.OnLongClickListener {
         if (!v.startDragAndDrop(clip, new View.DragShadowBuilder(icon), null, View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_OPAQUE)) return false;
         MainActivity.config.execute(() -> {
             AppSettings s = a.settings.get(app.pkg());
-            if (s != null && Boolean.TRUE.equals(s.menuEntry())) return;
+            if (s != null && Boolean.TRUE.equals(s.menuEntry()) || !Apps.has(a, app.pkg(), Apps.Part.MENU_ENTRY)) return;
             a.ui.post(() -> {
                 v.cancelDragAndDrop();
                 if (!a.isDestroyed()) noEntry();

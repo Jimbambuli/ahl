@@ -74,7 +74,7 @@
     <string name="setup_reason_other">发生错误</string>
     <string name="missing_features">%1$s 需要 %2$s，但此系统没有。它可能无法正常运行。</string>
     <string name="limits">AHL 在受限状态下运行：%1$s。</string>
-    <string name="limit_sound">没有声音(没有 PipeWire)</string>
+    <string name="limit_sound">没有声音(没有 PipeWire 或 PulseAudio)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
     <string name="limit_portal">桌面门户没有响应</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
@@ -196,18 +196,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">在桌面的应用程序菜单中</string>
     <string name="app_window">窗口</string>
-    <string name="window_mode">窗口大小</string>
-    <string name="window_desktop">桌面窗口，任意大小</string>
-    <string name="window_phone">手机，竖屏</string>
-    <string name="window_phone_land">手机，横屏</string>
-    <string name="window_tablet">平板，横屏</string>
-    <string name="window_tablet_port">平板，竖屏</string>
-    <string name="window_fullscreen">启动时全屏</string>
-    <string name="window_fullscreen_hint">在窗口中按 F11 开关全屏</string>
+    <string name="window_start_size">启动时的大小</string>
+    <string name="window_width">宽度</string>
+    <string name="window_height">高度</string>
+    <string name="window_keep_ratio">保持宽高比</string>
+    <string name="window_screen">屏幕 %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s（约 %2$s）</string>
+    <string name="window_fullscreen">全屏启动</string>
+    <string name="window_fullscreen_hint">F11 切换</string>
     <string name="window_remember">记住大小</string>
-    <string name="window_remember_hint">窗口以关闭时的大小打开，若当时为全屏则全屏打开</string>
-    <string name="window_place">记住位置 (KDE)</string>
-    <string name="window_place_hint">仅限 KDE Plasma；GNOME 会自行放置新窗口</string>
+    <string name="window_remember_hint">关闭窗口时保存，显示在上方</string>
+    <string name="window_place">记住位置</string>
+    <string name="window_place_hint">在上次的位置打开</string>
     <string name="pip_close">关闭</string>
     <string name="pip_expand">完整窗口</string>
     <string name="app_gestures">手势和输入</string>
@@ -322,8 +322,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com)，公有领域</string>
     <string name="about_osm">详细地图和地点搜索</string>
     <string name="about_osm_text">© OpenStreetMap 贡献者，数据采用开放数据库许可 (ODbL)；地图图块和 Nominatim 来自 OpenStreetMap 基金会</string>
-    <string name="about_robot">Android 机器人</string>
-    <string name="about_robot_text">Android 机器人是根据 Google 创作并分享的作品复制或修改而成，并按照知识共享 3.0 署名许可中的条款使用。</string>
     <string name="about_trademark">Android 是 Google LLC 的商标。</string>
     <string name="location_detailed_map">详细地图（OpenStreetMap，在线）</string>
     <string name="location_detailed_map_hint">从 OpenStreetMap 的服务器加载所显示部分的地图图块。关闭：仅使用应用的世界地图，不从网络获取任何内容。</string>
@@ -403,7 +401,7 @@
     <string name="trouble_paths">图形和声音</string>
     <string name="trouble_graphics">图形</string>
     <string name="trouble_sound">声音</string>
-    <string name="trouble_no_pipewire">没有 PipeWire</string>
+    <string name="trouble_no_sound_server">没有 PipeWire 或 PulseAudio</string>
     <string name="trouble_features">功能</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">开发者选项</string>

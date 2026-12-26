@@ -80,7 +80,7 @@
     <string name="setup_reason_other">wystąpił błąd</string>
     <string name="missing_features">%1$s wymaga %2$s, czego ten system nie ma. Aplikacja może nie działać.</string>
     <string name="limits">AHL działa z ograniczeniami: %1$s.</string>
-    <string name="limit_sound">brak dźwięku (brak PipeWire)</string>
+    <string name="limit_sound">brak dźwięku (brak PipeWire ani PulseAudio)</string>
     <string name="limit_gpu">brak akceleracji grafiki (brak GPU)</string>
     <string name="limit_portal">portal pulpitu nie odpowiada</string>
     <string name="limit_isolated">ograniczona ochrona procesów izolowanych</string>
@@ -202,18 +202,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">W menu aplikacji pulpitu</string>
     <string name="app_window">Okno</string>
-    <string name="window_mode">Rozmiar okna</string>
-    <string name="window_desktop">Okno pulpitu, dowolny rozmiar</string>
-    <string name="window_phone">Telefon, pionowo</string>
-    <string name="window_phone_land">Telefon, poziomo</string>
-    <string name="window_tablet">Tablet, poziomo</string>
-    <string name="window_tablet_port">Tablet, pionowo</string>
-    <string name="window_fullscreen">Pełny ekran przy uruchomieniu</string>
-    <string name="window_fullscreen_hint">F11 włącza i wyłącza pełny ekran w oknie</string>
+    <string name="window_start_size">Rozmiar przy uruchomieniu</string>
+    <string name="window_width">Szerokość</string>
+    <string name="window_height">Wysokość</string>
+    <string name="window_keep_ratio">Zachowaj proporcje</string>
+    <string name="window_screen">Ekran %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (około %2$s)</string>
+    <string name="window_fullscreen">Uruchamiaj na pełnym ekranie</string>
+    <string name="window_fullscreen_hint">F11 przełącza</string>
     <string name="window_remember">Zapamiętaj rozmiar</string>
-    <string name="window_remember_hint">Okno otwiera się w rozmiarze z chwili zamknięcia, na pełnym ekranie, jeśli tak było</string>
-    <string name="window_place">Zapamiętaj położenie (KDE)</string>
-    <string name="window_place_hint">Tylko w KDE Plasma; GNOME sam rozmieszcza nowe okna</string>
+    <string name="window_remember_hint">Przejmowany przy zamknięciu, widoczny powyżej</string>
+    <string name="window_place">Zapamiętaj położenie</string>
+    <string name="window_place_hint">Otwiera się tam, gdzie było ostatnio</string>
     <string name="pip_close">Zamknij</string>
     <string name="pip_expand">Całe okno</string>
     <string name="app_gestures">Gesty i wprowadzanie</string>
@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), domena publiczna</string>
     <string name="about_osm">Szczegółowa mapa i wyszukiwanie miejsc</string>
     <string name="about_osm_text">© współtwórcy OpenStreetMap, dane na licencji Open Database License (ODbL); kafelki mapy i Nominatim fundacji OpenStreetMap Foundation</string>
-    <string name="about_robot">Robot Android</string>
-    <string name="about_robot_text">Robot Android jest odtworzony lub zmodyfikowany na podstawie dzieła stworzonego i udostępnionego przez Google i używany zgodnie z warunkami licencji Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android jest znakiem towarowym Google LLC.</string>
     <string name="location_detailed_map">Szczegółowa mapa (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Pobiera kafelki pokazywanej części z serwerów OpenStreetMap. Wyłączone: tylko mapa świata z aplikacji, nic z sieci.</string>
@@ -409,7 +407,7 @@
     <string name="trouble_paths">Grafika i dźwięk</string>
     <string name="trouble_graphics">Grafika</string>
     <string name="trouble_sound">Dźwięk</string>
-    <string name="trouble_no_pipewire">brak PipeWire</string>
+    <string name="trouble_no_sound_server">brak PipeWire ani PulseAudio</string>
     <string name="trouble_features">Funkcje</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opcje programisty</string>
