@@ -16,8 +16,10 @@
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <spa/param/audio/format-utils.h>
+#include <spa/support/thread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "ahl_audio.h"
@@ -110,6 +113,7 @@ static void on_process(void* d) {
 static void tell_state(struct stream* s);
 static void retry_soon(void);
 static uint8_t has_source(void);
+static void stream_runs(void);
 
 static void on_state(void* d, enum pw_stream_state old, enum pw_stream_state state, const char* error) {
     struct stream* s = d;
@@ -121,6 +125,7 @@ static void on_state(void* d, enum pw_stream_state old, enum pw_stream_state sta
     }
     s->streaming = state == PW_STREAM_STATE_STREAMING;
     tell_state(s);
+    if (s->streaming) stream_runs();
 }
 
 static const struct pw_stream_events EVENTS = {
@@ -158,13 +163,60 @@ static struct client {
 } pw;
 
 static void on_retry(void* d, uint64_t expirations);
+
+// ---- real time for the data thread, which all streams and clients of this process share. PipeWire's module-rt asks rtkit or the Realtime portal for it when the
+// thread starts. Refused, or taken back since (rtkit does so when a thread starves the machine), it is asked again when a stream runs, at most every RT_AGAIN_S
+#define RT_AGAIN_S 600
+#define RT_LOOK_S 3      // the answer is there by then
+static struct {
+    struct spa_source* timer;
+    struct timespec asked;     // 0: never
+    int32_t prio;              // of the data thread, 0: no real time, -1: not known yet
+} rt = { .prio = -1 };
+
+static int look_rt(struct spa_loop* loop, bool async, uint32_t seq, const void* data, size_t size, void* user) {   // on the data thread
+    (void)loop; (void)async; (void)seq; (void)data; (void)size;
+    struct sched_param p = { 0 };
+    const int32_t policy = sched_getscheduler(0) & ~SCHED_RESET_ON_FORK;
+    sched_getparam(0, &p);
+    *(int32_t*)user = policy == SCHED_FIFO || policy == SCHED_RR ? p.sched_priority : 0;
+    return 0;
+}
+
+static void on_rt(void* d, uint64_t expirations) {   // looks whether the data thread has it now
+    (void)d; (void)expirations;
+    struct pw_data_loop* loop = pw_context_get_data_loop(pw.context);
+    int32_t prio = 0;
+    if (pw_data_loop_get_thread(loop) == NULL) { rt.asked.tv_sec = 0; return; }   // the sound was short: the next one looks
+    if (pw_data_loop_invoke(loop, look_rt, 0, NULL, 0, true, &prio) < 0) return;
+    if (prio > 0 && rt.prio <= 0) fprintf(stderr, "ahl_audio: real time for the sound: granted, priority %d\n", prio);
+    else if (prio == 0 && rt.prio != 0) fprintf(stderr, "ahl_audio: real time for the sound: refused; asked again when a sound starts, after %d s at the earliest\n", RT_AGAIN_S);
+    rt.prio = prio;
+}
+
+// (loop's lock held)
+static void stream_runs(void) {
+    struct timespec now, look = { .tv_sec = RT_LOOK_S };
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (rt.asked.tv_sec != 0) {
+        if (now.tv_sec - rt.asked.tv_sec < RT_AGAIN_S) return;
+        on_rt(NULL, 0);
+        struct spa_thread_utils* u = pw_context_get_object(pw.context, SPA_TYPE_INTERFACE_ThreadUtils);
+        struct spa_thread* t = pw_data_loop_get_thread(pw_context_get_data_loop(pw.context));
+        if (rt.prio == 0 && u != NULL && t != NULL) spa_thread_utils_acquire_rt(u, t, -1);   // (module-rt's own priority; it asks on a thread of its own)
+    }
+    rt.asked = now;
+    pw_loop_update_timer(pw_thread_loop_get_loop(pw.loop), rt.timer, &look, NULL, false);
+}
+
 static void client_create(void) {
     if (getenv("PIPEWIRE_REMOTE") == NULL) return;
     pw_init(NULL, NULL);
     pw.loop = pw_thread_loop_new("ahl-pipewire", NULL);
     if (pw.loop != NULL) pw.context = pw_context_new(pw_thread_loop_get_loop(pw.loop), NULL, 0);
     if (pw.context != NULL) pw.retry = pw_loop_add_timer(pw_thread_loop_get_loop(pw.loop), on_retry, NULL);
-    if (pw.context == NULL || pw.retry == NULL || pw_thread_loop_start(pw.loop) != 0) pw.context = NULL;
+    if (pw.context != NULL) rt.timer = pw_loop_add_timer(pw_thread_loop_get_loop(pw.loop), on_rt, NULL);
+    if (pw.context == NULL || pw.retry == NULL || rt.timer == NULL || pw_thread_loop_start(pw.loop) != 0) pw.context = NULL;
 }
 
 // the client, created on first use: false without a sound server named, or if PipeWire could not set it up

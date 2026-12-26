@@ -20,6 +20,7 @@ PipeWire ...), that is a HAL implementation of its own; the services above it do
 | SELinux `add` check of servicemanager | only declared instances, only from a HAL process with that uid (`Hals.add`) |
 | init's property area | `ahl_property_area` (this directory) makes it once from the device build's build.prop files: `box.sh properties` |
 | property files owned by root (init) | patches `bionic properties-owned-by-the-own-uid`, `system/core property-info-of-the-own-uid`: the property area and `property_info` may also belong to the reading process's own uid (an unprivileged user namespace maps one uid, nobody is root; in a Flatpak every process has the user's uid) |
+| each process has its Android uid (system_server 1000, a service its rc file's user) | the desktop user's uid may be any number, also one Android gives an app. A user namespace maps it to the Android uid where a sandbox can (natively each service); elsewhere `libahl_d_ids` (`broker/jni/ids_device.c`, `AHL_UID`) lets the process see its Android uid instead of the kernel's: the broker and what starts before it, in a Flatpak every service. Not translated: `fstat`, `/proc` (the broker's record of the starts answers `Process.getUidForPid`), the uid of a socket in the kernel's socket diagnosis. No security boundary: a caller is who its RPC session was made for |
 | one libbinder of the system partition on both ends | patch `frameworks/native rpc-parcel-header`: the host build's Parcel header is the system's (`SYST`), as the device build's processes write it (`UNKN` before: every call of a HAL was refused as "Mixing copies of libbinder") |
 | kernel binder thread pool | patch `frameworks/native rpc-service-manager-as-context`: the UDS service manager session takes incoming calls, `joinThreadPool` waits, `ProcessState` goes on without `/dev/binder` when the UDS socket is there |
 
@@ -54,7 +55,11 @@ The sound server ends: the HAL plays to nothing in real time (or records silence
 ends: the HAL ends with it and init's rule for its service starts it again, with audioserver.
 
 Named limit: the HAL's stream threads keep the desktop's normal priority. They are in the HAL's own pid namespace, whose
-threads the Realtime portal does not take; PipeWire's data thread in the helper asks for itself (module-rt).
+threads the Realtime portal does not take. PipeWire's data thread in the helper asks for itself (module-rt, through the
+Realtime portal, from a Flatpak and natively); the helper logs the answer ("real time for the sound: granted" or "refused")
+and asks again when a sound starts, at most every 10 minutes.
+
+Named limit: on a desktop that grants no real time (no rtkit), the sound has audible gaps while the CPUs are overloaded.
 
 ## A HAL that reads a kernel device: the camera
 
