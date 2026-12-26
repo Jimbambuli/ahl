@@ -97,5 +97,5 @@ known. About AHL opens Android's page with the texts of everything in the world,
 
 ## Icon
 
-The launcher icon is AHL's (`app/src/main/res/drawable/ic_launcher_*.xml`).
+The launcher icon is AHL's (`app/src/main/res/mipmap-anydpi/ic_launcher.xml`): the robot's head with a penguin's beak.
 The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.
