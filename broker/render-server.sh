@@ -11,7 +11,8 @@ render_server_start() {
       vk_require_etc2=${vk_require_etc2:-true} vk_require_astc=${vk_require_astc:-true})
   if [ ! -f /.flatpak-info ]; then
     bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --ro-bind /usr /usr --ro-bind-try /etc /etc \
-      --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri \
+      --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --dev-bind-try /dev/dri /dev/dri \
+      --dev-bind-try /dev/udmabuf /dev/udmabuf \
       --ro-bind /sys /sys --ro-bind $vn $vn --bind $d $d --bind $vc $vc --chdir $d --clearenv $(printf -- '--setenv %s ' "${ve[@]/=/ }") \
       $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest > $d/server.log 2>&1 &
   else
