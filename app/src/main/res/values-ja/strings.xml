@@ -322,8 +322,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com)、パブリックドメイン</string>
     <string name="about_osm">詳細地図と場所の検索</string>
     <string name="about_osm_text">© OpenStreetMap contributors、データは Open Database License (ODbL) に基づきます。地図タイルと Nominatim は OpenStreetMap Foundation のものです</string>
-    <string name="about_robot">Android ロボット</string>
-    <string name="about_robot_text">Android ロボットは、Google が作成して共有している作品から複製または変更したもので、Creative Commons 3.0 表示ライセンスに記載された条件に従って使用しています。</string>
     <string name="about_trademark">Android は Google LLC の商標です。</string>
     <string name="location_detailed_map">詳細地図（OpenStreetMap、オンライン）</string>
     <string name="location_detailed_map_hint">表示している部分の地図タイルを OpenStreetMap のサーバーから読み込みます。オフ: アプリの世界地図のみで、ネットワークからは何も読み込みません。</string>

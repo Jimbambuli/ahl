@@ -324,8 +324,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), gemeinfrei</string>
     <string name="about_osm">Detailkarte und Ortssuche</string>
     <string name="about_osm_text">© OpenStreetMap-Mitwirkende, Daten unter der Open Database License (ODbL); Kartenkacheln und Nominatim der OpenStreetMap Foundation</string>
-    <string name="about_robot">Android-Roboter</string>
-    <string name="about_robot_text">Der Android-Roboter wurde aus einem von Google erstellten und geteilten Werk reproduziert oder verändert und wird gemäss den Bedingungen der Creative Commons 3.0 Attribution License verwendet.</string>
     <string name="about_trademark">Android ist eine Marke von Google LLC.</string>
     <string name="location_detailed_map">Detailkarte (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Lädt die Kartenkacheln des gezeigten Ausschnitts von den Servern von OpenStreetMap. Aus: nur die Weltkarte der App, nichts aus dem Netzwerk.</string>

@@ -326,8 +326,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), pubblico dominio</string>
     <string name="about_osm">Mappa dettagliata e ricerca di luoghi</string>
     <string name="about_osm_text">© collaboratori di OpenStreetMap, dati con Open Database License (ODbL); tile della mappa e Nominatim della OpenStreetMap Foundation</string>
-    <string name="about_robot">Robot Android</string>
-    <string name="about_robot_text">Il robot Android è riprodotto o modificato a partire da un\'opera creata e condivisa da Google e usato secondo i termini della licenza Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android è un marchio di Google LLC.</string>
     <string name="location_detailed_map">Mappa dettagliata (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Carica i tile della parte mostrata dai server di OpenStreetMap. Disattivato: solo la mappa del mondo dell\'app, nulla dalla rete.</string>

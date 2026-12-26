@@ -322,8 +322,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com)，公有领域</string>
     <string name="about_osm">详细地图和地点搜索</string>
     <string name="about_osm_text">© OpenStreetMap 贡献者，数据采用开放数据库许可 (ODbL)；地图图块和 Nominatim 来自 OpenStreetMap 基金会</string>
-    <string name="about_robot">Android 机器人</string>
-    <string name="about_robot_text">Android 机器人是根据 Google 创作并分享的作品复制或修改而成，并按照知识共享 3.0 署名许可中的条款使用。</string>
     <string name="about_trademark">Android 是 Google LLC 的商标。</string>
     <string name="location_detailed_map">详细地图（OpenStreetMap，在线）</string>
     <string name="location_detailed_map_hint">从 OpenStreetMap 的服务器加载所显示部分的地图图块。关闭：仅使用应用的世界地图，不从网络获取任何内容。</string>

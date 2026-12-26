@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), public domain</string>
     <string name="about_osm">Detailed map and place search</string>
     <string name="about_osm_text">© OpenStreetMap contributors, data under the Open Database License (ODbL); map tiles and Nominatim of the OpenStreetMap Foundation</string>
-    <string name="about_robot">Android robot</string>
-    <string name="about_robot_text">The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
     <string name="about_trademark">Android is a trademark of Google LLC.</string>
     <!-- Location: detailed map -->
     <string name="location_osm_attribution" translatable="false">© OpenStreetMap contributors</string>

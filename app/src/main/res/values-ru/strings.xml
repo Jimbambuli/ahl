@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), общественное достояние</string>
     <string name="about_osm">Подробная карта и поиск мест</string>
     <string name="about_osm_text">© участники OpenStreetMap, данные под лицензией Open Database License (ODbL); тайлы карты и Nominatim от OpenStreetMap Foundation</string>
-    <string name="about_robot">Робот Android</string>
-    <string name="about_robot_text">Робот Android воспроизведён или изменён на основе работы, созданной и опубликованной Google, и используется на условиях лицензии Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android – товарный знак Google LLC.</string>
     <string name="location_detailed_map">Подробная карта (OpenStreetMap, онлайн)</string>
     <string name="location_detailed_map_hint">Загружает тайлы показанной части с серверов OpenStreetMap. Выкл.: только карта мира из приложения, ничего из сети.</string>

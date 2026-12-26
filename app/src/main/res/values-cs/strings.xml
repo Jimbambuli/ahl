@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), volné dílo</string>
     <string name="about_osm">Podrobná mapa a hledání míst</string>
     <string name="about_osm_text">© přispěvatelé OpenStreetMap, data pod licencí Open Database License (ODbL); mapové dlaždice a Nominatim od OpenStreetMap Foundation</string>
-    <string name="about_robot">Android robot</string>
-    <string name="about_robot_text">Android robot je převzat nebo upraven z díla vytvořeného a sdíleného společností Google a používá se podle podmínek licence Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android je ochranná známka společnosti Google LLC.</string>
     <string name="location_detailed_map">Podrobná mapa (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Načítá mapové dlaždice zobrazené části ze serverů OpenStreetMap. Vypnuto: jen mapa světa z aplikace, nic ze sítě.</string>
