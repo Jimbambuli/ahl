@@ -45,6 +45,11 @@ STARTER=io.github.jimbambuli.ahl.settings VERSION=$(cat $T/data/version 2> /dev/
 running() { ! flock -n $W/broker.lock true; }
 # a broker serves: its socket is there and its process lives (it holds run/alive.lock); a crashed one leaves the socket, and its sandbox holding broker.lock ends only a while later
 serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! flock -n $W/run/alive.lock true; }; }
+# How long a start may take while the broker's process lives, in seconds: a slow machine's first start takes minutes. A command gives up then, the broker goes on
+START_S=180
+SLOW="the Android services did not answer within $START_S s, see $AHL_LOG/broker.log (ahl stop ends them)"
+# the broker that runs serves: 0; it ended: 1; neither within START_S: 2
+await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving || return 0; [ $SECONDS -lt $t ] || return 2; sleep 0.1; done; return 1; }
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside first; one command at a time, never under a running broker
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
 mkdir -p $W
@@ -88,11 +93,15 @@ splash_end() {
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   # starting, ending (also after a crash), or replaced; one that serves did not fail, though it took longer than its start was waited for
-  for i in $(seq 300); do running || break; serving && { current && { rm -f $AHL_SHELL/failed; return 0; }; continue; }; sleep 0.1; done
+  local s
+  while s=0; await_serving || s=$?; [ $s != 1 ]; do
+    [ $s = 0 ] || failed 1 "$SLOW"   # it lives: its sockets stay, no second one
+    ! current || { rm -f $AHL_SHELL/failed; return 0; }
+  done
   rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
   splash; newlog
   local bp; launch
-  export AHL_WAIT=1
+  export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, box.sh am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
 }
 # launch [broker-next]: bp: the process whose end is the broker's end (natively), the instance's (in a Flatpak)
@@ -109,9 +118,9 @@ launch() {
 }
 no_broker() { (failed 1 "$1") || true; tail -5 $AHL_LOG/broker.log >&2; touch $AHL_SHELL/failed; exit 1; }   # said before the client ends (box.sh am)
 serving_or_failed() {
-  local bp=$1 again=0
+  local bp=$1 again=0 t=$((SECONDS + START_S))
   mkdir -p $AHL_SHELL
-  for i in $(seq 300); do
+  while [ $SECONDS -lt $t ]; do
     # flatpak-spawn only waits for the instance and holds this one open; KILL is not passed on
     [ -S $W/run/sock/shell.sock ] && grep -q 'broker: serving /' $AHL_LOG/broker.log 2>/dev/null && { splash_tell app; [ ! -f /.flatpak-info ] || kill -9 $bp 2>/dev/null || true; return 0; }
     # the instance was not even set up (jni/spawn.c --retry): again
@@ -121,7 +130,7 @@ serving_or_failed() {
     sleep 0.1
   done
   [ ! -f /.flatpak-info ] || kill -9 $bp
-  no_broker "the Android services did not answer within 30 s, see $AHL_LOG/broker.log"
+  no_broker "$SLOW"
 }
 
 # The running broker is of this version; an older one ends now if no app has work (run/update), else with the last one, then this version takes over (broker-next: a boot). False: it is gone, start this one.
@@ -327,7 +336,7 @@ case $1 in
     # the world restarted (AHL Settings): anew, with the starter app shown
     while r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
       newlog; [ "$r" != clear-cache ] || ahl_clear_caches
-      ( for i in $(seq 600); do serving && break; sleep 0.1; done; serving && start_cmd start $STARTER ) > /dev/null 2>&1 &
+      ( exec 7>&-; await_serving && start_cmd start $STARTER ) > /dev/null 2>&1 &   # (without this one's lock: it sees the broker's end)
       run_broker
     done
     # whatever the broker left (lost sub-sandboxes) ends with it: everything in this pid namespace

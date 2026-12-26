@@ -1,0 +1,68 @@
+#!/bin/bash
+# slowstart.sh TREE OUTDIR: a start that takes minutes (broker/ahl): while the broker lives no command gives up, removes its sockets or starts a second one;
+# one that ends is said at once; the limit is 180 s. The command line is the tree's, the world a stand-in (slowstart.py) that serves when the test says so.
+# No real waiting: the commands' `sleep` only counts and takes 2 ms, so 400 polls (40 s to them) pass in seconds.
+T=$(readlink -f $1) O=$2; mkdir -p $O; O=$(readlink -f $O); : > $O/summary.txt; ok=0
+SELF=$(dirname "$(readlink -f "$0")")
+X=$(mktemp -d /tmp/ahl-slow.XXXXXX)   # (a socket's path is short)
+chk() { local r="ok    "; eval "$2" || { r="FAIL  " ok=1; }; echo "$r $1" | tee -a $O/summary.txt; }
+mkdir -p $X/tree/broker $X/tree/own/bin $X/bin $X/w $X/run $X/home
+cp $T/broker/{ahl,layout.sh,ask} $X/tree/broker/
+# the native world's sandbox is not the matter here
+cat > $X/tree/broker/host.sh <<E
+host_ready() { :; }; host_scope() { :; }; session_env() { :; }
+world_sandbox() { python3 -I $SELF/slowstart.py $X/w; }
+E
+printf '#!/bin/bash\necho . >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
+printf '#!/bin/bash\necho $$ >> %s\nwhile /usr/bin/sleep 0.05; do grep -qE "^(app|error)" $1 && exit; done\n' $X/splashes > $X/tree/own/bin/ahl_splash
+chmod +x $X/bin/sleep $X/tree/own/bin/ahl_splash
+export PATH=$X/bin:$PATH XDG_RUNTIME_DIR=$X/run HOME=$X/home XDG_DATA_HOME=$X/home/.local/share AHL_HOME=$X/d WAYLAND_DISPLAY=none
+unset DISPLAY AHL_TREE AHL_CLI DBUS_SESSION_BUS_ADDRESS
+A=$X/tree/broker/ahl
+polls() { wc -l < $X/polls; }
+until_() { local e=$((SECONDS + $1)); shift; until eval "$*"; do [ $SECONDS -lt $e ] || return 1; /usr/bin/sleep 0.02; done; }
+worlds() { cat $X/w/worlds 2> /dev/null | wc -l; }
+polled() { local n=$(($(polls) + 400)); until_ 60 "[ \$(polls) -gt $n ]"; }
+end_world() { kill -KILL $(cat $X/w/worlds 2> /dev/null) 2> /dev/null; until_ 10 "flock -n $X/d/broker.lock true"; rm -f $X/w/*; }
+trap 'kill -KILL $(cat $X/w/worlds $X/splashes 2> /dev/null) 2> /dev/null; cp $X/d/log/broker.log $O/ 2> /dev/null; rm -r --one-file-system $X' EXIT
+: > $X/polls; : > $X/splashes
+chk "a start may take 180 s" "grep -qx 'START_S=180' $A"
+
+# two commands at once, the world serves after more polls than 30 s have
+$A start a.first > $O/first.txt 2>&1 & C1=$!
+$A start a.second > $O/second.txt 2>&1 & C2=$!
+chk "a world starts" "until_ 20 '[ \$(worlds) = 1 ]'"
+polled
+chk "after 40 s without an answer both commands still wait, with the splash screen" "kill -0 $C1 && kill -0 $C2 && kill -0 \$(head -1 $X/splashes)"
+touch $X/w/go; wait $C1; r1=$?; wait $C2; r2=$?
+chk "once it serves both are answered ($r1, $r2)" "[ $r1$r2 = 00 ] && grep -q '^start a.first' $O/first.txt && grep -q '^start a.second' $O/second.txt"
+chk "one world, one splash screen" "[ \$(worlds) = 1 ] && [ \$(wc -l < $X/splashes) = 1 ]"
+end_world
+
+# the command that started the world is gone (its terminal closed): the next one waits for this world
+setsid $A start a.first > $O/gone.txt 2>&1 & C1=$!
+until_ 20 '[ $(worlds) = 1 ]'; kill -KILL -- -$C1; wait $C1 2> /dev/null
+$A start a.second > $O/joined.txt 2>&1 & C2=$!
+polled
+chk "the next command waits for the world of one that was killed" "kill -0 $C2 && [ \$(worlds) = 1 ]"
+touch $X/w/go; wait $C2; r2=$?
+chk "... and is answered by it ($r2)" "[ $r2 = 0 ] && [ \$(worlds) = 1 ] && grep -q '^start a.second' $O/joined.txt"
+end_world
+
+# the world ends while it starts
+$A start a.first > $O/died.txt 2>&1 & C1=$!
+until_ 20 '[ $(worlds) = 1 ]'; t=$SECONDS; touch $X/w/die; wait $C1; r1=$?
+chk "a broker that ends is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 2 ] && grep -q 'the Android services did not start' $O/died.txt"
+end_world
+
+# the limit, as 1 s
+sed -i 's/^START_S=180$/START_S=1/' $A
+$A start a.first > $O/limit.txt 2>&1; r1=$?
+$A start a.second > $O/limit2.txt 2>&1; r2=$?
+chk "at the limit both commands say so ($r1, $r2)" "[ $r1$r2 = 11 ] && grep -q 'did not answer within 1 s' $O/limit.txt && grep -q 'did not answer within 1 s' $O/limit2.txt"
+chk "... and leave the one world alone" "[ \$(worlds) = 1 ] && kill -0 \$(cat $X/w/worlds)"
+touch $X/w/go; until_ 10 "[ -S $X/d/run/sock/shell.sock ]"
+$A start a.third > $O/third.txt 2>&1; r1=$?
+chk "... which answers the next command when it serves ($r1)" "[ $r1 = 0 ] && [ \$(worlds) = 1 ] && grep -q '^start a.third' $O/third.txt"
+end_world
+exit $ok
