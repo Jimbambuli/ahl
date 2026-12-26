@@ -242,13 +242,12 @@ final class AppDetailPage extends Page {
                 place = Ui.toggle(plain(rows), a.getString(R.string.window_place), a.getString(R.string.window_place_hint), s.place(),
                         on -> save("place", on ? null : "off"));
             }
-            full(plain(rows), s);
+            full = Ui.toggle(plain(rows), a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint), s.fullscreen(),
+                    on -> save("fullscreen", on ? "1" : null));
         }
         boolean entry = s.menuEntry() != null && Apps.has(a, app.pkg(), Apps.Part.MENU_ENTRY), bar = Apps.has(a, app.pkg(), Apps.Part.BAR);
-        boolean fullscreen = w != null && !w.sized();
-        if (entry || bar || fullscreen) {
+        if (entry || bar) {
             LinearLayout card = Ui.card(own);
-            if (fullscreen) full(card, s);
             if (entry) menuEntry(card, s);
             if (bar) bar(card, s);
         }
@@ -293,11 +292,6 @@ final class AppDetailPage extends Page {
         rows.setOrientation(LinearLayout.VERTICAL);
         card.addView(rows, new LinearLayout.LayoutParams(-1, -2));
         return rows;
-    }
-
-    private void full(LinearLayout card, AppSettings s) {
-        full = Ui.toggle(card, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint), s.fullscreen(),
-                on -> save("fullscreen", on ? "1" : null));
     }
 
     private void menuEntry(LinearLayout card, AppSettings s) {
