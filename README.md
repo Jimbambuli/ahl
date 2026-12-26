@@ -34,6 +34,4 @@ Android Translation Layer and stays a separate project.
 
 Ideas and contributors are welcome.
 
-Android is a trademark of Google LLC. The Android robot is reproduced or
-modified from work created and shared by Google and used according to terms
-described in the Creative Commons 3.0 Attribution License.
+Android is a trademark of Google LLC.
