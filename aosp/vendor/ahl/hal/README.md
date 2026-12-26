@@ -54,7 +54,11 @@ The sound server ends: the HAL plays to nothing in real time (or records silence
 ends: the HAL ends with it and init's rule for its service starts it again, with audioserver.
 
 Named limit: the HAL's stream threads keep the desktop's normal priority. They are in the HAL's own pid namespace, whose
-threads the Realtime portal does not take; PipeWire's data thread in the helper asks for itself (module-rt).
+threads the Realtime portal does not take. PipeWire's data thread in the helper asks for itself (module-rt, through the
+Realtime portal, from a Flatpak and natively); the helper logs the answer ("real time for the sound: granted" or "refused")
+and asks again when a sound starts, at most every 10 minutes.
+
+Named limit: on a desktop that grants no real time (no rtkit), the sound has audible gaps while the CPUs are overloaded.
 
 ## A HAL that reads a kernel device: the camera
 
