@@ -28,7 +28,7 @@ build() {
   # the VA-API helper's, the audio helper's, the desktop helper's, the camera helper's, the sensors helper's, the Bluetooth helper's, the location helper's, the modem helper's and the fingerprint helper's sources for the Flatpak, which builds them against the
   # runtime's FFmpeg, PipeWire, GIO and libjpeg (flatpak/src/hostlibs.sh)
   mkdir -p $OUT/flatpak-src; cp $R/native/vaapi.c $R/native/vaapi_helper.c $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $OUT/flatpak-src/
-  cp $R/native/audio.c $R/aosp/vendor/ahl/hal/audio/ahl_audio.h $R/native/desktop.c $OUT/flatpak-src/
+  cp $R/native/audio.c $R/native/audio_helper.[ch] $R/aosp/vendor/ahl/hal/audio/ahl_audio.h $R/native/desktop.c $OUT/flatpak-src/
   cp $R/native/camera.c $R/aosp/vendor/ahl/hal/camera/ahl_camera.h $OUT/flatpak-src/
   cp $R/native/sensors.c $R/aosp/vendor/ahl/hal/sensors/ahl_sensors.h $OUT/flatpak-src/
   cp $R/native/bluetooth.c $R/aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h $OUT/flatpak-src/

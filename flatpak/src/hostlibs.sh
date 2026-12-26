@@ -5,7 +5,7 @@ set -e
 A=$1
 L='-Wl,--disable-new-dtags,-rpath,$ORIGIN/../lib'   # the libraries the AppImage brings along (appimage/build.sh); not there in the Flatpak
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/own/bin/ahl_desktop $A/own/flatpak-src/desktop.c $(pkg-config --libs gio-unix-2.0)
-cc -O2 -Wall -pthread $(pkg-config --cflags libpipewire-0.3) -I$A/own/flatpak-src -o $A/own/bin/ahl_audio $A/own/flatpak-src/audio.c $(pkg-config --libs libpipewire-0.3)
+cc -O2 -Wall -pthread $(pkg-config --cflags libpipewire-0.3) -I$A/own/flatpak-src -o $A/own/bin/ahl_audio $A/own/flatpak-src/audio.c $A/own/flatpak-src/audio_helper.c $(pkg-config --libs libpipewire-0.3)
 cc -O2 -Wall -o $A/own/bin/ahl_vaapi $A/own/flatpak-src/vaapi_helper.c
 cc -O2 -Wall -pthread $(pkg-config --cflags libavcodec libavutil libva) -I$A/own/flatpak-src -o $A/own/bin/ahl_vaapi_codec $A/own/flatpak-src/vaapi.c $(pkg-config --libs libavcodec libavutil libva)
 cc -O2 -Wall -pthread $(pkg-config --cflags libpipewire-0.3 gio-unix-2.0 libjpeg) -I$A/own/flatpak-src $L -o $A/own/bin/ahl_camera $A/own/flatpak-src/camera.c $(pkg-config --libs libpipewire-0.3 gio-unix-2.0 libjpeg)

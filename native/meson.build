@@ -29,7 +29,7 @@ endif
 # the audio helper of the audio HAL (aosp/vendor/ahl/hal/audio, protocol ahl_audio.h): its streams on the desktop's PipeWire; not
 # built without it
 if pipewire.found()
-  executable('ahl_audio', 'audio.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
+  executable('ahl_audio', 'audio.c', 'audio_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
              dependencies: [pipewire, dependency('threads')], install: true)
 endif
 
