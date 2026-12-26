@@ -2,7 +2,7 @@
 # The Android world's GPU: its processes have no /dev/dri; their Vulkan (Mesa's Venus, ro.hardware.vulkan=virtio) goes over vtest to a render server of their own (virglrenderer, components/venus.sh), a glibc process of the desktop's side and the only one with the GPU, at /dev/socket/venus (debug.mesa.vtest.socket.name). The shader cache is in AHL_HOME/venus-cache.
 # Venus only (--no-virgl): GLES is ANGLE on Vulkan, so virglrenderer's GL renderer (vrend: EGL and the desktop GL driver per client) is never needed.
 # render_server DIR: the server with socket DIR/vtest and log DIR/server.log in the background; ends with the calling process (natively bwrap's --die-with-parent, in a Flatpak spawn's descriptor 200). 1 if no socket.
-# In two parts for a caller with other work meanwhile: render_server_start DIR, render_server_ready DIR (waits for the socket)
+# In two parts for a caller with other work meanwhile: render_server_start DIR, render_server_ready DIR (waits for the socket while the server lives, 60 s at most)
 render_server() { render_server_start $1; render_server_ready $1; }
 render_server_start() {
   local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache ve fs=()
@@ -23,8 +23,13 @@ render_server_start() {
         trap 'kill -KILL -1' EXIT INT TERM HUP; $AHL_TREE/broker/spawn - - $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest 200>&- &
         read -r -u 200 2> /dev/null & wait -n" > $d/server.log 2>&1 &
   fi
+  RENDER_SERVER=$!
 }
 render_server_ready() {
-  local d=$1 i; for i in $(seq 500); do [ -S $d/vtest ] && return 0; sleep 0.01; done
-  echo "render server $d: no socket: $(tail -3 $d/server.log)" >&2; return 1
+  local d=$1 t=$((SECONDS + 60))   # (a sub-sandbox that waits for its server does not see the process: RENDER_SERVER is not set there)
+  while [ ! -S $d/vtest ]; do
+    if [ $SECONDS -ge $t ] || { [ -n "$RENDER_SERVER" ] && ! kill -0 $RENDER_SERVER 2> /dev/null; }; then
+      echo "render server $d: no socket: $(tail -3 $d/server.log)" >&2; return 1; fi
+    sleep 0.01
+  done
 }

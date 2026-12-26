@@ -570,9 +570,11 @@ final class SystemZygote {
         private long launched;
         private String name, base;
 
+        private static final int START_S = 60;   // a slow machine takes more than 15 s; one that is ended too early starts again and again
+
         /** Until the zygote listens; each caller waits here, none with the lock of all sandboxes */
         synchronized void await() throws Exception {
-            for (int i = 0; i < 750 && socket == null && process.isAlive(); i++) {
+            for (long end = System.nanoTime() + START_S * 1000000000L; System.nanoTime() < end && socket == null && process.isAlive(); ) {
                 if (D.FP) {   // its /dev/socket is held open (SOCK.dev, box.sh appzygote): a short socket path (108 bytes)
                     java.io.File d = new java.io.File(base + ".dev");
                     android.os.ParcelFileDescriptor dir = d.isDirectory() ? android.os.ParcelFileDescriptor.open(d, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null;
@@ -590,7 +592,7 @@ final class SystemZygote {
             if (socket == null) {
                 boolean alive = process.isAlive();
                 process.destroyForcibly();
-                throw new java.io.IOException("AOSP's zygote of " + name + " did not start (" + (alive ? "no socket in 15 s" : "it ended") + ")");
+                throw new java.io.IOException("AOSP's zygote of " + name + " did not start (" + (alive ? "no socket in " + START_S + " s" : "it ended") + ")");
             }
             if (launched != 0) D.log("system zygote: AOSP's zygote of " + name + ": its socket " + D.ms(launched) + " ms after its start");
             launched = 0;
