@@ -1,5 +1,5 @@
 // ask SOCKET COMMAND... : (ahl) a command of the running broker (ahl.Commands): its arguments and AHL_START_* in one packet; the answers' text to the standard output, the command's exit status; 68: no broker took it, 69: it ended meanwhile.
-// AHL_WAIT: the broker is just being started; its socket is waited for until AHL_SHELL/failed says that it does not come (1), at most 30 s.
+// AHL_WAIT: the broker is just being started; its socket is waited for until AHL_SHELL/failed says that it does not come (1), at most AHL_WAIT seconds.
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -37,8 +37,10 @@ int main(int argc, char** argv) {
     const char* shell = getenv("AHL_SHELL");
     char failed[4096];
     snprintf(failed, sizeof failed, "%s/failed", shell == NULL ? "" : shell);
+    const char* limit = getenv("AHL_WAIT");
+    const int32_t tries = limit == NULL ? 0 : atoi(limit) * 200;   /* of 5 ms */
     for (int32_t i = 0; connect(s, (struct sockaddr*)&a, sizeof a) != 0; i++) {
-        if (getenv("AHL_WAIT") == NULL || i == 6000) { fprintf(stderr, "ask: %s: %s\n", a.sun_path, strerror(errno)); return 68; }
+        if (i >= tries) { fprintf(stderr, "ask: %s: %s\n", a.sun_path, strerror(errno)); return 68; }
         if (access(failed, F_OK) == 0) return 1;
         usleep(5000);
     }
