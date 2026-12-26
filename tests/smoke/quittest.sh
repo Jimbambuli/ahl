@@ -1,4 +1,4 @@
-# Smoke test "quit" (sourced by pkg.sh): AHL as an application of the desktop session (ahl.DesktopApp): the broker owns io.github.Jimbambuli.AHL (org.freedesktop.Application); an unknown action is refused; ActivateAction("quit") shuts the world down as `ahl stop`, no error.
+# Smoke test "quit" (sourced by pkg.sh): AHL as an application of the desktop session (ahl.DesktopApp): the broker owns io.github.Jimbambuli.AHL (org.freedesktop.Application); an unknown action is refused; Plasma's quit and ActivateAction("quit") shut the world down as `ahl stop`, no error.
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 NAME=io.github.Jimbambuli.AHL OBJ=/io/github/Jimbambuli/AHL BL=$AHL_HOME/log/broker.log
@@ -11,6 +11,12 @@ for i in $(seq 100); do owner | grep -q true && break; sleep 0.1; done; owner > 
 chk "no owner of $NAME before the world; the broker owns it" "grep -q false $O/owner0.txt && grep -q true $O/owner1.txt && grep -q 'broker: $NAME owned on the session bus' $BL"
 act nonsense > $O/nonsense.txt
 chk "an unknown action is refused, the world goes on" "grep -q 'InvalidArgs' $O/nonsense.txt && broker"
+# Plasma's (6.8) call, a method quit: without an answer it kills every instance
+timeout 30 gdbus call --session --dest $NAME --object-path $OBJ --method org.freedesktop.Application.quit '[]' '{}' > $O/quitplasma.txt 2>&1; echo "rc $?" >> $O/quitplasma.txt
+for i in $(seq 600); do broker || break; sleep 0.1; done
+chk "Plasma's quit: answered, AOSP's shutdown, the world ends" "grep -q 'rc 0' $O/quitplasma.txt && grep -q 'asks AHL to quit' $BL && grep -q 'ShutdownThread' $AHL_HOME/log/system.log && ! broker"
+$CLI boot > $O/boot2.txt 2>&1
+for i in $(seq 100); do owner | grep -q true && break; sleep 0.1; done
 t0=$(date +%s); act quit > $O/quit.txt
 for i in $(seq 600); do broker || break; sleep 0.1; done; t1=$(date +%s)
 sleep 2; ps -eo pid,args | grep -F "$AHL_HOME" | grep -v grep > $O/left.txt
