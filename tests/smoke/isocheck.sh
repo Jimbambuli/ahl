@@ -48,7 +48,7 @@ iso_check() {   # MODE ABI
   else chk "$m: an isolated process reads isolated_app's property areas, none of its app's others (unmapped, not opened)" \
     "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened 0 mapped 0 sdk [0-9]+\$' $f) -ge 1 ]"; fi
   [ "$abi" != 0 ] && chk "$m: the Landlock layer of the sandbox' view of /sys is set (the app does not list /)" "grep -q '^ISO root refused' $f"
-  [ $m != arm64 ] && chk "$m: the library's code is x86_64" "grep -q '^ISO try arch=x86_64' $f"
+  [ $m != arm64 ] && chk "$m: the library's code is the machine's ($(uname -m))" "grep -q '^ISO try arch=$(uname -m | sed s/aarch64/arm64/)' $f"
   case $m in
     arm64) chk "arm64: the library's code is arm64, its calls made through the native bridge" "grep -q '^ISO try arch=arm64' $f && ! grep -q '=e9998' $f"
       chk "arm64: Landlock in force (the app's files, its broker socket)" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f"
