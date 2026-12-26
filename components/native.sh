@@ -1,7 +1,7 @@
-# Our own C code outside the AOSP tree (Meson): the audio HAL's audio helper ahl_audio, the broker's desktop helper ahl_desktop (D-Bus), the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the splash screen ahl_splash and the test tools. ccache via Meson.
+# Our own C code outside the AOSP tree (Meson): the audio HAL's audio helpers ahl_audio (PipeWire) and ahl_audio_pulse, the broker's desktop helper ahl_desktop (D-Bus), the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the splash screen ahl_splash and the test tools. ccache via Meson.
 DEPS=""
 MESON_ARGS=""
-# PipeWire's headers where the machine has none: the Flatpak SDK's (architecture independent)
+# PipeWire's and PulseAudio's headers where the machine has none: the Flatpak SDK's (architecture independent)
 PW_INC=${AHL_PW_INC:-$C/flatpak-sdk/runtime/org.freedesktop.Sdk/aarch64/26.08/active/files/include}
 [ $ARCH = x86_64 ] && [ -f $PW_INC/pipewire-0.3/pipewire/version.h ] && MESON_ARGS="-Dpw_include=$PW_INC"
 [ -z "$CROSS" ] || MESON_ARGS=$CROSS
@@ -11,6 +11,7 @@ keytext() {
   cc --version | head -1; clang --version | head -1; meson --version; ninja --version; wayland-scanner --version 2>&1
   pkg-config --modversion wayland-client wayland-protocols
   pkg-config --modversion libpipewire-0.3 2>/dev/null || echo "no libpipewire-0.3.pc"
+  pkg-config --modversion libpulse 2>/dev/null || echo "no libpulse.pc"
   pkg-config --modversion libavcodec libavutil libva 2>/dev/null || echo "no FFmpeg or libva .pc"
   pkg-config --modversion gio-unix-2.0 libjpeg 2>/dev/null || echo "no GIO or libjpeg .pc"
   pkg-config --modversion pangocairo 2>/dev/null || echo "no pangocairo .pc"
@@ -25,10 +26,10 @@ build() {
   ninja -C $B -t clean > /dev/null   # a new key: every object anew. Sources of git archive have the commit's time, ninja would keep an older state's objects
   nice -n 19 ionice -c3 meson compile -C $B -j 4
   DESTDIR=$OUT meson install -C $B --no-rebuild --quiet
-  # the VA-API helper's, the audio helper's, the desktop helper's, the camera helper's, the sensors helper's, the Bluetooth helper's, the location helper's, the modem helper's and the fingerprint helper's sources for the Flatpak, which builds them against the
-  # runtime's FFmpeg, PipeWire, GIO and libjpeg (flatpak/src/hostlibs.sh)
+  # the VA-API helper's, the audio helpers', the desktop helper's, the camera helper's, the sensors helper's, the Bluetooth helper's, the location helper's, the modem helper's and the fingerprint helper's sources for the Flatpak, which builds them against the
+  # runtime's FFmpeg, PipeWire, libpulse, GIO and libjpeg (flatpak/src/hostlibs.sh)
   mkdir -p $OUT/flatpak-src; cp $R/native/vaapi.c $R/native/vaapi_helper.c $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $OUT/flatpak-src/
-  cp $R/native/audio.c $R/aosp/vendor/ahl/hal/audio/ahl_audio.h $R/native/desktop.c $OUT/flatpak-src/
+  cp $R/native/audio.c $R/native/audio_pulse.c $R/native/audio_helper.[ch] $R/aosp/vendor/ahl/hal/audio/ahl_audio.h $R/native/desktop.c $OUT/flatpak-src/
   cp $R/native/camera.c $R/aosp/vendor/ahl/hal/camera/ahl_camera.h $OUT/flatpak-src/
   cp $R/native/sensors.c $R/aosp/vendor/ahl/hal/sensors/ahl_sensors.h $OUT/flatpak-src/
   cp $R/native/bluetooth.c $R/aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h $OUT/flatpak-src/

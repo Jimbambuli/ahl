@@ -222,7 +222,7 @@ final class Shell {
                 android.os.Bundle r;
                 try { r = config(a[1], a[2], x); }
                 catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 1; }
-                if (r != null) for (String k : new java.util.TreeSet<>(r.keySet())) log(k + "=" + r.get(k));
+                if (r != null) for (String k : new java.util.TreeSet<>(r.keySet())) log(k + "=" + (r.get(k) instanceof int[] ? java.util.Arrays.toString((int[]) r.get(k)) : r.get(k)));
                 return 0;
             }
             case "setup":

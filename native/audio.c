@@ -1,8 +1,6 @@
 /*
  * ahl_audio: the audio helper of AHL's audio HAL. The HAL (aosp/vendor/ahl/hal/audio) is in a bionic sandbox without the sound
- * server; its streams are here streams of the desktop's PipeWire (protocol ahl_audio.h).
- *
- *   ahl_audio FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ * server; its streams are here streams of the desktop's PipeWire (audio_helper.h).
  *
  * One client of the sound server per process, one more per app whose stream is on an app bus. PipeWire's real-time process callback
  * drains or fills a stream's ring in shared memory and wakes the HAL. Only the server PIPEWIRE_REMOTE names is used (the
@@ -10,67 +8,38 @@
  */
 #define _GNU_SOURCE
 #include <errno.h>
-#include <fcntl.h>
-#include <limits.h>
-#include <linux/futex.h>
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 #include <pthread.h>
 #include <sched.h>
-#include <signal.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/support/thread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <sys/mman.h>
-#include <sys/prctl.h>
-#include <sys/socket.h>
-#include <sys/syscall.h>
 #include <time.h>
-#include <unistd.h>
 
-#include "ahl_audio.h"
+#include "audio_helper.h"
 
 struct app_client;
 struct stream {
     struct app_client* app;        // the app's own client it is a stream of, NULL: the process' client
     struct pw_stream* stream;
     struct spa_hook listener;
-    struct ahl_audio_shared* shared;
-    uint8_t* data;                 // the ring, behind shared
-    int32_t memfd;
-    uint32_t size;      // bytes of the ring, a power of two
-    uint32_t stride;    // bytes per frame
+    struct ring ring;
     uint32_t rate;
-    uint32_t index;     // the helper's own index (atomic: a flush moves it, too); shared has a copy
-    uint8_t input;
     uint8_t streaming;  // the graph runs it (PW_STREAM_STATE_STREAMING): linked to a device
     uint8_t failed;     // PipeWire ended the stream
     uint8_t format[512];   // the stream's EnumFormat (a pod), for a connection anew
 };
-static struct stream* streams[AHL_AUDIO_MAX_STREAMS];   // by the number the HAL has; the loop's lock
+const char* const server_env[] = { "PIPEWIRE_REMOTE", NULL };
 
-static void wake(struct ahl_audio_shared* h) {
-    __atomic_add_fetch(&h->wake, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_exchange_n(&h->waiting, 0, __ATOMIC_SEQ_CST) != 0) syscall(SYS_futex, &h->wake, FUTEX_WAKE, INT_MAX, NULL, NULL, 0);
-}
-
-// the cycle's time and delays, as the graph has them, with the ring's index of the same cycle
+// the cycle's time and delays, as the graph has them
 static void publish(struct stream* s) {
-    struct ahl_audio_shared* h = s->shared;
     struct pw_time t = { 0 };
     pw_stream_get_time_n(s->stream, &t, sizeof(t));
     if (t.now == 0 || t.rate.denom == 0) return;
-    const uint32_t seq = __atomic_load_n(&h->seq, __ATOMIC_RELAXED) | 1u;
-    __atomic_store_n(&h->seq, seq, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    __atomic_store_n(&h->index, __atomic_load_n(&s->index, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
-    __atomic_store_n(&h->now_ns, t.now, __ATOMIC_RELAXED);
-    __atomic_store_n(&h->delay, t.delay * (int64_t)s->rate * t.rate.num / t.rate.denom, __ATOMIC_RELAXED);
-    __atomic_store_n(&h->queued, (int64_t)(t.queued / s->stride) + (int64_t)t.buffered, __ATOMIC_RELAXED);
-    __atomic_store_n(&h->seq, seq + 1, __ATOMIC_RELEASE);
+    ring_cycle(&s->ring, t.now, t.delay * (int64_t)s->rate * t.rate.num / t.rate.denom, (int64_t)(t.queued / s->ring.stride) + (int64_t)t.buffered);
 }
 
 static void on_process(void* d) {
@@ -79,35 +48,22 @@ static void on_process(void* d) {
     if (b == NULL) return;
     struct spa_data* sd = &b->buffer->datas[0];
     if (sd->data == NULL) { pw_stream_queue_buffer(s->stream, b); return; }
-    struct ahl_audio_shared* h = s->shared;
-    uint32_t mine = __atomic_load_n(&s->index, __ATOMIC_ACQUIRE), n;
-    if (s->input) {   // the graph's data into the ring, what does not fit is dropped (an overrun)
-        const uint32_t filled = mine - __atomic_load_n(&h->read, __ATOMIC_ACQUIRE), offset = sd->chunk->offset % sd->maxsize;
-        const uint32_t room = filled > s->size ? 0 : s->size - filled;
-        n = SPA_MIN(SPA_MIN(sd->chunk->size, sd->maxsize - offset), room);
-        n -= n % s->stride;
-        const uint32_t at = mine % s->size, first = SPA_MIN(n, s->size - at);
-        memcpy(s->data + at, SPA_PTROFF(sd->data, offset, void), first);
-        memcpy(s->data, SPA_PTROFF(sd->data, offset + first, void), n - first);
-    } else {          // the ring into the graph, silence where the HAL wrote nothing (an underrun)
-        uint32_t want = sd->maxsize - sd->maxsize % s->stride;
-        if (b->requested) { uint64_t r = b->requested * s->stride; if (r < want) want = (uint32_t)r; }
-        const uint32_t avail = __atomic_load_n(&h->write, __ATOMIC_ACQUIRE) - mine;
-        n = avail > s->size ? 0 : SPA_MIN(avail, want);
-        n -= n % s->stride;
-        const uint32_t at = mine % s->size, first = SPA_MIN(n, s->size - at);
-        memcpy(sd->data, s->data + at, first);
-        memcpy(SPA_PTROFF(sd->data, first, void), s->data, n - first);
+    if (s->ring.input) {   // the graph's data into the ring, what does not fit is dropped (an overrun)
+        const uint32_t offset = sd->chunk->offset % sd->maxsize;
+        ring_put(&s->ring, SPA_PTROFF(sd->data, offset, void), SPA_MIN(sd->chunk->size, sd->maxsize - offset));
+    } else {               // the ring into the graph, silence where the HAL wrote nothing (an underrun)
+        const uint32_t stride = s->ring.stride;
+        uint32_t want = sd->maxsize - sd->maxsize % stride;
+        if (b->requested) { uint64_t r = b->requested * stride; if (r < want) want = (uint32_t)r; }
+        const uint32_t n = ring_take(&s->ring, sd->data, want);
         if (n < want) memset(SPA_PTROFF(sd->data, n, void), 0, want - n);
         sd->chunk->offset = 0;
-        sd->chunk->stride = (int32_t)s->stride;
+        sd->chunk->stride = (int32_t)stride;
         sd->chunk->size = want;
     }
-    __atomic_compare_exchange_n(&s->index, &mine, mine + n, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);   // not if a flush moved it
-    __atomic_store_n(s->input ? &h->write : &h->read, __atomic_load_n(&s->index, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
     pw_stream_queue_buffer(s->stream, b);
     publish(s);
-    wake(h);
+    ring_wake(&s->ring);
 }
 
 static void tell_state(struct stream* s);
@@ -121,7 +77,7 @@ static void on_state(void* d, enum pw_stream_state old, enum pw_stream_state sta
     if (state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) {
         if (error != NULL) pw_log_error("ahl stream: %s", error);
         s->failed = 1;
-        if (s->input) retry_soon();
+        if (s->ring.input) retry_soon();
     }
     s->streaming = state == PW_STREAM_STATE_STREAMING;
     tell_state(s);
@@ -427,18 +383,17 @@ static void app_unref(struct app_client* a) {
 }
 
 // the client of the app (uid, package, its desktop names), NULL if it could not be made
-static struct app_client* app_ref(const char* app, const char* uid, int uid_len, const char* package, const char* id,
-                                  const char* name, const char* icon) {
+static struct app_client* app_ref(const char* app, const struct app_names* n) {
     struct app_client* free_slot = NULL;
     for (uint32_t i = 0; i < AHL_PW_APPS; i++) {
         if (apps[i].refs > 0 && !apps[i].broken && strcmp(apps[i].app, app) == 0) { apps[i].refs++; return &apps[i]; }
         if (apps[i].refs == 0 && free_slot == NULL) free_slot = &apps[i];
     }
     if (free_slot == NULL || strlen(app) >= sizeof(free_slot->app)) return NULL;
-    struct pw_properties* props = pw_properties_new(PW_KEY_APP_NAME, name, PW_KEY_APP_ID, id, PW_KEY_APP_ICON_NAME, icon,
-                                                    "application.icon_name", icon, NULL);   // (PulseAudio's key, read by the mixers)
-    pw_properties_setf(props, "android.uid", "%.*s", uid_len, uid);
-    pw_properties_set(props, "android.package", package);
+    struct pw_properties* props = pw_properties_new(PW_KEY_APP_NAME, n->name, PW_KEY_APP_ID, n->id, PW_KEY_APP_ICON_NAME, n->icon,
+                                                    "application.icon_name", n->icon, NULL);   // (PulseAudio's key, read by the mixers)
+    pw_properties_set(props, "android.uid", n->uid);
+    pw_properties_set(props, "android.package", n->package);
     struct pw_core* core = pw_context_connect(pw.context, props, 0);
     if (core == NULL) return NULL;
     snprintf(free_slot->app, sizeof(free_slot->app), "%s", app);
@@ -449,15 +404,14 @@ static struct app_client* app_ref(const char* app, const char* uid, int uid_len,
 }
 
 // (loop's lock held; the stream's end waits for the real-time thread)
-static void close_stream(struct stream* s) {
+void close_stream(struct stream* s) {
     if (s->stream != NULL) pw_stream_destroy(s->stream);
     app_unref(s->app);
-    if (s->shared != NULL) munmap(s->shared, AHL_AUDIO_DATA + s->size);
-    if (s->memfd >= 0) close(s->memfd);
+    ring_close(&s->ring);
     free(s);
 }
 
-static int32_t graph_clock(uint32_t* quantum, uint32_t* rate) {
+int32_t server_clock(uint32_t* quantum, uint32_t* rate) {
     if (!client()) return -ECONNREFUSED;
     pw_thread_loop_lock(pw.loop);
     int32_t r = client_connect();
@@ -468,31 +422,26 @@ static int32_t graph_clock(uint32_t* quantum, uint32_t* rate) {
     return *quantum != 0 && *rate != 0 ? 0 : -ENODATA;
 }
 
+// with what it lacks from its device
+static struct node node_of(const struct object* o) {
+    const struct object* dev = NULL;
+    for (uint32_t j = 0; j < AHL_PW_OBJECTS && dev == NULL; j++) {
+        if (objects[j].id != 0 && !objects[j].is_node && objects[j].id == o->device) dev = &objects[j];
+    }
+    return (struct node){
+        .name = o->name, .description = o->description, .bt = o->bt[0] != '\0' || dev == NULL ? o->bt : dev->bt,
+        .card = o->card >= 0 || dev == NULL ? o->card : dev->card, .pcm = o->pcm, .is_input = o->is_input,
+        .usb = o->usb || (dev != NULL && dev->usb), .headset = o->headset || (dev != NULL && dev->headset), .hdmi = o->hdmi || (dev != NULL && dev->hdmi),
+    };
+}
+
 // the node of the device with Android's address device into node (loop's lock held): false if the sound server has none (the stream goes where the desktop says)
 static uint8_t device_node(const char* device, uint8_t is_input, char* node, size_t size) {
-    int32_t card = -1, pcm = -1;
-    const uint8_t alsa = sscanf(device, "card=%d;device=%d", &card, &pcm) == 2;
-    unsigned b[6];
-    const uint8_t mac = !alsa && strlen(device) == 17 &&
-            sscanf(device, "%2x:%2x:%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6;
     for (uint32_t i = 0; i < AHL_PW_OBJECTS; i++) {
         const struct object* o = &objects[i];
         if (o->id == 0 || !o->is_node || o->is_input != is_input || o->name[0] == '\0') continue;
-        const struct object* dev = NULL;
-        for (uint32_t j = 0; j < AHL_PW_OBJECTS && dev == NULL; j++) {
-            if (objects[j].id != 0 && !objects[j].is_node && objects[j].id == o->device) dev = &objects[j];
-        }
-        uint8_t match;
-        if (alsa) {
-            const int32_t c = o->card >= 0 ? o->card : dev != NULL ? dev->card : -1;
-            match = c == card && (o->pcm >= 0 ? o->pcm : 0) == pcm;
-        } else if (mac) {
-            const char* a = o->bt[0] != '\0' ? o->bt : dev != NULL ? dev->bt : "";
-            match = strcasecmp(a, device) == 0;
-        } else {
-            match = strcmp(o->name, device) == 0;
-        }
-        if (match) { snprintf(node, size, "%s", o->name); return 1; }
+        const struct node n = node_of(o);
+        if (node_is(&n, device)) { snprintf(node, size, "%s", o->name); return 1; }
     }
     return 0;
 }
@@ -504,68 +453,44 @@ static void close_unopened(struct stream* s) {
     pw_thread_loop_unlock(pw.loop);
 }
 
-static struct stream* open_stream(const struct ahl_audio_msg* m) {
+struct stream* open_stream(const struct ahl_audio_msg* m, const struct ring** ring) {
     const uint8_t is_input = m->is_input != 0;
-    const uint32_t rate = m->rate, channels = m->channels, format = m->format, buffer_frames = m->buffer_frames;
-    const char *name = is_input ? "Android input" : "Android output", *app = m->app[0] != '\0' ? m->app : NULL, *device = m->device;
-    enum spa_audio_format f = spa_format(format);
-    if (f == SPA_AUDIO_FORMAT_UNKNOWN || channels == 0 || channels > SPA_AUDIO_MAX_CHANNELS || rate == 0 || buffer_frames > 1u << 20) return NULL;
+    const uint32_t rate = m->rate, channels = m->channels;
+    const char *name = is_input ? "Android input" : "Android output";
+    enum spa_audio_format f = spa_format(m->format);
+    if (f == SPA_AUDIO_FORMAT_UNKNOWN || channels == 0 || channels > SPA_AUDIO_MAX_CHANNELS || rate == 0 || m->buffer_frames > 1u << 20) return NULL;
     if (!client()) return NULL;
     struct stream* s = calloc(1, sizeof(*s));
     if (s == NULL) return NULL;
-    s->memfd = -1;
-    s->input = is_input;
     s->rate = rate;
-    s->stride = channels * (format == AHL_AUDIO_S16 ? 2u : format == AHL_AUDIO_S24_PACKED ? 3u : 4u);
-    // room for two HAL buffers, so a write never waits longer than the graph's next cycle
-    uint64_t want = (uint64_t)buffer_frames * 2u * s->stride;
-    for (s->size = 4096; s->size < want; s->size <<= 1) { }
-    // sealed: the HAL cannot shrink it below the real-time thread
-    s->memfd = memfd_create("ahl-audio", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-    if (s->memfd < 0 || ftruncate(s->memfd, AHL_AUDIO_DATA + s->size) != 0 ||
-        fcntl(s->memfd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) != 0) { close_unopened(s); return NULL; }
-    s->shared = mmap(NULL, AHL_AUDIO_DATA + s->size, PROT_READ | PROT_WRITE, MAP_SHARED, s->memfd, 0);
-    if (s->shared == MAP_FAILED) { s->shared = NULL; close_unopened(s); return NULL; }
-    s->data = (uint8_t*)s->shared + AHL_AUDIO_DATA;
+    if (!ring_open(&s->ring, m)) { close_unopened(s); return NULL; }
+    *ring = &s->ring;
 
     char latency[32];
-    snprintf(latency, sizeof(latency), "%u/%u", buffer_frames, rate);
-    // an app's stream (app bus): its own node and client, named as the app where the HAL knows its names (app: "UID:PACKAGE\nAPPID\nNAME\nICON"), else after the package
-    char copy[512] = "";
-    char *package = NULL, *id = NULL, *label = NULL, *icon = NULL;
-    int uid_len = 0;
-    if (app != NULL && strchr(app, ':') != NULL && strlen(app) < sizeof(copy)) {
-        snprintf(copy, sizeof(copy), "%s", app);
-        char* colon = strchr(copy, ':');
-        uid_len = (int)(colon - copy);
-        package = colon + 1;
-        char* nl = strchr(colon, '\n');
-        if (nl != NULL) {
-            *nl = '\0'; id = nl + 1;
-            if ((nl = strchr(id, '\n')) != NULL) { *nl = '\0'; label = nl + 1; }
-            if (label != NULL && (nl = strchr(label, '\n')) != NULL) { *nl = '\0'; icon = nl + 1; }
-            if (icon == NULL || *id == '\0' || *label == '\0') id = label = icon = NULL;
-        }
-    }
-    char node[160];
-    if (package != NULL) snprintf(node, sizeof(node), "android.app.%.*s", uid_len, copy);
+    snprintf(latency, sizeof(latency), "%u/%u", m->buffer_frames, rate);
+    // an app's stream (app bus): its own node and client, named as the app where the HAL knows its names, else after the package
+    struct app_names app;
+    app_names(&app, m->app);
+    const char *package = app.package, *id = app.id;
+    char node[600];
+    if (package != NULL) snprintf(node, sizeof(node), "android.app.%s", app.uid);
     struct pw_properties* props = pw_properties_new(
             PW_KEY_MEDIA_TYPE, "Audio",
             PW_KEY_MEDIA_CATEGORY, is_input ? "Capture" : "Playback",
             // the system's app bus (ahl.AppAudio): notification sounds, whose volume the desktop has apart and KDE mutes in Do Not Disturb
-            PW_KEY_MEDIA_ROLE, uid_len == 4 && strncmp(copy, "1000", 4) == 0 ? "Notification" : "Music",
-            PW_KEY_APP_NAME, label != NULL ? label : package != NULL && package[0] != '\0' ? package : "Android",
+            PW_KEY_MEDIA_ROLE, package != NULL && strcmp(app.uid, "1000") == 0 ? "Notification" : "Music",
+            PW_KEY_APP_NAME, app.name != NULL ? app.name : package != NULL && package[0] != '\0' ? package : "Android",
             PW_KEY_NODE_NAME, package != NULL ? node : is_input ? "android.input" : "android.output",
             PW_KEY_MEDIA_NAME, name,
             PW_KEY_NODE_LATENCY, latency,
             NULL);
     if (package != NULL) {
-        pw_properties_setf(props, "android.uid", "%.*s", uid_len, copy);
+        pw_properties_set(props, "android.uid", app.uid);
         // the app's desktop entry (ahl.DesktopEntries: id and natively the icon name), under PipeWire's key and PulseAudio's, which the mixers read via pipewire-pulse
         if (id != NULL) {
             pw_properties_set(props, PW_KEY_APP_ID, id);
-            pw_properties_set(props, PW_KEY_APP_ICON_NAME, icon);
-            pw_properties_set(props, "application.icon_name", icon);
+            pw_properties_set(props, PW_KEY_APP_ICON_NAME, app.icon);
+            pw_properties_set(props, "application.icon_name", app.icon);
         } else {
             pw_properties_setf(props, PW_KEY_APP_ID, "io.github.Jimbambuli.AHL.%s", package);
             pw_properties_setf(props, PW_KEY_APP_ICON_NAME, "io.github.Jimbambuli.AHL.%s", package);
@@ -577,11 +502,11 @@ static struct stream* open_stream(const struct ahl_audio_msg* m) {
     if (r < 0) { pw_thread_loop_unlock(pw.loop); pw_properties_free(props); close_unopened(s); return NULL; }
     // a device Android routes the stream to: its node, as the desktop's mixer moves a stream there (the session manager keeps the target while the node is there)
     char target[128];
-    if (device[0] != '\0' && device_node(device, is_input, target, sizeof(target))) {
+    if (m->device[0] != '\0' && device_node(m->device, is_input, target, sizeof(target))) {
         pw_properties_set(props, PW_KEY_TARGET_OBJECT, target);
     }
     if (id != NULL) {
-        s->app = app_ref(app, copy, uid_len, package, id, label, icon);
+        s->app = app_ref(m->app, &app);
         if (s->app == NULL) { pw_thread_loop_unlock(pw.loop); pw_properties_free(props); close_unopened(s); return NULL; }
     }
     s->stream = pw_stream_new(s->app != NULL ? s->app->core : pw.core, name, props);
@@ -612,9 +537,9 @@ static uint8_t has_source(void) {
 // what the HAL's worker does with the stream now (loop's lock held). A capture stream that the graph does not run, unlinked or
 // ended by the session manager with the sound server still there, records silence
 static void tell_state(struct stream* s) {
-    const uint32_t state = s->input && !pw.broken && (s->failed || (!s->streaming && !has_source())) ? AHL_AUDIO_QUIET
+    const enum ahl_audio_state state = s->ring.input && !pw.broken && (s->failed || (!s->streaming && !has_source())) ? AHL_AUDIO_QUIET
             : s->failed ? AHL_AUDIO_BROKEN : AHL_AUDIO_OK;
-    if (__atomic_exchange_n(&s->shared->state, state, __ATOMIC_ACQ_REL) != state) wake(s->shared);
+    ring_state(&s->ring, state);
 }
 
 // capture streams ended by the session manager (no target) while there is a source now: connected anew, at most once a second
@@ -624,7 +549,7 @@ static void on_retry(void* d, uint64_t expirations) {
     uint8_t failed = 0;
     for (uint32_t i = 0; i < AHL_AUDIO_MAX_STREAMS; i++) {
         struct stream* s = streams[i];
-        if (s == NULL || !s->input || !s->failed) continue;
+        if (s == NULL || !s->ring.input || !s->failed) continue;
         failed = 1;
         if (pw.broken || !has_source()) continue;
         const struct spa_pod* params[1] = { (const struct spa_pod*)s->format };
@@ -644,128 +569,31 @@ static void retry_soon(void) {
     pw_loop_update_timer(pw_thread_loop_get_loop(pw.loop), pw.retry, &t, NULL, false);
 }
 
-static void flush(struct stream* s) {
+void flush(struct stream* s) {
     pw_stream_flush(s->stream, false);
-    if (s->input) return;
-    const uint32_t w = __atomic_load_n(&s->shared->write, __ATOMIC_ACQUIRE);
-    __atomic_store_n(&s->index, w, __ATOMIC_RELEASE);
-    __atomic_store_n(&s->shared->read, w, __ATOMIC_RELEASE);
+    if (!s->ring.input) ring_flush(&s->ring);
 }
 
-// ---- the HAL's side of the socket
-static int32_t sock = -1;
+int32_t set_active(struct stream* s, uint8_t active) { return pw_stream_set_active(s->stream, active); }
 
-static void send_msg(const void* m, size_t size, int32_t fd) {
-    struct iovec v = { (void*)m, size };
-    union { char buf[CMSG_SPACE(sizeof(int))]; struct cmsghdr align; } c = { 0 };
-    struct msghdr h = { .msg_iov = &v, .msg_iovlen = 1 };
-    if (fd >= 0) {
-        h.msg_control = c.buf;
-        h.msg_controllen = sizeof(c.buf);
-        struct cmsghdr* p = CMSG_FIRSTHDR(&h);
-        p->cmsg_level = SOL_SOCKET; p->cmsg_type = SCM_RIGHTS; p->cmsg_len = CMSG_LEN(sizeof(int));
-        memcpy(CMSG_DATA(p), &fd, sizeof(int));
-    }
-    if (sendmsg(sock, &h, MSG_NOSIGNAL) < 0) perror("ahl_audio: send");
+void stream_listed(struct stream* s) {
+    if (s->failed && s->ring.input) retry_soon();
+    tell_state(s);
 }
 
-// the devices there now to the HAL, if they are others than told before (the loop's thread, or its lock held)
+void server_lock(void) { pw_thread_loop_lock(pw.loop); }
+void server_unlock(void) { pw_thread_loop_unlock(pw.loop); }
+
+// the devices there now to the HAL (the loop's thread, or its lock held)
 static void devices_changed(void) {
-    static struct ahl_audio_devices told, now;
-    static uint8_t first = 1;
+    static struct ahl_audio_devices now;
     if (!pw.synced) return;
     memset(&now, 0, sizeof(now));
-    now.type = AHL_AUDIO_DEVICES;
-    struct ahl_audio_device* out = now.device;
-    uint32_t n = 0;
-    for (uint32_t i = 0; i < AHL_PW_OBJECTS && n < AHL_AUDIO_MAX_DEVICES; i++) {
+    for (uint32_t i = 0; i < AHL_PW_OBJECTS; i++) {
         const struct object* o = &objects[i];
         if (o->id == 0 || !o->is_node || o->name[0] == '\0') continue;
-        const struct object* dev = NULL;
-        for (uint32_t j = 0; j < AHL_PW_OBJECTS && dev == NULL; j++) {
-            if (objects[j].id != 0 && !objects[j].is_node && objects[j].id == o->device) dev = &objects[j];
-        }
-        const uint8_t usb = o->usb || (dev != NULL && dev->usb);
-        const uint8_t headset = o->headset || (dev != NULL && dev->headset);
-        const uint8_t hdmi = !o->is_input && (o->hdmi || (dev != NULL && dev->hdmi));
-        const uint8_t kind = usb ? (headset ? AHL_AUDIO_USB_HEADSET : AHL_AUDIO_USB) : hdmi ? AHL_AUDIO_HDMI : 0;
-        const int32_t card = o->card >= 0 ? o->card : dev != NULL ? dev->card : -1;
-        if (kind == 0 || (usb && card < 0)) continue;   // a USB device is known by its ALSA card
-        out[n].is_input = o->is_input;
-        out[n].kind = kind;
-        snprintf(out[n].name, sizeof(out[n].name), "%s", o->name);
-        if (usb) snprintf(out[n].address, sizeof(out[n].address), "card=%d;device=%d", card, o->pcm >= 0 ? o->pcm : 0);
-        else snprintf(out[n].address, sizeof(out[n].address), "%s", o->name);
-        snprintf(out[n].description, sizeof(out[n].description), "%s", o->description);
-        n++;
+        const struct node n = node_of(o);
+        devices_add(&now, &n);
     }
-    now.count = n;
-    if (!first && memcmp(&told, &now, sizeof(now)) == 0) return;
-    first = 0;
-    told = now;
-    send_msg(&now, sizeof(now), -1);
-}
-
-// a request of the HAL's; its answer in m, a descriptor for it or -1 returned
-static int32_t serve(struct ahl_audio_msg* m) {
-    m->app[sizeof(m->app) - 1] = m->device[sizeof(m->device) - 1] = '\0';
-    if (m->type == AHL_AUDIO_CLOCK) { m->status = graph_clock(&m->buffer_frames, &m->rate); return -1; }
-    if (m->type == AHL_AUDIO_OPEN) {
-        uint32_t i = 0;
-        while (i < AHL_AUDIO_MAX_STREAMS && streams[i] != NULL) i++;   // (only this thread changes the list)
-        struct stream* s = i < AHL_AUDIO_MAX_STREAMS ? open_stream(m) : NULL;
-        m->status = s != NULL ? 0 : -ENOTCONN;
-        if (s == NULL) return -1;
-        m->stream = i;
-        m->size = s->size;
-        pw_thread_loop_lock(pw.loop);
-        streams[i] = s;
-        if (s->failed && s->input) retry_soon();
-        tell_state(s);
-        pw_thread_loop_unlock(pw.loop);
-        return s->memfd;
-    }
-    struct stream* s = m->stream < AHL_AUDIO_MAX_STREAMS ? streams[m->stream] : NULL;
-    m->status = -EINVAL;
-    if (s == NULL) return -1;
-    pw_thread_loop_lock(pw.loop);
-    m->status = 0;
-    if (m->type == AHL_AUDIO_CLOSE) { streams[m->stream] = NULL; close_stream(s); }
-    else if (m->type == AHL_AUDIO_ACTIVE) m->status = pw_stream_set_active(s->stream, m->value != 0);
-    else if (m->type == AHL_AUDIO_FLUSH) flush(s);
-    else m->status = -EINVAL;
-    pw_thread_loop_unlock(pw.loop);
-    return -1;
-}
-
-int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "usage: ahl_audio FD PROGRAM ARG...\n"); return 2; }
-    const int32_t fd = atoi(argv[1]);
-    int32_t sv[2];
-    if (fd < 3 || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) { perror("ahl_audio"); return 1; }
-    const pid_t hal = getpid(), child = fork();
-    if (child < 0) { perror("ahl_audio: fork"); return 1; }
-    if (child == 0) {   // the helper: ends with the HAL (the process that goes on as PROGRAM)
-        close(sv[0]);
-        prctl(PR_SET_PDEATHSIG, SIGKILL);
-        if (getppid() != hal) _exit(0);
-        sock = sv[1];
-        struct ahl_audio_msg m;
-        ssize_t n;
-        while ((n = recv(sock, &m, sizeof(m), 0)) > 0 || (n < 0 && errno == EINTR)) {
-            if (n != (ssize_t)sizeof(m)) continue;
-            const int32_t with = serve(&m);
-            m.type = AHL_AUDIO_REPLY;
-            send_msg(&m, sizeof(m), with);
-        }
-        _exit(0);
-    }
-    close(sv[1]);
-    unsetenv("PIPEWIRE_REMOTE");   // the helper's alone
-    if (dup2(sv[0], fd) < 0) { perror("ahl_audio: dup2"); return 1; }   // the copy at FD is not close-on-exec
-    if (sv[0] != fd) close(sv[0]);
-    else fcntl(fd, F_SETFD, 0);
-    execvp(argv[2], argv + 2);
-    perror("ahl_audio: exec");
-    return 127;
+    devices_tell(&now);
 }

@@ -65,25 +65,28 @@ setting() {   # NAME TAP-KIND LABEL PACKAGE KEY ON-VALUE: the choice, AppConfig'
 }
 sh activity force-stop $H0 >> $O/drive.txt 2>&1; sleep 1   # (its window lies beside AHL Settings' where the desktop had put that; the desktop moved it later, over the switches)
 setting bar radio 'With back button' $H0 bar back
-setting window radio 'Phone, upright' $H0 window phone
-setting fullscreen tapswitch 'Fullscreen at the start' $H0 fullscreen 1
+logical() { timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's/^ *start=//p'; }   # the next window's size as AHL Settings shows it
+taprow window_width_field && clearfield && text 700 && key 66; for i in $(seq 100); do case $(logical) in *700,*) note "window set"; break;; esac; sleep 0.2; done
+note "window size $(logical) kept as $(cfg $H0 size)"
+taprow window_width_field && clearfield && text 99999 && key 66; sleep 2; note "window beyond $(logical) most $(timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's/^ *most=//p')"
+taprow window_width_field && clearfield && text 700 && key 66; sleep 2
+timeout 60 bash $B/box.sh am config put $H0 size 640x480 >> $O/drive.txt 2>&1; sleep 1; texts; note "window told $(txt window_width_field) $(logical)"   # (changed outside the page: shown at once)
+setting fullscreen tapswitch 'Start in fullscreen' $H0 fullscreen 1
 setting remember tapswitch 'Remember the size' $H0 remember off
-sleep 2; note "fullscreen without remembering $(swtok 'Fullscreen at the start') $(cfg $H0 fullscreen)"   # (forgotten, its switch off and disabled)
-setting place tapswitch 'Remember the place (KDE)' $H0 place off
+sleep 2; note "fullscreen without remembering $(swtok 'Start in fullscreen') $(cfg $H0 fullscreen)"   # (they stay)
+setting place tapswitch 'Remember the place' $H0 place off
 setting mouse tapswitch 'Mouse as touch' $H0 mouse 1
 setting gestures tapswitch 'Mouse shortcuts as touch gestures' $H0 gestures 0
 tapswitch 'Debug app'; awaitv "gset debug_app" $H0 20; note "debug app $(gset debug_app)"
 sleep 1; shot app-set
 # AHL Settings anew: the choices are shown as they were made
 window again 1200x1300; details hello; texts; cp $O/texts.txt $O/texts-app-again.txt
-note "again: bar $(radioon 'With back button') window $(radioon 'Phone, upright') fullscreen $(switch 'Fullscreen at the start') remember $(switch 'Remember the size') place $(switch 'Remember the place (KDE)') mouse $(switch 'Mouse as touch') gestures $(switch 'Mouse shortcuts as touch gestures') debug $(switch 'Debug app')"
+note "again: bar $(radioon 'With back button') fullscreen $(switch 'Start in fullscreen') remember $(switch 'Remember the size') place $(switch 'Remember the place') mouse $(switch 'Mouse as touch') gestures $(switch 'Mouse shortcuts as touch gestures') debug $(switch 'Debug app')"
 setting bar-default radio 'As for all apps' $H0 bar null
-setting window-default radio 'A window of the desktop, any size' $H0 window null
 setting remember-on tapswitch 'Remember the size' $H0 remember null
-sleep 2; note "fullscreen remembering $(swtok 'Fullscreen at the start')"
-setting fullscreen-again tapswitch 'Fullscreen at the start' $H0 fullscreen 1
-setting fullscreen-off tapswitch 'Fullscreen at the start' $H0 fullscreen null
-setting place-on tapswitch 'Remember the place (KDE)' $H0 place null
+sleep 2; note "fullscreen remembering $(swtok 'Start in fullscreen')"
+setting fullscreen-off tapswitch 'Start in fullscreen' $H0 fullscreen null
+setting place-on tapswitch 'Remember the place' $H0 place null
 setting mouse-off tapswitch 'Mouse as touch' $H0 mouse null
 setting gestures-on tapswitch 'Mouse shortcuts as touch gestures' $H0 gestures null
 tapswitch 'Debug app'; awaitv "gset debug_app" null 20; note "debug app off $(gset debug_app)"
@@ -167,8 +170,8 @@ fv() { grep -vE '^(page_[a-z]+|list_pane|head_version|page_title) ' $O/texts-$2.
 stperf() { fact Perftest $O/texts-st-storage.txt | sed 's/App //; s/Data //; s/Cache //'; }   # Perftest's row on the page Storage as Performance writes it
 SV=$(cat $O/settings-version.txt); RT=$(prop ro.ahl.build.runtime); RT=${RT:-unknown}
 chk "the head: AHL's version ($SV)" "grep -qx 'head_version MaterialTextView Version $SV' $O/texts-head.txt"
-chk "Apps: the search finds by name, emptied it lists all again" "st 'search hello: Hello,' && st 'search none: Hello,Not Aurora Store,Perftest,'"
-chk "Apps: sorted by size (the largest first), then by name" "st 'sort size: Hello,Perftest,Not Aurora Store,' && st 'sort name: Hello,Not Aurora Store,Perftest,'"
+chk "Apps: the search finds by name, emptied it lists all again" "st 'search hello: Hello,' && st 'search none: AHL Settings,Hello,Not Aurora Store,Perftest,'"
+chk "Apps: sorted by size (the largest first), then by name" "grep '^sort size: ' $O/steps.txt | sed 's/AHL Settings,//' | grep -qx 'sort size: Hello,Perftest,Not Aurora Store,' && st 'sort name: AHL Settings,Hello,Not Aurora Store,Perftest,'"
 chk "Apps: «Install APK» opens Android's file picker (DocumentsUI)" "st 'install apk: com.android.documentsui'"
 chk "Apps: «Get apps (Aurora Store)» asks first, «Not now» sets nothing up" "st 'get apps asks' && st 'get apps not now'"
 VN=$(sed -n 's/^ *versionName=//p' $O/pkg-hello.txt | head -1); VC=$(grep -o 'versionCode=[0-9]*' $O/pkg-hello.txt | head -1 | cut -d= -f2); TS=$(grep -o 'targetSdk=[0-9]*' $O/pkg-hello.txt | head -1 | cut -d= -f2)
@@ -176,9 +179,13 @@ chk "an app's details: version ($VN ($VC)) and target SDK ($TS) as the package m
 chk "... «Start» starts it; then its status is no more «stopped» and it has a last start" "st 'start: $H0' && grep -q '^after start status Enabled|last [A-Z][a-z]* [0-9]' $O/steps.txt"
 for k in bar window fullscreen remember place mouse gestures; do chk "... its setting $k: chosen, it is the app's in AppConfig" "st '$k set'"; done
 chk "... the debug app: Android's setting debug_app is the app" "st 'debug app $H0'"
-chk "... «Remember the size» off: fullscreen at the start is forgotten, its switch off and disabled; on again: enabled" "st 'fullscreen without remembering [o-] null' && st 'fullscreen remembering [o]'"
-chk "... the choices shown again after AHL Settings starts anew" "st 'again: bar on window on fullscreen off remember off place off mouse on gestures off debug on'"
-for k in bar-default window-default remember-on fullscreen-again fullscreen-off place-on mouse-off gestures-on; do chk "... back: $k" "st '$k set'"; done
+chk "... «Remember the size» off: the size and fullscreen stay as they are set" "st 'fullscreen without remembering [x] 1' && st 'fullscreen remembering [x]'"
+WM=$(sed -n 's/^window beyond \[*\([0-9]*\),.*most \[*\([0-9]*\),.*/\1 \2/p' $O/steps.txt)
+chk "... a width beyond the desktop's area is the area's ($WM)" "[ -n '$WM' ] && [ '${WM% *}' = '${WM#* }' ]"
+TW=$(sed -n 's/^window told \([0-9]*\) \[*\([0-9]*\),.*/\1 \2/p' $O/steps.txt)
+chk "... a size changed outside the open page is shown at once ($TW)" "[ -n '$TW' ] && [ '${TW% *}' = '${TW#* }' ]"
+chk "... the choices shown again after AHL Settings starts anew" "st 'again: bar on fullscreen on remember off place off mouse on gestures off debug on'"
+for k in bar-default remember-on fullscreen-off place-on mouse-off gestures-on; do chk "... back: $k" "st '$k set'"; done
 chk "... the debug app off: debug_app none" "st 'debug app off null'"
 chk "... «Uninstall…» asks in Android's dialog (PackageInstaller), OK: the app is gone, its details close" "grep -q '^uninstall asks: [1-9]' $O/steps.txt && st 'uninstalled: 0' && st 'details closed'"
 chk "Input: an app's mouse shortcuts off and on (AppConfig gestures)" "st 'input gestures off' && st 'input gestures on'"
