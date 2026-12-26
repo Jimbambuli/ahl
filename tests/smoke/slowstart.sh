@@ -77,4 +77,22 @@ chk "... until its socket is there ($r1)" "[ $r1 = 0 ]"
 rm $X/rs/vtest; echo gone > $X/rs/server.log; kill $RENDER_SERVER; wait $RENDER_SERVER 2> /dev/null; t=$SECONDS
 render_server_ready $X/rs 2> $O/render2.txt; r1=$?
 chk "one that ended is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 1 ] && grep -q 'no socket: gone' $O/render2.txt"
+
+# a sandbox's start that ended while it moved a package's data into the app's root (box.sh in a Flatpak: group, place): the next one goes on, nothing is lost
+eval "$(sed -n '/^    plain() {/,/^      place \$AHL_APPS/p' $T/broker/box.sh)"
+AHL_APPS=$X/apps d=$X/apps/sys G=$X/apps/sys/pkg CP=misc/profiles/cur/0
+whole() { [ "$(cat $AHL_APPS/$1/ce/f $AHL_APPS/$1/de/f $AHL_APPS/$1/prof/f | tr '\n' ' ')" = "ce de prof " ] && [ -L $AHL_APPS/$1 ] && [ -f $d/root/data/$1/f ] && [ -f $d/root/user_de/0/$1/f ]; }
+for p in p.ce p.de p.pkg; do mkdir -p $AHL_APPS/$p/{ce,de,prof}; for k in ce de prof; do echo $k > $AHL_APPS/$p/$k/f; done; done
+mkdir -p $d/root/data $d/root/user_de/0 $d/root/$CP $G
+( group p.ce p.de p.pkg ) > $O/move.txt 2>&1
+chk "a package's data is moved into the root" "whole p.ce && whole p.de && whole p.pkg"
+rm $AHL_APPS/p.ce/ce $AHL_APPS/p.de/de $AHL_APPS/p.pkg   # as after a move without its link
+( group p.ce p.de p.pkg ) > $O/move2.txt 2>&1; r1=$?
+chk "a move that was interrupted goes on at the next start ($r1)" "[ $r1 = 0 ] && whole p.ce && whole p.de && whole p.pkg && [ ! -s $O/move2.txt ]"
+rm $AHL_APPS/p.ce/ce $AHL_APPS/p.de/de $AHL_APPS/p.pkg/prof; mkdir -p $AHL_APPS/p.ce/ce/cache $AHL_APPS/p.de/de/{cache,code_cache} $AHL_APPS/p.pkg/prof   # and installd's anew
+( group p.ce p.de p.pkg ) > $O/move3.txt 2>&1; r1=$?
+chk "... also when installd has made the directories anew ($r1)" "[ $r1 = 0 ] && whole p.ce && whole p.de && whole p.pkg && [ ! -s $O/move3.txt ]"
+rm $AHL_APPS/p.ce/ce; mkdir $AHL_APPS/p.ce/ce; echo other > $AHL_APPS/p.ce/ce/g
+( group p.ce ) > $O/move4.txt 2>&1; r1=$?
+chk "... but data in both places is not chosen from ($r1)" "[ $r1 = 1 ] && [ -f $AHL_APPS/p.ce/ce/g ] && [ -f $d/root/data/p.ce/f ] && grep -q 'data at' $O/move4.txt"
 exit $ok
