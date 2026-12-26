@@ -1,13 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="60 38 392 392" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="24 6 464 464" role="img" aria-labelledby="title">
   <title id="title">AHL (symbolic)</title>
   <style id="current-color-scheme" type="text/css">
     .ColorScheme-Text { color: #2e3436; }
   </style>
-  <!-- the same figure in one colour of the theme's: the eyes, the beak and the belly are cut out -->
+  <!-- the same head in one colour of the theme's: the eyes and the beak are cut out -->
   <g class="ColorScheme-Text" fill="currentColor">
-    <path d="M203.43 84.92 L177.43 46.92 A9 9 0 0 0 162.57 57.08 L188.57 95.08 Z M323.43 95.08 L349.43 57.08 A9 9 0 0 0 334.57 46.92 L308.57 84.92 Z"/>
-    <path fill-rule="evenodd" d="M256 66 C180 66 120 118 120 192 L120 200 C120 217 130 226 146 226 L168 226 C146 240 128 262 117 288 C104 318 97 340 109 346 C119 351 133 337 146 317 C151 378 197 416 256 416 C315 416 361 378 366 317 C379 337 393 351 403 346 C415 340 408 318 395 288 C384 262 366 240 344 226 L366 226 C382 226 392 217 392 200 L392 192 C392 118 332 66 256 66 Z M256 280 C239 256 192 260 184 308 C178 358 212 394 256 394 C300 394 334 358 328 308 C320 260 273 256 256 280 Z M256 170 C271 170 286 179.1 286 186.3 C286 195.8 268.6 208 256 208 C243.4 208 226 195.8 226 186.3 C226 179.1 241 170 256 170 Z M189 150 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M279 150 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M203 153 a12 12 0 1 0 24 0 a12 12 0 1 0 -24 0 Z M285 153 a12 12 0 1 0 24 0 a12 12 0 1 0 -24 0 Z"/>
-    <path transform="rotate(6 210 412)" d="M168 412 a42 17 0 1 0 84 0 a42 17 0 1 0 -84 0 Z"/>
-    <path transform="rotate(-6 302 412)" d="M260 412 a42 17 0 1 0 84 0 a42 17 0 1 0 -84 0 Z"/>
+    <path d="M163.78 169.87 L117.78 91.87 A16 16 0 0 0 90.22 108.13 L136.22 186.13 Z M375.78 186.13 L421.78 108.13 A16 16 0 0 0 394.22 91.87 L348.22 169.87 Z"/>
+    <path fill-rule="evenodd" d="M256 142 C136 142 40 232 40 352 L40 384 C40 412 58 430 86 430 L426 430 C454 430 472 412 472 384 L472 352 C472 232 376 142 256 142 Z M132 282 a40 40 0 1 0 80 0 a40 40 0 1 0 -80 0 Z M300 282 a40 40 0 1 0 80 0 a40 40 0 1 0 -80 0 Z M157 288 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M311 288 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M256 316 C286 316 316 334 316 349 C316 368 281 392 256 392 C231 392 196 368 196 349 C196 334 226 316 256 316 Z"/>
   </g>
 </svg>
