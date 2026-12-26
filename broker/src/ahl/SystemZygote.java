@@ -95,7 +95,11 @@ final class SystemZygote {
                 // its sandbox shows the sockets of the native service dnsresolver (box.sh appzygote; fwmarkd is the last of them)
                 java.io.File sockets = new java.io.File("/dev/socket/fwmarkd");
                 for (int i = 0; i < 500 && !sockets.exists(); i++) Thread.sleep(10);
-                AppZygote.system().started();   // (its socket: who asks for a process waits for it)
+                // its start is under way until its socket is there: the idle check ended a slow one that was still making its directories
+                AppZygote z = AppZygote.system();
+                Thread w = new Thread(() -> {
+                    try { z.await(); } catch (Throwable e) { D.warn("system zygote: " + android.util.Log.getStackTraceString(e)); } finally { z.started(); }
+                }, "system-zygote-ahead"); w.setDaemon(true); w.start();
             } catch (Throwable e) { D.warn("system zygote: " + android.util.Log.getStackTraceString(e)); }   // the first request starts it then
             Thread t = new Thread(SystemZygote::startApp, "app-zygote-ahead"); t.setDaemon(true); t.start();
         });
@@ -570,7 +574,7 @@ final class SystemZygote {
         private long launched;
         private String name, base;
 
-        private static final int START_S = 60;   // a slow machine takes more than 15 s; one that is ended too early starts again and again
+        private static final int START_S = 60;   // a slow machine takes more than 15 s
 
         /** Until the zygote listens; each caller waits here, none with the lock of all sandboxes */
         synchronized void await() throws Exception {
