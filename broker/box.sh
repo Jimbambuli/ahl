@@ -299,14 +299,18 @@ if [ "$role" = appzygote ]; then
         [ -L $s ] && [ -d $t ] && plain ${k#*:} && [ $s -ef $t ] && continue   # there since an earlier start (told without a process: 60 packages at every start)
         [ -n "$o" ] || o=$(readlink -f $1)
         # a link that leads nowhere: its directory moved into G below, the data is in the root
-        if [ -L $s ] && [ ! -e $s ]; then mkdir -p $t; ln -sfn --relative $t $s; continue; fi
-        if [ -d $s ] && [ ! -L $s ]; then r=$o/${k%%:*}; else r=$(readlink -f $s); fi   # (as above: a new world has 180 of them)
+        if [ -L $s ] && [ ! -e $s ]; then mkdir -p $t; ln -sfnT --relative $t $s; continue; fi
+        # a start that ended between the move and the link below: the data is in the root; installd has made the directory anew since, which goes only when empty
+        if [ -d $s ] && [ ! -L $s ]; then r=$o/${k%%:*}
+          if [ -d $t ] && plain ${k#*:} && ! rmdir $t 2> /dev/null; then rmdir $s/cache $s/code_cache $s 2> /dev/null || true; [ -d $s ] || r=$t; fi
+        elif [ ! -L $s ] && [ -d $t ] && plain ${k#*:}; then r=$t
+        else r=$(readlink -f $s); fi   # (as above: a new world has 180 of them)
         case $r in $t|$o/${k%%:*}|$o/root/${k#*:}/$2) ;; *) echo "box.sh: $2: its data is not at $r" >&2; r=;; esac
         [ -L $s ] && [ "$r" = "$(readlink -f $t)" ] && [ ! -L $t ] && continue
         [ ! -d $t ] || [ "$r" = $t ] || rmdir $t 2> /dev/null || { echo "box.sh: $2: data at $t and $r" >&2; exit 1; }
         if [ -d "$r" ] && [ "$r" != $t ]; then { [ -w "${r%/*}" ] && [ -x "${r%/*}" ]; } || chmod u+wx "${r%/*}"; mv -T $r $t; else mkdir -p $t; fi
-        ln -sfn --relative $t $s; done; }
-    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { [ -d $AHL_APPS/$p ] || mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
+        ln -sfnT --relative $t $s; done; }
+    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { [ -d $AHL_APPS/$p ] || [ -d $G/$p ] || mkdir -p $AHL_APPS/$p; [ ! -d $AHL_APPS/$p ] || mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
       place $AHL_APPS/$p $p; done; }
     [ ${#PK[@]} = 0 ] && [ -n "$EP" ] && place $PD $pkg
     rm -rf $base.dev $S; mkdir $S; ln -s $S $base.dev
@@ -422,7 +426,7 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
     exec 9> $R/cmd.lock; flock -s 9   # the broker does not end meanwhile (ahl.DeviceLife)
     mkdir -p $SH
     # the command that started the broker (ahl: AHL_WAIT): until that one serves, or failed
-    if [ -n "$AHL_WAIT" ]; then for i in $(seq 600); do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
+    if [ -n "$AHL_WAIT" ]; then while [ $SECONDS -lt $AHL_WAIT ]; do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
     [ -e $SH/failed ] && exit 1
     [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 68; }
     mapfile -t ie < $WP/environ
