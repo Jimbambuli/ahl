@@ -1,0 +1,10 @@
+# smoke part otheruid: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=421
+limit=3600
+files="otheruid.sh pkg.sh pkgtest.sh persist.sh persistlib.sh shell.sh shellcheck.sh smallpipes.py iso.sh isocheck.sh webview.sh audiotrack.sh keyctx.sh lock.sh pidns.sh nspid.py appdrive.py notifyd.py viewdump.py deskfake.py devfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-otheruid   # the world of a desktop user whose uid is not 1000: parts of this list in a user namespace with another uid
+  if guard $O env bash $TREE/broker/otheruid.sh $TREE $O > $O.txt 2>&1; then echo "otheruid ok $(( $(date +%s)-T0 )) s ($O)"; else echo "otheruid FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed otheruid; fi
+}

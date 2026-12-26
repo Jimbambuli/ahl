@@ -149,6 +149,13 @@ final class Broker {
         }
     }
 
+    /** The uid the kernel has for pid, -1 if there is no such process. */
+    private static int kernelUid(int pid) {
+        long[] uid = {-1};
+        Process.readProcLines("/proc/" + pid + "/status", new String[] {"Uid:"}, uid);
+        return (int) uid[0];
+    }
+
     /** The SELinux context of a process the system zygote forks for uid, or of the shell, as seapp_contexts gives it. Null for a system uid without an app here: a service that decides by the context (keystore2) refuses it. */
     static String context(int uid) {
         switch (UserHandle.getAppId(uid)) {
@@ -246,8 +253,10 @@ final class Broker {
         SystemZygote.reportProtection();
         ProcessMemory.reportHeaps();
         reportFsVerity();
-        // the kernel reports the uid of a process' sandbox, not the one it was started for: Process.getUidForPid takes the broker's record of the start (Rpc.uidOf)
-        android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
+        // the kernel reports the uid of a process' sandbox, not the one it was started for: Process.getUidForPid takes the broker's record of the start (Rpc.uidOf);
+        // one without a record, this process above all, is the system's if it has the desktop user's uid, as this one
+        final int kernelUid = kernelUid(Process.myPid());
+        android.os.Process.setRecordedUidOfPid(pid -> { int u = Rpc.uidOf(pid); return u < 0 && kernelUid(pid) == kernelUid ? Process.myUid() : u; });
         Hals.serveControl();
         // the shell's socket is there from here on: the command that started the world makes its sandbox and its VM ready while the services start
         serveAt(sockDir + "/shell.sock", new ShellSm(), Process.SHELL_UID, 0, context(Process.SHELL_UID));
