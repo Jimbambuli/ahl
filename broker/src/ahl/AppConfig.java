@@ -315,7 +315,7 @@ final class AppConfig {
                         catch (ReflectiveOperationException e) { throw new IllegalStateException("forceStopPackage: " + e, e); }
                     }
                     return null;
-                case "size": {   // of the app's next window, in the desktop's logical pixels
+                case "size": {   // of the app's next window, in the screen's pixels
                     if (x == null) throw new IllegalArgumentException("size: width and height");
                     String size = DesktopTasks.size(SystemServices.ctx, x.getInt("width"), x.getInt("height"));
                     check(pkg, "size", size);
