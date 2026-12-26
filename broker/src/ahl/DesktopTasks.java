@@ -242,7 +242,7 @@ final class DesktopTasks {
                         states.put(id, line);
                         hidden(id, st.contains("away"));
                         String pkg = pkgOf.get(id);
-                        if (pkg != null && remembers(pkg)) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
+                        if (pkg != null && remembers(pkg) && !maximizes) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
                         if (pkg != null && st.contains("fullscreen")) forgetShape(id, pkg);
                     } else if (w[0].equals("session") && w.length > 2 && !w[1].matches("-?[0-9]+")) {
                         // the desktop's new session of an app's windows (its app id): kept for its next windows
@@ -431,7 +431,7 @@ final class DesktopTasks {
             String session = AppConfig.get(pkg, "session");
             send("session " + id + " " + (session != null ? session : "-"));
         }
-        if ("1".equals(AppConfig.get(pkg, "fullscreen"))) send("fullscreen " + id);
+        if (!maximizes && "1".equals(AppConfig.get(pkg, "fullscreen"))) send("fullscreen " + id);
     }
 
     private static void remember(int id) {
