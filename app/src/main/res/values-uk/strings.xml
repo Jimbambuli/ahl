@@ -80,7 +80,7 @@
     <string name="setup_reason_other">сталася помилка</string>
     <string name="missing_features">%1$s потребує %2$s, чого немає в цій системі. Застосунок може не працювати.</string>
     <string name="limits">AHL працює з обмеженнями: %1$s.</string>
-    <string name="limit_sound">немає звуку (немає PipeWire)</string>
+    <string name="limit_sound">немає звуку (немає ні PipeWire, ні PulseAudio)</string>
     <string name="limit_gpu">немає графічного прискорення (немає GPU)</string>
     <string name="limit_portal">портал робочого столу не відповідає</string>
     <string name="limit_isolated">знижений захист ізольованих процесів</string>
@@ -409,7 +409,7 @@
     <string name="trouble_paths">Графіка і звук</string>
     <string name="trouble_graphics">Графіка</string>
     <string name="trouble_sound">Звук</string>
-    <string name="trouble_no_pipewire">немає PipeWire</string>
+    <string name="trouble_no_sound_server">немає ні PipeWire, ні PulseAudio</string>
     <string name="trouble_features">Можливості</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Параметри розробника</string>

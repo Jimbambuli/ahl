@@ -74,7 +74,7 @@
     <string name="setup_reason_other">エラーが発生しました</string>
     <string name="missing_features">%1$s には %2$s が必要ですが、このシステムにはありません。正しく動作しない可能性があります。</string>
     <string name="limits">AHL は制限付きで動作しています: %1$s。</string>
-    <string name="limit_sound">音声なし(PipeWire なし)</string>
+    <string name="limit_sound">音声なし(PipeWire / PulseAudio なし)</string>
     <string name="limit_gpu">グラフィックアクセラレーションなし(GPU なし)</string>
     <string name="limit_portal">デスクトップポータルが応答しません</string>
     <string name="limit_isolated">分離プロセスの保護が低下しています</string>
@@ -403,7 +403,7 @@
     <string name="trouble_paths">グラフィックスとサウンド</string>
     <string name="trouble_graphics">グラフィックス</string>
     <string name="trouble_sound">サウンド</string>
-    <string name="trouble_no_pipewire">PipeWire なし</string>
+    <string name="trouble_no_sound_server">PipeWire / PulseAudio なし</string>
     <string name="trouble_features">機能</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">開発者向けオプション</string>

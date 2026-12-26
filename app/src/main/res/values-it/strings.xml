@@ -78,7 +78,7 @@
     <string name="setup_reason_other">si è verificato un errore</string>
     <string name="missing_features">%1$s richiede %2$s, che questo sistema non ha. Potrebbe non funzionare.</string>
     <string name="limits">AHL funziona con limitazioni: %1$s.</string>
-    <string name="limit_sound">nessun audio (nessun PipeWire)</string>
+    <string name="limit_sound">nessun audio (nessun PipeWire né PulseAudio)</string>
     <string name="limit_gpu">nessuna accelerazione grafica (nessuna GPU)</string>
     <string name="limit_portal">il portale del desktop non risponde</string>
     <string name="limit_isolated">protezione ridotta dei processi isolati</string>
@@ -407,7 +407,7 @@
     <string name="trouble_paths">Grafica e audio</string>
     <string name="trouble_graphics">Grafica</string>
     <string name="trouble_sound">Audio</string>
-    <string name="trouble_no_pipewire">nessun PipeWire</string>
+    <string name="trouble_no_sound_server">nessun PipeWire né PulseAudio</string>
     <string name="trouble_features">Funzionalità</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opzioni sviluppatore</string>

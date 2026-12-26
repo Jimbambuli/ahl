@@ -74,7 +74,7 @@
     <string name="setup_reason_other">发生错误</string>
     <string name="missing_features">%1$s 需要 %2$s，但此系统没有。它可能无法正常运行。</string>
     <string name="limits">AHL 在受限状态下运行：%1$s。</string>
-    <string name="limit_sound">没有声音(没有 PipeWire)</string>
+    <string name="limit_sound">没有声音(没有 PipeWire 或 PulseAudio)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
     <string name="limit_portal">桌面门户没有响应</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
@@ -403,7 +403,7 @@
     <string name="trouble_paths">图形和声音</string>
     <string name="trouble_graphics">图形</string>
     <string name="trouble_sound">声音</string>
-    <string name="trouble_no_pipewire">没有 PipeWire</string>
+    <string name="trouble_no_sound_server">没有 PipeWire 或 PulseAudio</string>
     <string name="trouble_features">功能</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">开发者选项</string>

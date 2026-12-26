@@ -80,7 +80,7 @@
     <string name="setup_reason_other">došlo k chybě</string>
     <string name="missing_features">%1$s vyžaduje %2$s, které tento systém nemá. Aplikace nemusí fungovat.</string>
     <string name="limits">AHL běží s omezeními: %1$s.</string>
-    <string name="limit_sound">žádný zvuk (chybí PipeWire)</string>
+    <string name="limit_sound">žádný zvuk (chybí PipeWire i PulseAudio)</string>
     <string name="limit_gpu">žádná grafická akcelerace (chybí GPU)</string>
     <string name="limit_portal">portál pracovní plochy neodpovídá</string>
     <string name="limit_isolated">omezená ochrana izolovaných procesů</string>
@@ -409,7 +409,7 @@
     <string name="trouble_paths">Grafika a zvuk</string>
     <string name="trouble_graphics">Grafika</string>
     <string name="trouble_sound">Zvuk</string>
-    <string name="trouble_no_pipewire">bez PipeWire</string>
+    <string name="trouble_no_sound_server">bez PipeWire ani PulseAudio</string>
     <string name="trouble_features">Funkce</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Možnosti pro vývojáře</string>

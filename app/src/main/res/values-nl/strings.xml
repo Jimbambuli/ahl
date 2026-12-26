@@ -76,7 +76,7 @@
     <string name="setup_reason_other">er is een fout opgetreden</string>
     <string name="missing_features">%1$s vereist %2$s, wat dit systeem niet heeft. De app werkt mogelijk niet.</string>
     <string name="limits">AHL draait met beperkingen: %1$s.</string>
-    <string name="limit_sound">geen geluid (geen PipeWire)</string>
+    <string name="limit_sound">geen geluid (geen PipeWire of PulseAudio)</string>
     <string name="limit_gpu">geen grafische versnelling (geen GPU)</string>
     <string name="limit_portal">het bureaubladportaal antwoordt niet</string>
     <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
@@ -405,7 +405,7 @@
     <string name="trouble_paths">Beeld en geluid</string>
     <string name="trouble_graphics">Beeld</string>
     <string name="trouble_sound">Geluid</string>
-    <string name="trouble_no_pipewire">geen PipeWire</string>
+    <string name="trouble_no_sound_server">geen PipeWire of PulseAudio</string>
     <string name="trouble_features">Functies</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Ontwikkelaarsopties</string>
