@@ -3,17 +3,40 @@
     <style name="Card" parent="Widget.Material3.CardView.Filled">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:layout_marginBottom">@dimen/card_gap</item>
         <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
-        <item name="cardCornerRadius">24dp</item>
+        <item name="cardCornerRadius">@dimen/card_corner</item>
     </style>
     <style name="CardBody">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">16dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:paddingVertical">@dimen/card_pad</item>
     </style>
-    <style name="Theme.Starter" parent="Theme.Material3.DayNight.NoActionBar" />
+    <!-- sizes of text: 16 sp is the desktop's text (the display's density follows it) -->
+    <style name="Text.PageTitle" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textSize">20sp</item>
+    </style>
+    <style name="Text.Head" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textSize">18sp</item>
+    </style>
+    <style name="Text.Hint" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="Choice" parent="Widget.Material3.CompoundButton.RadioButton">
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+    </style>
+    <style name="Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+    </style>
+    <style name="Theme.Starter" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="textAppearanceHeadlineSmall">@style/Text.PageTitle</item>
+        <item name="textAppearanceTitleLarge">@style/Text.Head</item>
+        <item name="textAppearanceBodySmall">@style/Text.Hint</item>
+        <item name="radioButtonStyle">@style/Choice</item>
+        <item name="materialSwitchStyle">@style/Switch</item>
+    </style>
     <style name="Theme.Starter.Confirm">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

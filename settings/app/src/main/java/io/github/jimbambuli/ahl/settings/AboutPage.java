@@ -51,6 +51,7 @@ final class AboutPage extends Page {
 
         Ui.heading(column, R.string.about_versions_title);
         LinearLayout versions = Ui.card(column);
+        Ui.fact(versions, "AHL", a.ahlVersion());
         Ui.fact(versions, a.getString(R.string.app_name), a.versionName() + " (" + a.getString(R.string.build_commit) + ")");
         Ui.fact(versions, a.getString(R.string.about_runtime), a.prop("runtime"));
         String digitalis = a.prop("digitalis"), bt = a.prop("binary_translation");

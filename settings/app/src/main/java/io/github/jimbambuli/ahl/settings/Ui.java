@@ -27,6 +27,10 @@ final class Ui {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
 
+    static int size(Context c, int dimen) {
+        return c.getResources().getDimensionPixelSize(dimen);
+    }
+
     static int color(Context c, int attr) {
         TypedValue tv = new TypedValue();
         c.getTheme().resolveAttribute(attr, tv, true);
@@ -65,7 +69,7 @@ final class Ui {
         Context c = column.getContext();
         TextView t = text(c, c.getString(title), com.google.android.material.R.attr.textAppearanceTitleSmall);
         t.setTextColor(color(c, androidx.appcompat.R.attr.colorPrimary));
-        t.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 8));
+        t.setPadding(dp(c, 16), size(c, R.dimen.heading_top), dp(c, 16), size(c, R.dimen.heading_bottom));
         column.addView(t);
         return t;
     }
@@ -74,13 +78,13 @@ final class Ui {
         Context c = column.getContext();
         MaterialCardView card = new MaterialCardView(c, null, com.google.android.material.R.attr.materialCardViewFilledStyle);
         card.setCardBackgroundColor(color(c, com.google.android.material.R.attr.colorSurfaceContainer));
-        card.setRadius(dp(c, 24));
+        card.setRadius(size(c, R.dimen.card_corner));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(c, 12);
+        lp.bottomMargin = size(c, R.dimen.card_gap);
         column.addView(card, lp);
         LinearLayout rows = new LinearLayout(c);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(0, dp(c, 4), 0, dp(c, 4));
+        rows.setPadding(0, size(c, R.dimen.card_edge), 0, size(c, R.dimen.card_edge));
         card.addView(rows, new ViewGroup.LayoutParams(-1, -2));
         return rows;
     }
@@ -94,14 +98,22 @@ final class Ui {
         card.addView(d, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    /** A thin line that sets the list's last page apart. */
+    static void line(LinearLayout nav) {
+        Context c = nav.getContext();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(dp(c, 16), size(c, R.dimen.nav_line), dp(c, 16), size(c, R.dimen.nav_line));
+        nav.addView(new MaterialDivider(c), lp);
+    }
+
     /** A row: title, the line below it (or none), at the end the view end (or none); click null: only shows. */
     static LinearLayout row(LinearLayout card, CharSequence title, CharSequence summary, View end, View.OnClickListener click) {
         Context c = card.getContext();
         divide(card);
         LinearLayout r = new LinearLayout(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(dp(c, 56));
-        r.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+        r.setMinimumHeight(size(c, R.dimen.row));
+        r.setPadding(dp(c, 16), size(c, R.dimen.row_pad), dp(c, 16), size(c, R.dimen.row_pad));
         LinearLayout texts = new LinearLayout(c);
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView t = text(c, title, com.google.android.material.R.attr.textAppearanceBodyLarge);
@@ -130,7 +142,7 @@ final class Ui {
         divide(card);
         LinearLayout r = new LinearLayout(c);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+        r.setPadding(dp(c, 16), size(c, R.dimen.row_pad), dp(c, 16), size(c, R.dimen.row_pad));
         r.addView(secondary(c, name));
         TextView v = text(c, value, com.google.android.material.R.attr.textAppearanceBodyLarge);
         v.setTextIsSelectable(true);
@@ -142,7 +154,7 @@ final class Ui {
     static TextView note(LinearLayout card, CharSequence s) {
         Context c = card.getContext();
         TextView t = secondary(c, s);
-        t.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
+        t.setPadding(dp(c, 16), size(c, R.dimen.row_pad), dp(c, 16), size(c, R.dimen.row_pad));
         card.addView(t, new LinearLayout.LayoutParams(-1, -2));
         return t;
     }
