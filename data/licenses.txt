@@ -9,6 +9,7 @@
 # the world: what components/device.sh adds itself
 file ahl/device/system/bin/ahl_init_sockets                          vendor/ahl
 file ahl/device/system/lib64/libahl_d_*.so                           vendor/ahl
+file ahl/device/vendor/lib64/libahl_d_ids.so                        vendor/ahl
 file ahl/device/system/system_ext/bin/ahl_resolv                     vendor/ahl
 file ahl/device/system/system_ext/etc/init/ahl_resolv.rc             vendor/ahl
 file ahl/device/vendor/etc/init/ahl_*.rc                             vendor/ahl

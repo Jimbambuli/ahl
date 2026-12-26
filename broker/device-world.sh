@@ -115,7 +115,9 @@ cd /
 # the property views an app's sandbox and the broker (system_server) show (V/propviews/DOMAIN): what AOSP's policy lets the domain read
 PD="untrusted_app priv_app platform_app system_server"; VD=() L=()   # (views, as V/props)
 for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/$d); done; mkdir "${VD[@]}"; $B/links "${L[@]}"; wait $LCP
-env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
+# the programs started here and the broker are the system's (uid 1000), whatever the desktop user's uid is (jni/ids_device.c); logd too: with a uid of its own all of the world's lines would seem its own to it
+ID=(LD_PRELOAD=/system/lib64/libahl_d_ids.so AHL_UID=1000)
+env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
 # meanwhile, what nothing before the broker reads
 # the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
@@ -243,8 +245,8 @@ await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt
 await_socket /dev/socket/property_service 60 $PS || { log "no property service ($(kill -0 $PS 2> /dev/null && echo "still starting after 60 s" || echo "ended"))"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (init.rc's own export)
-E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
-env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
+E0=(env -i PATH=/system/bin HOME=$V/home "${ID[@]}" "${ENV[@]}")
+env -i PATH=/system/bin "${ID[@]}" /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped
 await_socket /dev/socket/logdw 60 || log "no logd socket"
 # init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*); beside it aconfigd (below)
@@ -299,7 +301,7 @@ TT= TC=; [ -z "$AHL_TEST_ADBD$AHL_TEST_TAPS" ] || [ ! -f $DV/test/adbd/world.sh 
 PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:odsign_prop:s0 $PV/; ln -sfn $PV /dev/__properties__
 # only the broker holds AHL_RUN/alive.lock (fd 6, not inherited): its sockets stay behind when it crashes, so a command in that
 # time sees no broker, waits for this sandbox to end and starts the next one (ahl start_broker)
-( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+( flock 6; exec env -u LD_LIBRARY_PATH "${ID[1]}" ${ID[0]}:/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=$([ ! -d $T/bin ] || echo $T/bin:)/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &

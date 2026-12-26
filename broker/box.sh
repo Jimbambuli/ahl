@@ -97,8 +97,10 @@ if [ "$role" = hal ]; then
   # its SELinux domain as init gives it (AHL_HAL_DOMAIN): its own checks (keystore2's) are AOSP's policy's decisions in it
   [ -n "$AHL_HAL_DOMAIN" ] && ie+=(AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=$AHL_HAL_DOMAIN)
   # thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent; system programs only (a vendor namespace does not reach /system/lib64)
-  [ "${1#/vendor/}" = "$1" ] && ie+=(LD_PRELOAD=/system/lib64/libahl_d_prio.so${AHL_HAL_CHOWN:+:/system/lib64/libahl_d_owner.so})
-  [ -n "$AHL_HAL_CAMERA" ] && ie+=(LD_PRELOAD=/vendor/lib64/libahl_v4l2.so)   # its capture devices (above)
+  # In a Flatpak also its uid (jni/ids_device.c), which the portal does not map
+  pl=; if [ "${1#/vendor/}" = "$1" ]; then pl=${FP:+/system/lib64/libahl_d_ids.so:}/system/lib64/libahl_d_prio.so${AHL_HAL_CHOWN:+:/system/lib64/libahl_d_owner.so}
+  else pl=${FP:+/vendor/lib64/libahl_d_ids.so}; [ -z "$AHL_HAL_CAMERA" ] || pl=${pl:+$pl:}/vendor/lib64/libahl_v4l2.so; fi   # (the camera HAL's capture devices, above)
+  [ -z "$pl" ] || ie+=(LD_PRELOAD=$pl); [ -z "$FP" ] || ie+=(AHL_UID=$uid)
   # the composer (AHL_HAL_DISPLAY): its display is the desktop's Wayland socket (absent: no windows) and the broker's sockets for input and tasks
   wl=; if [ -n "$AHL_HAL_DISPLAY" ]; then
     wl=$WAYLAND_DISPLAY; [ -n "$wl" ] && [ "${wl#/}" = "$wl" ] && wl=$XDG_RUNTIME_DIR/$wl

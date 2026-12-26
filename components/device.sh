@@ -136,11 +136,12 @@ for l in sys.stdin:
     done
   done
   local S=$X/$A_OUT/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang; CL="$CL $A_CLANG"
-  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c,hostname_device.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c,hostname_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
+  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c,hostname_device.c ids:ids_device.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c,hostname_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
     $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/$ARCH-linux-android/35/crtbegin_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_so/android_$A_VARIANT/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/$ARCH-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/$ARCH-linux-android/35/crtend_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_so/android_$A_VARIANT/crtend_so.o 2>/dev/null | head -1) || return 1
   done
+  cp $OUT/system/lib64/libahl_d_ids.so $OUT/vendor/lib64/   # for the vendor's HALs, whose namespace has no /system/lib64
   mkdir -p $OUT/system/system_ext/bin $OUT/system/system_ext/etc/init
   $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
     $R/broker/jni/resolv_device.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o -L$S/usr/lib/$ARCH-linux-android/35 \
