@@ -36,17 +36,40 @@ final class AppConfig {
         try {
             if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
         } catch (IOException e) { D.warn("broker: " + FILE + ": " + e); }
-        if (all.keySet().removeIf(k -> k.endsWith(" sdk"))) save();
+        if (all.keySet().removeIf(k -> k.endsWith(" sdk")) | sizes(all)) save();
         return all;
+    }
+    /** A phone's or tablet's screen of an older version (key window) becomes the window's size. */
+    private static boolean sizes(Map<String, String> all) {
+        Map<String, String> old = Map.of("phone", "412x732", "phone-land", "732x412", "tablet", "1280x800", "tablet-port", "800x1280");
+        boolean any = false;
+        for (String k : new java.util.ArrayList<>(all.keySet())) if (k.endsWith(" window")) {
+            String size = old.get(all.remove(k));
+            if (size != null) all.put(k.replace(" window", " size"), size);
+            any = true;
+        }
+        return any;
     }
     static synchronized String get(String pkg, String key) {
         String o = ONCE.get(pkg + " " + key);
         return o != null ? o : all().get(pkg + " " + key);
     }
-    static synchronized void put(String pkg, String key, String value) {
+    static void put(String pkg, String key, String value) {
         String k = pkg + " " + key;
-        if (java.util.Objects.equals(value == null ? all().remove(k) : all().put(k, value), value)) return;
-        save();
+        synchronized (AppConfig.class) {
+            if (java.util.Objects.equals(value == null ? all().remove(k) : all().put(k, value), value)) return;
+            save();
+        }
+        changed(pkg);   // without the lock: WindowManager's threads take it under theirs
+    }
+    /** Tells AHL Settings' open page (its ContentObserver) that a setting of pkg (null: something of the desktop) is another one. */
+    static void changed(String pkg) {
+        android.content.Context ctx = SystemServices.ctx;
+        if (ctx == null) return;
+        long id = Binder.clearCallingIdentity();
+        try { ctx.getContentResolver().notifyChange(android.net.Uri.parse("content://" + AUTH + (pkg == null ? "" : "/" + pkg)), null); }
+        catch (RuntimeException e) { D.warn("app config: changed " + pkg + ": " + e); }   // (the content service is not there yet)
+        finally { Binder.restoreCallingIdentity(id); }
     }
     static synchronized void forget(String pkg) { if (all().keySet().removeIf(k -> k.startsWith(pkg + " "))) save(); }
     private static void save() {
@@ -94,8 +117,7 @@ final class AppConfig {
             case "mouse": ok = v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
-            case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
-            case "window": ok = v.equals("phone") || v.equals("phone-land") || v.equals("tablet") || v.equals("tablet-port"); break;
+            case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
             case "fullscreen": ok = v.equals("1"); break;
             case "remember": case "place": ok = v.equals("off"); break;
             case "menu": ok = v.equals("off"); break;
@@ -250,7 +272,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -264,6 +286,7 @@ final class AppConfig {
                         }
                     }
                     r.putBoolean("preparing", false);
+                    DesktopTasks.window(SystemServices.ctx, pkg, r);
                     return r;
                 }
                 case "put": case "once":
@@ -274,9 +297,8 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (x.containsKey("logs")) { logs(false); return null; }
-                    // the app's next window takes them; "remember off" forgets what is remembered
-                    if (x.containsKey("window") || x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
-                        if ("off".equals(x.getString("remember"))) { put(pkg, "size", null); put(pkg, "fullscreen", null); }
+                    // the app's next window takes them
+                    if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
                         return null;
                     }
@@ -293,6 +315,13 @@ final class AppConfig {
                         catch (ReflectiveOperationException e) { throw new IllegalStateException("forceStopPackage: " + e, e); }
                     }
                     return null;
+                case "size": {   // of the app's next window, in the desktop's logical pixels
+                    if (x == null) throw new IllegalArgumentException("size: width and height");
+                    String size = DesktopTasks.size(SystemServices.ctx, x.getInt("width"), x.getInt("height"));
+                    check(pkg, "size", size);
+                    put(pkg, "size", size);
+                    return null;
+                }
                 case "selftest": {
                     Bundle r = new Bundle();
                     r.putStringArrayList("limits", limits(pm));

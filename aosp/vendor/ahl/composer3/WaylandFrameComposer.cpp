@@ -500,6 +500,7 @@ struct WaylandFrameComposer::State {
         bool wantClient = false, framed = false;
         bool maximized = false, fullscreen = false, tiled = false;   // the desktop's states of the window (xdg_toplevel)
         std::string toldState;   // the states told to the broker last
+        bool restored = false, child = false;   // the desktop restores it from its session; it has a parent window
         Shadow shadow;
         int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
@@ -596,7 +597,6 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> pips;
     std::set<int32_t> minimized;   // the broker's "minimize ID" before the window: it is made minimized, until a new start wants it
     std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen before its first commit
-    std::map<int32_t, std::pair<int32_t, int32_t>> maxSizes;   // the broker's "maxsize ID W H" (display pixels): a fixed size
     // the broker's "aspect ID RATIO BARS": a non-resizable app's aspect ratio, the world's bars above and below it (pixels), and
     // "ratio ID LO HI ORIENT BARS": limits of the window's ratio between the bars (width / height, 0: none; ORIENT 1 stays
     // upright, 2 across), for keepAspect
@@ -622,9 +622,14 @@ struct WaylandFrameComposer::State {
     void updateAway(Task* t);
     void attention(int32_t id);
     bool kwin = false;   // the compositor has protocols of KDE's
+    // what the desktop does with windows (tellDesktop): it maximized the last new window unasked, the area it leaves a window
+    // (xdg_toplevel.configure_bounds, logical, 0: not told)
+    bool maximizes = false;
+    int32_t boundsW = 0, boundsH = 0;
+    std::string toldDesktop;   // the "desktop" line told to the broker last
+    void tellDesktop();
     void createLayer(Task* t, uint32_t level, const char* ns);
     void makeWindow(Task* t, const std::string& title, const std::string& appId);
-    void setMaxSize(Task* t);
     std::set<int32_t> exportAsked;   // the broker's "export ID" not yet answered
     void exportWindow(Task* t);
     std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
@@ -1131,6 +1136,14 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
     }
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
+        const bool floating = !maximized && !fullscreen && !tiled;
+        // a new window in its place of the last time: the place is the desktop's, the size the one it was made at (the app's setting)
+        if (!t->configured && floating && !t->sessionName.empty()) width = height = 0;
+        // a window's first configure says whether the desktop maximizes all (a phone's shell), unless it restores that window
+        if (!t->system() && !t->child && !t->restored && (floating || (maximized && !t->configured))) {
+            t->st->maximizes = maximized;
+            t->st->tellDesktop();
+        }
         // a configure of the window's own size restates it (KWin's of the fullscreen size after fullscreen, before the window
         // shows the size asked for): the size asked before stays
         const bool aspect = !t->system() && !maximized && !fullscreen && !tiled && t->st->aspects.count(t->id) != 0;
@@ -1168,7 +1181,13 @@ void toplevelClose(void* data, xdg_toplevel*) {
     }
     t->st->tell("close %d", t->id);
 }
-void toplevelBounds(void*, xdg_toplevel*, int32_t, int32_t) {}
+void toplevelBounds(void* data, xdg_toplevel*, int32_t width, int32_t height) {
+    auto* t = static_cast<State::Task*>(data);
+    if (t->system() || width <= 0 || height <= 0) return;   // (0: the desktop does not know it)
+    std::scoped_lock l(t->st->mu);
+    t->st->boundsW = width, t->st->boundsH = height;
+    t->st->tellDesktop();
+}
 void toplevelCapabilities(void*, xdg_toplevel*, wl_array*) {}
 const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose,
                                          .configure_bounds = toplevelBounds, .wm_capabilities = toplevelCapabilities};   // xdg_wm_base v6
@@ -1210,7 +1229,9 @@ void sessionReplaced(void* data, xdg_session_v1*) {
 }
 const xdg_session_v1_listener kSession = {.created = sessionCreated, .restored = sessionRestored, .replaced = sessionReplaced};
 void toplevelSessionRestored(void* data, xdg_toplevel_session_v1*) {
-    ALOGI("hwc3-wayland: task %d: the desktop puts its window where the app's was", static_cast<State::Task*>(data)->id);
+    auto* t = static_cast<State::Task*>(data);
+    t->restored = true;
+    ALOGI("hwc3-wayland: task %d: the desktop puts its window where the app's was", t->id);
 }
 void surfaceEnter(void* data, wl_surface*, wl_output*) {
     auto* t = static_cast<State::Task*>(data);
@@ -2794,6 +2815,17 @@ void State::tellState(Task* t) {
     tell("state %d%s", t->id, states.c_str());
 }
 
+// "desktop PLACE MAXIMIZES W H", when it changes (mu held): the desktop puts an app's next window where the last was (its
+// sessions; Mutter's restore a minimized window minimized, so KWin's only), it maximizes new windows unasked, the area it
+// leaves a window (logical, 0 0: not told)
+void State::tellDesktop() {
+    const std::string now = std::to_string(sessionManager != nullptr && kwin) + " " + std::to_string(maximizes) + " " +
+                            std::to_string(boundsW) + " " + std::to_string(boundsH);
+    if (now == toldDesktop) return;
+    toldDesktop = now;
+    tell("desktop %s", now.c_str());
+}
+
 // What the broker's side of a window asks of the desktop (its window bar, as GTK's header bar asks it): a move or resize
 // from the press the user holds on the window (its serial), the desktop's window menu at a point of the window (task
 // pixels), minimizing, maximizing. The desktop decides (mu held).
@@ -2949,6 +2981,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     xdg_toplevel_add_listener(t->toplevel, &kToplevel, t);
     xdg_toplevel_set_title(t->toplevel, title.c_str());
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
+    t->restored = false, t->child = parentOf != nullptr;
     if (parentOf != nullptr) xdg_toplevel_set_parent(t->toplevel, parentOf);
     // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
     // protocol (Mutter) the window decorates itself
@@ -2975,7 +3008,6 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
     } else {
         setMinSize(t);
-        setMaxSize(t);
         joinSession(t);   // before the first commit: the desktop puts it where the app's window was
         exportWindow(t);
         if (fullscreens.count(t->id) != 0) {   // the app's window was fullscreen when it closed (the broker remembers it)
@@ -3033,19 +3065,6 @@ void State::exportWindow(Task* t) {
         exportAsked.erase(t->id);
         tell("exported %d %s", t->id, t->exportHandle.c_str());
     }
-}
-
-// the task's fixed size (the broker's phone or tablet mode) as its window's largest (mu held), as its smallest is
-void State::setMaxSize(Task* t) {
-    auto it = maxSizes.find(t->id);
-    if (t->toplevel == nullptr) return;
-    if (it == maxSizes.end()) {
-        xdg_toplevel_set_max_size(t->toplevel, 0, 0);
-        return;
-    }
-    const int32_t w = static_cast<int32_t>(std::ceil(it->second.first / scale)), h = static_cast<int32_t>(std::ceil(it->second.second / scale));
-    xdg_toplevel_set_max_size(t->toplevel, w, h);
-    ALOGI("hwc3-wayland: task %d: largest size %dx%d", t->id, w, h);
 }
 
 // the task's window in its app's session of the desktop (mu held), where the broker told one: the first window of the app
@@ -3637,7 +3656,7 @@ void State::releaseHeld() {
 // bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
 // (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
-// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [away]"; of a system dialog's window (ID
+// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled] [away]", "desktop PLACE MAXIMIZES W H" (tellDesktop); of a system dialog's window (ID
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
@@ -3782,7 +3801,6 @@ void State::taskLine(const std::string& line) {
         exportAsked.erase(id);
         fullscreens.erase(id);
         minimized.erase(id);
-        maxSizes.erase(id);
         aspects.erase(id);
         sessionOf.erase(id);
         auto it = tasks.find(id);
@@ -3884,16 +3902,6 @@ void State::taskLine(const std::string& line) {
         if (it != tasks.end() && it->second->toplevel != nullptr) {
             setMinSize(it->second.get());
             if (it->second->configured) wl_surface_commit(it->second->surface);   // (double-buffered state)
-        }
-        return;
-    }
-    if (sscanf(line.c_str(), "maxsize %d %d %d", &id, &w, &h) == 3 || sscanf(line.c_str(), "maxsize %d -", &id) == 1) {
-        std::unique_lock l(mu);   // the task's fixed size (phone or tablet mode), "-": none
-        if (w > 0 && h > 0) maxSizes[id] = {w, h}; else maxSizes.erase(id);
-        auto it = tasks.find(id);
-        if (it != tasks.end() && it->second->toplevel != nullptr) {
-            setMaxSize(it->second.get());
-            if (it->second->configured) wl_surface_commit(it->second->surface);
         }
         return;
     }
@@ -4507,6 +4515,11 @@ void State::loop() {
                 ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)%s", tasksPath.c_str(),
                       icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
+                {
+                    std::scoped_lock l(mu);
+                    toldDesktop.clear();
+                    tellDesktop();
+                }
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
                 if (activeTask != 0) tell("focus %d", activeTask);
             }

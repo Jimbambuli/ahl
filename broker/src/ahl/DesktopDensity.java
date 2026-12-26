@@ -17,7 +17,7 @@ final class DesktopDensity {
 
     private static final float BODY = 16, LEAST = 0.8f, MOST = 1.25f;
     private static final long PORTAL_MS = 1000;
-    private static int scale120 = 120;   // the desktop's scale in 1/120
+    private static volatile int scale120 = 120;   // the desktop's scale in 1/120
     private static volatile float ratio = 1;   // the density of 160 dpi per logical pixel to the display's own one; read under WindowManager's lock
     private static boolean touch, display;    // display: WindowManager has the display (the composer told its scale)
 
@@ -46,6 +46,9 @@ final class DesktopDensity {
                     + (touch ? ", touch" : "") + (read ? "" : ", no answer of the Settings portal") + ") in " + (System.nanoTime() - t) / 1000000 + " ms");
         }
     }
+
+    /** The desktop's pixels per logical pixel */
+    static float scale() { return scale120 / 120f; }
 
     /** The composer's "scale N" */
     static synchronized void scale(int n) {
