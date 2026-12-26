@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="runtime/flatpak/io.github.Jimbambuli.AHL.svg" width="160" alt="AHL's icon: a penguin with antennas">
+</p>
+
 # AHL (work in progress)
 
 Android apps on the Linux desktop.
