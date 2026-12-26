@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AHL Settings' icon: AHL's (an adaptive icon; monochrome for themed icons) -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
-</adaptive-icon>
+<!-- AHL's icon (runtime/flatpak/io.github.Jimbambuli.AHL.svg); no adaptive icon, whose background is never transparent.
+     The Android robot is reproduced or modified from work created and shared by Google and
+     used according to terms described in the Creative Commons 3.0 Attribution License. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="464" android:viewportHeight="464">
+    <group android:translateX="-24" android:translateY="-6">
+        <path android:pathData="M163.78 169.87 L117.78 91.87 A16 16 0 0 0 90.22 108.13 L136.22 186.13 Z M375.78 186.13 L421.78 108.13 A16 16 0 0 0 394.22 91.87 L348.22 169.87 Z M256 142 C136 142 40 232 40 352 L40 384 C40 412 58 430 86 430 L426 430 C454 430 472 412 472 384 L472 352 C472 232 376 142 256 142 Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="90" android:endX="0" android:endY="430" android:startColor="#34BC7E" android:endColor="#1B8F5C" /></aapt:attr></path>
+        <path android:fillColor="#FFFFFF" android:pathData="M132 282 a40 40 0 1 0 80 0 a40 40 0 1 0 -80 0 Z M300 282 a40 40 0 1 0 80 0 a40 40 0 1 0 -80 0 Z" />
+        <path android:fillColor="#10151B" android:pathData="M157 288 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z M311 288 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M179.5 279 a7.5 7.5 0 1 0 15 0 a7.5 7.5 0 1 0 -15 0 Z M333.5 279 a7.5 7.5 0 1 0 15 0 a7.5 7.5 0 1 0 -15 0 Z" />
+        <path android:pathData="M256 316 C286 316 316 334 316 349 C316 368 281 392 256 392 C231 392 196 368 196 349 C196 334 226 316 256 316 Z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="316" android:endX="0" android:endY="392" android:startColor="#FFC93C" android:endColor="#F0930A" /></aapt:attr></path>
+        <path android:strokeColor="#B86E00" android:strokeWidth="10" android:strokeLineCap="round" android:pathData="M216 351 Q256 372 296 351" />
+    </group>
+</vector>
