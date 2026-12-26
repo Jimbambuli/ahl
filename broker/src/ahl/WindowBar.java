@@ -72,10 +72,10 @@ final class WindowBar {
             while (looper[0] == null) try { looper.wait(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         }
         handler = new Handler(looper[0]);
-        DesktopLook.start(() -> {   // the portal changes several keys together: the bars again, once
+        DesktopLook.listen(() -> {   // the portal changes several keys together: the bars again, once
             Handler h = handler;
             if (h != null) { h.removeCallbacks(RESTYLE); h.postDelayed(RESTYLE, 100); }
-        });
+        }, 0);
     }
 
     private static void on(int task, java.util.function.Consumer<Bars> what) {
@@ -126,7 +126,7 @@ final class WindowBar {
         if (i == null) return;
         boolean caption = !b.pip && !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
         boolean back = b.bar.equals("back"), nav = !b.pip && !b.fullscreen && b.bar.equals("nav");
-        int dpi = i.configuration.densityDpi;
+        int dpi = DesktopDensity.logical(i.configuration.densityDpi);
         if (b.caption != null && (!caption || b.caption.back != back || b.caption.dpi != dpi)) { b.caption.remove(i); b.caption = null; }
         if (b.nav != null && (!nav || b.nav.dpi != dpi)) { b.nav.remove(i); b.nav = null; }
         try {
@@ -200,7 +200,7 @@ final class WindowBar {
             D.log("window bar: dialog " + b.task + " " + shown);
         }
     }
-    private static int dpi() { return context.getResources().getConfiguration().densityDpi; }
+    private static int dpi() { return DesktopDensity.logical(context.getResources().getConfiguration().densityDpi); }
 
     private static final class Bars {
         final int task;
@@ -258,7 +258,7 @@ final class WindowBar {
             this.bars = bars;
             this.index = index;
             Configuration c = new Configuration(i != null ? i.configuration : context.getResources().getConfiguration());
-            dpi = c.densityDpi;
+            dpi = c.densityDpi = DesktopDensity.logical(c.densityDpi);   // as large as the desktop's
             height = Math.round(heightDp * dpi / 160f);
             if (i != null) {
                 Rect r = i.configuration.windowConfiguration.getBounds();
@@ -273,8 +273,10 @@ final class WindowBar {
             root = new SurfaceControl.Builder().setName(name + " of " + of()).setContainerLayer().setCallsite("ahl.WindowBar").build();
             WindowlessWindowManager wwm = new WindowlessWindowManager(c, root, null) {
                 @Override public void setConfiguration(Configuration n) {
-                    super.setConfiguration(n);
-                    bounds(n);
+                    Configuration own = new Configuration(n);
+                    own.densityDpi = DesktopDensity.logical(n.densityDpi);
+                    super.setConfiguration(own);
+                    bounds(own);
                 }
             };
             host = new SurfaceControlViewHost(ctx, d, wwm, "ahl.WindowBar");
@@ -450,7 +452,7 @@ final class WindowBar {
         private final Runnable hide;
 
         Pip(Bars bars, ActivityManager.RunningTaskInfo i) {
-            super(bars, i, 2, i.configuration.windowConfiguration.getBounds().height() * 160f / i.configuration.densityDpi, "PiP controls");
+            super(bars, i, 2, i.configuration.windowConfiguration.getBounds().height() * 160f / DesktopDensity.logical(i.configuration.densityDpi), "PiP controls");
             FrameLayout all = new FrameLayout(ctx);
             menu = new FrameLayout(ctx);
             menu.setBackgroundColor(0x99000000);

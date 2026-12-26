@@ -9,7 +9,7 @@
 #   build.sh pack [ARCH]     symbols/: the library with its functions' names, by its build id (docs/webview.md, A crash); release/: the APK, args.gn and SHA256SUMS; the lines for components/webview.sh and data/webview-sources.txt on stdout
 # env: AHL_WEBVIEW_DIR (all of it: sources, outputs, caches, temporary files; 67 GB with one architecture built, never emptied here), AHL_WEBVIEW_KEEP_GB (memory left to
 # the machine, default 16), AHL_WEBVIEW_MEM_GB (the build's limit, default 24; it starts when that and the rest are available), AHL_WEBVIEW_JOBS (default: one per 2 GB of the limit),
-# AHL_WEBVIEW_SECONDS (default 6600)
+# AHL_WEBVIEW_CPUS (a list as taskset takes it, default: the first ones, one per job), AHL_WEBVIEW_SECONDS (default 6600)
 set -eo pipefail
 H=$(dirname "$(readlink -f "$0")"); R=$(readlink -f "$H/../.."); W=${AHL_WEBVIEW_DIR:?the directory of the Chromium tree}; S=$W/src
 A=${2:-x86_64}; [[ ${1:-} != @(fetch|check) ]] || A=x86_64
@@ -86,7 +86,7 @@ compile() {
     say "compile: $j jobs, at most $m GB"
     # as many CPUs as jobs: the linker's code generation takes a thread per CPU it may use
     (cd $S && exec systemd-run --user --scope -q -p MemoryMax=${m}G -p MemorySwapMax=0 -p CPUWeight=10 -p IOWeight=10 \
-      nice -n 19 ionice -c3 taskset -c 0-$((j - 1)) third_party/siso/cipd/siso ninja --offline --batch --local_jobs=$j -C out/$A system_webview_64_apk) &
+      nice -n 19 ionice -c3 taskset -c ${AHL_WEBVIEW_CPUS:-0-$((j - 1))} third_party/siso/cipd/siso ninja --offline --batch --local_jobs=$j -C out/$A system_webview_64_apk) &
     p=$! low=0 r=
     # Siso ends with this script: it gets a terminal's Ctrl-C itself (a second one would abort it), else it is told
     trap 'trap "" INT; wait $p || true; say "stopped"; exit 130' INT
@@ -107,11 +107,12 @@ compile() {
 }
 
 pack() {
-  local v a g f to url c lic path tree n; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
+  local v a g f to url c lic path tree n u=$O/lib.unstripped/libwebviewchromium.so; v=$(git -C $S describe --tags --exact-match HEAD); a=ahl-webview-$v-$A.apk g=ahl-webview-$v-$A-args.gn
   [ "$(git -C $S status --porcelain --untracked-files=no | wc -l)" = 0 ] || die "$S has changes"
+  [ $A != arm64 ] || u=$O/android_clang_arm64_webview/lib.unstripped/libwebviewchromium.so   # there Chromium has a toolchain for the WebView's own profile
   mkdir -p $W/release; cp $O/apks/SystemWebView64.apk $W/release/$a; cp $O/args.gn $W/release/$g
-  n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $O/lib.unstripped/libwebviewchromium.so | sed -n 's/.*Build ID: //p')
-  [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $O/lib.unstripped/libwebviewchromium.so > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
+  n=$($S/third_party/llvm-build/Release+Asserts/bin/llvm-readelf -n $u | sed -n 's/.*Build ID: //p')
+  [ -n "$n" ] && mkdir -p $W/symbols && { [ -f $W/symbols/$n.so.xz ] || { xz -T4 -c $u > $W/symbols/$n.so.xz.part && mv $W/symbols/$n.so.xz.part $W/symbols/$n.so.xz; }; } || die "no symbols kept"
   echo "$n  $a" >> $W/symbols/index.txt; sort -u -o $W/symbols/index.txt $W/symbols/index.txt
   (cd $W/release && sha256sum $a $g > ahl-webview-$v-$A-SHA256SUMS)
   echo "components/webview.sh:"

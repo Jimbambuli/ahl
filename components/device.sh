@@ -1,13 +1,13 @@
-# The device world: /system, /vendor and /apex of the device build (bionic x86_64), as broker/device-world.sh runs it. Only what
+# The device world: /system, /vendor and /apex of the device build (bionic), as broker/device-world.sh runs it. Only what
 # data/device-modules.txt installs, no 32-bit files, APEXes unpacked as apexd activates them; init's build-time role (linker
 # configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"
 LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)   # the product of the tree $X: every m in the tree has the same environment (aosp_env)
 FLATPAK_ROOT=/app/ahl/device   # where the Flatpak has this world (flatpak/io.github.Jimbambuli.AHL.yml)
-HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_x86_64/android.hardware.graphics.composer3-service.ranchu
+HWC3=$A_OUT/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_$A_VARIANT/android.hardware.graphics.composer3-service.ranchu
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
-  ( source $R/components/webview.sh; webview_pick x86_64 && echo "webview $WV_SUM" ) || return 1   # the finished APK or the user's own
+  ( source $R/components/webview.sh; webview_pick $A_ISA && echo "webview $WV_SUM" ) || return 1   # the finished APK or the user's own
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
   hashfiles components/webview.sh data/webview-sources.txt tools/licenses.py tools/apex.sh tools/device-files.py data/aosp-test-keys.txt data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc broker/jni/hostname_device.c \
     aosp/vendor/ahl/appconfig tests/cts/adbd
@@ -16,28 +16,32 @@ build() {
   # the tree as the aosp component leaves it (another branch may have built in between)
   ( source $R/components/aosp.sh; sync_manifest && apply_series )
   ( source $R/components/aosp.sh; sync_vendor )
-  local mods=$(sed '/^absent /d; s/#.*//' $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1out/target/product/ahl_x86_64/\2#g')
+  local rel=$A_OUT/target/product/$A_PRODUCT HB=$A_OUT/host/linux-x86/bin
+  local mods=$(sed "s/#.*//; s/^only $ARCH //; /^only /d; /^absent /d" $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1'$rel'/\2#g')
   mods="$mods $(cat $R/data/aosp-font-targets.txt | xargs)"   # the system fonts (Typeface: system_server's and the apps' font map)
-  local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && get_build_var BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64 ) && [ -n "$nb" ] || { echo "device: no native bridge packages in the product"; return 1; }
-  mods="$mods $nb"
+  if [ -n "$A_BRIDGE" ]; then
+    local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
+      && get_build_var BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64 ) && [ -n "$nb" ] || { echo "device: no native bridge packages in the product"; return 1; }
+    mods="$mods $nb"
+  fi
   local snd; snd=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && get_build_var PRODUCT_COPY_FILES | tr ' ' '\n' | cut -d: -f2 | grep -E '^system/product/media/audio/' | sort -u ) && [ -n "$snd" ] \
     || { echo "device: no sounds in the product"; return 1; }
-  mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
+  mods="$mods $(echo "$snd" | sed "s#^#$rel/#" | xargs)"
+  local stubs=$OUT/.extra_stubs   # (envsetup.sh has an OUT of its own)
   # Make does not make this one again when the build's user is another one than in the tree's last build
   ( source $R/components/aosp.sh; aosp_env; f=$X/$PRODUCT_OUT/vendor/build.prop; [ ! -f $f ] || grep -q "/eng\.$BUILD_USERNAME:" $f || rm $f ) || return 1
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs conv_linker_config ahl_rpcbinder ahl_camerabuf abb uinput telecom out/host/linux-x86/bin/adb compliance-metadata.db out/host/linux-x86/bin/brotli \
-    && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 $HB/linkerconfig deapexer signapk zip2zip avbtool debugfs_static fsck.erofs conv_linker_config ahl_rpcbinder ahl_camerabuf abb uinput telecom $HB/adb compliance-metadata.db $HB/brotli \
+    && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
-  local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
+  local PO=$X/$rel HX=$X/$A_OUT/host/linux-x86 I=$X/$A_OUT/soong/.intermediates f l
   # the install closure: `ninja -t inputs` misses installed files (inputs of a phony target), so walk `ninja -t query` through them
   local front=$mods next n seen=" " lvl=0 q
   for n in $front; do seen="$seen$n "; done
   for n in $front; do [[ $n = $rel/* ]] && echo "${n#$rel/}"; done > $OUT/.inputs
   while [ -n "$front" ]; do lvl=$((lvl + 1)); [ $lvl -le 64 ] || { echo "device: install closure deeper than 64 levels"; return 1; }
-    q=$(cd $X && prebuilts/build-tools/linux-x86/bin/ninja -f out/combined-${LUNCH%%-*}.ninja -t query $front) || { echo "device: ninja query failed"; return 1; }
+    q=$(cd $X && prebuilts/build-tools/linux-x86/bin/ninja -f $A_OUT/combined-${LUNCH%%-*}.ninja -t query $front) || { echo "device: ninja query failed"; return 1; }
     next=
     for n in $(echo "$q" | awk '/^  input:/{i=1;next} /^  [a-z]+:/{i=0} i&&/^    /{sub(/^ +(\|[|@]? )?/,""); print}' | sort -u); do
       case $n in $rel/system/*|$rel/vendor/*|$rel/root/*) ;; */*) continue;; esac
@@ -77,13 +81,13 @@ build() {
   # the effects HAL's configuration (enabled only by a Soong variable the product does not set): AOSP's without the echo canceller
   cp $R/data/audio_effects_config.xml $OUT/vendor/etc/
   # linker.config.pb as the make part writes it; without it linkerconfig links the default namespace to no APEX
-  local mv=$X/out/soong/make_vars-${LUNCH%%-*}.mk clc=$HX/bin/conv_linker_config lc=$OUT/system/etc/linker.config.pb
+  local mv=$X/$A_OUT/soong/make_vars-${LUNCH%%-*}.mk clc=$HX/bin/conv_linker_config lc=$OUT/system/etc/linker.config.pb
   $clc proto --force -s $X/system/core/rootdir/etc/linker.config.json -o $lc.step1
   $clc systemprovide --source $lc.step1 --output $lc --value "$(sed -n 's/^SOONG_STUB_LIBRARIES := //p' $mv)" --system $OUT/system
   $clc append --source $lc --output $lc --key requireLibs \
     --value "$(for l in $(sed -n 's/^SOONG_LLNDK_MOVED_TO_APEX_LIBRARIES := //p' $mv); do printf ' %s.so' $l; done)"
-  $clc append --source $lc --output $lc --key provideLibs --value "$(for l in $(cat $OUT/.extra_stubs); do printf ' %s.so' $l; done)"
-  rm -f $lc.step1 $OUT/.extra_stubs
+  $clc append --source $lc --output $lc --key provideLibs --value "$(for l in $(cat $stubs); do printf ' %s.so' $l; done)"
+  rm -f $lc.step1 $stubs
   # task profiles without actions (no cgroup is writable): the names stay so that applying one succeeds, else setThreadGroup throws
   python3 -I -c 'import json,sys
 j = json.load(open(sys.argv[1]))
@@ -126,38 +130,38 @@ for l in sys.stdin:
     for l in $($re -d $f | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p'); do
       [[ "$seen" = *" $l "* ]] && continue; seen="$seen$l "
       [ -f $OUT/vendor/lib64/$l ] || grep -qx "$l" $OUT/system/etc/llndk.libraries.txt || [ -f $OUT/apex/com.android.runtime/lib64/bionic/$l ] && continue
-      c=$(find $I -path "*/android_vendor_x86_64_shared*/$l" -not -path '*unstripped*' | head -1)
+      c=$(find $I -path "*/android_vendor_${A_VARIANT}_shared*/$l" -not -path '*unstripped*' | head -1)
       [ -n "$c" ] || { echo "device: $l (of ${f##*/}) not built"; return 1; }
       cp $c $OUT/vendor/lib64/$l; q+=($OUT/vendor/lib64/$l)
     done
   done
-  local S=$X/out/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
+  local S=$X/$A_OUT/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang; CL="$CL $A_CLANG"
   local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c,hostname_device.c lock:lock_device.c owner:owner_device.c uinput:uinput_device.c appzygote:appzygote_device.c,hostname_device.c path:ahlpath.c storage:storage_device.c seal:seal_device.c; do
-    $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
-      -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
-      -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1
+    $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
+      -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/$ARCH-linux-android/35/crtbegin_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_so/android_$A_VARIANT/crtbegin_so.o 2>/dev/null | head -1) \
+      -L$S/usr/lib/$ARCH-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/$ARCH-linux-android/35/crtend_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_so/android_$A_VARIANT/crtend_so.o 2>/dev/null | head -1) || return 1
   done
   mkdir -p $OUT/system/system_ext/bin $OUT/system/system_ext/etc/init
-  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
-    $R/broker/jni/resolv_device.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
-    -lc -ldl -llog -lbinder_ndk $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
+  $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
+    $R/broker/jni/resolv_device.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o -L$S/usr/lib/$ARCH-linux-android/35 \
+    -lc -ldl -llog -lbinder_ndk $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_android/android_$A_VARIANT/crtend_android.o || return 1
   cp $R/data/ahl_resolv.rc $OUT/system/system_ext/etc/init/
-  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/bin/ahl_init_sockets \
-    $R/broker/jni/initsock_device.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
-    -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
-  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -Wl,--export-dynamic-symbol=dlsym -o $OUT/test/bin/ahl_preload \
-    $R/broker/jni/preload_test.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
-    -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
+  $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/bin/ahl_init_sockets \
+    $R/broker/jni/initsock_device.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o -L$S/usr/lib/$ARCH-linux-android/35 \
+    -lc -ldl $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_android/android_$A_VARIANT/crtend_android.o || return 1
+  $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -Wl,--export-dynamic-symbol=dlsym -o $OUT/test/bin/ahl_preload \
+    $R/broker/jni/preload_test.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o -L$S/usr/lib/$ARCH-linux-android/35 \
+    -lc -ldl $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_android/android_$A_VARIANT/crtend_android.o || return 1
   for n in libahl_t_adbd:adbd_rights libahl_t_testtap:testtap libahl_t_prio:shell_prio; do
-    $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,${n%:*}.so -Wl,--no-undefined -o $OUT/test/lib64/${n%:*}.so \
-      $R/tests/cts/adbd/${n#*:}.c $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o || return 1
+    $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,${n%:*}.so -Wl,--no-undefined -o $OUT/test/lib64/${n%:*}.so \
+      $R/tests/cts/adbd/${n#*:}.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_so/android_$A_VARIANT/crtbegin_so.o -L$S/usr/lib/$ARCH-linux-android/35 -lc -ldl $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_so/android_$A_VARIANT/crtend_so.o || return 1
   done
   for n in ahl_t_jdwp:jdwp_relay run-as:run_as; do
-    $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/test/bin/${n%:*} \
-      $R/tests/cts/adbd/${n#*:}.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
-      -lc $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
+    $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/test/bin/${n%:*} \
+      $R/tests/cts/adbd/${n#*:}.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o -L$S/usr/lib/$ARCH-linux-android/35 \
+      -lc $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_android/android_$A_VARIANT/crtend_android.o || return 1
   done
-  cp $I/system/core/rootdir/public.libraries.android.txt/android_x86_64/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
+  cp $I/system/core/rootdir/public.libraries.android.txt/android_$A_VARIANT/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
   mesa_venus $X/external/mesa3d || return 1
   mkdir -p $OUT/linkerconfig
   $HX/bin/linkerconfig --root $OUT --treblelize --target $OUT/linkerconfig > $OUT/.linkerconfig.log 2>&1 || { tail -5 $OUT/.linkerconfig.log; return 1; }
@@ -165,27 +169,27 @@ for l in sys.stdin:
     sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= *(/(system|vendor|apex|product|system_ext|odm)(/.*)?)$#&\n\1 += '$FLATPAK_ROOT'\2#' $f; done
   rm -f $OUT/.inputs; mv $OUT/.files $OUT/files.txt
   # the licence texts of all of it: /system/etc/NOTICE.xml.gz (Settings' page) and licenses/ for the Flatpak
-  python3 -I $R/tools/licenses.py world --aosp $X --out $OUT --map $R/data/licenses.txt --brotli $HX/bin/brotli \
+  python3 -I $R/tools/licenses.py world --aosp $X --soong $A_OUT --product $A_PRODUCT --out $OUT --map $R/data/licenses.txt --brotli $HX/bin/brotli \
     --manifest $R/aosp/manifest.xml --manifest $R/aosp/local_manifests/ahl.xml || return 1
   # what of the product's files is not there has a reason in data/device-modules.txt
-  (cd $X && prebuilts/build-tools/linux-x86/bin/ninja -f out/combined-${LUNCH%%-*}.ninja -t query $rel/installed-files.txt files) > $OUT/.product \
-    && python3 -I $R/tools/device-files.py $OUT/.product $OUT $R/data/device-modules.txt || return 1
+  (cd $X && prebuilts/build-tools/linux-x86/bin/ninja -f $A_OUT/combined-${LUNCH%%-*}.ninja -t query $rel/installed-files.txt files) > $OUT/.product \
+    && python3 -I $R/tools/device-files.py $OUT/.product $OUT $R/data/device-modules.txt $ARCH || return 1
   rm $OUT/.product; du -sh $OUT/system $OUT/vendor $OUT/apex
 }
 # Vulkan of the world's bionic processes: Mesa's Venus driver as vendor/lib64/hw/vulkan.virtio.so; Soong builds no Venus, so Meson with the tree's clang against the NDK sysroot.
 mesa_venus() {   # SRC: Mesa's source
-  local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
+  local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/$A_OUT/soong/ndk/sysroot I=$X/$A_OUT/soong/.intermediates
   local CLV=$(sed -n 's/^[[:space:]]*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' $X/build/soong/cc/config/global.go)
-  local CLD=$X/prebuilts/clang/host/linux-x86/$CLV/bin CXX=$X/prebuilts/clang/host/linux-x86/$CLV/android_libc++/ndk/x86_64
+  local CLD=$X/prebuilts/clang/host/linux-x86/$CLV/bin CXX=$X/prebuilts/clang/host/linux-x86/$CLV/android_libc++/ndk/$ARCH
   local map="['-ffile-prefix-map=$(realpath -m --relative-to=$B $src)=external/mesa3d', '-ffile-prefix-map=$src=external/mesa3d', '-ffile-prefix-map=$B=mesa-venus']"
   mkdir -p $B.crt $B.pc
-  for f in crtbegin_so crtend_so crtbegin_dynamic crtend_android; do ln -sfn $I/bionic/libc/$f/android_x86_64/$f.o $B.crt/$f.o; done
+  for f in crtbegin_so crtend_so crtbegin_dynamic crtend_android; do ln -sfn $I/bionic/libc/$f/android_$A_VARIANT/$f.o $B.crt/$f.o; done
   local v=$(sed -n "s/^ *version *: *'\(2\.4\.[0-9]*\)'.*/\1/p" $X/external/libdrm/meson.build | head -1)
   printf 'Name: libdrm\nDescription: libdrm of the device world\nVersion: %s\nCflags: -I%s -I%s/include/drm\nLibs: -ldrm\n' \
     $v $X/external/libdrm $X/external/libdrm > $B.pc/libdrm.pc
   { echo "[binaries]"
-    echo "c = ['$CLD/clang', '--target=x86_64-linux-android35', '--sysroot=$S', '-B$B.crt']"
-    echo "cpp = ['$CLD/clang++', '--target=x86_64-linux-android35', '--sysroot=$S', '-B$B.crt']"
+    echo "c = ['$CLD/clang', '--target=$ARCH-linux-android35', '--sysroot=$S', '-B$B.crt']"
+    echo "cpp = ['$CLD/clang++', '--target=$ARCH-linux-android35', '--sysroot=$S', '-B$B.crt']"
     echo "ar = '$CLD/llvm-ar'"; echo "strip = '$CLD/llvm-strip'"; echo "pkg-config = 'pkg-config'"
     echo "[built-in options]"
     # nothing of this machine's paths in the library
@@ -195,7 +199,7 @@ mesa_venus() {   # SRC: Mesa's source
     echo "c_link_args = ['-L$OUT/vendor/lib64']"
     echo "cpp_link_args = ['-L$OUT/vendor/lib64', '-nostdlib++', '-L$CXX/lib', '-lc++_static', '-lc++abi']"
     echo "[properties]"; echo "pkg_config_libdir = '$B.pc'"
-    echo "[host_machine]"; echo "system = 'android'"; echo "cpu_family = 'x86_64'"; echo "cpu = 'x86_64'"; echo "endian = 'little'"; } > $B.cross
+    echo "[host_machine]"; echo "system = 'android'"; echo "cpu_family = '$ARCH'"; echo "cpu = '$ARCH'"; echo "endian = 'little'"; } > $B.cross
   rm -rf $B
   PKG_CONFIG_LIBDIR=$B.pc meson setup $B $src --cross-file $B.cross --buildtype=release -Dplatforms=android -Dandroid-stub=true \
     -Dplatform-sdk-version=35 -Dvulkan-drivers=virtio -Dgallium-drivers= -Dopengl=false -Degl=disabled -Dgles1=disabled -Dgles2=disabled \

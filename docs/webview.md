@@ -51,9 +51,9 @@ $B pack
 
 `gen`, `compile` and `pack` take the architecture, `x86_64` (the default) or `arm64`: the same sources, the outputs in `src/out/ARCH`.
 
-arm64 is prepared and not tested: GN accepts its arguments, nothing has been built with them. Before a release for arm64: `compile arm64` and `pack arm64`, its
-checksum as `WV_SHA256_arm64` in `components/webview.sh`, `sync_vendor` (`components/aosp.sh`) calling `webview_apk` with the build's architecture, an `apk` for
-`arm64` in the patch `external-chromium-webview-0001-apk-of-ahl.diff`, then the tests below on an arm64 machine.
+arm64 takes about two and a half times the steps of x86_64 (160.0.8195.60: 3 h 45 min against 1 h). Chromium compiles its engine three times there: for the
+WebView with the profile of its own, for the list of the resources it needs, and for the build machine, for V8's snapshots. The build of arm64 has been
+checked as a file and has not run yet: before a release for arm64 the tests below on an arm64 machine.
 
 1. `fetch`, `gen`, `compile`, `pack` as above. The build has a memory limit and ends by itself when the machine needs the memory, to go on later.
 2. Copy the APK from `release/` to `work/src/webview/` below `AHL_BASE`. Put the lines `pack` prints into `components/webview.sh` and

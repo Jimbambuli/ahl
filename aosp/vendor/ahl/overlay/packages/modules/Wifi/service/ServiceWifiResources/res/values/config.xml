@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AHL's values of the Wi-Fi module's resources (the product's PRODUCT_PACKAGE_OVERLAYS, ahl_x86_64.mk). -->
+<!-- AHL's values of the Wi-Fi module's resources (the product's PRODUCT_PACKAGE_OVERLAYS, ahl.mk). -->
 <resources>
     <!-- The desktop's NetworkManager runs the Wi-Fi radio: WifiService has no interface of its own and
          reports the desktop's Wi-Fi state, connection and scan results, which the broker gives it (ahl.HostWifi); a scan

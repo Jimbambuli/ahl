@@ -1218,9 +1218,6 @@ android.server.wm.am.AmStartOptionsTests#testDashW_Indirect
 android.server.wm.pip.PinnedStackTests#testAutoEnterPipIsInPictureInPictureModeInOnPause
 android.server.wm.pip.PinnedStackTests#testIsInPictureInPictureModeInOnPause
 
-[ro.sf.lcd_density is not set, the density is the desktop's: the test reads the property]
-android.server.wm.animations.DisplaySizeTest#testCompatibilityDialogWhenFocused
-
 [no 32-bit code: AHL deliberately neither builds nor installs it, so no app has the warning of a deprecated ABI]
 android.server.wm.other.DeprecatedAbiTest#testWarningDialog
 

@@ -24,7 +24,7 @@ diff_() { awk -v a=$(lvl $1 $3) -v b=$(lvl $2 $3) 'BEGIN {printf "%.1f", b - a}'
 
 world_pipewire
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
-install_apks $B/musictest.apk
+install_apks $B/musictest.apk; added $P
 sleep 2; PG0=$(pgrep -s $BW -f "^$X" | wc -l)
 sh uimode night no > /dev/null 2>&1
 do_ tone; sleep 2; levels before

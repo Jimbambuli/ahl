@@ -1,7 +1,14 @@
-// The APK for external/chromium-webview's module (patch apk-of-ahl): Chromium's WebView as components/webview.sh puts it here
+// The APKs for external/chromium-webview's module (patch apk-of-ahl): Chromium's WebView as components/webview.sh puts it here, that of the
+// architecture that is built (a pattern: the other one need not be there)
 filegroup {
-    name: "ahl_webview_apk",
-    srcs: ["webview.apk"],
+    name: "ahl_webview_apk_arm64",
+    srcs: ["webview-arm64*.apk"],
+    visibility: ["//external/chromium-webview"],
+}
+
+filegroup {
+    name: "ahl_webview_apk_x86_64",
+    srcs: ["webview-x86_64*.apk"],
     visibility: ["//external/chromium-webview"],
 }
 

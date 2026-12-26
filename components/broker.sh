@@ -2,6 +2,7 @@
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
+cc() { command $A_CC "$@"; }   # the desktop side's compiler of the architecture (build)
 keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
@@ -35,9 +36,9 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/hello/AndroidManifest.xml -I $S/android.jar -o $W/hello.apk $W/hres.zip
   $AAPT2 link --manifest $R/tests/apps/prov/AndroidManifest.xml -I $S/android.jar -o $W/prov.apk   # same dex
   (cd $W/hdex && $JDK/bin/jar -u -M -f $W/hello.apk classes.dex && $JDK/bin/jar -u -M -f $W/prov.apk classes.dex)
-  # hello's JNI test library for x86_64 and arm64-v8a, against bionic (AOSP clang, stub libc.so as the NDK's)
-  local CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r574158)/bin/clang BI=$X/bionic/libc a t k
-  for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/lib/$t $W/apk/lib/$a
+  # hello's JNI test library for the ABIs the world runs (A_APP_ABIS), against bionic (AOSP clang, stub libc.so as the NDK's)
+  local CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r574158)/bin/clang BI=$X/bionic/libc a t k; CL="$CL $A_CLANG"
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/lib/$t $W/apk/lib/$a
     $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so -Wl,--version-script=$R/tests/apps/hello/jni/libc.map \
       -o $W/lib/$t/libc.so $R/tests/apps/hello/jni/libc_stub.c
     $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libvulkan.so -o $W/lib/$t/libvulkan.so $R/tests/apps/hello/jni/vk_stub.c
@@ -178,7 +179,7 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/kdex $(find $W/kcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/hwtest/AndroidManifest.xml -I $S/android.jar -o $W/hwtest.apk
   (cd $W/kdex && $JDK/bin/jar -u -M -f $W/hwtest.apk classes.dex)
-  for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/kapk/lib/$a
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/kapk/lib/$a
     $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi \
       -isystem $BI/kernel/uapi/asm-$k -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni \
       -isystem $X/frameworks/native/include -isystem $X/frameworks/native/libs/nativewindow/include -isystem $X/frameworks/native/libs/arect/include \
@@ -186,14 +187,14 @@ build() {
   done
   (cd $W/kapk && $JDK/bin/jar -u -M -f $W/hwtest.apk lib)
   # music test app (io.github.jimbambuli.ahl.music: MIDI through the SDK and the NDK, the equalizer page; parts midi and musicfx)
-  mkdir -p $W/mucls $W/mudex $W/muapk/lib/x86_64
+  mkdir -p $W/mucls $W/mudex $W/muapk/lib/$A_ABI
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/mucls $(find $R/tests/apps/musictest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/mudex $(find $W/mucls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/musictest/AndroidManifest.xml -I $S/android.jar -o $W/musictest.apk
-  $CL --target=x86_64-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libamidi.so -o $W/lib/x86_64/libamidi.so -x c /dev/null
-  $CL --target=x86_64-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
+  $CL --target=$ARCH-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libamidi.so -o $W/lib/$ARCH/libamidi.so -x c /dev/null
+  $CL --target=$ARCH-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$A_UAPI \
     -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -isystem $X/frameworks/base/media/native/midi/include -isystem $X/frameworks/av/media/ndk/include \
-    -Wl,--unresolved-symbols=ignore-all -o $W/muapk/lib/x86_64/libmusictest.so $R/tests/apps/musictest/jni/musictest.c -L$W/lib/x86_64 -lc -lamidi
+    -Wl,--unresolved-symbols=ignore-all -o $W/muapk/lib/$A_ABI/libmusictest.so $R/tests/apps/musictest/jni/musictest.c -L$W/lib/$ARCH -lc -lamidi
   (cd $W/mudex && $JDK/bin/jar -u -M -f $W/musictest.apk classes.dex); (cd $W/muapk && $JDK/bin/jar -u -M -f $W/musictest.apk lib)
   # alarms and timers asked for by an app (io.github.jimbambuli.ahl.clock; part clock)
   mkdir -p $W/clcls $W/cldex
@@ -207,7 +208,7 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/ndex $(find $W/ncls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/ndktest/AndroidManifest.xml -I $S/android.jar -o $W/ndktest.apk
   (cd $W/ndex && $JDK/bin/jar -u -M -f $W/ndktest.apk classes.dex)
-  for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/napk/lib/$a $W/nt/$a
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/napk/lib/$a $W/nt/$a
     python3 -I $R/tools/ndk-symbols.py $X $W/nt/$a ${a%-v8a}
     for f in $W/nt/$a/*.c; do l=$(basename $f .c); [ $l = libc ] || [ -f $W/lib/$t/$l.so ] || $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,$l.so -x c /dev/null -o $W/lib/$t/$l.so
       $CL --target=$t-linux-android29 -O1 -w -fPIC -shared -nostdlib -fuse-ld=lld -Wl,--no-as-needed -o $W/napk/lib/$a/libt_${l#lib}.so $f -L$W/lib/$t -lc -l${l#lib}; done
@@ -218,7 +219,7 @@ build() {
   # native app (io.github.jimbambuli.ahl.nattest, tests/smoke/native.sh): NativeActivity through the NDK's glue, x86_64 and arm64
   $AAPT2 link --manifest $R/tests/apps/nattest/AndroidManifest.xml -I $S/android.jar -A $R/tests/apps/nattest/assets -o $W/nattest.apk
   local GL=$X/prebuilts/ndk/current/sources/android/native_app_glue
-  for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/natapk/lib/$a
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/natapk/lib/$a
     $CL --target=$t-linux-android33 -O2 -w -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -Wl,--no-as-needed -Wl,-u,ANativeActivity_onCreate -isystem $BI/include -isystem $BI/kernel/uapi \
       -isystem $BI/kernel/uapi/asm-$k -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -isystem $X/frameworks/native/include -isystem $X/frameworks/native/opengl/include \
       -isystem $X/frameworks/native/libs/nativewindow/include -isystem $X/frameworks/native/libs/arect/include -isystem $X/system/logging/liblog/include -I$GL \
@@ -233,8 +234,8 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/audtest/AndroidManifest.xml -I $S/android.jar -o $W/audtest.apk $W/aures.zip
   (cd $W/audex && $JDK/bin/jar -u -M -f $W/audtest.apk classes.dex)
   # (arm64: atomics inline, as without -nostdlib the compiler-rt builtins would be missing)
-  for a in x86_64:x86_64: arm64-v8a:aarch64:-mno-outline-atomics; do IFS=: read a t f <<< $a; mkdir -p $W/auapk/lib/$a
-    $CL --target=$t-linux-android29 --sysroot=$X/out/soong/ndk/sysroot -O2 -Wall -Werror $f -fPIC -shared -nostdlib -fuse-ld=lld \
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; f=; [ $t != aarch64 ] || f=-mno-outline-atomics; mkdir -p $W/auapk/lib/$a
+    $CL --target=$t-linux-android29 --sysroot=$X/$A_OUT/soong/ndk/sysroot -O2 -Wall -Werror $f -fPIC -shared -nostdlib -fuse-ld=lld \
       -isystem $X/libnativehelper/include_jni -o $W/auapk/lib/$a/libaudtest.so $R/tests/apps/audtest/jni/audtest.c -L$W/lib/$t -laaudio -lOpenSLES -lm -lc || return 1
   done
   (cd $W/auapk && $JDK/bin/jar -u -M -f $W/audtest.apk lib)
@@ -252,7 +253,7 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/isotest/AndroidManifest.xml -I $S/android.jar -o $W/isotest.apk
   (cd $W/idex && $JDK/bin/jar -u -M -f $W/isotest.apk classes.dex)
   # (x86_64 and arm64: the app installed with --abi arm64-v8a makes the same calls through the native bridge)
-  for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/iapk/lib/$a
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/iapk/lib/$a
     $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
       -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/iapk/lib/$a/libiso.so $R/tests/apps/isotest/jni/iso.c
     $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
@@ -268,30 +269,30 @@ build() {
     $AAPT2 link --manifest $W/iso$a.xml -I $S/android.jar -o $W/iso$a.apk
     (cd $W/idex && $JDK/bin/jar -u -M -f $W/iso$a.apk classes.dex); (cd $W/iapk && $JDK/bin/jar -u -M -f $W/iso$a.apk lib); done
   # the app sandbox' preload as on a kernel with an older Landlock (ABI 5) or none (0), for tests/smoke/isoprot.sh only
-  local NS=$X/out/soong/ndk/sysroot NL=$X/out/soong/ndk/sysroot/usr/lib/x86_64-linux-android/35 CI=$X/out/soong/.intermediates/bionic/libc v
-  for v in 0 5; do $CL --target=x86_64-linux-android35 --sysroot=$NS -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -DAHL_TEST_LANDLOCK_ABI=$v \
+  local NS=$X/$A_OUT/soong/ndk/sysroot NL=$X/$A_OUT/soong/ndk/sysroot/usr/lib/$ARCH-linux-android/35 CI=$X/$A_OUT/soong/.intermediates/bionic/libc v
+  for v in 0 5; do $CL --target=$ARCH-linux-android35 --sysroot=$NS -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -DAHL_TEST_LANDLOCK_ABI=$v \
     -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_appzygote.so -Wl,--no-undefined -o $W/appzygote-abi$v.so $R/broker/jni/appzygote_device.c $R/broker/jni/hostname_device.c \
-    $(ls $NL/crtbegin_so.o $CI/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) -L$NL -lc -ldl $(ls $NL/crtend_so.o $CI/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1; done
+    $(ls $NL/crtbegin_so.o $CI/crtbegin_so/android_$A_VARIANT/crtbegin_so.o 2>/dev/null | head -1) -L$NL -lc -ldl $(ls $NL/crtend_so.o $CI/crtend_so/android_$A_VARIANT/crtend_so.o 2>/dev/null | head -1) || return 1; done
   # a process with the broker's pid in the app's pid namespace (io.github.jimbambuli.ahl.pidtest, tests/smoke/pid.sh): JNI library with vfork/execve
-  mkdir -p $W/pcls $W/pdex $W/papk/lib/x86_64
+  mkdir -p $W/pcls $W/pdex $W/papk/lib/$A_ABI
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/pcls $(find $R/tests/apps/pidtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/pdex $(find $W/pcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/pidtest/AndroidManifest.xml -I $S/android.jar -o $W/pidtest.apk
   (cd $W/pdex && $JDK/bin/jar -u -M -f $W/pidtest.apk classes.dex)
-  $CL --target=x86_64-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
-    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/papk/lib/x86_64/libpidtest.so $R/tests/apps/pidtest/jni/pid.c -L$W/lib/x86_64 -lc
+  $CL --target=$ARCH-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$A_UAPI \
+    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/papk/lib/$A_ABI/libpidtest.so $R/tests/apps/pidtest/jni/pid.c -L$W/lib/$ARCH -lc
   (cd $W/papk && $JDK/bin/jar -u -M -f $W/pidtest.apk lib)
   # native test programs of the smoke parts devaudio and media2 as processes of an app (io.github.jimbambuli.ahl.apprun): executables
-  # in the APK's lib/x86_64 as libNAME.so against the NDK (API 36), which the app runs from its native library directory
-  mkdir -p $W/rcls $W/rdex $W/rapk/lib/x86_64
+  # in the APK's lib/ABI as libNAME.so against the NDK (API 36), which the app runs from its native library directory
+  mkdir -p $W/rcls $W/rdex $W/rapk/lib/$A_ABI
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/rcls $(find $R/tests/apps/apprun/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/rdex $(find $W/rcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/apprun/AndroidManifest.xml -I $S/android.jar -o $W/apprun.apk
   (cd $W/rdex && $JDK/bin/jar -u -M -f $W/apprun.apk classes.dex)
-  local NL36=$NS/usr/lib/x86_64-linux-android/36 p
+  local NL36=$NS/usr/lib/$ARCH-linux-android/36 p
   for p in apptone mediaplay extractload; do
-    $CL --target=x86_64-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/rapk/lib/x86_64/libahl_$p.so \
-      $R/tests/apps/apprun/jni/$p.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lmediandk -laaudio -lm -lc -ldl $(ls $NL36/crtend_android.o $CI/crtend_android/android_x86_64/crtend_android.o 2>/dev/null | head -1) || return 1
+    $CL --target=$ARCH-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/rapk/lib/$A_ABI/libahl_$p.so \
+      $R/tests/apps/apprun/jni/$p.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lmediandk -laaudio -lm -lc -ldl $(ls $NL36/crtend_android.o $CI/crtend_android/android_$A_VARIANT/crtend_android.o 2>/dev/null | head -1) || return 1
   done
   (cd $W/rapk && $JDK/bin/jar -u -M -f $W/apprun.apk lib)
   # what apps expect of the system beside their window (io.github.jimbambuli.ahl.contract, tests/smoke/contract.sh): public SDK only
@@ -301,13 +302,13 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/contracttest/AndroidManifest.xml -I $S/android.jar -o $W/contract.apk
   (cd $W/ctdex && $JDK/bin/jar -u -M -f $W/contract.apk classes.dex)
   # identity of an app's processes (io.github.jimbambuli.ahl.idtest, tests/smoke/id.sh): JNI library with the uid as libc and the kernel answer it
-  mkdir -p $W/idcls $W/iddex $W/idapk/lib/x86_64
+  mkdir -p $W/idcls $W/iddex $W/idapk/lib/$A_ABI
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/idcls $(find $R/tests/apps/idtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/iddex $(find $W/idcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/idtest/AndroidManifest.xml -I $S/android.jar -o $W/idtest.apk
   (cd $W/iddex && $JDK/bin/jar -u -M -f $W/idtest.apk classes.dex)
-  $CL --target=x86_64-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
-    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/idapk/lib/x86_64/libidtest.so $R/tests/apps/idtest/jni/id.c -L$W/lib/x86_64 -lc
+  $CL --target=$ARCH-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$A_UAPI \
+    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/idapk/lib/$A_ABI/libidtest.so $R/tests/apps/idtest/jni/id.c -L$W/lib/$ARCH -lc
   (cd $W/idapk && $JDK/bin/jar -u -M -f $W/idtest.apk lib)
   # native code as x86_64 and as arm64 code (io.github.jimbambuli.ahl.nbtest, tests/smoke/arm64.sh): public SDK only
   mkdir -p $W/nbcls $W/nbdex
@@ -315,21 +316,21 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/nbdex $(find $W/nbcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/nbtest/AndroidManifest.xml -I $S/android.jar -o $W/nbtest.apk
   (cd $W/nbdex && $JDK/bin/jar -u -M -f $W/nbtest.apk classes.dex)
-  for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/nbapk/lib/$a
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/nbapk/lib/$a
     $CL --target=$t-linux-android29 -O2 -Wall -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
       -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/nbapk/lib/$a/libnbtest.so $R/tests/apps/nbtest/jni/nbtest.c -L$W/lib/$t -lc
   done
   # its program (libnbexec.so, run by execve): an executable of each ABI; the arm64 one against the native bridge's guest libc
-  local GC=$X/out/soong/.intermediates/frameworks/libs/native_bridge_support/android_api/libc/libnative_bridge_guest_libc/android_native_bridge_arm64_armv8-a_shared
-  $CL --target=x86_64-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/nbapk/lib/x86_64/libnbexec.so \
-    $R/tests/apps/nbtest/jni/nbexec.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lc -ldl \
-    $(ls $NL36/crtend_android.o $CI/crtend_android/android_x86_64/crtend_android.o 2>/dev/null | head -1) || return 1
-  $CL --target=aarch64-linux-android36 -O2 -Wall -Werror -fPIE -pie -nostdlib -nostdlibinc -fuse-ld=lld -Wl,--no-undefined -Wl,--allow-shlib-undefined \
+  local GC=$X/$A_OUT/soong/.intermediates/frameworks/libs/native_bridge_support/android_api/libc/libnative_bridge_guest_libc/android_native_bridge_arm64_armv8-a_shared
+  $CL --target=$ARCH-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/nbapk/lib/$A_ABI/libnbexec.so \
+    $R/tests/apps/nbtest/jni/nbexec.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lc -ldl \
+    $(ls $NL36/crtend_android.o $CI/crtend_android/android_$A_VARIANT/crtend_android.o 2>/dev/null | head -1) || return 1
+  [ -z "$A_BRIDGE" ] || $CL --target=aarch64-linux-android36 -O2 -Wall -Werror -fPIE -pie -nostdlib -nostdlibinc -fuse-ld=lld -Wl,--no-undefined -Wl,--allow-shlib-undefined \
     -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-arm64 -isystem $BI/kernel/android/uapi -o $W/nbapk/lib/arm64-v8a/libnbexec.so \
     $R/tests/apps/nbtest/jni/nbexec.c $CI/crtbegin_dynamic/android_native_bridge_arm64_armv8-a/crtbegin_dynamic.o -L$GC -lc \
     $CI/crtend_android/android_native_bridge_arm64_armv8-a/crtend_android.o || return 1
   (cd $W/nbapk && $JDK/bin/jar -u -M -f $W/nbtest.apk lib)
-  # where an app's library is when loaded from its APK (tests/smoke/nblibs.sh): extractNativeLibs=false, stored uncompressed; libdir_base + ABI split libdir_arm64, version 2 (libdir2*), libdirx (x86_64 only), libdirxe (extractNativeLibs=true)
+  # where an app's library is when loaded from its APK (tests/smoke/nblibs.sh): extractNativeLibs=false, stored uncompressed; libdir_base + ABI split libdir_arm64, version 2 (libdir2*), libdirx (the device's own ABI only), libdirxe (extractNativeLibs=true)
   mkdir -p $W/ldcls $W/lddex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ldcls $(find $R/tests/apps/libdirtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/lddex $(find $W/ldcls -name '*.class')
@@ -340,7 +341,7 @@ build() {
     IFS=: read v n m <<< $v; [ $m = x ] && m=$W/$n.xml || m=$R/tests/apps/libdirtest/$m
     $AAPT2 link --manifest $m -I $S/android.jar --version-code $v --version-name $v.0 --replace-version -o $W/$n.apk
     case $n in *_base|libdirx*) (cd $W/lddex && $JDK/bin/jar -u -M -f $W/$n.apk classes.dex);; esac
-    case $n in *_base) continue;; libdirx*) a=x86_64:x86_64:x86;; *) a=arm64-v8a:aarch64:arm64;; esac
+    case $n in *_base) continue;; libdirx*) a=$A_ABI:$ARCH:$A_UAPI;; *) a=arm64-v8a:aarch64:arm64;; esac
     IFS=: read a t k <<< $a; mkdir -p $W/ld-$n/lib/$a
     $CL --target=$t-linux-android29 -O2 -Wall -Werror -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi \
       -isystem $BI/kernel/uapi/asm-$k -isystem $X/libnativehelper/include_jni -DLIBDIR_VERSION="\"v$v\"" -o $W/ld-$n/lib/$a/liblibdir.so \
@@ -376,10 +377,10 @@ build() {
     -e 's|<!-- files2 only: READ_MEDIA_IMAGES.*-->|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" /><uses-permission android:name="android.permission.READ_MEDIA_VIDEO" /><uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" /><uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" /><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" /><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' $R/tests/apps/filetest/AndroidManifest.xml > $W/files2.xml
   $AAPT2 link --manifest $W/files2.xml -I $S/android.jar -o $W/files2.apk
   (cd $W/fldex && $JDK/bin/jar -u -M -f $W/files.apk classes.dex && $JDK/bin/jar -u -M -f $W/files2.apk classes.dex)
-  # its NDK part (Pa.java: fopen, a forked child by path), x86_64
-  mkdir -p $W/flapk/lib/x86_64
-  $CL --target=x86_64-linux-android29 -O2 -Wall -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
-    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/flapk/lib/x86_64/libfiletest.so $R/tests/apps/filetest/jni/filetest.c -L$W/lib/x86_64 -lc
+  # its NDK part (Pa.java: fopen, a forked child by path)
+  mkdir -p $W/flapk/lib/$A_ABI
+  $CL --target=$ARCH-linux-android29 -O2 -Wall -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$A_UAPI \
+    -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/flapk/lib/$A_ABI/libfiletest.so $R/tests/apps/filetest/jni/filetest.c -L$W/lib/$ARCH -lc
   (cd $W/flapk && $JDK/bin/jar -u -M -f $W/files.apk lib && $JDK/bin/jar -u -M -f $W/files2.apk lib)
   # contacts and calendar (io.github.jimbambuli.ahl.pim, io.github.jimbambuli.ahl.pim2 without its permissions granted: the same dex; tests/smoke/pim.sh): public SDK only
   mkdir -p $W/pimcls $W/pimdex

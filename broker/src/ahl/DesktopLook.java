@@ -9,6 +9,8 @@ import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** The look of the desktop's own title bars for the world's window bars (WindowBar): read from the Settings portal (ReadAll, again on each SettingChanged, since KDE's portal tells only some keys of a color scheme change). */
 final class DesktopLook {
@@ -39,7 +41,9 @@ final class DesktopLook {
     private static final Map<String, Map<String, Object>> ALL = new TreeMap<>();
     private static Look current = new Look();
     private static String why;
-    private static Runnable changed;
+    private static final List<Runnable> CHANGED = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final java.util.concurrent.CountDownLatch FIRST = new java.util.concurrent.CountDownLatch(1);   // the first read ended
+    private static float textSize = -1;
     private static Dbus bus;
     private static String told;
     private static boolean queued;
@@ -64,12 +68,21 @@ final class DesktopLook {
         return l;
     }
 
-    static synchronized void start(Runnable onChange) {
-        if (changed != null) return;
-        changed = onChange;
-        queued = true;
-        READ.execute(DesktopLook::read);
+    /** onChange after each read; waits at most ms for the first one: whether the portal answered */
+    static boolean listen(Runnable onChange, long ms) {
+        synchronized (DesktopLook.class) {
+            boolean first = CHANGED.isEmpty();
+            CHANGED.add(onChange);
+            if (first) { queued = true; READ.execute(DesktopLook::read); }
+            else if (why != null) READ.execute(onChange);
+        }
+        try { if (ms > 0) FIRST.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        return textSize() >= 0;
     }
+
+    /** The desktop's text size in logical pixels, 0: it tells none, below 0: the portal did not answer yet */
+    static synchronized float textSize() { return textSize; }
 
     @SuppressWarnings("unchecked")
     private static void read() {
@@ -91,7 +104,7 @@ final class DesktopLook {
                         ALL.computeIfAbsent((String) n.getKey(), x -> new TreeMap<>()).put((String) k.getKey(), k.getValue());
             }
         } catch (Dbus.Error | RuntimeException e) {
-            if (what == null) { D.warn("desktop look: no Settings portal (" + e.getMessage() + "): " + current); return; }
+            if (what == null) { D.warn("desktop look: no Settings portal (" + e.getMessage() + "): " + current); FIRST.countDown(); return; }
             D.warn("desktop look: the Settings portal not read again (" + e.getMessage() + "): the keys it told");
         }
         make(what == null ? "read" : "changed " + what);
@@ -110,11 +123,11 @@ final class DesktopLook {
 
     private static void make(String what) {
         Title t;
-        synchronized (DesktopLook.class) { t = title(ALL); }
+        synchronized (DesktopLook.class) { t = title(ALL); textSize = textSize(ALL); }
+        FIRST.countDown();
         if (t != null) resolve(t.family, t.weight);
         synchronized (DesktopLook.class) { why = why == null ? what : why + ", " + what; }
-        Runnable r = changed;
-        if (r != null) r.run();
+        for (Runnable r : CHANGED) r.run();
     }
 
     private static Look look(Map<String, Map<String, Object>> all) {
@@ -194,11 +207,31 @@ final class DesktopLook {
         Map<String, Object> gnome = ns(all, GNOME);
         if (gnome.isEmpty()) return null;
         String font = str(gnome.get("font-name"), "Adwaita Sans 11");
-        int sp = font.lastIndexOf(' ');
-        String size = sp > 0 ? font.substring(sp + 1) : "";
-        boolean sized = size.matches("[0-9]+([.][0-9]*)?(px)?");
-        float pt = !sized ? 11f : size.endsWith("px") ? number(size.substring(0, size.length() - 2), 14.67f) * 0.75f : number(size, 11f);
-        return new Title(pangoFamily(sized ? font.substring(0, sp) : font), pt > 0 ? pt : 11f, 700);
+        Matcher size = PANGO_SIZE.matcher(font);
+        return new Title(pangoFamily(size.find() ? font.substring(0, size.start()) : font), pangoPoints(font), 700);
+    }
+
+    private static final Pattern PANGO_SIZE = Pattern.compile(" ([0-9]+(?:[.][0-9]*)?)(px)?$");
+
+    /** the size of a Pango font description in points, 11 without one */
+    private static float pangoPoints(String font) {
+        Matcher m = PANGO_SIZE.matcher(font);
+        float n = m.find() ? number(m.group(1), 0) : 0;
+        return n <= 0 ? 11f : m.group(2) != null ? n * 0.75f : n;
+    }
+
+    /** KDE's general font (Qt: family, points or -1, pixels), GNOME's font times its text scaling; the desktops' own default where they tell none */
+    private static float textSize(Map<String, Map<String, Object>> all) {
+        if (all.keySet().stream().anyMatch(n -> n.startsWith(KDE))) {
+            String[] f = str(ns(all, KDE + "General").get("font"), "Noto Sans,10").split(",");
+            float pt = f.length > 1 ? number(f[1], 0) : 0, px = f.length > 2 ? number(f[2], 0) : 0;
+            return pt > 0 ? pt * 96f / 72f : px > 0 ? px : 10f * 96f / 72f;
+        }
+        Map<String, Object> gnome = ns(all, GNOME);
+        if (gnome.isEmpty()) return 0;
+        Object f = gnome.get("text-scaling-factor");
+        float scaling = f instanceof Number ? ((Number) f).floatValue() : 1;
+        return pangoPoints(str(gnome.get("font-name"), "Adwaita Sans 11")) * 96f / 72f * (scaling > 0 ? scaling : 1);
     }
 
     private static final java.util.Set<String> PANGO_STYLES = java.util.Set.of("normal", "roman", "oblique", "italic",

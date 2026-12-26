@@ -1,4 +1,4 @@
-// The release configuration AHL's product adds to AOSP's (PRODUCT_RELEASE_CONFIG_MAPS in product/ahl_x86_64.mk), as
+// The release configuration AHL's product adds to AOSP's (PRODUCT_RELEASE_CONFIG_MAPS in product/ahl.mk), as
 // build/release/automotive does for the car products: values of aconfig flags for the desktop device.
 
 release_config_contributions {
