@@ -37,6 +37,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "Display.h"
@@ -119,6 +120,7 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // desktop's end of Pointer Capture (type kSeatCaptureEnd: the user's Escape, or the compositor ended the lock)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 constexpr int32_t kSeatWindow = 6;   // ... the window a device's events are on (State::on)
+constexpr int64_t kTurnNs = 1000000000;   // the tasks' new bounds after the display turned, at the latest
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -470,6 +472,7 @@ struct WaylandFrameComposer::State {
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
+        bool stale = false;   // the display turned, its bounds are still those of before: its window keeps its last frame
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
         // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
@@ -548,10 +551,18 @@ struct WaylandFrameComposer::State {
         double desktopScale() const {
             return logicalWidth > 0 ? static_cast<double>(std::max(width, height)) / std::max(logicalWidth, logicalHeight) : scale;
         }
+        // its pixels as it stands: a turned one has its mode's sides swapped
+        std::pair<int32_t, int32_t> pixels() const {
+            const bool turned = logicalWidth > 0 && logicalWidth != logicalHeight && (logicalWidth > logicalHeight) != (width > height);
+            return turned ? std::pair(height, width) : std::pair(width, height);
+        }
     };
     std::vector<std::unique_ptr<Output>> outputs;   // as the compositor announced them; the first gives the display's size
     std::string firstOutput;   // the name of the one that did: first again when it is plugged in again
-    int32_t displayWidth = kNoOpWidth, displayHeight = kNoOpHeight;   // the display (findWaylandDisplays)
+    int32_t displayWidth = kNoOpWidth, displayHeight = kNoOpHeight;   // the display's active config (findWaylandDisplays)
+    std::map<int32_t, common::Rect> taskBounds, boundsBefore;   // the tasks' bounds of the last frame, and those of before the display turned
+    int64_t turnedAt = 0;
+    std::pair<int32_t, int32_t> outputPixels;   // the first output's, as told to the broker ("display"); 0: no output
     int32_t touchWidth = kNoOpWidth, touchHeight = kNoOpHeight;   // the touch screen's axes (EventHubSource)
     // the desktop's scale of the first output: its mode's pixels per logical pixel (xdg-output, so also a fractional one;
     // without xdg-output wl_output's integer scale). The display has the mode's pixels; a window shows its part of the
@@ -3272,14 +3283,19 @@ void State::setIcon(Task* t) {
 // The first output told its state anew (done; the event thread): a new scale of it is the desktop's (init found the first),
 // the display keeps its pixels. The density follows ("scale"); each window keeps its logical size: its task is resized to
 // the pixels of that size at the new scale (resize, as the desktop's configure would ask), a system dialog's keeps Android's
-// size (its minimal and maximal size anew). A new mode of the output (its pixels, its rate) is not followed, nor its turning:
-// the display's size and rate are those init found (a display of another size or rate is not built)
+// size (its minimal and maximal size anew). A turned output turns the display: the broker chooses the display's mode of that
+// size ("display"). A new mode of the output (its pixels, its rate) is not followed: the display has the modes init found
 void State::outputDone(Output* o) {
     std::scoped_lock l(mu);
     if (!outputsKnown || outputs.empty() || outputs.front().get() != o || o->width <= 0) return;
-    if (std::minmax(o->width, o->height) != std::minmax(displayWidth, displayHeight))
+    if (std::minmax(o->width, o->height) != std::minmax(displayWidth, displayHeight)) {
         ALOGW("hwc3-wayland: the first output's mode is %dx%d now, the display keeps %dx%d", o->width, o->height, displayWidth,
               displayHeight);
+    } else if (o->pixels() != outputPixels) {
+        outputPixels = o->pixels();
+        ALOGI("hwc3-wayland: the first output is %dx%d now: the display turns", outputPixels.first, outputPixels.second);
+        tell("display %d %d", outputPixels.first, outputPixels.second);
+    }
     const double now = o->desktopScale();
     if (std::fabs(now - scale) < 1e-3) return;
     const double before = scale;
@@ -4061,16 +4077,19 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 // before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
+    std::map<int32_t, common::Rect> frame;
     std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks/native layer-metadata-to-composer)
     std::map<int32_t, uint32_t> inputs;          // a window of no task: the input flags all of its app's layers have
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);
+        if (id > 0) frame[id] = layer->getTaskBounds();
         if (id != 0 && appUid(layer->getOwnerUid())) uids[id].insert(layer->getOwnerUid());
         if (id < 0 && appUid(layer->getOwnerUid())) {
             auto [in, first] = inputs.try_emplace(id, layer->getWindowInput());
             if (!first) in->second &= layer->getWindowInput();
         }
     }
+    taskBounds = std::move(frame);
     for (auto& [id, t] : tasks)
         if (seen.count(id) == 0 && t->missingSince == 0) t->missingSince = now;
     int32_t top = 0, topZ = INT32_MIN;
@@ -4082,6 +4101,18 @@ void State::layout(Display* display, int64_t now) {
             t->st = this;
             t->id = id;
             t->seenAt = now;
+        }
+        // SurfaceFlinger turns the display a few frames before WindowManager sizes the tasks: cut to the turned display the old
+        // bounds would answer the desktop's configure with a size nobody asked for
+        t->stale = false;
+        if (auto old = boundsBefore.find(id); old != boundsBefore.end()) {
+            const common::Rect& f = taskBounds[id];
+            t->stale = !fresh && f == old->second && now - turnedAt < kTurnNs && (f.right > displayWidth || f.bottom > displayHeight);
+            if (t->stale) {
+                t->missingSince = 0;
+                continue;
+            }
+            boundsBefore.erase(old);
         }
         const int32_t x = b[0], y = b[1];
         if (fresh || x != t->x || y != t->y || b[2] - x != t->w || b[3] - y != t->h) {
@@ -4337,6 +4368,7 @@ void State::frameShown(int32_t task, int64_t shownAt, int64_t input) {
 
 void State::commit(Task* t) {
     if (t->layer != nullptr && !t->configured) return;   // (until its first configure)
+    if (t->stale) return;
     if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
@@ -4517,6 +4549,7 @@ void State::loop() {
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
                 {
                     std::scoped_lock l(mu);
+                    if (outputPixels.first > 0) tell("display %d %d", outputPixels.first, outputPixels.second);
                     toldDesktop.clear();
                     tellDesktop();
                 }
@@ -4703,9 +4736,8 @@ HWC3::Error WaylandFrameComposer::init() {
     }
     const State::Output* first = s.outputs.empty() ? nullptr : s.outputs.front().get();
     if (first != nullptr && first->width > 0 && first->height > 0) {   // the display has the output's pixels
-        s.displayWidth = first->width, s.displayHeight = first->height;
-        if (first->logicalWidth > 0 && (first->logicalWidth > first->logicalHeight) != (first->width > first->height))
-            std::swap(s.displayWidth, s.displayHeight);   // an upright monitor
+        s.outputPixels = first->pixels();
+        std::tie(s.displayWidth, s.displayHeight) = s.outputPixels;
         s.scale = first->desktopScale();
         s.firstOutput = first->name;
     }
@@ -4731,11 +4763,9 @@ HWC3::Error findWaylandDisplays(std::vector<DisplayMultiConfigs>* outDisplays) {
     const int32_t w = gOutputWidth > 0 ? gOutputWidth.load() : kNoOpWidth, h = gOutputHeight > 0 ? gOutputHeight.load() : kNoOpHeight;
     // the vsync period of the output's mode; without a desktop (or a rate of its output) the no-op display's
     const int64_t period = gOutputPeriod > 0 ? gOutputPeriod.load() : HertzToPeriodNanos(kNoOpHz);
-    outDisplays->push_back(DisplayMultiConfigs{
-        .displayId = 0,
-        .activeConfigId = 0,
-        .configs = {DisplayConfig(0, w, h, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period))},
-    });
+    std::vector<DisplayConfig> configs = {DisplayConfig(0, w, h, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period))};
+    if (w != h) configs.emplace_back(1, h, w, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period));   // the output turned
+    outDisplays->push_back(DisplayMultiConfigs{.displayId = 0, .activeConfigId = 0, .configs = std::move(configs)});
     ALOGI("hwc3-wayland: display %dx%d, vsync period %" PRId64 " ns (%s)", w, h, period,
           gOutputPeriod > 0 ? "the output's mode" : "no rate of an output: the no-op display's");
     return HWC3::Error::None;
@@ -4759,10 +4789,18 @@ HWC3::Error WaylandFrameComposer::onDisplayDestroy(Display* display) {
 }
 HWC3::Error WaylandFrameComposer::onDisplayClientTargetSet(Display*) { return HWC3::Error::None; }
 HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
-    int32_t period = 0;
+    int32_t period = 0, config = 0, w = 0, h = 0;
     (void)display->getDisplayVsyncPeriod(&period);
+    if (auto e = display->getActiveConfig(&config); e != HWC3::Error::None) return e;
+    if (auto e = display->getDisplayAttribute(config, DisplayAttribute::WIDTH, &w); e != HWC3::Error::None) return e;
+    if (auto e = display->getDisplayAttribute(config, DisplayAttribute::HEIGHT, &h); e != HWC3::Error::None) return e;
     std::scoped_lock l(mState->mu);
-    if (mState->display == display) mState->displayPeriod = period;
+    if (mState->display != display) return HWC3::Error::None;
+    mState->displayPeriod = period;
+    if (w == mState->displayWidth && h == mState->displayHeight) return HWC3::Error::None;
+    mState->displayWidth = w, mState->displayHeight = h;
+    mState->boundsBefore = mState->taskBounds, mState->turnedAt = nowNs();
+    ALOGI("hwc3-wayland: the display is %dx%d now", w, h);
     return HWC3::Error::None;
 }
 
@@ -4875,13 +4913,13 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     // frame has something for it
     State::Task* paced = nullptr;
     for (auto& [id, t] : s.tasks)
-        if (t->configured && t->dirty && (paced == nullptr || id == s.keyboardTask)) paced = t.get();
+        if (t->configured && t->dirty && !t->stale && (paced == nullptr || id == s.keyboardTask)) paced = t.get();
     if (paced != nullptr && s.presentation != nullptr && s.feedback == nullptr) {
         s.feedback = wp_presentation_feedback(s.presentation, paced->surface);
         wp_presentation_feedback_add_listener(s.feedback, &kFeedback, &s);
     }
     for (auto& [id, t] : s.tasks) {
-        if (!t->configured || !t->dirty) continue;
+        if (!t->configured || !t->dirty || t->stale) continue;
         if (t->framesWatched && s.presentation != nullptr) {
             wp_presentation_feedback_add_listener(wp_presentation_feedback(s.presentation, t->surface), &kFrameFeedback,
                                                   new FrameFeedback{&s, id, t->inputWaiting});

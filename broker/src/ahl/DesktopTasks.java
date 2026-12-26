@@ -36,6 +36,7 @@ final class DesktopTasks {
     private static volatile int active;
     // the task a user-wanted start is bringing up, until the desktop activates or refuses a window
     private static volatile int wanted;
+    private static final java.util.Map<Integer, int[]> asked = new java.util.concurrent.ConcurrentHashMap<>();   // the size (W, H) the desktop asked for last
     // latest size of a task not yet applied (W, H), applied on RESIZE in order
     private static final java.util.Map<Integer, int[]> sizes = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService RESIZE = java.util.concurrent.Executors.newSingleThreadExecutor(
@@ -145,6 +146,7 @@ final class DesktopTasks {
                     states.remove(id);
                     pinned.remove(id);
                     windowed.remove(id);
+                    asked.remove(id);
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
@@ -156,6 +158,7 @@ final class DesktopTasks {
                 });
             }
         });
+        DesktopDisplay.start();
         // the product's start interceptor calls it for a started activity and for a task brought to the front
         com.android.server.LocalServices.getService(com.android.server.wm.ActivityTaskManagerInternal.class).registerActivityStartInterceptor(
                 com.android.server.wm.ActivityInterceptorCallback.PRODUCT_ORDERED_ID, new com.android.server.wm.ActivityInterceptorCallback() {
@@ -247,8 +250,11 @@ final class DesktopTasks {
                         if (keepsPlace(pkg) && w[2].matches("[!-~]{1,200}")) AppConfig.put(pkg, "session", w[2]);
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
-                        if (sizes.put(task, new int[] {Integer.parseInt(w[2]), Integer.parseInt(w[3])}) == null)
+                        final int[] wh = {Integer.parseInt(w[2]), Integer.parseInt(w[3])};
+                        asked.put(task, wh);
+                        if (sizes.put(task, wh) == null)
                             RESIZE.execute(() -> {
+                                DesktopDisplay.awaitTurned();
                                 int[] size = sizes.remove(task);
                                 long t2 = Binder.clearCallingIdentity();
                                 try { if (size != null) resize(atm, task, size[0], size[1]); }
@@ -263,6 +269,8 @@ final class DesktopTasks {
                         maximizes = w[2].equals("1");
                         area = new int[] {Integer.parseInt(w[3]), Integer.parseInt(w[4])};
                         AppConfig.changed(null);
+                    } else if (w[0].equals("display") && w.length > 2) {
+                        DesktopDisplay.size(ctx, id, Integer.parseInt(w[2]));
                     } else if (w[0].equals("scale") && w.length > 1) {
                         DesktopDensity.scale(id);
                     } else if (w[0].equals("focus") && id < 0) {   // a window of no task: minus the layer id of its surface
@@ -1177,6 +1185,26 @@ final class DesktopTasks {
         }
         // the bridge may tell the desktop's next size while the app draws this one: the task follows each frame of a drag
         send("applied " + id);
+    }
+
+    /** The display has another size: a window the desktop sizes gets the size asked for (the display before may have cut it), any other stays within the display */
+    static void displayChanged() {
+        RESIZE.execute(() -> {
+            for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
+                if (!freeform(i) || !told.getOrDefault(i.taskId, "").startsWith("app ")) continue;
+                String st = states.getOrDefault(i.taskId, "");
+                int[] a = st.contains("maximized") || st.contains("fullscreen") || st.contains("tiled") ? asked.get(i.taskId) : null;
+                Rect b = i.configuration.windowConfiguration.getBounds();
+                try { resize(served, i.taskId, a != null ? a[0] : b.width(), a != null ? a[1] : b.height()); }
+                catch (RuntimeException e) { D.warn("desktop tasks: task " + i.taskId + " on the turned display: " + e); }
+            }
+        });
+        TASKS.execute(() -> {
+            for (int id : pinned) {
+                ActivityManager.RunningTaskInfo me = info(served, id);
+                if (me != null && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) placePip(served, me);
+            }
+        });
     }
 
     /** "APPID TITLE" of the windows of the system's dialogs of no task (crash or ANR): the package android shows them; in a Flatpak with the Flatpak's entry */
