@@ -16,13 +16,13 @@ import java.util.concurrent.ConcurrentHashMap;
 final class AppConfig {
     static java.util.ArrayList<String> limits(android.content.pm.PackageManager pm) {
         java.util.ArrayList<String> l = new java.util.ArrayList<>();
-        String pw = System.getenv("AHL_PIPEWIRE");
-        if (pw == null || pw.isEmpty() || !new java.io.File(pw).exists()) l.add("sound");
+        if (!there(System.getenv("AHL_PIPEWIRE")) && !there(System.getenv("AHL_PULSE"))) l.add("sound");
         if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
         if (DesktopEntries.portalSlow()) l.add("portal");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
         return l;
     }
+    private static boolean there(String socket) { return socket != null && !socket.isEmpty() && new java.io.File(socket).exists(); }
 
     static final String AUTH = "io.github.jimbambuli.ahl.appconfig", STARTER = "io.github.jimbambuli.ahl.settings";
     static final String DESKTOP_FILES = "io.github.jimbambuli.ahl.desktopfiles", DOCUMENTS = "io.github.jimbambuli.ahl.desktopfiles.documents";

@@ -45,11 +45,11 @@ already there and current is kept (a build after a change rebuilds only what the
   - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
     util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
     glib2-devel flatpak flatpak-builder`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
-    libjpeg-turbo-devel pipewire-devel` (without them the native helpers that need them are only built inside the Flatpak,
-    and PipeWire's headers come from the Flatpak SDK)
+    libjpeg-turbo-devel pipewire-devel pulseaudio-libs-devel` (without them the native helpers that need them are only built inside the Flatpak,
+    and PipeWire's and PulseAudio's headers come from the Flatpak SDK)
   - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
     util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
-    flatpak-builder ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev`
+    flatpak-builder ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
 - No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation.
 
 ### What is fetched, and where it is pinned
@@ -201,7 +201,8 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 | `--device=dri` | the GPU: the render servers of the processes that draw (Venus) |
 | `--device=input` | game controllers (AOSP's EventHub); other input devices stay the desktop's |
 | `--share=network` | the network of the broker and of apps holding INTERNET (others get none) |
-| `--filesystem=xdg-run/pipewire-0` | sound: the audio HAL's PipeWire streams |
+| `--filesystem=xdg-run/pipewire-0` | sound: the audio HAL's PipeWire streams; the MIDI devices and, with the portal's consent, the cameras |
+| `--socket=pulseaudio` | sound where the desktop has PulseAudio and no PipeWire |
 | `--filesystem=xdg-download`, `--filesystem=xdg-documents`, `--filesystem=xdg-pictures`, `--filesystem=xdg-music`, `--filesystem=xdg-videos` | the desktop's Download, Documents, Pictures, Music and Videos as Android's Download, Documents, Pictures, Music and Movies (each switched in AHL Settings) |
 | `--system-talk-name=org.freedesktop.NetworkManager` | the desktop's networks |
 | `--system-talk-name=org.freedesktop.UPower`, `org.freedesktop.timedate1` | battery and charger, the time zone |
@@ -219,7 +220,7 @@ location, camera, screen cast, USB) need no right of their own.
 ## The AppImage
 
 `make-ahl package --format appimage` makes `ahl-x86_64.AppImage` of the Flatpak's files, with its `.zsync`. It needs a desktop with glibc 2.39 or
-newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire, D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
+newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
 - The world gets a sandbox as the Flatpak's (`broker/host.sh`): AHL's data in `~/.local/share/ahl`, the desktop's folders switched on in AHL Settings, the

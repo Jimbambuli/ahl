@@ -46,7 +46,7 @@ the vendor APEX `com.android.hardware.audio` in the reference HAL's place (patch
 
 | On a device | In AHL |
 |---|---|
-| the sound card's driver (tinyalsa) | the audio helper `ahl_audio` (`native/audio.c`): streams of the desktop's PipeWire, one client per process and one per app on an app bus; socket for open, close, pause (`ahl_audio.h`) |
+| the sound card's driver (tinyalsa) | the audio helper `ahl_audio` (`native/audio.c`; on a desktop with PulseAudio and no PipeWire `ahl_audio_pulse`, `native/audio_pulse.c`): streams of the desktop's PipeWire, one client per process and one per app on an app bus; socket for open, close, pause (`ahl_audio.h`) |
 | the card's buffer in memory and its interrupt | per stream a ring in shared memory (a sealed memfd): PipeWire's real-time callback takes from it or fills it and wakes the HAL by a futex, so the sound server's clock paces the HAL; the position of its last cycle is there, too |
 | a USB or HDMI device comes and goes | the helper tells the HAL the sound server's devices, the HAL the broker (`ahl.AudioDevices`), which connects them at AudioService |
 | - | whose an app bus is: the HAL asks the broker (`ahl.AudioDevices`, `ahl.AppAudio`) when a stream starts there, and names the stream as that app |
