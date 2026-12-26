@@ -277,6 +277,5 @@ marks as by exception only, each with the reason why AHL may hand it on. A new o
 
 ## Icon
 
-The icon is in `flatpak/io.github.Jimbambuli.AHL.svg` (symbolic: `flatpak/io.github.Jimbambuli.AHL-symbolic.svg`).
-The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.
+The icon is in `flatpak/io.github.Jimbambuli.AHL.svg` (symbolic: `flatpak/io.github.Jimbambuli.AHL-symbolic.svg`): a penguin with antennas.
 Android is a trademark of Google LLC.
