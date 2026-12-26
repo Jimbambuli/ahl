@@ -31,7 +31,7 @@ final class AppSettingsStore {
                 b.getBoolean("sized"), b.getBoolean("placed"));
     }
 
-    /** The size of the app's next window, in the desktop's logical pixels. */
+    /** The size of the app's next window, in the screen's pixels. */
     void size(String pkg, int width, int height) {
         Bundle b = new Bundle();
         b.putInt("width", width);

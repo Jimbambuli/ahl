@@ -3,7 +3,7 @@ package io.github.jimbambuli.ahl.settings;
 /** One app's settings; null fields mean not known or default (bar: none chosen; backKey: none, else a KeyEvent name without KEYCODE_ after its modifiers; window: no window of its own). gestures turn the mouse shortcuts into touch gestures. */
 record AppSettings(boolean mouseAsTouch, boolean gestures, Boolean menuEntry, boolean preparing, String bar, boolean backSwipe,
                    String backKey, boolean fullscreen, boolean remember, boolean place, Window window) {
-    /** The app's next window, {width, height} in the desktop's logical pixels; sized: the desktop leaves the size to it, placed: it opens it where it was. */
+    /** The app's next window, {width, height} in the screen's pixels; sized: the desktop leaves the size to it, placed: it opens it where it was. */
     record Window(int[] start, int[] least, int[] most, int[] screen, boolean sized, boolean placed) {
     }
 
