@@ -76,7 +76,7 @@
     <string name="setup_reason_other">an error occurred</string>
     <string name="missing_features">%1$s requires %2$s, which this system does not have. It may not work.</string>
     <string name="limits">AHL runs with limits: %1$s.</string>
-    <string name="limit_sound">no sound (no PipeWire)</string>
+    <string name="limit_sound">no sound (no PipeWire or PulseAudio)</string>
     <string name="limit_gpu">no graphics acceleration (no GPU)</string>
     <string name="limit_portal">the desktop portal does not answer</string>
     <string name="limit_isolated">reduced protection of isolated processes</string>
@@ -201,18 +201,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">In the desktop\'s application menu</string>
     <string name="app_window">Window</string>
-    <string name="window_mode">Window size</string>
-    <string name="window_desktop">A window of the desktop, any size</string>
-    <string name="window_phone">Phone, upright</string>
-    <string name="window_phone_land">Phone, across</string>
-    <string name="window_tablet">Tablet, across</string>
-    <string name="window_tablet_port">Tablet, upright</string>
-    <string name="window_fullscreen">Fullscreen at the start</string>
-    <string name="window_fullscreen_hint">F11 switches fullscreen on and off in the window</string>
+    <string name="window_start_size">Size at the start</string>
+    <string name="window_width">Width</string>
+    <string name="window_height">Height</string>
+    <string name="window_keep_ratio">Keep the aspect ratio</string>
+    <string name="window_screen">Screen %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (about %2$s)</string>
+    <string name="window_fullscreen">Start in fullscreen</string>
+    <string name="window_fullscreen_hint">F11 switches it</string>
     <string name="window_remember">Remember the size</string>
-    <string name="window_remember_hint">The window opens at the size it had when you closed it, fullscreen if it was</string>
-    <string name="window_place">Remember the place (KDE)</string>
-    <string name="window_place_hint">Only under KDE Plasma; GNOME places new windows itself</string>
+    <string name="window_remember_hint">Taken over when the window closes, shown above</string>
+    <string name="window_place">Remember the place</string>
+    <string name="window_place_hint">Opens where it was last</string>
     <string name="pip_close">Close</string>
     <string name="pip_expand">Full window</string>
     <string name="app_gestures">Gestures and input</string>
@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), public domain</string>
     <string name="about_osm">Detailed map and place search</string>
     <string name="about_osm_text">© OpenStreetMap contributors, data under the Open Database License (ODbL); map tiles and Nominatim of the OpenStreetMap Foundation</string>
-    <string name="about_robot">Android robot</string>
-    <string name="about_robot_text">The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
     <string name="about_trademark">Android is a trademark of Google LLC.</string>
     <!-- Location: detailed map -->
     <string name="location_osm_attribution" translatable="false">© OpenStreetMap contributors</string>
@@ -411,7 +409,7 @@
     <string name="trouble_paths">Graphics and sound</string>
     <string name="trouble_graphics">Graphics</string>
     <string name="trouble_sound">Sound</string>
-    <string name="trouble_no_pipewire">no PipeWire</string>
+    <string name="trouble_no_sound_server">no PipeWire or PulseAudio</string>
     <string name="trouble_features">Features</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Developer options</string>

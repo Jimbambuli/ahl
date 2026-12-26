@@ -78,7 +78,7 @@
     <string name="setup_reason_other">se produjo un error</string>
     <string name="missing_features">%1$s requiere %2$s, que este sistema no tiene. Es posible que no funcione.</string>
     <string name="limits">AHL funciona con limitaciones: %1$s.</string>
-    <string name="limit_sound">sin sonido (sin PipeWire)</string>
+    <string name="limit_sound">sin sonido (sin PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">sin aceleración gráfica (sin GPU)</string>
     <string name="limit_portal">el portal del escritorio no responde</string>
     <string name="limit_isolated">protección reducida de los procesos aislados</string>
@@ -200,18 +200,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">En el menú de aplicaciones del escritorio</string>
     <string name="app_window">Ventana</string>
-    <string name="window_mode">Tamaño de la ventana</string>
-    <string name="window_desktop">Una ventana del escritorio, de cualquier tamaño</string>
-    <string name="window_phone">Teléfono, en vertical</string>
-    <string name="window_phone_land">Teléfono, en horizontal</string>
-    <string name="window_tablet">Tableta, en horizontal</string>
-    <string name="window_tablet_port">Tableta, en vertical</string>
-    <string name="window_fullscreen">Pantalla completa al iniciar</string>
-    <string name="window_fullscreen_hint">F11 activa y desactiva la pantalla completa en la ventana</string>
+    <string name="window_start_size">Tamaño al iniciar</string>
+    <string name="window_width">Ancho</string>
+    <string name="window_height">Alto</string>
+    <string name="window_keep_ratio">Mantener la relación de aspecto</string>
+    <string name="window_screen">Pantalla %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (aprox. %2$s)</string>
+    <string name="window_fullscreen">Iniciar en pantalla completa</string>
+    <string name="window_fullscreen_hint">F11 la activa y desactiva</string>
     <string name="window_remember">Recordar el tamaño</string>
-    <string name="window_remember_hint">La ventana se abre con el tamaño que tenía al cerrarla, a pantalla completa si lo estaba</string>
-    <string name="window_place">Recordar la posición (KDE)</string>
-    <string name="window_place_hint">Solo en KDE Plasma; GNOME coloca las ventanas nuevas por sí mismo</string>
+    <string name="window_remember_hint">Se toma al cerrar la ventana y se muestra arriba</string>
+    <string name="window_place">Recordar la posición</string>
+    <string name="window_place_hint">Se abre donde estaba la última vez</string>
     <string name="pip_close">Cerrar</string>
     <string name="pip_expand">Ventana completa</string>
     <string name="app_gestures">Gestos y entrada</string>
@@ -326,8 +326,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), dominio público</string>
     <string name="about_osm">Mapa detallado y búsqueda de lugares</string>
     <string name="about_osm_text">© colaboradores de OpenStreetMap, datos bajo la Open Database License (ODbL); teselas del mapa y Nominatim de la Fundación OpenStreetMap</string>
-    <string name="about_robot">Androide de Android</string>
-    <string name="about_robot_text">El androide de Android se reproduce o modifica a partir de una obra creada y compartida por Google y se usa según los términos de la licencia Creative Commons 3.0 de Atribución.</string>
     <string name="about_trademark">Android es una marca registrada de Google LLC.</string>
     <string name="location_detailed_map">Mapa detallado (OpenStreetMap, en línea)</string>
     <string name="location_detailed_map_hint">Carga las teselas de la parte mostrada desde los servidores de OpenStreetMap. Desactivado: solo el mapa del mundo de la app, nada de la red.</string>
@@ -407,7 +405,7 @@
     <string name="trouble_paths">Gráficos y sonido</string>
     <string name="trouble_graphics">Gráficos</string>
     <string name="trouble_sound">Sonido</string>
-    <string name="trouble_no_pipewire">sin PipeWire</string>
+    <string name="trouble_no_sound_server">sin PipeWire ni PulseAudio</string>
     <string name="trouble_features">Funciones</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opciones de desarrollador</string>

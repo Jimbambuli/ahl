@@ -80,7 +80,7 @@
     <string name="setup_reason_other">сталася помилка</string>
     <string name="missing_features">%1$s потребує %2$s, чого немає в цій системі. Застосунок може не працювати.</string>
     <string name="limits">AHL працює з обмеженнями: %1$s.</string>
-    <string name="limit_sound">немає звуку (немає PipeWire)</string>
+    <string name="limit_sound">немає звуку (немає ні PipeWire, ні PulseAudio)</string>
     <string name="limit_gpu">немає графічного прискорення (немає GPU)</string>
     <string name="limit_portal">портал робочого столу не відповідає</string>
     <string name="limit_isolated">знижений захист ізольованих процесів</string>
@@ -202,18 +202,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">У меню застосунків робочого столу</string>
     <string name="app_window">Вікно</string>
-    <string name="window_mode">Розмір вікна</string>
-    <string name="window_desktop">Вікно робочого столу, будь-якого розміру</string>
-    <string name="window_phone">Телефон, вертикально</string>
-    <string name="window_phone_land">Телефон, горизонтально</string>
-    <string name="window_tablet">Планшет, горизонтально</string>
-    <string name="window_tablet_port">Планшет, вертикально</string>
-    <string name="window_fullscreen">Повний екран під час запуску</string>
-    <string name="window_fullscreen_hint">F11 вмикає й вимикає повний екран у вікні</string>
+    <string name="window_start_size">Розмір під час запуску</string>
+    <string name="window_width">Ширина</string>
+    <string name="window_height">Висота</string>
+    <string name="window_keep_ratio">Зберігати пропорції</string>
+    <string name="window_screen">Екран %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (приблизно %2$s)</string>
+    <string name="window_fullscreen">Запускати на весь екран</string>
+    <string name="window_fullscreen_hint">F11 перемикає</string>
     <string name="window_remember">Запам’ятовувати розмір</string>
-    <string name="window_remember_hint">Вікно відкривається в розмірі, який мало під час закриття, і на весь екран, якщо так було</string>
-    <string name="window_place">Запам’ятовувати положення (KDE)</string>
-    <string name="window_place_hint">Лише в KDE Plasma; GNOME сам розміщує нові вікна</string>
+    <string name="window_remember_hint">Зберігається під час закриття, показано вище</string>
+    <string name="window_place">Запам’ятовувати положення</string>
+    <string name="window_place_hint">Відкривається там, де було востаннє</string>
     <string name="pip_close">Закрити</string>
     <string name="pip_expand">Усе вікно</string>
     <string name="app_gestures">Жести та введення</string>
@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), суспільне надбання</string>
     <string name="about_osm">Детальна мапа та пошук місць</string>
     <string name="about_osm_text">© учасники OpenStreetMap, дані за ліцензією Open Database License (ODbL); плитки мапи та Nominatim від OpenStreetMap Foundation</string>
-    <string name="about_robot">Робот Android</string>
-    <string name="about_robot_text">Робот Android відтворено або змінено на основі роботи, створеної та опублікованої Google, і використовується відповідно до умов ліцензії Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android – торгова марка Google LLC.</string>
     <string name="location_detailed_map">Детальна мапа (OpenStreetMap, онлайн)</string>
     <string name="location_detailed_map_hint">Завантажує плитки показаної частини із серверів OpenStreetMap. Вимк.: лише мапа світу із застосунку, нічого з мережі.</string>
@@ -409,7 +407,7 @@
     <string name="trouble_paths">Графіка і звук</string>
     <string name="trouble_graphics">Графіка</string>
     <string name="trouble_sound">Звук</string>
-    <string name="trouble_no_pipewire">немає PipeWire</string>
+    <string name="trouble_no_sound_server">немає ні PipeWire, ні PulseAudio</string>
     <string name="trouble_features">Можливості</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Параметри розробника</string>

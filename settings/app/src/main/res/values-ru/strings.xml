@@ -80,7 +80,7 @@
     <string name="setup_reason_other">произошла ошибка</string>
     <string name="missing_features">%1$s требует %2$s, чего нет в этой системе. Приложение может не работать.</string>
     <string name="limits">AHL работает с ограничениями: %1$s.</string>
-    <string name="limit_sound">нет звука (нет PipeWire)</string>
+    <string name="limit_sound">нет звука (нет ни PipeWire, ни PulseAudio)</string>
     <string name="limit_gpu">нет графического ускорения (нет GPU)</string>
     <string name="limit_portal">портал рабочего стола не отвечает</string>
     <string name="limit_isolated">сниженная защита изолированных процессов</string>
@@ -202,18 +202,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">В меню приложений рабочего стола</string>
     <string name="app_window">Окно</string>
-    <string name="window_mode">Размер окна</string>
-    <string name="window_desktop">Окно рабочего стола, любого размера</string>
-    <string name="window_phone">Телефон, вертикально</string>
-    <string name="window_phone_land">Телефон, горизонтально</string>
-    <string name="window_tablet">Планшет, горизонтально</string>
-    <string name="window_tablet_port">Планшет, вертикально</string>
-    <string name="window_fullscreen">Полный экран при запуске</string>
-    <string name="window_fullscreen_hint">F11 включает и выключает полный экран в окне</string>
+    <string name="window_start_size">Размер при запуске</string>
+    <string name="window_width">Ширина</string>
+    <string name="window_height">Высота</string>
+    <string name="window_keep_ratio">Сохранять пропорции</string>
+    <string name="window_screen">Экран %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (примерно %2$s)</string>
+    <string name="window_fullscreen">Запускать на весь экран</string>
+    <string name="window_fullscreen_hint">F11 переключает</string>
     <string name="window_remember">Запоминать размер</string>
-    <string name="window_remember_hint">Окно открывается в размере, который был при закрытии, и во весь экран, если было так</string>
-    <string name="window_place">Запоминать положение (KDE)</string>
-    <string name="window_place_hint">Только в KDE Plasma; GNOME сам размещает новые окна</string>
+    <string name="window_remember_hint">Сохраняется при закрытии, показан выше</string>
+    <string name="window_place">Запоминать положение</string>
+    <string name="window_place_hint">Открывается там, где было в последний раз</string>
     <string name="pip_close">Закрыть</string>
     <string name="pip_expand">Всё окно</string>
     <string name="app_gestures">Жесты и ввод</string>
@@ -328,8 +328,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), общественное достояние</string>
     <string name="about_osm">Подробная карта и поиск мест</string>
     <string name="about_osm_text">© участники OpenStreetMap, данные под лицензией Open Database License (ODbL); тайлы карты и Nominatim от OpenStreetMap Foundation</string>
-    <string name="about_robot">Робот Android</string>
-    <string name="about_robot_text">Робот Android воспроизведён или изменён на основе работы, созданной и опубликованной Google, и используется на условиях лицензии Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android – товарный знак Google LLC.</string>
     <string name="location_detailed_map">Подробная карта (OpenStreetMap, онлайн)</string>
     <string name="location_detailed_map_hint">Загружает тайлы показанной части с серверов OpenStreetMap. Выкл.: только карта мира из приложения, ничего из сети.</string>
@@ -409,7 +407,7 @@
     <string name="trouble_paths">Графика и звук</string>
     <string name="trouble_graphics">Графика</string>
     <string name="trouble_sound">Звук</string>
-    <string name="trouble_no_pipewire">нет PipeWire</string>
+    <string name="trouble_no_sound_server">нет ни PipeWire, ни PulseAudio</string>
     <string name="trouble_features">Возможности</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Для разработчиков</string>

@@ -48,6 +48,11 @@
     <item name="clear_cache" type="id" />
     <item name="uninstall" type="id" />
     <item name="app_start" type="id" />
+    <item name="window_width" type="id" />
+    <item name="window_height" type="id" />
+    <item name="window_width_field" type="id" />
+    <item name="window_height_field" type="id" />
+    <item name="window_preview" type="id" />
     <item name="app_info" type="id" />
     <item name="change_permissions" type="id" />
     <item name="notifications" type="id" />

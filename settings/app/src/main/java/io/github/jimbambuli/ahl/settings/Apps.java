@@ -32,7 +32,19 @@ final class Apps {
     record App(String pkg, String label, Drawable icon, PackageInfo info, long lastStarted, long size) {
     }
 
-    /** The user's installed apps with last start (0 = never or no usage access) and code/data storage (-1 = unknown). */
+    /** Parts of an app's page and rows that not every app has. */
+    enum Part { START, UNINSTALL, INSTALL_OTHERS, MENU_ENTRY, BAR, DEBUG }
+
+    /**
+     * Whether the app has that part. AHL Settings has none of them: its page is open already, it belongs to the system, its own
+     * installs need no question, its menu entry is the package's, its bar setting is the one of all apps (Display), and
+     * a debug app is stopped when it is chosen.
+     */
+    static boolean has(Context c, String pkg, Part part) {
+        return !pkg.equals(c.getPackageName());
+    }
+
+    /** AHL Settings and the user's installed apps with last start (0 = never or no usage access) and code/data storage (-1 = unknown). */
     static List<App> load(Context c) {
         PackageManager pm = c.getPackageManager();
         boolean access = usageAccess(c);
@@ -41,7 +53,7 @@ final class Apps {
         List<App> out = new ArrayList<>();
         for (PackageInfo p : pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS))) {
             ApplicationInfo ai = p.applicationInfo;
-            if (ai == null || (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 || p.packageName.equals(c.getPackageName())) {
+            if (ai == null || (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 && !p.packageName.equals(c.getPackageName())) {
                 continue;
             }
             UsageStats u = usage.get(p.packageName);

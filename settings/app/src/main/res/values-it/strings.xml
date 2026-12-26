@@ -78,7 +78,7 @@
     <string name="setup_reason_other">si è verificato un errore</string>
     <string name="missing_features">%1$s richiede %2$s, che questo sistema non ha. Potrebbe non funzionare.</string>
     <string name="limits">AHL funziona con limitazioni: %1$s.</string>
-    <string name="limit_sound">nessun audio (nessun PipeWire)</string>
+    <string name="limit_sound">nessun audio (nessun PipeWire né PulseAudio)</string>
     <string name="limit_gpu">nessuna accelerazione grafica (nessuna GPU)</string>
     <string name="limit_portal">il portale del desktop non risponde</string>
     <string name="limit_isolated">protezione ridotta dei processi isolati</string>
@@ -200,18 +200,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">Nel menu delle applicazioni del desktop</string>
     <string name="app_window">Finestra</string>
-    <string name="window_mode">Dimensione della finestra</string>
-    <string name="window_desktop">Una finestra del desktop, di qualsiasi dimensione</string>
-    <string name="window_phone">Telefono, in verticale</string>
-    <string name="window_phone_land">Telefono, in orizzontale</string>
-    <string name="window_tablet">Tablet, in orizzontale</string>
-    <string name="window_tablet_port">Tablet, in verticale</string>
-    <string name="window_fullscreen">Schermo intero all\'avvio</string>
-    <string name="window_fullscreen_hint">F11 attiva e disattiva lo schermo intero nella finestra</string>
+    <string name="window_start_size">Dimensione all’avvio</string>
+    <string name="window_width">Larghezza</string>
+    <string name="window_height">Altezza</string>
+    <string name="window_keep_ratio">Mantieni le proporzioni</string>
+    <string name="window_screen">Schermo %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (circa %2$s)</string>
+    <string name="window_fullscreen">Avvia a schermo intero</string>
+    <string name="window_fullscreen_hint">F11 lo attiva e disattiva</string>
     <string name="window_remember">Ricorda la dimensione</string>
-    <string name="window_remember_hint">La finestra si apre con la dimensione che aveva alla chiusura, a schermo intero se lo era</string>
-    <string name="window_place">Ricorda la posizione (KDE)</string>
-    <string name="window_place_hint">Solo con KDE Plasma; GNOME posiziona da sé le nuove finestre</string>
+    <string name="window_remember_hint">Ripresa alla chiusura, visibile sopra</string>
+    <string name="window_place">Ricorda la posizione</string>
+    <string name="window_place_hint">Si apre dove era l’ultima volta</string>
     <string name="pip_close">Chiudi</string>
     <string name="pip_expand">Finestra intera</string>
     <string name="app_gestures">Gesti e input</string>
@@ -326,8 +326,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), pubblico dominio</string>
     <string name="about_osm">Mappa dettagliata e ricerca di luoghi</string>
     <string name="about_osm_text">© collaboratori di OpenStreetMap, dati con Open Database License (ODbL); tile della mappa e Nominatim della OpenStreetMap Foundation</string>
-    <string name="about_robot">Robot Android</string>
-    <string name="about_robot_text">Il robot Android è riprodotto o modificato a partire da un\'opera creata e condivisa da Google e usato secondo i termini della licenza Creative Commons 3.0 Attribution.</string>
     <string name="about_trademark">Android è un marchio di Google LLC.</string>
     <string name="location_detailed_map">Mappa dettagliata (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Carica i tile della parte mostrata dai server di OpenStreetMap. Disattivato: solo la mappa del mondo dell\'app, nulla dalla rete.</string>
@@ -407,7 +405,7 @@
     <string name="trouble_paths">Grafica e audio</string>
     <string name="trouble_graphics">Grafica</string>
     <string name="trouble_sound">Audio</string>
-    <string name="trouble_no_pipewire">nessun PipeWire</string>
+    <string name="trouble_no_sound_server">nessun PipeWire né PulseAudio</string>
     <string name="trouble_features">Funzionalità</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opzioni sviluppatore</string>

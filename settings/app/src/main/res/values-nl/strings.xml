@@ -76,7 +76,7 @@
     <string name="setup_reason_other">er is een fout opgetreden</string>
     <string name="missing_features">%1$s vereist %2$s, wat dit systeem niet heeft. De app werkt mogelijk niet.</string>
     <string name="limits">AHL draait met beperkingen: %1$s.</string>
-    <string name="limit_sound">geen geluid (geen PipeWire)</string>
+    <string name="limit_sound">geen geluid (geen PipeWire of PulseAudio)</string>
     <string name="limit_gpu">geen grafische versnelling (geen GPU)</string>
     <string name="limit_portal">het bureaubladportaal antwoordt niet</string>
     <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
@@ -198,18 +198,18 @@
     <!-- App details -->
     <string name="menu_entry_hint">In het toepassingenmenu van het bureaublad</string>
     <string name="app_window">Venster</string>
-    <string name="window_mode">Venstergrootte</string>
-    <string name="window_desktop">Een venster van het bureaublad, elke grootte</string>
-    <string name="window_phone">Telefoon, staand</string>
-    <string name="window_phone_land">Telefoon, liggend</string>
-    <string name="window_tablet">Tablet, liggend</string>
-    <string name="window_tablet_port">Tablet, staand</string>
-    <string name="window_fullscreen">Volledig scherm bij het starten</string>
-    <string name="window_fullscreen_hint">F11 zet volledig scherm in het venster aan en uit</string>
+    <string name="window_start_size">Grootte bij het starten</string>
+    <string name="window_width">Breedte</string>
+    <string name="window_height">Hoogte</string>
+    <string name="window_keep_ratio">Beeldverhouding vasthouden</string>
+    <string name="window_screen">Scherm %1$d × %2$d</string>
+    <string name="window_ratio_about">%1$s (ongeveer %2$s)</string>
+    <string name="window_fullscreen">Starten op volledig scherm</string>
+    <string name="window_fullscreen_hint">F11 schakelt om</string>
     <string name="window_remember">Grootte onthouden</string>
-    <string name="window_remember_hint">Het venster opent in de grootte die het bij het sluiten had, schermvullend als het dat was</string>
-    <string name="window_place">Positie onthouden (KDE)</string>
-    <string name="window_place_hint">Alleen onder KDE Plasma; GNOME plaatst nieuwe vensters zelf</string>
+    <string name="window_remember_hint">Overgenomen bij het sluiten, hierboven zichtbaar</string>
+    <string name="window_place">Positie onthouden</string>
+    <string name="window_place_hint">Opent waar het de laatste keer was</string>
     <string name="pip_close">Sluiten</string>
     <string name="pip_expand">Volledig venster</string>
     <string name="app_gestures">Gebaren en invoer</string>
@@ -324,8 +324,6 @@
     <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), publiek domein</string>
     <string name="about_osm">Gedetailleerde kaart en plaatszoeken</string>
     <string name="about_osm_text">© OpenStreetMap-bijdragers, gegevens onder de Open Database License (ODbL); kaarttegels en Nominatim van de OpenStreetMap Foundation</string>
-    <string name="about_robot">Android-robot</string>
-    <string name="about_robot_text">De Android-robot is overgenomen of aangepast uit een werk dat door Google is gemaakt en gedeeld, en wordt gebruikt volgens de voorwaarden van de Creative Commons 3.0 Attribution License.</string>
     <string name="about_trademark">Android is een handelsmerk van Google LLC.</string>
     <string name="location_detailed_map">Gedetailleerde kaart (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Laadt de kaarttegels van het getoonde deel van de servers van OpenStreetMap. Uit: alleen de wereldkaart van de app, niets van het netwerk.</string>
@@ -405,7 +403,7 @@
     <string name="trouble_paths">Beeld en geluid</string>
     <string name="trouble_graphics">Beeld</string>
     <string name="trouble_sound">Geluid</string>
-    <string name="trouble_no_pipewire">geen PipeWire</string>
+    <string name="trouble_no_sound_server">geen PipeWire of PulseAudio</string>
     <string name="trouble_features">Functies</string>
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Ontwikkelaarsopties</string>

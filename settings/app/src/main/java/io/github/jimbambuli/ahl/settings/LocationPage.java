@@ -57,6 +57,16 @@ final class LocationPage extends Page {
         return a.getString(R.string.location);
     }
 
+    /** The map gets the height the rest of the page leaves in the window: at least 360 dp, at most 70 % of it. */
+    private void fitMap(int window) {
+        View frame = (View) map.getParent();
+        int rest = ((ViewGroup) root).getChildAt(0).getHeight() - frame.getHeight();
+        int height = Math.max(Ui.dp(a, 360), Math.min(window - rest, window * 7 / 10));
+        if (window <= 0 || rest <= 0 || frame.getLayoutParams().height == height) return;
+        frame.getLayoutParams().height = height;
+        frame.post(frame::requestLayout);
+    }
+
     /** User-Agent for OpenStreetMap requests (their usage policy asks for app name and version). */
     static String userAgent(MainActivity a) {
         return "AHL-Settings/" + a.versionName() + " (" + a.getPackageName() + ")";
@@ -95,6 +105,8 @@ final class LocationPage extends Page {
         altitudeLookup.setOnClickListener(v -> lookupAltitude());
 
         map.setOnChosen((lat, lon) -> choose(lat, lon));
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitMap(b - t));
+        page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitMap(root.getHeight()));
         root.findViewById(R.id.location_zoom_in).setOnClickListener(v -> map.zoomBy(ZOOM_STEP));
         root.findViewById(R.id.location_zoom_out).setOnClickListener(v -> map.zoomBy(1 / ZOOM_STEP));
         // OSM tiles only when the user wants them: each one is a request to its servers
