@@ -17,19 +17,19 @@
 enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
 
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
-    {"en", {"Starting Android …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
-    {"cs", {"Spouští se Android …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
-    {"de", {"Android wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s"}},
-    {"es", {"Iniciando Android …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s"}},
-    {"fr", {"Démarrage d'Android …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s"}},
-    {"it", {"Avvio di Android …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s"}},
-    {"ja", {"Android を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s"}},
-    {"nl", {"Android wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s"}},
-    {"pl", {"Uruchamianie Androida …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s"}},
-    {"pt", {"Iniciando o Android …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s"}},
-    {"ru", {"Запуск Android …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s"}},
-    {"uk", {"Запуск Android …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s"}},
-    {"zh", {"正在启动 Android…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
+    {"en", {"Starting AHL …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
+    {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
+    {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s"}},
+    {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s"}},
+    {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s"}},
+    {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s"}},
+    {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s"}},
+    {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s"}},
+    {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s"}},
+    {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s"}},
+    {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s"}},
+    {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s"}},
+    {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
 };
 
 /* the desktop's language as the camera helper takes it (native/camera.c) */
@@ -155,15 +155,21 @@ int main(int argc, char** argv) {
     GtkWidget* titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_no_show_all(titlebar, TRUE);
     gtk_window_set_titlebar(GTK_WINDOW(w), titlebar);
-    gtk_window_set_resizable(GTK_WINDOW(w), FALSE);
+    /* a phone's screen (Phosh): as wide as the screen and maximized like every app, which the shell does only with a window that may change its size */
+    GdkMonitor* monitor = gdk_display_get_monitor(gdk_display_get_default(), 0);
+    GdkRectangle screen = {0};
+    if (monitor != NULL) gdk_monitor_get_geometry(monitor, &screen);
+    const gboolean narrow = screen.width > 0 && screen.width < 600;
+    gtk_window_set_resizable(GTK_WINDOW(w), narrow);
     gtk_window_set_type_hint(GTK_WINDOW(w), GDK_WINDOW_TYPE_HINT_SPLASHSCREEN);
     gtk_window_set_position(GTK_WINDOW(w), GTK_WIN_POS_CENTER);
     gtk_window_set_accept_focus(GTK_WINDOW(w), FALSE);   /* the keyboard stays where it is until the app's window takes it */
-    gtk_window_set_default_size(GTK_WINDOW(w), 420, -1);
+    gtk_window_set_default_size(GTK_WINDOW(w), narrow ? screen.width : 420, -1);
+    if (narrow) gtk_window_maximize(GTK_WINDOW(w));
     g_signal_connect(w, "destroy", G_CALLBACK(gtk_main_quit), NULL);
 
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    g_object_set(box, "margin", 32, NULL);
+    g_object_set(box, "margin", 32, "valign", narrow ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL, NULL);
     gtk_container_add(GTK_CONTAINER(w), box);
     if (argc > 3) {
         image = gtk_image_new();
@@ -176,10 +182,12 @@ int main(int argc, char** argv) {
     gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 0);
     gchar* v = g_strdup_printf(t[T_VERSION], argv[2]);
     GtkWidget* version = gtk_label_new(v);
+    gtk_label_set_ellipsize(GTK_LABEL(version), PANGO_ELLIPSIZE_END);
     g_free(v);
     gtk_style_context_add_class(gtk_widget_get_style_context(version), "dim-label");
     gtk_box_pack_start(GTK_BOX(box), version, FALSE, FALSE, 0);
     phase = gtk_label_new(t[T_START]);
+    gtk_label_set_ellipsize(GTK_LABEL(phase), PANGO_ELLIPSIZE_END);   /* an app's long name */
     g_object_set(phase, "margin-top", 12, NULL);
     gtk_box_pack_start(GTK_BOX(box), phase, FALSE, FALSE, 0);
     step = gtk_label_new(NULL);
@@ -194,7 +202,7 @@ int main(int argc, char** argv) {
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
     detail = gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(detail), TRUE);
-    gtk_label_set_max_width_chars(GTK_LABEL(detail), 48);
+    gtk_label_set_max_width_chars(GTK_LABEL(detail), narrow ? 32 : 48);
     gtk_label_set_selectable(GTK_LABEL(detail), TRUE);
     gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);
     close_button = gtk_button_new_with_label(t[T_CLOSE]);

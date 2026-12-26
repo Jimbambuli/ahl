@@ -90,6 +90,12 @@ splash_end() {
   local i; for i in $(seq $1); do kill -0 $SPLASH 2> /dev/null || break; sleep 0.1; done
   kill $SPLASH 2> /dev/null || true; mv -f $AHL_RUN/splash $AHL_RUN/splash.last 2> /dev/null || true; SPLASH=
 }
+# The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
+graphics_ready() {
+  [ -e /dev/udmabuf ] || { GFX_MISSING="no window can show: /dev/udmabuf is missing (the kernel's udmabuf module: sudo modprobe udmabuf)"; return 1; }
+  [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ] && return 0
+  GFX_MISSING="no window can show: /dev/udmabuf is not open to you; log in at the screen (the session's user gets it), or add a udev rule: KERNEL==\"udmabuf\", TAG+=\"uaccess\""; return 1
+}
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   # starting, ending (also after a crash), or replaced; one that serves did not fail, though it took longer than its start was waited for
@@ -99,7 +105,7 @@ start_broker_locked() {
     ! current || { rm -f $AHL_SHELL/failed; return 0; }
   done
   rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
-  splash; newlog
+  splash; newlog; graphics_ready || failed 1 "$GFX_MISSING"
   local bp; launch
   export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, box.sh am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
