@@ -138,8 +138,10 @@ final class AppsPage extends Page {
             default -> name;
         });
         adapter.set(shown);
-        empty.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
-        empty.setText(all.isEmpty() ? a.getString(R.string.empty) + "\n\n" + a.getString(R.string.empty_drop)
+        boolean none = all.size() == 1 && all.get(0).pkg().equals(a.getPackageName());  // only AHL Settings itself
+        empty.setVisibility(shown.isEmpty() || none ? View.VISIBLE : View.GONE);
+        empty.setPadding(empty.getPaddingLeft(), Ui.dp(a, shown.isEmpty() ? 24 : 96), empty.getPaddingRight(), empty.getPaddingBottom());
+        empty.setText(all.isEmpty() || none ? a.getString(R.string.empty) + "\n\n" + a.getString(R.string.empty_drop)
                 : a.getString(R.string.no_match));
     }
 

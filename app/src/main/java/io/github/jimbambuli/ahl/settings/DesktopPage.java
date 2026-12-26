@@ -92,8 +92,8 @@ final class DesktopPage extends Page {
                 boolean any = false;
                 for (int i = 0; i < apps.size(); i++) {
                     AppSettings s = each.get(i);
-                    if (s == null || s.menuEntry() == null) continue;
                     Apps.App app = apps.get(i);
+                    if (s == null || s.menuEntry() == null || !Apps.has(a, app.pkg(), Apps.Part.MENU_ENTRY)) continue;
                     MaterialSwitch sw = Ui.toggle(menu, app.label(), null, s.menuEntry(), null);
                     sw.setOnCheckedChangeListener((x, on) -> {
                         sw.setEnabled(false);

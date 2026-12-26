@@ -1,6 +1,7 @@
 package io.github.jimbambuli.ahl.settings;
 
 import android.content.ContentResolver;
+import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Bundle;
 
@@ -20,8 +21,31 @@ final class AppSettingsStore {
         return new AppSettings(b.getString("mouse") != null,
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
-                b.getString("backkey"), b.getString("window"), "1".equals(b.getString("fullscreen")),
-                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")));
+                b.getString("backkey"), "1".equals(b.getString("fullscreen")),
+                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")), window(b));
+    }
+
+    private static AppSettings.Window window(Bundle b) {
+        int[] start = b.getIntArray("start");
+        return start == null ? null : new AppSettings.Window(start, b.getIntArray("least"), b.getIntArray("most"), b.getIntArray("screen"),
+                b.getBoolean("sized"), b.getBoolean("placed"));
+    }
+
+    /** The size of the app's next window, in the desktop's logical pixels. */
+    void size(String pkg, int width, int height) {
+        Bundle b = new Bundle();
+        b.putInt("width", width);
+        b.putInt("height", height);
+        call("size", pkg, b);
+    }
+
+    /** Tells o each change of an app's settings, also those the system makes (a window that closes), until it is unregistered. */
+    void watch(ContentObserver o) {
+        resolver.registerContentObserver(PROVIDER, true, o);
+    }
+
+    void unwatch(ContentObserver o) {
+        resolver.unregisterContentObserver(o);
     }
 
     /** value null: the default. */
