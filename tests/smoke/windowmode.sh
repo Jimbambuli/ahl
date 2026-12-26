@@ -150,6 +150,7 @@ nm=$(grep -cE "hwc3-wayland: -> broker: state $T2 maximized" $L)
 if [ $C = kwin ]; then drive "maximize:1" >> $O/drive.txt 2>&1; else combo 56 68 > /dev/null 2>&1; fi
 waitfor "hwc3-wayland: -> broker: state $T2 maximized" 10 $((nm + 1)); sleep 3
 dump max; shot max; bands max; read -r XM YM WM HM < <(at $T2)
+timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
 # 5. a phone's size, then a tablet's (each a new window)
 gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
 gone $T2; config put $FX size 412x732 > $O/config-phone.txt 2>&1; sleep 1
@@ -359,6 +360,8 @@ chk "... the bars changed (back, nav, back) without an exception of theirs" "! g
 chk "... the bar nav (${WN}x$HN, a navigation bar of ${NAVH:-?} px, caption ${CAPN:-0} px): the game from the caption or the window's top to the navigation bar, whole ($FN)" "[ -n '$NAVH' ] && [ '$RN' = 0 ]"
 chk "dragged upright (${WB}x$HB, the right edge $DX px to the left; $UP sizes asked upright, $(head -1 $O/aspect-port.txt | cut -d' ' -f4-6) first): the window stays across at the game's aspect ratio (${WU}x$HU), the game fills it below the caption, no band ($FU)" "[ -n '$HB' ] && [ \$(( WB - DX )) -lt '$HB' ] && [ -s $O/aspect-port.txt ] && [ -n '$HU' ] && [ '$WU' -gt '$HU' ] && [ '$RU' = 0 ] && near \$(( WU * 1000 / (HU - ${CAP:-0}) )) \$(( GVW * 1000 / GVH )) 0.015"
 chk "started again, maximized (${WM}x$HM, the desktop's size): the game scaled into it, below the caption, a band beside it ($FM)" "[ '$WM' = 1600 ] && [ '$HM' = 1000 ] && [ '$RM' = 0 ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-max.txt && [ -n '$MR' ] && [ \$(( MR - ML + 1 )) -lt \$(( WM - 16 )) ]"
+BARS=$(python3 -I -c 'import sys; from PIL import Image; i = Image.open(sys.argv[1]).convert("RGB"); l, r = map(int, sys.argv[2:]); print(*("%02x%02x%02x" % i.getpixel((x, i.height // 2)) for x in (l // 2, (r + i.width) // 2)))' $O/shot-max.png ${ML:-0} ${MR:-0} 2>&1 | tail -1)
+chk "... the bands are WindowManager's black bars, not a hole in the window ($BARS)" "[ '$BARS' = '000000 000000' ] && grep -q 'Letterbox - left' $O/layers-max.txt && grep -q 'Letterbox - right' $O/layers-max.txt"
 chk "started again after a fullscreen window: across at the screen's ratio (KWin's session restores its size: ${W4}x$H4, $(arat $W4 $H4) below the caption)" "rat '$(arat $W4 $H4)' 1.6 0.03 && [ '$W4' -gt '$H4' ]"
 chk "a remembered size is the game's own size from the start, not scaled: its view ${GVQ} is the window below the caption (${QW3}x$QH3), no size compatibility scale" "[ '$GVQ' = '${QW3}x$((QH3 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-square2.txt"
 read -r PX1 PY1 _ _ < <(geo 1); read -r PX2 PY2 _ _ < <(geo 2)

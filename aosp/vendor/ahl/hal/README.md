@@ -577,7 +577,8 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   size where that is larger (xdg-shell lets a floating window take less than asked, as mpv's keepaspect; the broker's
   "aspect", from WindowManager's aspect ratio of the app's size compatibility). A game that runs only across stays across,
   no band beside it, and the size remembered is across. Maximized, tiled or
-  fullscreen the desktop's size stays and the app is scaled into it with a band beside it. **Named limit:** dragging one
+  fullscreen the desktop's size stays and the app is scaled into it with a black band beside it (WindowManager's own
+  letterbox: aconfig flag `app_compat_refactoring` off, since no WMShell draws one). **Named limit:** dragging one
   edge outward does not enlarge the window (the other edge keeps the ratio): a corner does.
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
