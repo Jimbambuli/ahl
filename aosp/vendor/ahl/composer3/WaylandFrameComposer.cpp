@@ -472,7 +472,7 @@ struct WaylandFrameComposer::State {
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
-        bool stale = false;   // the display turned, its bounds are still those of before: its window keeps its last frame
+        bool stale = false;   // the display turned, its bounds are not yet within it: its window keeps its last frame
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
         // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
@@ -560,8 +560,7 @@ struct WaylandFrameComposer::State {
     std::vector<std::unique_ptr<Output>> outputs;   // as the compositor announced them; the first gives the display's size
     std::string firstOutput;   // the name of the one that did: first again when it is plugged in again
     int32_t displayWidth = kNoOpWidth, displayHeight = kNoOpHeight;   // the display's active config (findWaylandDisplays)
-    std::map<int32_t, common::Rect> taskBounds, boundsBefore;   // the tasks' bounds of the last frame, and those of before the display turned
-    int64_t turnedAt = 0;
+    int64_t turnedAt = 0;   // when it changed
     std::pair<int32_t, int32_t> outputPixels;   // the first output's, as told to the broker ("display"); 0: no output
     int32_t touchWidth = kNoOpWidth, touchHeight = kNoOpHeight;   // the touch screen's axes (EventHubSource)
     // the desktop's scale of the first output: its mode's pixels per logical pixel (xdg-output, so also a fractional one;
@@ -4077,19 +4076,18 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 // before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
-    std::map<int32_t, common::Rect> frame;
+    std::set<int32_t> beyond;   // the tasks whose bounds the display does not hold
     std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks/native layer-metadata-to-composer)
     std::map<int32_t, uint32_t> inputs;          // a window of no task: the input flags all of its app's layers have
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);
-        if (id > 0) frame[id] = layer->getTaskBounds();
+        if (const auto f = layer->getTaskBounds(); id > 0 && (f.right > displayWidth || f.bottom > displayHeight)) beyond.insert(id);
         if (id != 0 && appUid(layer->getOwnerUid())) uids[id].insert(layer->getOwnerUid());
         if (id < 0 && appUid(layer->getOwnerUid())) {
             auto [in, first] = inputs.try_emplace(id, layer->getWindowInput());
             if (!first) in->second &= layer->getWindowInput();
         }
     }
-    taskBounds = std::move(frame);
     for (auto& [id, t] : tasks)
         if (seen.count(id) == 0 && t->missingSince == 0) t->missingSince = now;
     int32_t top = 0, topZ = INT32_MIN;
@@ -4104,15 +4102,10 @@ void State::layout(Display* display, int64_t now) {
         }
         // SurfaceFlinger turns the display a few frames before WindowManager sizes the tasks: cut to the turned display the old
         // bounds would answer the desktop's configure with a size nobody asked for
-        t->stale = false;
-        if (auto old = boundsBefore.find(id); old != boundsBefore.end()) {
-            const common::Rect& f = taskBounds[id];
-            t->stale = !fresh && f == old->second && now - turnedAt < kTurnNs && (f.right > displayWidth || f.bottom > displayHeight);
-            if (t->stale) {
-                t->missingSince = 0;
-                continue;
-            }
-            boundsBefore.erase(old);
+        t->stale = !fresh && beyond.count(id) != 0 && now - turnedAt < kTurnNs;
+        if (t->stale) {
+            t->missingSince = 0;
+            continue;
         }
         const int32_t x = b[0], y = b[1];
         if (fresh || x != t->x || y != t->y || b[2] - x != t->w || b[3] - y != t->h) {
@@ -4799,7 +4792,7 @@ HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
     mState->displayPeriod = period;
     if (w == mState->displayWidth && h == mState->displayHeight) return HWC3::Error::None;
     mState->displayWidth = w, mState->displayHeight = h;
-    mState->boundsBefore = mState->taskBounds, mState->turnedAt = nowNs();
+    mState->turnedAt = nowNs();
     ALOGI("hwc3-wayland: the display is %dx%d now", w, h);
     return HWC3::Error::None;
 }
