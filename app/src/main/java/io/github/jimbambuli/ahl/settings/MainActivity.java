@@ -444,11 +444,14 @@ public class MainActivity extends AppCompatActivity {
         return b.length() > n ? b.toString() : b.append('\n').append(getString(R.string.self_test_none)).toString();
     }
 
-    /** Self-test at start: says in one sentence what the world runs without. */
+    /** Self-test at start: says in one sentence what the world runs without, again only when that has changed since the user's OK. */
     private void selfTestAtStart() {
         work.execute(() -> {
             List<String> limits = settings.limits(getPackageName());
-            if (limits == null || limits.isEmpty()) return;
+            if (limits == null) return;
+            String known = String.join(",", limits);
+            if (known.equals(remembered.getString("limits", ""))) return;
+            if (limits.isEmpty()) { remembered.edit().remove("limits").apply(); return; }
             List<String> parts = new ArrayList<>();
             for (String l : limits) {
                 int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
@@ -460,7 +463,8 @@ public class MainActivity extends AppCompatActivity {
             android.util.Log.i("AhlSettings", "self-test: " + limits);
             ui.post(() -> {
                 if (isDestroyed() || shown == null) return;
-                Snackbar b = Snackbar.make(shown.panes, text, Snackbar.LENGTH_INDEFINITE).setAction(android.R.string.ok, v -> { });
+                Snackbar b = Snackbar.make(shown.panes, text, Snackbar.LENGTH_INDEFINITE)
+                        .setAction(android.R.string.ok, v -> remembered.edit().putString("limits", known).apply());
                 TextView t = b.getView().findViewById(com.google.android.material.R.id.snackbar_text);
                 if (t != null) t.setMaxLines(6);
                 b.show();
