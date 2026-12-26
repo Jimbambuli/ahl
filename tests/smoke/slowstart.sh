@@ -8,6 +8,8 @@ X=$(mktemp -d /tmp/ahl-slow.XXXXXX)   # (a socket's path is short)
 chk() { local r="ok    "; eval "$2" || { r="FAIL  " ok=1; }; echo "$r $1" | tee -a $O/summary.txt; }
 mkdir -p $X/tree/broker $X/tree/own/bin $X/bin $X/w $X/run $X/home
 cp $T/broker/{ahl,layout.sh,ask} $X/tree/broker/
+# the graphics device is a file of the test's (the machine's /dev/udmabuf is not the matter, nor may its absence fail the other checks)
+sed -i "s#\[ -e /dev/udmabuf \]#[ -e $X/gfx ]#; s#-r /dev/udmabuf#-r $X/gfx#; s#-w /dev/udmabuf#-w $X/gfx#" $X/tree/broker/ahl; : > $X/gfx
 # the native world's sandbox is not the matter here
 cat > $X/tree/broker/host.sh <<E
 host_ready() { :; }; host_scope() { :; }; session_env() { :; }
@@ -95,4 +97,11 @@ chk "... also when installd has made the directories anew ($r1)" "[ $r1 = 0 ] &&
 rm $AHL_APPS/p.ce/ce; mkdir $AHL_APPS/p.ce/ce; echo other > $AHL_APPS/p.ce/ce/g
 ( group p.ce ) > $O/move4.txt 2>&1; r1=$?
 chk "... but data in both places is not chosen from ($r1)" "[ $r1 = 1 ] && [ -f $AHL_APPS/p.ce/ce/g ] && [ -f $d/root/data/p.ce/f ] && grep -q 'data at' $O/move4.txt"
+# Android's graphics need /dev/udmabuf: one that is missing or not open to the user is said at once (terminal, splash screen), no world starts
+end_world; chmod 000 $X/gfx
+$A start a.first > $O/gfx1.txt 2>&1; r1=$?; s1=$(cat $X/d/run/splash.last 2> /dev/null)
+chk "a graphics device the user cannot open: said at once, no world ($r1)" "[ $r1 = 1 ] && [ \$(worlds) = 0 ] && grep -q 'udmabuf is not open to you.*TAG+=\"uaccess\"' $O/gfx1.txt && grep -q '^error .*udmabuf is not open to you' <<< \"\$s1\""
+rm -f $X/gfx
+$A start a.first > $O/gfx2.txt 2>&1; r2=$?
+chk "... one that is missing too ($r2)" "[ $r2 = 1 ] && [ \$(worlds) = 0 ] && grep -q 'udmabuf is missing.*modprobe udmabuf' $O/gfx2.txt"
 exit $ok
