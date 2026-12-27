@@ -165,7 +165,9 @@ for l in sys.stdin:
   mesa_venus $X/external/mesa3d || return 1
   mkdir -p $OUT/linkerconfig
   $HX/bin/linkerconfig --root $OUT --treblelize --target $OUT/linkerconfig > $OUT/.linkerconfig.log 2>&1 || { tail -5 $OUT/.linkerconfig.log; return 1; }
+  # an app's sandbox has product and system_ext as mounts, so their files' real paths are below /product and /system_ext as on a device
   for f in $OUT/linkerconfig/ld.config.txt $OUT/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
+    sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */system(/(product|system_ext)(/.*)?)$#&\n\1 += \2#' $f
     sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= *(/(system|vendor|apex|product|system_ext|odm)(/.*)?)$#&\n\1 += '$WORLD_ROOT'\2#' $f; done
   rm -f $OUT/.inputs; mv $OUT/.files $OUT/files.txt
   # the licence texts of all of it: /system/etc/NOTICE.xml.gz (Settings' page) and licenses/ for the package
