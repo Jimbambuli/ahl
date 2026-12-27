@@ -62,7 +62,7 @@ final class DesktopTray {
             if (label == null) { p.put("type", "separator"); return p; }
             p.put("label", label.replace("_", "__"));   // (a single one marks the access key)
             if (!below.isEmpty()) p.put("children-display", "submenu");
-            else if (action == null) p.put("enabled", false);
+            p.put("enabled", action != null || !below.isEmpty());   // told also when true: Plasma keeps an entry's last word (greyed while AHL starts)
             return p;
         }
         Object[] layout(int depth) {

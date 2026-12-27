@@ -16,7 +16,7 @@ XML = """<node><interface name="org.kde.StatusNotifierWatcher">
  <signal name="StatusNotifierItemRegistered"><arg type="s"/></signal><signal name="StatusNotifierHostRegistered"/></interface></node>"""
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 loop = GLib.MainLoop()
-item, entries = [], {}
+item, entries, said = [], {}, {}
 def out(*a): print(*a, flush=True)
 def ask(path, itf, method, args, then):
     def done(c, r):
@@ -56,8 +56,9 @@ def layout(r):
         i, p, below = e
         if depth:
             label = p.get('label', '').replace('__', '_')
+            said[i] = p.get('enabled', said.get(i, True))   # as Plasma: what an entry said once holds until it says otherwise
             entries[label] = i
-            out('entry', depth, 'separator' if p.get('type') == 'separator' else 'submenu' if below else 'enabled' if p.get('enabled', True) else 'disabled', label)
+            out('entry', depth, 'separator' if p.get('type') == 'separator' else 'submenu' if below else 'enabled' if said[i] else 'disabled', label)
         for b in below: walk(b, depth + 1)
     walk(r[1], 0)
     out('end')
