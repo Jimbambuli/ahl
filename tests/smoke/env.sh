@@ -2,6 +2,7 @@
 # Smoke test "env": what an app without any permission sees of its process (tests/apps/envtest), as x86_64 and as arm64 code: the
 # privileges of every thread from the loading of its library on, the environment, the auxiliary vector, signals' defaults, hidden API
 # enforcement, a library loaded from its APK, programs run after fork and vfork. The whole reports stay in OUTDIR/ABI (java.txt, native.txt).
+# (the shared storage and /proc by libc, system calls and Java alike)
 # usage: env.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.envtest
@@ -21,7 +22,18 @@ for abi in $ABIS; do
   chk "$abi: every thread without no_new_privs and capabilities and under the seccomp filter, while the library is loaded, in JNI_OnLoad and later ($(grep -c '^T .*|Name' $N) lines)" \
     "[ \$(grep -cE '^T (constructor|onload|later) main\\|' $N) = 3 ] && ! grep '^T .*|Name' $N | grep -qv 'CapPrm: 0* CapBnd: 0* NoNewPrivs: 0 Seccomp: 2 '"
   chk "$abi: prctl by libc and by a direct system call say the same" "[ \$(grep -cE '^T .* self\\|prctl libc nnp 0 seccomp 2 direct nnp 0 seccomp 2\$' $N) = 3 ]"
-  chk "$abi: nothing of the translator's in the environment" "[ -s $N ] && ! grep -qE '^C env\\|(QT_|BERBERIS)' $N"
+  chk "$abi: nothing of the translator's or AHL's in the environment, native and Java" "grep -q '^C env|SYSTEMSERVERCLASSPATH=' $N && grep -q '^J env|' $J && ! cat $N $J | grep -aE '^[CJ] env\\|(QT_|BERBERIS|AHL|LD_|PWD=)'"
+  for w in C D J; do cat $N $J | sed -n "s/^S $w //p" > $O/$abi/shared-$w.txt; done
+  chk "$abi: the shared storage is one for libc, system calls and Java: $(wc -l < $O/$abi/shared-J.txt) answers" \
+    "[ \$(wc -l < $O/$abi/shared-J.txt) -gt 25 ] && cmp $O/$abi/shared-C.txt $O/$abi/shared-D.txt && cmp $O/$abi/shared-C.txt $O/$abi/shared-J.txt"
+  chk "$abi: ... a device's: the app's files by both names, its own directory, no other, the links" "grep -qxF 'read /sdcard/Download/envtest.txt|download' $O/$abi/shared-D.txt && grep -qxF 'name /sdcard/Download/envtest.txt|/storage/emulated/0/Download/envtest.txt' $O/$abi/shared-D.txt &&
+    grep -qxF 'name /storage/emulated/0/Android/data/$P/files/own.txt|/storage/emulated/0/Android/data/$P/files/own.txt' $O/$abi/shared-D.txt && grep -qxF 'stat /storage/emulated/0/none|2' $O/$abi/shared-D.txt &&
+    grep -qxF 'link /sdcard|/storage/self/primary' $O/$abi/shared-D.txt && grep -qxF 'cwd|/storage/emulated/0/Download' $O/$abi/shared-D.txt"
+  # AOSP's policy for untrusted_app: proc_meminfo, proc_cpuinfo, proc_random, proc_perf; /proc/config.gz and the like are root's alone already
+  chk "$abi: of /proc beside the processes an app opens what AOSP's policy lets it, by libc and system calls, of $(grep -c '^P D ' $N) files" \
+    "[ \$(grep -c '^P D ' $N) -gt 300 ] && [ \"\$(sed -n 's/^P D \\(.*\\)|0\$/\\1/p' $N | grep -v '^/proc/sys/kernel/random/' | sort | tr '\\n' ' ')\" = '/proc/cpuinfo /proc/meminfo /proc/sys/kernel/perf_cpu_time_max_percent /proc/sys/kernel/perf_event_max_sample_rate /proc/sys/kernel/perf_event_mlock_kb /proc/sys/kernel/perf_event_paranoid ' ] && has native 'P D /proc/sys/kernel/random/boot_id|0'"
+  chk "$abi: ... and is refused the others with EACCES" "! grep -E '^P [CD] ' $N | grep -vqE '\\|(0|13)\$' && diff <(sed -n 's/^P C //p' $N) <(sed -n 's/^P D //p' $N)"
+  chk "$abi: uname is init's by libc and by a system call" "[ \$(grep -cE '^[CD] uname\\|Linux localhost .* localdomain\$' $N) = 2 ]"
   chk "$abi: AT_EXECFN is the zygote's program" "grep -qE '^C auxval 31\\|[0-9a-f]+ /system/bin/app_process64\$' $N"
   chk "$abi: SIGALRM has its default action and ends a process" "has native 'C sigaction 14|default flags 0 restorer no' && has native 'C child alarm|signal 14'"
   chk "$abi: SIGINT and SIGQUIT have their default action" "[ \$(grep -cE '^C sigaction (2|3)\\|default ' $N) = 2 ]"

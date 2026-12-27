@@ -464,8 +464,12 @@ whose touch screen has not been touched yet starts the world without the feature
 ## The machine's name
 
 init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Every sandbox of
-the world has a UTS namespace with that name (`host.sh`, `box.sh`), libc's `uname` and `getdomainname` answer with Android's domain name
-(`broker/jni/hostname_device.c`), and the kernel's files of the names are ones nobody may read (`box.sh`).
+the world has a UTS namespace with that name (`host.sh`, `box.sh`), the apps' with Android's domain name too (`storagemount.c`); in the native
+services libc's `uname` and `getdomainname` answer with it (`broker/jni/hostname_device.c`), and the kernel's files of the names are ones nobody may read (`box.sh`).
+
+The apps' sandboxes show of `/proc`, beside the processes, what AOSP's compiled policy lets the app's domain read (`ahl_proc_view`); the
+rest is there by name and refuses to open (EACCES), for libc and system calls alike. **Named deviation**: `/proc/PID/net` (`/proc/net`) stays
+readable, as nothing can be mounted on a process that is not there yet; an app with `INTERNET` shares the desktop's network namespace.
 
 - The desktop's name on purpose: the Bluetooth adapter's (BlueZ's alias, usually the machine's name, which nearby devices see
   too; an app needs `BLUETOOTH_CONNECT`), and a recording's filter, which takes it out (`HOSTNAME`, `ahl.Recording`).

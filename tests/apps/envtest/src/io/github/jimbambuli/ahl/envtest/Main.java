@@ -45,6 +45,7 @@ public final class Main extends android.app.Activity {
         try {
             out = new PrintWriter(new File(getFilesDir(), "java.txt"));
             file("/proc/self/status");
+            shared(getExternalFilesDir(null));
             System.loadLibrary("env");
             fields("Build", android.os.Build.class, null);
             fields("Build.VERSION", android.os.Build.VERSION.class, null);
@@ -76,11 +77,41 @@ java.util.TreeSet<String> from = new java.util.TreeSet<>();
             out.println("J cache|" + java.util.Arrays.toString(getCacheDir().list()));
             out.close();
             report(new File(getFilesDir(), "native.txt").getPath());
+            new File(DOWNLOAD).delete();   // stays after the app is gone, and is no other app's to write
             android.util.Log.i("envtest", "ENV done");
             if (getIntent().getBooleanExtra("crash", false)) android.system.Os.kill(android.system.Os.getpid(), android.system.OsConstants.SIGSEGV);
         } catch (Throwable t) {
             android.util.Log.e("envtest", "ENV failed", t);
         }
+    }
+
+    private static final String SHARED = "/storage/emulated/0", DOWNLOAD = SHARED + "/Download/envtest.txt";
+
+    /** The shared storage as Java code sees it: the lines native code writes by libc and by system calls (jni/env.c, shared). */
+    private void shared(File own) throws java.io.IOException {
+        java.nio.file.Files.write(new File(own, "own.txt").toPath(), "own".getBytes());
+        java.nio.file.Files.write(new File(DOWNLOAD).toPath(), "download".getBytes());
+        for (String p : new String[] {SHARED, SHARED + "/Download", DOWNLOAD, SHARED + "/Android", SHARED + "/Android/data", own.getPath(), own + "/own.txt", SHARED + "/none", "/sdcard/Download/envtest.txt"}) {
+            boolean file = false;
+            try {
+                android.system.StructStat s = android.system.Os.stat(p);
+                file = android.system.OsConstants.S_ISREG(s.st_mode);
+                out.println("S J stat " + p + "|uid " + s.st_uid + " gid " + s.st_gid + " mode " + Integer.toOctalString(s.st_mode) + " nlink " + s.st_nlink + " size " + (file ? s.st_size : -1));
+            } catch (android.system.ErrnoException e) { out.println("S J stat " + p + "|" + e.errno); }
+            try {
+                java.io.FileDescriptor d = android.system.Os.open(p, android.system.OsConstants.O_RDONLY, 0);
+                try (android.os.ParcelFileDescriptor q = android.os.ParcelFileDescriptor.dup(d)) { out.println("S J name " + p + "|" + android.system.Os.readlink("/proc/self/fd/" + q.getFd())); }
+                android.system.Os.close(d);
+                String[] names = file ? null : new File(p).list();
+                if (names != null) java.util.Arrays.sort(names);
+                if (file) out.println("S J read " + p + "|" + new String(java.nio.file.Files.readAllBytes(new File(p).toPath())));
+                else out.println("S J list " + p + "|" + (names == null ? "null" : names.length == 0 ? "" : String.join(" ", names) + " "));
+            } catch (android.system.ErrnoException e) { out.println("S J open " + p + "|" + e.errno); }
+        }
+        for (String p : new String[] {"/sdcard", "/storage/self/primary"}) {
+            try { out.println("S J link " + p + "|" + android.system.Os.readlink(p)); } catch (android.system.ErrnoException e) { out.println("S J link " + p + "|" + e.errno); }
+        }
+        out.println("S J cwd|" + new File("/sdcard/Download").getCanonicalPath());
     }
 
     private void path(File f) {

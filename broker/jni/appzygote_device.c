@@ -298,6 +298,7 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     }
     if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
+    unsetenv("AHL_WEBVIEW_ADDRESS");   // the zygote's alone (frameworks/base webview-address-of-the-world)
     own_value[ODSIGN][0] = '\0';   // the zygote's alone (above)
     // the shared sandbox runs as the system's uid: a process specialized to it (Settings, KeyChain) still needs its uid's broker socket
     if (rc == 0 && shared && own_uid < 0 && !is_isolated(r)) own_uid_is(r);
@@ -332,9 +333,10 @@ static size_t storage_path(const char* real, size_t len, char* out) {
     return keep + (len - i);
 }
 
+// The shared sandbox only: an app's own sandbox has these directories as mounts, whose names the kernel gives.
 // readlink of /proc/self/fd/N: the descriptor's device path, cut to BUF as the kernel cuts; the kernel's own name is read via libc's readlinkat (which is hooked here)
 static ssize_t descriptor_path(const char* p, char* buf, size_t n, ssize_t r) {
-    if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
+    if (!shared || r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
     char real[PATH_MAX], dev[PATH_MAX];
     const char* name = buf;
     if ((size_t)r == n) {
@@ -355,6 +357,7 @@ ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
 }
 // the working directory by its device path, as the descriptors' (a game's archive reader cuts the path it named off getcwd's)
 char* getcwd(char* buf, size_t n) {
+    if (!shared) return NEXT(getcwd)(buf, n);
     char real[PATH_MAX], dev[PATH_MAX];
     if (NEXT(getcwd)(real, sizeof(real)) == NULL) return NULL;
     const char* p = real;
@@ -440,6 +443,10 @@ int prctl(int op, ...) {
     return 0;
 }
 static int32_t owner_kept(int32_t rc) {
+    if (!shared && !specializing()) {   // an app's own call: the kernel's refusal, as a device's (an id its user namespace has not: EINVAL)
+        if (rc != 0 && errno == EINVAL) errno = EPERM;
+        return rc;
+    }
     if (!refused(rc) && !(rc != 0 && errno == EROFS)) return rc;
     tell(7, "chown refused by the sandbox or a read-only mount, owner kept, reported as done");
     errno = 0;
@@ -450,7 +457,7 @@ int lchown(const char* p, uid_t u, gid_t g) { return owner_kept(NEXT(lchown)(p, 
 int fchown(int fd, uid_t u, gid_t g) { return owner_kept(NEXT(fchown)(fd, u, g)); }
 int chmod(const char* p, mode_t m) {
     int32_t rc = NEXT(chmod)(p, m);
-    if (rc == 0 || errno != EROFS) return rc;
+    if (rc == 0 || errno != EROFS || (!shared && !specializing())) return rc;
     struct stat s;
     if (stat(p, &s) != 0 || (s.st_mode & 07777) != (m & 07777)) { errno = EROFS; return rc; }
     tell(13, "chmod of a read-only mount's file to the mode it has, reported as done");
@@ -693,6 +700,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     read_formats();
     const char* pre = getenv("LD_PRELOAD");
     if (pre != NULL && strlen(pre) < PATH_MAX) snprintf(preload, sizeof(preload), "LD_PRELOAD=%s", pre);
+    unsetenv("LD_PRELOAD");   // not in an app's environment on a device; execve gives it to every program run here
     if (getenv("AHL_UIDS") != NULL) { shared = 1; unsetenv("AHL_UIDS"); }
     const char* v = getenv("AHL_OWN_UID");   // a program run by a process of the shared sandbox: that process' uid
     if (v != NULL) { shared = 1; own_uid = own_gid = (int32_t)strtol(v, NULL, 10); }
@@ -701,6 +709,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (jdwp_here) strcpy(own_value[0], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
+    unsetenv("PWD");   // the sandbox starter's
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
     // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored

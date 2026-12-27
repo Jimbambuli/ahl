@@ -3,6 +3,7 @@
 // nowhere else, the sandbox cannot take it away, and /dev/fuse's descriptor stays with neither. UID: the app's Android uid, or "processes" (the system's packages:
 // only the process the broker names has one); PACKAGE: has directories of its own mounted within. Waits up to 10 s for SOCK, which the broker serves anew when
 // the program ended. Exit 71: there is no such mount on this system.
+// Also a UTS namespace with init's domain name, which the sandbox' own takes over (bwrap sets the host name alone).
 // AHL_STORAGE_SYSTEM: where the mount of the system's packages is (another process' /proc/PID/root/...): COMMAND gets a descriptor of its root (O_PATH) as
 // SYSTEM_FD, for the Landlock rule by which an app opens a file handed to it from there again (jni/seal.h).
 #define _GNU_SOURCE
@@ -46,10 +47,11 @@ int32_t main(int32_t argc, char** argv) {
     for (int32_t k = 0; connect(s, (void*)&a, sizeof a); k++) { if (k == 200 || (errno != ENOENT && errno != ECONNREFUSED)) return failed(1, argv[1]); usleep(50000); }
     if (getenv("AHL_STORAGE_SYSTEM")) system_mount(getenv("AHL_STORAGE_SYSTEM"));
     const uid_t u = geteuid(); const gid_t g = getegid();
-    if (unshare(CLONE_NEWUSER | CLONE_NEWNS)) return failed(71, "a user namespace");
+    if (unshare(CLONE_NEWUSER | CLONE_NEWNS | CLONE_NEWUTS)) return failed(71, "a user namespace");
     snprintf(o, sizeof o, "%u %u 1", u, u); if (put("/proc/self/uid_map", o)) return failed(71, "uid_map");
     if (put("/proc/self/setgroups", "deny")) return failed(71, "setgroups");
     snprintf(o, sizeof o, "%u %u 1", g, g); if (put("/proc/self/gid_map", o)) return failed(71, "gid_map");
+    if (setdomainname("localdomain", 11)) return failed(71, "the domain name");
     const int32_t dev = open("/dev/fuse", O_RDWR | O_CLOEXEC); if (dev < 0) return failed(71, "/dev/fuse");
     snprintf(o, sizeof o, "fd=%d,rootmode=40000,user_id=%u,group_id=%u,max_read=131072", dev, u, g);
     if (mount("/dev/fuse", argv[3], "fuse", MS_NOSUID | MS_NODEV | MS_NOEXEC | MS_NOATIME, o)) return failed(71, "the FUSE mount");   // (the name as vold gives it: what reads df knows it)

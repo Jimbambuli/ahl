@@ -151,9 +151,6 @@ if [ "$role" = appzygote ]; then
   PASS="data user_de/0 $CP $RP"
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (as device-world.sh)
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
-  # the partitions as mount points (AHL_PATHS, jni/ahlpath.c), so that a canonical path is below /product as on a device: MediaProvider hands out
-  # the system's sounds only below /product/media. All but the links within /system are mounts
-  WL=/product=/system/product:/system_ext=/system/system_ext
   # AHL_ZYGOTE_PRELOAD=lazy: no preload of classes and resources, to measure what it costs and gives (tests/smoke/zygcost.sh), not a product setting
   LP=(); [ "$AHL_ZYGOTE_PRELOAD" = lazy ] && LP=(--enable-lazy-preload)
   # the boot image of this start, loaded where it is, not relocated, so that its clean pages are every zygote's; AHL_BOOT_IMAGE also tells libahl_d_appzygote odsign checked it
@@ -218,9 +215,15 @@ if [ "$role" = appzygote ]; then
   if [ ${#PK[@]} -gt 0 ]; then mu=processes; st+=(--bind $AHL_STORE /storage/emulated --bind $AHL_STORE /data/media --bind $M /mnt/user/0/emulated); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
   else st+=(--bind $M/0 /storage/emulated/0); for t in data obb; do for p in $EP "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated); fi
-  # the system's packages see a shared user id's directories in the storage as the links they are: libahl_d_path names what is in them by device paths
-  pl=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS $WL)
-  [ ${#PK[@]} -gt 0 ] && ap=(--setenv AHL_PATHS "$WL:/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  # The partitions as mounts, so that a canonical path is below /product as on a device, and of /proc beside the processes what AOSP's policy lets the app's
+  # domain read (device-world.sh, ahl_proc_view). The system's packages see a shared user id's directories in the storage and the desktop's folders as the
+  # links they are, /product too: libahl_d_path names what is in them by device paths (AHL_PATHS, jni/ahlpath.c). MediaProvider hands out the system's sounds only below /product/media
+  pl=/system/lib64/libahl_d_appzygote.so ap=() pr=(--proc /proc)
+  if [ ${#PK[@]} -gt 0 ]; then names; pr+=("${hn[@]}"); pl+=:/system/lib64/libahl_d_path.so
+    pd=(--ro-bind $WP/product /product --symlink system/system_ext /system_ext)
+    ap=(--setenv AHL_PATHS "/product=/system/product:/system_ext=/system/system_ext:/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  else mapfile -t hn < /appviews/${AHL_APP_DOMAIN:-untrusted_app}/args; mapfile -t pd < /appviews/product; pr+=("${hn[@]}")
+    pd=(--tmpfs /product "${pd[@]}" --remount-ro /product --ro-bind $DV/system/system_ext /system_ext); fi
   render_server_ready ${AHL_VIEW}venus-app-$uid || exit 1
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
@@ -233,11 +236,10 @@ if [ "$role" = appzygote ]; then
   # As on a device its processes have no no_new_privs, by which apps tell an altered system: nosuid on every mount, no capability and an empty bounding set
   # keep an exec from gaining anything. The zygote alone has the two capabilities AOSP's needs for its seccomp filter and to empty the bounding set, valid in
   # the innermost user namespace, which owns no mount, network or pid namespace; $SC refuses it mounts and namespaces too
-  names
   exec $B/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
     --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
-    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${hn[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \

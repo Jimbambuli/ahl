@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <limits.h>
 #include <link.h>
 #include <pthread.h>
 #include <sched.h>
@@ -203,7 +204,83 @@ static void registers(void) {
 static void registers(void) {}
 #endif
 
+#define SHARED "/storage/emulated/0"
+#define OWN SHARED "/Android/data/io.github.jimbambuli.ahl.envtest/files"
+static int32_t by_name(const void* a, const void* b) { return strcmp(*(char* const*)a, *(char* const*)b); }
+// the shared storage, "S WAY SUBJECT|VALUE": the same lines as the app's Java code writes (Main.shared)
+static void shared(const char* way, call f) {
+    static const char* const paths[] = {SHARED, SHARED "/Download", SHARED "/Download/envtest.txt", SHARED "/Android", SHARED "/Android/data", OWN, OWN "/own.txt", SHARED "/none", "/sdcard/Download/envtest.txt"};
+    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        struct stat s = {0};
+        const int64_t r = f(__NR_newfstatat, AT_FDCWD, (int64_t)paths[i], (int64_t)&s, 0, 0);
+        if (r != 0) say("S %s stat %s|%lld\n", way, paths[i], (long long)-r);
+        else say("S %s stat %s|uid %u gid %u mode %o nlink %llu size %lld\n", way, paths[i], s.st_uid, s.st_gid, s.st_mode, (unsigned long long)s.st_nlink, S_ISREG(s.st_mode) ? (long long)s.st_size : -1);
+        const int32_t fd = (int32_t)f(__NR_openat, AT_FDCWD, (int64_t)paths[i], O_RDONLY | O_CLOEXEC, 0, 0);
+        if (fd < 0) { say("S %s open %s|%d\n", way, paths[i], -fd); continue; }
+        char p[64], l[512] = "", b[1 << 15];
+        snprintf(p, sizeof(p), "/proc/self/fd/%d", fd);
+        const int64_t n = f(__NR_readlinkat, AT_FDCWD, (int64_t)p, (int64_t)l, sizeof(l) - 1, 0);
+        say("S %s name %s|%s\n", way, paths[i], n > 0 ? l : "none");
+        if (S_ISREG(s.st_mode)) {
+            const int64_t got = f(__NR_read, fd, (int64_t)b, sizeof(b) - 1, 0, 0);
+            b[got > 0 ? got : 0] = 0;
+            say("S %s read %s|%s\n", way, paths[i], b);
+        } else {
+            char* names[512];
+            size_t k = 0;
+            for (int64_t got; (got = f(__NR_getdents64, fd, (int64_t)b, sizeof(b), 0, 0)) > 0;)
+                for (int64_t at = 0; at < got;) {
+                    struct dirent* e = (struct dirent*)(b + at);   // (bionic's is the kernel's linux_dirent64)
+                    if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0 && k < 512) names[k++] = strdup(e->d_name);
+                    at += e->d_reclen;
+                }
+            qsort(names, k, sizeof(names[0]), by_name);
+            say("S %s list %s|", way, paths[i]);
+            for (size_t j = 0; j < k; j++) { say("%s ", names[j]); free(names[j]); }
+            say("\n");
+        }
+        f(__NR_close, fd, 0, 0, 0, 0);
+    }
+    static const char* const links[] = {"/sdcard", "/storage/self/primary"};
+    for (size_t i = 0; i < 2; i++) {
+        char l[512] = "";
+        const int64_t n = f(__NR_readlinkat, AT_FDCWD, (int64_t)links[i], (int64_t)l, sizeof(l) - 1, 0);
+        if (n > 0) say("S %s link %s|%s\n", way, links[i], l); else say("S %s link %s|%lld\n", way, links[i], (long long)-n);
+    }
+    if (f(__NR_chdir, (int64_t)"/sdcard/Download", 0, 0, 0, 0) == 0) {
+        char l[512] = "";
+        f(__NR_getcwd, (int64_t)l, sizeof(l), 0, 0, 0);
+        say("S %s cwd|%s\n", way, l);
+        chdir("/");
+    }
+}
+
+// every file of /proc beside the processes, "P WAY PATH|ERRNO" (0: opened), and directories that cannot be listed
+static void walk(const char* path) {
+    DIR* d = opendir(path);
+    if (d == NULL) { say("P dir %s|%d\n", path, errno); return; }
+    for (struct dirent* e; (e = readdir(d)) != NULL;) {
+        if (e->d_name[0] == '.' || (strcmp(path, "/proc") == 0 && e->d_name[0] >= '0' && e->d_name[0] <= '9')) continue;
+        char p[PATH_MAX];
+        struct stat s;
+        snprintf(p, sizeof(p), "%s/%s", path, e->d_name);
+        if (lstat(p, &s) != 0) { say("P stat %s|%d\n", p, errno); continue; }
+        if (S_ISLNK(s.st_mode)) continue;
+        if (S_ISDIR(s.st_mode)) { walk(p); continue; }
+        const int32_t c = open(p, O_RDONLY | O_CLOEXEC | O_NONBLOCK), ce = c < 0 ? errno : 0;
+        if (c >= 0) close(c);
+        const int32_t k = (int32_t)sys(__NR_openat, AT_FDCWD, (int64_t)p, O_RDONLY | O_CLOEXEC | O_NONBLOCK, 0, 0);
+        if (k >= 0) close(k);
+        say("P C %s|%d\nP D %s|%d\n", p, ce, p, k < 0 ? -k : 0);
+    }
+    closedir(d);
+}
+
 static void everything(void) {
+    shared("C", libc);
+    shared("D", sys);
+    walk("/proc");
+    { int32_t c = setpriority(PRIO_PROCESS, 0, -4) == 0 ? 0 : errno; say("C setpriority|%d\nC libc chown|%d\n", c, chown(OWN "/../..", 1, 1) == 0 ? 0 : errno); }
     static const char* const files[] = {"/proc/self/status", "/proc/self/stat", "/proc/self/maps", "/proc/self/mounts", "/proc/self/mountinfo", "/proc/self/cmdline",
         "/proc/self/environ", "/proc/self/attr/current", "/proc/self/attr/prev", "/proc/self/cgroup", "/proc/self/limits", "/proc/self/comm", "/proc/self/oom_score_adj",
         "/proc/self/wchan", "/proc/self/personality", "/proc/self/timerslack_ns", "/proc/self/loginuid", "/proc/self/uid_map", "/proc/cpuinfo", "/proc/version", "/proc/cmdline", "/proc/meminfo",
