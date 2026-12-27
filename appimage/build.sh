@@ -4,7 +4,7 @@
 #   taken from the Flatpak's SDK, whose programs run from glibc 2.39 on (checked below); the rest is the system's: glibc, the Vulkan driver, libva,
 #   PipeWire's, PulseAudio's and GLib's libraries, bash, coreutils, unzip.
 #   env AI_ARCH: the files' architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
-#   AI_UPDATE: the update address in the AppImage (empty: none), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
+#   AI_UPDATE: the update address in the AppImage (empty: none), AI_FILE_URL: where the file itself will be, for its .zsync (default: beside it), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
 set -e
 F=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=${AI_ARCH:-$(uname -m)}
 . $H/../components/arch.sh || exit 2
@@ -53,6 +53,6 @@ if [ -n "$AI_UPDATE" ]; then
   read -r off size < <(readelf -SW $SRC/$AI_RUNTIME | sed -n 's/.*\.upd_info *PROGBITS *[0-9a-f]* \([0-9a-f]*\) \([0-9a-f]*\) .*/\1 \2/p')
   [ -n "$off" ] && [ ${#AI_UPDATE} -lt $((16#$size)) ] || { echo "appimage: no room for the update address" >&2; exit 1; }
   printf %s "$AI_UPDATE" | dd of=$I bs=1 seek=$((16#$off)) conv=notrunc status=none
-  (cd $WK && flatpak build --unshare=network --filesystem=$WK $S /app/bin/zsyncmake -u ${I##*/} -o $I.zsync $I)
+  (cd $WK && flatpak build --unshare=network --filesystem=$WK $S /app/bin/zsyncmake -u ${AI_FILE_URL:-${I##*/}} -o $I.zsync $I)
 fi
 echo "appimage: $I, $(stat -c %s $I) bytes"

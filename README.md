@@ -220,7 +220,7 @@ location, camera, screen cast, USB) need no right of their own.
 
 ## The AppImage
 
-`make-ahl package --format appimage` makes `ahl-x86_64.AppImage` of the Flatpak's files, with its `.zsync`. It needs a desktop with glibc 2.39 or
+`make-ahl package --format appimage` makes `ahl-x86_64.AppImage` of the Flatpak's files, with its `.zsync` if `AHL_REPO_URL` is set. It needs a desktop with glibc 2.39 or
 newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
@@ -229,25 +229,28 @@ unpacks it, `squashfs-root/AppRun` starts it).
   started without packaging has the same.
 - Ubuntu lets only programs with an AppArmor profile make sandboxes: `ahl-x86_64.AppImage --setup-sandbox` once, with sudo, and again after moving the file.
 - Menu entries call the link `~/.local/share/ahl.AppImage`, which every start sets to the file.
-- Updates: `AppImageUpdate` or `appimageupdatetool` on the file; its address is the newest release on GitHub.
+- Updates: `AppImageUpdate` or `appimageupdatetool` on the file. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync` beside the Flatpak repository), which names
+  the file of the newest AHL release; built without `AHL_REPO_URL` it has none and there is no `.zsync`.
 
 ## A release
 
-From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set. The keys and what each
+From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
 variable means: [docs/signing.md](docs/signing.md).
 
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
-2. `runtime/make-ahl build`
-3. `runtime/make-ahl package` (`--format all` for the AppImage too): asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
+2. `runtime/make-ahl build`, and again with `--arch aarch64`
+3. `runtime/make-ahl package --format all`, and again with `--arch aarch64`: ends if the tree or AHL Settings is not of this version and commit, or if a key is not one of
+   `data/release-keys.txt` (with the first release: enter the lines it prints); asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
-5. `runtime/make-ahl pages`: ends if the site is larger than 1 GB, the limit of GitHub Pages
-6. install `out/ahl-x86_64.flatpak` and start it
-7. a release on GitHub with the state's tag and, from `out/`: `ahl-x86_64.flatpak`, the AppImage with its `.zsync` and `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
+5. `runtime/make-ahl pages`: the one update site of both architectures and of both formats. It ends if a part of the other architecture is missing (its installations would
+   lose their updates), or if the site is larger than 1 GB, the limit of GitHub Pages (both architectures together: 821 MB in December 2026)
+6. install `out/ahl-x86_64.flatpak` (and `ahl-aarch64.flatpak` on an ARM machine) and start it
+7. a release on GitHub with the state's tag and, from `out/`: for each architecture `ahl-ARCH.flatpak` and the AppImage with its `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
-8. start the workflow "Publish updates" with the tag: from then on `flatpak update` gets the release. Only now, so that nobody gets an update whose
+8. start the workflow "Publish updates" with the tag: from then on `flatpak update` and `AppImageUpdate` get the release. It ends if something published now is missing in the new site. Only now, so that nobody gets an update whose
    sources are not there yet
 
 Once, before the first release: `tools/github-pages.yml` as `.github/workflows/pages.yml` in the repository on GitHub, and there Settings, Pages,
