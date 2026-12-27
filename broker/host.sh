@@ -2,26 +2,41 @@
 # xdg-dbus-proxy with the names of data/dbus-names.txt, and of the user's files only AHL's own and the folders switched on in AHL Settings.
 AHL_ID=io.github.Jimbambuli.AHL
 
-# host_ready: can the world start here? HOST_MISSING says what is missing
+# host_ready: can the world start here? HOST_MISSING says what is missing, HOST_NEED the same for a window (native/splash.c: need)
 host_ready() {
-  local p m=
+  local p m= v
   running && return 0
+  v=$(getconf GNU_LIBC_VERSION 2> /dev/null); v=${v#glibc }   # (musl's getconf has none)
+  if [ -n "$AHL_CLI" ] && [ "$(printf '%s\n' "${v:-0}" $AHL_GLIBC | sort -V | head -1)" != $AHL_GLIBC ]; then
+    HOST_NEED="glibc $AHL_GLIBC" HOST_MISSING="AHL needs glibc $AHL_GLIBC or newer, this system has ${v:-another C library}"; return 1; fi
   for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
-  [ -z "$m" ] || { HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
+  [ -z "$m" ] || { HOST_NEED="programs$m" HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
   [[ $(bwrap --help 2>&1) = *--disable-userns* ]] || { HOST_MISSING="AHL needs bubblewrap 0.8 or newer"; return 1; }   # (box.sh)
+  for p in user.max_user_namespaces kernel.unprivileged_userns_clone; do   # (the second: Debian's and Arch's kernels)
+    read -r v 2> /dev/null < /proc/sys/${p/.//} && [ "$v" = 0 ] || continue
+    [ $p = kernel.unprivileged_userns_clone ] && v=1 || v=10000
+    HOST_NEED="userns sudo sysctl -w $p=$v" HOST_MISSING="user namespaces are switched off, AHL needs them for its sandboxes: sudo sysctl -w $p=$v (for good: in a file in /etc/sysctl.d)"; return 1
+  done
+  vulkan_driver || { HOST_NEED=vulkan HOST_MISSING="there is no Vulkan driver (Mesa's package: mesa-vulkan-drivers)"; return 1; }
   # Ubuntu lets only programs with an AppArmor profile make user namespaces; asked only there: a sandbox in a sandbox, as the world's
   [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" = 0 ] && return 0
   p=$(command -v bwrap); "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null && return 0
-  HOST_MISSING="AppArmor on this system keeps AHL from its sandboxes. Run once in a terminal (it asks for your sudo password): $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
+  HOST_NEED=allow HOST_MISSING="AppArmor on this system keeps AHL from its sandboxes. Run once in a terminal (it asks for your sudo password): $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
 }
+AHL_GLIBC=2.39   # the oldest the package runs with (appimage/build.sh)
+# a Vulkan driver where the world sees it (/usr and /etc), or named by the environment
+vulkan_driver() { [ -n "$VK_DRIVER_FILES$VK_ICD_FILENAMES" ] || compgen -G '/usr/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/usr/local/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/etc/vulkan/icd.d/*.json' > /dev/null; }
+# as_root CMD...: with sudo at a terminal, else with the desktop's password window
+as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 # setup_sandbox: an AppArmor profile that allows user namespaces for the AppImage's file, and nothing else to anyone else (its own bwrap has no profile and keeps this one)
+SANDBOX_PROFILE=/etc/apparmor.d/ahl
 setup_sandbox() {
-  local f=/etc/apparmor.d/ahl t
+  local f=$SANDBOX_PROFILE t
   [ -n "$AHL_CLI" ] || failed 1 "--setup-sandbox is for the AppImage"
   [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] || { echo "ahl: not needed on this system"; return; }
   [[ $AHL_CLI != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "rename the AppImage: its path has characters AppArmor reads as a pattern"
   t=$(mktemp); printf 'abi <abi/4.0>,\nprofile ahl "%s" flags=(unconfined) {\n  userns,\n}\n' "$AHL_CLI" > $t
-  sudo install -m 644 $t $f && sudo apparmor_parser -r $f || { rm -f $t; failed 1 "AppArmor's profile not installed (sudo)"; }
+  as_root sh -c 'install -m 644 "$1" "$2" && apparmor_parser -r "$2"' sh $t $f || { rm -f $t; failed 1 "AppArmor's profile not installed: ${HOST_MISSING:-no root rights}"; }
   rm -f $t; echo "ahl: AppArmor's profile of AHL is set up ($f) for $AHL_CLI; run this again after moving the file"
 }
 
