@@ -4,15 +4,88 @@ Services size their replies for the kernel's binder, up to 1 MB less two
 pages; keystore2 lists up to 700 KB of aliases at once. RPC binder refuses
 more than 600 KB. Take the kernel's limit (BINDER_VM_SIZE with 4 KB pages).
 
+Oneway calls that came before an earlier one wait at the receiver, 10000 for
+each binder: limit their bytes and descriptors for a session too.
+
 diff --git a/libs/binder/Constants.h b/libs/binder/Constants.h
 --- a/libs/binder/Constants.h
 +++ b/libs/binder/Constants.h
-@@ -34,7 +34,7 @@ constexpr size_t kLogTransactionsOverBytes = 300 * 1024;
+@@ -34,7 +34,13 @@ constexpr size_t kLogTransactionsOverBytes = 300 * 1024;
   * expensive to make multiple copies over binder or sockets, and they should be avoided if at all
   * possible and transition to shared memory.
   */
 -constexpr size_t kRpcTransactionLimitBytes = 600 * 1024;
 +constexpr size_t kRpcTransactionLimitBytes = 1024 * 1024 - 2 * 4096;
++
++/**
++ * What a session's oneway calls may take here while they wait for an earlier one: far more than
++ * kernel binder has for them, as the peer's session ends beyond it.
++ */
++constexpr size_t kOnewayHeldBytes = 4 * kRpcTransactionLimitBytes;
  
  /**
   * As kernel binder, which keeps half of a process's space (BINDER_VM_SIZE) for oneway calls: more
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -1672,13 +1672,22 @@ processTransactInternalTailCall:
+             } else if (transaction->asyncNumber != it->second.asyncNumber) {
+                 // we need to process some other asynchronous transaction
+                 // first
+-                it->second.asyncTodo.push(BinderNode::AsyncTodo{
++                BinderNode::AsyncTodo call{
+                         // checked above
+                         .ref = sp<BBinder>::fromExisting(target->localBinder()),
+                         .data = std::move(transactionData),
+                         .ancillaryFds = std::move(ancillaryFds),
+                         .asyncNumber = transaction->asyncNumber,
+-                });
++                };
++                mOnewayHeldBytes += call.held();
++                it->second.asyncTodo.push(std::move(call));
++                if (mOnewayHeldBytes > binder::kOnewayHeldBytes) {
++                    ALOGE("%zu bytes of oneway calls wait for earlier ones. Terminating!",
++                          mOnewayHeldBytes);
++                    _l.unlock();
++                    (void)session->shutdownAndWait(false);
++                    return FAILED_TRANSACTION;
++                }
+ 
+                 size_t numPending = it->second.asyncTodo.size();
+                 LOG_RPC_DETAIL("Enqueuing %" PRIu64 " on %" PRIu64 " (%zu pending)",
+@@ -1895,6 +1904,7 @@ processTransactInternalTailCall:
+                 // - gotta go fast
+                 auto& todo = const_cast<BinderNode::AsyncTodo&>(it->second.asyncTodo.top());
+ 
++                mOnewayHeldBytes -= todo.held();
+                 // reset up arguments
+                 transactionData = std::move(todo.data);
+                 ancillaryFds = std::move(todo.ancillaryFds);
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -30,6 +30,8 @@
+ 
+ #include <sys/uio.h>
+ 
++#include "Constants.h"
++
+ namespace android {
+ 
+ struct RpcWireHeader;
+@@ -327,6 +329,7 @@ private:
+             std::vector<std::variant<binder::unique_fd, binder::borrowed_fd>> ancillaryFds;
+             uint64_t asyncNumber = 0;
+ 
++            size_t held() { return sizeof(*this) + data.size() + ancillaryFds.size() * binder::kOnewayBytesPerFd; }
+             bool operator<(const AsyncTodo& o) const {
+                 return asyncNumber > /* !!! */ o.asyncNumber;
+             }
+@@ -368,6 +371,7 @@ private:
+     uint64_t mNextAsyncSeries = 0;
+     // binders known by both sides of a session
+     std::map<uint64_t, BinderNode> mNodeForAddress;
++    size_t mOnewayHeldBytes = 0; // of all asyncTodo
+     // addresses whose obituary came before the binder itself
+     std::set<uint64_t> mDeadAddresses;
+ };
