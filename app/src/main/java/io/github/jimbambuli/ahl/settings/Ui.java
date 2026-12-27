@@ -165,9 +165,9 @@ final class Ui {
         s.setChecked(on);
         s.setFocusable(false);
         s.setClickable(false);
-        LinearLayout r = row(card, title, summary, s, v -> s.setChecked(!s.isChecked()));
-        s.setOnCheckedChangeListener((x, v) -> {
-            if (changed != null) changed.accept(v);
+        row(card, title, summary, s, v -> {  // the user's: setChecked by itself changes no setting
+            s.setChecked(!s.isChecked());
+            if (changed != null) changed.accept(s.isChecked());
         });
         s.setContentDescription(title);
         return s;
