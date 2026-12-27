@@ -57,6 +57,9 @@ PACKAGE_USAGE_STATS.
 
 ## Building
 
+Every library and Gradle plugin is taken only with the SHA-256 in `gradle/verification-metadata.xml`. After a change of a version write the file anew, with an empty
+`GRADLE_USER_HOME`, and look at what changed: `gradle --write-verification-metadata sha256 :app:assembleRelease :app:assembleDebug :splitdemo:bundleDebug`.
+
 The whole of AHL, AHL Settings included, is built with `runtime/make-ahl` (`runtime/README.md`, "Building from source"),
 which also fetches Gradle and the Android SDK and makes the signing key. AHL Settings alone, with Gradle 8.13, a JDK 17 or
 newer and an Android SDK with `platforms;android-36`:
