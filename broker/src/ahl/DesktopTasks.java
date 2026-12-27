@@ -568,11 +568,11 @@ final class DesktopTasks {
         }
     }
 
-    /** a non-resizable app's window grows by the world's bars after its first window: the bars lie outside its own size, so the window has no step */
+    /** a non-resizable app's window grows by the world's bars, which lie outside its own size, as soon as they are known: a window that grew once shown would move, a compositor centres a size of the client's own (KWin) */
     private static void grow(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         int[] a = own.get(id);
         int[] h = WindowBar.heights(id);
-        if (a == null || h[0] + h[1] == 0 || !shownTasks.contains(id) || grown.contains(id)) return;
+        if (a == null || h[0] + h[1] == 0 || grown.contains(id)) return;
         long token = Binder.clearCallingIdentity();
         try {
             ActivityManager.RunningTaskInfo me = info(atm, id);
