@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AHL</title>
+<link rel="canonical" href="@SITE@/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AHL">
+<meta property="og:title" content="Android™ apps on the Linux desktop">
+<meta property="og:description" content="Each app is a window of your desktop and runs in a sandbox of its own. No root, no virtual machine, no kernel module.">
+<meta property="og:url" content="@SITE@/">
+<meta property="og:image" content="@SITE@/img/social.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="A penguin with antennas behind the windows of four Android apps">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Android apps on the Linux desktop. Each app is a window of your desktop and runs in a sandbox of its own.">
+<link rel="icon" href="img/ahl.svg">
+<!-- make-ahl pages fills in the names between at signs and leaves out every line with the word pending: apps whose picture is not there yet -->
+<style>
+/* fonts: SIL Open Font License 1.1, fonts/OFL-*.txt */
+/* Layout: the page is a desktop. App windows lie on beak yellow with the penguin behind them; the penguin's face edge (two lobes, one peak) leads over to white. */
+@font-face { font-family: "National Park"; src: url("fonts/NationalPark-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap }
+@font-face { font-family: "Red Hat Text"; src: url("fonts/RedHatText-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap }
+@font-face { font-family: "Red Hat Text"; src: url("fonts/RedHatText-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap }
+@font-face { font-family: "Red Hat Mono"; src: url("fonts/RedHatMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap }
+:root {
+  color-scheme: light;
+  --ground: #FFC93C; --on-ground: #10151B; --headline: #10151B;
+  --paper: #FFFFFF; --ink: #10151B; --soft: #48545A; --line: #CFDDD5;
+  --mint: #E3F3EA; --green: #14734A; --on-green: #FFFFFF; --link: #14734A;
+  --night: #10151B; --on-night: #F1F7F3; --sun: #FFC93C; --on-sun: #10151B;
+  --button: #10151B; --on-button: #FFFFFF; --wave: #1B8F5C; --egg: #FFFFFF;
+  --shadow: 0 1px 2px rgb(16 21 27 / .3), 0 14px 36px rgb(16 21 27 / .32);
+  --display: "National Park", "Nunito", system-ui, sans-serif;
+  --body: "Red Hat Text", system-ui, sans-serif;
+  --mono: "Red Hat Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --ground: #0B3B28; --on-ground: #E9F5EE; --headline: #FFC93C;
+  --paper: #10151B; --ink: #EDF4F0; --soft: #A9B8B0; --line: #2C3A36;
+  --mint: #192722; --link: #5FD39C; --night: #1D252D;
+  --button: #FFC93C; --on-button: #10151B; --wave: #5FD39C; --egg: #2A3B34;
+  --shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 16px 40px rgb(0 0 0 / .55);
+} }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0B3B28; --on-ground: #E9F5EE; --headline: #FFC93C;
+  --paper: #10151B; --ink: #EDF4F0; --soft: #A9B8B0; --line: #2C3A36;
+  --mint: #192722; --link: #5FD39C; --night: #1D252D;
+  --button: #FFC93C; --on-button: #10151B; --wave: #5FD39C; --egg: #2A3B34;
+  --shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 16px 40px rgb(0 0 0 / .55);
+}
+* { box-sizing: border-box }
+html { scroll-behavior: smooth }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); overflow-x: clip }
+h1, h2, h3, p, ul, ol, figure, pre, dl, dd { margin: 0 }
+ul, ol { padding: 0; list-style: none }
+img, svg { display: block; max-width: 100% }
+img { height: auto }
+[hidden] { display: none !important }
+code { font-family: var(--mono) }
+a { color: var(--link); text-underline-offset: .18em }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px }
+.wrap { width: 100%; max-width: 80rem; margin-inline: auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)) }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; text-wrap: balance; letter-spacing: -.015em }
+h2 { font-size: clamp(2.1rem, 4.4vw, 3.4rem); line-height: 1.05 }
+h3 { font-size: 1.55rem; line-height: 1.15 }
+.skip { position: absolute; left: -999px }
+.skip:focus { left: 16px; top: 10px; z-index: 20; background: var(--paper); color: var(--ink); padding: .5rem 1rem }
+
+/* hero */
+.hero { background: var(--ground); color: var(--on-ground); position: relative }
+.hero :focus-visible { outline-color: var(--on-ground) }
+.nav { display: flex; align-items: center; gap: .4rem 1.8rem; flex-wrap: wrap; padding-block: 1.1rem }
+.nav a { color: inherit; text-decoration: none; font-weight: 700; padding-block: .3rem }
+.nav a:hover { text-decoration: underline; text-decoration-thickness: 2px }
+.nav .name { font: 700 1.7rem/1 var(--display); margin-right: auto; display: flex; gap: .55rem; align-items: center }
+.nav .name img { width: 2.5rem }
+.hero h1 { color: var(--headline); font-size: clamp(2.9rem, 7.35vw, 6.1rem); line-height: .98; letter-spacing: -.03em; padding-top: 1.4rem }
+.hero h1 span { display: block }
+.hero h1 sup { font-size: .32em; vertical-align: 1.35em; line-height: 0; letter-spacing: 0 }
+.intro { max-width: 33rem; padding-top: 1.4rem }
+.intro p { font-size: 1.2rem; line-height: 1.5 }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.4rem; padding-top: 1.3rem }
+.btn { display: inline-block; background: var(--button); color: var(--on-button); font: 700 1.1rem/1.2 var(--display); text-decoration: none; padding: .85rem 1.5rem; border-radius: 99px; border: 0 }
+.btn:hover { text-decoration: underline; text-decoration-thickness: 2px }
+.actions .beta { font-weight: 700 }
+
+.stage { position: relative; height: 0; padding-bottom: 50%; margin-top: 1.6rem; z-index: 2 }
+.win { position: absolute; border-radius: 5px; box-shadow: var(--shadow); user-select: none }
+.win img { width: 100%; border-radius: 5px; -webkit-user-drag: none }
+.win.free { cursor: grab }
+.win.held { cursor: grabbing }
+.w-settings { left: 0; top: 8%; width: 45% }
+.w-birds { left: 7%; top: 48%; width: 44% }
+.w-duo { right: 0; top: -38%; width: 24% }
+.w-race { left: 36%; top: 17%; width: 53% }
+.pip { position: absolute; left: 52.5%; top: -38.5%; width: 30% }
+.pip svg { width: 100%; overflow: visible }
+.hint { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: flex-end; min-height: 2.6rem; padding-top: .8rem; font-size: .95rem }
+.hint button { font: 700 .95rem/1 var(--body); color: inherit; background: none; border: 2px solid currentColor; border-radius: 99px; padding: .45rem .9rem; cursor: pointer }
+.edge { display: block; width: 100%; height: clamp(50px, 9vw, 140px); color: var(--paper); margin-top: .6rem; margin-bottom: -1px }
+
+/* penguin */
+.sway-l { transform-origin: 190px 112px; animation: sway 3s ease-in-out infinite alternate }
+.sway-r { transform-origin: 322px 112px; animation: sway 3s ease-in-out infinite alternate-reverse }
+.eye { transform-box: fill-box; transform-origin: center; animation: blink 6s infinite }
+.wave { fill: none; stroke: var(--wave); stroke-width: 9; stroke-linecap: round; transform-box: view-box; opacity: 0; animation: wave 3s linear infinite }
+.wl { transform-origin: 156px 44px } .wr { transform-origin: 356px 44px }
+.later { animation-delay: -1.5s }
+@keyframes sway { from { transform: rotate(-2.4deg) } to { transform: rotate(2.4deg) } }
+@keyframes blink { 0%, 45%, 49%, 100% { transform: scaleY(1) } 47% { transform: scaleY(.08) } }
+@keyframes wave { from { transform: scale(.55); opacity: .85 } to { transform: scale(1.5); opacity: 0 } }
+
+/* sections */
+section { padding-block: clamp(3rem, 7vw, 6rem) }
+.real { padding-top: clamp(1.5rem, 3vw, 2.5rem) }
+.lead { max-width: 40rem; padding-top: 1rem; color: var(--soft); font-size: 1.15rem }
+.real figure { padding-top: 2.4rem }
+.real figure img { width: 100%; border-radius: 10px }
+figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
+
+.traits { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.1rem; padding-block: 0 }
+.trait { border-radius: 28px; padding: 2rem; display: flex; flex-direction: column; gap: .7rem; overflow: hidden; min-width: 0 }
+.trait p { max-width: 34rem }
+.trait .art { margin-top: auto; padding-top: 1.4rem }
+.t-win { grid-column: span 7; background: var(--green); color: var(--on-green); flex-direction: row; gap: 2rem; padding-bottom: 0 }
+.t-win > div:first-child { flex: 1 1 15rem; display: flex; flex-direction: column; gap: .7rem; padding-bottom: 2rem }
+.t-win .art { flex: 0 1 25rem; padding-top: 1rem; align-self: flex-end; margin: 0 }
+.t-win .art img { border-radius: 5px 5px 0 0; box-shadow: var(--shadow) }
+.t-dev { grid-column: span 5; background: var(--night); color: var(--on-night); position: relative }
+.t-dev h3, .t-dev p { max-width: calc(100% - 9rem) }
+.t-dev > svg { position: absolute; right: 1.4rem; top: 1.4rem; width: 8.5rem }
+.t-dev ul { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; padding-top: 1.4rem }
+.t-dev li { border: 2px solid #34BC7E; border-radius: 99px; padding: .25rem .85rem; font-weight: 700; font-size: .98rem }
+.t-box, .t-desk, .t-arm { grid-column: span 4 }
+.t-box, .t-arm { background: var(--mint) }
+.t-desk { background: var(--sun); color: var(--on-sun) }
+.eggs { display: flex; justify-content: space-between; gap: .5rem }
+.eggs span { flex: 0 1 5rem; aspect-ratio: 3 / 4; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--egg); display: grid; place-items: center; padding-top: 8% }
+.eggs img { width: 2.3rem; border-radius: 7px }
+.t-desk .art img { width: 100%; max-width: 19rem; border-radius: 8px; box-shadow: 0 4px 14px rgb(16 21 27 / .25) }
+.arch { display: flex; align-items: center; gap: .8rem; font: 700 clamp(1.4rem, 2.2vw, 1.8rem)/1 var(--display) }
+.arch svg { flex: 1 1 2rem; min-width: 2rem; height: 1.6rem; color: var(--link); overflow: visible }
+
+.kinds { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: 1.8rem }
+.kinds button { font: 700 1rem/1.2 var(--body); color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 99px; padding: .5rem 1rem; cursor: pointer }
+.kinds button:hover { border-color: var(--link) }
+.kinds button[aria-pressed="true"] { background: var(--button); border-color: var(--button); color: var(--on-button) }
+/* rows of one height: each picture grows with its own proportion (--a, width by height) */
+.gallery { display: flex; flex-wrap: wrap; gap: 1.6rem 1.4rem; padding-top: 1.8rem }
+.gallery figure { flex: calc(var(--a) * 100) 1 calc(var(--a) * 19rem); min-width: 0; max-width: calc(var(--a) * 25rem) }
+.gallery img { width: 100%; aspect-ratio: var(--a); object-fit: cover; object-position: top; border-radius: 5px; box-shadow: var(--shadow) }
+.gallery .pending > div { aspect-ratio: var(--a); border: 3px dashed #C0392B; border-radius: 5px; display: grid; place-content: center; text-align: center; padding: .5rem; font-weight: 700 }
+
+.install { background: var(--mint) }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem; padding-top: 2.2rem }
+.way { background: var(--paper); border-radius: 28px; padding: 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; min-width: 0 }
+.way h3 small { display: block; font: 400 1rem/1.5 var(--body); color: var(--soft); letter-spacing: 0 }
+.way .btn { justify-self: start }
+.cmd { display: flex; align-items: stretch; background: var(--night); color: var(--on-night); border-radius: 12px; min-width: 0 }
+.cmd pre { flex: 1; min-width: 0; overflow-x: auto; padding: .85rem 1rem; font: 400 .92rem/1.6 var(--mono) }
+.cmd pre:focus-visible { outline-color: var(--sun) }
+.cmd button { flex: none; width: 5.2rem; font: 700 .92rem/1 var(--body); color: var(--on-night); background: none; border: 0; border-left: 1px solid rgb(255 255 255 / .2); cursor: pointer }
+.cmd button:hover { text-decoration: underline }
+.cmd button:focus-visible { outline-color: var(--sun); outline-offset: -4px }
+summary { cursor: pointer; font-weight: 700 }
+.way details p code, .ask code { overflow-wrap: anywhere }
+.way details > * + * { margin-top: .8rem }
+.direct { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; max-width: 46rem; padding-top: 2.2rem }
+.need { padding-top: 1.4rem; max-width: 46rem }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 2.4rem; padding-top: 3rem; counter-reset: s }
+.steps li { counter-increment: s; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .9rem }
+.steps li::before { content: counter(s); font: 700 2.6rem/1 var(--display); color: var(--link) }
+
+.honest { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem 4rem }
+.honest ul { padding-top: 1.4rem }
+.honest li { padding-block: .85rem; border-top: 1px solid var(--line) }
+.honest h2 { font-size: clamp(1.9rem, 3.2vw, 2.6rem) }
+
+.ask { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 2rem 4rem; padding-top: 0 }
+.ask details { border-top: 1px solid var(--line) }
+.ask summary { font: 700 1.25rem/1.35 var(--display); padding-block: .95rem }
+.ask details p { padding-bottom: 1.2rem; max-width: 42rem; color: var(--soft) }
+
+footer { background: var(--green); color: var(--on-green); padding-block: clamp(3rem, 6vw, 5rem) 2.5rem }
+footer a { color: inherit }
+footer :focus-visible { outline-color: var(--on-green) }
+.end { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.2rem 3rem }
+.end h2 { font-size: 1.55rem; padding-bottom: .6rem }
+.end .cmd { margin-top: .8rem }
+.legal { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid rgb(255 255 255 / .35); font-size: .92rem; display: grid; gap: .6rem; max-width: 60rem }
+
+@media (min-width: 641px) and (max-width: 1200px) { .intro { max-width: 51% } .intro p { font-size: 1.1rem } }
+@media (max-width: 900px) {
+  .t-win, .t-dev, .t-box, .t-desk, .t-arm { grid-column: 1 / -1 }
+  .ways, .steps, .honest, .ask, .end { grid-template-columns: minmax(0, 1fr) }
+  .eggs { justify-content: flex-start; gap: 1rem }
+}
+@media (max-width: 640px) {
+  .nav { gap: .2rem 1.2rem } .nav .name { flex-basis: 100% }
+  .hero h1 { font-size: clamp(2.3rem, 13vw, 5rem); padding-top: .6rem }
+  .stage { padding-bottom: 138%; margin-top: 5.6rem }
+  .w-settings { display: none }
+  .pip { left: 1%; top: -12%; width: 49% }
+  .w-duo { right: 0; top: -9%; width: 47% }
+  .w-race { left: -2%; top: 22%; width: 88% }
+  .w-birds { left: 14%; top: 60%; width: 86% }
+  .trait, .way { padding: 1.5rem; border-radius: 22px }
+  .t-win { flex-direction: column; padding-bottom: 0; gap: 0 }
+  .t-win > div:first-child { flex: none; padding-bottom: 0 }
+  .t-win .art { flex: none; align-self: stretch }
+  /* swiped sideways: two wide pictures above each other are as high as a tall one */
+  .gallery { --h: 10.6rem; display: grid; grid-template-rows: auto auto; grid-auto-flow: column dense; grid-auto-columns: max-content; justify-content: start; gap: .9rem 1rem; margin-inline: -20px; padding: 1.4rem 20px 2.4rem; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 20px }
+  .gallery figure { max-width: none; scroll-snap-align: start }
+  .gallery .tall { grid-row: span 2 }
+  .gallery .pending > div { height: var(--h); width: calc(var(--h) * var(--a)) }
+  .gallery .tall.pending > div { height: calc(var(--h) * 2 + 2.9rem); width: calc((var(--h) * 2 + 2.9rem) * var(--a)) }
+  .gallery img { height: var(--h); width: calc(var(--h) * var(--a)); max-width: none }
+  .gallery .tall img { height: calc(var(--h) * 2 + 2.9rem); width: calc((var(--h) * 2 + 2.9rem) * var(--a)) }
+  .gallery figcaption { height: 2rem; padding-top: .4rem; width: 0; min-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .kinds { gap: .4rem } .kinds button { padding: .45rem .75rem }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+  .sway-l, .sway-r, .eye, .wave { animation: none }
+  .wave { opacity: .5 } .later { opacity: 0 }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero">
+  <div class="wrap">
+    <nav class="nav" aria-label="Page">
+      <a class="name" href="#top" id="top"><img src="img/ahl.svg" alt="" width="40" height="40">AHL</a>
+      <a href="#apps">Apps</a><a href="#install">Install</a><a href="#limits">Limits</a><a href="https://github.com/Jimbambuli/ahl">Source</a>
+    </nav>
+    <h1><span>Android<sup>™</sup> apps.</span> <span>Linux windows.</span></h1>
+    <div class="intro">
+      <p>Each app is a window of your desktop and runs in a sandbox of its own. No root, no virtual machine, no kernel module.</p>
+      <div class="actions"><a class="btn" href="#install">Get AHL</a><span class="beta">@NAME@, free software</span></div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="pip" aria-hidden="true">
+        <svg viewBox="24 14 464 464">
+          <defs>
+            <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="430"><stop stop-color="#34BC7E"/><stop offset="1" stop-color="#1B8F5C"/></linearGradient>
+            <linearGradient id="orange" gradientUnits="userSpaceOnUse" x1="0" y1="296" x2="0" y2="392"><stop stop-color="#FFC93C"/><stop offset="1" stop-color="#F0930A"/></linearGradient>
+          </defs>
+          <path class="wave wl" d="M112.7 69 A50 50 0 0 1 131 .7"/><path class="wave wl later" d="M112.7 69 A50 50 0 0 1 131 .7"/>
+          <path class="wave wr" d="M381 .7 A50 50 0 0 1 399.3 69"/><path class="wave wr later" d="M381 .7 A50 50 0 0 1 399.3 69"/>
+          <path class="sway-l" fill="url(#green)" d="M199.84 107.08 L169.84 47.08 A11 11 0 0 0 150.16 56.92 L180.16 116.92 Z M136 44 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 Z"/>
+          <path class="sway-r" fill="url(#green)" d="M331.84 116.92 L361.84 56.92 A11 11 0 0 0 342.16 47.08 L312.16 107.08 Z M336 44 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 Z"/>
+          <path fill="url(#green)" d="M256 92 C146 92 72 180 72 292 C72 392 146 452 256 452 C366 452 440 392 440 292 C440 180 366 92 256 92 Z"/>
+          <path fill="#FFF" d="M256 236 C236 196 200 180 168 184 C126 190 106 232 108 284 C112 366 176 424 256 424 C336 424 400 366 404 284 C406 232 386 190 344 184 C312 180 276 196 256 236 Z"/>
+          <g id="look">
+            <g class="eye"><circle cx="186" cy="276" r="22" fill="#10151B"/><circle cx="194" cy="268" r="7" fill="#FFF"/></g>
+            <g class="eye"><circle cx="326" cy="276" r="22" fill="#10151B"/><circle cx="334" cy="268" r="7" fill="#FFF"/></g>
+          </g>
+          <path fill="url(#orange)" d="M256 296 C284 296 312 312 312 326 C312 344 280 366 256 366 C232 366 200 344 200 326 C200 312 228 296 256 296 Z"/>
+          <path fill="none" stroke="#B86E00" stroke-width="9" stroke-linecap="round" d="M218 328 Q256 348 294 328"/>
+        </svg>
+      </div>
+      <div class="win w-settings"><img src="img/settings.webp" width="1150" height="760" alt="The window of AHL Settings with a list of installed apps"></div>
+      <div class="win w-birds"><img src="img/angry-birds-2.webp" width="894" height="534" alt="The window of Angry Birds 2 with its first level"></div>
+      <div class="win w-duo"><img src="img/duolingo.webp" width="560" height="900" alt="The window of Duolingo with a Spanish lesson"></div>
+      <div class="win w-race"><img src="img/asphalt.webp" width="778" height="438" alt="The window of Asphalt during a race through a city at night"></div>
+    </div>
+    <p class="hint"><span id="hint">Screenshots of apps running in AHL.</span><button type="button" id="tidy" hidden>Put them back</button></p>
+  </div>
+  <svg class="edge" viewBox="0 0 1440 140" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 141 V84 C90 30 240 4 400 4 C570 4 672 52 720 132 C768 52 870 4 1040 4 C1200 4 1350 30 1440 84 V141 Z"/></svg>
+</header>
+
+<main id="main">
+  <section class="real wrap">
+    <h2>Next to everything else you run</h2>
+    <p class="lead">AHL runs the framework of the Android Open Source Project (version 16) itself, with a list of small patches. Every app you install gets its own entry in the menu and starts like any other program.</p>
+    <figure>
+      <img src="img/desktop.webp" width="1600" height="1000" loading="lazy" alt="A KDE Plasma desktop with three windows: AHL Settings, SuperTuxKart and Puzzles, each with its own button in the taskbar">
+      <figcaption>AHL Settings, SuperTuxKart and Puzzles on KDE Plasma.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap traits" aria-label="What AHL does">
+    <article class="trait t-win">
+      <div><h3>Your desktop's title bar</h3><p>Move and resize an app like any other window. Fullscreen and picture-in-picture work too.</p></div>
+      <div class="art"><img src="img/puzzles-top.webp" width="400" height="339" loading="lazy" alt="The upper part of the Puzzles window, with the title bar of KDE Plasma"></div>
+    </article>
+    <article class="trait t-dev">
+      <svg viewBox="0 0 140 170" aria-hidden="true"><path d="M40 160 L76 82" stroke="#34BC7E" stroke-width="15" stroke-linecap="round"/><circle cx="80" cy="74" r="17" fill="#34BC7E"/><g fill="none" stroke="#34BC7E" stroke-width="8" stroke-linecap="round"><path d="M96.5 45.4 A33 33 0 0 1 108.6 90.5"/><path opacity=".6" d="M106.5 28.1 A53 53 0 0 1 125.9 100.5"/></g></svg>
+      <h3>Your hardware</h3><p>Apps use the devices your desktop already knows.</p>
+      <ul><li>Cameras</li><li>Bluetooth</li><li>Game controllers</li><li>Touch screens</li><li>USB devices</li><li>Location</li><li>Fingerprint readers</li><li>Sound</li></ul>
+    </article>
+    <article class="trait t-box">
+      <h3>A shell for every app</h3><p>Each app runs in a sandbox of its own, and AHL Settings lets you choose what it gets.</p>
+      <div class="art eggs" aria-hidden="true"><span><img src="img/icon-ankidroid.webp" alt=""></span><span><img src="img/icon-antennapod.webp" alt=""></span><span><img src="img/icon-organic-maps.webp" alt=""></span><span><img src="img/icon-markor.webp" alt=""></span></div>
+    </article>
+    <article class="trait t-desk">
+      <h3>At home in the desktop</h3><p>Menu entries, notifications, clipboard, drag and drop, shared folders, links and files.</p>
+      <div class="art"><img src="img/taskbar.webp" width="212" height="46" loading="lazy" alt="A taskbar with buttons for AHL Settings, Puzzles and SuperTuxKart"></div>
+    </article>
+    <article class="trait t-arm">
+      <h3>ARM apps on a PC</h3><p>Apps with only 64-bit ARM code run through Berberis, the translator of the Android Open Source Project.</p>
+      <div class="art arch"><span>arm64</span><svg viewBox="0 -4 100 34" preserveAspectRatio="none" role="img" aria-label="translated to"><path d="M2 13 C18 -8 32 34 50 13 S82 -8 98 13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><span>x86_64</span></div>
+    </article>
+  </section>
+
+  <section class="wrap" id="apps">
+    <h2>Running in AHL</h2>
+    <p class="lead">Get apps with Aurora Store, without a Google account if you like, or open an APK file.</p>
+    <div class="kinds" id="kinds" role="group" aria-label="Show apps by kind"></div>
+    <div class="gallery" id="gallery" role="region" aria-label="Screenshots of apps" tabindex="0">
+      <figure class="shot" data-kind="games" style="--a: 1.776"><img src="img/asphalt.webp" width="778" height="438" loading="lazy" decoding="async" alt="Asphalt during a race through a city at night"><figcaption>Asphalt</figcaption></figure>
+      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/monument-valley-2.webp</div><figcaption>Monument Valley 2</figcaption></figure>
+      <figure class="shot tall" data-kind="everyday" style="--a: 0.622"><img src="img/duolingo.webp" width="560" height="900" loading="lazy" decoding="async" alt="Duolingo with a Spanish lesson"><figcaption>Duolingo</figcaption></figure>
+      <figure class="shot tall" data-kind="create" style="--a: 0.542"><img src="img/snapseed.webp" width="412" height="760" loading="lazy" decoding="async" alt="Snapseed with its welcome screen"><figcaption>Snapseed</figcaption></figure>
+      <figure class="shot pending" data-kind="games" style="--a: 1.6"><div>Placeholder<br>img/ticket-to-ride.webp</div><figcaption>Ticket to Ride</figcaption></figure>
+      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/cut-the-rope.webp</div><figcaption>Cut the Rope Remastered</figcaption></figure>
+      <figure class="shot tall" data-kind="everyday" style="--a: 0.553"><img src="img/shazam.webp" width="420" height="760" loading="lazy" decoding="async" alt="Shazam, ready to listen"><figcaption>Shazam</figcaption></figure>
+      <figure class="shot" data-kind="games" style="--a: 1.674"><img src="img/angry-birds-2.webp" width="894" height="534" loading="lazy" decoding="async" alt="Angry Birds 2 with its first level"><figcaption>Angry Birds 2</figcaption></figure>
+      <figure class="shot tall pending" data-kind="everyday" style="--a: 0.553"><div>Placeholder<br>img/whatsapp.webp</div><figcaption>WhatsApp</figcaption></figure>
+      <figure class="shot pending" data-kind="create" style="--a: 1.6"><div>Placeholder<br>img/concepts.webp</div><figcaption>Concepts</figcaption></figure>
+      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/threes.webp</div><figcaption>Threes</figcaption></figure>
+      <figure class="shot tall pending" data-kind="everyday" style="--a: 0.553"><div>Placeholder<br>img/merlin-bird-id.webp</div><figcaption>Merlin Bird ID</figcaption></figure>
+      <figure class="shot pending" data-kind="games" style="--a: 1.6"><div>Placeholder<br>img/railbound.webp</div><figcaption>Railbound</figcaption></figure>
+      <figure class="shot tall pending" data-kind="games" style="--a: 0.553"><div>Placeholder<br>img/monument-valley.webp</div><figcaption>Monument Valley</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>Install AHL</h2>
+      <p class="lead">Download the Flatpak for your computer, then double-click it in most software centres or run the command.</p>
+      <p class="lead prerelease"><strong>This is a beta.</strong> Expect bugs, and keep a copy of data you cannot lose.</p>
+      <div class="ways">
+        <div class="way">
+          <h3>PC <small>x86_64</small></h3>
+          <a class="btn" href="@RELEASE@/ahl-x86_64.flatpak">Download for PC</a>
+          <div class="cmd"><pre tabindex="0"><code>flatpak install --user ahl-x86_64.flatpak</code></pre></div>
+          <details><summary>Use the AppImage</summary>
+            <p><a href="@RELEASE@/ahl-x86_64.AppImage">Download ahl-x86_64.AppImage</a>, then:</p>
+            <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-x86_64.AppImage
+./ahl-x86_64.AppImage</code></pre></div>
+            <p>It needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later) and FUSE 3. On Ubuntu, run <code>./ahl-x86_64.AppImage --setup-sandbox</code> once before.</p>
+          </details>
+        </div>
+        <div class="way">
+          <h3>ARM <small>arm64, newer and much less tested</small></h3>
+          <a class="btn" href="@RELEASE@/ahl-aarch64.flatpak">Download for ARM</a>
+          <div class="cmd"><pre tabindex="0"><code>flatpak install --user ahl-aarch64.flatpak</code></pre></div>
+          <details><summary>Use the AppImage</summary>
+            <p><a href="@RELEASE@/ahl-aarch64.AppImage">Download ahl-aarch64.AppImage</a>, then:</p>
+            <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-aarch64.AppImage
+./ahl-aarch64.AppImage</code></pre></div>
+            <p>It needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later) and FUSE 3. On Ubuntu, run <code>./ahl-aarch64.AppImage --setup-sandbox</code> once before.</p>
+          </details>
+        </div>
+      </div>
+      <div class="direct">
+        <h3>Without a download</h3>
+        <div class="cmd"><pre tabindex="0"><code>flatpak install --user @SITE@/ahl.flatpakref</code></pre></div>
+        <p>For PC and ARM alike. All files and their checksums are at the <a href="https://github.com/Jimbambuli/ahl/releases">releases</a>.</p>
+      </div>
+      <p class="need">You need a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. The Flatpak gets its base from <a href="https://flathub.org/setup">Flathub</a> and later updates with <code>flatpak update</code>.</p>
+      <ol class="steps">
+        <li><p>Start <strong>AHL</strong> from the menu. AHL Settings opens.</p></li>
+        <li><p>Under <strong>First steps</strong>, set up <strong>Aurora Store</strong>, or open an APK file with AHL.</p></li>
+        <li><p>Some apps need Google's services. Set up <strong>microG</strong>, a free replacement, in the same place.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wrap honest" id="limits">
+    <div><h2>What works</h2><ul>
+      <li>Resizable windows, fullscreen and picture-in-picture</li>
+      <li>Playback, recording and hardware video decoding</li>
+      <li>Cameras, Bluetooth, game controllers and touch screens</li>
+      <li>USB devices, location and fingerprint readers</li>
+      <li>Apps with only 64-bit ARM code on a PC</li>
+      <li>Graphics tested on AMD, Intel (UHD 630) and, more briefly, Qualcomm Adreno 640</li>
+    </ul></div>
+    <div><h2>What does not</h2><ul>
+      <li>Apps that insist on Play Integrity, as many banking and payment apps do</li>
+      <li>Apps that insist on Widevine, as many streaming apps do</li>
+      <li>32-bit apps</li>
+      <li>Phone calls, mobile data and VPN apps</li>
+      <li>Game Mode on the Steam Deck</li>
+      <li>NVIDIA graphics are untested. If you have a card, please tell us how it goes.</li>
+    </ul></div>
+  </section>
+
+  <section class="wrap ask">
+    <h2>Questions</h2>
+    <div>
+      <details><summary>Can I use apps I paid for?</summary><p>Sign in to Aurora Store with the Google account that bought them to download them. An app that checks its licence asks microG, where answering such requests is a switch. Whether an app accepts the answer is up to the app.</p></details>
+      <details><summary>Do banking apps work?</summary><p>Those that ask for Play Integrity do not, and AHL does not try to get around it. Others may. Try them.</p></details>
+      <details><summary>Does it run on the Steam Deck?</summary><p>It is meant to run in Desktop Mode, with the Flatpak. This has not been tested on a real Steam Deck yet.</p></details>
+      <details><summary>What does AHL send?</summary><p>AHL has no account, no telemetry and no advertising. Apps talk to their own servers, as on a phone. The <a href="https://github.com/Jimbambuli/ahl#privacy">list of addresses AHL itself connects to</a> is in the README.</p></details>
+      <details><summary>Where is my data?</summary><p>In <code>~/.var/app/io.github.Jimbambuli.AHL</code> with the Flatpak, in <code>~/.local/share/ahl</code> with the AppImage.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="end">
+      <div><h2>Report a bug</h2><p>Save a report under Troubleshooting in AHL Settings and look through it, because an app's log can hold personal data. Then <a href="https://github.com/Jimbambuli/ahl/issues">open an issue</a>.</p></div>
+      <div><h2>Read the source</h2><p>AHL is free software under the GNU General Public License, version 3 or later. <a href="https://github.com/Jimbambuli/ahl">The code is on GitHub</a>. Ideas, bug reports and code are welcome.</p></div>
+      <div><h2>How it is made</h2><p>AHL grew out of <a href="https://github.com/Jimbambuli/apk-starter">APK Starter</a>. It is developed largely with AI assistance, directed and tested by its maintainer.</p></div>
+    </div>
+    <div class="legal">
+      <p>Android is a trademark of Google LLC. Google Play is a trademark of Google LLC. Angry Birds, Asphalt, Duolingo, Shazam, Snapseed,
+        <span class="pending">Concepts, Cut the Rope, Merlin Bird ID, Monument Valley, Railbound, Threes, Ticket to Ride, WhatsApp,</span>
+        and all other names are trademarks of their owners.</p>
+      <p>The apps are shown as examples. AHL is not affiliated with Google or with the makers of the apps shown.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// copy buttons exist only where they can work
+document.querySelectorAll('.cmd').forEach(function (box) {
+  var b = document.createElement('button'), t = box.querySelector('code');
+  b.type = 'button'; b.textContent = 'Copy'; b.setAttribute('aria-live', 'polite');
+  b.setAttribute('aria-label', 'Copy: ' + t.textContent);
+  b.onclick = function () {
+    function say(w) { b.textContent = w; b.setAttribute('aria-label', w); setTimeout(function () { b.textContent = 'Copy'; b.setAttribute('aria-label', 'Copy: ' + t.textContent) }, 1800) }
+    function mark() { getSelection().selectAllChildren(t); say('Selected') }
+    if (navigator.clipboard) navigator.clipboard.writeText(t.textContent).then(function () { say('Copied') }, mark); else mark();
+  };
+  box.append(b);
+});
+// the gallery by kind; only kinds that are there get a button
+(function () {
+  var shots = [].slice.call(document.querySelectorAll('.shot')), bar = document.getElementById('kinds'), all = { all: 'All', games: 'Games', create: 'Create', everyday: 'Everyday' };
+  function is(f, k) { return k === 'all' || f.dataset.kind === k }
+  Object.keys(all).forEach(function (k) {
+    if (!shots.some(function (f) { return is(f, k) })) return;
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = all[k]; b.setAttribute('aria-pressed', k === 'all');
+    b.onclick = function () {
+      [].forEach.call(bar.children, function (x) { x.setAttribute('aria-pressed', x === b) });
+      shots.forEach(function (f) { f.hidden = !is(f, k) }); document.getElementById('gallery').scrollLeft = 0;
+    };
+    bar.append(b);
+  });
+})();
+// windows: drag with a mouse, or focus one and use the arrow keys; touch keeps scrolling the page
+(function () {
+  var stage = document.getElementById('stage'), wins = [].slice.call(stage.querySelectorAll('.win')), tidy = document.getElementById('tidy'), z = 5;
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.getElementById('hint').textContent = 'Screenshots of apps running in AHL. Drag them around.';
+  function put(w, x, y) {
+    var max = document.documentElement.clientWidth, r = w.getBoundingClientRect(), left = r.left - w.x, top = r.top - w.y, s = stage.getBoundingClientRect();
+    w.x = Math.max(80 - r.width - left, Math.min(max - 80 - left, x));
+    w.y = Math.max(s.top - 320 - top, Math.min(s.bottom - 60 - top, y));
+    w.style.transform = 'translate(' + w.x + 'px,' + w.y + 'px)'; tidy.hidden = false;
+  }
+  wins.forEach(function (w) {
+    var from; w.x = w.y = 0; w.classList.add('free'); w.tabIndex = 0; w.setAttribute('role', 'group');
+    w.setAttribute('aria-label', w.querySelector('img').alt + '. Arrow keys move it.');
+    w.addEventListener('dragstart', function (e) { e.preventDefault() });
+    w.addEventListener('pointerdown', function (e) {
+      if (e.button || e.pointerType === 'touch') return;
+      w.setPointerCapture(e.pointerId); w.style.zIndex = ++z; w.classList.add('held'); from = [e.clientX - w.x, e.clientY - w.y];
+    });
+    w.addEventListener('pointermove', function (e) { if (from) put(w, e.clientX - from[0], e.clientY - from[1]) });
+    w.addEventListener('lostpointercapture', function () { from = null; w.classList.remove('held') });
+    w.addEventListener('keydown', function (e) {
+      var d = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+      if (d) { e.preventDefault(); w.style.zIndex = ++z; put(w, w.x + d[0], w.y + d[1]) }
+    });
+  });
+  tidy.onclick = function () { wins.forEach(function (w) { w.x = w.y = 0; w.style.transform = w.style.zIndex = '' }); wins[0].focus({ preventScroll: true }); tidy.hidden = true };
+  // the penguin watches the pointer
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var look = document.getElementById('look');
+  addEventListener('pointermove', function (e) {
+    var r = look.ownerSVGElement.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height * .56, n = Math.hypot(x, y) || 1, k = Math.min(1, n / 200) * 13;
+    look.setAttribute('transform', 'translate(' + x / n * k + ' ' + y / n * k + ')');
+  }, { passive: true });
+})();
+</script>
+</body>
+</html>

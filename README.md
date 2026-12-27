@@ -257,6 +257,9 @@ Once, before the first release: `tools/github-pages.yml` as `.github/workflows/p
 Source: GitHub Actions. The first installation is the bundle from the release, the updates come from Pages. An installation of the bundle knows the
 address and the key; both have to stay the same.
 
+The project's page is `tools/pages/`: `make-ahl pages` puts the version, the site's address and the links to the release's files into its `index.html` and leaves out the
+lines marked `pending`, apps whose picture is still missing. It loads nothing from elsewhere; its pictures together stay below 6 MB (`tests/release.sh`).
+
 ## Licences
 
 AHL is under the GNU General Public License, version 3 or later (`aosp/vendor/ahl/LICENSE`). The Flatpak has the licence texts of
@@ -269,6 +272,9 @@ The texts are collected by the build, `tools/licenses.py`, and it ends if a deli
   makes of every module (its licence, what is linked into it, what it installs), and those of each APEX;
 - AHL Settings: Gradle takes each library's licence from its POM (`settings/app/build.gradle`) into the APK;
 - the rest of `/app`, when the Flatpak is finished: every file.
+
+The fonts of the project's page (`tools/pages/fonts/`: National Park, Red Hat Text, Red Hat Mono) are not part of AHL; they are under the SIL Open Font License 1.1, whose
+texts lie beside them and are published with them.
 
 `make-ahl sources` makes the archives that go beside a release, into `out/sources`: `ahl-VERSION-source-android.tar.xz` (the
 directories of AOSP in the world's `sources.tsv`, at their pinned commits with our patches applied), `...-virglrenderer.tar.xz`,

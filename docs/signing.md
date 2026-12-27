@@ -104,7 +104,7 @@ branch only. The key is imported into a GnuPG home in `$TMPDIR` that ends with t
 | `ahl-x86_64.flatpak` | the bundle; updates come from `AHL_REPO_URL` |
 
 `make-ahl pages` makes the site for GitHub Pages of it, `pages/` and as one file `ahl-VERSION-pages.tar`: the repository with the last commit of each architecture alone (the
-one in the bundle; both have to be there) and without the debug symbols, its summary signed again, `ahl.flatpakref`, `ahl.flatpakrepo`, the AppImages' `.zsync` and a page of text. It hangs at the
+one in the bundle; both have to be there) and without the debug symbols, its summary signed again, `ahl.flatpakref`, `ahl.flatpakrepo`, the AppImages' `.zsync` and the project's page (`tools/pages/`). It hangs at the
 release; the workflow `tools/github-pages.yml` unpacks and publishes it, so no object of the repository is ever pushed with git (GitHub takes no file
 above 100 MB there). It does not take a key other than the one `package` had, nor the placeholder address.
 
