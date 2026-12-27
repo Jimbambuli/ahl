@@ -43,7 +43,12 @@ tap id/button1 >> $O/drive.txt 2>&1; chk "... and its answer counts" "await 30 t
 offer gmstest.apk; tap id/button1 >> $O/drive.txt 2>&1; sleep 2; chk "an app that uses Google services: microG is offered first" "waitany alertTitle 10"
 tap id/button1 >> $O/drive.txt 2>&1; sleep 3; night yes
 chk "microG and then the app that waited are installed over a new theme" "await 90 there $A && there $GP"; night no
-sleep 2; cp $L $O/logcat-end.txt; ls $H/apps/$P/ce/cache $H/apps/$P/root/data/data/$P/cache 2> /dev/null > $O/cache.txt
+cache() { sh package list packages > /dev/null; ls $(readlink -f $H/apps/$P/ce)/cache 2> /dev/null; }
+taken=$(for p in $GP $VP; do sh package uninstall $p; done 2>&1); open_page google; taprow microg_setup; waitany button1 10; tap id/button1 >> $O/drive.txt 2>&1
+chk "a download lies in the cache" "await 20 eval 'cache | grep -q ^setup-'"; sh activity force-stop $P; sleep 1
+chk "... and still after its process was ended" "cache | grep -q ^setup-"
+start four $P/.MainActivity; chk "... the next one removes it" "await 20 eval '! cache | grep -q ^setup-'"
+sleep 2; cp $L $O/logcat-end.txt; cache > $O/cache.txt
 chk "nothing is left in the cache" "! grep -qE '^(setup|install)-' $O/cache.txt"
 chk "no crash of AHL Settings" "[ $(crashes) = 0 ]"
 kill $SP; wait $SP 2> /dev/null

@@ -68,6 +68,11 @@ final class Installs {
                 onInstallStatus(i);
             }
         }, new IntentFilter(Installer.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED);
+        // what a process that ended during a download or an install left
+        File[] left = app.getCacheDir().listFiles((d, n) -> n.startsWith("setup-") || n.startsWith("install-"));
+        if (left != null && left.length > 0) work.execute(() -> {
+            for (File f : left) Installer.deleteTree(f);
+        });
     }
 
     // --- dialogs
