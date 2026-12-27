@@ -155,7 +155,7 @@ world_sandbox() {
   done
   sb+=("${off[@]}")
   # the menu entries' and the autostart's own directories
-  if [ "${AHL_DESKTOP_DATA#/}" != "$AHL_DESKTOP_DATA" ]; then for d in "$AHL_DESKTOP_DATA"/{applications,icons/hicolor/256x256/apps}; do mkdir -p "$d" && sb+=(--bind "$d" "$d"); done; fi
+  if [ "${AHL_DESKTOP_DATA#/}" != "$AHL_DESKTOP_DATA" ]; then for d in "$AHL_DESKTOP_DATA"/{applications,icons/hicolor}; do mkdir -p "$d" && sb+=(--bind "$d" "$d"); done; fi
   [ "${AHL_AUTOSTART#/}" = "$AHL_AUTOSTART" ] || { mkdir -p "$AHL_AUTOSTART" && sb+=(--bind "$AHL_AUTOSTART" "$AHL_AUTOSTART"); }
   [ -z "$AHL_CGROUP" ] || sb+=(--bind $AHL_CGROUP /run/ahl/cgroup --setenv AHL_CGROUP /run/ahl/cgroup)
   for e in $T/*; do r=$(readlink -f $e); sb+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && sb+=(--ro-bind $r $r); done
