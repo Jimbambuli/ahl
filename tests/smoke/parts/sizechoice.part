@@ -1,0 +1,11 @@
+# smoke part sizechoice: which size an app's next window has: the user's later choice, not a cut by the turned display (sizechoice.sh, KWin test session). build sources it in its
+# group in the order of `order`
+group=2
+order=268
+limit=600
+files="appdrive.py sizechoice.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-sizechoice
+  if guard $O env bash $TREE/broker/sizechoice.sh $TREE $O > $O.txt 2>&1; then echo "sizechoice ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "sizechoice FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed sizechoice; fi
+}

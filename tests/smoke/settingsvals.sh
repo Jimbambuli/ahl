@@ -69,6 +69,7 @@ logical() { timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's
 taprow window_width_field && clearfield && text 700 && key 66; for i in $(seq 100); do case $(logical) in *700,*) note "window set"; break;; esac; sleep 0.2; done
 note "window size $(logical) kept as $(cfg $H0 size)"
 taprow window_width_field && clearfield && text 99999 && key 66; sleep 2; note "window beyond $(logical) most $(timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's/^ *most=//p')"
+taprow window_width_field && clearfield && text 55; timeout 60 bash $B/box.sh am config put $H0 size 650x490 >> $O/drive.txt 2>&1; sleep 1; texts; note "window typing $(txt window_width_field)"   # (a change meanwhile leaves what is being typed)
 taprow window_width_field && clearfield && text 700 && key 66; sleep 2
 timeout 60 bash $B/box.sh am config put $H0 size 640x480 >> $O/drive.txt 2>&1; sleep 1; texts; note "window told $(txt window_width_field) $(logical)"   # (changed outside the page: shown at once)
 setting fullscreen tapswitch 'Start in fullscreen' $H0 fullscreen 1
@@ -182,6 +183,7 @@ chk "... the debug app: Android's setting debug_app is the app" "st 'debug app $
 chk "... «Remember the size» off: the size and fullscreen stay as they are set" "st 'fullscreen without remembering [x] 1' && st 'fullscreen remembering [x]'"
 WM=$(sed -n 's/^window beyond \[*\([0-9]*\),.*most \[*\([0-9]*\),.*/\1 \2/p' $O/steps.txt)
 chk "... a width beyond the desktop's area is the area's ($WM)" "[ -n '$WM' ] && [ '${WM% *}' = '${WM#* }' ]"
+chk "... a size changed meanwhile does not replace the number being typed ($(grep '^window typing' $O/steps.txt))" "st 'window typing 55'"
 TW=$(sed -n 's/^window told \([0-9]*\) \[*\([0-9]*\),.*/\1 \2/p' $O/steps.txt)
 chk "... a size changed outside the open page is shown at once ($TW)" "[ -n '$TW' ] && [ '${TW% *}' = '${TW#* }' ]"
 chk "... the choices shown again after AHL Settings starts anew" "st 'again: bar on fullscreen on remember off place off mouse on gestures off debug on'"
