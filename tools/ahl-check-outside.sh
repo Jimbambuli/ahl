@@ -15,8 +15,9 @@ start apps $A/.Main --es go apk,zip,apkmain; await 30 said done
 for t in vnd.android.package-archive zip octet-stream; do sh package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://x.example/a.apk -t application/$t > $O/for-$t.txt 2>&1; done
 chk "an app's APK: Android's PackageInstaller takes it, AHL Settings does not" "grep -q packageinstaller/ $O/for-vnd.android.package-archive.txt && ! grep -q $P/ $O/for-*.txt"
 chk "AHL Settings started by its name with an APK takes no notice of it" "said 'started apkmain' && ! waitany alertTitle 5 && texts && ! grep -q 'snackbar_text .*picture' $O/texts.txt"
-sh activity force-stop $A; start open $A/.Main --es go apkopen; await 30 said '(started|FAILED) apkopen'
-chk "an app may not start the desktop's way in" "said 'FAILED apkopen java.lang.SecurityException'"
+sh activity force-stop $A; start open $A/.Main --es go apkopen,apkdesktop; await 30 said '(started|FAILED) apkdesktop'
+chk "an app may not start the desktop's way in: not by its name" "said 'FAILED apkopen '"
+chk "... nor as the command line does: its permission" "said 'FAILED apkdesktop java.lang.SecurityException'"
 timeout 60 bash $B/box.sh am start $P file:///hello.apk < $B/hello.apk > $O/desktop.txt 2>&1
 chk "an APK opened on the desktop is asked about" "waitany alertTitle 20"; shot asked
 chk "... with no overlay of an app over it" "dumpsys window windows | grep -A12 \"Window #.*$P\" | grep -q HIDE_NON_SYSTEM_OVERLAY_WINDOWS"

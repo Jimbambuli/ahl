@@ -19,7 +19,7 @@ offer() { timeout 60 bash $B/box.sh am start $P file:///$1 < $B/$1 >> $O/drive.t
 world_pipewire; testbus
 WORLD_MAX_S=900 world_start --ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 python3 -I $HERE/ahl-check-first-steps-source.py ${SRC_PORT:-18204} $O ${AURORA:?} ${AURORA_VERSION:?} ${GMS:?} ${GMS_CODE:?} ${VENDING:?} ${VENDING_CODE:?} > $O/source.txt 2>&1 & SP=$!
-await 20 curl -sfo /dev/null http://127.0.0.1:${SRC_PORT:-18204}/index.json
+await 20 curl -sfo /dev/null http://127.0.0.1:${SRC_PORT:-18204}/index.json; kill -0 $SP || { echo "FAIL the source did not start ($O/source.txt)" | tee -a $O/summary.txt; world_stop; exit 1; }
 echo 10 > $O/seconds
 window one 1200x900; waitview shown_first_steps 20
 
