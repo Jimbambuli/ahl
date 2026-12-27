@@ -387,7 +387,7 @@ final class DesktopTasks {
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
         if (line.startsWith("app ") && base != null)
-            send("pointer " + i.taskId + ("1".equals(AppConfig.get(base.getPackageName(), "mouse")) ? " touch" : " mouse"));
+            send("pointer " + i.taskId + (AppConfig.mouseAsTouch(base.getPackageName()) ? " touch" : " mouse"));
         if (line.startsWith("app ") && base != null) tellGestures(i.taskId, base.getPackageName());
     }
 
