@@ -49,7 +49,14 @@ public class Starter extends Activity {
     void run(Intent i) {
         if (i.getStringExtra("setup") != null) {
             log("setup " + i.getStringExtra("setup"));
-            android.util.Log.i("AhlSettings", "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done");
+            String outcome = "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done";
+            android.util.Log.i("AhlSettings", outcome);
+            android.os.Messenger asked = i.getParcelableExtra("answer");
+            if (asked != null) try {
+                android.os.Message m = android.os.Message.obtain();
+                m.getData().putString("outcome", outcome);
+                asked.send(m);
+            } catch (android.os.RemoteException e) { android.util.Log.w("AhlSettings", "setup", e); }
         }
         if (i.hasCategory(Intent.CATEGORY_HOME)) log("home");
         if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) new Thread(() -> {
