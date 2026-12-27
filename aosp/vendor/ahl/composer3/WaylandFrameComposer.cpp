@@ -1001,6 +1001,7 @@ struct WaylandFrameComposer::State {
         if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
     }
     Task* taskOf(wl_surface* s) {
+        if (s == nullptr) return nullptr;   // an event for a surface destroyed meanwhile; a task without a window has none either
         std::scoped_lock l(mu);
         for (auto& [id, t] : tasks)
             if (t->surface == s) return t.get();
