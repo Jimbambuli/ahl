@@ -50,20 +50,21 @@ public class Main extends Activity {
                         .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
                 case "mailfile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).putExtra(Intent.EXTRA_TEXT, "Picture").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
-                case "apk": case "zip": case "apkmain": case "apkopen": {   // an install offered by this app: for whom it is, or past the resolution
+                case "apk": case "zip": case "apkmain": case "apkopen": case "apkdesktop": {   // an install offered by this app: for whom it is, or past the resolution
                     i = new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, s.equals("zip") ? "application/zip" : "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     android.content.pm.ResolveInfo to = getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
                     log("resolves " + s + " " + (to == null ? "none" : to.activityInfo.packageName + "/" + to.activityInfo.name));
                     if (s.equals("apk") || s.equals("zip")) continue;
                     String S = "io.github.jimbambuli.ahl.settings";
-                    if (s.equals("apkopen")) i.setDataAndType(Uri.parse("content://" + D + ".documents/document/f%3A1"), i.getType()).setFlags(0);   // as the desktop's: its filter alone matches
-                    i.setComponent(new ComponentName(S, S + (s.equals("apkopen") ? ".Open" : ".MainActivity"))); break;
+                    if (!s.equals("apkmain")) i.setDataAndType(Uri.parse("content://" + D + ".documents/document/f%3A1"), i.getType()).setFlags(0);   // as the desktop's: its filter alone matches
+                    if (s.equals("apkdesktop")) i.setPackage(S);   // as the command line starts it
+                    else i.setComponent(new ComponentName(S, S + (s.equals("apkopen") ? ".Open" : ".MainActivity"))); break;
                 }
                 case "chooser": i = Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello world"), "Share");
                     log("chooser resolves " + i.resolveActivity(getPackageManager())); break;
                 default: log("FAILED step " + s); continue;
             }
-            if (i.getComponent() == null && !s.equals("chooser")) i.setPackage(D);
+            if (i.getComponent() == null && i.getPackage() == null && !s.equals("chooser")) i.setPackage(D);
             try { startActivity(i); log("started " + s); } catch (RuntimeException e) { log("FAILED " + s + " " + e); }
             try { Thread.sleep(1500); } catch (InterruptedException e) { }
         }
