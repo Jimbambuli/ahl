@@ -1,4 +1,4 @@
-# AHL check of the starter app's About dialog (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): the build
+# AHL check of the starter app's About dialog (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_DE.UTF-8): the build
 # versions of the app and the runtime (ro.ahl.build.* of the tree's data/build.prop).
 # env: AHL_STARTER_APK (this app), SA_COMMIT (optional: the app's expected commit). Results: $O/summary.txt, $O/shot-about.png
 ST=io.github.jimbambuli.ahl.settings P=$T/data/build.prop

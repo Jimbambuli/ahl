@@ -1,4 +1,4 @@
-# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): a session install of an app
+# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_DE.UTF-8): a session install of an app
 # store (the test app io.github.jimbambuli.ahl.st, no INSTALL_PACKAGES) as AOSP's installer does it. Op not decided: the starter blocks
 # the unknown source (the op becomes errored), Abbrechen ends the session; Einstellungen -> the page with the switch, on,
 # back -> the install question, installed. Allowed: only the update question. USER_ACTION_NOT_REQUIRED: no question.

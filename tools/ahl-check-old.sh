@@ -1,4 +1,4 @@
-# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): an app built for an old
+# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_DE.UTF-8): an app built for an old
 # Android version (target SDK 22, below the minimum Android installs) is installed only when the user says so. Opened from
 # outside (VIEW) the question says it and offers «Trotzdem installieren»; Cancel installs nothing. Dropped on the window:
 # a question of its own. A 32-bit app is refused with a message that says so (a Snackbar: shot-3-32bit).

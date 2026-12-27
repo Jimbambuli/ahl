@@ -1,4 +1,4 @@
-# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): «install unknown apps» of an
+# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_DE.UTF-8): «install unknown apps» of an
 # app store (Aurora Store asks PackageManager.canRequestPackageInstalls before it installs). The test app io.github.jimbambuli.ahl.st
 # (REQUEST_INSTALL_PACKAGES) may not, opens Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES: the starter's page with the switch;
 # switched on, the app gets RESULT_OK and may; its session install asks only the install question; the choice stays when
