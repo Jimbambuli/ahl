@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 /** What AHL Settings installs: Aurora Store and microG (setup) and APK files. It belongs to the process and goes on without a window; a window only shows it. All on the main thread but the work itself. */
@@ -29,6 +31,8 @@ final class Installs {
     static final String AURORA_NAME = "Aurora Store", MICROG_NAME = "microG";
     /** The provider of the desktop's files: opened there, or dropped from there. */
     static final String DESKTOP_FILES = "io.github.jimbambuli.ahl.desktopfiles.documents";
+    /** A thread for each file or setup: one that waits for a server or for an app that does not answer keeps nothing else waiting. */
+    private static final ExecutorService work = Executors.newCachedThreadPool();
     private static final Handler ui = new Handler(Looper.getMainLooper());
     private static Context app;
 
@@ -130,7 +134,7 @@ final class Installs {
         if (microgChecking || setupDir != null) return;
         microgChecking = true;
         MainActivity.message(app.getString(R.string.checking));
-        MainActivity.work.execute(() -> {
+        work.execute(() -> {
             try {
                 List<Setup.Update> found = Setup.microgUpdates(Setup.microgIndex(Setup.MICROG_SOURCE), Installs::installedCode);
                 ui.post(() -> {
@@ -187,7 +191,7 @@ final class Installs {
             });
         };
         setupChanged();
-        MainActivity.work.execute(() -> {
+        work.execute(() -> {
             try {
                 if (!dir.mkdirs()) throw new IOException("cannot create " + dir);
                 List<File> apks = new ArrayList<>();
@@ -260,7 +264,7 @@ final class Installs {
             return;
         }
         String pkg = apk.getName().replaceFirst("\\.apk$", "");
-        MainActivity.work.execute(() -> {
+        work.execute(() -> {
             try {
                 Installer.commit(app, List.of(apk), pkg, true, false);
             } catch (IOException | RuntimeException e) {
@@ -278,7 +282,7 @@ final class Installs {
         android.util.Log.i("AhlSettings", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
         if (setupFailure == null && MICROG_NAME.equals(setupName) && !setupUpdate) offerReinstall();
         File dir = setupDir;
-        MainActivity.work.execute(() -> Installer.deleteTree(dir));
+        work.execute(() -> Installer.deleteTree(dir));
         setupName = null;
         setupQueue.clear();
         setupDir = null;
@@ -294,9 +298,9 @@ final class Installs {
 
     static void install(List<Uri> uris) {
         if (uris == null || uris.isEmpty()) return;
-        String name = Installer.displayName(app.getContentResolver(), uris.get(0));
         MainActivity.message(app.getString(R.string.installing));
-        MainActivity.work.execute(() -> {
+        work.execute(() -> {
+            String name = Installer.displayName(app, uris.get(0));
             File dir = new File(app.getCacheDir(), "install-" + System.nanoTime());
             boolean asking = false;
             try {
@@ -325,7 +329,7 @@ final class Installs {
     }
 
     private static void drop(File dir) {
-        MainActivity.work.execute(() -> Installer.deleteTree(dir));
+        work.execute(() -> Installer.deleteTree(dir));
     }
 
     private static void askOld(List<File> apks, File dir, String label) {
@@ -342,7 +346,7 @@ final class Installs {
 
     private static void commitAsked(List<File> apks, File dir, String label, boolean old) {
         MainActivity.message(app.getString(R.string.installing));
-        MainActivity.work.execute(() -> {
+        work.execute(() -> {
             try {
                 Installer.commit(app, apks, label, false, old);
             } catch (IOException | RuntimeException e) {
@@ -356,8 +360,8 @@ final class Installs {
     /** An APK from outside: asks first (Install or Update), afterwards Open, like Android's PackageInstaller. */
     static void confirm(List<Uri> uris) {
         if (uris.isEmpty()) return;
-        String name = Installer.displayName(app.getContentResolver(), uris.get(0));
-        MainActivity.work.execute(() -> {
+        work.execute(() -> {
+            String name = Installer.displayName(app, uris.get(0));
             File dir = new File(app.getCacheDir(), "install-" + System.nanoTime());
             try {
                 List<File> apks = Installer.prepare(app, uris, dir);
