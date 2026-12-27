@@ -10,7 +10,7 @@ $CLI > $O/cli-start.txt 2>&1
 waitlog $APPSLOG/$ST.log 'TIME first_frame' 120; sleep 4
 $(readlink -f $T/own)/bin/testdnd file://$DL/hello.apk > $O/testdnd.log 2>&1 & TD=$!
 sleep 2
-drive $ST shot:1-start "dragin:testdnd,50%,60" wait:2 shot:2-dropped > $O/drive1.txt
+drive $ST shot:1-start "dragin:testdnd,50%,300" wait:2 shot:2-dropped > $O/drive1.txt
 there() { $CLI list | grep -q $HP; }; for i in $(seq 60); do there && break; sleep 1; done
 sleep 2; kill $TD
 chk "starter: an APK dropped on its window from a file manager is installed by the starter, no question (as 0.9.5)" "there"
