@@ -43,6 +43,7 @@ final class AppLogs {
                 if (!m.matches()) continue;
                 int pid = Integer.parseInt(m.group(1));
                 LogReaders.seen(pid, tid(l));
+                D.keepSmall();
                 String pkg = pid == android.os.Process.myPid() ? "system" : FORKED.getOrDefault(pid, names.get(pid));
                 long now = android.os.SystemClock.uptimeMillis();
                 // a process not seen yet, or not as an app's (it may not have attached yet): asked again, at most once a second

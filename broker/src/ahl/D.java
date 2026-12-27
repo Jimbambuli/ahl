@@ -11,8 +11,24 @@ import java.nio.file.Paths;
 public final class D {
     /** «Verbose logs» (AHL Settings): every line. Off, the default: broker.log, device.log and the HALs' logs only with warnings, errors and crashes, an app's log at most 2 MB. */
     static volatile boolean verbose;
-    static void log(String s) { if (verbose) System.err.println("D " + s); }
-    static void warn(String s) { System.err.println("D " + s); }
+    static void log(String s) { if (verbose) warn(s); }
+    static void warn(String s) { System.err.println("D " + s); keepSmall(); }
+
+    private static final java.util.concurrent.atomic.AtomicLong LOOKED = new java.util.concurrent.atomic.AtomicLong();
+    /** broker.log (this process' standard error) and device.log under their limit as the others: processes hold them open to append, so what they have goes to NAME.log.1 and they begin anew in place. Looks every 10 s at most. */
+    static void keepSmall() {
+        long now = android.os.SystemClock.uptimeMillis(), last = LOOKED.get();
+        if (now - last < 10_000 || !LOOKED.compareAndSet(last, now)) return;
+        for (String n : new String[] {"broker", "device"}) {
+            java.io.File f = logPath(n);
+            if (f.length() <= logLimit()) continue;
+            try (java.io.RandomAccessFile all = new java.io.RandomAccessFile(f, "rw")) {
+                try { Files.copy(f.toPath(), Paths.get(f + ".1"), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+                catch (java.io.IOException e) { if (f.length() < 4 * logLimit()) throw e; }   // a full disk: rather without the older lines
+                all.setLength(0);
+            } catch (java.io.IOException e) { }   // looked at again
+        }
+    }
 
     static long rssKb() {
         try {

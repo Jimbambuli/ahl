@@ -196,6 +196,8 @@ final class Recording {
             files.put("apps.txt", a.toString());
         }
         files.put("broker-log.txt", r.text(tail(new File(System.getenv("AHL_LOG"), "broker.log"), 2 << 20)));
+        File brokerBefore = new File(System.getenv("AHL_LOG"), "broker.log.1");
+        if (brokerBefore.exists()) files.put("broker-log.1.txt", r.text(tail(brokerBefore, 2 << 20)));
         files.put("crashes.txt", r.text(crashes(ctx, pkg)));
         StringBuilder c = new StringBuilder("Error report of " + (pkg == null ? "the world" : pkg) + " by AHL\n\n");
         for (String n : files.keySet()) c.append(n).append('\n');
