@@ -271,9 +271,6 @@
     <string name="privacy_autostart_refused">Відхилено робочим столом</string>
     <string name="privacy_autostart_none">Ні, не потрібно</string>
     <string name="privacy_desktop_text">Ці рішення зберігає робочий стіл. Їх змінюють у налаштуваннях робочого столу для застосунків і їхніх дозволів.</string>
-    <string name="internet">Інтернет</string>
-    <string name="certificate_list">Додатково перевіряти сертифікати</string>
-    <string name="certificate_list_hint">Щодня завантажує список від Google (gstatic.com)</string>
     <string name="privacy_android">Конфіденційність</string>
     <string name="privacy_android_hint">Сторінка конфіденційності Android: панель конфіденційності з останніми зверненнями застосунків, менеджер дозволів</string>
     <string name="screen_lock">Блокування екрана</string>

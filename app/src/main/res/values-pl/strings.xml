@@ -271,9 +271,6 @@
     <string name="privacy_autostart_refused">Odmówiono przez pulpit</string>
     <string name="privacy_autostart_none">Nie, niepotrzebne</string>
     <string name="privacy_desktop_text">Te decyzje przechowuje pulpit. Zmienia się je w ustawieniach pulpitu dla aplikacji i ich uprawnień.</string>
-    <string name="internet">Internet</string>
-    <string name="certificate_list">Dodatkowo sprawdzaj certyfikaty</string>
-    <string name="certificate_list_hint">Codziennie pobiera listę od Google (gstatic.com)</string>
     <string name="privacy_android">Prywatność</string>
     <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
     <string name="screen_lock">Blokada ekranu</string>

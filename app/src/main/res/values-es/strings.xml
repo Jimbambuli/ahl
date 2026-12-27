@@ -269,9 +269,6 @@
     <string name="privacy_autostart_refused">Denegado por el escritorio</string>
     <string name="privacy_autostart_none">No, no hace falta</string>
     <string name="privacy_desktop_text">El escritorio guarda estas decisiones. Se cambian en los ajustes del escritorio para las aplicaciones y sus permisos.</string>
-    <string name="internet">Internet</string>
-    <string name="certificate_list">Comprobar además los certificados</string>
-    <string name="certificate_list_hint">Descarga cada día una lista de Google (gstatic.com)</string>
     <string name="privacy_android">Privacidad</string>
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
     <string name="screen_lock">Bloqueo de pantalla</string>
