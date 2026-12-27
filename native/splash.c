@@ -486,6 +486,7 @@ int main(int argc, char** argv) {
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
     detail = gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(detail), TRUE);
+    gtk_label_set_justify(GTK_LABEL(detail), GTK_JUSTIFY_CENTER);
     gtk_label_set_max_width_chars(GTK_LABEL(detail), narrow ? 32 : 48);
     gtk_label_set_selectable(GTK_LABEL(detail), TRUE);
     gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);

@@ -31,7 +31,7 @@ sed -n '/^setup_auth() {/,/^}/p' $R/broker/ahl > $W/auth.sh
 chk "--setup-auth: sudo is given a copy, not the file in the AppImage" '(PATH=$W/bin:$PATH T=$R; failed() { exit 1; }; as_root() { sudo "$@"; }; cmp() { return 1; }; . $W/auth.sh; setup_auth) && command cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy'
 
 # AHL's own menu entry, and what --uninstall removes: a tree as in the AppImage, no broker
-ID=io.github.Jimbambuli.AHL M=$W/home/.local/share; mkdir -p $W/app/ahl; ln -s $R/data $R/broker $W/app/ahl/; mkdir $W/app/ahl/own; cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $W/app/; : > $W/AHL.AppImage
+ID=io.github.Jimbambuli.AHL M=$W/home/.local/share; mkdir -p $W/app/ahl; ln -s $R/data $R/broker $W/app/ahl/; mkdir $W/app/ahl/own; printf '#!/bin/bash\nexit 1\n' > $W/bin/pkexec; chmod 755 $W/bin/pkexec; cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $W/app/; : > $W/AHL.AppImage
 image() { local n=$1; shift; ahl AHL_TREE=$W/app/ahl AHL_CLI=$n bash $R/broker/ahl "$@" < /dev/null; }
 E=$M/applications/$ID.desktop
 chk "the AppImage's first command writes AHL's menu entry and icon, by the link beside the data" 'image $W/AHL.AppImage --version && grep -qx "Exec=$M/ahl.AppImage --uri %u io.github.jimbambuli.ahl.settings" $E && grep -q "^MimeType=.*package-archive" $E && [ -s $M/icons/hicolor/scalable/apps/$ID.svg ] && [ "$(readlink $M/ahl.AppImage)" = $W/AHL.AppImage ]'

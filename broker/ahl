@@ -226,7 +226,8 @@ run_worlds() {
 removal() {
   local u; u=$(cat $AHL_RUN/uninstall 2> /dev/null) || return 0
   rm -f $AHL_RUN/uninstall; case $u in keep|purge) ;; *) return 0;; esac
-  uninstall $u || true; [ -z "$FILE_LEFT" ] || window "removed $FILE_LEFT" || tell_desktop "AHL is removed. You can now delete the file $FILE_LEFT"
+  uninstall $u || true; exec 7>&-   # (AHL has ended, whether the window is still open or not)
+  [ -z "$FILE_LEFT" ] || window "removed $FILE_LEFT" || tell_desktop "AHL is removed. You can now delete the file $FILE_LEFT"
 }
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox
 kill_broker() {
