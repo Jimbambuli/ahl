@@ -95,7 +95,7 @@
     <string name="cannot_open_logs">Impossibile aprire la cartella dei registri</string>
     <string name="crashed">%1$s si è chiusa in modo imprevisto.</string>
     <string name="exit_10">Codice di uscita 10: arresto anomalo (un’eccezione non gestita dall’app)</string>
-    <string name="sig_segv">SIGSEGV: errore di memoria</string>
+    <string name="sig_segv">Errore del programma (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: interrotta dal runtime o da una libreria</string>
     <string name="sig_other">Segnale %1$d</string>
     <string name="crash_anr">Non risponde: Android ha chiuso l\'app (ANR)</string>

@@ -95,7 +95,7 @@
     <string name="cannot_open_logs">Não foi possível abrir a pasta de logs</string>
     <string name="crashed">%1$s foi encerrado inesperadamente.</string>
     <string name="exit_10">Código de saída 10: falha (uma exceção que o app não capturou)</string>
-    <string name="sig_segv">SIGSEGV: erro de memória</string>
+    <string name="sig_segv">Erro do programa (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: abortado pelo runtime ou por uma biblioteca</string>
     <string name="sig_other">Sinal %1$d</string>
     <string name="crash_anr">Não responde: o Android encerrou o app (ANR)</string>

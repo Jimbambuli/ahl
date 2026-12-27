@@ -93,7 +93,7 @@
     <string name="cannot_open_logs">Kan de logboekmap niet openen</string>
     <string name="crashed">%1$s is onverwacht gestopt.</string>
     <string name="exit_10">Afsluitcode 10: crash (een uitzondering die de app niet heeft opgevangen)</string>
-    <string name="sig_segv">SIGSEGV: geheugenfout</string>
+    <string name="sig_segv">Programmafout (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: afgebroken door de runtime of een bibliotheek</string>
     <string name="sig_other">Signaal %1$d</string>
     <string name="crash_anr">Reageert niet: Android heeft de app beëindigd (ANR)</string>

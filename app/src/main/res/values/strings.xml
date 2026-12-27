@@ -93,7 +93,7 @@
     <string name="cannot_open_logs">Cannot open the log folder</string>
     <string name="crashed">%1$s ended unexpectedly.</string>
     <string name="exit_10">Exit code 10: crash (an exception the app did not catch)</string>
-    <string name="sig_segv">SIGSEGV: memory error</string>
+    <string name="sig_segv">Program error (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: aborted by the runtime or a library</string>
     <string name="sig_other">Signal %1$d</string>
     <string name="crash_anr">Not responding: Android ended the app (ANR)</string>

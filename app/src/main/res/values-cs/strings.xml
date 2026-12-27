@@ -97,7 +97,7 @@
     <string name="cannot_open_logs">Nelze otevřít složku protokolů</string>
     <string name="crashed">%1$s neočekávaně skončila.</string>
     <string name="exit_10">Návratový kód 10: pád (výjimka, kterou aplikace nezachytila)</string>
-    <string name="sig_segv">SIGSEGV: chyba paměti</string>
+    <string name="sig_segv">Chyba programu (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: přerušeno běhovým prostředím nebo knihovnou</string>
     <string name="sig_other">Signál %1$d</string>
     <string name="crash_anr">Nereaguje: Android aplikaci ukončil (ANR)</string>
