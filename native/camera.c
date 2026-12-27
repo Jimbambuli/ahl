@@ -485,7 +485,10 @@ static void on_stream_state(void* data, enum pw_stream_state old, enum pw_stream
 static const struct pw_stream_events stream_events = {PW_VERSION_STREAM_EVENTS, .state_changed = on_stream_state, .param_changed = on_stream_param, .process = on_process};
 
 static void stop_stream(struct camera* c) {
-    if (c->stream != NULL) { spa_hook_remove(&c->stream_listener); pw_stream_destroy(c->stream); c->stream = NULL; }
+    if (c->stream != NULL) {
+        spa_hook_remove(&c->stream_listener); pw_stream_destroy(c->stream); c->stream = NULL;
+        pw_thread_loop_signal(loop, false);   /* its start may still wait for it */
+    }
     if (c->map != NULL) { munmap(c->map, c->map_size); c->map = NULL; }
     free(c->row); c->row = NULL;
     pthread_mutex_lock(&frames_lock);
@@ -572,8 +575,10 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
     }
     struct timespec until;
     pw_thread_loop_get_time(loop, &until, (int64_t)START_SECONDS * SPA_NSEC_PER_SEC);
-    while (!c->failed && pw_stream_get_state(c->stream, NULL) != PW_STREAM_STATE_STREAMING)
+    const struct pw_stream* const stream = c->stream;
+    while (c->stream == stream && !c->failed && pw_stream_get_state(c->stream, NULL) != PW_STREAM_STATE_STREAMING)
         if (pw_thread_loop_timed_wait_full(loop, &until) != 0) c->failed = true;
+    if (c->stream != stream) return -ENODEV;   /* the camera went meanwhile */
     if (c->failed) { stop_stream(c); return -EIO; }
     fprintf(stderr, "ahl_camera: %s: streams %ux%u at %u/%u as %s\n", c->name, mode->width, mode->height, mode->fps_num, mode->fps_den,
             mode->subtype == SPA_MEDIA_SUBTYPE_mjpg ? "Motion-JPEG" : "raw frames, encoded here");
