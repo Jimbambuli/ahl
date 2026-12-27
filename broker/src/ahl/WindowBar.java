@@ -78,11 +78,15 @@ final class WindowBar {
         }, 0);
     }
 
-    private static void on(int task, java.util.function.Consumer<Bars> what) {
+    private static void on(int task, java.util.function.Consumer<Bars> what) { on(task, true, what); }
+
+    /** fresh: also for a task without an entry; a word on its state may come after it went */
+    private static void on(int task, boolean fresh, java.util.function.Consumer<Bars> what) {
         Handler h = handler;
         if (h == null) return;
         h.post(() -> {
-            Bars b = TASKS.computeIfAbsent(task, Bars::new);
+            Bars b = fresh ? TASKS.computeIfAbsent(task, Bars::new) : TASKS.get(task);
+            if (b == null) return;
             what.accept(b);
             update(b);
         });
@@ -94,9 +98,9 @@ final class WindowBar {
             b.bar = bar;
         });
     }
-    static void decoration(int task, boolean client) { on(task, b -> b.client = client); }
-    static void state(int task, boolean maximized, boolean fullscreen) { on(task, b -> { b.maximized = maximized; b.fullscreen = fullscreen; }); }
-    static void focus(int task, boolean focused) { on(task, b -> b.focused = focused); }
+    static void decoration(int task, boolean client) { on(task, false, b -> b.client = client); }
+    static void state(int task, boolean maximized, boolean fullscreen) { on(task, false, b -> { b.maximized = maximized; b.fullscreen = fullscreen; }); }
+    static void focus(int task, boolean focused) { on(task, false, b -> b.focused = focused); }
     static void title(int task, String title) { on(task, b -> b.title = title); }
 
     static void pip(int task, boolean on, android.app.PictureInPictureParams params) {
