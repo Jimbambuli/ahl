@@ -74,21 +74,24 @@ newlog() {
   : > $AHL_LOG/broker.log
 }
 start_broker() { short_enough; [ -f /.flatpak-info ] || host_ready || failed 1 "$HOST_MISSING"; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
-started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
+started() { [ -z "$WAITER" ] || wait $WAITER || { rm -f $AHL_FAILED; exit 1; }; }   # the broker came up
 # The splash screen (native/splash.c) while the world starts, until the app's first window; not without a display or when switched off in app-config. AHL_SPLASH=0: none (tests).
 SHOW= SPLASH=
 splash() {
   [ -n "$SHOW" ] && [ -z "$SPLASH" ] && [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] && [ -x $AHL_N/bin/ahl_splash ] || return 0
   ! grep -qxF "$STARTER splash off" $AHL_SYS/system/app-config 2> /dev/null || return 0
-  echo start > $AHL_RUN/splash
-  $AHL_N/bin/ahl_splash $AHL_RUN/splash $VERSION $AHL_B/io.github.Jimbambuli.AHL.svg > /dev/null 2> $AHL_LOG/splash.log < /dev/null 8>&- 9>&- & SPLASH=$!
+  # each start its own file: one that failed may still show its message
+  rm -f $AHL_RUN/splash; echo start > $AHL_RUN/splash; exec 5< $AHL_RUN/splash; SPLASH_FILE=$(stat -c %i $AHL_RUN/splash)
+  $AHL_N/bin/ahl_splash $AHL_RUN/splash $VERSION $AHL_B/io.github.Jimbambuli.AHL.svg > /dev/null 2> $AHL_LOG/splash.log <&5 5<&- 8>&- 9>&- & SPLASH=$!
+  exec 5<&-
 }
 splash_tell() { [ -z "$SPLASH" ] || echo "$1" >> $AHL_RUN/splash; }
 # the command ends after it (a Flatpak instance would end it): at the app's first window, else after N/10 s
 splash_end() {
   [ -n "$SPLASH" ] || return 0
   local i; for i in $(seq $1); do kill -0 $SPLASH 2> /dev/null || break; sleep 0.1; done
-  kill $SPLASH 2> /dev/null || true; mv -f $AHL_RUN/splash $AHL_RUN/splash.last 2> /dev/null || true; SPLASH=
+  [ "$(stat -c %i $AHL_RUN/splash 2> /dev/null)" != "$SPLASH_FILE" ] || mv -f $AHL_RUN/splash $AHL_RUN/splash.last
+  kill $SPLASH 2> /dev/null || true; SPLASH=
 }
 # The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
 graphics_ready() {
@@ -102,11 +105,12 @@ start_broker_locked() {
   local s
   while s=0; await_serving || s=$?; [ $s != 1 ]; do
     [ $s = 0 ] || failed 1 "$SLOW"   # it lives: its sockets stay, no second one
-    ! current || { rm -f $AHL_SHELL/failed; return 0; }
+    ! current || return 0
   done
-  rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
+  rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock   # of a broker that was killed
   splash; newlog; graphics_ready || failed 1 "$GFX_MISSING"
   local bp; launch
+  export AHL_FAILED=$AHL_SHELL/failed.$$.$EPOCHREALTIME   # there once this start failed
   export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, box.sh am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
 }
@@ -122,7 +126,7 @@ launch() {
   fi
   bp=$!; disown
 }
-no_broker() { (failed 1 "$1") || true; tail -5 $AHL_LOG/broker.log >&2; touch $AHL_SHELL/failed; exit 1; }   # said before the client ends (box.sh am)
+no_broker() { tail -5 $AHL_LOG/broker.log >&2; touch $AHL_FAILED; failed 1 "$1"; }   # the command waits for its message (started)
 serving_or_failed() {
   local bp=$1 again=0 t=$((SECONDS + START_S))
   mkdir -p $AHL_SHELL
@@ -192,6 +196,7 @@ cmd() {
     [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
     started; WAITER=; exec 9>&-; sleep 0.2; start_broker
   done
+  [ ! -e "$AHL_FAILED" ] || [ $BASHPID != $$ ] || started
   [ $rc != 69 ] && [ $rc != 68 ] || failed 1 "the Android services ended unexpectedly, see $AHL_LOG/broker.log"
   return $rc
 }
@@ -266,7 +271,7 @@ install_files() {
   fi
   echo "$out"
   case $p in
-    "") return $rc;;
+    "") [ $rc = 0 ] || started; return $rc;;
     INSTALL_FAILED_NO_MATCHING_ABIS*) failed 7 "the app has native code only for other processors";;
     INSTALL_FAILED_DEPRECATED_SDK_VERSION*) failed 8 "the app was built for an old Android version (target SDK ${p##*found }): it may be unsafe or not work properly; to install it anyway: --allow-old-target";;
     INSTALL_PARSE_FAILED*|INSTALL_FAILED_INVALID_APK*|INSTALL_FAILED_MISSING_SPLIT*) failed 3 "$p";;
@@ -276,7 +281,8 @@ install_files() {
 # a double click has no terminal: the desktop shows it
 failed() {
   echo "ahl: $2" >&2
-  [ -z "$SPLASH" ] || { splash_tell "error $2"; splash_end 600; }   # its message until it is closed
+  splash_tell "error $2"; exec 8>&-   # the next start does not wait for the message
+  splash_end 600   # its message until it is closed
   [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
     --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
   exit $1

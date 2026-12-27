@@ -1,4 +1,4 @@
-/* ahl_splash STATUS VERSION [ICON]: AHL's splash screen while the world starts (broker/ahl). Shows icon, name, version, the phase and its step, which STATUS tells (one line each, in order):
+/* ahl_splash STATUS VERSION [ICON]: AHL's splash screen while the world starts (broker/ahl). Shows icon, name, version, the phase and its step, which the file STATUS, open as its standard input, tells (one line each, in order):
      start                the world starts: its broker
      services I N NAME    the world's step I of N (ahl.SystemServices)
      app                  the world serves (ahl)
@@ -50,7 +50,6 @@ static size_t desktop_language(void) {
     return 0;
 }
 
-static const char* status_path;
 static const char* const* t;
 static GtkWidget *phase, *step, *bar, *detail, *close_button;
 static gsize seen;           /* the status's bytes read */
@@ -103,7 +102,7 @@ static gboolean poll_status(gpointer data) {
     const gint64 now = g_get_monotonic_time();
     gchar* text = NULL;
     gsize len = 0;
-    if (!failed && g_file_get_contents(status_path, &text, &len, NULL) && len > seen) {
+    if (!failed && g_file_get_contents("/proc/self/fd/0", &text, &len, NULL) && len > seen) {
         changed_at = now;
         gchar* end = strrchr(text, '\n');   /* whole lines only */
         if (end != NULL && (gsize)(end - text) >= seen) {
@@ -145,7 +144,6 @@ int main(int argc, char** argv) {
     unsetenv("DESKTOP_STARTUP_ID");
     g_set_prgname("io.github.Jimbambuli.AHL");   /* the Wayland app ID: AHL's desktop entry and icon */
     if (!gtk_init_check(&argc, &argv)) return 1;
-    status_path = argv[1];
     t = texts[desktop_language()].t;
 
     GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);
