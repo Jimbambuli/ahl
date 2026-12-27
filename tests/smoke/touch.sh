@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "touch": the desktop's touch screen for an app (wl_touch), test session as gesture.sh (KWin fake input, or Mutter remote desktop); app gesturetest logs GEST lines.
-# The touch screen exists only once the seat has touch; a tap is DOWN/UP at the click's point with the compositor's time; two fingers give POINTER_DOWN/UP and scaling; KWin cancel gives ACTION_CANCEL; Mutter's bridge band is not Android's; mouse/Ctrl+wheel gestures go on; "mouse as touch" makes a click a finger; touchscreen feature only for a world started while the seat has touch, faketouch always.
+# The touch screen exists only once the seat has touch; a tap is DOWN/UP at the click's point with the compositor's time; two fingers give POINTER_DOWN/UP and scaling; KWin cancel gives ACTION_CANCEL; Mutter's bridge band is not Android's; mouse/Ctrl+wheel gestures go on; "mouse as touch" makes the left button a finger beside the mouse, from the start for a game, the user's choice before that; touchscreen feature only for a world started while the seat has touch, faketouch always.
 # usage: touch.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.gesturetest
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "touch.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -91,12 +91,36 @@ if [ -n "$Hh" ]; then
   [ $C = mutter ] && { mark; input tdown 0 $((X - 6)) $CY sleep 80 tup 0 sleep 300; keep shadow; }        # the band beside the window
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click2                # the mouse after the touches
   mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep zoom                       # Ctrl + wheel: the gesture fingers
-  # the app's setting "mouse as touch" (next start): the left button a finger of the pointer's device
+  # the app's setting "mouse as touch" (next start): the left button a finger, all else the mouse's
+  shell config get $P > $O/config-default.txt 2>&1
   shell config put $P mouse 1 > $O/config-mouse.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1; shell start $P > $O/start2.txt 2>&1
   waitfor "hwc3-wayland: task [0-9]+: app $P " 20 2; T2=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
   waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 20; sleep 2; shot finger; read -r X2 Y2 W2 H2 < <(area finger)
   [ -n "$H2" ] && { mark; input abs $((X2 + W2 / 2)) $((Y2 + H2 / 2)) sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 200 \
     tdown 0 $((X2 + W2 / 2)) $((Y2 + H2 / 2)) tframe sleep 60 tup 0 tframe sleep 300; keep finger; }
+  if [ -n "$H2" ]; then
+    FX=$((X2 + W2 / 2)); FY=$((Y2 + H2 / 2)); FO=$((X2 - 60)); [ $FO -gt 0 ] || FO=$((X2 + W2 + 60))
+    mark; input abs $FX $FY sleep 200 btn 273 1 sleep 60 btn 273 0 sleep 300; keep fright
+    mark; input btn 274 1 sleep 60 btn 274 0 sleep 300; keep fmiddle
+    mark; input btn 276 1 sleep 60 btn 276 0 sleep 300; keep fforward
+    mark; input wheel 1 sleep 300; keep fwheel
+    mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep fzoom
+    mark; input btn 272 1 sleep 60 abs $((FX + 40)) $FY sleep 60 wheel 1 sleep 60 btn 276 1 sleep 60 btn 276 0 sleep 60 btn 272 0 sleep 300 abs $FX $FY sleep 200; keep fdrag
+    mark; input btn 272 1 sleep 60 abs $((FX + 40)) $FY sleep 60 btn 273 1 sleep 60 abs $((FX + 60)) $FY sleep 60 btn 273 0 sleep 60 abs $FX $FY sleep 60 btn 272 0 sleep 300; keep fsecond
+    mark; input btn 273 1 sleep 60 btn 272 1 sleep 60 abs $((FX + 40)) $FY sleep 60 btn 273 0 sleep 60 abs $FX $FY sleep 60 btn 272 0 sleep 300; keep fafter
+    mark; input btn 272 1 sleep 60 abs $((X2 + 4)) $FY sleep 60 abs $FO $FY sleep 100 btn 272 0 sleep 300 abs $FX $FY sleep 300; keep fout
+    # the focus goes to another app's window while the finger is down
+    G=${P%test}game; sh package install -S $(stat -c %s $B/gesturegame.apk) < $B/gesturegame.apk >> $O/install.txt 2>&1
+    shell config get $G > $O/config-game.txt 2>&1; shell config put $G size 900x700 >> $O/config-size.txt 2>&1
+    mark; input btn 272 1 sleep 100; shell start $G > $O/start3.txt 2>&1
+    waitfor "hwc3-wayland: task [0-9]+: app $G " 20; T3=$(grep -oE "hwc3-wayland: task [0-9]+: app $G " $L | tail -1 | awk '{print $3}' | tr -d :)
+    waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 20; sleep 2; input btn 272 0 sleep 300; keep ffocus
+    # the game, whose user chose nothing: a finger; then the user's choice: the mouse
+    sh activity force-stop $P > /dev/null 2>&1; sleep 1; mark; input abs $FX $((FY + 9)) abs $FX $FY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep game
+    shell config put $G mouse 0 >> $O/config-mouse.txt 2>&1; shell config get $G > $O/config-game0.txt 2>&1; sh activity force-stop $G > /dev/null 2>&1; sleep 1; shell start $G > $O/start4.txt 2>&1
+    waitfor "hwc3-wayland: task [0-9]+: app $G " 20 2; T4=$(grep -oE "hwc3-wayland: task [0-9]+: app $G " $L | tail -1 | awk '{print $3}' | tr -d :)
+    waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 20; sleep 2; mark; input abs $FX $((FY + 9)) abs $FX $FY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep game0
+  fi
 fi
 if [ $C = kwin ]; then   # the seat loses touch: the fake input client ends
   mark; kill $FH 2>/dev/null; wait $FH 2>/dev/null; sleep 2; keep gone
@@ -149,8 +173,25 @@ fi
 chk "the mouse beside it: a click after the touches is the mouse's ($(down click2 mouse))" "grep -q 'touch ACTION_DOWN n 1 mouse' $O/click2.txt"
 chk "the gestures beside it: Ctrl + wheel is one stroke of the gesture touch screen ($(grep -c 'two fingers turn' $O/zoom.txt))" \
   "[ \$(grep -c 'two fingers turn' $O/zoom.txt) = 1 ] && grep 'touch ACTION_POINTER_DOWN' $O/zoom.txt | grep -q 'dev AHL_Wayland_gestures '"
-chk "the app's setting \"mouse as touch\": a click a finger of the pointer's device, a touch the touch screen's" \
-  "grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
+chk "the app's setting \"mouse as touch\": a click a finger of the gesture touch screen, a touch the touch screen's" \
+  "grep -q '^touch ACTION_DOWN n 1 touchscreen .* tool 1 buttons 0 dev AHL_Wayland_gestures ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* tool 1 buttons 0 dev AHL_Wayland_gestures ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
+# the events of STEP in short, without moves: h+ h- (hover enter, exit), D U C (touch down, up, cancel), each with m (mouse) or f (finger, tool 1 without buttons)
+seq_() { awk '{k = ""} /^hover ACTION_HOVER_ENTER/ {k = "h+"} /^hover ACTION_HOVER_EXIT/ {k = "h-"} /^touch ACTION_DOWN/ {k = "D"} /^touch ACTION_UP/ {k = "U"} /^touch ACTION_CANCEL/ {k = "C"}
+    k != "" {w = "?"; if (/ mouse .* tool 3 /) w = "m"; if (/ touchscreen .* tool 1 buttons 0 /) w = "f"; printf "%s%s%s", s, k, w; s = " "}' $O/$1.txt 2>/dev/null; }
+chk "... the mouse's hover ends before the finger and comes back after it ($(seq_ finger))" "seq_ finger | grep -qE 'h-m Df Uf h\\+m'"
+chk "... the right button is the mouse's ($(seq_ fright), $(grep -m1 -oE 'tool 3 buttons 2' $O/fright.txt))" "seq_ fright | grep -qE 'Dm Um h\\+m\$' && grep -q '^touch ACTION_DOWN n 1 mouse .* tool 3 buttons 2 ' $O/fright.txt && ! grep -q touchscreen $O/fright.txt"
+chk "... so is the middle one ($(seq_ fmiddle))" "seq_ fmiddle | grep -qE 'Dm Um h\\+m\$' && grep -q '^touch ACTION_DOWN n 1 mouse .* tool 3 buttons 4 ' $O/fmiddle.txt"
+chk "... the forward button is Android's key, no touch ($(grep -m1 '^key' $O/fforward.txt))" "grep -qx 'key down 125' $O/fforward.txt && grep -qx 'key up 125' $O/fforward.txt && ! grep -q '^touch' $O/fforward.txt"
+chk "... the wheel is the mouse's ($(grep -m1 '^wheel' $O/fwheel.txt))" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* tool 3 buttons 0 meta 0x0\$' $O/fwheel.txt && ! grep -q '^touch' $O/fwheel.txt"
+chk "... Ctrl + wheel stays one stroke of two fingers, no wheel ($(grep -c 'two fingers turn' $O/fzoom.txt))" "[ \$(grep -c 'two fingers turn' $O/fzoom.txt) = 1 ] && ! grep -q '^wheel' $O/fzoom.txt"
+chk "... a drag with the wheel and the forward button in it: one touch, not cancelled, the key arrives ($(seq_ fdrag))" "seq_ fdrag | grep -qE 'h-m Df Uf h\\+m' && [ \$(grep -c ACTION_DOWN $O/fdrag.txt) = 1 ] && grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/fdrag.txt && ! grep -q ACTION_CANCEL $O/fdrag.txt && grep -qx 'key down 125' $O/fdrag.txt"
+chk "... the right button during the touch: Android cancels the touch, the mouse's click goes on, the finger does not come back ($(seq_ fsecond))" "seq_ fsecond | grep -qE 'Df Cf (h\\+m h-m )?Dm Um' && ! seq_ fsecond | grep -q Uf"
+chk "... the left button during a right click: Android cancels the click, the touch goes on to its end ($(seq_ fafter))" "seq_ fafter | grep -qE 'Dm Cm Df Uf' && ! seq_ fafter | grep -qE 'Um|Cf'"
+chk "... dragged out of the window and let go there: one touch with its end, hover again once back ($(seq_ fout))" "seq_ fout | grep -qE 'Df Uf' && [ \$(seq_ fout | grep -o Df | wc -l) = 1 ] && seq_ fout | grep -qE 'h\\+m\$'"
+chk "... another app takes the focus meanwhile: the touch has one end ($(seq_ ffocus))" "[ \$(seq_ ffocus | grep -o 'Df' | wc -l) = 1 ] && [ \$(seq_ ffocus | grep -oE '[UC]f' | wc -l) = 1 ]"
+chk "the default: off for an app, on for a game (its category), as the settings page gets it" "grep -qx 'mouse_touch=false' $O/config-default.txt && grep -qx 'mouse_touch=true' $O/config-game.txt && ! grep -q '^mouse=' $O/config-game.txt"
+chk "... the game's left button is a finger from the start ($(seq_ game))" "seq_ game | grep -q 'Df Uf' && ! seq_ game | grep -q Dm"
+chk "... the user's choice goes before it: off, the mouse ($(seq_ game0))" "grep -qx 'mouse_touch=false' $O/config-game0.txt && grep -qx 'mouse=0' $O/config-game0.txt && seq_ game0 | grep -q 'Dm Um' && ! seq_ game0 | grep -q Df"
 chk "the world's features at a start without touch on the seat: faketouch, no touchscreen (the seat helper: '$(cat $O/seat-before.txt)')" \
   "grep -qx 'feature:android.hardware.faketouch' $O/features.txt && ! grep -q '^feature:android.hardware.touchscreen' $O/features.txt && grep -q '^scale ' $O/seat-before.txt && ! grep -qx touch $O/seat-before.txt"
 chk "... the seat helper once the seat has touch: '$(cat $O/seat-after.txt 2>/dev/null)'" "grep -qx touch $O/seat-after.txt"

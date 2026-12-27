@@ -82,7 +82,7 @@ chk "an Android version per app: the one kept dropped, a new one refused, the ap
 swait $L $n 'TIME first_frame' 20; sleep 1
 $CLI shell cmd window dump-visible-window-views > /dev/null 2>&1
 drive $P tapxy:200,200 > /dev/null 2>&1
-chk "mouse as touch: finger down and up, no hover" 'swait $L $n "ST touch ACTION_UP tool 1 source 0x1002" 10 && since $L $n | grep -q "ST touch ACTION_DOWN tool 1 source 0x1002" && ! since $L $n | grep -q "ST generic ACTION_HOVER"'
+chk "mouse as touch: the mouse's hover ends, then the finger's down and up" 'swait $L $n "ST touch ACTION_UP tool 1 source 0x1002" 10 && since $L $n | grep -q "ST touch ACTION_DOWN tool 1 source 0x1002" && since $L $n | grep -oE "ST (generic ACTION_HOVER_EXIT|touch ACTION_DOWN) tool [0-9]" | tail -2 | tr "\n" " " | grep -qx "ST generic ACTION_HOVER_EXIT tool 3 ST touch ACTION_DOWN tool 1 "'
 # --- 1: data, keeping it, usage, its end
 $CLI $S > /dev/null 2>&1; swait $SL 0 'ST starter up' 20
 starter --es cmd usage
