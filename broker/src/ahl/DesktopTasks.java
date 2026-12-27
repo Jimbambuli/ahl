@@ -28,7 +28,7 @@ final class DesktopTasks {
     private static OutputStream bridge;
     private static LocalSocket bridgeSocket;
     private static final java.util.Set<Integer> untold = new java.util.HashSet<>();
-    private static final java.util.Map<Integer, String> told = new java.util.HashMap<>();
+    private static final java.util.Map<Integer, String> told = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<Integer> dialogs = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static volatile String systemLabel = "android";
     // the launcher's activation token of a start under way (the shell's, AppConfig)
