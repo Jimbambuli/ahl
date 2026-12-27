@@ -5,8 +5,11 @@ system calls. In AHL a library in front of libc answers with the Android uid
 and the device's path of the working directory, which the kernel does not know,
 so guest and host code of one app got different ones (readlinkat already goes
 through libc). Call the libc functions, which on a device are the system calls.
+setpriority() likewise: where the desktop refuses a raised priority that library
+keeps the old one and reports success.
 
 diff --git a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h b/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
+index 11f7cd6e..b8f65a1c 100644
 --- a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
 +++ b/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h
 @@ -169,15 +169,15 @@ long RunGuestSyscallImpl(long guest_nr,
@@ -38,10 +41,27 @@ diff --git a/kernel_api/arm64/gen_syscall_emulation_arm64_to_x86_64-inl.h b/kern
      case 8:  // __NR_getxattr
        return syscall(191, arg_1, arg_2, arg_3, arg_4);
      case 105:  // __NR_init_module
+@@ -635,7 +635,7 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 154:  // __NR_setpgid
+       return syscall(109, arg_1, arg_2);
+     case 140:  // __NR_setpriority
+-      return syscall(141, arg_1, arg_2, arg_3);
++      return RunGuestSyscall___NR_setpriority(arg_1, arg_2, arg_3);
+     case 143:  // __NR_setregid
+       return syscall(114, arg_1, arg_2);
+     case 149:  // __NR_setresgid
 diff --git a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h b/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
+index 53f8e630..c74a5eb4 100644
 --- a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
 +++ b/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h
-@@ -23,6 +23,7 @@
+@@ -17,12 +17,14 @@
+ #ifndef BERBERIS_KERNEL_API_SYSCALL_EMULATION_COMMON_H_
+ #define BERBERIS_KERNEL_API_SYSCALL_EMULATION_COMMON_H_
+ 
++#include <sys/resource.h>
+ #include <sys/stat.h>
+ #include <sys/syscall.h>
+ #include <sys/types.h>
  #include <unistd.h>
  
  #include <cerrno>
@@ -49,7 +69,7 @@ diff --git a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h b
  
  // region digitalis
  #if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64) && defined(__ANDROID__)
-@@ -183,6 +184,37 @@ inline long RunGuestSyscall___NR_execve(long arg_1, long arg_2, long arg_3) {
+@@ -183,6 +185,42 @@ inline long RunGuestSyscall___NR_execve(long arg_1, long arg_2, long arg_3) {
                                            bit_cast<char* const*>(arg_3)));  // envp
  }
  
@@ -84,10 +104,16 @@ diff --git a/kernel_api/include/berberis/kernel_api/syscall_emulation_common.h b
 +  return static_cast<long>(getuid());
 +}
 +
++// The host's libc may answer for a kernel that gives the app no raised priority.
++inline long RunGuestSyscall___NR_setpriority(long arg_1, long arg_2, long arg_3) {
++  return setpriority(static_cast<int>(arg_1), static_cast<id_t>(arg_2), static_cast<int>(arg_3));
++}
++
  inline long RunGuestSyscall___NR_faccessat(long arg_1, long arg_2, long arg_3) {
    // TODO(b/128614662): translate!
    TRACE("unimplemented syscall __NR_faccessat, running host syscall as is");
 diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
+index 475bd144..9d347d38 100644
 --- a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
 +++ b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h
 @@ -162,15 +162,15 @@ long RunGuestSyscallImpl(long guest_nr,
@@ -119,7 +145,17 @@ diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_arm64-inl.h b/k
      case 8:  // __NR_getxattr
        return syscall(8, arg_1, arg_2, arg_3, arg_4);
      case 105:  // __NR_init_module
+@@ -634,7 +634,7 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 154:  // __NR_setpgid
+       return syscall(154, arg_1, arg_2);
+     case 140:  // __NR_setpriority
+-      return syscall(140, arg_1, arg_2, arg_3);
++      return RunGuestSyscall___NR_setpriority(arg_1, arg_2, arg_3);
+     case 143:  // __NR_setregid
+       return syscall(143, arg_1, arg_2);
+     case 149:  // __NR_setresgid
 diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
+index 3315fb3b..a466ab88 100644
 --- a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
 +++ b/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h
 @@ -167,15 +167,15 @@ long RunGuestSyscallImpl(long guest_nr,
@@ -151,7 +187,17 @@ diff --git a/kernel_api/riscv64/gen_syscall_emulation_riscv64_to_x86_64-inl.h b/
      case 8:  // __NR_getxattr
        return syscall(191, arg_1, arg_2, arg_3, arg_4);
      case 105:  // __NR_init_module
+@@ -639,7 +639,7 @@ long RunGuestSyscallImpl(long guest_nr,
+     case 154:  // __NR_setpgid
+       return syscall(109, arg_1, arg_2);
+     case 140:  // __NR_setpriority
+-      return syscall(141, arg_1, arg_2, arg_3);
++      return RunGuestSyscall___NR_setpriority(arg_1, arg_2, arg_3);
+     case 143:  // __NR_setregid
+       return syscall(114, arg_1, arg_2);
+     case 149:  // __NR_setresgid
 diff --git a/kernel_api/tools/custom_syscalls.json b/kernel_api/tools/custom_syscalls.json
+index f2956c7e..a8d31c13 100644
 --- a/kernel_api/tools/custom_syscalls.json
 +++ b/kernel_api/tools/custom_syscalls.json
 @@ -101,6 +101,18 @@
@@ -173,12 +219,15 @@ diff --git a/kernel_api/tools/custom_syscalls.json b/kernel_api/tools/custom_sys
    "__NR_getpeername": {
      "x86": {
        "custom_reason": "socketcall",
-@@ -119,6 +131,9 @@
+@@ -119,6 +131,12 @@
        "socketcall": "15"
      }
    },
 +  "__NR_getuid": {
 +    "custom_reason": "the id as the host's libc reports it"
++  },
++  "__NR_setpriority": {
++    "custom_reason": "the answer of the host's libc"
 +  },
    "__NR_ioctl": {
      "custom_reason": "custom syscall"
