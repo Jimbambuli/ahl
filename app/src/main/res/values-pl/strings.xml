@@ -530,4 +530,9 @@
     <string name="retry">Spróbuj ponownie</string>
     <string name="first_state_done">Zrobione</string>
     <string name="first_state_open">Do zrobienia</string>
+    <string name="remove_ahl">Usuń AHL</string>
+    <string name="remove_ahl_hint">Usuwa AHL z pulpitu: pozycje menu i autostart</string>
+    <string name="remove_ahl_text">Znikną pozycje menu AHL i wszystkich aplikacji, a AHL się zakończy. Usunięte zostanie też to, co skonfigurowano z użyciem hasła; pulpit o nie zapyta.</string>
+    <string name="remove_ahl_data">Usuń też wszystkie aplikacje i ich dane. Tego nie można cofnąć.</string>
+    <string name="remove_ahl_do">Usuń</string>
 </resources>

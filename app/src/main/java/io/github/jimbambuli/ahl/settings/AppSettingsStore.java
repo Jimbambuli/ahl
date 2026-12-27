@@ -259,6 +259,18 @@ final class AppSettingsStore {
         }
     }
 
+    /** Ends AHL and takes it off the desktop, with data the apps and their data too; false: not here. */
+    boolean uninstall(String starter, boolean data) {
+        Bundle b = new Bundle();
+        b.putString("uninstall", data ? "purge" : "keep");
+        try {
+            resolver.call(PROVIDER, "quit", starter, b);
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            return false;
+        }
+    }
+
     /** AHL's icon in the desktop's system tray; null: the desktop has none (or an older runtime). */
     Boolean tray(String starter) {
         Bundle b = call("get", starter, null);

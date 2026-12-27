@@ -530,4 +530,9 @@
     <string name="retry">Повторити</string>
     <string name="first_state_done">Виконано</string>
     <string name="first_state_open">Ще не виконано</string>
+    <string name="remove_ahl">Видалити AHL</string>
+    <string name="remove_ahl_hint">Прибирає AHL зі стільниці: пункти меню й автозапуск</string>
+    <string name="remove_ahl_text">Пункти меню AHL і всіх застосунків зникнуть, AHL завершиться. Налаштоване з вашим паролем теж буде видалено; система запитає пароль.</string>
+    <string name="remove_ahl_data">Видалити також усі застосунки та їхні дані. Це не можна скасувати.</string>
+    <string name="remove_ahl_do">Видалити</string>
 </resources>

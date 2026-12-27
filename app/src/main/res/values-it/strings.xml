@@ -528,4 +528,9 @@
     <string name="retry">Riprova</string>
     <string name="first_state_done">Fatto</string>
     <string name="first_state_open">Da fare</string>
+    <string name="remove_ahl">Rimuovi AHL</string>
+    <string name="remove_ahl_hint">Toglie AHL dal desktop: voci di menu e avvio automatico</string>
+    <string name="remove_ahl_text">Le voci di menu di AHL e di tutte le app spariscono e AHL si chiude. Viene tolto anche ciò che è stato configurato con la tua password; il desktop la chiederà.</string>
+    <string name="remove_ahl_data">Elimina anche tutte le app e i loro dati. L\'operazione è irreversibile.</string>
+    <string name="remove_ahl_do">Rimuovi</string>
 </resources>

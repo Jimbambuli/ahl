@@ -526,4 +526,9 @@
     <string name="retry">Opnieuw proberen</string>
     <string name="first_state_done">Voltooid</string>
     <string name="first_state_open">Nog te doen</string>
+    <string name="remove_ahl">AHL verwijderen</string>
+    <string name="remove_ahl_hint">Haalt AHL van de desktop: menu-items en automatisch starten</string>
+    <string name="remove_ahl_text">De menu-items van AHL en van alle apps verdwijnen en AHL stopt. Wat met je wachtwoord is ingesteld gaat ook weg; de desktop vraagt er dan om.</string>
+    <string name="remove_ahl_data">Ook alle apps en hun gegevens verwijderen. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="remove_ahl_do">Verwijderen</string>
 </resources>
