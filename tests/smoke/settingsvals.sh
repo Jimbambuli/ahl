@@ -99,7 +99,7 @@ setting remember-on tapswitch 'Remember the size' $H0 remember null
 sleep 2; note "fullscreen remembering $(swtok 'Start in fullscreen')"
 setting fullscreen-off tapswitch 'Start in fullscreen' $H0 fullscreen null
 setting place-on tapswitch 'Remember the place' $H0 place null
-setting mouse-off tapswitch 'Mouse as touch' $H0 mouse null
+setting mouse-off tapswitch 'Mouse as touch' $H0 mouse 0
 setting gestures-on tapswitch 'Mouse shortcuts as touch gestures' $H0 gestures null
 tapswitch 'Debug app'; awaitv "gset debug_app" null 20; note "debug app off $(gset debug_app)"
 # Uninstall: Android's question, OK: the app is gone, its details close

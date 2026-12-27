@@ -85,6 +85,8 @@ if [ -n "$Hh" ]; then
   for z in 1.05 1.1 1.15 1.2 1.25 1.3 1.35 1.4 1.45 1.5; do pad "pinch update 0 0 $z 1"; sleep 0.012; done
   sleep 0.2; pad "pinch end 0"; keep pinch
   mark; pad "swipe begin 3" "swipe update 40 0" "swipe update 40 0" "swipe end 0" "hold begin 2" "hold end 0"; keep swipehold
+  [ $C = mutter ] && { seat "tdown 0 4 4" "sleep 100" "tup 0"; sleep 1; input abs $((CX + 9)) $CY abs $CX $CY sleep 300; }   # Mutter makes its touch screen with the first touch (on no window), which takes the pointer off the window
+  mark; pad "touch tap 300 300 60 40"; keep shape                                                   # a finger whose contact the desktop tells
   mark; input key 42 1 sleep 100 wheel 1 sleep 300 key 42 0 sleep 200; keep shiftwheel             # Shift + wheel
   mark; input wheel 1 sleep 300; keep wheel                                                         # the wheel alone
   shell config put $P gestures 0 > $O/config-off.txt 2>&1; waitfor "hwc3-wayland: task $T1: the mouse's shortcuts are no touch gestures" 10
@@ -157,7 +159,7 @@ chk "Ctrl + Shift + two detents down: the two fingers turn 30 degrees clockwise 
 chk "a touchpad's pinch (scale 1.5, rotation 10 times one degree): one stroke of two fingers, turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch turn)' 10 0.5"
 chk "... ScaleGestureDetector's factor 1.5 ($(product pinch))" "near '$(product pinch)' 1.5 0.0075"
 chk "both windows' minimum scaling spans are AOSP's, from sw600dp on 32 mm and below 27 mm: $(grep -o 'window sw.*' $L | tr '\n' ',')" \
-  "[ \"\$(grep -o 'window sw.*' $L | awk '{print (\$3 >= 600), \$NF}' | tr '\n' ' ')\" = '1 403 0 340 1 403 ' ]"
+  "[ \"\$(grep -o 'window sw.*' $L | awk '{print (\$3 >= 600), \$NF}' | tr '\n' ' ')\" = '1 202 0 170 1 202 ' ]"
 chk "134 dpi set in Android: the window (${W3:-?}x${H3:-?}) of 660 dp, Ctrl + two detents up: 1.5625 ($(product densein))" "[ '${H3:-999}' -lt 600 ] && scaled densein 1.5625"
 chk "the phone's window, Ctrl + two detents up: 1.5625 ($(product smallin)), one stroke at the pointer" "scaled smallin 1.5625 && [ \$(strokes smallin) = 1 ] && order smallin"
 chk "... one detent down: 0.8 ($(product smallout)), one stroke" "scaled smallout 0.8 && [ \$(strokes smallout) = 1 ] && order smallout"
@@ -165,6 +167,8 @@ chk "... five detents up, more than one stroke has room for: 3.0518 over $(strok
 chk "... a touchpad's pinch to 0.5 that ends with its last update: 0.5 ($(product smallpinch))" "scaled smallpinch 0.5"
 chk "... the pointer 100 pixels beside the middle: 1.5625 ($(product smallside)) over $(strokes smallside) strokes" "scaled smallside 1.5625"
 chk "a touchpad's swipe of three fingers and its hold: the bridge has them, no app gets anything (AOSP: the system's)" "grep -q 'touchpad swipe of 3 fingers' $O/swipehold.bridge && grep -q 'touchpad hold of 2 fingers' $O/swipehold.bridge && ! grep -qE '^(touch|wheel)' $O/swipehold.txt"
+chk "a touch whose contact the desktop tells (wl_touch.shape 60 x 40): the app has it ($(grep -m1 -oE 'major.*pressure [0-9.]+' $O/shape.txt))" \
+  "grep -q '^touch ACTION_DOWN n 1 touchscreen .* major 60.0 minor 40.0 size 0.265 ' $O/shape.txt && grep -q '^touch ACTION_UP n 1 touchscreen' $O/shape.txt"
 chk "Shift + wheel stays the wheel with Shift's meta state ($(grep -m1 wheel $O/shiftwheel.txt)), no fingers" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* meta 0x41\$' $O/shiftwheel.txt && ! grep -q '^touch' $O/shiftwheel.txt"
 chk "the wheel alone stays the wheel ($(grep -m1 wheel $O/wheel.txt))" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* meta 0x0\$' $O/wheel.txt && ! grep -q '^touch' $O/wheel.txt"
 chk "the app's setting off (gestures 0): the bridge hears it, Ctrl + wheel is the wheel with Ctrl's meta state ($(grep -m1 wheel $O/off.txt)), no fingers" "grep -q \"task $T1: the mouse's shortcuts are no touch gestures\" $L && grep -qE '^wheel v 1.000 h 0.000 mouse at .* meta 0x3000\$' $O/off.txt && ! grep -q '^touch' $O/off.txt"

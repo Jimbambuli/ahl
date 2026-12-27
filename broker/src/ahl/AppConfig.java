@@ -95,6 +95,14 @@ final class AppConfig {
         return "back".equals(v) || "system".equals(v) || "nav".equals(v) ? v : null;
     }
 
+    /** The left mouse button is a finger to pkg: the user's choice, else for a game. */
+    static boolean mouseAsTouch(String pkg) {
+        String own = get(pkg, "mouse");
+        if (own != null) return own.equals("1");
+        android.content.pm.ApplicationInfo a = info(SystemServices.ctx.getPackageManager(), pkg);
+        return a != null && (a.category == android.content.pm.ApplicationInfo.CATEGORY_GAME || (a.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0);
+    }
+
     static String backKey() {
         String v = get(STARTER, "backkey");
         return v == null || v.startsWith("BUTTON_") ? null : v;
@@ -112,7 +120,7 @@ final class AppConfig {
     static void check(String pkg, String key, String v) {
         boolean ok = v == null;
         if (!ok) switch (key) {
-            case "mouse": ok = v.equals("1"); break;
+            case "mouse": ok = v.equals("0") || v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
@@ -273,6 +281,7 @@ final class AppConfig {
                 case "get": {
                     Bundle r = new Bundle();
                     for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());

@@ -10,6 +10,7 @@ Lines on the FIFO CONTROL:
   pinch begin FINGERS | pinch update DX DY SCALE ROTATION | pinch end CANCELLED
   swipe begin FINGERS | swipe update DX DY | swipe end CANCELLED
   hold begin FINGERS | hold end CANCELLED
+  touch tap X Y MAJOR MINOR   (wl_touch: down, shape, frame, up, frame on the surface under the pointer; the test compositors tell no shape)
 Each line it injects is printed ("sent ...", or "not bound ..." when the client has no such object or no pointer focus)."""
 import array, os, select, socket, struct, sys, time
 
@@ -49,9 +50,11 @@ class Conn:
                 self.new(struct.unpack_from("<I", body, off + 4)[0], name)
             elif kind == "wl_seat" and op == 0:   # get_pointer
                 self.new(struct.unpack_from("<I", body)[0], "wl_pointer")
+            elif kind == "wl_seat" and op == 2:   # get_touch
+                self.new(struct.unpack_from("<I", body)[0], "wl_touch")
             elif kind == "zwp_pointer_gestures_v1" and op in (0, 1, 3):
                 self.new(struct.unpack_from("<I", body)[0], {0: "swipe", 1: "pinch", 3: "hold"}[op])
-            elif (kind in ("swipe", "pinch", "hold") and op == 0) or (kind == "wl_pointer" and op == 1):   # destroy, release
+            elif (kind in ("swipe", "pinch", "hold") and op == 0) or (kind == "wl_pointer" and op == 1) or (kind == "wl_touch" and op == 0):   # destroy, release
                 del self.iface[obj]
             self.cbuf = self.cbuf[size:]
 
@@ -83,13 +86,20 @@ class Conn:
 
     def inject(self, words):
         kind, what = words[0], words[1]
-        ids = [i for i, k in self.iface.items() if k == kind]
-        if not ids or (what == "begin" and self.surface == 0) or self.sbuf:
+        ids = [i for i, k in self.iface.items() if k == ("wl_touch" if kind == "touch" else kind)]
+        if not ids or (what in ("begin", "tap") and self.surface == 0) or self.sbuf:
             if self.sbuf:   # (an incomplete message of the compositor's: after it)
                 return False
             print("not bound " + " ".join(words), flush=True); return True
         oid, t = ids[-1], int(time.monotonic() * 1000) & 0xffffffff
         self.serial += 1
+        if what == "tap":
+            x, y, major, minor = (fixed(w) for w in words[2:6])
+            for op, args in ((0, struct.pack("<IIIiII", self.serial, t, self.surface, 77, x, y)), (5, struct.pack("<iII", 77, major, minor)), (3, b""),
+                             (1, struct.pack("<IIi", self.serial + 1, t + 40, 77)), (3, b"")):
+                send(self.c, struct.pack("<II", oid, (8 + len(args)) << 16 | op) + args, [])
+            self.serial += 1
+            print("sent " + " ".join(words), flush=True); return True
         if what == "begin": op, args = 0, struct.pack("<IIII", self.serial, t, self.surface, int(words[2]))
         elif what == "update" and kind == "pinch": op, args = 1, struct.pack("<IIIII", t, *(fixed(w) for w in words[2:6]))
         elif what == "update" and kind == "swipe": op, args = 1, struct.pack("<III", t, fixed(words[2]), fixed(words[3]))

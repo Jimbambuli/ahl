@@ -13,6 +13,7 @@ import android.view.View;
 /**
  * What an app sees of the desktop's touch gestures (gesture.sh), "GEST ..." lines: each touch event (action, pointers, source, positions, meta state), hover and wheel events,
  * ScaleGestureDetector (span, factors, product), the two-finger turn (degrees, clockwise positive) and span, GestureDetector's onScroll and onLongPress. The view is one colour (3366cc) for screenshots.
+ * Touch, hover, wheel and button lines have the first pointer's tool type and the buttons held (tool N buttons B).
  * For touch and Pointer Capture (touch.sh, capture.sh) a touch line also has its flags, device name and event time (dev NAME t NS); keys: C requests Pointer Capture, U releases it,
  * each key a "key" line, capture changes "capture on|off", each captured event a "captured" line.
  */
@@ -25,6 +26,8 @@ public final class Main extends Activity {
             b.append(String.format(java.util.Locale.ROOT, " p%d=%.1f,%.1f", e.getPointerId(i), e.getX(i), e.getY(i)));
         return b.toString();
     }
+
+    static String tool(MotionEvent e) { return " tool " + e.getToolType(0) + " buttons " + e.getButtonState(); }
 
     static String source(MotionEvent e) {
         return e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) ? "touchscreen" : e.isFromSource(InputDevice.SOURCE_MOUSE) ? "mouse"
@@ -43,6 +46,8 @@ public final class Main extends Activity {
             setBackgroundColor(0xff3366cc);
             log("window sw " + a.getResources().getConfiguration().smallestScreenWidthDp + " minimum scaling span "
                     + android.view.ViewConfiguration.get(a).getScaledMinimumScalingSpan());
+            android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+            log("display density " + m.densityDpi + " xdpi " + m.xdpi + " ydpi " + m.ydpi + " slop " + android.view.ViewConfiguration.get(a).getScaledTouchSlop());
             scale = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScaleBegin(ScaleGestureDetector d) {
                     product = 1;
@@ -60,6 +65,7 @@ public final class Main extends Activity {
             });
             gestures = new GestureDetector(a, new GestureDetector.SimpleOnGestureListener() {
                 @Override public boolean onDown(MotionEvent e) { return true; }
+                @Override public boolean onSingleTapUp(MotionEvent e) { log("onSingleTapUp " + source(e)); return true; }
                 @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
                     if (!scrolled) log(String.format(java.util.Locale.ROOT, "onScroll %.1f,%.1f %s", dx, dy, source(e2)));
                     scrolled = true;
@@ -76,7 +82,7 @@ public final class Main extends Activity {
             if (action == MotionEvent.ACTION_DOWN) { scrolled = false; a0 = Double.NaN; }
             InputDevice d = e.getDevice();
             log("touch " + MotionEvent.actionToString(e.getAction()) + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState())
-                    + " flags 0x" + Integer.toHexString(e.getFlags()) + " dev " + (d != null ? d.getName().replace(' ', '_') : "-") + " t " + e.getEventTimeNanos());
+                    + " flags 0x" + Integer.toHexString(e.getFlags()) + tool(e) + String.format(java.util.Locale.ROOT, " major %.1f minor %.1f size %.3f pressure %.2f", e.getTouchMajor(), e.getTouchMinor(), e.getSize(), e.getPressure()) + " dev " + (d != null ? d.getName().replace(' ', '_') : "-") + " t " + e.getEventTimeNanos());
             if (e.getPointerCount() == 2 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
                 double dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0);
                 double a = Math.toDegrees(Math.atan2(dy, dx)), s = Math.hypot(dx, dy);
@@ -98,7 +104,7 @@ public final class Main extends Activity {
 
         @Override public boolean onHoverEvent(MotionEvent e) {
             int action = e.getActionMasked();
-            if (action != MotionEvent.ACTION_HOVER_MOVE) log("hover " + MotionEvent.actionToString(action) + " " + source(e) + where(e));
+            if (action != MotionEvent.ACTION_HOVER_MOVE) log("hover " + MotionEvent.actionToString(action) + " " + source(e) + where(e) + tool(e));
             return true;
         }
 
@@ -129,8 +135,10 @@ public final class Main extends Activity {
 
         @Override public boolean onGenericMotionEvent(MotionEvent e) {
             if (e.getActionMasked() == MotionEvent.ACTION_SCROLL)
-                log(String.format(java.util.Locale.ROOT, "wheel v %.3f h %.3f %s at %.1f,%.1f meta 0x%x", e.getAxisValue(MotionEvent.AXIS_VSCROLL),
-                        e.getAxisValue(MotionEvent.AXIS_HSCROLL), source(e), e.getX(), e.getY(), e.getMetaState()));
+                log(String.format(java.util.Locale.ROOT, "wheel v %.3f h %.3f %s at %.1f,%.1f%s meta 0x%x", e.getAxisValue(MotionEvent.AXIS_VSCROLL),
+                        e.getAxisValue(MotionEvent.AXIS_HSCROLL), source(e), e.getX(), e.getY(), tool(e), e.getMetaState()));
+            else if (e.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS || e.getActionMasked() == MotionEvent.ACTION_BUTTON_RELEASE)
+                log("button " + MotionEvent.actionToString(e.getActionMasked()) + " " + e.getActionButton() + " " + source(e) + tool(e));
             return true;
         }
     }
