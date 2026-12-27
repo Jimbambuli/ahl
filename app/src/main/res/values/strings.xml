@@ -475,6 +475,7 @@
     <string name="update_monthly">Monthly</string>
     <string name="update_fail_net">The update server does not answer</string>
     <string name="update_fail_signature">Update refused: it is not signed by AHL</string>
+    <string name="update_fail_older">Update refused: it is older than your AHL</string>
     <string name="update_fail_write">AHL may not write to the folder %1$s</string>
     <string name="update_fail_space">Not enough free space for the update</string>
     <string name="update_fail_gnupg">The program gpg (GnuPG) is missing on this system</string>

@@ -473,6 +473,7 @@
     <string name="update_monthly">Ежемесячно</string>
     <string name="update_fail_net">Сервер обновлений не отвечает</string>
     <string name="update_fail_signature">Обновление отклонено: оно не подписано AHL</string>
+    <string name="update_fail_older">Обновление отклонено: оно старее установленного AHL</string>
     <string name="update_fail_write">AHL не может записывать в папку %1$s</string>
     <string name="update_fail_space">Недостаточно места для обновления</string>
     <string name="update_fail_gnupg">В этой системе нет программы gpg (GnuPG)</string>

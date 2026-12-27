@@ -148,6 +148,7 @@ final class AhlUpdate {
     private String failed(String why, String file) {
         switch (why) {
             case "signature": return a.getString(R.string.update_fail_signature);
+            case "older": return a.getString(R.string.update_fail_older);
             case "write": return a.getString(R.string.update_fail_write, file.substring(0, file.lastIndexOf('/') + 1));
             case "space": return a.getString(R.string.update_fail_space);
             case "gnupg": return a.getString(R.string.update_fail_gnupg);

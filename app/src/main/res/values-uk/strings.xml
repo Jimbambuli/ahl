@@ -473,6 +473,7 @@
     <string name="update_monthly">Щомісяця</string>
     <string name="update_fail_net">Сервер оновлень не відповідає</string>
     <string name="update_fail_signature">Оновлення відхилено: його не підписано AHL</string>
+    <string name="update_fail_older">Оновлення відхилено: воно старіше за встановлений AHL</string>
     <string name="update_fail_write">AHL не може записувати в теку %1$s</string>
     <string name="update_fail_space">Недостатньо місця для оновлення</string>
     <string name="update_fail_gnupg">У цій системі немає програми gpg (GnuPG)</string>

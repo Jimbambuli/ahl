@@ -473,6 +473,7 @@
     <string name="update_monthly">Měsíčně</string>
     <string name="update_fail_net">Server aktualizací neodpovídá</string>
     <string name="update_fail_signature">Aktualizace odmítnuta: není podepsána AHL</string>
+    <string name="update_fail_older">Aktualizace odmítnuta: je starší než vaše AHL</string>
     <string name="update_fail_write">AHL nesmí zapisovat do složky %1$s</string>
     <string name="update_fail_space">Pro aktualizaci není dost volného místa</string>
     <string name="update_fail_gnupg">V tomto systému chybí program gpg (GnuPG)</string>

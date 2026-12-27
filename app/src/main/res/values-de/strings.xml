@@ -469,6 +469,7 @@
     <string name="update_monthly">Monatlich</string>
     <string name="update_fail_net">Der Update-Server antwortet nicht</string>
     <string name="update_fail_signature">Update abgelehnt: Es ist nicht von AHL signiert</string>
+    <string name="update_fail_older">Update abgelehnt: Es ist älter als dein AHL</string>
     <string name="update_fail_write">AHL darf im Ordner %1$s nicht schreiben</string>
     <string name="update_fail_space">Zu wenig freier Speicher für das Update</string>
     <string name="update_fail_gnupg">Das Programm gpg (GnuPG) fehlt auf diesem System</string>
