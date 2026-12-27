@@ -140,7 +140,7 @@ start_broker_locked() {
 # window LINE: a window of its own that shows LINE (native/splash.c) until it is closed; 10: its button was pressed; another status: there is none
 window() {
   [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] || return 1
-  local f r=0; f=$(mktemp); echo "$1" > $f; $AHL_N/bin/ahl_splash $f $VERSION < $f > /dev/null 2>&1 || r=$?; rm -f $f; return $r
+  local f r=0; f=$(mktemp); echo "$1" > $f; $AHL_N/bin/ahl_splash $f $VERSION < $f > /dev/null 2>&1 || r=$?; rm -f $f; [ $r -le 128 ] || r=0; return $r   # (ended by a signal: it was there)
 }
 # without AHL's own window: the desktop's, else a notification; none with AHL_SPLASH=0 (tests)
 tell_window() { { [ "${AHL_SPLASH:-1}" != 0 ] && { kdialog --title AHL --error "$1" || zenity --error --title AHL --text "$1"; }; } 2> /dev/null || tell_desktop "$1"; }

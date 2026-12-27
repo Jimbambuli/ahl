@@ -133,7 +133,10 @@ final class DesktopEntries {
         if (new File(theme, "icon-theme.cache").exists()) tool("gtk-update-icon-cache", "-q", "-t", "-f", theme.getPath());
         try {
             Dbus bus = Dbus.session();
-            try { bus.emit("/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", 0); } finally { bus.close(); }
+            try {
+                bus.emit("/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", 0);
+                bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", "");   // (answered once the signal is through: closed before, it would be lost)
+            } finally { bus.close(); }
         } catch (Dbus.Error e) { D.log("broker: no session bus to tell the new icon: " + e.getMessage()); }
     }
 
