@@ -565,6 +565,14 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
   fullscreen the desktop's size stays and the app is scaled into it with a black band beside it (WindowManager's own
   letterbox: aconfig flag `app_compat_refactoring` off, since no WMShell draws one). **Named limit:** dragging one
   edge outward does not enlarge the window (the other edge keeps the ratio): a corner does.
+- An app's overlays (`TYPE_APPLICATION_OVERLAY`, the older types of an app's own, its own toast view, an accessibility
+  service's) lie over Android's active window, cut to it, never over another program of the desktop; while none of Android's
+  windows is active they are shown nowhere, and stay visible for their app. WindowManager lays them out in a display area of
+  their own (`vendor/ahl/overlayarea`), which has the active window's bounds without the world's bars (`ahl.OverlayArea`), so
+  a place at the screen's edge is one at the window's. The touches under them follow AOSP's rules (`InputDispatcher`,
+  untrusted touches). Unlike on a device, a place an app takes from absolute screen coordinates (`getLocationOnScreen`,
+  `getRawX`) is off by the window's place on Android's display, an overlay that is touch modal takes the touches on itself
+  alone, and one that made its touchable region smaller than its window lets none through beside that region.
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or

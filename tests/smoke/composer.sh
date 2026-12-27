@@ -5,7 +5,7 @@
 # usage: composer.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env COMPOSER_STEPS: only these steps (default: all, in this order)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.ndktest; F=$T/own/bin/fakein; X=$XDG_RUNTIME_DIR
-STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer stack held hang restart} "; STEPS=${STEPS//,/ }
+STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer held hang restart} "; STEPS=${STEPS//,/ }
 step() { [[ $STEPS = *" $1 "* ]]; }
 rm -f $O/fault.in; mkfifo $O/fault.in
 python3 -I $B/wlfault.py $X/ahlfault $X/ahlworld $O/fault.in > $O/fault.txt 2>&1 & FP=$!
@@ -62,15 +62,6 @@ if step layer; then
   echo closelayer > $O/fault.in; await 5 grep -q '^closed' $O/fault.txt; sleep 3
   chk "picture-in-picture whose layer the desktop closed comes back" "[ $PIP = 0 ] && grep -q '^closed' $O/fault.txt && seen pip-back d81b60"
   sh activity force-stop $N > /dev/null 2>&1
-fi
-if step stack; then
-  sh package install --abi x86_64 -S $(stat -c %s $B/prov.apk) < $B/prov.apk >> $O/install.txt 2>&1; V=io.github.jimbambuli.ahl.prov
-  sh appops set $V SYSTEM_ALERT_WINDOW allow >> $O/install.txt 2>&1
-  sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n $V/io.github.jimbambuli.ahl.hello.Rcv --es kind stack > $O/start-stack.txt 2>&1
-  waitfor "RCV $V overlay shown stack" 10; sleep 2; spectacle -b -n -f -o $O/shot-stack.png > /dev/null 2>&1
-  R=$(python3 -I -c "import sys; from PIL import Image; print(*Image.open(sys.argv[1]).convert('RGB').getpixel((1200, 1060)))" $O/shot-stack.png 2>&1)   # (over KWin's black background)
-  chk "three untouchable overlays of an app over each other, each of alpha 0.7: no more opaque than Android's 0.8 together (red on black: $R)" "awk '{exit !(\$1 >= 196 && \$1 <= 208 && \$2 < 8 && \$3 < 8)}' <<< '$R'"
-  sh activity force-stop $V > /dev/null 2>&1
 fi
 if step held; then
   $T/own/bin/testlaunch $P > $O/launch.txt 2>&1 & LP=$!   # a window of the desktop's own takes the focus

@@ -1,0 +1,109 @@
+diff --git a/bubblewrap.c b/bubblewrap.c
+index a36adcc..995fc49 100644
+--- a/bubblewrap.c
++++ b/bubblewrap.c
+@@ -86,6 +86,7 @@ static int opt_userns_block_fd = -1;
+ static int opt_info_fd = -1;
+ static int opt_json_status_fd = -1;
+ static int opt_seccomp_fd = -1;
++static bool opt_allow_new_privs = false;
+ static const char *opt_sandbox_hostname = NULL;
+ static char *opt_args_data = NULL;  /* owned */
+ static int opt_userns_fd = -1;
+@@ -308,6 +309,7 @@ usage (int ecode, FILE *out)
+            "    --unshare-cgroup-try         Create new cgroup namespace if possible else continue by skipping it\n"
+            "    --userns FD                  Use this user namespace (cannot combine with --unshare-user)\n"
+            "    --userns2 FD                 After setup switch to this user namespace, only useful with --userns\n"
++           "    --allow-new-privs            Do not set no_new_privs; seccomp filters then need --cap-add CAP_SYS_ADMIN\n"
+            "    --disable-userns             Disable further use of user namespaces inside sandbox\n"
+            "    --assert-userns-disabled     Fail unless further use of user namespace inside sandbox is disabled\n"
+            "    --pidns FD                   Use this pid namespace (as parent namespace if using --unshare-pid)\n"
+@@ -611,7 +613,8 @@ do_init (int event_fd, pid_t initial_pid)
+   /* Optionally bind our lifecycle to that of the caller */
+   handle_die_with_parent ();
+ 
+-  seccomp_programs_apply ();
++  if (!opt_allow_new_privs)
++    seccomp_programs_apply ();
+ 
+   while (true)
+     {
+@@ -783,6 +786,19 @@ drop_cap_bounding_set (bool drop_all)
+     }
+ }
+ 
++/* prctl_caps() ignores a refused drop, as no_new_privs makes the bounding set
++ * irrelevant. Without it nothing but caps may be left there. */
++static void
++check_cap_bounding_set (const uint32_t *caps)
++{
++  unsigned long cap;
++  int res;
++
++  for (cap = 0; (res = prctl (PR_CAPBSET_READ, cap, 0, 0, 0)) >= 0; cap++)
++    if (res == 1 && (cap >= 64 || (caps[cap / 32] & (1U << (cap % 32))) == 0))
++      die ("Capability %lu is still in the bounding set", cap);
++}
++
+ static void
+ set_ambient_capabilities (void)
+ {
+@@ -1926,6 +1942,10 @@ parse_args_recurse (int          *argcp,
+           argv++;
+           argc--;
+         }
++      else if (strcmp (arg, "--allow-new-privs") == 0)
++        {
++          opt_allow_new_privs = true;
++        }
+       else if (strcmp (arg, "--disable-userns") == 0)
+         {
+           opt_disable_userns = true;
+@@ -2924,10 +2944,6 @@ main (int    argc,
+     bwrap_is_debugging = true;
+ #endif
+ 
+-  /* Never gain any more privs during exec */
+-  if (prctl (PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)
+-    die_with_error ("prctl(PR_SET_NO_NEW_PRIVS) failed");
+-
+   /* The initial code is run with high permissions
+      (i.e. CAP_SYS_ADMIN), so take lots of care. */
+ 
+@@ -2950,6 +2966,10 @@ main (int    argc,
+   args_data = opt_args_data;
+   opt_args_data = NULL;
+ 
++  /* Never gain any more privs during exec */
++  if (!opt_allow_new_privs && prctl (PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)
++    die_with_error ("prctl(PR_SET_NO_NEW_PRIVS) failed");
++
+   if (opt_userns_block_fd != -1 && !opt_unshare_user)
+     die ("--userns-block-fd requires --unshare-user");
+ 
+@@ -3425,6 +3445,9 @@ main (int    argc,
+         die ("creation of new user namespaces was not disabled as requested");
+     }
+ 
++  if (opt_allow_new_privs)
++    check_cap_bounding_set (requested_caps);
++
+   /* All privileged ops are done now, so drop caps we don't need */
+   drop_privs (true);
+ 
+@@ -3490,6 +3513,15 @@ main (int    argc,
+ 
+       if (pid != 0)
+         {
++          if (opt_allow_new_privs)
++            {
++              const uint32_t no_caps[2] = {0, 0};
++
++              /* Installing a filter takes CAP_SYS_ADMIN here, so before the caps go */
++              seccomp_programs_apply ();
++              drop_cap_bounding_set (true);
++              check_cap_bounding_set (no_caps);
++            }
+           drop_all_caps (false);
+ 
+           /* Close fds in pid 1, except stdio and optionally event_fd

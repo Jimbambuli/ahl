@@ -2,6 +2,7 @@
 # switched on, its menu entries and sockets, no other file of the home, no other socket, only the names of data/dbus-names.txt on the buses; the desktop's portals
 # treat it as a Flatpak (documents, thread numbers). The desktop's files are the test's own markers, seen through the root of the broker's process.
 # env HOSTBOX_LOOK=1: only the list of what is there (view.txt), no checks (to compare with another tree)
+[ -n "$O" ] && [ "$HOME" = $O/run/home ] && [ "$XDG_RUNTIME_DIR" = $O/run/xdg ] || { echo "hostbox: only by pkg.sh, it writes into the home" >&2; exit 2; }
 B=$T/broker; export AHL_B=$B; . $B/layout.sh; ahl_layout $AHL_HOME; . $B/world.sh; ok=0; : > $O/summary.txt
 P=io.github.jimbambuli.ahl.hello M=ahl-hostbox-marker
 mkdir -p $HOME/{.ssh,.config,Documents,Downloads,Pictures} $AHL_SYS/system

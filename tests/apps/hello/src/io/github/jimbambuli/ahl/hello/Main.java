@@ -111,8 +111,6 @@ public class Main extends Activity {
         // own toast view (window.sh): a window of no task (TYPE_TOAST), shown for LENGTH_LONG, by broadcast
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
-                int[] at = new int[2];
-                l.getLocationOnScreen(at);
                 android.view.View v = new android.view.View(Main.this);
                 v.setBackgroundColor(0xff6a1b9a);
                 v.setLayoutParams(new android.view.ViewGroup.LayoutParams(160, 96));
@@ -120,10 +118,10 @@ public class Main extends Activity {
                 f.addView(v, new android.widget.FrameLayout.LayoutParams(160, 96));
                 @SuppressWarnings("deprecation") android.widget.Toast t = new android.widget.Toast(Main.this);
                 t.setView(f);
-                t.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT, at[0] + 40, at[1] + 60);
+                t.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT, 40, 60);
                 t.setDuration(android.widget.Toast.LENGTH_LONG);
                 t.show();
-                log("toast view shown task " + getTaskId() + " at " + (at[0] + 40) + "," + (at[1] + 60));
+                log("toast view shown task " + getTaskId() + " at 40,60");
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.TOAST_VIEW"), RECEIVER_EXPORTED);
         // YCbCr layer over the window (window.sh): 64x64 surface written via ImageWriter as YUV_420_888, BT.601 limited, by broadcast (again: it goes)

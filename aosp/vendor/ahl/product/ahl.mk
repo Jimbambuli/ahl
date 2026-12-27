@@ -55,6 +55,11 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.picture_in_picture.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.picture_in_picture.xml
 
+# WindowManager's display areas with one for the apps' overlays (vendor/ahl/overlayarea, config_deviceSpecificDisplayAreaPolicyProvider):
+# the provider is a class beside services' own
+PRODUCT_PACKAGES += ahl-overlayarea
+PRODUCT_SYSTEM_SERVER_JARS += system_ext:ahl-overlayarea
+
 # Touch emulation (android.hardware.faketouch; android.hardware.touchscreen only where the desktop's seat has touch at the
 # world's start: device-world.sh): the desktop's pointer drives the world's touch screen device
 # (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService
