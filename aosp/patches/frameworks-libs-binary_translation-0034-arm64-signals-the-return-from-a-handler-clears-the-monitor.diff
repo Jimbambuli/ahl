@@ -1,0 +1,88 @@
+arm64: clear the exclusive monitor on return from a signal handler
+
+As an exception return does on a CPU. The address and value of the interrupted
+load-exclusive came back with the registers, so its store-exclusive succeeded
+even when the handler had used the monitor.
+
+diff --git a/guest_os_primitives/arm64/guest_context_arch.h b/guest_os_primitives/arm64/guest_context_arch.h
+index a365affc..af350bbe 100644
+--- a/guest_os_primitives/arm64/guest_context_arch.h
++++ b/guest_os_primitives/arm64/guest_context_arch.h
+@@ -79,6 +79,8 @@ class GuestContext {
+   void Restore(CPUState* cpu) const {
+     // Restore everything.
+     *cpu = cpu_;
++    // An exception return clears the exclusive monitor.
++    cpu->reservation_address = 0;
+ 
+     // Overwrite from context.
+     memcpy(cpu->x, ctx_.uc_mcontext.regs, sizeof(ctx_.uc_mcontext.regs));
+diff --git a/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc b/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
+index a62d20bc..44af3732 100644
+--- a/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
++++ b/guest_os_primitives/arm64/guest_signal_handling_glibc_test.cc
+@@ -24,6 +24,7 @@
+ 
+ #include <cstdint>
+ #include <cstring>
++#include <thread>
+ 
+ #include "berberis/base/gettid.h"
+ #include "berberis/guest_os_primitives/guest_map_shadow.h"
+@@ -310,6 +311,56 @@ TEST(GuestSignalHandlingGlibcTest, SigactionRoundTripPreservesFlagsOnGlibc) {
+   EXPECT_EQ(prev.sa_flags, static_cast<unsigned long>(SA_SIGINFO | SA_RESTART));
+ }
+ 
++// A signal ends the exclusive access of the code it interrupts, even when its
++// handler starts one at the same address.
++TEST(GuestSignalHandlingGlibcTest, SignalClearsExclusiveMonitor) {
++  static uint64_t result;
++  result = 0;
++  std::thread([] {
++    InitBerberis();
++    GuestThread* thread = GetCurrentGuestThread();
++    ScopedGuestSignalAction restore(SIGUSR1);
++    alignas(16) static const uint32_t handler_code[] = {
++        0xc85f7f0f,  // ldxr x15, [x24]
++        0xd65f03c0,  // ret
++    };
++    ScopedExecutableCode exec_handler(handler_code, sizeof(handler_code));
++    Guest_sigaction new_sa{};
++    new_sa.guest_sa_sigaction = ToGuestAddr(&handler_code[0]);
++    int err = 0;
++    EXPECT_TRUE(SetGuestSignalHandler(SIGUSR1, &new_sa, nullptr, &err));
++
++    alignas(16) static const uint32_t code[] = {
++        0xc85f7f09,  // ldxr x9, [x24]
++        0xd4000001,  // svc #0 (__NR_tgkill)
++        0xd503201f,  // nop
++        0xc80a7f0b,  // stxr w10, x11, [x24]
++        0x14000001,  // b .+4
++    };
++    ScopedExecutableCode exec_code(code, sizeof(code));
++    alignas(16) static uint64_t mem;
++    mem = 1;
++    auto& cpu = thread->state()->cpu;
++    cpu.insn_addr = ToGuestAddr(&code[0]);
++    cpu.sp = thread->GetStackTop();
++    cpu.x[0] = getpid();
++    cpu.x[1] = GettidSyscall();
++    cpu.x[2] = SIGUSR1;
++    cpu.x[8] = 131;  // __NR_tgkill
++    cpu.x[11] = 2;
++    cpu.x[24] = ToGuestAddr(&mem);
++    const GuestAddr stop_pc = ToGuestAddr(&code[0]) + sizeof(code);
++    auto* cache = TranslationCache::GetInstance();
++    cache->SetStop(stop_pc);
++    ExecuteGuest(thread->state());
++    cache->TestingClearStop(stop_pc);
++    EXPECT_EQ(cpu.x[0], 0u);
++    EXPECT_EQ(mem, 1u);
++    result = cpu.x[10];
++  }).join();
++  EXPECT_EQ(result, 1u);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
