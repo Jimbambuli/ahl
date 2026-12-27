@@ -1,0 +1,527 @@
+arm64 interpreter: Arm's NaN of FNMUL, FABD, FADDP, FMULX, FRECPS, FRSQRTS and FRECPX
+
+These gave the host's NaN or always the default one. FRSQRTS overflowed although its halved result is finite.
+
+diff --git a/heavy_optimizer/arm64/fp_vectors_nan_test.cc b/heavy_optimizer/arm64/fp_vectors_nan_test.cc
+new file mode 100644
+index 0000000..a82b7db
+--- /dev/null
++++ b/heavy_optimizer/arm64/fp_vectors_nan_test.cc
+@@ -0,0 +1,275 @@
++/*
++ * Copyright (C) 2026 utzcoz
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++// Results of Arm for Arm's choice among NaN operands and its default NaN.
++// The operands are those of a random comparison with qemu (Cortex-A76) that differed before.
++
++#include "fp_vectors_test.h"
++
++namespace berberis {
++
++namespace {
++
++constexpr FpVector kNaN[] = {
++    // fnmul s0,s1,s2
++    {{0x1e228820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0xffc00001, 0x0},
++     0x0},
++    // fnmul s0,s1,s2
++    {{0x1e228820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x7fffffff, 0x0},
++     0x0},
++    // fnmul s0,s1,s2
++    {{0x1e228820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0xffc00000, 0x0},
++     0x0},
++    // fnmul s0,s1,s2
++    {{0x1e228820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0xffc00000, 0x0},
++     0x0},
++    // fnmul d0,d1,d2
++    {{0x1e628820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000001, 0x0},
++     0x1},
++    // fnmul d0,d1,d2
++    {{0x1e628820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xffffffffffffffff, 0xf726ebe356f6a75a},
++     {0x834e7d0ee4765ab9, 0xeba68e2e3d460298},
++     {0x7311df831c484a39, 0xe3},
++     {0x7fffffffffffffff, 0x0},
++     0x0},
++    // fnmul d0,d1,d2
++    {{0x1e628820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0xfff8000000000000, 0x0},
++     0x1},
++    // fnmul d0,d1,d2
++    {{0x1e628820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0xfff8000000000000, 0x0},
++     0x1},
++    // fabd s0,s1,s2
++    {{0x7ea2d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0x7fc00000, 0x0},
++     0x0},
++    // fabd s0,s1,s2
++    {{0x7ea2d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x7fc00000, 0x0},
++     0x0},
++    // fabd v0.2d,v1.2d,v2.2d
++    {{0x6ee2d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0x6cdc562e94cfde2b, 0x7ff8000000000000},
++     0x10},
++    // fabd v0.2d,v1.2d,v2.2d
++    {{0x6ee2d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0x7ff8000000000000, 0x4127def4dde5dcf2},
++     0x11},
++    // faddp v0.2s,v1.2s,v2.2s
++    {{0x2e22d420, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fefffffffffffff, 0xbff0000000000000},
++     {0x3c0c19cc7ea7bdc6, 0x42d473ea7071893e},
++     {0x4036d5fe3d5f1039, 0x7ff8000000000001},
++     {0x7ea7bdc6ffffffff, 0x0},
++     0x10},
++    // faddp v0.2s,v1.2s,v2.2s
++    {{0x2e22d420, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7fefffffffffffff, 0x9eb0176f99a4c24},
++     {0x467307de353c0434, 0xbf8f7e52057a743c},
++     {0x7ff0000000000000, 0xb732a3fbc25c14d3},
++     {0x467307deffffffff, 0x0},
++     0x10},
++    // faddp v0.2s,v1.2s,v2.2s
++    {{0x2e22d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0x7fc0000056a1cc45, 0x0},
++     0x10},
++    // faddp v0.2s,v1.2s,v2.2s
++    {{0x2e22d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xffc12345c6efb3b3, 0x7708d3174cf93e16},
++     {0xf7e7eae73fc00000, 0xf3991738e81fb138},
++     {0x38360b0e8b522061, 0x3acb1d923a512baa},
++     {0xf7e7eae77fc00000, 0x0},
++     0x10},
++    // faddp v0.2d,v1.2d,v2.2d
++    {{0x6e62d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0xd5924a23e754b5fb, 0x7ff8000000000000},
++     0x10},
++    // faddp v0.2d,v1.2d,v2.2d
++    {{0x6e62d420, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0x40fcb7cc3575dd88, 0x7ff8000000000000},
++     0x11},
++    // fmulx s0,s1,s2
++    {{0x5e22dc20, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0x7fc00000, 0x0},
++     0x0},
++    // fmulx s0,s1,s2
++    {{0x5e22dc20, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x7fc00000, 0x0},
++     0x0},
++    // fmulx v0.2d,v1.2d,v2.2d
++    {{0x4e62dc20, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xd5924a23e754b5fb, 0x12},
++     {0x6cdc562e94cfde2b, 0xffffffffffffffff},
++     {0x6d18b887ea77c5de, 0xe0a303a9f1644f0b},
++     {0xfff0000000000000, 0x7ff8000000000000},
++     0x14},
++    // fmulx v0.2d,v1.2d,v2.2d
++    {{0x4e62dc20, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x40fcb7cc3575dd88, 0x3d5690d37050c773},
++     {0xfff0123456789abc, 0x4127def4dde5dcf2},
++     {0x462d5c6c71faac61, 0xf88cb70ccf928f02},
++     {0x7ff8000000000000, 0x3e90d551605bc4a1},
++     0x11},
++    // frecpx s0,s1
++    {{0x5ea1f820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xa45f95d0ff812345, 0xfda779faa8881378},
++     {0x8a5eacc11bff4725, 0x42e25bff0397d8b5},
++     {0xbf8000004977870b, 0x78cbc5f2db63982a},
++     {0xffc12345, 0x0},
++     0x1},
++    // frecpx s0,s1
++    {{0x5ea1f820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xcf0000007f800001, 0x4fdd984f9c1b2102},
++     {0x3fa8ee124f000000, 0x3ace0abb106f992e},
++     {0x3f54d67951a160c0, 0xcb1bf633e91c4d46},
++     {0x7fc00001, 0x0},
++     0x1},
++    // frecpx s0,s1
++    {{0x5ea1f820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x7fc000017fc00001, 0x80000000c3c59c83},
++     {0x6a72f634d28204b7, 0x33800000c5fc12c2},
++     {0x46ebc42f4d2282ad, 0x44f8a8493f000000},
++     {0x7fc00000, 0x0},
++     0x0},
++    // frecpx s0,s1
++    {{0x5ea1f820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x800fffffffffffff, 0x4291dff0af2312c1},
++     {0x3fe0000000000000, 0x41efd2b2e1eda3a2},
++     {0xbd5763302d5e1cad, 0x7ff8000000000001},
++     {0x7fc00000, 0x0},
++     0x0},
++    // frecpx d0,d1
++    {{0x5ee1f820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0x7ff8000000000001, 0x0},
++     0x1},
++    // frecpx d0,d1
++    {{0x5ee1f820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xfff0123456789abc, 0x7fefffffffffffff},
++     {0xd3fac36157e67d78, 0xcbbfc2606706130},
++     {0xc0ee23e83b648c7e, 0xbf6de68e12c0a1e2},
++     {0xfff8123456789abc, 0x0},
++     0x1},
++    // frecpx d0,d1
++    {{0x5ee1f820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0x7ff0000000000001, 0x40fe4ba71786db77},
++     {0x45854547ac86b72c, 0x4330000000000001},
++     {0xc65f7cbb0aade0f5, 0x41dab929e0c85aba},
++     {0x7ff8000000000000, 0x0},
++     0x1},
++    // frecpx d0,d1
++    {{0x5ee1f820, 0xd503201f, 0xd503201f},
++     0x02000000,
++     {0xffffffffffffffff, 0xf726ebe356f6a75a},
++     {0x834e7d0ee4765ab9, 0xeba68e2e3d460298},
++     {0x7311df831c484a39, 0xe3},
++     {0x7ff8000000000000, 0x0},
++     0x0},
++};
++
++}  // namespace
++
++TEST_F(Arm64FpVectorTest, NaN) {
++  for (const FpVector& v : kNaN) Check(v);
++}
++
++}  // namespace berberis
+diff --git a/interpreter/arm64/interpreter.h b/interpreter/arm64/interpreter.h
+index 06d1163..08ff2b3 100644
+--- a/interpreter/arm64/interpreter.h
++++ b/interpreter/arm64/interpreter.h
+@@ -5106,7 +5106,7 @@ class Interpreter {
+       case Decoder::AdvSimdThreeSameOpcode::kFminnmpV: {
+         auto reduce_f = [&](float a, float b) -> float {
+           switch (args.opcode) {
+-            case Decoder::AdvSimdThreeSameOpcode::kFaddpV:   return a + b;
++            case Decoder::AdvSimdThreeSameOpcode::kFaddpV:   return FpNaNResult(a + b, {a, b});
+             case Decoder::AdvSimdThreeSameOpcode::kFmaxpV:   return FmaxScalar<float>(a, b);
+             case Decoder::AdvSimdThreeSameOpcode::kFminpV:   return FminScalar<float>(a, b);
+             case Decoder::AdvSimdThreeSameOpcode::kFmaxnmpV: return FmaxnmScalar<float>(a, b);
+@@ -5115,7 +5115,7 @@ class Interpreter {
+         };
+         auto reduce_d = [&](double a, double b) -> double {
+           switch (args.opcode) {
+-            case Decoder::AdvSimdThreeSameOpcode::kFaddpV:   return a + b;
++            case Decoder::AdvSimdThreeSameOpcode::kFaddpV:   return FpNaNResult(a + b, {a, b});
+             case Decoder::AdvSimdThreeSameOpcode::kFmaxpV:   return FmaxScalar<double>(a, b);
+             case Decoder::AdvSimdThreeSameOpcode::kFminpV:   return FminScalar<double>(a, b);
+             case Decoder::AdvSimdThreeSameOpcode::kFmaxnmpV: return FmaxnmScalar<double>(a, b);
+@@ -5256,7 +5256,7 @@ class Interpreter {
+                 rh = (std::fabs(a) > std::fabs(b)) ? uint16_t{0xFFFF} : uint16_t{0};
+                 break;
+               case Decoder::AdvSimdThreeSameOpcode::kFabdV:
+-                rh = FpSingleToHalf(std::fabs(a - b)); break;
++                rh = FpSingleToHalf(std::fabs(FpNaNResult(a - b, {a, b}))); break;
+               // FP16 vector FRECPS / FRSQRTS via FP32.
+               case Decoder::AdvSimdThreeSameOpcode::kFrecpsV:
+                 rh = FpSingleToHalf(FrecpsScalar<float>(a, b)); break;
+@@ -5321,7 +5321,7 @@ class Interpreter {
+                 memcpy(&r, &bits, 8); break;
+               }
+               case Decoder::AdvSimdThreeSameOpcode::kFabdV:
+-                r = std::fabs(a - b); break;
++                r = std::fabs(FpNaNResult(a - b, {a, b})); break;
+               case Decoder::AdvSimdThreeSameOpcode::kFrecpsV:
+                 r = FrecpsScalar<double>(a, b); break;
+               case Decoder::AdvSimdThreeSameOpcode::kFrsqrtsV:
+@@ -5374,7 +5374,7 @@ class Interpreter {
+                 memcpy(&r, &bits, 4); break;
+               }
+               case Decoder::AdvSimdThreeSameOpcode::kFabdV:
+-                r = std::fabs(a - b); break;
++                r = std::fabs(FpNaNResult(a - b, {a, b})); break;
+               case Decoder::AdvSimdThreeSameOpcode::kFrecpsV:
+                 r = FrecpsScalar<float>(a, b); break;
+               case Decoder::AdvSimdThreeSameOpcode::kFrsqrtsV:
+@@ -5689,7 +5689,7 @@ class Interpreter {
+         case 0b0101: result = FminScalar<float>(src_n, src_m); break;    // FMIN
+         case 0b0110: result = FmaxnmScalar<float>(src_n, src_m); break;  // FMAXNM
+         case 0b0111: result = FminnmScalar<float>(src_n, src_m); break;  // FMINNM
+-        case 0b1000: result = -(src_n * src_m); break;    // FNMUL
++        case 0b1000: result = FpFlipSign(FpNaNResult(src_n * src_m, {src_n, src_m})); break;  // FNMUL
+         default: Undefined(); return;
+       }
+ 
+@@ -5713,7 +5713,7 @@ class Interpreter {
+         case 0b0101: result = FminScalar<double>(src_n, src_m); break;    // FMIN
+         case 0b0110: result = FmaxnmScalar<double>(src_n, src_m); break;  // FMAXNM
+         case 0b0111: result = FminnmScalar<double>(src_n, src_m); break;  // FMINNM
+-        case 0b1000: result = -(src_n * src_m); break;    // FNMUL
++        case 0b1000: result = FpFlipSign(FpNaNResult(src_n * src_m, {src_n, src_m})); break;  // FNMUL
+         default: Undefined(); return;
+       }
+ 
+@@ -5741,7 +5741,7 @@ class Interpreter {
+         case 0b0101: result = FminScalar<float>(src_n, src_m); break;    // FMIN
+         case 0b0110: result = FmaxnmScalar<float>(src_n, src_m); break;  // FMAXNM
+         case 0b0111: result = FminnmScalar<float>(src_n, src_m); break;  // FMINNM
+-        case 0b1000: result = -(src_n * src_m); break;    // FNMUL
++        case 0b1000: result = FpFlipSign(FpNaNResult(src_n * src_m, {src_n, src_m})); break;  // FNMUL
+         default: Undefined(); return;
+       }
+ 
+@@ -5987,12 +5987,12 @@ class Interpreter {
+         if ((args.size & 1) == 0) {
+           uint32_t x = static_cast<uint32_t>(src);
+           uint32_t exp = (x >> 23) & 0xff;
+-          result = (exp == 0xff && (x & 0x7fffff)) ? FpProcessNaN32(x)
++          result = (exp == 0xff && (x & 0x7fffff)) ? std::bit_cast<uint32_t>(FpProcessNaNs({std::bit_cast<float>(x)}))
+                    : (x & 0x80000000u) | ((exp == 0 ? 0xfeu : (~exp & 0xff)) << 23);
+         } else {
+           uint64_t x = static_cast<uint64_t>(src);
+           uint64_t exp = (x >> 52) & 0x7ff;
+-          result = (exp == 0x7ff && (x & ((uint64_t{1} << 52) - 1))) ? FpProcessNaN64(x)
++          result = (exp == 0x7ff && (x & ((uint64_t{1} << 52) - 1))) ? std::bit_cast<uint64_t>(FpProcessNaNs({std::bit_cast<double>(x)}))
+                    : (x & (uint64_t{1} << 63)) | ((exp == 0 ? 0x7feu : (~exp & 0x7ff)) << 52);
+         }
+         break;
+@@ -6206,7 +6206,7 @@ class Interpreter {
+               break;
+             }
+             case Decoder::AdvSimdScalarThreeSameOpcode::kFabd:
+-              r16 = FpSingleToHalf(std::fabs(a - b));
++              r16 = FpSingleToHalf(std::fabs(FpNaNResult(a - b, {a, b})));
+               break;
+             case Decoder::AdvSimdScalarThreeSameOpcode::kFcmeq:
+               r16 = (a == b) ? uint16_t{0xFFFF} : uint16_t{0};
+@@ -6249,7 +6249,7 @@ class Interpreter {
+           uint64_t r64;
+           switch (args.opcode) {
+             case Decoder::AdvSimdScalarThreeSameOpcode::kFabd: {
+-              double d = std::fabs(a - b);
++              double d = std::fabs(FpNaNResult(a - b, {a, b}));
+               memcpy(&r64, &d, sizeof(r64));
+               break;
+             }
+@@ -6288,7 +6288,7 @@ class Interpreter {
+           uint32_t r32;
+           switch (args.opcode) {
+             case Decoder::AdvSimdScalarThreeSameOpcode::kFabd: {
+-              float f = std::fabs(a - b);
++              float f = std::fabs(FpNaNResult(a - b, {a, b}));
+               memcpy(&r32, &f, sizeof(r32));
+               break;
+             }
+@@ -6719,7 +6719,7 @@ class Interpreter {
+           float f;
+           switch (args.opcode) {
+             case Decoder::AdvSimdScalarPairwiseOpcode::kFaddpScalar:
+-              f = a + b;
++              f = FpNaNResult(a + b, {a, b});
+               break;
+             case Decoder::AdvSimdScalarPairwiseOpcode::kFmaxpScalar:
+               f = FmaxScalar<float>(a, b); break;
+@@ -6743,7 +6743,7 @@ class Interpreter {
+           memcpy(&b, &hi, 8);
+           switch (args.opcode) {
+             case Decoder::AdvSimdScalarPairwiseOpcode::kFaddpScalar:
+-              d = a + b;
++              d = FpNaNResult(a + b, {a, b});
+               break;
+             case Decoder::AdvSimdScalarPairwiseOpcode::kFmaxpScalar:
+               d = FmaxScalar<double>(a, b); break;
+@@ -6766,7 +6766,7 @@ class Interpreter {
+           memcpy(&b, &b_bits, 4);
+           switch (args.opcode) {
+             case Decoder::AdvSimdScalarPairwiseOpcode::kFaddpScalar:
+-              f = a + b;
++              f = FpNaNResult(a + b, {a, b});
+               break;
+             case Decoder::AdvSimdScalarPairwiseOpcode::kFmaxpScalar:
+               f = FmaxScalar<float>(a, b); break;
+@@ -9672,9 +9672,13 @@ class Interpreter {
+     return static_cast<int64_t>(x << (64 - bits)) >> (64 - bits);
+   }
+ 
+-  // Arm ARM FPProcessNaN: a NaN operand becomes quiet.
+-  static uint64_t FpProcessNaN32(uint32_t x) { return x | 0x00400000u; }
+-  static uint64_t FpProcessNaN64(uint64_t x) { return x | (uint64_t{1} << 51); }
++  // Arm ARM FPNeg: the sign bit alone, of a NaN too.
++  static float FpFlipSign(float x) {
++    return std::bit_cast<float>(std::bit_cast<uint32_t>(x) ^ 0x80000000u);
++  }
++  static double FpFlipSign(double x) {
++    return std::bit_cast<double>(std::bit_cast<uint64_t>(x) ^ (uint64_t{1} << 63));
++  }
+ 
+   // Arm ARM FPRecipEstimate / FPRSqrtEstimate for N = 32 or 64 bits (8-bit estimates;
+   // round-to-nearest overflow; no FPCR.FZ flushing). Raises IOC/DZC/OFC like the pseudocode;
+@@ -9767,7 +9771,8 @@ class Interpreter {
+   F FpProcessNaNs(std::initializer_list<F> ops) {
+     using U = FpBitsOf<F>;
+     constexpr U kQuiet = U{1} << (sizeof(F) == 4 ? 22 : 51);
+-    constexpr U kDefault = sizeof(F) == 4 ? U{0x7fc00000} : U{0x7ff8} << 48;
++    constexpr U kDefault =
++        static_cast<U>(sizeof(F) == 4 ? uint64_t{0x7fc00000} : uint64_t{0x7ff8} << 48);
+     U out = kDefault;
+     bool have = false;
+     for (F x : ops) {
+@@ -10369,51 +10374,35 @@ class Interpreter {
+   // a XOR sign of b), per ARM ARM C7.2.149 FMULX.  Standard FP NaN
+   // propagation otherwise.
+   template <typename FpType>
+-  static FpType FmulxScalar(FpType a, FpType b) {
++  FpType FmulxScalar(FpType a, FpType b) {
+     if ((a == FpType{0} && std::isinf(b)) ||
+         (std::isinf(a) && b == FpType{0})) {
+       bool neg = std::signbit(a) ^ std::signbit(b);
+       return neg ? FpType{-2} : FpType{2};
+     }
+-    return a * b;
++    return FpNaNResult(a * b, {a, b});
+   }
+ 
+-  // FRECPS scalar semantics: (2.0 - a*b), used as a Newton-Raphson refinement
+-  // step after FRECPE.  Per ARM ARM C7.2.151 FRECPS:
+-  //   - if either operand is NaN, the default NaN is returned
+-  //   - if exactly one operand is ±0 and the other is ±inf, result is +2.0
+-  //     (unsigned — unlike FMULX which preserves XOR sign)
+-  //   - otherwise: FPRecipStepFused = FMA(-a, b, 2.0)  (single rounding)
++  // Arm ARM FPRecipStepFused: 2 - a*b with one rounding; 0*Inf counts as 0. The negation comes
++  // before FPProcessNaNs, so a NaN in `a` changes its sign.
+   template <typename FpType>
+-  static FpType FrecpsScalar(FpType a, FpType b) {
+-    if (std::isnan(a) || std::isnan(b)) {
+-      return std::numeric_limits<FpType>::quiet_NaN();
+-    }
+-    if ((a == FpType{0} && std::isinf(b)) ||
+-        (std::isinf(a) && b == FpType{0})) {
+-      return FpType{2};
+-    }
+-    return std::fma(-a, b, FpType{2});
++  FpType FrecpsScalar(FpType a, FpType b) {
++    a = FpFlipSign(a);
++    if (std::isnan(a) || std::isnan(b)) return FpProcessNaNs({a, b});
++    if ((a == FpType{0} && std::isinf(b)) || (std::isinf(a) && b == FpType{0})) return FpType{2};
++    return FpMulAdd(FpType{2}, a, b);
+   }
+ 
+-  // FRSQRTS scalar semantics: (3.0 - a*b)/2, used as a Newton-Raphson
+-  // refinement step after FRSQRTE.  Per ARM ARM C7.2.155 FRSQRTS:
+-  //   - if either operand is NaN, the default NaN is returned
+-  //   - if exactly one operand is ±0 and the other is ±inf, result is +1.5
+-  //   - otherwise: FPRSqrtStepFused = FMA(-a, b, 3.0) / 2  (FMA single rounding,
+-  //     then divide-by-two is exact since it's just an exponent decrement for
+-  //     non-denormals; for denormals the divide-by-two is also exact in IEEE
+-  //     binary FP)
++  // Arm ARM FPRSqrtStepFused: (3 - a*b) / 2 with one rounding. Halving a factor first keeps a
++  // product near the largest number from overflowing.
+   template <typename FpType>
+-  static FpType FrsqrtsScalar(FpType a, FpType b) {
+-    if (std::isnan(a) || std::isnan(b)) {
+-      return std::numeric_limits<FpType>::quiet_NaN();
+-    }
+-    if ((a == FpType{0} && std::isinf(b)) ||
+-        (std::isinf(a) && b == FpType{0})) {
+-      return FpType{1.5};
+-    }
+-    return std::fma(-a, b, FpType{3}) / FpType{2};
++  FpType FrsqrtsScalar(FpType a, FpType b) {
++    a = FpFlipSign(a);
++    if (std::isnan(a) || std::isnan(b)) return FpProcessNaNs({a, b});
++    if ((a == FpType{0} && std::isinf(b)) || (std::isinf(a) && b == FpType{0})) return FpType{1.5};
++    if (std::fabs(a) >= FpType{2}) return FpMulAdd(FpType{1.5}, a / FpType{2}, b);
++    if (std::fabs(b) >= FpType{2}) return FpMulAdd(FpType{1.5}, a, b / FpType{2});
++    return FpMulAdd(FpType{3}, a, b) / FpType{2};
+   }
+ 
+   // FMAX / FMIN / FMAXNM / FMINNM scalar semantics, parameterized by FP type.

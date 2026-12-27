@@ -10,8 +10,7 @@ SERVICES_CLASSES=$A_OUT/soong/.intermediates/frameworks/base/services/services/a
 CONN_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
 CONNT_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
 WIFI_CLASSES=$A_OUT/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
-STORAGE_CLASSES=$A_OUT/soong/.intermediates/vendor/ahl/storage/ahl.storage-V2-java/android_common/javac/ahl.storage-V2-java.jar
-TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES $STORAGE_CLASSES"
+TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
 # jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job, 8 GB for ninja itself, and AHL_KEEP_GB for the rest of the
 # machine, default 0), so the kernel's OOM killer does not end the m
 aosp_jobs() {
@@ -38,6 +37,15 @@ local_projects() {
   cat $R/aosp/local_manifests/*.xml | tr '\n' ' ' | grep -oP '<project [^>]*>' | sed -E 's/.* path="([^"]+)".* revision="([0-9a-f]{40})".*/\1 \2/'
 }
 # The tree's non-AOSP projects: aosp/local_manifests is the tree's .repo/local_manifests; a project not at its pinned revision is synced (the build's only network step)
+# A project the last series patched back to its HEAD, else repo refuses another revision; of the files a patch added those nobody changed since (apply_series refuses the others)
+unpatch() {
+  local p blob path
+  grep -q -x -F "$1" $X-patched-projects 2> /dev/null && [ -e $X/$1/.git ] || return 0
+  echo "patch: reset $1"; git -C $X/$1 checkout -q HEAD -- .
+  while IFS=$'\t' read -r p blob path; do
+    [ "$p" != "$1" ] || [ ! -f "$X/$p/$path" ] || [ "$(git -C $X/$p hash-object -- "$path")" != "$blob" ] || rm -f -- "$X/$p/$path"
+  done < <(cat $X-series-added 2> /dev/null || true)
+}
 sync_manifest() {
   local p rev todo=
   mkdir -p $X/.repo/local_manifests
@@ -46,6 +54,7 @@ sync_manifest() {
     [ "$(git -C $X/$p rev-parse HEAD 2> /dev/null)" = "$rev" ] || todo="$todo $p"
   done < <(local_projects)
   [ -z "$todo" ] && return 0
+  for p in $todo; do unpatch $p; done
   echo "manifest: sync$todo"
   (cd $X && HOME=$C/home $C/bin/repo sync -c --no-tags --force-sync -j1 $todo) || return 1
   while read -r p rev; do
@@ -142,6 +151,5 @@ build() {
   $cp $X/$CONN_CLASSES $OUT/sdk/framework-connectivity.jar
   $cp $X/$CONNT_CLASSES $OUT/sdk/framework-connectivity-t.jar
   $cp $X/$WIFI_CLASSES $OUT/sdk/framework-wifi.jar
-  $cp $X/$STORAGE_CLASSES $OUT/sdk/ahl-storage.jar   # the broker's service ahl.storage, its stable AIDL's java backend
   lock_free $TREELOCK
 }

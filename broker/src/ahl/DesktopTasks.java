@@ -772,6 +772,19 @@ final class DesktopTasks {
         catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
     }
 
+    /** Every task to the back, and MS at most until none is visible and their activities had the time to stop */
+    static void allToBack(String why, int ms) throws InterruptedException {
+        final com.android.server.wm.ActivityTaskManagerService atm = (com.android.server.wm.ActivityTaskManagerService) android.app.ActivityTaskManager.getService();
+        try { TASKS.submit(() -> { for (int id : new java.util.ArrayList<>(told.keySet())) toBack(atm, id, why); }).get(ms, java.util.concurrent.TimeUnit.MILLISECONDS); }
+        catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { D.warn("desktop tasks: " + why + ": " + e); }
+        for (long end = android.os.SystemClock.uptimeMillis() + ms; android.os.SystemClock.uptimeMillis() < end - 1000; Thread.sleep(50)) {
+            boolean visible = false;
+            for (int id : told.keySet()) { ActivityManager.RunningTaskInfo i = info(atm, id); visible |= i != null && i.isVisible; }
+            if (!visible) break;
+        }
+        Thread.sleep(1000);
+    }
+
     /** HOME on the desktop is "show the desktop": every world window is minimized (the home activity is no window); activating a window brings its task back */
     private static void home(int id) {
         int n = 0;

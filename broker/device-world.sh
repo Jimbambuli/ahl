@@ -119,6 +119,8 @@ for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/
 ID=(LD_PRELOAD=/system/lib64/libahl_d_ids.so AHL_UID=1000)
 env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
+# what the policy lets the apps' domains read of /proc, as the mounts of their sandboxes (box.sh appzygote); in this sandbox' own tmpfs
+/system/bin/ahl_proc_view /vendor/etc/selinux/precompiled_sepolicy /appviews untrusted_app priv_app platform_app 2>> $AHL_LOG/device.log & PVS=$!
 # meanwhile, what nothing before the broker reads
 # the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
 . $B/render-server.sh; render_server_start $V/venus; ln -s $V/venus/vtest /dev/socket/venus
@@ -297,10 +299,14 @@ grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
 log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)" &
 # the reader (box.sh reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
-mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
+mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies ${AHL_VIEW}fuse; export AHL_STORAGE=${AHL_VIEW}fuse/sock AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
 bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
 # a CTS test world (tests/cts): its adbd and test networks are the tree's test part, which the package does not have. TT: the broker's further preload, TC: its further classes
 TT= TC=; [ -z "$AHL_TEST_ADBD$AHL_TEST_TAPS" ] || [ ! -f $DV/test/adbd/world.sh ] || . $DV/test/adbd/world.sh
+wait $PVS || { log "no view of /proc for the apps' sandboxes (ahl_proc_view)"; exit 1; }
+# /product as an app's sandbox mounts it: what is a link into the system's is mounted there, so that its canonical path is below /product
+product_view() { local f; for f in $1/*; do if [ -d $f ] && [ ! -L $f ] && [ -n "$(find $f -type l -print -quit)" ]; then product_view $f; else printf '%s\n' --ro-bind $f /product${f#$WP/product}; fi; done; }
+product_view $WP/product > /appviews/product
 # from here on the property area is what AOSP's policy lets system_server read, and odsign's result, which AndroidRuntime reads as zygote before trusting the boot image
 PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:odsign_prop:s0 $PV/; ln -sfn $PV /dev/__properties__
 # only the broker holds AHL_RUN/alive.lock (fd 6, not inherited): its sockets stay behind when it crashes, so a command in that

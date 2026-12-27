@@ -11,7 +11,7 @@ build() {
   # every method of a stand-in is answered or refused with a reason (data/system-services.txt)
   python3 -I $R/tools/standin-list.py $JDK/bin/javap $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar $R/broker/src/ahl/StandIns.java $R/data/system-services.txt || return 1
   # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
-  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/ahl-storage.jar:$S/android.jar -d $W/cls \
+  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/android.jar -d $W/cls \
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java') $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java   # (ahl.DesktopSounds)
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
@@ -19,7 +19,7 @@ build() {
   mkdir -p $OUT/licenses; cp $X/external/libmonet/LICENSE $OUT/licenses/libmonet
   mkdir -p $W/monet; unzip -qo $S/services-classes.jar 'com/android/systemui/monet/*' 'com/google/ux/material/libmonet/*' -x '*/Shades.class' '*/libmonet/quantize/*' '*/libmonet/score/*' '*/libmonet/blend/*' -d $W/monet
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
-    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class') $S/ahl-storage.jar
+    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class')
   mv $W/classes.dex $OUT/broker.dex
   # a CTS test world's part of the broker (tests/cts/broker), a dex of its own, which the package leaves out
   mkdir -p $OUT/test $W/tcts $W/tctsdex
@@ -29,6 +29,8 @@ build() {
   cc -O2 -Wall -o $OUT/ask $R/broker/jni/ask.c   # a command of the running broker (ahl)
   cc -O2 -Wall -o $OUT/links $R/broker/jni/links.c   # the sandboxes' symbolic links (device-world.sh, box.sh)
   cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)
+  cc -O2 -Wall -pthread -o $OUT/storage $R/broker/jni/storage.c   # the shared storage's FUSE mounts, in front of MediaProvider's session
+  cc -O2 -Wall -o $OUT/storagemount $R/broker/jni/storagemount.c   # one of them, for the sandbox it then starts
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/hcls $(find $R/tests/apps/hello/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/hdex $(find $W/hcls -name '*.class')
   $AAPT2 compile -o $W/hres.zip --dir $R/tests/apps/hello/res   # its resource, which its overlay replaces (below)
@@ -287,7 +289,7 @@ PY
   # the app sandbox' preload as on a kernel with an older Landlock (ABI 5) or none (0), for tests/smoke/isoprot.sh only
   local NS=$X/$A_OUT/soong/ndk/sysroot NL=$X/$A_OUT/soong/ndk/sysroot/usr/lib/$ARCH-linux-android/35 CI=$X/$A_OUT/soong/.intermediates/bionic/libc v
   for v in 0 5; do $CL --target=$ARCH-linux-android35 --sysroot=$NS -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -DAHL_TEST_LANDLOCK_ABI=$v \
-    -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_appzygote.so -Wl,--no-undefined -o $W/appzygote-abi$v.so $R/broker/jni/appzygote_device.c $R/broker/jni/hostname_device.c \
+    -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_appzygote.so -Wl,--no-undefined -o $W/appzygote-abi$v.so $R/broker/jni/appzygote_device.c \
     $(ls $NL/crtbegin_so.o $CI/crtbegin_so/android_$A_VARIANT/crtbegin_so.o 2>/dev/null | head -1) -L$NL -lc -ldl $(ls $NL/crtend_so.o $CI/crtend_so/android_$A_VARIANT/crtend_so.o 2>/dev/null | head -1) || return 1; done
   # a process with the broker's pid in the app's pid namespace (io.github.jimbambuli.ahl.pidtest, tests/smoke/pid.sh): JNI library with vfork/execve
   mkdir -p $W/pcls $W/pdex $W/papk/lib/$A_ABI
@@ -346,6 +348,19 @@ PY
     $R/tests/apps/nbtest/jni/nbexec.c $CI/crtbegin_dynamic/android_native_bridge_arm64_armv8-a/crtbegin_dynamic.o -L$GC -lc \
     $CI/crtend_android/android_native_bridge_arm64_armv8-a/crtend_android.o || return 1
   (cd $W/nbapk && $JDK/bin/jar -u -M -f $W/nbtest.apk lib)
+  # what an app sees of its process (io.github.jimbambuli.ahl.envtest, tests/smoke/env.sh): public SDK only; libenv2.so, the same library, loads from the APK
+  mkdir -p $W/envcls $W/envdex
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/envcls $(find $R/tests/apps/envtest/src -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/envdex $(find $W/envcls -name '*.class')
+  $AAPT2 link --manifest $R/tests/apps/envtest/AndroidManifest.xml -I $S/android.jar -o $W/envtest.apk
+  (cd $W/envdex && $JDK/bin/jar -u -M -f $W/envtest.apk classes.dex)
+  for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/envapk/lib/$a
+    [ -f $W/lib/$t/libdl.so ] || $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libdl.so -x c /dev/null -o $W/lib/$t/libdl.so
+    $CL --target=$t-linux-android29 -O1 -Wall -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -Wl,-z,max-page-size=16384 -Wl,--unresolved-symbols=ignore-all -isystem $BI/include -isystem $BI/kernel/uapi \
+      -isystem $BI/kernel/uapi/asm-$k -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/envapk/lib/$a/libenv.so $R/tests/apps/envtest/jni/env.c -L$W/lib/$t -lc -ldl || return 1
+    cp $W/envapk/lib/$a/libenv.so $W/envapk/lib/$a/libenv2.so
+  done
+  (cd $W/envapk && $JDK/bin/jar -u -0 -M -f $W/envtest.apk lib)
   # where an app's library is when loaded from its APK (tests/smoke/nblibs.sh): extractNativeLibs=false, stored uncompressed; libdir_base + ABI split libdir_arm64, version 2 (libdir2*), libdirx (the device's own ABI only), libdirxe (extractNativeLibs=true)
   mkdir -p $W/ldcls $W/lddex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ldcls $(find $R/tests/apps/libdirtest/src -name '*.java')
@@ -389,7 +404,7 @@ PY
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/flcls $(find $R/tests/apps/filetest/src -name '*.java') $R/tests/apps/rofd/RoFd.java
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/fldex $(find $W/flcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/filetest/AndroidManifest.xml -I $S/android.jar -o $W/files.apk
-  sed -e 's/package="io.github.jimbambuli.ahl.files"/package="io.github.jimbambuli.ahl.files2"/' -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.files.\1/' \
+  sed -e 's/package="io.github.jimbambuli.ahl.files"/package="io.github.jimbambuli.ahl.files2"/' -e '/<provider android:name/s/ahl.files.give/ahl.files2.give/' -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.files.\1/' \
     -e 's|<!-- files2 only: READ_MEDIA_IMAGES.*-->|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" /><uses-permission android:name="android.permission.READ_MEDIA_VIDEO" /><uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" /><uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" /><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" /><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' $R/tests/apps/filetest/AndroidManifest.xml > $W/files2.xml
   $AAPT2 link --manifest $W/files2.xml -I $S/android.jar -o $W/files2.apk
   (cd $W/fldex && $JDK/bin/jar -u -M -f $W/files.apk classes.dex && $JDK/bin/jar -u -M -f $W/files2.apk classes.dex)
@@ -501,7 +516,7 @@ PY
     [ "$n" = 3 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.dev3"/package="io.github.jimbambuli.ahl.dev03"/' -e 's/android:label="Devtest"/android:label="Devthree"/' -e 's/ahldev"/ahldev3"/' $W/dev$n.xml
     $AAPT2 link --manifest $W/dev$n.xml -I $S/android.jar -o $W/dev$n.apk $W/vres.zip; (cd $W/vdex && $JDK/bin/jar -u -M -f $W/dev$n.apk classes.dex)
   done
-  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gesturetest gamepad senstest loctest localetest usbtest permtest gmstest fakegms fakeaurora hwtest musictest clocktest crash sharetest printtest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx libdirxe ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_groups st_dbg hellooverlay systest28 wifioff audtest perftest fix; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
+  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gesturetest gamepad senstest loctest localetest usbtest permtest gmstest fakegms fakeaurora hwtest musictest clocktest crash sharetest printtest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest envtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx libdirxe ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_groups st_dbg hellooverlay systest28 wifioff audtest perftest fix; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key bt4 isophone isobluetooth isosystem; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   $JDK/bin/java -jar $APKSIGNER sign --key ${PLATKEY%/*}/nfc.pk8 --cert ${PLATKEY%/*}/nfc.x509.pem $W/isonfc.apk
@@ -539,7 +554,7 @@ PY
   for a in m o; do $AAPT2 link --manifest $W/x$a.xml -I $S/android.jar -o $W/x$a.apk --split $W/x${a}_de.apk:de $W/xres.zip; (cd $W/xdex && $JDK/bin/jar -u -M -f $W/x$a.apk classes.dex); mv $W/x$a.apk $W/split_$a.apk; done
   for a in split split_de split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   mv $W/split.apk $W/split_{de,m,o}.apk $OUT/
-  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gesturetest.apk $W/gamepad.apk $W/senstest.apk $W/loctest.apk $W/localetest.apk $W/usbtest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/fakeaurora.apk $W/web.apk $W/hwtest.apk $W/musictest.apk $W/clocktest.apk $W/crash.apk $W/sharetest.apk $W/printtest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/isophone.apk $W/isobluetooth.apk $W/isonfc.apk $W/isosystem.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/libdirxe.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_groups.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $W/audtest.apk $W/perftest.apk $W/fix.apk $OUT/
+  mv $W/envtest.apk $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gesturetest.apk $W/gamepad.apk $W/senstest.apk $W/loctest.apk $W/localetest.apk $W/usbtest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/fakeaurora.apk $W/web.apk $W/hwtest.apk $W/musictest.apk $W/clocktest.apk $W/crash.apk $W/sharetest.apk $W/printtest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/isophone.apk $W/isobluetooth.apk $W/isonfc.apk $W/isosystem.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/libdirxe.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_groups.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $W/audtest.apk $W/perftest.apk $W/fix.apk $OUT/
   # hello with a v4 signature (hello4.apk.idsig, tests/smoke/contract.sh)
   $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem --v4-signing-enabled true --out $OUT/hello4.apk $OUT/hello.apk
   cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/broker/host.sh $R/tests/smoke/dexopt.sh $R/broker/ahl $R/data/system-services.txt $OUT/

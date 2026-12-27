@@ -17,7 +17,7 @@ cp $H/view/app-seccomp.bpf $O/ 2> /dev/null || cp $(find $H $XDG_RUNTIME_DIR -na
 world_stop
 
 # the options of box.sh, so that the test has what the product has
-opts=$(sed -n '/^  exec bwrap .*--allow-new-privs/{N;p}' $B/box.sh | tr -d '\\\n' | sed 's/.*exec bwrap //; s/"${net\[@\]}"//; s/\$muid/10123/g; s/\$SC/9/'); echo "$opts" > $O/opts.txt
+opts=$(sed -n '/^  exec .*bwrap .*--allow-new-privs/{N;p}' $B/box.sh | tr -d '\\\n' | sed 's/.* -- bwrap //; s/"${net\[@\]}"//; s/\$muid/10123/g; s/\$SC/9/'); echo "$opts" > $O/opts.txt
 outer=($T/bin/bwrap --allow-new-privs --unshare-pid --die-with-parent --cap-drop ALL --ro-bind / / --dev /dev --proc /proc --bind $O $O)
 inner="$T/bin/bwrap $opts --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --proc /proc --dev /dev --tmpfs /tmp --ro-bind $B/newprivs.py /np.py"
 "${outer[@]}" bash -c "$inner python3 -I /np.py zygote 8" 8< /usr/bin/su 9< $O/app-seccomp.bpf > $O/box.txt 2>&1
@@ -26,6 +26,7 @@ inner="$T/bin/bwrap $opts --ro-bind /usr /usr --symlink usr/lib /lib --symlink u
 python3 -I $B/newprivs.py programs 8 8< /usr/bin/su > $O/control.txt 2>&1   # outside a sandbox
 
 Z=0000000000000000
+chk "the options of the product's sandbox are the ones tried here" "grep -q -- '--allow-new-privs .*--disable-userns .*--seccomp 9' $O/opts.txt"
 chk "control: outside a sandbox su gets root, newuidmap its capabilities: $(grep -E '^NP (su|newuidmap) ' $O/control.txt | sed 's/ Seccomp[^U]*/ /; s/ CapEff.*//' | tr '\n' ';')" "grep -qE '^NP su .*Uid=[0-9]+/0/' $O/control.txt && ! grep '^NP newuidmap ' $O/control.txt | grep -q 'CapPrm=$Z'"
 chk "box: no process has no_new_privs, the zygote's has CAP_SYS_ADMIN and CAP_SETPCAP alone, the filter is on" "grep -qE '^NP zygote NoNewPrivs=0 Seccomp=2 .*CapPrm=0000000000200100 CapEff=0000000000200100 CapBnd=0000000000200100' $O/box.txt"
 chk "box: the app has none, an empty bounding set, no ambient one; the sandbox's first process neither" "grep -qE '^NP app NoNewPrivs=0 Seccomp=2 .*CapPrm=$Z CapEff=$Z CapBnd=$Z CapAmb=$Z' $O/box.txt && grep -qE '^NP init NoNewPrivs=0 Seccomp=2 .*CapPrm=$Z CapEff=$Z CapBnd=$Z CapAmb=$Z' $O/box.txt"

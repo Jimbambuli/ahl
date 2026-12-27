@@ -1,0 +1,16 @@
+arm64 system calls: the number is w8
+
+diff --git a/kernel_api/arm64/syscall_emulation.cc b/kernel_api/arm64/syscall_emulation.cc
+index c6cc7b2..df8cf3b 100644
+--- a/kernel_api/arm64/syscall_emulation.cc
++++ b/kernel_api/arm64/syscall_emulation.cc
+@@ -181,7 +181,8 @@ void RunGuestSyscall(ThreadState* state) {
+   ScopedErrno scoped_errno;
+ 
+   // ARM64 Linux takes arguments in x0-x5 and syscall number in x8.
+-  long guest_nr = state->cpu.x[8];
++  // The kernel looks at w8 only.
++  long guest_nr = static_cast<int32_t>(state->cpu.x[8]);
+ 
+   if (kInstrumentSyscalls) {
+     OnSyscall(state, guest_nr);

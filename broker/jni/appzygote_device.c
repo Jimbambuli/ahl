@@ -8,10 +8,11 @@
 // Isolated processes report their isolated uid, get their own broker socket /dev/socket/isolated/UID and are confined by
 // jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process.
 // Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable).
-// AHL_SYS/AHL_STORE_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
+// AHL_SYS/AHL_STORE_FD/AHL_HANDED_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
 // where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
 #define _GNU_SOURCE
+#include <signal.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -297,6 +298,7 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     }
     if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
+    unsetenv("AHL_WEBVIEW_ADDRESS");   // the zygote's alone (frameworks/base webview-address-of-the-world)
     own_value[ODSIGN][0] = '\0';   // the zygote's alone (above)
     // the shared sandbox runs as the system's uid: a process specialized to it (Settings, KeyChain) still needs its uid's broker socket
     if (rc == 0 && shared && own_uid < 0 && !is_isolated(r)) own_uid_is(r);
@@ -331,9 +333,10 @@ static size_t storage_path(const char* real, size_t len, char* out) {
     return keep + (len - i);
 }
 
+// The shared sandbox only: an app's own sandbox has these directories as mounts, whose names the kernel gives.
 // readlink of /proc/self/fd/N: the descriptor's device path, cut to BUF as the kernel cuts; the kernel's own name is read via libc's readlinkat (which is hooked here)
 static ssize_t descriptor_path(const char* p, char* buf, size_t n, ssize_t r) {
-    if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
+    if (!shared || r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
     char real[PATH_MAX], dev[PATH_MAX];
     const char* name = buf;
     if ((size_t)r == n) {
@@ -354,6 +357,7 @@ ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
 }
 // the working directory by its device path, as the descriptors' (a game's archive reader cuts the path it named off getcwd's)
 char* getcwd(char* buf, size_t n) {
+    if (!shared) return NEXT(getcwd)(buf, n);
     char real[PATH_MAX], dev[PATH_MAX];
     if (NEXT(getcwd)(real, sizeof(real)) == NULL) return NULL;
     const char* p = real;
@@ -439,6 +443,10 @@ int prctl(int op, ...) {
     return 0;
 }
 static int32_t owner_kept(int32_t rc) {
+    if (!shared && !specializing()) {   // an app's own call: the kernel's refusal, as a device's (an id its user namespace has not: EINVAL)
+        if (rc != 0 && errno == EINVAL) errno = EPERM;
+        return rc;
+    }
     if (!refused(rc) && !(rc != 0 && errno == EROFS)) return rc;
     tell(7, "chown refused by the sandbox or a read-only mount, owner kept, reported as done");
     errno = 0;
@@ -449,7 +457,7 @@ int lchown(const char* p, uid_t u, gid_t g) { return owner_kept(NEXT(lchown)(p, 
 int fchown(int fd, uid_t u, gid_t g) { return owner_kept(NEXT(fchown)(fd, u, g)); }
 int chmod(const char* p, mode_t m) {
     int32_t rc = NEXT(chmod)(p, m);
-    if (rc == 0 || errno != EROFS) return rc;
+    if (rc == 0 || errno != EROFS || (!shared && !specializing())) return rc;
     struct stat s;
     if (stat(p, &s) != 0 || (s.st_mode & 07777) != (m & 07777)) { errno = EROFS; return rc; }
     tell(13, "chmod of a read-only mount's file to the mode it has, reported as done");
@@ -625,13 +633,21 @@ static const struct format* format_of(const char* path) {
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
 #define PRELOAD "LD_PRELOAD="
+// A vfork child of arm64 code runs here on the bridge's 16 KB stack: no buffer of PATH_MAX, only what the caller's LD_PRELOAD needs.
+static int32_t ours_in_front(const char* theirs) {
+    const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
+    return strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
+}
 int execve(const char* path, char* const argv[], char* const envp[]) {
-    char both[sizeof(preload) + PATH_MAX];   // this library in front of the caller's LD_PRELOAD
     size_t ne = 0;
-    while (envp != NULL && envp[ne] != NULL) ne++;
+    const char* other = NULL;   // the caller's own LD_PRELOAD, which gets this library in front
+    for (; envp != NULL && envp[ne] != NULL; ne++)
+        if (other == NULL && strncmp(envp[ne], PRELOAD, sizeof(PRELOAD) - 1) == 0) other = envp[ne] + sizeof(PRELOAD) - 1;
+    if (other != NULL && (preload[0] == '\0' || ours_in_front(other))) other = NULL;
+    char both[other != NULL ? strlen(preload) + 1 + strlen(other) + 1 : 1];
+    if (other != NULL) stpcpy(stpcpy(stpcpy(both, preload), ":"), other);
     char* env[ne + 2];
     if (preload[0] != '\0') {
-        const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
         size_t k = 0;
         int32_t host = 0;   // the host's LD_PRELOAD is in env
         for (size_t i = 0; i < ne; i++) {
@@ -641,10 +657,8 @@ int execve(const char* path, char* const argv[], char* const envp[]) {
                 e = preload;
                 host = 1;
             } else if (strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
-                const char* theirs = e + sizeof(PRELOAD) - 1;
-                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
                 if (host) continue;
-                if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
+                if (e + sizeof(PRELOAD) - 1 == other) e = both;
                 host = 1;
             }
             env[k++] = e;
@@ -686,6 +700,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     read_formats();
     const char* pre = getenv("LD_PRELOAD");
     if (pre != NULL && strlen(pre) < PATH_MAX) snprintf(preload, sizeof(preload), "LD_PRELOAD=%s", pre);
+    unsetenv("LD_PRELOAD");   // not in an app's environment on a device; execve gives it to every program run here
     if (getenv("AHL_UIDS") != NULL) { shared = 1; unsetenv("AHL_UIDS"); }
     const char* v = getenv("AHL_OWN_UID");   // a program run by a process of the shared sandbox: that process' uid
     if (v != NULL) { shared = 1; own_uid = own_gid = (int32_t)strtol(v, NULL, 10); }
@@ -694,12 +709,20 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (jdwp_here) strcpy(own_value[0], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
+    unsetenv("PWD");   // the sandbox starter's
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
-    // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
+    // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored
+    for (int32_t i = 1; i < 32; i++) {
+        struct sigaction a, d = {.sa_handler = SIG_DFL};
+        if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN) sigaction(i, &d, NULL);
+    }
+    // the sandbox's /sys view, single-threaded before any app code; the shared storage's descriptor (files MediaProvider hands over open again) is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
     const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    v = getenv("AHL_HANDED_FD");
+    const int32_t hfd = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1, handed = hfd >= 0 && fcntl(hfd, F_GETFD) >= 0 ? hfd : -1;
     // the registry by the kernel's /data/app name (readlink would give the device path), not to be listed
     char reg[PATH_MAX], fdp[40];
     const char* rp = NULL;
@@ -710,9 +733,10 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
         close(af);
     }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp, getenv("AHL_OWN"));
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, getenv("AHL_OWN"));
     if (store >= 0) close(store);
-    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_OWN");
+    if (handed >= 0) close(handed);
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_HANDED_FD"); unsetenv("AHL_OWN");
     if (view < 0) {
         fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
         _exit(1);

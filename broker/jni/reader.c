@@ -17,6 +17,7 @@
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include "storage.h"
 
 #define MAXROOTS 32
 #define MAXCLIENTS 64
@@ -76,6 +77,7 @@ static int32_t serve(int32_t s) {
     if (owner >= 0 && k > (ssize_t)sizeof flags && (m.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) == 0 && (flags & ~O_PATH) == 0 && fstat(owner, &o) == 0) {
         path[k - sizeof flags] = 0;
         err = ENOENT;
+        struct storage_file f; if (ioctl(owner, STORAGE_FILE, &f) == 0) { o.st_dev = f.dev; o.st_ino = f.ino; }   // open at a storage mount: the lower file (no file: 0)
         for (int32_t r = 0; r < nroots && fd < 0; r++) {
             int32_t f = try_root(r, path, flags, &o);
             if (f >= 0) fd = f; else if (f != -ENOENT) err = -f;

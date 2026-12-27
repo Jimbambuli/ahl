@@ -16,9 +16,12 @@ B=$AHL_B R=$AHL_RUN
 # the real path of the data directory
 { [ -n "$AHL_REAL" ] && [ "$AHL_REAL" -ef $AHL_HOME ]; } || export AHL_REAL=$(readlink -f $AHL_HOME)
 DV=$(readlink -f ${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}/device) DW=$R/device
+# the kernel's files of the machine's names, which SELinux closes to apps and the shell (proc_hostname): files nobody may read
+names() { exec {H1}< /dev/null {H2}< /dev/null; hn=(--perms 0000 --ro-bind-data $H1 /proc/sys/kernel/hostname --perms 0000 --ro-bind-data $H2 /proc/sys/kernel/domainname); }
 # aconfigd's flag storage, read only in every process as on a device, else an app reads no flag of the new storage
 # WP: what every sandbox reads as one read-only view (device-world.sh), beside the property area P
 WP=${AHL_VIEW}pub AC=${AHL_VIEW}pub/aconfig P=${AHL_VIEW}props
+AHL_STORAGE=${AHL_VIEW}fuse/sock   # the shared storage's program (ahl.StorageProgram)
 acb=(--ro-bind-try $AC/maps /metadata/aconfig/maps --ro-bind-try $AC/boot /metadata/aconfig/boot)
 # init's PATH on a device; /bin links to /system/bin there, as bionic's popen and system run /bin/sh where it exists
 DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
@@ -119,8 +122,8 @@ fi
 # of the app is forked from it on ActivityManagerService's requests. The device's layout as for a native service, the app's broker socket
 # SOCK as its service manager, its data at /data, every installed package's code read only at /data/app, its own render server, only
 # its uid mapped, no capabilities; isolated processes' sockets at /dev/socket/isolated/UID. The packages of the system's partitions share
-# one sandbox and zygote as on a device (AHL_APP_SHARED), and see the whole shared storage; any other app only its own Android/data,
-# media and obb directories (MediaProvider decides the rest). The network only for an app of group inet (AHL_APP_NET).
+# one sandbox and zygote as on a device (AHL_APP_SHARED), and see the whole shared storage; any other app what MediaProvider
+# lets it see, and its own Android/data and obb directories. The network only for an app of group inet (AHL_APP_NET).
 if [ "$role" = appzygote ]; then
   umask 077   # init's (init.cpp), which a device's zygote and every app process inherit: new files 0600, directories 0700
   pkg=$1 uid=$2 sock=$3; d=${AHL_APP_DIR:-$AHL_APPS/$pkg}; base=${sock%.sock}; muid=$uid; PK=()
@@ -148,16 +151,13 @@ if [ "$role" = appzygote ]; then
   PASS="data user_de/0 $CP $RP"
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (as device-world.sh)
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
-  # the partitions as mount points (AHL_PATHS, jni/ahlpath.c), so that a canonical path is below /product as on a device: MediaProvider hands out
-  # the system's sounds only below /product/media. All but the links within /system are mounts
-  WL=/product=/system/product:/system_ext=/system/system_ext
   # AHL_ZYGOTE_PRELOAD=lazy: no preload of classes and resources, to measure what it costs and gives (tests/smoke/zygcost.sh), not a product setting
   LP=(); [ "$AHL_ZYGOTE_PRELOAD" = lazy ] && LP=(--enable-lazy-preload)
   # the boot image of this start, loaded where it is, not relocated, so that its clean pages are every zygote's; AHL_BOOT_IMAGE also tells libahl_d_appzygote odsign checked it
   BO=(); [ -z "$AHL_BOOT_IMAGE" ] || BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate)
   # /sys as an app domain reads it on a device: SY, the parts the kernel has, nothing else (no devices, interfaces, firmware tables): a
   # read-only mount, and the zygote's Landlock layer (AHL_SYS) leaves only those parts. For it the zygote gets a descriptor of the storage directory (AHL_STORE_FD), so that a file handed to an app opens
-  # again by /proc/self/fd/N, as on a device, without a path to the storage
+  # again by /proc/self/fd/N, as on a device, without a path to the storage; and one of the system's packages' mount (AHL_HANDED_FD, storagemount)
   SY=devices/system/cpu:kernel/mm/transparent_hugepage:devices/virtual/misc/hw_random:fs/fuse/features:fs/incremental-fs/features:kernel/mm/pgsize_migration
   # in a cgroup of its own (host.sh), and before the broker's processes the kernel's choice when memory ends, an app before the system's packages
   [ -z "$AHL_CGROUP" ] || { c=$AHL_CGROUP/app-$uid; mkdir -p $c && echo $AHL_APP_MEMORY > $c/memory.max; echo 0 > $c/cgroup.procs; } 2> /dev/null || true
@@ -208,14 +208,22 @@ if [ "$role" = appzygote ]; then
   pass=() pm=(); for e in $PASS; do pass+=(--tmpfs /data/$e) pm+=(--chmod 0111 /data/$e); done
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   st=(--dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard)
-  # the system's packages also the volume's lower file system at /data/media, where MediaProvider's FUSE daemon and its backup find it
-  if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated --bind $AHL_STORE /data/media); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
-  else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $EP "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
-    st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
-    st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
-  # the system's packages see a shared user id's directories in the storage as the links they are: libahl_d_path names what is in them by device paths
-  pl=/system/lib64/libahl_d_appzygote.so:/system/lib64/libahl_d_storage.so:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS $WL)
-  [ ${#PK[@]} -gt 0 ] && ap=(--setenv AHL_MNT_USER 1 --setenv AHL_PATHS "$WL:/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  # The shared storage as on a device. An app: the FUSE mount in front of MediaProvider, which knows it by the mount (storagemount, jni/storage.c), over it
+  # its own data and obb directories (vold's BindMountStorageDirs). The system's packages, MediaProvider among them, have the volume's lower file system itself, also at
+  # /data/media, and at /mnt/user/0/emulated the mount, where the program answers MediaProvider's process alone (its openWithFuse; ahl.SystemZygote names it)
+  M=${AHL_VIEW}mnt-$uid; mkdir -p $M; mu=$uid
+  if [ ${#PK[@]} -gt 0 ]; then mu=processes; st+=(--bind $AHL_STORE /storage/emulated --bind $AHL_STORE /data/media --bind $M /mnt/user/0/emulated); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
+  else st+=(--bind $M/0 /storage/emulated/0); for t in data obb; do for p in $EP "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
+    st+=(--chmod 0555 /storage/emulated); fi
+  # The partitions as mounts, so that a canonical path is below /product as on a device, and of /proc beside the processes what AOSP's policy lets the app's
+  # domain read (device-world.sh, ahl_proc_view). The system's packages see a shared user id's directories in the storage and the desktop's folders as the
+  # links they are, /product too: libahl_d_path names what is in them by device paths (AHL_PATHS, jni/ahlpath.c). MediaProvider hands out the system's sounds only below /product/media
+  pl=/system/lib64/libahl_d_appzygote.so ap=() pr=(--proc /proc)
+  if [ ${#PK[@]} -gt 0 ]; then names; pr+=("${hn[@]}"); pl+=:/system/lib64/libahl_d_path.so
+    pd=(--ro-bind $WP/product /product --symlink system/system_ext /system_ext)
+    ap=(--setenv AHL_PATHS "/product=/system/product:/system_ext=/system/system_ext:/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
+  else mapfile -t hn < /appviews/${AHL_APP_DOMAIN:-untrusted_app}/args; mapfile -t pd < /appviews/product; pr+=("${hn[@]}")
+    pd=(--tmpfs /product "${pd[@]}" --remount-ro /product --ro-bind $DV/system/system_ext /system_ext); fi
   render_server_ready ${AHL_VIEW}venus-app-$uid || exit 1
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
@@ -228,14 +236,14 @@ if [ "$role" = appzygote ]; then
   # As on a device its processes have no no_new_privs, by which apps tell an altered system: nosuid on every mount, no capability and an empty bounding set
   # keep an exec from gaining anything. The zygote alone has the two capabilities AOSP's needs for its seccomp filter and to empty the bounding set, valid in
   # the innermost user namespace, which owns no mount, network or pid namespace; $SC refuses it mounts and namespaces too
-  exec bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
+  exec $B/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
     --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
-    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
-    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
+    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_STORAGE_SYSTEM:+--setenv AHL_HANDED_FD 99} "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh reader SOCK: the reader (jni/reader.c), one per world: a read-only descriptor the broker hands to an app of another uid group is the
 # reader's descriptor of the same file, opened in its read-only view, so that no write, truncate, chmod or utimes through it works (EROFS). It
@@ -252,8 +260,8 @@ if [ "$role" = reader ]; then
 fi
 # box.sh am [cmd] COMMAND...: the shell client (ahl.Shell): app_process64 with broker.dex in a sandbox of its own with a native service's
 # layout, uid 2000, no network, nothing of the user. Its /data is AHL_SHELL, where the broker
-# puts the shell's socket; the shared storage as an app has it (MediaProvider decides for uid 2000), but the volume's Android/data and obb
-# themselves, as vold binds them for a device's shell, and the installed APKs read only (/data/app). Standard input and output and the exit
+# puts the shell's socket; the shared storage as an app has it (MediaProvider decides for uid 2000), but the volume's Android
+# itself, as vold binds them for a device's shell, and the installed APKs read only (/data/app). Standard input and output and the exit
 # status are the command's; 68: there is no broker, nothing was done; 69: it ended meanwhile (ahl.D).
 # box.sh adbd: AOSP's adbd in this very sandbox, only in a CTS test world: its program and what it has beyond the shell are the tree's test
 # part (tests/cts/adbd, device/test/adbd), which the package does not have.
@@ -272,12 +280,14 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
   [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 68; }
   mapfile -t ie < $WP/environ
   ne=(); for v in "${ie[@]}" "${se[@]}"; do ne+=(--setenv "${v%%=*}" "${v#*=}"); done
-  exec bwrap --die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
+  M=${AHL_VIEW}mnt-2000; mkdir -p $M
+  names
+  exec $B/storagemount $AHL_STORAGE 2000 $M -- bwrap --die-with-parent "${un[@]}" --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
-    "${pr[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
+    "${pr[@]}" "${hn[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
     --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $AHL_SYS/misc/profman /data/misc/profman --ro-bind $AHL_REG /data/app --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
-    --dir /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
-    --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
-    --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP --setenv LD_PRELOAD /system/lib64/libahl_d_storage.so "${ne[@]}" "${xb[@]}" "${cl[@]}"
+    --bind $M/0 /storage/emulated/0 --bind-try $AHL_STORE/0/Android /storage/emulated/0/Android --dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard \
+    --chmod 0555 /storage/emulated --chmod 0555 /storage/self --chmod 0555 /storage \
+    --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${xb[@]}" "${cl[@]}"
 fi
 echo "box.sh: role?" >&2; exit 2

@@ -46,7 +46,7 @@ import java.util.List;
  * lock), as KeyguardViewMediator.setShowingLocked; ActivityTaskManager's lock screen is never shown (the prompt is a window of
  * the desktop, not a lock screen over Android's tasks). When this process ends, WindowManager assumes a showing lock screen
  * (KeyguardServiceDelegate.onServiceDisconnected) and binds the service again, which then takes that back; a keyguard that
- * showed since the display's sleep shows again.
+ * showed since the display's sleep shows again, and one whose display fell asleep meanwhile locks.
  */
 public final class DesktopKeyguard extends Service {
     private static DesktopKeyguard instance;
@@ -89,6 +89,8 @@ public final class DesktopKeyguard extends Service {
         registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { synchronized (DesktopKeyguard.this) { relocked(false); update("user unlocked"); } }
         }, new IntentFilter(Intent.ACTION_USER_UNLOCKED), Context.RECEIVER_NOT_EXPORTED);
+        // the display went to sleep while no process of the keyguard was there to hear it
+        if (!getSystemService(PowerManager.class).isInteractive()) lock("created, the display asleep");
         update("created");
     }
 

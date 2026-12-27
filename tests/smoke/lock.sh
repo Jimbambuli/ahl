@@ -91,8 +91,9 @@ bprompt credential; app_kill $DF; step b-dialog-died 'DEV bio error 10 '; sleep 
 # locked again by the display's sleep, the process ends: still locked, until the PIN
 key SLEEP; await 20 eval "kg | grep -q 'showing true.*relocked true'"; app_kill $DF; sleep 1; await 30 eval "kg | grep -q showing"; kg > $O/b-kg-relocked.txt
 key WAKEUP; reprompt && echo "b-relocked-prompt ok" >> $O/steps.txt; sleep 1; text 1234; key ENTER; await 20 eval "kg | grep -q 'showing false'"; kg > $O/b-kg-confirmed.txt
-# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing
-app_kill $DF; await 30 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
+# the process ends while the confirmed prompt's window still stays (3 s): Android starts the activity again, which asks nothing; the service comes back after up to
+# 64 s (ActivityManager's delay grows fourfold with each end)
+app_kill $DF; await 90 eval "kg | grep -q showing"; sleep 3; dumpsys activity activities > $O/b-after-confirmed.txt 2>&1; kg >> $O/b-kg-confirmed.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 

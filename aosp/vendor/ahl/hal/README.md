@@ -464,8 +464,12 @@ whose touch screen has not been touched yet starts the world without the feature
 ## The machine's name
 
 init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Every sandbox of
-the world has a UTS namespace with that name (`host.sh`, `box.sh`), libc's `uname` and `getdomainname` answer with Android's domain name
-(`broker/jni/hostname_device.c`), and opening the file is refused (`storage_device.c`).
+the world has a UTS namespace with that name (`host.sh`, `box.sh`), the apps' with Android's domain name too (`storagemount.c`); in the native
+services libc's `uname` and `getdomainname` answer with it (`broker/jni/hostname_device.c`), and the kernel's files of the names are ones nobody may read (`box.sh`).
+
+The apps' sandboxes show of `/proc`, beside the processes, what AOSP's compiled policy lets the app's domain read (`ahl_proc_view`); the
+rest is there by name and refuses to open (EACCES), for libc and system calls alike. **Named deviation**: `/proc/PID/net` (`/proc/net`) stays
+readable, as nothing can be mounted on a process that is not there yet; an app with `INTERNET` shares the desktop's network namespace.
 
 - The desktop's name on purpose: the Bluetooth adapter's (BlueZ's alias, usually the machine's name, which nearby devices see
   too; an app needs `BLUETOOTH_CONNECT`), and a recording's filter, which takes it out (`HOSTNAME`, `ahl.Recording`).
@@ -495,37 +499,37 @@ there on `seal_sys_view` keeps an app's connections to abstract sockets in its s
 
 | A device | Here |
 |---|---|
-| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (a bind), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
+| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | the mounts are the sandboxes' (below), not the volume's: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The other end is the storage program's (`ahl.StorageProgram`, `broker/jni/storage.c`), which sends INIT as a mount does and keeps the session until the broker's connection ends (the unmount). The system's packages' sandbox shows the volume's lower file system at `/data/media` too (a bind), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
 
 Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
-the volume once it is mounted, as on a device. The broker's INIT offers Android's passthrough and the
+the volume once it is mounted, as on a device. The program's INIT offers Android's passthrough and the
 daemon agrees (`persist.sys.fuse.passthrough.enable`); MediaProvider then opens every file of a ContentResolver open through
 `/mnt/user/USER/emulated` (below).
 
-## The shared storage by path: the broker in the kernel's role, the service ahl.storage
+## The shared storage by path: a FUSE mount in each sandbox
 
 | A device | Here |
 |---|---|
-| the kernel's FUSE client: an app's path call goes to the daemon with the caller's uid and pid in the header; dentries and attributes cached as long as the daemon's replies say, each lookup counted until its FORGET, invalidated by the daemon's notifications | the broker's FUSE client (`ahl.Fuse`) on the kernel's end: INIT (7.39, Android's passthrough), the dentry and inode cache with the daemon's valid times, BATCH_FORGET when an entry is dropped (the daemon's `notify_inval_entry`/`delete`, an unlink or rename, the least used above 8192 nodes), READ at most 128 KiB (the socket's send buffer), 30 s per request (then EIO, a late reply given back); the daemon's end closing fails every call with ENOTCONN until StorageManagerService mounts the volume anew (a new session) |
-| an app calls the C library, the kernel walks the path | no mount in an app's sandbox: the service `ahl.storage` (stable AIDL `aosp/vendor/ahl/storage`, `ahl.Storage`): stat, access, list, open, mkdir, unlink, rmdir, rename, truncate, utimens, statfs, chmod (version 2: SETATTR with the mode, which the daemon checks and keeps) by absolute path below `/storage/emulated`, the uid and pid from the caller's RPC session, never from an argument (MediaProvider's own `tid` for its `openWithFuse` alone); an isolated process does not find it; what is in `Android/data` and `Android/.uid-UID` (where box.sh keeps a uid's own directories in the volume) is ENOENT there (each sandbox's own binds, as vold's on a device), what is in `Android/obb` is the daemon's: another app's directory for an app that installs packages alone (a device: vold's `/mnt/installer`; here MediaProvider asks StorageManagerService's mount mode at every access, patch 0002), ENOENT for any other; `Android/data` and `Android/obb` themselves are the daemon's (MediaProvider refuses their listing, EACCES). Every decision and every file operation is MediaProvider's |
-| `open` gives the file itself (passthrough) or a FUSE file | the daemon's descriptor of the lower file, with the reply (passthrough), reading, writing, `O_CREAT` (CREATE); where the daemon opened it `O_RDWR` without `O_APPEND` for the kernel's sake, the broker opens it again with the caller's flags, and asks the daemon for the attributes of a file opened for writing each time (written past it); a read-only one reaches an app as the reader's view of the file. Without a descriptor (MediaProvider redacts, e.g. GPS without `ACCESS_MEDIA_LOCATION`, or transcodes) a read-only open is copied over READ: a sealed memfd, above 64 MiB the reader's view of a file in the copies' directory; writing without one is EROFS. Without passthrough agreed writing is EROFS before the daemon is asked |
-| an app's C library calls go to the kernel (`open`, `fopen`, the `stat`, `access`, directory, `mkdir`, `rename`, `unlink` and `rmdir` families, `realpath`, `statfs`/`statvfs`, `truncate`, `utimes`/`utimensat`, `chmod`, `readlink`, `chdir`/`fchdir`/`getcwd`), also those of the programs it runs; a directory has a descriptor (OPENDIR) for `fdopendir`, `fstat` and the `*at` calls | `libahl_d_storage` (`broker/jni/storage_device.c`, LD_PRELOAD of every app process after `libahl_d_appzygote` and before `libahl_d_path`, inherited by the programs it runs, and of the shell's) sends them for `/storage/emulated/0`, `/sdcard` and `/storage/self/primary` to `ahl.storage` (its stable AIDL by hand over libbinder_ndk), except `Android` and the own packages' `Android/data/PKG` and `Android/obb/PKG`, the sandbox' binds, and for the shell `Android/data` and `Android/obb` themselves (the volume's, as vold binds them with `MOUNT_MODE_EXTERNAL_ANDROID_WRITABLE`); before its constructor every call is the kernel's (an earlier preload's constructor: libbinder is not initialized yet); `Android/media` with the own directories in it is the daemon's, as on a device. A directory opened (`O_DIRECTORY`, `O_PATH`, or read only: the daemon's OPENDIR at the open) is a descriptor of the sandbox' skeleton that stands for it (`fdopendir`, `fstat`, the `*at` calls, `dup`, `fchdir`); `chdir` into the storage keeps the working directory in the process for relative paths and `getcwd`. Checked: nftw, fts with and without chdir, opendir+dirfd+fstatat, java.nio `Files.walk`/`Files.list`, toybox `ls` (part fuse). A listing's attributes are kept 1 s for `stat` (a gallery), dropped at any change made in the process. Compatibility, not a boundary: the sandbox shows no shared folder |
-| MediaProvider opens a file it redacts or transcodes, and the picker's, through vold's FUSE mount `/mnt/user/USER/emulated` (`openWithFuse`); its daemon finds the open it waits for by the thread's id, and takes the mount's device id (`lstat`) | no mount: in the system's packages (`AHL_MNT_USER`) `libahl_d_storage` sends the calls on such a path to `ahl.storage` as `/storage/emulated/...`, `open` with the thread's id; the broker puts it into the header as the pid for MediaProvider's uid alone. `st_dev` of a path is the volume's lower file system, that of the descriptors an open gives (the daemon's `CheckFdAccess` takes them) |
+| one FUSE mount of the volume, bind-mounted into every app's mount namespace; the kernel names the caller's uid | one FUSE mount per app sandbox, made before the sandbox in a user and mount namespace of its own (`box.sh`, `broker/jni/storagemount.c`), at `/storage/emulated/0`. `/dev/fuse` is open to no app. Every process has the desktop user's uid, so whose a request is comes from the mount it was made at. The other end of all mounts is one program (`broker/jni/storage.c`, started and watched by `ahl.StorageProgram`), which puts the app's uid into each request and hands it to MediaProvider's daemon. Every decision and every directory operation is MediaProvider's; the program knows only where the apps' own directories are |
+| vold binds an app's own `Android/data/PKG` and `Android/obb/PKG` over the mount | the sandbox binds them likewise. Another app's `Android/data/PKG`, `Android/obb/PKG` (but for an app that installs packages) and `Android/.uid-UID`, where the volume keeps a uid's own directories, are ENOENT; `Android` and its `data`, `obb` and `media` are moved, replaced and removed by nobody (EBUSY, as a mount) |
+| the shell's `Android` directories are the volume's | the same (a bind); the rest of the shell's storage is a mount with uid 2000 |
+| the mount `/mnt/user/USER/emulated`, by which MediaProvider opens a file it redacts or transcodes (`openWithFuse`; its daemon finds the open it waits for by the thread's id) | a mount there in the sandbox of the system's packages. They share it, so the program answers one process alone: MediaProvider's, which the broker names by its pid (held by a pidfd, its number in its own pid namespace checked); any other gets EACCES. The volume itself these packages have as the lower file system at `/storage/emulated` and `/data/media` |
+| an isolated process has no shared storage | Landlock refuses it the files; the program refuses its calls by its pid |
+| the kernel reads and writes a passthrough file itself | the program reads and writes it by the lower file's descriptor (kernel passthrough wants CAP_SYS_ADMIN) |
+| a file MediaProvider redacts or transcodes is read through the daemon | likewise, and never by way of the page cache, which would outlive the permission: `mmap` with `MAP_SHARED` of such a file is ENODEV |
 
-Checked by part fuse (an app's uid at each stage: none, pictures, location, revoked, partial access, all, MANAGE and its
-revocation, by hand and by path with Java's File API, the NDK's `fopen` and a program the app runs; writing and creating,
-ContentResolver `"r"` redacted through `/mnt/user`; a forked child; a gallery of 1000 pictures; the daemon killed and the
-volume mounted anew), parts files, folders and pidns.
+A process in a FUSE call does not end before the call is answered, so nothing here waits for ever: a killed process' calls are
+answered at once, any other's after 30 s (EIO), whatever MediaProvider does. A second process ends the program after 5 s when it is
+stopped, and the broker does when both are. When the program has ended, its mounts are gone: the broker starts it anew, puts the
+windows to the back, so that the activities stop and keep their state, and ends every sandbox with a mount of the old one, as vold
+ends the processes that use a volume. MediaProvider's own restart ends nothing: an open file goes on, a path is looked up again.
 
-Named deviations: direct system calls, static programs and programs without the inherited LD_PRELOAD
-find the sandbox' skeleton (ENOENT); a child forked without exec gets ENOENT (its parent's session); a directory's
-descriptor is the skeleton's to a direct system call (`getdents64`) and after exec, `O_PATH` of a file is EOPNOTSUPP, a
-working directory in the storage is the process' own (a program it runs starts in the kernel's); inotify/FileObserver
-are not supported; a directory's stream is the listing at `opendir`; the shell's `Android` is the volume's, with the
-hidden `.uid-UID` directories in it; another process' change may show in `stat` up to 1 s after a listing; arm64 code over the
-bridge needs a hook in its system call layer; redacted files come as a copy (another inode in `fstat`), AppFuse's
-proxies read only as a copy; `readlink(/proc/self/fd/N)` names the host's path; a metadata call costs some 30 µs over
-`ahl.storage` (part fuse's notes) instead of the kernel's cache, a read-only open the reader's 9 µs more.
+Each mount has a page cache and names of its own. What one app removes, moves or writes the program tells the others' kernels before it
+answers, and what MediaProvider tells is gone it has looked up again.
+
+Named deviations: what a program of the desktop changes shows after 1 s at most (`stat`; an open reads the file as it is);
+inotify/FileObserver tells what the sandbox itself does; a read-only descriptor of a file in the shared storage which one app hands another
+goes as a copy, since any call at the sender's mount has the sender's rights; AppFuse (`openProxyFileDescriptor`) has no mount yet.
 
 ### CTS of the shared storage
 
@@ -535,9 +539,8 @@ CtsMediaProviderTestCases. Their known failures (`data/cts-exceptions.txt`) are 
 | A device | Here | Tests |
 |---|---|---|
 | the emulated volume's lower file system is casefolded (ext4/f2fs `+F` on `/data/media`): names differ in case only once | the desktop's file system, case-sensitive | ScopedStorageDeviceTest#testCreateUpperCaseDeleteLowerCase, #testCreateLowerCaseDeleteUpperCase, #testCreateMixedCaseDeleteDifferentMixedCase, #testCacheConsistencyForCaseInsensitivity, #testInsertDefaultPrimaryCaseInsensitiveCheck, #testAndroidDataObbDoesNotForgetMount; MediaStore_FilesTest#testCaseSensitivity |
-| a ContentResolver descriptor with passthrough is a FUSE file (`readlink` of `/proc/self/fd/N`: `/mnt/user/...`) | no FUSE mount: the daemon's descriptor of the lower file (`/storage/emulated/...`) | ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath, #testOpenContentResolverFirstWriteContentResolver, #testOpenFilePathFirstWriteFilePath, #testOpenFilePathFirstWriteContentResolver, #testOpenContentResolverWriteOnly, #testOpenContentResolverDup |
 | without fuse-bpf an app can probe another app's `Android/data/PKG` and `Android/obb/PKG` (`ro.fuse.bpf.is_running` unset) | each sandbox has its own alone, as with fuse-bpf; the property stays unset, since the daemon would then take its BPF path | ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs |
-| a transcoded file (HEVC for an app without it) is a FUSE file: transcoded at the first read, written through the daemon, known again by its descriptor | transcoded at `open`, which gives a read-only copy: the same bytes, no write (EROFS), no way back to the original by the descriptor | CtsMediaProviderTranscodeTests' TranscodeTest: 13 tests, most measure how long the first read takes |
+| the descriptor of a transcoded file leads MediaProvider back to the original (`getOriginalMediaFormatFileDescriptor`) | it does not | CtsMediaProviderTranscodeTests' TranscodeTest#testGetOriginalMediaFormatFileDescriptor_onSuccess_returnsOriginalFileDescriptor |
 
 Picking media (ACTION_PICK): pictures and videos in Gallery2, which has no other part here (no icon, no VIEW), with its action
 bar also without a touchscreen; audio with AhlDesktopFiles' `AudioPicker`, since AOSP's MusicPicker is an empty placeholder:
