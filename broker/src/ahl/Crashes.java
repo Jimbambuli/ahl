@@ -17,12 +17,14 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The apps' /dev/socket/tombstoned_crash. A sandbox lets no process trace another, so bionic's handler writes an app's tombstone itself (debuggerd_fallback.cpp, as for every
- * process with no_new_privs) and no crash_dump runs. What crash_dump does beside it is done here: ActivityManagerService is told (/data/system/ndebugsocket) while the process
- * still waits in its handler, and tombstoned files the report. Whose it is says the kernel (SO_PEERCRED), not the report: an app speaks for its own process alone.
+ * The apps' /dev/socket/tombstoned_crash. An app's crash is dumped by AOSP's crash_dump, which bionic's handler runs in the app's sandbox; a process with no_new_privs (an isolated one,
+ * an app that set it) writes its tombstone itself (debuggerd_fallback.cpp). What neither reaches from there is done here: ActivityManagerService is told
+ * (/data/system/ndebugsocket) while the process still waits, and tombstoned files the report. Whose it is says the kernel (SO_PEERCRED): a process speaks for itself alone,
+ * crash_dump for a process of its own sandbox.
  */
 final class Crashes {
-    private static final String APPS = "/dev/socket/tombstoned_crash_apps", TOMBSTONED = "/dev/socket/tombstoned_crash", ACTIVITY_MANAGER = "/data/system/ndebugsocket";
+    private static final String APPS = "/dev/socket/tombstoned_crash_apps", TOMBSTONED = "/dev/socket/tombstoned_crash", ACTIVITY_MANAGER = "/data/system/ndebugsocket",
+            CRASH_DUMP = "/apex/com.android.runtime/bin/crash_dump64";
     // debuggerd's protocol.h: TombstonedCrashPacket {type, -, -, -, dump type, -, -, -, pid}
     private static final int PACKET = 12, DUMP_REQUEST = 0, COMPLETED_DUMP = 1, PERFORM_DUMP = 128, TOMBSTONE_PROTO = 4;
     private static final int LIMIT_MS = 10000, LIMIT_BYTES = 8 << 20, F_SETPIPE_SZ = 1031;
@@ -38,10 +40,12 @@ final class Crashes {
         ParcelFileDescriptor[] text = null, proto = null;
         try {
             pid = app.getPeerCredentials().getPid();
-            int uid = Rpc.uidOf(pid);
             app.setSoTimeout(1000);
             byte[] p = new byte[PACKET];
-            if (uid < 0 || Broker.context(uid) == null || app.getInputStream().read(p) != PACKET || p[0] != DUMP_REQUEST || p[4] != TOMBSTONE_PROTO) return;
+            if (app.getInputStream().read(p) != PACKET || p[0] != DUMP_REQUEST || p[4] != TOMBSTONE_PROTO) return;
+            if (Rpc.uidOf(pid) < 0) pid = dumped(pid, ByteBuffer.wrap(p, 8, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+            int uid = Rpc.uidOf(pid);
+            if (uid < 0 || Broker.context(uid) == null) return;
             text = ParcelFileDescriptor.createPipe(); proto = ParcelFileDescriptor.createPipe();
             // the process waits in its handler as long as its text, whose memory map alone is longer, is not read
             Os.fcntlInt(text[0].getFileDescriptor(), F_SETPIPE_SZ, 4096);
@@ -54,6 +58,39 @@ final class Crashes {
             file(pid, uid, t.toByteArray(), b.toByteArray());
         } catch (IOException | ErrnoException | RuntimeException e) { D.warn("broker: crash of pid " + pid + ": " + e); }
         finally { close(text); close(proto); }
+    }
+
+    /** The process crash_dump (dumper) names by its number in their sandbox, -1: none. An isolated process runs no program (jni/seal.h), so none stands behind a crash_dump. */
+    private static int dumped(int dumper, int inner) throws ErrnoException {
+        android.system.StructStat is = Os.stat("/proc/" + dumper + "/exe"), dump = Os.stat(CRASH_DUMP);
+        if (is.st_dev != dump.st_dev || is.st_ino != dump.st_ino) return -1;
+        final int sandbox = first(dumper);
+        String[] all = new java.io.File("/proc").list();
+        for (String d : all == null ? new String[0] : all) {
+            if (!d.matches("[0-9]+")) continue;
+            int p = Integer.parseInt(d);
+            if (Rpc.uidOf(p) >= 0 && status(p)[1] == inner && first(p) == sandbox) return p;
+        }
+        return -1;
+    }
+
+    /** the first process (number 1) of a process' pid namespace */
+    private static int first(int pid) {
+        int[] s = status(pid);
+        while (s[1] > 1) { pid = s[0]; s = status(pid); }
+        return s[1] == 1 ? pid : -1;
+    }
+
+    /** {its parent, its number in its own pid namespace} */
+    private static int[] status(int pid) {
+        int[] r = {-1, -1};
+        try {
+            for (String l : java.nio.file.Files.readAllLines(java.nio.file.Path.of("/proc/" + pid + "/status"))) {
+                if (l.startsWith("PPid:")) r[0] = Integer.parseInt(l.substring(5).trim());
+                else if (l.startsWith("NSpid:")) { String[] n = l.substring(6).trim().split("\\s+"); r[1] = Integer.parseInt(n[n.length - 1]); }
+            }
+        } catch (IOException | RuntimeException e) { return new int[] {-1, -1}; }
+        return r;
     }
 
     /** The report until the process has completed it. It writes the protobuf first, then the text: with the text's first part ActivityManagerService is told, then the rest is read. */
