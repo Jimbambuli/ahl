@@ -34,6 +34,8 @@ final class Commands {
             for (; i < a.length && a[i].startsWith("AHL_START_"); i++) env.put(a[i].substring(0, a[i].indexOf('=')), a[i].substring(a[i].indexOf('=') + 1));
             a = java.util.Arrays.copyOfRange(a, i, a.length - 1);
             int rc = 1;
+            try { SystemServices.awaitDisplay(); }   // apps start on a display that is on, as a device's user starts them
+            catch (ReflectiveOperationException | InterruptedException e) { D.warn("broker: command: " + e); }
             long id = Binder.clearCallingIdentity();
             Shell.CALL.set(new Shell.Call(env, l -> answer(s, "o" + l + "\n"), () -> gone(s)));
             try {

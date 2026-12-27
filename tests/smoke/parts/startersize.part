@@ -3,7 +3,7 @@
 group=2
 order=425
 files="appdrive.py notifyd.py pkg.sh startersizetest.sh"
-# the size of an app's windows from the command line (--size)
+# the size of an app's windows from the command line (--size), and of an app that starts the world
 part() {
   T0=$(date +%s); O=$LOGD/smoke-startersize
   open_part startersize || if guard $O env bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/startersizetest.sh > $O.txt 2>&1
