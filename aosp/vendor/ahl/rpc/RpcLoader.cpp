@@ -534,6 +534,11 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     struct stat st;
     struct statfs fs;
     if (flags < 0 || fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return fd;   // not sent anyway
+    // a directory of another view would show what is above it (openat ".."), which no mount of the receiver's sandbox hides
+    if (S_ISDIR(st.st_mode)) {
+        LOG(INFO) << "rpc: a descriptor of a directory for pid " << receiverPid << ": not handed on";
+        return -EACCES;
+    }
     if (!S_ISREG(st.st_mode) || fs.f_type == ANON_INODE_FS_MAGIC || fs.f_type == DMA_BUF_MAGIC) return fd;
     const bool path = (flags & O_PATH) != 0;
     if ((flags & O_ACCMODE) != O_RDONLY && !path) return fd;   // handed on for writing: it may
