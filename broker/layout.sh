@@ -73,9 +73,10 @@ AHL_LAYOUT="AHL 0.9.9 device world"
 ahl_settle() {
   local h=$1 n=1
   [ "$(cat $h/layout 2>/dev/null)" = "$AHL_LAYOUT" ] && return 0
-  if [ -f $h/layout ] || [ -e $h/reg/packages.conf ] || [[ "$(readlink $h/broker/dalvik-cache)$(readlink $h/broker/resource-cache)" == /run/* ]]; then
+  # (an empty file: the machine went down while it was written, the data are this layout's)
+  if [ -s $h/layout ] || [ -e $h/reg/packages.conf ] || [[ "$(readlink $h/broker/dalvik-cache)$(readlink $h/broker/resource-cache)" == /run/* ]]; then
     while [ -e $h.earlier-$n ]; do n=$((n+1)); done
     mv $h $h.earlier-$n && echo $h.earlier-$n
   fi
-  mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout
+  mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout.new && sync $h/layout.new && mv -f $h/layout.new $h/layout
 }

@@ -61,7 +61,7 @@ await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving ||
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
 mkdir -p $W
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
-  [ -z "$o" ] || echo "ahl: a data directory of another layout is kept unchanged in $o; nothing of it was taken over" >&2; fi
+  [ -z "$o" ] || { o="The data in $W are of another version of AHL. They are kept unchanged in $o; AHL starts empty."; echo "ahl: $o" >&2; [ -t 2 ] || tell_desktop "$o"; }; fi
 exec 8<&-
 mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
 
