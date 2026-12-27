@@ -35,11 +35,14 @@
 #include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <private/android_filesystem_config.h>
 #include <unistd.h>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <list>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -773,6 +776,160 @@ private:
     static binder::Status denied() { return binder::Status::fromExceptionCode(binder::Status::EX_SECURITY, "SELinux denied."); }
 };
 
+// The sockets of the app sandboxes: libbinder gives every connection a thread, which waits for its header without a limit. So one
+// thread here accepts them, waits for the header of each and hands the connection on (RpcServer's bootstrap socket). A socket has
+// at most kMaxWaiting connections without a header, the next ones wait in its queue, and as many sessions as its processes need.
+constexpr size_t kMaxWaiting = 64;
+constexpr auto kHeaderTime = std::chrono::seconds(30);
+struct Waiting {
+    android::base::unique_fd fd;
+    std::chrono::steady_clock::time_point until;
+};
+struct Gate {
+    std::string path;
+    android::base::unique_fd listener, server;   // server: the other end of the RpcServer's bootstrap socket
+    size_t maxSessions;
+    bool accepting = true;
+    std::list<Waiting> waiting;
+    std::vector<wp<RpcSession>> sessions;
+    std::list<std::chrono::steady_clock::time_point> asked;   // new sessions handed on, not made yet
+};
+std::mutex gGatesMutex;
+std::map<std::string, std::shared_ptr<Gate>> gGates;   // with gGatesMutex: by socket path
+int32_t gGateEpoll = -1;                               // with gGatesMutex: set once
+
+// libbinder's RpcConnectionHeader (RpcWireFormat.h): 16 bytes, the size of the session's id (0: a new one) in the last two, then the id
+enum class Header { kPart, kNew, kKnown, kEnded };
+Header headerOf(int32_t fd) {
+    uint8_t h[16 + 32];
+    const ssize_t n = recv(fd, h, sizeof h, MSG_PEEK | MSG_DONTWAIT);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) return Header::kEnded;
+    if (n < 16) return Header::kPart;
+    uint16_t id;
+    memcpy(&id, h + 14, sizeof id);
+    if (id == 0) return Header::kNew;
+    return n < 16 + std::min<ssize_t>(id, 32) ? Header::kPart : Header::kKnown;
+}
+
+// with gGatesMutex: how many sessions the socket has, and how many are about to be
+size_t sessionsOf(Gate& g) {
+    const auto old = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+    while (!g.asked.empty() && g.asked.front() < old) g.asked.pop_front();   // failed before it was made
+    std::erase_if(g.sessions, [](const wp<RpcSession>& s) { return s.promote() == nullptr; });
+    return g.sessions.size() + g.asked.size();
+}
+
+void gateSession(const std::string& path, const wp<RpcSession>& session) {
+    std::lock_guard<std::mutex> l(gGatesMutex);
+    auto g = gGates.find(path);
+    if (g == gGates.end()) return;
+    if (!g->second->asked.empty()) g->second->asked.pop_front();
+    g->second->sessions.push_back(session);
+}
+
+// hands fd on to the socket's RpcServer
+void handOn(Gate& g, int32_t fd, bool isNew) {
+    if (isNew && sessionsOf(g) >= g.maxSessions) {
+        LOG(ERROR) << "rpc: " << g.path << " has " << g.maxSessions << " sessions: no more";
+        return;
+    }
+    int32_t zero = 0;
+    iovec v{&zero, sizeof zero};
+    char c[CMSG_SPACE(sizeof(int32_t))] = {};
+    msghdr m = {};
+    m.msg_iov = &v;
+    m.msg_iovlen = 1;
+    m.msg_control = c;
+    m.msg_controllen = sizeof c;
+    cmsghdr* h = CMSG_FIRSTHDR(&m);
+    h->cmsg_level = SOL_SOCKET;
+    h->cmsg_type = SCM_RIGHTS;
+    h->cmsg_len = CMSG_LEN(sizeof(int32_t));
+    memcpy(CMSG_DATA(h), &fd, sizeof fd);
+    if (TEMP_FAILURE_RETRY(sendmsg(g.server.get(), &m, MSG_NOSIGNAL | MSG_DONTWAIT)) < 0) {
+        PLOG(ERROR) << "rpc: a connection to " << g.path << " not handed on";
+    } else if (isNew) {
+        g.asked.push_back(std::chrono::steady_clock::now());
+    }
+}
+
+void gateLoop() {
+    for (bool some = false;;) {   // some: connections wait, whose time ends
+        epoll_event e[32];
+        const int32_t n = epoll_wait(gGateEpoll, e, 32, some ? 1000 : -1);
+        const auto now = std::chrono::steady_clock::now();
+        bool full = false;
+        some = false;
+        {
+            std::lock_guard<std::mutex> l(gGatesMutex);
+            for (auto& [path, g] : gGates) {
+                for (int32_t i = 0; i < n; i++) {
+                    if (e[i].data.fd != g->listener.get()) continue;
+                    android::base::unique_fd c(accept4(e[i].data.fd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+                    if (!c.ok()) { full |= errno == EMFILE || errno == ENFILE; continue; }
+                    epoll_event w = {.events = EPOLLIN | EPOLLRDHUP | EPOLLET};
+                    w.data.fd = c.get();
+                    if (epoll_ctl(gGateEpoll, EPOLL_CTL_ADD, c.get(), &w) != 0) continue;
+                    g->waiting.push_back({std::move(c), now + kHeaderTime});
+                }
+                for (auto w = g->waiting.begin(); w != g->waiting.end();) {
+                    const bool ready = std::any_of(e, e + std::max(n, 0), [&w](const epoll_event& x) { return x.data.fd == w->fd.get(); });
+                    const Header h = ready ? headerOf(w->fd.get()) : Header::kPart;
+                    if (h == Header::kPart && now < w->until) { ++w; continue; }
+                    epoll_ctl(gGateEpoll, EPOLL_CTL_DEL, w->fd.get(), nullptr);
+                    if (h == Header::kNew || h == Header::kKnown) handOn(*g, w->fd.get(), h == Header::kNew);
+                    w = g->waiting.erase(w);
+                }
+                some |= !g->waiting.empty();
+                if (const bool more = g->waiting.size() < kMaxWaiting; more != g->accepting) {
+                    epoll_event a = {.events = more ? EPOLLIN : 0u};
+                    a.data.fd = g->listener.get();
+                    if (epoll_ctl(gGateEpoll, EPOLL_CTL_MOD, a.data.fd, &a) == 0) g->accepting = more;
+                }
+            }
+        }
+        if (full) usleep(10000);   // no descriptor free: until another connection ends
+    }
+}
+
+// path served through the gate: the bootstrap socket for its RpcServer, or -1
+android::base::unique_fd openGate(const std::string& path, size_t maxSessions) {
+    auto g = std::make_shared<Gate>();
+    g->path = path;
+    g->maxSessions = maxSessions;
+    sockaddr_un a = {};
+    a.sun_family = AF_UNIX;
+    if (path.size() >= sizeof a.sun_path) return {};
+    strcpy(a.sun_path, path.c_str());
+    const int32_t on = 1;   // as libbinder's own listening socket (RpcServer::setupRawSocketServer)
+    int32_t pair[2];
+    g->listener.reset(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+    if (!g->listener.ok() || setsockopt(g->listener.get(), SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0 ||
+        bind(g->listener.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(g->listener.get(), 50) != 0 ||
+        socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) {
+        PLOG(ERROR) << "rpc: " << path;
+        return {};
+    }
+    g->server.reset(pair[0]);
+    android::base::unique_fd bootstrap(pair[1]);
+    std::lock_guard<std::mutex> l(gGatesMutex);
+    if (gGateEpoll < 0) {
+        gGateEpoll = epoll_create1(EPOLL_CLOEXEC);
+        if (gGateEpoll < 0) return {};
+        std::thread(gateLoop).detach();
+    }
+    epoll_event e = {.events = EPOLLIN};
+    e.data.fd = g->listener.get();
+    if (epoll_ctl(gGateEpoll, EPOLL_CTL_ADD, g->listener.get(), &e) != 0) return {};
+    gGates[path] = g;
+    return bootstrap;
+}
+
+void closeGate(const std::string& path) {
+    std::lock_guard<std::mutex> l(gGatesMutex);
+    gGates.erase(path);   // its descriptors close and leave the epoll set
+}
+
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox, jstring context) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
@@ -787,15 +944,27 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         env->ReleaseStringUTFChars(context, c);
     }
     sp<RpcServer> server = RpcServer::make();
-    if (status_t st = server->setupUnixDomainServer(p.c_str()); st != OK) {
-        LOG(ERROR) << "setupUnixDomainServer " << p << ": " << statusToString(st);
+    const bool app = sandbox > 1;   // as in fdFilter
+    status_t st;
+    if (app) {
+        static const size_t ofUid = android::base::GetUintProperty<size_t>("ro.ahl.rpc.sessions", 128);
+        static const size_t ofIsolated = android::base::GetUintProperty<size_t>("ro.ahl.rpc.sessions_isolated", 8);
+        android::base::unique_fd bootstrap = openGate(p, uid % AID_USER_OFFSET >= AID_ISOLATED_START ? ofIsolated : ofUid);
+        st = bootstrap.ok() ? server->setupUnixDomainSocketBootstrapServer(std::move(bootstrap)) : UNKNOWN_ERROR;
+    } else {
+        st = server->setupUnixDomainServer(p.c_str());
+    }
+    if (st != OK) {
+        LOG(ERROR) << "rpc: no server at " << p << ": " << statusToString(st);
+        if (app) closeGate(p);
         return JNI_FALSE;
     }
     sp<IBinder> rootBinder = ibinderForJavaObject(env, root);
     sp<IBinder> denied = sp<DeniedServiceManager>::make();
     server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
-    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid](wp<RpcSession> weak, const void*, size_t) {
+    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid, app, p](wp<RpcSession> weak, const void*, size_t) {
+        if (app) gateSession(p, weak);
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
@@ -1090,6 +1259,7 @@ void rpcStop(JNIEnv* env, jclass, jstring path) {
     auto it = gServers.find(p);
     if (it == gServers.end()) return;
     unlink(p.c_str());
+    closeGate(p);
     std::thread([server = it->second] { server->shutdown(); }).detach();   // waits for its sessions' threads
     gServers.erase(it);
 }
