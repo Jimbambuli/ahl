@@ -230,7 +230,13 @@ build() {
   mkdir -p $W/aucls $W/audex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/aucls $(find $R/tests/apps/audtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/audex $(find $W/aucls -name '*.class')
-  $AAPT2 compile -o $W/aures.zip --dir $R/tests/apps/audtest/res   # a notification sound of its own
+  cp -r $R/tests/apps/audtest/res $W/aures   # a notification sound of its own; an image of 30000 x 30000 pixels, not scaled to the display's density
+  mkdir -p $W/aures/raw-nodpi; python3 -I - $W/aures/raw-nodpi/big.png <<'PY' || return 1
+import struct, sys, zlib
+n = 30000; chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 1, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(bytes(n * (n // 8 + 1)), 9)) + chunk(b'IEND', b''))
+PY
+  $AAPT2 compile -o $W/aures.zip --dir $W/aures
   $AAPT2 link --manifest $R/tests/apps/audtest/AndroidManifest.xml -I $S/android.jar -o $W/audtest.apk $W/aures.zip
   (cd $W/audex && $JDK/bin/jar -u -M -f $W/audtest.apk classes.dex)
   # (arm64: atomics inline, as without -nostdlib the compiler-rt builtins would be missing)

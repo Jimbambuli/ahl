@@ -446,12 +446,9 @@ final class DesktopTasks {
 
     /** "icon ID SIZE" with a memfd of SIZE x SIZE premultiplied ARGB8888 pixels: the base activity's icon, for the toplevel (xdg-toplevel-icon-v1) */
     private static void tellIcon(android.content.Context ctx, int id, ComponentName base) {
-        android.graphics.drawable.Drawable d;
-        try { d = ctx.getPackageManager().getActivityInfo(base, 0).loadIcon(ctx.getPackageManager()); }
+        android.graphics.Bitmap b;
+        try { b = Icons.bitmap(ctx.getPackageManager().getActivityInfo(base, 0), ctx.getPackageManager(), ICON); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { return; }
-        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(ICON, ICON, android.graphics.Bitmap.Config.ARGB_8888);
-        d.setBounds(0, 0, ICON, ICON);
-        d.draw(new android.graphics.Canvas(b));
         java.nio.ByteBuffer px = java.nio.ByteBuffer.allocate(ICON * ICON * 4);
         b.copyPixelsToBuffer(px);
         b.recycle();

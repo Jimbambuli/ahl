@@ -69,8 +69,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             if (toastToken != null) hide();
             Context pc = DesktopNotifications.packageContext(pkg, UserHandle.getUserHandleForUid(uid));
             CharSequence label = DesktopNotifications.label(pc, pkg);
-            android.graphics.Bitmap icon = null;
-            try { icon = DesktopNotifications.bitmap(pc.getPackageManager().getApplicationIcon(pkg)); } catch (Exception e) { }
+            android.graphics.Bitmap icon = Icons.bitmap(pkg, pc, DesktopNotifications.ICON_PX);
             toastId = DesktopNotifications.post(null, pkg, label, text, null, icon, DesktopNotifications.NORMAL, false,
                     java.util.Collections.emptyList(), true, false, false, null);
             toastPkg = pkg; toastToken = token; toastCallback = callback;

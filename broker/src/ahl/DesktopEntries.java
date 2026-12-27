@@ -4,8 +4,6 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -71,7 +69,7 @@ final class DesktopEntries {
             CharSequence local = null;
             if (desk != null) { c.setLocale(desk); local = label(ctx.createConfigurationContext(c), ai, pkg); }
             // the icon: 256 px as the launcher draws it (adaptive icons: foreground on background in the system mask)
-            Drawable d = ai.loadIcon(ctx.getPackageManager());
+            Bitmap d = Icons.bitmap(ai, ctx.getPackageManager(), 256);
             // the desktop gives a link or a file (Shell.startFile) with %u
             String links = links(filters) + ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? "" : fileTypes(filters));
             if (update && !newTypes(pkg, links)) return;
@@ -110,27 +108,22 @@ final class DesktopEntries {
                 .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).isEmpty();
     }
 
-    private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Drawable d, String args, String mime, boolean update)
+    private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Bitmap icon, String args, String mime, boolean update)
             throws java.io.IOException, Dbus.Error {
         java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
-        if (d != null) {
-            Bitmap b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888);
-            d.setBounds(0, 0, 256, 256);
-            d.draw(new Canvas(b));
-            b.compress(Bitmap.CompressFormat.PNG, 100, png);
-        }
+        if (icon != null) icon.compress(Bitmap.CompressFormat.PNG, 100, png);
         String cli = System.getenv("AHL_CLI");
         List<String> e = new ArrayList<>(List.of("Type=Application", "Name=" + value(name)));
         if (local != null && !local.toString().equals(name.toString())) e.add("Name[" + desk.getLanguage() + "]=" + value(local));
         e.add("Exec=" + quote(PORTAL || cli == null || cli.isEmpty() ? "ahl" : cli) + " " + args);
         if (!mime.isEmpty()) e.add("MimeType=" + mime);
-        if (d != null && !PORTAL) e.add("Icon=" + PREFIX + key);
+        if (icon != null && !PORTAL) e.add("Icon=" + PREFIX + key);
         e.addAll(List.of("Terminal=false", "StartupNotify=true", "Categories=Utility;", "StartupWMClass=" + (PORTAL ? PREFIX + pkg : pkg), "X-AHL-Package=" + pkg));
         String text = text(e);
         if (PORTAL) { portal(key, name(local, name), png.toByteArray(), text, update); return; }
         File ic = icon(data, key);
         ic.getParentFile().mkdirs();
-        if (d != null) {
+        if (icon != null) {
             File i = new File(ic.getPath() + ".tmp");
             try (FileOutputStream o = new FileOutputStream(i)) { png.writeTo(o); }
             Files.move(i.toPath(), ic.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -251,9 +244,9 @@ final class DesktopEntries {
         catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); }
     }
 
-    private static boolean shortcut(String pkg, String id, CharSequence label, Drawable icon) {
+    private static boolean shortcut(String pkg, String id, CharSequence label, Bitmap icon) {
         try {
-            Drawable d = icon != null ? icon : SystemServices.ctx.getPackageManager().getApplicationIcon(pkg);
+            Bitmap d = icon != null ? icon : Icons.bitmap(pkg, SystemServices.ctx, 256);
             write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + pkg + " " + shortcutArg(id), "", false);
             return true;
         } catch (Throwable e) {
@@ -262,14 +255,12 @@ final class DesktopEntries {
         }
     }
 
-    private static Drawable shortcutIcon(android.content.pm.ShortcutServiceInternal s, String launcher, String pkg, String id) {
+    private static Bitmap shortcutIcon(android.content.pm.ShortcutServiceInternal s, String launcher, String pkg, String id) {
         try {
             int res = s.getShortcutIconResId(0, launcher, pkg, id, 0);
-            if (res != 0) return SystemServices.ctx.getPackageManager().getResourcesForApplication(pkg).getDrawable(res, null);
+            if (res != 0) return Icons.bitmap(android.graphics.drawable.Icon.createWithResource(pkg, res), SystemServices.ctx, 256);
             try (android.os.ParcelFileDescriptor fd = s.getShortcutIconFd(0, launcher, pkg, id, 0)) {
-                if (fd == null) return null;
-                Bitmap b = android.graphics.BitmapFactory.decodeFileDescriptor(fd.getFileDescriptor());
-                return b == null ? null : new android.graphics.drawable.BitmapDrawable(SystemServices.ctx.getResources(), b);
+                return fd == null ? null : Icons.bitmap(android.graphics.ImageDecoder.createSource(() -> new android.content.res.AssetFileDescriptor(fd, 0, -1)), "shortcut " + pkg + "/" + id, 256);
             }
         } catch (Exception e) {
             D.warn("broker: icon of shortcut " + pkg + "/" + id + ": " + e);

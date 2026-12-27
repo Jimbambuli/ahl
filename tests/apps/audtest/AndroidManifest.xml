@@ -14,5 +14,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider android:name=".Late" android:authorities="io.github.jimbambuli.ahl.audtest.late" android:exported="true" />
     </application>
 </manifest>
