@@ -116,7 +116,8 @@ if [ "$role" = hal ]; then
     [ -n "${ad[*]}" ] && { hb+=(--bind ${ad[0]} /data --dir /mnt/expand); for a in "${ad[@]:1}"; do hb+=(--bind $a $a); done; }   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
     # /dev/hwbinder as on a device without HIDL services: libhidl only checks it is there (keystore2 dereferences a null manager without it)
     hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
-    hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --disable-userns --uid $uid --gid $uid)
+    hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --unshare-user --disable-userns --uid $uid --gid $uid)
+    [ -n "$AHL_HAL_PIDS" ] || hb+=(--dev-bind-try /dev/udmabuf /dev/udmabuf)   # (lmkd and tombstoned have no graphics buffers)
     [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
     hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
     [ -n "$AHL_HAL_PIDS" ] && [ -n "$AHL_TEST_MEMINFO" ] && hb+=(--ro-bind $AHL_TEST_MEMINFO /proc/meminfo)   # a test's meminfo for lmkd (tests/smoke/lmkdswap.sh), never set otherwise
@@ -129,7 +130,7 @@ if [ "$role" = hal ]; then
     fs=(--sandbox --watch-bus $fp --forward-fd=200 --forward-fd=5); [ -n "${hn[*]}" ] || fs+=(--no-network); [ -n "$sd" ] && ahl_expose $sd
     ahl_expose -ro $WP $P
     # /dev/udmabuf (natively bound in): a portal sub-sandbox has no device but /dev/dri's, so its descriptor is passed (minigbm's buffers)
-    [ -c /dev/udmabuf ] && exec 7<>/dev/udmabuf && fs+=(--forward-fd=7)
+    [ -z "$AHL_HAL_PIDS" ] && [ -c /dev/udmabuf ] && exec 7<>/dev/udmabuf && fs+=(--forward-fd=7)
     # logd's socket: a hard link in a view of its own (the world's /dev/socket has every service's init sockets)
     [ -S $DW/socket/logdw ] && { [ -S $LW/logdw ] || { mkdir -p $LW && ln -L $DW/socket/logdw $LW/logdw; } || [ -S $LW/logdw ]; } && ahl_expose $LW
     [ -n "$VS" ] && ahl_expose $VS
