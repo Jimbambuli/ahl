@@ -13,9 +13,9 @@
     <string name="setup_microg">microG einrichten…</string>
     <string name="background">Ohne offene App weiterlaufen</string>
     <string name="background_always">Immer</string>
-    <string name="background_hint">So lange nach dem Schliessen der letzten App beendet sich AHL. Danach kommen Nachrichten, Erinnerungen und geplante Downloads von Apps erst an, wenn Sie wieder eine App öffnen. AHL bleibt, solange Musik, ein Anruf, eine Navigation oder ein Download läuft oder ein Wecker gestellt ist.</string>
-    <string name="background_hint_none">AHL beendet sich mit der letzten App. Die nächste App startet dann etwas langsamer. Bis dahin kommen Nachrichten, Erinnerungen und geplante Downloads von Apps nicht an. AHL bleibt, solange Musik, ein Anruf, die Navigation oder ein Download läuft oder ein Wecker gestellt ist.</string>
-    <string name="background_hint_always">AHL läuft weiter und startet mit der Desktop-Sitzung. Nur so kommen Nachrichten ohne offene App sicher an. Braucht dauerhaft etwas Arbeitsspeicher.</string>
+    <string name="background_hint">So lange nach der letzten App beendet sich AHL. Danach kommen keine Nachrichten von Apps mehr an.</string>
+    <string name="background_hint_none">AHL beendet sich mit der letzten App. Danach kommen keine Nachrichten von Apps mehr an.</string>
+    <string name="background_hint_always">AHL läuft weiter und startet mit der Desktop-Sitzung. Das braucht dauerhaft etwas Arbeitsspeicher.</string>
     <string name="about">Über AHL</string>
     <string name="self_test">Selbsttest</string>
     <string name="self_test_none">keine Werte gemeldet</string>
@@ -116,9 +116,7 @@
     <string name="install_anyway">Trotzdem installieren</string>
     <string name="only_32bit">%1$s ist eine 32-Bit-App. AHL führt nur 64-Bit-Apps aus.</string>
     <string name="install_other_apps">Installieren unbekannter Apps</string>
-    <string name="widget_add">Widget hinzufügen…</string>
     <string name="pin_shortcut_q">«%1$s» von %2$s zum Menü hinzufügen?</string>
-    <string name="pin_widget_q">Widget «%1$s» von %2$s hinzufügen?</string>
     <string name="pin_add">Hinzufügen</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Grösse</string>
@@ -265,10 +263,13 @@
     <string name="privacy_location_none">Der Desktop hat keinen Standortdienst</string>
     <string name="privacy_not_asked">Noch nicht gefragt</string>
     <string name="privacy_autostart">Mit der Desktop-Sitzung starten</string>
-    <string name="privacy_autostart_entry">Erlaubt: AHL startet mit der Sitzung, weil ein Wecker gestellt ist oder es immer weiterläuft</string>
+    <string name="privacy_autostart_entry">Ja</string>
     <string name="privacy_autostart_refused">Vom Desktop verweigert</string>
-    <string name="privacy_autostart_none">Jetzt nicht nötig: kein Wecker ist gestellt, und AHL läuft nicht immer weiter</string>
+    <string name="privacy_autostart_none">Nein, nicht nötig</string>
     <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Sie werden in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen geändert.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Zertifikate zusätzlich prüfen</string>
+    <string name="certificate_list_hint">Lädt täglich eine Liste von Google (gstatic.com)</string>
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
     <string name="screen_lock">Bildschirmsperre</string>
@@ -310,9 +311,7 @@
     <string name="splash_screen">Startbild</string>
     <string name="splash_screen_hint">Zeigt AHL und den Fortschritt des Starts vom Klick, bis sich das Fenster der App öffnet.</string>
     <string name="desktop_start">Hintergrund und Autostart</string>
-    <string name="desktop_autostart_text">Solange ein Wecker gestellt ist oder wenn es immer weiterläuft, trägt sich AHL in den Autostart des Desktops ein, damit es nach der nächsten Anmeldung läuft.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Jedes Widget in einem eigenen Fenster auf dem Desktop</string>
+    <string name="desktop_autostart_text">Nur bei gestelltem Wecker oder Einstellung «Immer».</string>
     <!-- About AHL -->
     <string name="about_what">Android-Apps auf dem Linux-Desktop</string>
     <string name="about_versions_title">Versionen</string>
@@ -495,9 +494,11 @@
     <string name="life_transfer">Überträgt Dateien: %1$s</string>
     <string name="life_alarm">Wecker oder Timer: %1$s (%2$s)</string>
     <string name="life_always">Eingestellt: läuft immer weiter</string>
-    <string name="life_none">Nichts mehr zu tun: AHL beendet sich von selbst</string>
+    <string name="life_none">Nur AHL Settings ist offen</string>
     <string name="tray">Symbol im Systemabschnitt</string>
     <string name="tray_hint">Sichtbar, solange AHL läuft. Das Menü zeigt offene und zuletzt benutzte Apps und «AHL beenden».</string>
+    <string name="tray_starting">AHL startet</string>
+    <string name="tray_ending">AHL wird beendet</string>
     <string name="tray_running">AHL läuft</string>
     <string name="tray_always">AHL läuft immer</string>
     <string name="tray_why">AHL läuft: %1$s</string>

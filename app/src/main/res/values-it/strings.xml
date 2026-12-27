@@ -13,9 +13,9 @@
     <string name="setup_microg">Configura microG…</string>
     <string name="background">Resta attivo senza app aperte</string>
     <string name="background_always">Sempre</string>
-    <string name="background_hint">Trascorso questo tempo dalla chiusura dell\'ultima app, AHL termina. Da quel momento messaggi, promemoria e download pianificati delle app arrivano solo quando apri di nuovo un\'app. AHL resta attivo finché sono in corso musica, una chiamata, la navigazione o un download, oppure è impostata una sveglia.</string>
-    <string name="background_hint_none">AHL termina con l\'ultima app. La successiva si avvia un po\' più lentamente. Fino ad allora non arrivano messaggi, promemoria e download pianificati delle app. AHL resta attivo finché sono in corso musica, una chiamata, la navigazione o un download, o è impostata una sveglia.</string>
-    <string name="background_hint_always">AHL resta attivo e si avvia con la sessione del desktop. Solo così i messaggi arrivano in modo affidabile senza un\'app aperta. Richiede sempre un po\' di memoria.</string>
+    <string name="background_hint">AHL si chiude dopo questo tempo dall\'ultima app. Da quel momento i messaggi delle app non arrivano più.</string>
+    <string name="background_hint_none">AHL si chiude con l\'ultima app. Da quel momento i messaggi delle app non arrivano più.</string>
+    <string name="background_hint_always">AHL resta attivo e si avvia con la sessione del desktop. Richiede sempre un po\' di memoria.</string>
     <string name="about">Informazioni su AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nessun valore segnalato</string>
@@ -118,9 +118,7 @@
     <string name="install_anyway">Installa comunque</string>
     <string name="only_32bit">%1$s è un\'app a 32 bit. AHL esegue solo app a 64 bit.</string>
     <string name="install_other_apps">Installa app sconosciute</string>
-    <string name="widget_add">Aggiungi widget…</string>
     <string name="pin_shortcut_q">Aggiungere «%1$s» di %2$s al menu?</string>
-    <string name="pin_widget_q">Aggiungere il widget «%1$s» di %2$s?</string>
     <string name="pin_add">Aggiungi</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Dimensione</string>
@@ -267,10 +265,13 @@
     <string name="privacy_location_none">Il desktop non ha un servizio di localizzazione</string>
     <string name="privacy_not_asked">Non ancora richiesto</string>
     <string name="privacy_autostart">Avvia con la sessione del desktop</string>
-    <string name="privacy_autostart_entry">Consentito: AHL si avvia con la sessione perché è impostata una sveglia o perché resta sempre attivo</string>
+    <string name="privacy_autostart_entry">Sì</string>
     <string name="privacy_autostart_refused">Rifiutato dal desktop</string>
-    <string name="privacy_autostart_none">Non necessario ora: nessuna sveglia è impostata e AHL non resta sempre attivo</string>
+    <string name="privacy_autostart_none">No, non serve</string>
     <string name="privacy_desktop_text">Il desktop conserva queste decisioni. Si modificano nelle impostazioni del desktop per le applicazioni e le relative autorizzazioni.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Verifica aggiuntiva dei certificati</string>
+    <string name="certificate_list_hint">Scarica ogni giorno un elenco da Google (gstatic.com)</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
     <string name="screen_lock">Blocco schermo</string>
@@ -312,9 +313,7 @@
     <string name="splash_screen">Schermata di avvio</string>
     <string name="splash_screen_hint">Mostra AHL e l\'avanzamento dell\'avvio dal clic fino all\'apertura della finestra dell\'app.</string>
     <string name="desktop_start">Background e avvio automatico</string>
-    <string name="desktop_autostart_text">Finché è impostata una sveglia, o se resta sempre attivo, AHL si inserisce nell\'avvio automatico del desktop, così è attivo dopo il prossimo accesso.</string>
-    <string name="desktop_widgets">Widget</string>
-    <string name="desktop_widgets_hint">Ogni widget in una finestra propria sul desktop</string>
+    <string name="desktop_autostart_text">Solo con una sveglia impostata o con l\'impostazione «Sempre».</string>
     <!-- About AHL -->
     <string name="about_what">App Android sul desktop Linux</string>
     <string name="about_versions_title">Versioni</string>
@@ -497,9 +496,11 @@
     <string name="life_transfer">Trasferimento di file: %1$s</string>
     <string name="life_alarm">Sveglia o timer: %1$s (%2$s)</string>
     <string name="life_always">Impostato per restare sempre in esecuzione</string>
-    <string name="life_none">Niente più da fare: AHL si chiude da solo</string>
+    <string name="life_none">È aperto solo AHL Settings</string>
     <string name="tray">Icona nel vassoio di sistema</string>
     <string name="tray_hint">Visibile finché AHL è in esecuzione. Il menu mostra le app aperte, quelle usate di recente e «Chiudi AHL».</string>
+    <string name="tray_starting">AHL si sta avviando</string>
+    <string name="tray_ending">AHL si sta chiudendo</string>
     <string name="tray_running">AHL è in esecuzione</string>
     <string name="tray_always">AHL è sempre in esecuzione</string>
     <string name="tray_why">AHL è in esecuzione: %1$s</string>

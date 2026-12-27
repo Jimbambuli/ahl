@@ -13,9 +13,9 @@
     <string name="setup_microg">Налаштувати microG…</string>
     <string name="background">Працювати без відкритих застосунків</string>
     <string name="background_always">Завжди</string>
-    <string name="background_hint">Через цей час після закриття останнього застосунку AHL завершує роботу. Після цього повідомлення, нагадування та заплановані завантаження застосунків надійдуть, лише коли ви знову відкриєте застосунок. AHL працює далі, поки триває музика, виклик, навігація чи завантаження або встановлено будильник.</string>
-    <string name="background_hint_none">AHL завершується разом з останнім застосунком. Наступний запуститься трохи повільніше. До того часу повідомлення, нагадування та заплановані завантаження застосунків не надходять. AHL працює далі, поки триває музика, дзвінок, навігація чи завантаження або встановлено будильник.</string>
-    <string name="background_hint_always">AHL працює далі й запускається разом із сеансом робочого столу. Лише так повідомлення надійно надходять без відкритих застосунків. Постійно потрібно трохи пам’яті.</string>
+    <string name="background_hint">Через цей час після останнього застосунку AHL завершує роботу. Після цього повідомлення застосунків не надходять.</string>
+    <string name="background_hint_none">AHL завершується разом з останнім застосунком. Після цього повідомлення застосунків не надходять.</string>
+    <string name="background_hint_always">AHL працює далі й запускається разом із сеансом робочого столу. Постійно потрібно трохи пам’яті.</string>
     <string name="about">Про AHL</string>
     <string name="self_test">Самоперевірка</string>
     <string name="self_test_none">значення не повідомлено</string>
@@ -120,9 +120,7 @@
     <string name="install_anyway">Усе одно встановити</string>
     <string name="only_32bit">%1$s — 32-бітний застосунок. AHL запускає лише 64-бітні застосунки.</string>
     <string name="install_other_apps">Встановлювати невідомі додатки</string>
-    <string name="widget_add">Додати віджет…</string>
     <string name="pin_shortcut_q">Додати «%1$s» з %2$s до меню?</string>
-    <string name="pin_widget_q">Додати віджет «%1$s» з %2$s?</string>
     <string name="pin_add">Додати</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Розмір</string>
@@ -269,10 +267,13 @@
     <string name="privacy_location_none">Робочий стіл не має служби визначення місцезнаходження</string>
     <string name="privacy_not_asked">Ще не запитувалося</string>
     <string name="privacy_autostart">Запускати разом із сеансом робочого столу</string>
-    <string name="privacy_autostart_entry">Дозволено: AHL запускається із сеансом, бо встановлено будильник або він працює завжди</string>
+    <string name="privacy_autostart_entry">Так</string>
     <string name="privacy_autostart_refused">Відхилено робочим столом</string>
-    <string name="privacy_autostart_none">Зараз не потрібно: будильник не встановлено, і AHL не працює постійно</string>
+    <string name="privacy_autostart_none">Ні, не потрібно</string>
     <string name="privacy_desktop_text">Ці рішення зберігає робочий стіл. Їх змінюють у налаштуваннях робочого столу для застосунків і їхніх дозволів.</string>
+    <string name="internet">Інтернет</string>
+    <string name="certificate_list">Додатково перевіряти сертифікати</string>
+    <string name="certificate_list_hint">Щодня завантажує список від Google (gstatic.com)</string>
     <string name="privacy_android">Конфіденційність</string>
     <string name="privacy_android_hint">Сторінка конфіденційності Android: панель конфіденційності з останніми зверненнями застосунків, менеджер дозволів</string>
     <string name="screen_lock">Блокування екрана</string>
@@ -314,9 +315,7 @@
     <string name="splash_screen">Заставка</string>
     <string name="splash_screen_hint">Показує AHL і перебіг запуску від клацання до відкриття вікна застосунку.</string>
     <string name="desktop_start">Фоновий режим та автозапуск</string>
-    <string name="desktop_autostart_text">Поки встановлено будильник або якщо він має працювати завжди, AHL додає себе в автозапуск робочого столу, щоб працювати після наступного входу.</string>
-    <string name="desktop_widgets">Віджети</string>
-    <string name="desktop_widgets_hint">Кожен віджет в окремому вікні на робочому столі</string>
+    <string name="desktop_autostart_text">Лише якщо встановлено будильник або вибрано «Завжди».</string>
     <!-- About AHL -->
     <string name="about_what">Застосунки Android на робочому столі Linux</string>
     <string name="about_versions_title">Версії</string>
@@ -499,9 +498,11 @@
     <string name="life_transfer">Передає файли: %1$s</string>
     <string name="life_alarm">Будильник або таймер: %1$s (%2$s)</string>
     <string name="life_always">Налаштовано: працює завжди</string>
-    <string name="life_none">Більше нічого робити: AHL завершиться сам</string>
+    <string name="life_none">Відкрито лише AHL Settings</string>
     <string name="tray">Значок у системному лотку</string>
     <string name="tray_hint">Видно, поки AHL працює. У меню: відкриті та нещодавні застосунки й «Завершити AHL».</string>
+    <string name="tray_starting">AHL запускається</string>
+    <string name="tray_ending">AHL завершується</string>
     <string name="tray_running">AHL працює</string>
     <string name="tray_always">AHL працює завжди</string>
     <string name="tray_why">AHL працює: %1$s</string>

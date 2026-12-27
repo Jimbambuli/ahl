@@ -95,13 +95,13 @@
     <item name="microg_daily" type="id" />
     <item name="microg_update" type="id" />
     <!-- AHL's own rows -->
-    <item name="add_widget" type="id" />
     <item name="background_time" type="id" />
     <item name="background_value" type="id" />
     <item name="background_hint" type="id" />
     <item name="running_why" type="id" />
     <item name="tray" type="id" />
     <item name="splash_screen" type="id" />
+    <item name="certificate_list" type="id" />
     <item name="folder_downloads" type="id" />
     <item name="folder_documents" type="id" />
     <item name="folder_pictures" type="id" />

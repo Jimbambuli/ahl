@@ -13,9 +13,9 @@
     <string name="setup_microg">Set up microG…</string>
     <string name="background">Keep running without an open app</string>
     <string name="background_always">Always</string>
-    <string name="background_hint">This long after the last app is closed, AHL ends. From then on, messages, reminders and planned downloads of apps do not arrive until you open an app again. AHL stays while music, a call, navigation or a download runs, or an alarm is set.</string>
-    <string name="background_hint_none">AHL ends with the last app. The next app takes a little longer to start. Until then, messages, reminders and planned downloads of apps do not arrive. AHL stays while music, a call, navigation or a download runs, or an alarm is set.</string>
-    <string name="background_hint_always">AHL keeps running and starts with the desktop session. Only then do messages reliably arrive without an open app. This always needs some memory.</string>
+    <string name="background_hint">This long after the last app, AHL ends. After that, no messages for apps arrive.</string>
+    <string name="background_hint_none">AHL ends with the last app. After that, no messages for apps arrive.</string>
+    <string name="background_hint_always">AHL keeps running and starts with the desktop session. This always needs some memory.</string>
     <string name="about">About AHL</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>
@@ -116,9 +116,7 @@
     <string name="install_anyway">Install anyway</string>
     <string name="only_32bit">%1$s is a 32-bit app. AHL runs only 64-bit apps.</string>
     <string name="install_other_apps">Install unknown apps</string>
-    <string name="widget_add">Add widget…</string>
     <string name="pin_shortcut_q">Add «%1$s» of %2$s to the menu?</string>
-    <string name="pin_widget_q">Add the widget «%1$s» of %2$s?</string>
     <string name="pin_add">Add</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Size</string>
@@ -268,10 +266,13 @@
     <string name="privacy_location_none">The desktop has no location service</string>
     <string name="privacy_not_asked">Not asked yet</string>
     <string name="privacy_autostart">Start with the desktop session</string>
-    <string name="privacy_autostart_entry">Allowed: AHL starts with the session, because an alarm is set or it always keeps running</string>
+    <string name="privacy_autostart_entry">Yes</string>
     <string name="privacy_autostart_refused">Refused by the desktop</string>
-    <string name="privacy_autostart_none">Not needed now: no alarm is set, and AHL does not always keep running</string>
+    <string name="privacy_autostart_none">No, not needed</string>
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Also check certificates</string>
+    <string name="certificate_list_hint">Downloads a list from Google each day (gstatic.com)</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
     <string name="screen_lock">Screen lock</string>
@@ -314,9 +315,7 @@
     <string name="splash_screen">Splash screen</string>
     <string name="splash_screen_hint">Shows AHL and the progress of the start from the click until the app\'s window opens.</string>
     <string name="desktop_start">Background and autostart</string>
-    <string name="desktop_autostart_text">While an alarm is set, or if it always keeps running, AHL puts itself into the desktop\'s autostart, so that it runs after the next login.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Each widget in a window of its own on the desktop</string>
+    <string name="desktop_autostart_text">Only with an alarm set or the setting “Always”.</string>
     <!-- About AHL -->
     <string name="about_what">Android apps on the Linux desktop</string>
     <string name="about_versions_title">Versions</string>
@@ -501,9 +500,11 @@
     <string name="life_transfer">Transferring files: %1$s</string>
     <string name="life_alarm">Alarm or timer: %1$s (%2$s)</string>
     <string name="life_always">Set to always keep running</string>
-    <string name="life_none">Nothing left to do: AHL ends by itself</string>
+    <string name="life_none">Only AHL Settings is open</string>
     <string name="tray">Icon in the system tray</string>
     <string name="tray_hint">Shown while AHL is running. Its menu has the open apps, the ones used recently and «Quit AHL».</string>
+    <string name="tray_starting">AHL is starting</string>
+    <string name="tray_ending">AHL is ending</string>
     <string name="tray_running">AHL is running</string>
     <string name="tray_always">AHL always keeps running</string>
     <string name="tray_why">AHL is running: %1$s</string>

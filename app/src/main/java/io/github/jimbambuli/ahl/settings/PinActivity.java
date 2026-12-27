@@ -1,7 +1,5 @@
 package io.github.jimbambuli.ahl.settings;
 
-import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProviderInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
@@ -11,7 +9,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-/** The default launcher's confirmation of a pin request: «Add» accepts a shortcut (the system gives it a menu entry) or binds a widget to our host and opens its window. */
+/** The default launcher's confirmation of a pin request: «Add» accepts a shortcut (the system gives it a menu entry). */
 public final class PinActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle state) {
@@ -21,40 +19,15 @@ public final class PinActivity extends AppCompatActivity {
             finish();
             return;
         }
-        PackageManager pm = getPackageManager();
-        String message;
-        if (r.getRequestType() == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT) {
-            ShortcutInfo s = r.getShortcutInfo();
-            message = getString(R.string.pin_shortcut_q, s.getShortLabel(), appLabel(s.getPackage()));
-        } else {
-            AppWidgetProviderInfo p = r.getAppWidgetProviderInfo(this);
-            message = getString(R.string.pin_widget_q, p.loadLabel(pm), appLabel(p.provider.getPackageName()));
-        }
+        ShortcutInfo s = r.getShortcutInfo();
         new MaterialAlertDialogBuilder(this)
-                .setMessage(message)
+                .setMessage(getString(R.string.pin_shortcut_q, s.getShortLabel(), appLabel(s.getPackage())))
                 .setPositiveButton(R.string.pin_add, (d, w) -> {
-                    accept(r);
+                    r.accept();
                     finish();
                 })
                 .setNegativeButton(android.R.string.cancel, (d, w) -> finish())
                 .setOnCancelListener(d -> finish()).show();
-    }
-
-    private void accept(LauncherApps.PinItemRequest r) {
-        if (r.getRequestType() == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT) {
-            r.accept();
-            return;
-        }
-        AppWidgetProviderInfo p = r.getAppWidgetProviderInfo(this);
-        int id = Widgets.host(this).allocateAppWidgetId();
-        if (!AppWidgetManager.getInstance(this).bindAppWidgetIdIfAllowed(id, p.getProfile(), p.provider, r.getExtras())) {
-            Widgets.host(this).deleteAppWidgetId(id);
-            return;
-        }
-        Bundle extras = new Bundle();
-        extras.putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        if (r.accept(extras)) Widgets.open(this, id);
-        else Widgets.host(this).deleteAppWidgetId(id);
     }
 
     private CharSequence appLabel(String pkg) {

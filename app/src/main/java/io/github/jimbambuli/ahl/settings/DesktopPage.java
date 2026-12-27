@@ -80,9 +80,6 @@ final class DesktopPage extends Page {
         start = Ui.card(column);
         Ui.note(start, a.getString(R.string.loading));
 
-        Ui.heading(column, R.string.desktop_widgets);
-        Ui.next(Ui.card(column), R.id.add_widget, a.getString(R.string.widget_add), a.getString(R.string.desktop_widgets_hint),
-                v -> a.startActivity(new Intent(a, AddWidgetActivity.class)));
         load();
         a.settings.unwatch(changes);  // (shown again: once)
         a.settings.watch(changes);

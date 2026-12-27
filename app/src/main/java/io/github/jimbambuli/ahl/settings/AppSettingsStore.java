@@ -125,6 +125,16 @@ final class AppSettingsStore {
         put(starter, "splash", on ? null : "off");
     }
 
+    /** Android's daily list of certificate logs from Google (Certificate Transparency); null: not known (an older runtime). */
+    Boolean certificateList(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("ctlist") ? null : (Boolean) !"off".equals(b.getString("ctlist"));
+    }
+
+    void certificateList(String starter, boolean on) {
+        put(starter, "ctlist", on ? null : "off");
+    }
+
     void background(String starter, String time) {
         put(starter, "background", time);
     }

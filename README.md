@@ -1,7 +1,7 @@
 # AHL Settings
 
 AHL Settings (package `io.github.jimbambuli.ahl.settings`) is the app of AHL in the Android world: the
-installed apps, adding an APK, the desktop settings of each app, the home screen role and the widget host.
+installed apps, adding an APK, the desktop settings of each app and the home screen role.
 
 ## Pages
 

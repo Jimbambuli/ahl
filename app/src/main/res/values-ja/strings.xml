@@ -13,9 +13,9 @@
     <string name="setup_microg">microG をセットアップ…</string>
     <string name="background">アプリを開いていないときの動作時間</string>
     <string name="background_always">常に</string>
-    <string name="background_hint">最後のアプリを閉じてからこの時間が経つと、AHL は終了します。その後、アプリのメッセージ、リマインダー、予定されたダウンロードは、次にアプリを開くまで届きません。音楽、通話、ナビ、ダウンロードの実行中や、アラームの設定中は、AHL は終了しません。</string>
-    <string name="background_hint_none">最後のアプリと同時に AHL も終了します。次のアプリの起動には少し時間がかかります。それまでは、アプリのメッセージ、リマインダー、予定されたダウンロードは届きません。音楽、通話、ナビ、ダウンロードの実行中や、アラームの設定中は、AHL は終了しません。</string>
-    <string name="background_hint_always">AHL は動作し続け、デスクトップ セッションとともに起動します。アプリを開いていなくてもメッセージが確実に届くのは、この設定だけです。常に少しメモリを使用します。</string>
+    <string name="background_hint">最後のアプリを閉じてからこの時間が経つと、AHL は終了します。その後、アプリのメッセージは届きません。</string>
+    <string name="background_hint_none">最後のアプリと同時に AHL も終了します。その後、アプリのメッセージは届きません。</string>
+    <string name="background_hint_always">AHL は動作し続け、デスクトップ セッションとともに起動します。常に少しメモリを使用します。</string>
     <string name="about">AHL について</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>
@@ -114,9 +114,7 @@
     <string name="install_anyway">それでもインストール</string>
     <string name="only_32bit">%1$s は 32 ビットアプリです。AHL は 64 ビットアプリのみ実行します。</string>
     <string name="install_other_apps">不明なアプリのインストール</string>
-    <string name="widget_add">ウィジェットを追加…</string>
     <string name="pin_shortcut_q">%2$s の「%1$s」をメニューに追加しますか?</string>
-    <string name="pin_widget_q">%2$s のウィジェット「%1$s」を追加しますか?</string>
     <string name="pin_add">追加</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">サイズ</string>
@@ -263,10 +261,13 @@
     <string name="privacy_location_none">デスクトップに位置情報サービスがありません</string>
     <string name="privacy_not_asked">まだ確認されていません</string>
     <string name="privacy_autostart">デスクトップ セッションとともに起動</string>
-    <string name="privacy_autostart_entry">許可: アラームが設定されているか、常に動作する設定のため、AHL はセッションとともに起動します</string>
+    <string name="privacy_autostart_entry">はい</string>
     <string name="privacy_autostart_refused">デスクトップが拒否しました</string>
-    <string name="privacy_autostart_none">現在は不要: アラームは設定されておらず、常に動作する設定でもありません</string>
+    <string name="privacy_autostart_none">いいえ（不要）</string>
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
+    <string name="internet">インターネット</string>
+    <string name="certificate_list">証明書を追加で確認</string>
+    <string name="certificate_list_hint">Google のリストを毎日ダウンロードします (gstatic.com)</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
     <string name="screen_lock">画面ロック</string>
@@ -308,9 +309,7 @@
     <string name="splash_screen">スプラッシュ画面</string>
     <string name="splash_screen_hint">クリックからアプリのウィンドウが開くまで、AHL と起動の進行状況を表示します。</string>
     <string name="desktop_start">バックグラウンドと自動起動</string>
-    <string name="desktop_autostart_text">アラームが設定されている間、または常に動作する設定の場合、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に動作するようにします。</string>
-    <string name="desktop_widgets">ウィジェット</string>
-    <string name="desktop_widgets_hint">各ウィジェットをデスクトップ上の独立したウィンドウで表示</string>
+    <string name="desktop_autostart_text">アラームの設定中、または「常に」に設定した場合のみ。</string>
     <!-- About AHL -->
     <string name="about_what">Linux デスクトップ上の Android アプリ</string>
     <string name="about_versions_title">バージョン</string>
@@ -493,9 +492,11 @@
     <string name="life_transfer">ファイルを転送中: %1$s</string>
     <string name="life_alarm">アラームまたはタイマー: %1$s（%2$s）</string>
     <string name="life_always">常に動作し続ける設定です</string>
-    <string name="life_none">することがないため、AHL は自動的に終了します</string>
+    <string name="life_none">開いているのは AHL Settings だけです</string>
     <string name="tray">システムトレイのアイコン</string>
     <string name="tray_hint">AHL の動作中に表示されます。メニューには、開いているアプリ、最近使ったアプリ、「AHL を終了」があります。</string>
+    <string name="tray_starting">AHL を起動しています</string>
+    <string name="tray_ending">AHL を終了しています</string>
     <string name="tray_running">AHL は動作中です</string>
     <string name="tray_always">AHL は常に動作します</string>
     <string name="tray_why">AHL は動作中です：%1$s</string>

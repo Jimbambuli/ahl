@@ -30,9 +30,6 @@
     <!-- Devices page: Wi-Fi and network state -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- widget host, as a launcher holds it -->
-    <uses-permission android:name="android.permission.BIND_APPWIDGET"
-        tools:ignore="ProtectedPermissions" />
 
     <!-- usesNonSdkApi (IActivityManager.setDebugApp) only takes effect for system apps -->
     <application
@@ -97,18 +94,6 @@
                 <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
         </activity-alias>
-        <!-- one task per widget -->
-        <activity
-            android:name=".WidgetActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:theme="@style/Theme.Starter" />
-        <activity
-            android:name=".AddWidgetActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Starter.Confirm" />
         <!-- pin requests reach the default launcher -->
         <activity
             android:name=".PinActivity"
@@ -118,7 +103,6 @@
             android:theme="@style/Theme.Starter.Confirm">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
-                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
         <!-- bound by LocationManagerService via config_networkLocationProviderPackageName; only the system may bind -->

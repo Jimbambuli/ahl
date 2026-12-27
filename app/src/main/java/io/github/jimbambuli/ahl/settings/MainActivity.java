@@ -1,5 +1,6 @@
 package io.github.jimbambuli.ahl.settings;
 
+import android.appwidget.AppWidgetHost;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
@@ -120,7 +121,7 @@ public class MainActivity extends AppCompatActivity {
         selected = state != null ? state.getString("selected") : remembered.getString("selected", null);
         settings = new AppSettingsStore(getContentResolver());
         setContentView(R.layout.activity_main);
-        if (state == null) Widgets.restore(this);
+        if (state == null) new AppWidgetHost(this, 1024).deleteHost();  // widgets placed by a version that showed them
         if (state == null) selfTestAtStart();
         panes = findViewById(R.id.panes);
         ViewCompat.setOnApplyWindowInsetsListener(panes, (v, insets) -> {

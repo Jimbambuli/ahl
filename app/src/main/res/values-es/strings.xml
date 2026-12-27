@@ -13,9 +13,9 @@
     <string name="setup_microg">Configurar microG…</string>
     <string name="background">Seguir en marcha sin apps abiertas</string>
     <string name="background_always">Siempre</string>
-    <string name="background_hint">Este tiempo después de cerrar la última app, AHL se cierra. A partir de entonces, los mensajes, recordatorios y descargas programadas de las apps no llegan hasta que vuelvas a abrir una app. AHL sigue en marcha mientras haya música, una llamada, navegación o una descarga en curso, o una alarma puesta.</string>
-    <string name="background_hint_none">AHL termina con la última aplicación. La siguiente tarda un poco más en iniciarse. Hasta entonces no llegan mensajes, recordatorios ni descargas programadas de las aplicaciones. AHL sigue activo mientras haya música, una llamada, navegación o una descarga en curso, o una alarma puesta.</string>
-    <string name="background_hint_always">AHL sigue en marcha y se inicia con la sesión del escritorio. Solo así llegan los mensajes de forma fiable sin una app abierta. Usa siempre algo de memoria.</string>
+    <string name="background_hint">AHL se cierra este tiempo después de la última app. A partir de entonces ya no llegan mensajes de las apps.</string>
+    <string name="background_hint_none">AHL se cierra con la última app. A partir de entonces ya no llegan mensajes de las apps.</string>
+    <string name="background_hint_always">AHL sigue en marcha y se inicia con la sesión del escritorio. Usa siempre algo de memoria.</string>
     <string name="about">Acerca de AHL</string>
     <string name="self_test">Autoprueba</string>
     <string name="self_test_none">no se ha informado ningún valor</string>
@@ -118,9 +118,7 @@
     <string name="install_anyway">Instalar de todos modos</string>
     <string name="only_32bit">%1$s es una aplicación de 32 bits. AHL solo ejecuta aplicaciones de 64 bits.</string>
     <string name="install_other_apps">Instalar aplicaciones desconocidas</string>
-    <string name="widget_add">Añadir widget…</string>
     <string name="pin_shortcut_q">¿Añadir «%1$s» de %2$s al menú?</string>
-    <string name="pin_widget_q">¿Añadir el widget «%1$s» de %2$s?</string>
     <string name="pin_add">Añadir</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Tamaño</string>
@@ -267,10 +265,13 @@
     <string name="privacy_location_none">El escritorio no tiene servicio de ubicación</string>
     <string name="privacy_not_asked">Aún no se ha preguntado</string>
     <string name="privacy_autostart">Iniciar con la sesión del escritorio</string>
-    <string name="privacy_autostart_entry">Permitido: AHL se inicia con la sesión porque hay una alarma puesta o porque siempre sigue en marcha</string>
+    <string name="privacy_autostart_entry">Sí</string>
     <string name="privacy_autostart_refused">Denegado por el escritorio</string>
-    <string name="privacy_autostart_none">No hace falta ahora: no hay ninguna alarma puesta y AHL no sigue siempre en marcha</string>
+    <string name="privacy_autostart_none">No, no hace falta</string>
     <string name="privacy_desktop_text">El escritorio guarda estas decisiones. Se cambian en los ajustes del escritorio para las aplicaciones y sus permisos.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Comprobar además los certificados</string>
+    <string name="certificate_list_hint">Descarga cada día una lista de Google (gstatic.com)</string>
     <string name="privacy_android">Privacidad</string>
     <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
     <string name="screen_lock">Bloqueo de pantalla</string>
@@ -312,9 +313,7 @@
     <string name="splash_screen">Pantalla de bienvenida</string>
     <string name="splash_screen_hint">Muestra AHL y el progreso del inicio desde el clic hasta que se abre la ventana de la aplicación.</string>
     <string name="desktop_start">Segundo plano e inicio automático</string>
-    <string name="desktop_autostart_text">Mientras haya una alarma puesta, o si siempre sigue en marcha, AHL se añade al inicio automático del escritorio para estar en marcha tras el próximo inicio de sesión.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Cada widget en una ventana propia del escritorio</string>
+    <string name="desktop_autostart_text">Solo con una alarma puesta o con el ajuste «Siempre».</string>
     <!-- About AHL -->
     <string name="about_what">Aplicaciones de Android en el escritorio de Linux</string>
     <string name="about_versions_title">Versiones</string>
@@ -497,9 +496,11 @@
     <string name="life_transfer">Transfiriendo archivos: %1$s</string>
     <string name="life_alarm">Alarma o temporizador: %1$s (%2$s)</string>
     <string name="life_always">Configurado para seguir siempre en ejecución</string>
-    <string name="life_none">No queda nada por hacer: AHL se cierra solo</string>
+    <string name="life_none">Solo está abierto AHL Settings</string>
     <string name="tray">Icono en la bandeja del sistema</string>
     <string name="tray_hint">Visible mientras AHL está en ejecución. Su menú muestra las aplicaciones abiertas, las usadas recientemente y «Cerrar AHL».</string>
+    <string name="tray_starting">AHL se está iniciando</string>
+    <string name="tray_ending">AHL se está cerrando</string>
     <string name="tray_running">AHL está en ejecución</string>
     <string name="tray_always">AHL está siempre en ejecución</string>
     <string name="tray_why">AHL está en ejecución: %1$s</string>
