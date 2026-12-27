@@ -537,6 +537,9 @@ final class SystemServices {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
                     "activity_manager", "no_kill_cached_processes_post_boot_completed_duration_millis", "0", false);
+            // No download of the list of certificate logs (Certificate Transparency): Google no longer updates the format this Android reads, Conscrypt takes no list older than 70 days. CertificateTransparencyService reads the flag at boot completed.
+            call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
+                    "network_security", "CertificateTransparencyLogList__service_enabled", "false", false);
             ams.bootAnimationComplete();
             DesktopIdle.beforeBoot(ctx);
             java.lang.reflect.Method m = com.android.server.am.ActivityManagerService.class.getDeclaredMethod("ensureBootCompleted");
