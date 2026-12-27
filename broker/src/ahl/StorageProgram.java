@@ -73,6 +73,13 @@ final class StorageProgram {
         } catch (IOException | RuntimeException e) { }
         return false;
     }
+    /** whether the process is there and no zombie */
+    static boolean runs(long pid) {
+        try {
+            String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/" + pid + "/stat")), StandardCharsets.ISO_8859_1);
+            return s.charAt(s.lastIndexOf(')') + 2) != 'Z';
+        } catch (IOException | RuntimeException e) { return false; }
+    }
     private static String children(int pid) {
         try {
             StringBuilder r = new StringBuilder();

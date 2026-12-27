@@ -405,8 +405,17 @@ final class SystemZygote {
             if (z != null) z.end("its package was removed");
         }
 
+        /** All of them are dead before ActivityManager hears of the first: it resumes the next task's activity then, which else runs in a sandbox about to end and loses its kept state. */
         static synchronized void endBefore(long t, String why) {
-            for (AppZygote z : new ArrayList<>(BY_UID.values())) if (z.since - t < 0) z.end(why);
+            List<AppZygote> old = new ArrayList<>(BY_UID.values());
+            old.removeIf(z -> z.since - t >= 0);
+            List<Long> first = new ArrayList<>();
+            for (AppZygote z : old) { long p = z.zygote > 0 ? parent(z.zygote) : -1; if (p > 1) first.add(p); }
+            for (long p : first) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
+            // (the first process of a pid namespace is a zombie or gone only after all others of it)
+            for (long end = System.nanoTime() + 2_000_000_000L; System.nanoTime() < end && first.stream().anyMatch(StorageProgram::runs); )
+                try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+            for (AppZygote z : old) z.end(why);
         }
 
         private void end(String why) {
