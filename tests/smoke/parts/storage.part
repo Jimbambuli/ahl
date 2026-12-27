@@ -1,0 +1,10 @@
+# smoke part storage: the shared storage's FUSE mounts (broker/jni/storage.c) without a world, before a daemon of the test's own in MediaProvider's
+# place: identities, names, a new session, and that no call waits for ever (storage.py)
+group=2
+order=294
+limit=240   # s, guard's bound
+files="storage.sh storage.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-storage
+  if guard $O env bash $TREE/broker/storage.sh $TREE $O > $O.txt 2>&1; then echo "storage  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "storage  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed storage; fi
+}
