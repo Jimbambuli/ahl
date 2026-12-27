@@ -1,0 +1,11 @@
+# smoke part windowreopen: an app that ended opens again at once, visible and with the focus (windowreopen.sh, KWin test session).
+# Needs AHL_SETTINGS_APK.
+group=2
+order=274
+limit=600
+files="windowreopen.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-windowreopen
+  if guard $O env bash $TREE/broker/windowreopen.sh $TREE $O "$AHL_SETTINGS_APK" > $O.txt 2>&1; then echo "windowreopen ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "windowreopen FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowreopen; fi
+}
