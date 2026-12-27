@@ -8,8 +8,9 @@ recipients and the released binders are Java's.
 
 Tell them on a thread of their own, as the kernel's binder does with
 BR_DEAD_BINDER, and attach every thread that releases a session's binders to
-the VM for that time. If the VM has already ended, the process is ending too
-and the binders stay. JvmUtils.h finds the VM on host Linux as well, by
+the VM for that time. If no thread can be had, they wait for the next such
+thread. If the VM has already ended, the process is ending too and the binders
+stay. JvmUtils.h finds the VM on host Linux as well, by
 JNI_GetCreatedJavaVMs.
 
 diff --git a/libs/binder/JvmUtils.h b/libs/binder/JvmUtils.h
@@ -76,7 +77,13 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -35,6 +35,7 @@
+@@ -31,10 +31,13 @@
+ 
+ #include <atomic>
+ #include <condition_variable>
++#include <deque>
++#include <functional>
+ #include <mutex>
  #include <random>
  #include <string>
  #include <thread>
@@ -84,7 +91,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  
  #include <inttypes.h>
  #include <pthread.h>
-@@ -191,6 +192,32 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
+@@ -191,6 +194,64 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
      LOG_ALWAYS_FATAL("Invalid FileDescriptorTransportMode: %d", static_cast<int>(mode));
  }
  
@@ -112,12 +119,44 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +    bool mVmEnds = false;
 +};
 +
++std::mutex& gNoticesMutex = *new std::mutex;
++auto& gNotices = *new std::deque<std::function<void()>>; // with gNoticesMutex
++
++void runNotices() {
++    JavaVmThread java;
++    while (true) {
++        std::function<void()> notice;
++        {
++            std::lock_guard<std::mutex> l(gNoticesMutex);
++            if (gNotices.empty()) return;
++            notice = std::move(gNotices.front());
++            gNotices.pop_front();
++        }
++        if (java.vmEnds()) {
++            (void)new auto(std::move(notice)); // it may hold Java objects
++            continue;
++        }
++        notice();
++    }
++}
++
 +} // namespace
++
++void RpcState::postNotice(std::function<void()> notice) {
++    {
++        std::lock_guard<std::mutex> l(gNoticesMutex);
++        gNotices.push_back(std::move(notice));
++    }
++    // Without a thread it waits for the one of the next notice, or for one that still runs.
++    if (const int error = rpcStartThread(runNotices); error != 0) {
++        ALOGE("No thread for the notice of an RPC session's end: %s", strerror(error));
++    }
++}
 +
  RpcState::RpcState() {}
  RpcState::~RpcState() {}
  
-@@ -393,13 +420,24 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
+@@ -394,13 +455,16 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
          }
      }
      _l.unlock();
@@ -128,26 +167,18 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 -            binder->remoteBinder()->getPrivateAccessor().rpcSession() == session) {
 -            binder->remoteBinder()->sendObituary();
 +    // Not on the thread that finds the end, whose caller may hold its locks, as BR_DEAD_BINDER.
-+    const int error = rpcStartThread([s = session, binders = std::move(remoteBinders)]() mutable {
-+        JavaVmThread java;
-+        if (java.vmEnds()) {
-+            (void)new auto(std::move(binders));
-+            return;
-         }
--    }
++    postNotice([s = session, binders = std::move(remoteBinders)] {
 +        for (const auto& binder : binders) {
 +            if (binder->remoteBinder() && binder->remoteBinder()->getPrivateAccessor().rpcSession() == s) {
 +                binder->remoteBinder()->sendObituary();
 +            }
-+        }
-+        binders.clear();
-+        s.clear();
+         }
+-    }
 +    });
-+    LOG_ALWAYS_FATAL_IF(error != 0, "No thread for the obituaries: %s", strerror(error));
      return OK;
  }
  
-@@ -447,6 +485,11 @@ void RpcState::clear(RpcMutexUniqueLock nodeLock) {
+@@ -448,6 +512,11 @@ void RpcState::clear(RpcMutexUniqueLock nodeLock) {
      mNodeForAddress.clear(); // RpcState isn't reusable, but for future/explicit
  
      nodeLock.unlock();
@@ -159,3 +190,18 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      temp.clear(); // explicit
  }
  
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -167,6 +167,11 @@ public:
+      * Send obituaries for each known remote binder with this session.
+      */
+     [[nodiscard]] status_t sendObituaries(const sp<RpcSession>& session);
++    /**
++     * Runs notice on a thread of its own, attached to the Java VM: what tells of a session's end,
++     * or lets go of one, may call into Java and take the caller's locks.
++     */
++    static void postNotice(std::function<void()> notice);
+ 
+     LIBBINDER_INTERNAL_EXPORTED size_t countBinders();
+     LIBBINDER_INTERNAL_EXPORTED void dump();
