@@ -1,7 +1,7 @@
 #!/bin/bash
 # net.sh TREE OUTDIR: what the WebView asks for on its own. The test app shows a page of its own (media.html) in a world with a network of its own (pasta,
 # as tests/cts/session.sh), the jobs of the WebView's provider are forced, and every packet is in OUTDIR.pcap. On stdout the names asked for and the
-# addresses connected to: example.com, which the WebView is told to open at the end, and the world's own network check (www.gstatic.com), nothing else. Needs pasta, tcpdump and tshark.
+# addresses connected to: example.com, which the WebView is told to open at the end, nothing else. Needs pasta, tcpdump and tshark.
 D=$(dirname $(readlink -f $0));
 case $1 in
 in)   # the namespace
