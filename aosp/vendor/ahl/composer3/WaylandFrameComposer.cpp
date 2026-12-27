@@ -133,6 +133,7 @@ constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not rea
 constexpr uint64_t kUnusedFrames = 600;   // a buffer not used in so many frames goes (State::dropUnused)
 constexpr size_t kPlanesMost = 16;   // a window's layers the desktop composes, as a display's hardware has few planes: SurfaceFlinger the others
 constexpr size_t kUntoldMost = 262144;   // bytes of lines the broker has not read (State::sendUntold)
+constexpr int64_t kFeedbackNs = 1000000000;   // a presentation feedback not answered in it: another is asked for
 constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
@@ -952,6 +953,7 @@ struct WaylandFrameComposer::State {
                                   // as the display holds its own lock then)
     uint32_t presentationClock = CLOCK_MONOTONIC;   // wp_presentation.clock_id
     struct wp_presentation_feedback* feedback = nullptr;   // the one asked for (presentDisplay, mu); the event thread ends it
+    int64_t feedbackAt = 0;   // ... when: one of a window no longer shown may never be answered
     Output* feedbackOutput = nullptr;               // its sync_output
     int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
     uint64_t lastSeq = 0;
@@ -2049,7 +2051,7 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
         timespec c;
         if (clock_gettime(static_cast<clockid_t>(st->presentationClock), &c) != 0) {
             std::scoped_lock l(st->mu);
-            st->feedback = nullptr;
+            if (st->feedback == f) st->feedback = nullptr;
             return;
         }
         shownAt += nowNs() - (static_cast<int64_t>(c.tv_sec) * 1000000000 + c.tv_nsec);
@@ -2058,7 +2060,7 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
     // the period: the compositor's refresh of the output; without one (0: unknown or variable), that output's mode
     const int64_t period = refresh > 0 ? refresh : st->feedbackOutput ? periodOfMhz(st->feedbackOutput->mhz) : 0;
     std::scoped_lock l(st->mu);
-    st->feedback = nullptr;
+    if (st->feedback == f) st->feedback = nullptr;
     st->presented++;
     if (st->lastPresented != 0 && seq > st->lastSeq && shownAt > st->lastPresented)
         st->measured = (shownAt - st->lastPresented) / static_cast<int64_t>(seq - st->lastSeq);
@@ -2102,7 +2104,7 @@ void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
     auto* st = static_cast<State*>(data);
     wp_presentation_feedback_destroy(f);
     std::scoped_lock l(st->mu);
-    st->feedback = nullptr;
+    if (st->feedback == f) st->feedback = nullptr;
     st->discarded++;
 }
 const wp_presentation_feedback_listener kFeedback = {feedbackSyncOutput, feedbackPresented, feedbackDiscarded};
@@ -5204,7 +5206,8 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         s.hangs = true;
         (void)write(s.wake[1], "x", 1);
     }
-    if (!s.hangs && paced != nullptr && s.presentation != nullptr && s.feedback == nullptr) {
+    if (!s.hangs && paced != nullptr && s.presentation != nullptr && (s.feedback == nullptr || nowNs() - s.feedbackAt > kFeedbackNs)) {
+        s.feedbackAt = nowNs();
         s.feedback = wp_presentation_feedback(s.presentation, paced->surface);
         wp_presentation_feedback_add_listener(s.feedback, &kFeedback, &s);
     }
