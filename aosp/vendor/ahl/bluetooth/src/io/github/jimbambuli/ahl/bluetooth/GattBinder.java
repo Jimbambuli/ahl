@@ -33,6 +33,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * IBluetoothGatt, the binder of an app's BluetoothGatt (the Bluetooth app's GattServiceBinder and GattService), on the
@@ -70,6 +71,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     private static final UUID CCCD = uuid(0x2902);
     /** a handle for the client characteristic configuration BlueZ does not show: above every handle of a device */
     private static final int CCCD_HANDLE = 0x10000;
+    private static final int INVALID_HANDLE = 0x01, INSUFFICIENT_AUTHORIZATION = 0x08;   // of the attribute protocol
     /** GattUtil of the Bluetooth app: the services whose attributes need BLUETOOTH_PRIVILEGED (FIDO, the Android TV remote, LE
      *  audio), and of the HID service the report characteristics */
     private static final Set<UUID> RESTRICTED = Set.of(uuid(0xFFFD), UUID.fromString("AB5E0001-5A21-4F05-BC7D-AF01F617B664"), uuid(0x1844),
@@ -132,6 +134,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     private static final class Attributes {
         int mtu;
         final List<BluetoothGattService> services = new ArrayList<>();
+        final Set<Integer> descriptors = new HashSet<>();
         final Set<Integer> restricted = new HashSet<>();           // handles that need BLUETOOTH_PRIVILEGED
         final Map<Integer, Integer> configuration = new HashMap<>();   // the handle of a client characteristic configuration -> its characteristic's
         final Map<Integer, Integer> properties = new HashMap<>();      // a characteristic's handle -> its properties
@@ -465,6 +468,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             BluetoothGattCharacteristic c = characteristics.get(x.parent());
             if (x.kind() != Protocol.DESCRIPTOR || c == null) continue;
             c.addDescriptor(new BluetoothGattDescriptor(x.uuid(), x.handle(), 0));
+            a.descriptors.add(x.handle());
             if (a.restricted.contains(x.parent())) a.restricted.add(x.handle());
             if (CCCD.equals(x.uuid())) { a.configuration.put(x.handle(), x.parent()); configured.add(x.parent()); }
         }
@@ -473,6 +477,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             if ((c.getProperties() & notifies) == 0 || configured.contains(handle)) return;
             c.addDescriptor(new BluetoothGattDescriptor(CCCD, CCCD_HANDLE | handle, 0));
             a.configuration.put(CCCD_HANDLE | handle, handle);
+            a.descriptors.add(CCCD_HANDLE | handle);
             if (a.restricted.contains(handle)) a.restricted.add(CCCD_HANDLE | handle);
         });
         for (int[] include : db.includes) {
@@ -531,6 +536,27 @@ final class GattBinder extends IBluetoothGatt.Stub {
         Attributes a = link == null ? null : link.attributes;
         if (a != null && a.restricted.contains(handle)) mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
     }
+    private boolean privileged() { return mService.checkCallingOrSelfPermission(BLUETOOTH_PRIVILEGED) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+
+    private interface Use { void run(Link link, Attributes a); }
+    /**
+     * On the main thread, with the attributes of the client's device (an app may name a handle without having discovered them): the
+     * use of a handle that is one of them, of this kind (Protocol.CHARACTERISTIC or DESCRIPTOR) and, where it is restricted, the
+     * caller's to use; any other is refused with the attribute protocol's status.
+     */
+    private void withHandle(Client c, int handle, int kind, boolean privileged, Use use, IntConsumer refused) {
+        mService.runOnMain(() -> {
+            Link link = link(c);
+            if (link == null) return;
+            withAttributes(link, a -> {
+                if (link(c) != link) return;
+                boolean known = kind == Protocol.CHARACTERISTIC ? a.properties.containsKey(handle) : a.descriptors.contains(handle);
+                if (known && (privileged || !a.restricted.contains(handle))) { use.run(link, a); return; }
+                Log.w(TAG, "gatt: handle " + handle + (known ? " is restricted" : " is none of the device's"));
+                refused.accept(known ? INSUFFICIENT_AUTHORIZATION : INVALID_HANDLE);
+            });
+        });
+    }
 
     /** As GattServiceBinder: the refusal is an exception only for an app of a target SDK from Android 13 on */
     private boolean mayRead(Client c, int handle, AttributionSource source, String method) {
@@ -559,10 +585,9 @@ final class GattBinder extends IBluetoothGatt.Stub {
         Client c = client(callback);
         if (c == null) { Log.w(TAG, "readCharacteristic: not registered"); return; }
         if (!mayRead(c, handle, source, "readCharacteristic")) return;
-        mService.runOnMain(() -> {
-            if (link(c) == null) return;
-            attribute(c, Protocol.GATT_READ, Protocol.attribute(handle, Protocol.CHARACTERISTIC), (status, value) -> c.callback.onCharacteristicRead(c.device, status, handle, value));
-        });
+        withHandle(c, handle, Protocol.CHARACTERISTIC, privileged(), (link, a) -> attribute(c, Protocol.GATT_READ, Protocol.attribute(handle, Protocol.CHARACTERISTIC),
+                (status, value) -> c.callback.onCharacteristicRead(c.device, status, handle, value)),
+                status -> tell(() -> c.callback.onCharacteristicRead(c.device, status, handle, new byte[0])));
     }
 
     /** A privileged read by UUID over a range of handles: not in BlueZ's D-Bus interface */
@@ -588,9 +613,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         enforcePrivilegedIfRestricted(c, handle);
         if (!c.connected) return BluetoothStatusCodes.ERROR_DEVICE_NOT_CONNECTED;
         byte[] bytes = value == null ? new byte[0] : value;
-        mService.runOnMain(() -> {
-            Link link = link(c);
-            if (link == null) return;
+        withHandle(c, handle, Protocol.CHARACTERISTIC, privileged(), (link, a) -> {
             // a signed write, and a write queued for a reliable one, have no counterpart: refused, nothing is written
             if (writeType == BluetoothGattCharacteristic.WRITE_TYPE_SIGNED || link.reliable.contains(c)) {
                 tell(() -> c.callback.onCharacteristicWrite(c.device, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, handle, bytes));
@@ -599,7 +622,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             boolean response = writeType != BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
             attribute(c, Protocol.GATT_WRITE, Protocol.write(handle, Protocol.CHARACTERISTIC, response, bytes),
                     (status, none) -> c.callback.onCharacteristicWrite(c.device, status, handle, bytes));
-        });
+        }, status -> tell(() -> c.callback.onCharacteristicWrite(c.device, status, handle, bytes)));
         return BluetoothStatusCodes.SUCCESS;
     }
 
@@ -608,18 +631,16 @@ final class GattBinder extends IBluetoothGatt.Stub {
         Client c = client(callback);
         if (c == null) { Log.w(TAG, "readDescriptor: not registered"); return; }
         if (!mayRead(c, handle, source, "readDescriptor")) return;
-        mService.runOnMain(() -> {
-            Link link = link(c);
-            if (link == null) return;
-            Integer characteristic = link.attributes == null ? null : link.attributes.configuration.get(handle);
+        withHandle(c, handle, Protocol.DESCRIPTOR, privileged(), (link, a) -> {
+            Integer characteristic = a.configuration.get(handle);
             if (characteristic != null) {   // the client characteristic configuration: BlueZ's subscription for the world
-                byte[] value = link.subscriptions.containsKey(characteristic) ? configuration(link.attributes, characteristic)
+                byte[] value = link.subscriptions.containsKey(characteristic) ? configuration(a, characteristic)
                         : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE.clone();
                 tell(() -> c.callback.onDescriptorRead(c.device, BluetoothGatt.GATT_SUCCESS, handle, value));
                 return;
             }
             attribute(c, Protocol.GATT_READ, Protocol.attribute(handle, Protocol.DESCRIPTOR), (status, value) -> c.callback.onDescriptorRead(c.device, status, handle, value));
-        });
+        }, status -> tell(() -> c.callback.onDescriptorRead(c.device, status, handle, new byte[0])));
     }
 
     /** What BlueZ writes into the configuration with StartNotify: notifications, or indications where there are only those */
@@ -635,10 +656,8 @@ final class GattBinder extends IBluetoothGatt.Stub {
         enforcePrivilegedIfRestricted(c, handle);
         if (!c.connected) return BluetoothStatusCodes.ERROR_DEVICE_NOT_CONNECTED;
         byte[] bytes = value == null ? new byte[0] : value;
-        mService.runOnMain(() -> {
-            Link link = link(c);
-            if (link == null) return;
-            Integer characteristic = link.attributes == null ? null : link.attributes.configuration.get(handle);
+        withHandle(c, handle, Protocol.DESCRIPTOR, privileged(), (link, a) -> {
+            Integer characteristic = a.configuration.get(handle);
             if (characteristic == null) {
                 attribute(c, Protocol.GATT_WRITE, Protocol.write(handle, Protocol.DESCRIPTOR, true, bytes),
                         (status, none) -> c.callback.onDescriptorWrite(c.device, status, handle, bytes));
@@ -648,7 +667,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             if (bytes.length == 2 && (bytes[0] & 3) != 0 && bytes[1] == 0) subscribe(link, c, characteristic, done);
             else if (bytes.length == 2 && bytes[0] == 0 && bytes[1] == 0) unsubscribe(link, c, characteristic, done);
             else done.accept(BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH);
-        });
+        }, status -> tell(() -> c.callback.onDescriptorWrite(c.device, status, handle, bytes)));
         return BluetoothStatusCodes.SUCCESS;
     }
 
@@ -675,7 +694,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         Client c = client(callback);
         if (c == null) { Log.w(TAG, "registerForNotification: not registered"); return; }
         enforcePrivilegedIfRestricted(c, handle);
-        mService.runOnMain(() -> { if (link(c) == null) return; if (enable) c.notify.add(handle); else c.notify.remove(handle); });
+        withHandle(c, handle, Protocol.CHARACTERISTIC, privileged(), (link, a) -> { if (enable) c.notify.add(handle); else c.notify.remove(handle); }, status -> { });
     }
 
     /** StackService: a notification or indication of a characteristic the world subscribed to */

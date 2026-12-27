@@ -353,9 +353,25 @@ public class Main extends Activity {
         g.writeDescriptor(conf, BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE); take();
         log("gatt notifications " + (notes[0] >= 2));
         g.disconnect(); take();
-        log("gatt reconnect " + reconnect(g)); take(); g.discoverServices(); take();
+        BluetoothGattCharacteristic fido = g.getService(u(0xfffd)).getCharacteristics().get(0);
+        log("gatt reconnect " + reconnect(g)); take();
+        log("gatt undiscovered"); g.readCharacteristic(fido); take();
+        g.discoverServices(); take();
+        for (int handle : new int[] {0x20000 | fido.getInstanceId(), 0x30000 | fido.getInstanceId(), 0}) { log("gatt forged"); g.readCharacteristic(forged(g.getService(OWN), fido, handle)); take(); }
         try_("restricted", () -> g.readCharacteristic(g.getService(u(0xfffd)).getCharacteristics().get(0)));
         g.close();
+    }
+    /** A characteristic like c with another handle, in the service s of the device */
+    static BluetoothGattCharacteristic forged(BluetoothGattService s, BluetoothGattCharacteristic c, int handle) {
+        android.os.Parcel p = android.os.Parcel.obtain();
+        c.writeToParcel(p, 0);
+        p.setDataPosition(0); android.os.ParcelUuid.CREATOR.createFromParcel(p);
+        p.writeInt(handle);
+        p.setDataPosition(0);
+        BluetoothGattCharacteristic r = BluetoothGattCharacteristic.CREATOR.createFromParcel(p);
+        p.recycle();
+        s.addCharacteristic(r);
+        return r;
     }
     /** BluetoothGatt marks the link idle on the binder thread only after the disconnect callback returned, and connect() refuses until then: retry for a moment, as a device app must; refusals are logged. */
     static String reconnect(BluetoothGatt g) throws InterruptedException {
