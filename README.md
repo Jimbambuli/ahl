@@ -234,7 +234,7 @@ unpacks it, `squashfs-root/AppRun` starts it).
 
 ## A release
 
-From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
+From a clone of the released state, without uncommitted changes, `VERSION` (`1.0.0-beta.1`, `1.0.0-rc.1`, `1.0.0`) and the metainfo's `<release>` (date; type `development` for a beta or rc, else `stable`) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
 variable means: [docs/signing.md](docs/signing.md).
 
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key

@@ -14,7 +14,7 @@ syslog() { for i in $(seq 50); do cat $AHL_HOME/log/system.log.1 $AHL_HOME/log/s
 starter() { SN=$(new $SL); $CLI $S -- "$@" >> $O/starter.txt 2>&1; }
 
 # --- 4: the command line, exit codes
-chk "--version: the tree's version (build: VERSION, -dev+COMMIT unless a release)" 'grep -qE "^[0-9]+\.[0-9]+\.[0-9]+(-dev\+[0-9a-z]+)?\$" $T/data/version && $CLI --version | grep -qF "ahl $(cat $T/data/version) ("'
+chk "--version: the tree's version (build: VERSION, -dev+COMMIT unless a release)" 'grep -qE "^[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?(-dev\+[0-9a-z]+)?\$" $T/data/version && $CLI --version | grep -qF "ahl $(cat $T/data/version) ("'
 chk "unknown option: 2" '[ $(rc $CLI --nonsense) = 2 ]'
 chk "--purge alone: 2" '[ $(rc $CLI --purge) = 2 ]'
 chk "--sdk is no option (no Android version per app): 2" '[ $(rc $CLI --sdk 35 $P) = 2 ] && grep -q "unknown option --sdk" $O/last.txt'
