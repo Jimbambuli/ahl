@@ -3,7 +3,7 @@
 bonded LE device C0:..:01 (heart rate and an own service), a classic device 00:..:02 (SPP, A2DP sink; seen by discovery with
 transport auto), one and an iBeacon that appear in the scan (C0:..:03, :04). Every call is printed with its client's number. Commands on stdin:
 "set PATH IFACE PROP GVARIANT"; "link PATH true|false"; "reject" (the next pairing); "incoming UUID TEXT [PATH]" (a peer, the
-classic device or the one named, connects to an app's RFCOMM server); "central read|write|command|notify|unsubscribe|desc|offset" (a central, the LE device, uses the GATT
+classic device or the one named, connects to an app's RFCOMM server); "central read|write|command|notify|unsubscribe|desc|offset|slow" (a central, the LE device, uses the GATT
 service registered last: as BlueZ 5.88 calls it, a write without its kind, notifications through AcquireNotify); an
 advertisement with a timeout is released after it; "hid" (a host connects
 to an app's HID device: control and interrupt channel, then SET_PROTOCOL, GET_REPORT and an output report); "hidunplug"; "state" (what
@@ -215,6 +215,7 @@ def central(what):
     (sender, root), objs = list(apps.items())[-1]
     ch = next(p for p, d in objs.items() if B + '.GattCharacteristic1' in d); opt = {'device': GLib.Variant('o', LE), 'link': s('LE'), 'mtu': GLib.Variant('q', 185)}
     if what == 'offset': opt['offset'] = GLib.Variant('q', 99)
+    if what == 'slow': opt['offset'] = GLib.Variant('q', 98)
     itf, meth, arg = B + '.GattCharacteristic1', 'ReadValue', GLib.Variant('(a{sv})', (opt,))
     if what == 'write': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'ping', opt))
     if what == 'command': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'push', opt))

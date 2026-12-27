@@ -66,8 +66,9 @@ final class GattServers {
 
     private final Map<IBinder, Server> mServers = new ConcurrentHashMap<>();
     private final Map<Integer, Attribute> mAttributes = new HashMap<>();
-    /** The requests of devices that wait for an app's sendResponse: the id the app has -> the helper's request (0: answered by BlueZ already) */
-    private final Map<Integer, Integer> mRequests = new HashMap<>();
+    /** A device's request that waits for the sendResponse of the server that has it; request: the helper's (0: answered by BlueZ already) */
+    private record Request(Server server, String address, int request) {}
+    private final Map<Integer, Request> mRequests = new HashMap<>();   // by the id the app has
     private final Map<String, Integer> mMtu = new HashMap<>();   // a device's address -> its link's MTU as told to the servers
     private int mHandle, mApplication, mRequest;
 
@@ -89,6 +90,7 @@ final class GattServers {
         if (s == null) return;
         callback.asBinder().unlinkToDeath(s, 0);
         clear(s);
+        mRequests.values().removeIf(r -> r.server() == s);
         mGone.accept(callback.asBinder());
     }
 
@@ -165,21 +167,31 @@ final class GattServers {
         list.u16(handle).u8(kind).uuid(uuid).u16(flags).u16(permissions);
     }
 
-    /** The app's answer to a device's read or write */
-    void sendResponse(int requestId, int status, byte[] value) {
-        Integer request = mRequests.remove(requestId);
-        if (request == null || request == 0) return;
-        mService.request(Protocol.GATT_SERVER_RESPOND, reply -> {}, new Protocol.Body().u32(request).u8(status).bytes(value == null ? new byte[0] : value).done());
+    /** The app's answer to a device's read or write that its server was asked */
+    void sendResponse(IBluetoothGattServerCallback callback, int requestId, int status, byte[] value) {
+        Request r = mRequests.get(requestId);
+        if (r == null || r.server() != mServers.get(callback.asBinder())) { Log.w(TAG, "sendResponse: no request " + requestId + " of this server"); return; }
+        mRequests.remove(requestId);
+        if (r.request() == 0) return;
+        mService.request(Protocol.GATT_SERVER_RESPOND, reply -> {}, new Protocol.Body().u32(r.request()).u8(status).bytes(value == null ? new byte[0] : value).done());
     }
 
-    /** A notification or indication of a characteristic's value to a device; BluetoothStatusCodes */
+    /** A notification or indication of the value of a server's own characteristic to a device; BluetoothStatusCodes */
     int sendNotification(IBluetoothGattServerCallback callback, BluetoothDevice device, int handle, byte[] value) {
         Protocol.Device d = mService.device(device);
         if (d == null || !d.is(Protocol.DEVICE_CONNECTED)) return BluetoothStatusCodes.ERROR_DEVICE_NOT_CONNECTED;
-        mService.runOnMain(() -> mService.request(Protocol.GATT_SERVER_NOTIFY, reply -> {
-            if (reply.status != 0) Log.i(TAG, "sendNotification to " + device + ": " + reply.status);
-            tell(() -> callback.onNotificationSent(device, reply.status == 0 ? BluetoothGatt.GATT_SUCCESS : Protocol.ATT_ERROR));
-        }, new Protocol.Body().u16(handle).address(device.getAddress()).bytes(value).done()));
+        mService.runOnMain(() -> {
+            Attribute a = mAttributes.get(handle);
+            if (a == null || a.kind() != Protocol.CHARACTERISTIC || a.server() != mServers.get(callback.asBinder())) {
+                Log.w(TAG, "sendNotification: no characteristic " + handle + " of this server");
+                tell(() -> callback.onNotificationSent(device, Protocol.ATT_ERROR));
+                return;
+            }
+            mService.request(Protocol.GATT_SERVER_NOTIFY, reply -> {
+                if (reply.status != 0) Log.i(TAG, "sendNotification to " + device + ": " + reply.status);
+                tell(() -> callback.onNotificationSent(device, reply.status == 0 ? BluetoothGatt.GATT_SUCCESS : Protocol.ATT_ERROR));
+            }, new Protocol.Body().u16(handle).address(device.getAddress()).bytes(value).done());
+        });
         return BluetoothStatusCodes.SUCCESS;
     }
 
@@ -196,7 +208,7 @@ final class GattServers {
         IBluetoothGattServerCallback callback = a.server().callback;
         mtu(device, mtu);
         int id = ++mRequest;
-        mRequests.put(id, request);
+        mRequests.put(id, new Request(a.server(), address, request));
         boolean characteristic = a.kind() == Protocol.CHARACTERISTIC;
         tell(() -> {
             if (value == null && characteristic) callback.onCharacteristicReadRequest(device, id, offset, offset > 0, handle);
@@ -216,7 +228,7 @@ final class GattServers {
                 : (a.properties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
         int id = ++mRequest;
-        mRequests.put(id, 0);
+        mRequests.put(id, new Request(a.server(), address, 0));
         tell(() -> a.server().callback.onDescriptorWriteRequest(device, id, 0, value.length, false, true, a.configuration(), value));
     }
 
@@ -229,7 +241,7 @@ final class GattServers {
 
     /** StackService: a device's LE link came or went */
     void connectionChanged(BluetoothDevice device, boolean connected) {
-        if (!connected) mMtu.remove(device.getAddress());
+        if (!connected) { mMtu.remove(device.getAddress()); mRequests.values().removeIf(r -> r.address().equals(device.getAddress())); }
         for (Server s : mServers.values()) {
             if (connected ? s.connected.add(device.getAddress()) : s.connected.remove(device.getAddress())) {
                 tell(() -> s.callback.onServerConnectionState(BluetoothGatt.GATT_SUCCESS, connected, device));

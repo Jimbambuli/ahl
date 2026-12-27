@@ -818,7 +818,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     }
     @Override public void sendResponse(IBluetoothGattServerCallback callback, BluetoothDevice device, int requestId, int status, int offset, byte[] value,
             AttributionSource source) {
-        if (allowed(source, "sendResponse") && mServers.registered(callback)) mService.runOnMain(() -> mServers.sendResponse(requestId, status, value));
+        if (allowed(source, "sendResponse") && mServers.registered(callback)) mService.runOnMain(() -> mServers.sendResponse(callback, requestId, status, value));
     }
     @Override public int sendNotification(IBluetoothGattServerCallback callback, BluetoothDevice device, int handle, boolean confirm, byte[] value,
             AttributionSource source) {

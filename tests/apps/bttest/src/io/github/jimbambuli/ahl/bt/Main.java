@@ -91,6 +91,7 @@ public class Main extends Activity {
             case "sppclose": sppClose(); break;
             case "nosock": noSocket(); break;
             case "advset": advSet(); break;
+            case "serverother": serverOther(); break;
             case "serverclose": gs.close(); log("server closed"); break;
             case "srv": srv(); break;
             case "adv": adv(); break;
@@ -449,6 +450,16 @@ public class Main extends Activity {
         log("advset end " + q.poll(15, TimeUnit.SECONDS));
         ad.getBluetoothLeAdvertiser().stopAdvertisingSet(cb);
     }
+    /** Another app's server: answers and notifies for a second under numbers that are not its own */
+    void serverOther() throws Exception {
+        BluetoothGattServer o = bm.openGattServer(this, new BluetoothGattServerCallback() {});
+        BluetoothDevice d = ad.getRemoteDevice(LE);
+        BluetoothGattService s = new BluetoothGattService(OWN, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+        BluetoothGattCharacteristic c = new BluetoothGattCharacteristic(OWN_CHAR, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0);
+        for (int id = 1; id <= 100; id++) o.sendResponse(d, id, 0, 0, "other".getBytes());
+        for (int handle = 1; handle <= 20; handle++) { o.notifyCharacteristicChanged(d, forged(s, c, handle), false, new byte[] {66}); Thread.sleep(20); }
+        o.close();
+    }
     static BluetoothGattServer gs;
     void server() {
         BluetoothGattCharacteristic c = new BluetoothGattCharacteristic(OWN_CHAR, BluetoothGattCharacteristic.PROPERTY_READ | BluetoothGattCharacteristic.PROPERTY_WRITE | BluetoothGattCharacteristic.PROPERTY_NOTIFY,
@@ -460,7 +471,7 @@ public class Main extends Activity {
         gs = bm.openGattServer(this, new BluetoothGattServerCallback() {
             @Override public void onServiceAdded(int status, BluetoothGattService s) { log("server added " + status + " " + s.getUuid().equals(OWN)); }
             @Override public void onConnectionStateChange(BluetoothDevice d, int status, int state) { log("server state " + d.getAddress() + " " + state); }
-            @Override public void onCharacteristicReadRequest(BluetoothDevice d, int id, int off, BluetoothGattCharacteristic x) { log("server read " + d.getAddress() + " " + x.getUuid().equals(OWN_CHAR) + " offset " + off); gs.sendResponse(d, id, off == 99 ? BluetoothGatt.GATT_INVALID_OFFSET : 0, off, "value".getBytes()); }
+            @Override public void onCharacteristicReadRequest(BluetoothDevice d, int id, int off, BluetoothGattCharacteristic x) { if (off == 98) try { log("server slow"); Thread.sleep(4000); } catch (InterruptedException e) { } log("server read " + d.getAddress() + " " + x.getUuid().equals(OWN_CHAR) + " offset " + off); gs.sendResponse(d, id, off == 99 ? BluetoothGatt.GATT_INVALID_OFFSET : 0, off, "value".getBytes()); }
             @Override public void onCharacteristicWriteRequest(BluetoothDevice d, int id, BluetoothGattCharacteristic x, boolean prep, boolean rsp, int off, byte[] v) { log("server write " + new String(v) + " response " + rsp); if (rsp) gs.sendResponse(d, id, 0, 0, null); }
             @Override public void onDescriptorReadRequest(BluetoothDevice d, int id, int off, BluetoothGattDescriptor x) { log("server descriptor read " + x.getUuid()); gs.sendResponse(d, id, 0, 0, "text".getBytes()); }
             @Override public void onDescriptorWriteRequest(BluetoothDevice d, int id, BluetoothGattDescriptor x, boolean prep, boolean rsp, int off, byte[] v) {
