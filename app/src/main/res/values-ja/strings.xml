@@ -499,4 +499,12 @@
     <string name="tray_running">AHL は動作中です</string>
     <string name="tray_recent">最近使ったアプリ</string>
     <string name="tray_settings">AHL Settings を開く</string>
+    <string name="checking">確認中…</string>
+    <string name="cannot_check">microGの更新を確認できません（%1$s）</string>
+    <string name="update_microg_q">microGを更新しますか？</string>
+    <string name="update_microg_text">microG ServicesとmicroG Companionの新しいバージョンがmicroGリポジトリからダウンロードされ、確認されてから現在のものに上書きインストールされます。アカウントと設定はそのまま残ります。</string>
+    <string name="google_update">microGを更新</string>
+    <string name="google_check">microGの更新を確認</string>
+    <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
+    <string name="google_up_to_date">microGは最新です</string>
 </resources>

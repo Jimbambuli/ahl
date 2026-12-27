@@ -505,4 +505,12 @@
     <string name="tray_running">AHL работает</string>
     <string name="tray_recent">Недавние</string>
     <string name="tray_settings">Открыть AHL Settings</string>
+    <string name="checking">Проверка…</string>
+    <string name="cannot_check">Не удалось проверить обновления microG (%1$s)</string>
+    <string name="update_microg_q">Обновить microG?</string>
+    <string name="update_microg_text">Новые версии microG Services и microG Companion загружаются из репозитория microG, проверяются и устанавливаются поверх имеющихся. Аккаунты и настройки сохраняются.</string>
+    <string name="google_update">Обновить microG</string>
+    <string name="google_check">Проверить обновления microG</string>
+    <string name="google_check_hint">Обращается к репозиторию microG (microg.org) только после нажатия</string>
+    <string name="google_up_to_date">microG обновлён</string>
 </resources>

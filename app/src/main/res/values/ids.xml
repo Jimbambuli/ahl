@@ -79,6 +79,8 @@
     <item name="microg_settings" type="id" />
     <item name="microg_push" type="id" />
     <item name="microg_setup" type="id" />
+    <item name="microg_check" type="id" />
+    <item name="microg_update" type="id" />
     <!-- AHL's own rows -->
     <item name="add_widget" type="id" />
     <item name="background_time" type="id" />

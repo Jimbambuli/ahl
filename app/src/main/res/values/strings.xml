@@ -507,4 +507,13 @@
     <string name="tray_running">AHL is running</string>
     <string name="tray_recent">Recently used</string>
     <string name="tray_settings">Open AHL Settings</string>
+    <string name="checking">Checking…</string>
+    <string name="cannot_check">Cannot check for microG updates (%1$s)</string>
+    <string name="update_microg_q">Update microG?</string>
+    <string name="update_microg_text">The newer versions of microG Services and microG Companion are downloaded from the microG repository, checked and installed over the present ones. Accounts and settings stay.</string>
+    <string name="google_update">Update microG</string>
+    <string name="google_check">Check for microG updates</string>
+    <string name="google_check_hint">Asks the microG repository (microg.org) when you tap</string>
+    <string name="google_up_to_date">microG is up to date</string>
+    <string name="google_update_line" translatable="false">%1$s: %2$s → %3$s</string>
 </resources>

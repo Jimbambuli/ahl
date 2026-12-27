@@ -7,6 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
+import java.util.List;
+
 import androidx.core.widget.NestedScrollView;
 
 final class GooglePage extends Page {
@@ -37,6 +39,7 @@ final class GooglePage extends Page {
             Ui.next(state, R.id.microg_setup, a.getString(R.string.setup_microg), null, v ->
                     a.confirmSetup(R.string.setup_microg_q, R.string.setup_microg_text, "microG", true));
         }
+        updateRows(a, state);
         if (gms != null) {
             Ui.heading(column, R.string.google_microg);
             LinearLayout microg = Ui.card(column);
@@ -49,6 +52,36 @@ final class GooglePage extends Page {
                             .putExtra(android.provider.Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));
         }
         return page;
+    }
+
+    /** The rows to check for and install newer microG versions, none while microG is not installed; asks the repository only on the tap. */
+    static void updateRows(MainActivity a, LinearLayout card) {
+        if (!Apps.installed(a, Setup.GMS) && !Apps.installed(a, Setup.VENDING)) return;
+        List<Setup.Update> pending = a.pendingMicrogUpdates();
+        if (!pending.isEmpty()) {
+            StringBuilder lines = new StringBuilder();
+            for (Setup.Update u : pending) {
+                if (lines.length() > 0) lines.append('\n');
+                String old = installedVersion(a, u.pkg());
+                String now = u.release().version().isEmpty() ? String.valueOf(u.release().code())
+                        : u.release().version() + " (" + u.release().code() + ")";
+                lines.append(a.getString(R.string.google_update_line, a.getString(Setup.GMS.equals(u.pkg()) ? R.string.google_gmscore
+                        : R.string.google_companion), old, now));
+            }
+            Ui.next(card, R.id.microg_update, a.getString(R.string.google_update), lines.toString(), v -> a.confirmMicrogUpdate());
+        } else {
+            Ui.next(card, R.id.microg_check, a.getString(R.string.google_check), a.getString(a.microgUpdates == null
+                    ? R.string.google_check_hint : R.string.google_up_to_date), v -> a.checkMicrog(a::reshow));
+        }
+    }
+
+    private static String installedVersion(MainActivity a, String pkg) {
+        try {
+            PackageInfo p = a.getPackageManager().getPackageInfo(pkg, 0);
+            return p.versionName + " (" + p.getLongVersionCode() + ")";
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
     }
 
     @Override

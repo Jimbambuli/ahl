@@ -9,7 +9,8 @@ import androidx.core.widget.NestedScrollView;
 
 final class UpdatesPage extends Page {
     static final String FLATPAK_ID = "io.github.Jimbambuli.AHL";
-    private LinearLayout apps;
+    private LinearLayout apps, microg;
+    private View microgHeading;
 
     UpdatesPage(MainActivity activity) {
         super(activity);
@@ -42,6 +43,8 @@ final class UpdatesPage extends Page {
         Ui.fact(how, a.getString(R.string.updates_releases), a.getString(R.string.updates_releases_none));
         Ui.note(how, a.getString(R.string.updates_restart));
 
+        microgHeading = Ui.heading(column, R.string.google_microg);
+        microg = Ui.card(column);
         Ui.heading(column, R.string.updates_apps);
         apps = Ui.card(column);
         fill();
@@ -63,6 +66,10 @@ final class UpdatesPage extends Page {
             boolean aurora = Apps.installed(a, Setup.AURORA);
             a.ui.post(() -> {
                 if (a.isDestroyed() || a.page() != this) return;
+                microg.removeAllViews();
+                GooglePage.updateRows(a, microg);
+                microg.setVisibility(microg.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+                microgHeading.setVisibility(microg.getVisibility());
                 apps.removeAllViews();
                 if (aurora) {
                     Ui.next(apps, R.id.update_aurora, a.getString(R.string.updates_aurora), a.getString(R.string.updates_aurora_text), v -> {

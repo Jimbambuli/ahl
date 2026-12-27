@@ -501,4 +501,12 @@
     <string name="tray_running">AHL is actief</string>
     <string name="tray_recent">Onlangs gebruikt</string>
     <string name="tray_settings">AHL Settings openen</string>
+    <string name="checking">Controleren…</string>
+    <string name="cannot_check">Updates van microG kunnen niet worden gecontroleerd (%1$s)</string>
+    <string name="update_microg_q">microG bijwerken?</string>
+    <string name="update_microg_text">De nieuwere versies van microG Services en microG Companion worden gedownload uit de microG-repository, gecontroleerd en over de aanwezige geïnstalleerd. Accounts en instellingen blijven behouden.</string>
+    <string name="google_update">microG bijwerken</string>
+    <string name="google_check">Controleren op updates van microG</string>
+    <string name="google_check_hint">Raadpleegt de microG-repository (microg.org) pas als je tikt</string>
+    <string name="google_up_to_date">microG is up-to-date</string>
 </resources>

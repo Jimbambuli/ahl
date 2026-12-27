@@ -503,4 +503,12 @@
     <string name="tray_running">AHL est actif</string>
     <string name="tray_recent">Utilisées récemment</string>
     <string name="tray_settings">Ouvrir AHL Settings</string>
+    <string name="checking">Vérification…</string>
+    <string name="cannot_check">Impossible de vérifier les mises à jour de microG (%1$s)</string>
+    <string name="update_microg_q">Mettre à jour microG ?</string>
+    <string name="update_microg_text">Les versions plus récentes de microG Services et de microG Companion sont téléchargées depuis le dépôt microG, vérifiées et installées par-dessus les actuelles. Les comptes et les paramètres restent.</string>
+    <string name="google_update">Mettre à jour microG</string>
+    <string name="google_check">Rechercher des mises à jour de microG</string>
+    <string name="google_check_hint">Interroge le dépôt microG (microg.org) seulement quand vous touchez</string>
+    <string name="google_up_to_date">microG est à jour</string>
 </resources>

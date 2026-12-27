@@ -505,4 +505,12 @@
     <string name="tray_running">AHL działa</string>
     <string name="tray_recent">Ostatnio używane</string>
     <string name="tray_settings">Otwórz AHL Settings</string>
+    <string name="checking">Sprawdzanie…</string>
+    <string name="cannot_check">Nie można sprawdzić aktualizacji microG (%1$s)</string>
+    <string name="update_microg_q">Zaktualizować microG?</string>
+    <string name="update_microg_text">Nowsze wersje microG Services i microG Companion są pobierane z repozytorium microG, sprawdzane i instalowane na obecnych. Konta i ustawienia zostają.</string>
+    <string name="google_update">Zaktualizuj microG</string>
+    <string name="google_check">Sprawdź aktualizacje microG</string>
+    <string name="google_check_hint">Pyta repozytorium microG (microg.org) dopiero po dotknięciu</string>
+    <string name="google_up_to_date">microG jest aktualny</string>
 </resources>

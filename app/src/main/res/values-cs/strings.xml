@@ -505,4 +505,12 @@
     <string name="tray_running">AHL běží</string>
     <string name="tray_recent">Naposledy použité</string>
     <string name="tray_settings">Otevřít AHL Settings</string>
+    <string name="checking">Kontrola…</string>
+    <string name="cannot_check">Aktualizace microG nelze zkontrolovat (%1$s)</string>
+    <string name="update_microg_q">Aktualizovat microG?</string>
+    <string name="update_microg_text">Novější verze microG Services a microG Companion se stáhnou z úložiště microG, zkontrolují se a nainstalují přes stávající. Účty a nastavení zůstanou.</string>
+    <string name="google_update">Aktualizovat microG</string>
+    <string name="google_check">Zkontrolovat aktualizace microG</string>
+    <string name="google_check_hint">Úložiště microG (microg.org) se zeptá, až klepnete</string>
+    <string name="google_up_to_date">microG je aktuální</string>
 </resources>

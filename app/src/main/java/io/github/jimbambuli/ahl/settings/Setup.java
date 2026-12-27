@@ -68,9 +68,30 @@ final class Setup {
         return apk;
     }
 
-    static File microg(Context c, String pkg, byte[] index, File dir) throws IOException {
-        String name, hash;
-        long code;
+    /** Where microG comes from and whose signature it must carry. */
+    record Source(String index, String apkBase, String signer) {
+    }
+
+    static final Source MICROG_SOURCE = new Source(MICROG_INDEX, MICROG_APK, MICROG_SIGNER);
+
+    /** Checks a downloaded file: that it is the package and version expected and signed by its publisher. */
+    interface Verifier {
+        void verify(File apk, String pkg, long code) throws IOException;
+    }
+
+    /** A release the repository lists. */
+    record Release(String apk, String hash, long code, String version) {
+    }
+
+    /** A newer release of an installed microG package. */
+    record Update(String pkg, long installed, Release release) {
+    }
+
+    static Verifier verifier(Context c, String signer) {
+        return (apk, pkg, code) -> check(c, apk, pkg, code, null, signer);
+    }
+
+    static Release newest(byte[] index, String pkg) throws IOException {
         try {
             JSONArray versions = new JSONObject(new String(index, StandardCharsets.UTF_8)).getJSONObject("packages")
                     .getJSONArray(pkg);
@@ -80,30 +101,52 @@ final class Setup {
                 if (best == null || v.getLong("versionCode") > best.getLong("versionCode")) best = v;
             }
             if (best == null) throw new JSONException("empty");
-            name = best.getString("apkName");
-            hash = best.getString("hash");
-            code = best.getLong("versionCode");
-            if (!"sha256".equals(best.optString("hashType")) || !APK_NAME.matcher(name).matches()
-                    || !hash.matches("[0-9a-f]{64}")) {
+            Release r = new Release(best.getString("apkName"), best.getString("hash"), best.getLong("versionCode"),
+                    best.optString("versionName"));
+            if (!"sha256".equals(best.optString("hashType")) || !APK_NAME.matcher(r.apk()).matches()
+                    || !r.hash().matches("[0-9a-f]{64}")) {
                 throw new JSONException("unusable");
             }
+            return r;
         } catch (JSONException e) {
             throw new IOException("the microG repository lists no usable version of " + pkg);
         }
+    }
+
+    /** The installed microG packages for which the repository lists a higher version code; installed gives the code of a package, -1 if it is not there. */
+    static List<Update> microgUpdates(byte[] index, java.util.function.ToLongFunction<String> installed) throws IOException {
+        List<Update> updates = new java.util.ArrayList<>();
+        for (String pkg : MICROG) {
+            long have = installed.applyAsLong(pkg);
+            if (have < 0) continue;
+            Release r = newest(index, pkg);
+            if (r.code() > have) updates.add(new Update(pkg, have, r));
+        }
+        return updates;
+    }
+
+    static File microg(Verifier verify, Source source, String pkg, byte[] index, File dir) throws IOException {
+        Release r = newest(index, pkg);
         File apk = new File(dir, pkg + ".apk");
-        String digest = download(MICROG_APK + name, apk, MAX_SIZE.get(pkg));
-        if (!digest.equals(hash)) {
+        String digest = download(source.apkBase() + r.apk(), apk, MAX_SIZE.get(pkg));
+        if (!digest.equals(r.hash())) {
+            apk.delete();
             throw new IOException("the downloaded " + pkg + " does not match its checksum; it was not installed");
         }
-        check(c, apk, pkg, code, null, MICROG_SIGNER);
+        try {
+            verify.verify(apk, pkg, r.code());
+        } catch (IOException e) {
+            apk.delete();
+            throw e;
+        }
         return apk;
     }
 
-    static byte[] microgIndex() throws IOException {
+    static byte[] microgIndex(Source source) throws IOException {
         IOException last = null;
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                byte[] index = get(MICROG_INDEX, 8 << 20);
+                byte[] index = get(source.index(), 8 << 20);
                 new JSONObject(new String(index, StandardCharsets.UTF_8));
                 return index;
             } catch (IOException | JSONException e) {
@@ -147,6 +190,9 @@ final class Setup {
         MessageDigest md = sha256();
         try (OutputStream out = new FileOutputStream(dest)) {
             copy(open(url), out, limit, md);
+        } catch (IOException e) {
+            dest.delete();
+            throw e;
         }
         return HexFormat.of().formatHex(md.digest());
     }
