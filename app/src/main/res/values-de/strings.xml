@@ -14,6 +14,7 @@
     <string name="background">Ohne offene App weiterlaufen</string>
     <string name="background_always">Immer</string>
     <string name="background_hint">So lange nach dem Schliessen der letzten App beendet sich AHL. Danach kommen Nachrichten, Erinnerungen und geplante Downloads von Apps erst an, wenn Sie wieder eine App öffnen. AHL bleibt, solange Musik, ein Anruf, eine Navigation oder ein Download läuft oder ein Wecker gestellt ist.</string>
+    <string name="background_hint_none">AHL beendet sich mit der letzten App. Die nächste App startet dann etwas langsamer. Bis dahin kommen Nachrichten, Erinnerungen und geplante Downloads von Apps nicht an. AHL bleibt, solange Musik, ein Anruf, die Navigation oder ein Download läuft oder ein Wecker gestellt ist.</string>
     <string name="background_hint_always">AHL läuft weiter und startet mit der Desktop-Sitzung. Nur so kommen Nachrichten ohne offene App sicher an. Braucht dauerhaft etwas Arbeitsspeicher.</string>
     <string name="about">Über AHL</string>
     <string name="self_test">Selbsttest</string>

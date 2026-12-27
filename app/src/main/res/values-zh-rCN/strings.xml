@@ -14,6 +14,7 @@
     <string name="background">没有打开的应用时继续运行</string>
     <string name="background_always">始终</string>
     <string name="background_hint">关闭最后一个应用后，经过这段时间 AHL 就会退出。此后，应用的消息、提醒和计划的下载要等到您再次打开应用时才会到达。正在播放音乐、通话、导航或下载时，或设有闹钟时，AHL 会继续运行。</string>
+    <string name="background_hint_none">AHL 随最后一个应用一起结束。下一个应用的启动会稍慢一些。在此之前，应用的消息、提醒和计划的下载不会送达。播放音乐、通话、导航或下载期间，或已设置闹钟时，AHL 会继续运行。</string>
     <string name="background_hint_always">AHL 会一直运行，并随桌面会话启动。只有这样，在没有打开应用时消息才能可靠到达。会持续占用一些内存。</string>
     <string name="about">关于 AHL</string>
     <string name="self_test">自检</string>

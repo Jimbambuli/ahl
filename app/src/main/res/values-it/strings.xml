@@ -14,6 +14,7 @@
     <string name="background">Resta attivo senza app aperte</string>
     <string name="background_always">Sempre</string>
     <string name="background_hint">Trascorso questo tempo dalla chiusura dell\'ultima app, AHL termina. Da quel momento messaggi, promemoria e download pianificati delle app arrivano solo quando apri di nuovo un\'app. AHL resta attivo finché sono in corso musica, una chiamata, la navigazione o un download, oppure è impostata una sveglia.</string>
+    <string name="background_hint_none">AHL termina con l\'ultima app. La successiva si avvia un po\' più lentamente. Fino ad allora non arrivano messaggi, promemoria e download pianificati delle app. AHL resta attivo finché sono in corso musica, una chiamata, la navigazione o un download, o è impostata una sveglia.</string>
     <string name="background_hint_always">AHL resta attivo e si avvia con la sessione del desktop. Solo così i messaggi arrivano in modo affidabile senza un\'app aperta. Richiede sempre un po\' di memoria.</string>
     <string name="about">Informazioni su AHL</string>
     <string name="self_test">Autotest</string>

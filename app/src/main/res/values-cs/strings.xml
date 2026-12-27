@@ -14,6 +14,7 @@
     <string name="background">Běžet dál bez otevřené aplikace</string>
     <string name="background_always">Vždy</string>
     <string name="background_hint">Tak dlouho po zavření poslední aplikace se AHL ukončí. Zprávy, připomenutí a naplánovaná stahování aplikací pak dorazí, až znovu otevřete nějakou aplikaci. AHL zůstane spuštěné, dokud hraje hudba, probíhá hovor, navigace nebo stahování nebo je nastavený budík.</string>
+    <string name="background_hint_none">AHL se ukončí s poslední aplikací. Další aplikace se pak spustí o něco pomaleji. Do té doby nepřicházejí zprávy, připomenutí ani naplánovaná stahování aplikací. AHL zůstane spuštěné, dokud hraje hudba, probíhá hovor, navigace nebo stahování nebo je nastaven budík.</string>
     <string name="background_hint_always">AHL běží dál a spouští se s relací pracovní plochy. Jen tak zprávy spolehlivě dorazí i bez otevřené aplikace. Trvale to vyžaduje trochu paměti.</string>
     <string name="about">O aplikaci AHL</string>
     <string name="self_test">Autotest</string>
