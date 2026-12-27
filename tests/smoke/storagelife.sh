@@ -35,6 +35,9 @@ cp $(find $AHL_RUN -name 'sys.packages' | head -1) $O/shared-packages.txt
 sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
 run images $F2 "crgps:gps.jpg,st:open:$D/gps.jpg,st:map:$D/gps.jpg,st:map:$D/a.png"
 run busy $F2 "crmany:64:gps.jpg" 200
+# a file one app opens by path and gives another: 4 GiB, and one MediaProvider changes for the giver
+run big $F1 "big:$D/big.mp4:4294967296"
+run take $F2 "take:$F1:$D/big.mp4,take:$F1:$D/gps.jpg"; run back $F1 "take:$F2:$D/gps.jpg"; rm -f $AHL_STORE/0/DCIM/AhlFuse/big.mp4
 # another package of the system's sandbox (the starter's stand-in), and the shell
 sh activity start-activity -W -n io.github.jimbambuli.ahl.settings/io.github.jimbambuli.ahl.st.Starter --es storage /mnt/user/0/emulated/0/DCIM/AhlFuse/a.png > $O/other.txt 2>&1; waitfor "STORAGE done" 30
 grep -ah 'STORAGE ' $WL/*.log > $O/other.log
@@ -65,6 +68,9 @@ c "ContentResolver \"r\" without ACCESS_MEDIA_LOCATION: redacted" "crgps gps.jpg
 chk "... the same bytes as by path" "s=\$(sed -n 's/.*crgps gps.jpg size [0-9]* sha \([0-9a-f]*\).*/\1/p' $O/images.log); [ -n \"\$s\" ] && grep -q \"st open $D/gps.jpg ok size [0-9]* sha \$s \" $O/images.log"
 c "64 of them at once, 64 opens and listings by path beside: all answered, all redacted" "crmany 64 gps.jpg ok 64 redacted 64 paths 64" $O/busy.log
 echo "note $(grep -o 'crmany.* ok .*' $O/busy.log)" >> $O/summary.txt
+c "4 GiB one app gives another: at once, no copy, read to its end, opened again for reading and not for writing" "take $D/big.mp4 ok size 4294967296 ms [0-9]{1,2} rdonly true seals (-1|1) ends .* read ok write e30 " $O/take.log
+c "a picture without a location for the giver has none for the one it is given to" "take $D/gps.jpg ok size [0-9]+ ms [0-9]+ rdonly false seals -1 .* write e[0-9]+ gps (none|0.000,0.000)\$" $O/back.log
+c "... and one the giver sees whole is whole" "take $D/gps.jpg ok .* write e30 gps [1-9]" $O/take.log
 for x in open:13 list:13 create:13; do c "another of the system's packages at /mnt/user/0/emulated: ${x%:*} EACCES" "STORAGE ${x%:*} err ${x#*:}$" $O/other.log; done
 chk "the shell has no /mnt/user and no /dev/fuse" "grep -q '^storage run=.*AhlFuse' $O/shell.txt && [ \$(grep -cE '^/(mnt|dev)[^ ]* run=\$' $O/shell.txt) = 3 ]"
 chk "the packages of the system's sandbox are those of the system's partitions, MediaProvider among them ($(wc -l < $O/shared-packages.txt))" "grep -qx $MP $O/shared-packages.txt && ! grep -q '^$F1' $O/shared-packages.txt"

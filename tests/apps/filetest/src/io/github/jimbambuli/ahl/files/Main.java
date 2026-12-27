@@ -59,6 +59,8 @@ public class Main extends Activity {
                 else if (c.startsWith("crmany:")) { String[] a = c.split(":"); crMany(Integer.parseInt(a[1]), a[2]); }
                 else if (c.startsWith("loop:")) for (java.io.File d = new java.io.File(c.substring(5)); ; Thread.sleep(5)) { String[] l = d.list(); if (l != null && l.length > 0) new java.io.File(d, l[0]).lastModified(); }
                 else if (c.equals("keep")) keep();
+                else if (c.startsWith("take:")) { String[] a = c.split(":"); log(Give.take(this, a[1], a[2])); }
+                else if (c.startsWith("big:")) { String[] a = c.split(":"); try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(a[1], "rw")) { f.write(line(1).getBytes()); f.seek(Long.parseLong(a[2]) - 4); f.write("last".getBytes()); } log("big " + a[1] + " " + new File(a[1]).length()); }
                 else if (c.equals("kept")) kept();
                 else if (c.startsWith("msaudio:")) msAudio(c.substring(8));
                 else if (c.equals("ext")) ext();
