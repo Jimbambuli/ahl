@@ -6,7 +6,7 @@ R=$O/summary.txt ok=0; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 there() { $CLI list | grep -q $HP; }
 bash $T/broker/dndportal.sh $O/portal sleep 300 & DP=$!   # the session's own document portal: only with it an app's file leaves its window
-$CLI > $O/cli-start.txt 2>&1; waitlog $APPSLOG/$ST.log 'TIME first_frame' 120; sleep 3
+$CLI > $O/cli-start.txt 2>&1; waitlog $AHL_HOME/log/broker.log 'desktop tasks: focus' 60; sleep 3
 $CLI install $T/broker/win.apk > $O/install.txt 2>&1; $CLI start $WP > $O/win-start.txt 2>&1; waitlog $APPSLOG/$WP.log 'WINT' 60; sleep 4
 D=$AHL_HOME/apps/$WP/files; mkdir -p $D && cp $T/broker/hello.apk $D/out-R6d.txt
 middle() { python3 -I $T/broker/windowshot.py $O/shot-1-windows.png $1 | awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; x = $2 + $4 / 2; y = $3 + $5 / 2} END {print int(x), int(y)}'; }   # RRGGBB: the middle of its largest area

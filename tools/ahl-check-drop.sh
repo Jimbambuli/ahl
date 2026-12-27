@@ -7,7 +7,7 @@ ok=0; R=$O/summary.txt; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 B=$AHL_HOME/log/broker.log
 $CLI > $O/cli-start.txt 2>&1
-waitlog $APPSLOG/$ST.log 'TIME first_frame' 120; sleep 4
+waitlog $AHL_HOME/log/broker.log 'desktop tasks: focus' 60; sleep 4
 $(readlink -f $T/own)/bin/testdnd file://$DL/hello.apk > $O/testdnd.log 2>&1 & TD=$!
 sleep 2
 drive $ST shot:1-start "dragin:testdnd,50%,300" wait:2 shot:2-dropped > $O/drive1.txt
