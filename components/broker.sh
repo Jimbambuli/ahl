@@ -26,7 +26,6 @@ build() {
   $JDK/bin/javac --release 11 -nowarn -cp $W/cls:$S/framework-classes.jar:$S/services-classes.jar:$S/android.jar -d $W/tcts $(find $R/tests/cts/broker -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W/tctsdex $(find $W/tcts -name '*.class')
   mv $W/tctsdex/classes.dex $OUT/test/adbd.dex
-  cc -O2 -Wall -o $OUT/spawn $R/broker/jni/spawn.c   # starts a sandbox for the broker (box.sh)
   cc -O2 -Wall -o $OUT/ask $R/broker/jni/ask.c   # a command of the running broker (ahl)
   cc -O2 -Wall -o $OUT/links $R/broker/jni/links.c   # the sandboxes' symbolic links (device-world.sh, box.sh)
   cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)

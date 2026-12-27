@@ -38,6 +38,12 @@ file ahl/device/vendor/bin/hw/android.hardware.graphics.composer3-service.ranchu
 file ahl/device/vendor/lib64/hw/vulkan.virtio.so                     external/mesa3d prebuilts/clang/host/linux-x86
 
 # beside the world
+file ahl/bin/bwrap                  bubblewrap
+file ahl/bin/xdg-dbus-proxy         xdg-dbus-proxy
+file ahl/own/bin/ahl_vaapi_codec    ahl ffmpeg
+file ahl/own/lib/libjpeg.so.*       libjpeg
+file ahl/own/lib/libpcsclite*.so*   pcsc-lite
+file ahl/venus/lib/libepoxy.so.*    libepoxy
 file ahl/broker/broker.dex ahl frameworks/libs/systemui external/libmonet
 file ahl/broker/*.svg               ahl
 file ahl/broker/*                   ahl
@@ -46,13 +52,17 @@ file ahl/data/*                     ahl
 file ahl/components.txt             ahl
 file ahl/venus/*                    virglrenderer
 file ahl/starter/ahl-settings.apk   apk
-file bin/*                          ahl
-file share/icons/*                  ahl
-file lib/libpcsclite*.so*           pcsc-lite
-file share/doc/pcsc-lite/*          pcsc-lite
-file share/*                        ahl
+file AppRun                         ahl
+file .DirIcon                       ahl
+file io.github.Jimbambuli.AHL.*     ahl
+file usr/share/metainfo/*           ahl
+text bubblewrap      share/licenses/io.github.Jimbambuli.AHL/bubblewrap/COPYING
+text xdg-dbus-proxy  share/licenses/io.github.Jimbambuli.AHL/xdg-dbus-proxy/COPYING
+text ffmpeg          share/licenses/io.github.Jimbambuli.AHL/ffmpeg/COPYING.LGPLv2.1 share/licenses/io.github.Jimbambuli.AHL/ffmpeg/LICENSE.md
+text pcsc-lite       share/licenses/io.github.Jimbambuli.AHL/pcsc-lite/COPYING
+text libjpeg         share/licenses/io.github.Jimbambuli.AHL/jpeg/LICENSE.md
+text libepoxy        share/licenses/io.github.Jimbambuli.AHL/libepoxy/COPYING
 text virglrenderer   ahl/venus/licenses/COPYING
-text pcsc-lite       share/doc/pcsc-lite/COPYING
 # AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0
 text external/libmonet            ahl/broker/licenses/libmonet
 text frameworks/libs/systemui     ahl/broker/licenses/libmonet

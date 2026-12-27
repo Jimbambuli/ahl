@@ -76,13 +76,13 @@ files = []
 for top in ('device', 'starter', 'own', 'broker', 'data', 'venus'):   # parts of a tree may be links into the store
     for d, ds, fs in os.walk(os.path.join(T, top) + '/'):
         rel = os.path.relpath(d, T)
-        if rel == 'device': ds[:] = [x for x in ds if x != 'test']   # no Flatpak has test/
+        if rel == 'device': ds[:] = [x for x in ds if x != 'test']   # no package has test/
         files += [(os.path.join(d, f), os.path.join(rel, f)) for f in fs if not os.path.islink(os.path.join(d, f))]
 if not any(r.startswith('device/system/') for _, r in files): sys.exit('signatures: no device world in ' + T)
 manifests = {read(m) for m in glob.glob(glob.escape(T) + '/device/apex/*/apex_manifest.pb')}
 work, tests = [], 0
 for f, rel in sorted(files, key=lambda x: x[1]):
-    if re.fullmatch(r'broker/[^/]+\.apk', rel): tests += 1; continue   # the test apps, which the Flatpak leaves out
+    if re.fullmatch(r'broker/[^/]+\.apk', rel): tests += 1; continue   # the test apps, which the package leaves out
     if re.search(r'\.(apk|apex)$', rel): work.append((f, rel, rel.startswith('starter/')))
     elif rel.endswith('mac_permissions.xml'):
         for s in re.findall(rb'signature="([0-9a-fA-F]+)"', read(f)): judge(sha(bytes.fromhex(s.decode())), 'certificate', 'mac_permissions', rel)
