@@ -12,6 +12,7 @@
 // where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
 #define _GNU_SOURCE
+#include <signal.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -625,13 +626,21 @@ static const struct format* format_of(const char* path) {
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
 #define PRELOAD "LD_PRELOAD="
+// A vfork child of arm64 code runs here on the bridge's 16 KB stack: no buffer of PATH_MAX, only what the caller's LD_PRELOAD needs.
+static int32_t ours_in_front(const char* theirs) {
+    const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
+    return strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
+}
 int execve(const char* path, char* const argv[], char* const envp[]) {
-    char both[sizeof(preload) + PATH_MAX];   // this library in front of the caller's LD_PRELOAD
     size_t ne = 0;
-    while (envp != NULL && envp[ne] != NULL) ne++;
+    const char* other = NULL;   // the caller's own LD_PRELOAD, which gets this library in front
+    for (; envp != NULL && envp[ne] != NULL; ne++)
+        if (other == NULL && strncmp(envp[ne], PRELOAD, sizeof(PRELOAD) - 1) == 0) other = envp[ne] + sizeof(PRELOAD) - 1;
+    if (other != NULL && (preload[0] == '\0' || ours_in_front(other))) other = NULL;
+    char both[other != NULL ? strlen(preload) + 1 + strlen(other) + 1 : 1];
+    if (other != NULL) stpcpy(stpcpy(stpcpy(both, preload), ":"), other);
     char* env[ne + 2];
     if (preload[0] != '\0') {
-        const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
         size_t k = 0;
         int32_t host = 0;   // the host's LD_PRELOAD is in env
         for (size_t i = 0; i < ne; i++) {
@@ -641,10 +650,8 @@ int execve(const char* path, char* const argv[], char* const envp[]) {
                 e = preload;
                 host = 1;
             } else if (strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
-                const char* theirs = e + sizeof(PRELOAD) - 1;
-                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
                 if (host) continue;
-                if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
+                if (e + sizeof(PRELOAD) - 1 == other) e = both;
                 host = 1;
             }
             env[k++] = e;
@@ -696,6 +703,11 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
+    // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored
+    for (int32_t i = 1; i < 32; i++) {
+        struct sigaction a, d = {.sa_handler = SIG_DFL};
+        if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN) sigaction(i, &d, NULL);
+    }
     // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
