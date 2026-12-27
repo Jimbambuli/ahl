@@ -2,6 +2,7 @@ package io.github.jimbambuli.ahl.settings;
 
 import android.content.Intent;
 import android.database.ContentObserver;
+import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,7 +19,8 @@ import java.util.List;
 
 final class DesktopPage extends Page {
     private LinearLayout menu, folders, splash, start;
-    private TextView autostartNow;
+    private TextView autostartNow, whyNow;
+    private String why;
     private final ContentObserver changes;
 
     DesktopPage(MainActivity activity) {
@@ -93,6 +95,12 @@ final class DesktopPage extends Page {
     }
 
     @Override
+    void running(String now) {
+        why = now;
+        if (whyNow != null) whyNow.setText(now);
+    }
+
+    @Override
     void packagesChanged() {
         load();
     }
@@ -105,6 +113,8 @@ final class DesktopPage extends Page {
             List<AppSettings> each = new ArrayList<>();
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
             String background = a.settings.background(a.getPackageName());
+            Boolean trayOn = a.settings.tray(a.getPackageName());
+            Bundle life = a.settings.life(a.getPackageName());
             Boolean splashOn = a.settings.splash(a.getPackageName());
             String autostart = a.settings.autostart(a.getPackageName());
             AppSettingsStore.Folder[] shared = a.settings.folders(a.getPackageName());
@@ -144,7 +154,20 @@ final class DesktopPage extends Page {
 
                 start.removeAllViews();
                 if (background != null) {
-                    BackgroundTime.add(start, background, v -> MainActivity.config.execute(() -> a.settings.background(a.getPackageName(), v)));
+                    BackgroundTime.add(start, background, v -> {
+                        MainActivity.config.execute(() -> a.settings.background(a.getPackageName(), v));
+                        a.loadRunning();
+                    });
+                }
+                if (life != null) why = life.getString("why", "");
+                if (why != null) {
+                    whyNow = Ui.fact(start, a.getString(R.string.life_title), why);
+                    whyNow.setId(R.id.running_why);
+                }
+                if (trayOn != null) {
+                    ((View) Ui.toggle(start, a.getString(R.string.tray), a.getString(R.string.tray_hint), trayOn,
+                            on -> MainActivity.config.execute(() -> a.settings.tray(a.getPackageName(), on)))
+                            .getParent()).setId(R.id.tray);
                 }
                 autostartNow = Ui.fact(start, a.getString(R.string.privacy_autostart), a.getString(PrivacyPage.autostart(autostart)));
                 Ui.note(start, a.getString(R.string.desktop_autostart_text));

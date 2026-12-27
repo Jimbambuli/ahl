@@ -44,29 +44,30 @@ import java.util.concurrent.Executors;
 
 /** AHL Settings: list of pages and the page shown, side by side from 720 dp as in AOSP Settings. */
 public class MainActivity extends AppCompatActivity {
-    /** The list's pages; a planned one is not shown yet. */
+    /** The list's pages in their order, the same in every language; group: pages of one subject, set apart by a gap. A planned one is not shown yet. */
     enum Section {
-        APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, false),
-        LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, false),
-        INPUT(R.id.page_input, R.string.page_input, R.drawable.ic_page_input, false),
-        DEVICES(R.id.page_devices, R.string.page_devices, R.drawable.ic_page_devices, false),
-        DISPLAY(R.id.page_display, R.string.page_display, R.drawable.ic_page_display, false),
-        PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, false),
-        GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, false),
-        DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false),
-        PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, false),
-        TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, false),
-        STORAGE(R.id.page_storage, R.string.page_storage, R.drawable.ic_page_storage, false),
-        UPDATES(R.id.page_updates, R.string.page_updates, R.drawable.ic_page_updates, false),
-        ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, false);
+        APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, 1, false),
+        GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, 1, false),
+        UPDATES(R.id.page_updates, R.string.page_updates, R.drawable.ic_page_updates, 1, false),
+        DISPLAY(R.id.page_display, R.string.page_display, R.drawable.ic_page_display, 2, false),
+        INPUT(R.id.page_input, R.string.page_input, R.drawable.ic_page_input, 2, false),
+        DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, 2, false),
+        DEVICES(R.id.page_devices, R.string.page_devices, R.drawable.ic_page_devices, 3, false),
+        LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, 3, false),
+        PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, 3, false),
+        PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, 4, false),
+        STORAGE(R.id.page_storage, R.string.page_storage, R.drawable.ic_page_storage, 4, false),
+        TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, 4, false),
+        ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, 5, false);
 
-        final int id, title, icon;
+        final int id, title, icon, group;
         final boolean planned;
 
-        Section(int id, int title, int icon, boolean planned) {
+        Section(int id, int title, int icon, int group, boolean planned) {
             this.id = id;
             this.title = title;
             this.icon = icon;
+            this.group = group;
             this.planned = planned;
         }
     }
@@ -82,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout pageView;
     private TextView pageTitle;
     private Section section;
+    private Quit quit;
     private final ArrayDeque<Page> pages = new ArrayDeque<>();  // shown page first
     private final List<View> navRows = new ArrayList<>();
     String selected;  // app whose details are shown, for a restart
@@ -163,6 +165,7 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPanelClosed(@NonNull View p) {
+                quit.load();
                 updateBack();
             }
         });
@@ -193,29 +196,42 @@ public class MainActivity extends AppCompatActivity {
 
     private void nav() {
         LinearLayout nav = findViewById(R.id.nav);
+        int group = 1;
         for (Section s : Section.values()) {
             if (s.planned) continue;
             if (s == Section.ABOUT) Ui.line(nav);
-            LinearLayout r = new LinearLayout(this);
-            r.setId(s.id);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setMinimumHeight(Ui.size(this, R.dimen.nav_row));
-            r.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 24), 0);
-            r.setBackgroundResource(R.drawable.nav_background);
-            r.setFocusable(true);
-            r.setClickable(true);
-            ImageView icon = new ImageView(this);
-            icon.setImageResource(s.icon);
-            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
-            TextView t = Ui.text(this, getString(s.title), com.google.android.material.R.attr.textAppearanceBodyLarge);
-            t.setPadding(Ui.dp(this, 12), 0, 0, 0);
-            r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            r.setOnClickListener(v -> open(s, true));
+            else if (s.group != group) nav.addView(new android.widget.Space(this), new LinearLayout.LayoutParams(-1, Ui.size(this, R.dimen.nav_gap)));
+            group = s.group;
+            LinearLayout r = navRow(nav, s.id, s.icon, Ui.text(this, getString(s.title), com.google.android.material.R.attr.textAppearanceBodyLarge), v -> open(s, true));
             r.setTag(s);
-            nav.addView(r, new LinearLayout.LayoutParams(-1, -2));
             navRows.add(r);
         }
+        quit = new Quit(this);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(Ui.text(this, getString(R.string.quit), com.google.android.material.R.attr.textAppearanceBodyLarge));
+        texts.addView(quit.why);
+        navRow(nav, R.id.quit, R.drawable.ic_quit, texts, v -> quit.ask());
+    }
+
+    private LinearLayout navRow(LinearLayout nav, int id, int image, View text, View.OnClickListener click) {
+        LinearLayout r = new LinearLayout(this);
+        r.setId(id);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(Ui.size(this, R.dimen.nav_row));
+        r.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 24), 0);
+        r.setBackgroundResource(R.drawable.nav_background);
+        r.setFocusable(true);
+        r.setClickable(true);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(image);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+        text.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        r.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(click);
+        nav.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return r;
     }
 
     void open(Section s, boolean show) {
@@ -351,6 +367,23 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         Page p = pages.peek();
         if (p != null) p.resumed();
+    }
+
+    /** Back from another window: what runs may be another. */
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) quit.load();
+    }
+
+    void loadRunning() {
+        quit.load();
+    }
+
+    /** Why AHL runs, on the open page too. */
+    void running(String why) {
+        Page p = pages.peek();
+        if (p != null) p.running(why);
     }
 
     @Override

@@ -7,9 +7,11 @@ installed apps, adding an APK, the desktop settings of each app, the home screen
 
 The window shows the list of pages and the page chosen side by side from a width of 720 dp (as AOSP Settings' two panes),
 one after the other below it (Jetpack's SlidingPaneLayout; AOSP Settings' activity embedding needs the WindowManager
-extensions, which the device world does not ship). The pages: Apps (the installed apps; an app's details: Android's pages
-of it, its window, gestures and input, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
-(microG), Desktop integration, Performance, Troubleshooting, Storage and backup, Updates, About AHL. Where Android has its own page (dark theme, text
+extensions, which the device world does not ship). The pages, by subject and in the same order in every language: Apps (the
+installed apps; an app's details: Android's pages of it, its window, gestures and input, debugging), Google services (microG),
+Updates; Display, Input and gestures, Desktop integration; Devices, Location, Privacy; Performance, Storage and backup,
+Troubleshooting; at the end About AHL and Quit AHL, which ends AHL as `ahl stop` does (it asks first while other apps run) and
+says why AHL runs now. Where Android has its own page (dark theme, text
 and display size, privacy dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications,
 developer options, an app's languages), a row opens that page; AHL Settings itself shows only what exists only in AHL. A page can
 be opened from outside by its name (`am start -n io.github.jimbambuli.ahl.settings/.MainActivity --es page STORAGE`).

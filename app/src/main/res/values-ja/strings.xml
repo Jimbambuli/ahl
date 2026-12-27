@@ -481,4 +481,22 @@
     <string name="location_altitude_looking">標高を調べています…</string>
     <string name="location_altitude_failed">標高サービスから応答がありません。標高を手入力してください。</string>
     <string name="location_altitude_none">この場所の標高はサービスにありません。手入力してください。</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">AHL を終了</string>
+    <string name="quit_q">AHL を終了しますか？</string>
+    <string name="quit_confirm">次のアプリはまだ実行中で、一緒に終了します: %1$s</string>
+    <string name="quit_now">AHL を終了しています…</string>
+    <string name="quit_failed">AHL を終了できませんでした</string>
+    <string name="life_title">AHL が動作している理由</string>
+    <string name="life_open">開いているアプリ: %1$s</string>
+    <string name="life_service">バックグラウンドで動作中: %1$s</string>
+    <string name="life_transfer">ファイルを転送中: %1$s</string>
+    <string name="life_alarm">アラームまたはタイマー: %1$s（%2$s）</string>
+    <string name="life_always">常に動作し続ける設定です</string>
+    <string name="life_none">することがないため、AHL は自動的に終了します</string>
+    <string name="tray">システムトレイのアイコン</string>
+    <string name="tray_hint">AHL の動作中に表示されます。メニューには、開いているアプリ、最近使ったアプリ、「AHL を終了」があります。</string>
+    <string name="tray_running">AHL は動作中です</string>
+    <string name="tray_recent">最近使ったアプリ</string>
+    <string name="tray_settings">AHL Settings を開く</string>
 </resources>

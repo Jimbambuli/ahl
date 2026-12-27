@@ -485,4 +485,22 @@
     <string name="location_altitude_looking">Recherche de l\'altitude…</string>
     <string name="location_altitude_failed">Pas de réponse du service d\'altitude. Saisissez l\'altitude à la main.</string>
     <string name="location_altitude_none">Le service n\'a pas d\'altitude pour ce lieu. Saisissez-la à la main.</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">Quitter AHL</string>
+    <string name="quit_q">Quitter AHL ?</string>
+    <string name="quit_confirm">Ces applis sont encore actives et seront aussi arrêtées : %1$s</string>
+    <string name="quit_now">AHL s’arrête…</string>
+    <string name="quit_failed">Impossible d’arrêter AHL</string>
+    <string name="life_title">Pourquoi AHL est actif</string>
+    <string name="life_open">Ouvert : %1$s</string>
+    <string name="life_service">Actif en arrière-plan : %1$s</string>
+    <string name="life_transfer">Transfert de fichiers : %1$s</string>
+    <string name="life_alarm">Réveil ou minuteur : %1$s (%2$s)</string>
+    <string name="life_always">Réglé pour rester toujours actif</string>
+    <string name="life_none">Plus rien à faire : AHL s’arrête tout seul</string>
+    <string name="tray">Icône dans la zone de notification</string>
+    <string name="tray_hint">Visible tant qu’AHL est actif. Son menu montre les applis ouvertes, celles utilisées récemment et « Quitter AHL ».</string>
+    <string name="tray_running">AHL est actif</string>
+    <string name="tray_recent">Utilisées récemment</string>
+    <string name="tray_settings">Ouvrir AHL Settings</string>
 </resources>

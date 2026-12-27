@@ -487,4 +487,22 @@
     <string name="location_altitude_looking">Sprawdzanie wysokości…</string>
     <string name="location_altitude_failed">Brak odpowiedzi usługi wysokości. Wpisz wysokość ręcznie.</string>
     <string name="location_altitude_none">Usługa nie zna wysokości tego miejsca. Wpisz ją ręcznie.</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">Zakończ AHL</string>
+    <string name="quit_q">Zakończyć AHL?</string>
+    <string name="quit_confirm">Te aplikacje nadal działają i też zostaną zakończone: %1$s</string>
+    <string name="quit_now">Kończenie AHL…</string>
+    <string name="quit_failed">Nie udało się zakończyć AHL</string>
+    <string name="life_title">Dlaczego AHL teraz działa</string>
+    <string name="life_open">Otwarte: %1$s</string>
+    <string name="life_service">Działa w tle: %1$s</string>
+    <string name="life_transfer">Przesyła pliki: %1$s</string>
+    <string name="life_alarm">Budzik lub minutnik: %1$s (%2$s)</string>
+    <string name="life_always">Ustawiono: działa zawsze</string>
+    <string name="life_none">Nie ma nic do zrobienia: AHL zakończy się samo</string>
+    <string name="tray">Ikona w zasobniku systemowym</string>
+    <string name="tray_hint">Widoczna, gdy AHL działa. Menu pokazuje otwarte i ostatnio używane aplikacje oraz „Zakończ AHL”.</string>
+    <string name="tray_running">AHL działa</string>
+    <string name="tray_recent">Ostatnio używane</string>
+    <string name="tray_settings">Otwórz AHL Settings</string>
 </resources>

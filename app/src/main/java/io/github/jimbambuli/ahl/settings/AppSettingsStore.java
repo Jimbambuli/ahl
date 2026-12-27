@@ -244,6 +244,31 @@ final class AppSettingsStore {
         }
     }
 
+    /** Why AHL runs now, a line each ("why"), and the names of the other running apps ("apps"); null: not known (an older runtime). */
+    Bundle life(String starter) {
+        return call("life", starter, null);
+    }
+
+    /** Ends AHL and its apps, as `ahl stop`; false: not here. */
+    boolean quit(String starter) {
+        try {
+            resolver.call(PROVIDER, "quit", starter, null);
+            return true;
+        } catch (IllegalArgumentException | SecurityException e) {
+            return false;
+        }
+    }
+
+    /** AHL's icon in the desktop's system tray; null: the desktop has none (or an older runtime). */
+    Boolean tray(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.getBoolean("tray_there") ? null : (Boolean) !"off".equals(b.getString("tray"));
+    }
+
+    void tray(String starter, boolean on) {
+        put(starter, "tray", on ? null : "off");
+    }
+
     /** The place for the location (only this app may ask); null: not here. */
     LocationState location() {
         Bundle r = call("location", "get", null);

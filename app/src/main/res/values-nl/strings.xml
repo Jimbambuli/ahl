@@ -483,4 +483,22 @@
     <string name="location_altitude_looking">Hoogte wordt opgezocht…</string>
     <string name="location_altitude_failed">Geen antwoord van de hoogtedienst. Voer de hoogte met de hand in.</string>
     <string name="location_altitude_none">De dienst heeft geen hoogte voor deze plaats. Voer haar met de hand in.</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">AHL afsluiten</string>
+    <string name="quit_q">AHL afsluiten?</string>
+    <string name="quit_confirm">Deze apps zijn nog actief en worden ook afgesloten: %1$s</string>
+    <string name="quit_now">AHL wordt afgesloten…</string>
+    <string name="quit_failed">AHL kon niet worden afgesloten</string>
+    <string name="life_title">Waarom AHL nu actief is</string>
+    <string name="life_open">Geopend: %1$s</string>
+    <string name="life_service">Bezig op de achtergrond: %1$s</string>
+    <string name="life_transfer">Brengt bestanden over: %1$s</string>
+    <string name="life_alarm">Wekker of timer: %1$s (%2$s)</string>
+    <string name="life_always">Ingesteld om altijd actief te blijven</string>
+    <string name="life_none">Niets meer te doen: AHL sluit zichzelf af</string>
+    <string name="tray">Pictogram in het systeemvak</string>
+    <string name="tray_hint">Zichtbaar zolang AHL actief is. Het menu toont geopende en onlangs gebruikte apps en ‘AHL afsluiten’.</string>
+    <string name="tray_running">AHL is actief</string>
+    <string name="tray_recent">Onlangs gebruikt</string>
+    <string name="tray_settings">AHL Settings openen</string>
 </resources>
