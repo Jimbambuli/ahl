@@ -271,6 +271,7 @@ final class Broker {
                 + " ready " + D.ms(t0) + " ms");
         AppLogs.start();
         PackageEvents.start(SystemServices.ctx);
+        DesktopOpen.clean();
         try { AppEnds.start(SystemServices.ctx); } catch (android.os.RemoteException e) { D.warn("broker: app ends: " + e); }
         try { Recording.start(); } catch (android.os.RemoteException e) { D.warn("broker: recordings: " + e); }
         try { DeviceLife.start(); } catch (android.os.RemoteException e) { D.warn("broker: life: " + e); }

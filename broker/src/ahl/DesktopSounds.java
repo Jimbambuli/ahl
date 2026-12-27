@@ -36,13 +36,14 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
         }
     }
 
-    private static final int MAX_S = 30, KEEP = 16;   // of a sound file for the desktop; files kept
+    private static final int MAX_S = 30, MAX_PCM = 16 << 20, KEEP = 16;   // of a sound file for the desktop (seconds, bytes); files kept
     private static final File DIR = new File(System.getenv("AHL_RUN"), "sounds");
     private static final ArrayDeque<Sound> ASKED = new ArrayDeque<>();
     private static final Map<String, Long> ALERTED = new LinkedHashMap<>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Long> e) { return size() > 512; }
     };
-    private static final NotificationPlayer PLAYER = new NotificationPlayer("DesktopSounds");
+    private static final Map<String, NotificationPlayer> PLAYERS = new HashMap<>();   // by package: one waits for the app whose sound it opens
+    private static NotificationPlayer last;
     private static Context ctx;
     private final Map<IBinder, Client> clients = new HashMap<>();
 
@@ -50,7 +51,6 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
         ctx = sys;
         File[] old = DIR.listFiles();
         if (old != null) for (File f : old) f.delete();
-        PLAYER.setUsesWakeLock(sys);
         android.media.IAudioService.Stub.asInterface(android.os.ServiceManager.getService(Context.AUDIO_SERVICE)).setRingtonePlayer(new DesktopSounds());
     }
 
@@ -70,13 +70,13 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
             ASKED.add(new Sound(uri, UserHandle.ALL.equals(user) ? UserHandle.SYSTEM : user, looping, aa, volume));
         }
     }
-    @Override public void stopAsync() { system(); PLAYER.stop(); }
+    @Override public void stopAsync() { system(); synchronized (PLAYERS) { if (last != null) last.stop(); } }
 
     /** The sound as a file for the desktop's notification service (libcanberra: WAV), null where Android plays it (play) or it cannot be read. */
     static String forDesktop(Sound s) {
         if (!DesktopNotifications.desktopPlays() || (s.looping && DesktopNotifications.mayPlay())) return null;
         try { return wav(s).getPath(); }
-        catch (Exception e) { D.warn("broker: notification sound " + s.uri + " not for the desktop: " + e); return null; }
+        catch (Throwable e) { D.warn("broker: notification sound " + s.uri + " not for the desktop: " + e); return null; }
     }
     static long lengthMs(String wav) {
         try (RandomAccessFile r = new RandomAccessFile(wav, "r")) {
@@ -84,10 +84,15 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
             return Math.max(1000, (r.length() - 44) * 1000 / Integer.reverseBytes(r.readInt()));
         } catch (java.io.IOException | ArithmeticException e) { return MAX_S * 1000; }
     }
-    static void play(Sound s) {
+    static void play(Sound s, String pkg) {
         if (!DesktopNotifications.mayPlay()) { D.log("broker: notification sound " + s.uri + " not played: the desktop's Do Not Disturb is on or not known"); return; }
         D.log("broker: notification sound " + s.uri + (s.looping ? " (insistent)" : ""));
-        PLAYER.play(context(s.user), s.uri, s.looping, s.attributes, s.volume);
+        synchronized (PLAYERS) {
+            NotificationPlayer p = PLAYERS.computeIfAbsent(pkg, k -> { NotificationPlayer n = new NotificationPlayer("DesktopSounds"); n.setUsesWakeLock(ctx); return n; });
+            if (last != null && last != p) last.stop();   // one at a time, as SystemUI's one player
+            last = p;
+            p.play(context(s.user), s.uri, s.looping, s.attributes, s.volume);
+        }
     }
 
     private static File wav(Sound s) throws Exception {
@@ -124,6 +129,7 @@ final class DesktopSounds extends IRingtonePlayer.Stub {
                 d.position(b.offset);
                 d.get(a);
                 pcm.write(a);
+                if (pcm.size() > MAX_PCM) throw new java.io.IOException("more than " + MAX_PCM + " bytes");
                 c.releaseOutputBuffer(o, false);
                 out = (b.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0;
             }

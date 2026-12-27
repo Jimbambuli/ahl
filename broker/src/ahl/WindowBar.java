@@ -490,7 +490,7 @@ final class WindowBar {
             actions.removeAllViews();
             if (params == null || params.getActions() == null) return;
             for (android.app.RemoteAction a : params.getActions()) {
-                Drawable d = a.getIcon().loadDrawable(ctx);
+                Drawable d = Icons.drawable(a.getIcon(), ctx);
                 ImageButton b = button(d != null ? d : square(dpi / 160f, 4, 12, 0), a.getContentDescription() != null ? a.getContentDescription().toString() : a.getTitle().toString());
                 b.setImageTintList(ColorStateList.valueOf(0xffffffff));
                 b.setBackground(null);
@@ -601,7 +601,7 @@ final class WindowBar {
         private Drawable appIcon(ActivityManager.RunningTaskInfo i) {
             android.content.ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
             if (base == null) return null;
-            try { return ctx.getPackageManager().getActivityInfo(base, 0).loadIcon(ctx.getPackageManager()); }
+            try { return Icons.drawable(ctx.getPackageManager().getActivityInfo(base, 0), ctx.getPackageManager()); }
             catch (android.content.pm.PackageManager.NameNotFoundException e) { return null; }
         }
 

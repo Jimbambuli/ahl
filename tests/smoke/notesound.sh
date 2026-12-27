@@ -28,8 +28,16 @@ note a-own own; note a-silent silent; { sleep 1.2; if [ -n "$PW_PA" ]; then pact
 note a-loop loop 6; note x2 end 4; note a-after silent
 td Mode false true
 note i-own own; td Mode false false; note x3 end 1
+sh notification post -t Markup markup '1 < 2 & <b>x</b>' >> $O/drive.txt 2>&1; sleep 1   # a text that is no markup
+# what an app gives does not come: its provider does not answer, its image is of 30000 x 30000 pixels. Another app (the shell) notifies meanwhile
+other() { local n=$(grep -c . $O/notify.log) s=$(date +%s%3N); sh notification post -t Other$1 $1 text >> $O/drive.txt 2>&1; sleep 3
+  echo "$1 $((s - T0)) $(( $(date +%s%3N) - T0 ))" >> $O/times-note.txt; tail -n +$((n + 1)) $O/notify.log > $O/n-$1.txt; }
+note big big 4; note late late 1; other o-late; sleep 3; tail -5 $O/notify.log > $O/n-late.txt
+td Mode true false; note latesound latesound 1; other o-latesound; sleep 3; tail -5 $O/notify.log > $O/n-latesound.txt; td Mode false false
+note x4 end 1; note a-latesound latesound 1; other o-play
+sleep 4   # the stream of the sound before has ended: the setting is for new ones
 [ -n "$PW_PA" ] || { pw-metadata -n route-settings 0 'restore.stream.Output/Audio.media.role:Notification' '{"mute":true,"volumes":[1.0],"channels":["MONO"]}' Spa:String:JSON > $O/mute.txt 2>&1; sleep 0.5
-note m-own own; }
+other m-own; }
 sleep 0.5; kill $REC; wait $REC 2>/dev/null
 world_stop; kill $NP 2>/dev/null
 python3 -I - $O <<'PY' > $O/tones.txt
@@ -70,4 +78,9 @@ sys.exit(not any(q.get(\"media.role\") in (\"Notification\", \"event\") and q.ge
 chk "... an insistent one ($(hz a-loop) s) until it is cancelled" "rings a-loop && quiet a-after"
 chk "... in Do Not Disturb (Inhibited): shown, no sound" "grep -q '^NOTIFY' $O/n-i-own.txt && quiet i-own && ! rings i-own"
 [ -n "$PW_PA" ] || chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl m-own))" "grep -q '^NOTIFY' $O/n-m-own.txt && quiet m-own"
+chk "an image of 30000 x 30000 pixels: the notification comes with it, smaller, and the world goes on" "grep '|Note big|' $O/n-big.txt | grep -q 'image-data=128x128' && ! grep -q 'FATAL EXCEPTION' $O/broker.log"
+chk "an app whose image does not come: shown without it after 5 s, another app's notification at once" "grep -q '|Othero-late|' $O/n-o-late.txt && ! grep -q '|Note late|' $O/n-o-late.txt && grep '|Note late|' $O/n-late.txt | grep -vq image-data"
+chk "... whose sound does not come: silent after 5 s, another app's at once with its sound" "grep '|Othero-latesound|' $O/n-o-latesound.txt | grep -q sound-file && grep '|Note latesound|' $O/n-latesound.txt | grep -q suppress-sound=True"
+chk "... where Android plays: another app's sound is heard ($(lvl o-play))" "awk -v v='$(lvl o-play)' 'BEGIN {exit !(v > 0.001)}'"
+chk "a text with < and & reaches a desktop that reads markup as the same text" "grep '|Markup|' $O/notify.log | grep -qF '|1 &lt; 2 &amp; &lt;b&gt;x&lt;/b&gt;|'"
 world_end

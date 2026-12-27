@@ -42,7 +42,7 @@ def call(conn, sender, path, iface, method, args, inv):
         nid = args.unpack()[0]; LOG.write("CLOSE %d\n" % nid)
         conn.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", GLib.Variant("(uu)", (nid, 3)))
         inv.return_value(None)
-    elif method == "GetCapabilities": inv.return_value(GLib.Variant("(as)", (["actions", "body", "icon-static"] + (["sound"] if state["sound"] else []),)))
+    elif method == "GetCapabilities": inv.return_value(GLib.Variant("(as)", (["actions", "body", "body-markup", "icon-static"] + (["sound"] if state["sound"] else []),)))
     elif method == "GetServerInformation": inv.return_value(GLib.Variant("(ssss)", ("ahl-test", "ahl", "1", "1.2")))
     elif method == "Click":
         nid = args.unpack()[0]; LOG.write("CLICK %d\n" % nid)

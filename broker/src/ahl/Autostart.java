@@ -38,12 +38,12 @@ final class Autostart {
             Path f = Paths.get(MODE, NAME);
             if (on) {
                 Files.createDirectories(f.getParent());
-                Files.write(f, ("[Desktop Entry]\nType=Application\nName=AHL\nComment=Android services: your alarms in Android apps, and the apps in the background\nExec="
-                        + DesktopEntries.quote(System.getenv("AHL_CLI")) + " boot\nNoDisplay=true\nTerminal=false\n").getBytes(StandardCharsets.UTF_8));
+                Files.write(f, DesktopEntries.text(List.of("Type=Application", "Name=AHL", "Comment=Android services: your alarms in Android apps, and the apps in the background",
+                        "Exec=" + DesktopEntries.quote(System.getenv("AHL_CLI")) + " boot", "NoDisplay=true", "Terminal=false")).getBytes(StandardCharsets.UTF_8));
             } else if (!Files.deleteIfExists(f)) { mark(ENTRY, false); return; }
             mark(ENTRY, on);
             D.log("broker: autostart " + (on ? "entry " + f : "entry removed"));
-        } catch (IOException | Dbus.Error e) { D.warn("broker: autostart: " + e); }
+        } catch (IOException | IllegalArgumentException | Dbus.Error e) { D.warn("broker: autostart: " + e); }
     }
 
     private static void portal(boolean on) throws Dbus.Error {

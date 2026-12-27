@@ -56,10 +56,10 @@ public class Main extends Activity {
     static String ev(MotionEvent e) { return MotionEvent.actionToString(e.getActionMasked()) + " tool " + e.getToolType(0) + " source 0x" + Integer.toHexString(e.getSource()); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); log("newIntent"); run(i); }
 
-    /** requestPinShortcut for a shortcut that opens this activity (ahlst://pinned); the launcher's acceptance returns as extra "pinned". */
-    void pin() {
+    /** requestPinShortcut for a shortcut (its id) that opens this activity (ahlst://pinned); the launcher's acceptance returns as extra "pinned". */
+    void pin(String id) {
         android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
-        android.content.pm.ShortcutInfo si = new android.content.pm.ShortcutInfo.Builder(this, "pinned").setShortLabel("Pinned one")
+        android.content.pm.ShortcutInfo si = new android.content.pm.ShortcutInfo.Builder(this, id).setShortLabel(id.equals("pinned") ? "Pinned one" : "Pinned " + id)
                 .setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("ahlst://pinned"), this, Main.class)).build();
         android.app.PendingIntent result = android.app.PendingIntent.getActivity(this, 1, new Intent(this, Main.class).putExtra("cmd", "pinresult"),
                 android.app.PendingIntent.FLAG_IMMUTABLE);
@@ -102,7 +102,7 @@ public class Main extends Activity {
             case "install": install(i); break;
             case "write": write(i.getStringExtra("paths").split(":")); break;
             case "web": startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/web"))); break;
-            case "pin": pin(); break;
+            case "pin": pin(i.getStringExtra("id") == null ? "pinned" : i.getStringExtra("id")); break;
             case "pinresult": log("pin result " + getSystemService(android.content.pm.ShortcutManager.class).getPinnedShortcuts().size()); break;
             case "unknown": log("unknown " + getPackageManager().canRequestPackageInstalls()); break;
             case "sources": startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), 1); break;
