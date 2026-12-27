@@ -225,7 +225,7 @@ setup() {
 }
 # polkit's action of AHL where polkit reads the machine's own: the desktop password confirms a key bound to Android's screen lock. A Flatpak has no way to the host's /etc: it prints the command for the host
 setup_auth() {
-  local f=$T/data/io.github.Jimbambuli.AHL.policy d=/etc/polkit-1/actions
+  local f=$T/data/io.github.Jimbambuli.AHL.policy d=/etc/polkit-1/actions t
   [ -f "$f" ] || failed 1 "no polkit action in this AHL ($f)"
   if [ -f /.flatpak-info ]; then
     echo "Run this once on the desktop (outside the Flatpak), it asks for your sudo password:"
@@ -233,7 +233,8 @@ setup_auth() {
     return
   fi
   cmp -s "$f" "$d/${f##*/}" && { echo "ahl: polkit's action of AHL is set up ($d/${f##*/})"; return; }
-  sudo install -m 644 "$f" "$d/" || failed 1 "polkit's action not installed (sudo)"
+  # by a copy: root may not read the user's FUSE mount an AppImage is
+  t=$(mktemp); cat "$f" > $t; sudo install -m 644 $t "$d/${f##*/}" || { rm -f $t; failed 1 "polkit's action not installed (sudo)"; }; rm -f $t
   echo "ahl: polkit's action of AHL is set up ($d/${f##*/}): the desktop's password confirms Android's keys"
 }
 # the JDWP socket of the app's process (AHL_RUN/jdwp/PROCESS), once the process is there
