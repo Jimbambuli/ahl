@@ -94,7 +94,8 @@ final class DesktopEntries {
 
     static boolean launchable(String pkg, Context sys) {
         return !sys.getPackageManager().queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN)
-                .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).isEmpty();
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg),
+                android.content.pm.PackageManager.MATCH_DIRECT_BOOT_AWARE | android.content.pm.PackageManager.MATCH_DIRECT_BOOT_UNAWARE).isEmpty();   // (also before the user is unlocked)
     }
 
     private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Bitmap icon, String args, String mime)
@@ -115,6 +116,7 @@ final class DesktopEntries {
             File i = new File(ic.getPath() + ".tmp");
             try (FileOutputStream o = new FileOutputStream(i)) { png.writeTo(o); }
             Files.move(i.toPath(), ic.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            iconsChanged(data);
         }
         File f = entry(data, key), t = new File(f.getPath() + ".tmp");
         f.getParentFile().mkdirs();
@@ -124,16 +126,31 @@ final class DesktopEntries {
         mimeCache(data);
     }
 
-    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType): without it the desktops that read the entries (KDE) still have the types. */
-    private static void mimeCache(File data) {
+    /** The desktops' icon caches, as xdg-icon-resource does it: hicolor's icon-theme.cache is valid while it is newer than hicolor itself, not than the directory the icon is in; KDE's programs are told. */
+    private static void iconsChanged(File data) {
+        File theme = new File(data, "icons/hicolor");
+        if (!theme.setLastModified(System.currentTimeMillis())) D.warn("broker: " + theme + " not touched: icons may be missing until the desktop reads them again");
+        if (new File(theme, "icon-theme.cache").exists()) tool("gtk-update-icon-cache", "-q", "-t", "-f", theme.getPath());
         try {
-            ProcessBuilder pb = new ProcessBuilder("update-desktop-database", "-q", new File(data, "applications").getPath())
-                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")));
+            Dbus bus = Dbus.session();
+            try {
+                bus.emit("/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", 0);
+                bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", "");   // (answered once the signal is through: closed before, it would be lost)
+            } finally { bus.close(); }
+        } catch (Dbus.Error e) { D.log("broker: no session bus to tell the new icon: " + e.getMessage()); }
+    }
+
+    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType): without it the desktops that read the entries (KDE) still have the types. */
+    private static void mimeCache(File data) { tool("update-desktop-database", "-q", new File(data, "applications").getPath()); }
+
+    private static void tool(String... cmd) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")));
             pb.environment().remove("LD_PRELOAD");
             pb.environment().remove("LD_LIBRARY_PATH");
             int r = pb.start().waitFor();
-            if (r != 0) D.warn("broker: update-desktop-database " + data + "/applications: exit " + r);
-        } catch (java.io.IOException e) { D.log("broker: no update-desktop-database: the MIME cache of " + data + "/applications not updated");
+            if (r != 0) D.warn("broker: " + String.join(" ", cmd) + ": exit " + r);
+        } catch (java.io.IOException e) { D.log("broker: no " + cmd[0] + ": the desktop's cache not updated");
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
@@ -348,5 +365,6 @@ final class DesktopEntries {
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");
         if (a) mimeCache(data);
+        if (b) iconsChanged(data);
     }
 }

@@ -3,7 +3,7 @@
 group=3
 order=442
 limit=480   # s: two worlds, a first try of the autostart's and the minute to its second
-files="nethold.sh world.sh serving.sh pwprivate.sh nmfake.py portalfake.py"
+files="nethold.sh world.sh serving.sh pwprivate.sh nmfake.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-nethold
   if guard $O env bash $TREE/broker/nethold.sh $TREE $O > $O.txt 2>&1; then echo "nethold  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "nethold  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed nethold; fi

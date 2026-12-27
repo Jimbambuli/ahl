@@ -545,6 +545,12 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
 
 ## Windows as on a desktop of Android, sound per app
 
+- A window's place and size belong together and come from the desktop where it keeps them (xdg-session-management, KWin): the
+  next window opens as the session has it, before its first frame, and the app's size in AHL Settings follows each window
+  (`State::keepSize`, `ahl.DesktopTasks.kept`). A size chosen in AHL Settings goes the other way, into the session, with the
+  next window. Without such a session (Mutter, or the place not to be remembered) only the size is kept. Android's own memory of
+  the bounds of each activity's last window (LaunchParamsPersister), which it gives a task again with every activity started
+  into it, is cleared with each window (`IActivityTaskManager.clearLaunchParamsForPackages`).
 - An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the
   desktop. AOSP's freeform launch maximizes such an app when its orientation is the display's (TaskLaunchParamsModifier
   "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
