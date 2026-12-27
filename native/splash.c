@@ -238,6 +238,23 @@ static void stop_moving(void) {
     gtk_widget_queue_draw(logo);
 }
 
+/* GTK 3 does not follow the desktop's light or dark by itself: asked of the settings portal, only if it runs, for 200 ms at most */
+static void follow_dark(void) {
+    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+    if (bus == NULL) return;
+    GVariant* r = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "Read",
+            g_variant_new("(ss)", "org.freedesktop.appearance", "color-scheme"), G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, 200, NULL, NULL);
+    if (r != NULL) {
+        GVariant* v = g_variant_get_child_value(r, 0);
+        while (g_variant_is_of_type(v, G_VARIANT_TYPE_VARIANT)) { GVariant* in = g_variant_get_variant(v); g_variant_unref(v); v = in; }   /* (Read wraps it twice) */
+        const uint32_t scheme = g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32) ? g_variant_get_uint32(v) : 0;   /* 1 dark, 2 light, 0 none told: the theme's own */
+        if (scheme == 1 || scheme == 2) g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", scheme == 1, NULL);
+        g_variant_unref(v);
+        g_variant_unref(r);
+    }
+    g_object_unref(bus);
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: ahl_splash STATUS VERSION [ICON]\n"); return 2; }
     prctl(PR_SET_PDEATHSIG, SIGTERM);
@@ -248,6 +265,7 @@ int main(int argc, char** argv) {
     g_set_prgname("io.github.Jimbambuli.AHL");   /* the Wayland app ID: AHL's desktop entry and icon */
     if (!gtk_init_check(&argc, &argv)) return 1;
     t = texts[desktop_language()].t;
+    follow_dark();
 
     GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(w), "AHL");
