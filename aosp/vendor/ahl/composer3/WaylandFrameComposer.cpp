@@ -1809,6 +1809,24 @@ void dataSelection(void* data, wl_data_device*, wl_data_offer* o) {
 const wl_data_device_listener kDataDevice = {dataOffer, dataEnter, dataLeave, dataMotion, dataDrop, dataSelection};
 
 void sourceTarget(void*, wl_data_source*, const char*) {}
+// N bytes of a memfd into a program's pipe; one that reads nothing for a minute gets no more
+void pour(int32_t in, off_t from, size_t n, int32_t out) {
+    (void)fcntl(out, F_SETFL, fcntl(out, F_GETFL) | O_NONBLOCK);
+    char buf[16384];
+    for (size_t done = 0; done < n;) {
+        const ssize_t r = pread(in, buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
+        if (r <= 0) return;
+        for (ssize_t w = 0; w < r;) {
+            pollfd p{out, POLLOUT, 0};
+            if (poll(&p, 1, 60000) <= 0) return;
+            const ssize_t k = write(out, buf + w, static_cast<size_t>(r - w));
+            if (k < 0 && errno == EAGAIN) continue;
+            if (k <= 0) return;   // the reader went
+            w += k;
+        }
+        done += static_cast<size_t>(r);
+    }
+}
 // a program of the desktop reads the world's clip: its text or HTML from the memfd into the program's pipe (a thread of its
 // own: the reader may be slow, the pipe full)
 void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
@@ -1825,18 +1843,7 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     const size_t n = image ? c.image : key ? c.key : uris ? c.uris : html ? c.html : c.text;
     ALOGI("hwc3-wayland: the desktop reads the world's clip as %s: %zu bytes", type, n);
     std::thread([c, from, n, out = std::move(out)] {
-        (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);   // (the reader's pipe may be non-blocking)
-        char buf[16384];
-        for (size_t done = 0; done < n;) {
-            const ssize_t r = pread(c.fd->get(), buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
-            if (r <= 0) return;
-            for (ssize_t w = 0; w < r;) {
-                const ssize_t k = write(out.get(), buf + w, static_cast<size_t>(r - w));
-                if (k <= 0) return;   // the reader went
-                w += k;
-            }
-            done += static_cast<size_t>(r);
-        }
+        pour(c.fd->get(), from, n, out.get());
     }).detach();
 }
 void sourceCancelled(void* data, wl_data_source* s) {   // another selection replaced it
@@ -1867,18 +1874,7 @@ void dragSourceSend(void* data, wl_data_source* s, const char* type, int32_t fd)
     const size_t n = key ? d.key : uris ? d.uris : d.text;
     ALOGI("hwc3-wayland: the desktop reads an app's drag as %s: %zu bytes", type, n);
     std::thread([d, from, n, out = std::move(out)] {
-        (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);
-        char buf[16384];
-        for (size_t done = 0; done < n;) {
-            const ssize_t r = pread(d.fd->get(), buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
-            if (r <= 0) return;
-            for (ssize_t w = 0; w < r;) {
-                const ssize_t k = write(out.get(), buf + w, static_cast<size_t>(r - w));
-                if (k <= 0) return;
-                w += k;
-            }
-            done += static_cast<size_t>(r);
-        }
+        pour(d.fd->get(), from, n, out.get());
     }).detach();
 }
 void dragSourceEnd(State* st, wl_data_source* s, const char* how) {
