@@ -252,7 +252,7 @@ final class DesktopTasks {
                         if (pkg != null && st.contains("fullscreen") && (was == null || !was.contains("fullscreen"))) forgetShape(id, pkg);
                     } else if (w[0].equals("session") && w.length > 2 && !w[1].matches("-?[0-9]+")) {
                         // the desktop's new session of an app's windows (its app id): kept for its next windows
-                        String pkg = w[1].startsWith(DesktopEntries.PREFIX) ? w[1].substring(DesktopEntries.PREFIX.length()) : w[1];
+                        String pkg = packageOf(w[1]);
                         if (keepsPlace(pkg) && w[2].matches("[!-~]{1,200}")) AppConfig.put(pkg, "session", w[2]);
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
@@ -1296,5 +1296,10 @@ final class DesktopTasks {
     static String appId(String pkg) {
         if (!DesktopEntries.PORTAL) return pkg;
         return pkg.equals(AppConfig.STARTER) ? DesktopEntries.PRODUCT : DesktopEntries.PREFIX + pkg;
+    }
+    /** ... and the package of an app id */
+    private static String packageOf(String appId) {
+        if (appId.equals(DesktopEntries.PRODUCT)) return AppConfig.STARTER;
+        return appId.startsWith(DesktopEntries.PREFIX) ? appId.substring(DesktopEntries.PREFIX.length()) : appId;
     }
 }
