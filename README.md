@@ -48,7 +48,7 @@ rate; storage (Android's App info); crashes and hangs; jobs and wake locks; on a
 Network traffic per app is not shown: the world keeps no traffic statistics.
 
 Troubleshooting: the error report of the app or of AHL (a zip made by the broker with the
-rules of the debug recordings: no home folder, user name, computer name, e-mail or network addresses), saved where the user
+rules of the debug recordings: no home folder, user or computer name, credentials, e-mail or network addresses, as far as they are recognised), saved where the user
 picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
 starting it for a debugger (JDWP, `ahl debug`); AHL's and Android's versions, the active HALs, the graphics and sound path
 and the features; Android's developer options; restarting AHL and clearing its cache (the compiled code and the apps'

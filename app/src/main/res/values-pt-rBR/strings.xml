@@ -85,7 +85,7 @@
     <string name="limit_portal">o portal da área de trabalho não responde</string>
     <string name="limit_isolated">proteção reduzida dos processos isolados</string>
     <string name="report">Relatório de erros</string>
-    <string name="report_text">Um zip com as versões do AHL e do Android, os recursos do sistema, os logs e as falhas. Sua pasta pessoal, seu nome de usuário, o nome do computador, o e-mail e os endereços de rede são removidos. Confira antes de compartilhar:</string>
+    <string name="report_text">Um zip com as versões do AHL e do Android, os recursos do sistema, os logs e as falhas. Sua pasta pessoal, seu nome de usuário, o nome do computador, as senhas e os endereços de e-mail e de rede são removidos até onde o AHL os reconhece; o log de um app ainda pode conter dados pessoais. O relatório do AHL cita todos os apps instalados. Confira antes de compartilhar:</string>
     <string name="report_save">Salvar…</string>
     <string name="report_saved">Relatório de erros salvo</string>
     <string name="report_not_saved">Relatório de erros não salvo (%1$s)</string>

@@ -83,7 +83,7 @@
     <string name="limit_portal">das Desktop-Portal antwortet nicht</string>
     <string name="limit_isolated">reduzierter Schutz isolierter Prozesse</string>
     <string name="report">Fehlerbericht</string>
-    <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, E-Mail- und Netzwerkadressen sind entfernt. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
+    <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, Passwörter, E-Mail- und Netzwerkadressen sind entfernt, soweit AHL sie erkennt; das Protokoll einer App kann trotzdem Persönliches enthalten. Der Bericht über AHL nennt alle installierten Apps. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
     <string name="report_save">Speichern…</string>
     <string name="report_saved">Fehlerbericht gespeichert</string>
     <string name="report_not_saved">Fehlerbericht nicht gespeichert (%1$s)</string>

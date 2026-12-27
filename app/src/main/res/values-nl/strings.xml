@@ -83,7 +83,7 @@
     <string name="limit_portal">het bureaubladportaal antwoordt niet</string>
     <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
     <string name="report">Foutrapport</string>
-    <string name="report_text">Een zip met de versies van AHL en Android, de functies van het systeem, de logboeken en de crashes. Je thuismap, gebruikersnaam, computernaam, e-mail en netwerkadressen zijn verwijderd. Controleer het voordat je het deelt:</string>
+    <string name="report_text">Een zip met de versies van AHL en Android, de functies van het systeem, de logboeken en de crashes. Je thuismap, gebruikersnaam, computernaam, wachtwoorden, e-mail- en netwerkadressen zijn verwijderd voor zover AHL ze herkent; het logboek van een app kan nog steeds persoonlijke gegevens bevatten. Het rapport over AHL noemt alle geïnstalleerde apps. Controleer het voordat je het deelt:</string>
     <string name="report_save">Opslaan…</string>
     <string name="report_saved">Foutrapport opgeslagen</string>
     <string name="report_not_saved">Foutrapport niet opgeslagen (%1$s)</string>

@@ -83,7 +83,7 @@
     <string name="limit_portal">the desktop portal does not answer</string>
     <string name="limit_isolated">reduced protection of isolated processes</string>
     <string name="report">Error report</string>
-    <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, e-mail and network addresses are removed. Check it before you share it:</string>
+    <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, passwords, e-mail and network addresses are removed as far as AHL recognises them; an app\'s log can still hold personal data. The world\'s report names every installed app. Check it before you share it:</string>
     <string name="report_save">Save…</string>
     <string name="report_saved">Error report saved</string>
     <string name="report_not_saved">Error report not saved (%1$s)</string>

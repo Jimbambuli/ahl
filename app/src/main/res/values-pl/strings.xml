@@ -87,7 +87,7 @@
     <string name="limit_portal">portal pulpitu nie odpowiada</string>
     <string name="limit_isolated">ograniczona ochrona procesów izolowanych</string>
     <string name="report">Raport błędów</string>
-    <string name="report_text">Archiwum zip z wersjami AHL i Androida, funkcjami systemu, dziennikami i awariami. Twój katalog domowy, nazwa użytkownika, nazwa komputera, adres e-mail i adresy sieciowe są usunięte. Sprawdź go, zanim go udostępnisz:</string>
+    <string name="report_text">Archiwum zip z wersjami AHL i Androida, funkcjami systemu, dziennikami i awariami. Twój katalog domowy, nazwa użytkownika, nazwa komputera, hasła, adresy e-mail i sieciowe są usunięte, o ile AHL je rozpozna; dziennik aplikacji może nadal zawierać dane osobowe. Raport o AHL wymienia wszystkie zainstalowane aplikacje. Sprawdź go, zanim go udostępnisz:</string>
     <string name="report_save">Zapisz…</string>
     <string name="report_saved">Raport błędów zapisany</string>
     <string name="report_not_saved">Raport błędów nie został zapisany (%1$s)</string>

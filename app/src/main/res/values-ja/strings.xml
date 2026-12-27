@@ -81,7 +81,7 @@
     <string name="limit_portal">デスクトップポータルが応答しません</string>
     <string name="limit_isolated">分離プロセスの保護が低下しています</string>
     <string name="report">エラーレポート</string>
-    <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、メールアドレス、ネットワークアドレスは削除されています。共有する前に確認してください:</string>
+    <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、パスワード、メールアドレス、ネットワークアドレスは、AHL が認識できる範囲で削除されています。アプリのログには個人情報が残っている場合があります。AHL のレポートにはインストール済みのすべてのアプリ名が含まれます。共有する前に確認してください:</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">エラーレポートを保存しました</string>
     <string name="report_not_saved">エラーレポートを保存できません (%1$s)</string>

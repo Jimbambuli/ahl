@@ -81,7 +81,7 @@
     <string name="limit_portal">桌面门户没有响应</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
     <string name="report">错误报告</string>
-    <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、电子邮件和网络地址已被移除。分享前请先检查：</string>
+    <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、密码、电子邮件地址和网络地址已在 AHL 能识别的范围内移除；应用的日志仍可能包含个人数据。AHL 的报告会列出所有已安装的应用。分享前请先检查：</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">错误报告已保存</string>
     <string name="report_not_saved">错误报告未保存（%1$s）</string>
