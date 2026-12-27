@@ -25,11 +25,13 @@ public:
 
 private:
     VaapiControl();
+    int32_t ask(ahl_vaapi_msg* m, int32_t* fd);   // with mLock: a request, then its answer in m; 0 or -EPIPE
     std::mutex mLock;
+    uint64_t mTag = 0;
     uint32_t mKinds = 0;
     uint32_t mOpen[2] = {};   // open decoder and encoder sessions
     Limits mLimits[AHL_VAAPI_KINDS] = {};
-    bool mLimitsAsked[AHL_VAAPI_KINDS] = {};
+    bool mLimitsKnown[AHL_VAAPI_KINDS] = {};
 };
 
 // one decoder or encoder of the helper. Every call answers -EPIPE once the helper is gone (the component then fails

@@ -738,7 +738,7 @@ static void serve(int32_t control) {
         idle = 0;
         if (recv_msg(control, &m, &fd) != 0) return;
         if (fd >= 0) close(fd);
-        ahl_vaapi_msg reply = {.type = AHL_VAAPI_DONE};
+        ahl_vaapi_msg reply = {.type = AHL_VAAPI_DONE, .tag = m.tag};
         int32_t session_fd = -1;
         if (m.type == AHL_VAAPI_PROBE) reply.status = (int32_t)probe();
         else if (m.type == AHL_VAAPI_LIMITS)
