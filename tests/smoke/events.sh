@@ -22,7 +22,7 @@ battery true 2 15.0   # before the world: on battery, discharging, 15 %
 export LANG=de_CH.UTF-8; world_start
 install_apks $B/evtest.apk
 start ev $P/.Main --ez io.github.jimbambuli.ahl.headless true
-ev 'alarm set' 60
+ev 'alarm set' 60; sleep 2; applog $P > $O/before.log   # (still on battery)
 battery false 1 30.0; ev 'ACTION_POWER_CONNECTED'; ev 'job 2 batterynotlow started'
 battery false 1 95.0; ev 'job 1 charging started' 30
 battery true 2 15.0; ev 'BATTERY_LOW'
@@ -64,7 +64,8 @@ na "POWER_CONNECTED not to a manifest receiver (targetSdk 36)" 'manifest android
 a "jobs scheduled" 'job 6 anynetwork scheduled true'
 a "job charging runs when BatteryStatsService reports charging (UPower: on the charger, 95 %)" 'job 1 charging started'
 a "job battery-not-low runs above the low level" 'job 2 batterynotlow started'
-chk "... both only after the charger came (not while on battery at 15 %)" "before 'ACTION_POWER_CONNECTED' 'job 2 batterynotlow started' && before 'ACTION_POWER_CONNECTED' 'job 1 charging started'"
+# (against the charger itself: the jobs' controllers and the app's receivers hear of it in no order)
+chk "... both only after the charger came (not while on battery at 15 %)" "grep -q 'EV job 2 batterynotlow scheduled' $O/before.log && ! grep -qE 'EV job [12] .* started' $O/before.log"
 a "job any network runs on the metered Wi-Fi" 'job 6 anynetwork started network'
 a "job unmetered runs when the ethernet (not metered) comes" 'job 3 unmetered started network'
 chk "... not before it" "before 'BATTERY_OKAY' 'job 3 unmetered started'"
