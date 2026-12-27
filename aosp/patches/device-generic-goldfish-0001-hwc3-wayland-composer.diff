@@ -57,7 +57,7 @@ diff --git a/hals/hwc3/Device.cpp b/hals/hwc3/Device.cpp
 diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
 --- a/hals/hwc3/Display.cpp
 +++ b/hals/hwc3/Display.cpp
-@@ -714,6 +714,13 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
+@@ -714,6 +714,17 @@ HWC3::Error Display::setReadbackBuffer(const buffer_handle_t buffer,
      return HWC3::Error::Unsupported;
  }
  
@@ -68,19 +68,25 @@ diff --git a/hals/hwc3/Display.cpp b/hals/hwc3/Display.cpp
 +    return mVsyncThread.setVsyncTimeline(asTimePoint(vsyncNanos), Nanoseconds(periodNanos));
 +}
 +
++void Display::refresh() {
++    mVsyncThread.refresh();
++}
++
  HWC3::Error Display::setVsyncEnabled(bool enabled) {
      DEBUG_LOG("%s: display:%" PRId64 " setting vsync %s", __FUNCTION__, mId,
                (enabled ? "on" : "off"));
 diff --git a/hals/hwc3/Display.h b/hals/hwc3/Display.h
 --- a/hals/hwc3/Display.h
 +++ b/hals/hwc3/Display.h
-@@ -118,6 +118,9 @@ class Display {
+@@ -118,6 +118,11 @@ class Display {
      HWC3::Error setReadbackBuffer(const buffer_handle_t buffer,
                                    const ndk::ScopedFileDescriptor& releaseFence);
      HWC3::Error setVsyncEnabled(bool enabled);
 +
 +    // The vsync timeline of the screen the display is shown on: a vsync time (CLOCK_MONOTONIC) and the period, in ns.
 +    HWC3::Error setVsyncTimeline(int64_t vsyncNanos, int64_t periodNanos);
++    // SurfaceFlinger composes a frame, also when nothing changed (IComposerCallback::onRefresh).
++    void refresh();
      HWC3::Error setIdleTimerEnabled(int32_t timeoutMs);
      HWC3::Error setColorTransform(const std::vector<float>& transform);
      HWC3::Error setBrightness(float brightness);
@@ -193,7 +199,7 @@ diff --git a/hals/hwc3/Layer.h b/hals/hwc3/Layer.h
 diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 --- a/hals/hwc3/VsyncThread.cpp
 +++ b/hals/hwc3/VsyncThread.cpp
-@@ -122,6 +122,15 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
+@@ -122,6 +122,22 @@ HWC3::Error VsyncThread::scheduleVsyncUpdate(int32_t newVsyncPeriod,
      return HWC3::Error::None;
  }
  
@@ -206,10 +212,17 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 +    return HWC3::Error::None;
 +}
 +
++void VsyncThread::refresh() {
++    std::unique_lock<std::mutex> lock(mStateMutex);
++    if (mCallbacks) {
++        mCallbacks->onRefresh(mDisplayId);
++    }
++}
++
  Nanoseconds VsyncThread::updateVsyncPeriodLocked(TimePoint now) {
      if (mPendingUpdate && now > mPendingUpdate->updateAfter) {
          mVsyncPeriod = mPendingUpdate->period;
-@@ -141,7 +150,21 @@ void VsyncThread::threadLoop() {
+@@ -141,7 +157,21 @@ void VsyncThread::threadLoop() {
  
      while (!mShuttingDown.load()) {
          TimePoint now = std::chrono::steady_clock::now();
@@ -235,7 +248,7 @@ diff --git a/hals/hwc3/VsyncThread.cpp b/hals/hwc3/VsyncThread.cpp
 diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 --- a/hals/hwc3/VsyncThread.h
 +++ b/hals/hwc3/VsyncThread.h
-@@ -52,6 +52,10 @@ class VsyncThread {
+@@ -52,6 +52,12 @@ class VsyncThread {
          int32_t newVsyncPeriod, const VsyncPeriodChangeConstraints& newVsyncPeriodChangeConstraints,
          VsyncPeriodChangeTimeline* timeline);
  
@@ -243,10 +256,12 @@ diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 +    HWC3::Error setVsyncTimeline(std::chrono::time_point<std::chrono::steady_clock> vsync,
 +                                 std::chrono::nanoseconds period);
 +
++    void refresh();
++
     private:
      HWC3::Error stop();
  
-@@ -79,6 +83,12 @@ class VsyncThread {
+@@ -79,6 +85,12 @@ class VsyncThread {
          std::chrono::time_point<std::chrono::steady_clock> updateAfter;
      };
      std::optional<PendingUpdate> mPendingUpdate;

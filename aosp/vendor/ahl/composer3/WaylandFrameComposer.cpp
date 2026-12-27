@@ -127,6 +127,7 @@ constexpr uint32_t kNoOpHz = 30;
 // window of the desktop of its own, as on a device it lies over the apps for the user to answer (the crash and ANR dialogs,
 // BaseErrorDialog: TYPE_SYSTEM_ALERT, of a persistent process TYPE_SYSTEM_ERROR; TYPE_SYSTEM_DIALOG, TYPE_KEYGUARD_DIALOG)
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
+constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
 // own toast view) are windows of the desktop of their app
@@ -344,8 +345,21 @@ int32_t connectUnix(const std::string& path, int32_t type) {
 }  // namespace
 
 struct WaylandFrameComposer::State {
+    // what a wl_buffer is made of: its dma-bufs (their inodes) and how they are read. All of it comes with the app's handle: the
+    // same memory described otherwise is another wl_buffer
+    struct BufferKey {
+        std::array<ino_t, DRV_MAX_PLANES> inodes{};
+        std::array<uint32_t, DRV_MAX_PLANES> strides{}, offsets{};
+        uint32_t planes = 0, width = 0, height = 0, format = 0;
+        uint64_t modifier = 0;
+        auto operator<=>(const BufferKey&) const = default;
+    };
     struct Buffer {
-        State* st = nullptr;
+        BufferKey key;
+        int64_t layer = -1;              // the layer it is of; -1: a client target
+        // the compositor says whether it can read the memory (zwp_linux_buffer_params_v1.create): asked while params is set, then
+        // wl, or neither: refused. create_immed would let it end the connection instead, and with it every app's windows
+        zwp_linux_buffer_params_v1* params = nullptr;
         wl_buffer* wl = nullptr;
         ::android::base::unique_fd fd;   // the dma-buf, for the present fence
         bool busy = false;               // attached and not yet released by the compositor
@@ -386,7 +400,7 @@ struct WaylandFrameComposer::State {
         wl_surface* surface = nullptr;   // made when its task's window is committed (commit)
         wl_subsurface* sub = nullptr;
         wp_viewport* viewport = nullptr;
-        std::map<ino_t, std::unique_ptr<Buffer>> buffers;   // one wl_buffer per buffer of the layer's queue
+        std::map<BufferKey, std::unique_ptr<Buffer>> buffers;   // one wl_buffer per buffer of the layer's queue
         Buffer* current = nullptr;    // the buffer SurfaceFlinger gave last
         Buffer* attached = nullptr;   // the one its surface shows
         bool colour = false, opaque = false;   // a colour instead of a buffer; a buffer without alpha (BlendMode NONE)
@@ -473,6 +487,7 @@ struct WaylandFrameComposer::State {
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
+        bool waits = false;   // a buffer of its next frame is not taken yet: the event thread commits it then (commitWaiting)
         bool stale = false;   // the display turned, its bounds are not yet within it: its window keeps its last frame
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
@@ -579,9 +594,14 @@ struct WaylandFrameComposer::State {
 
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
-    std::map<ino_t, std::unique_ptr<Buffer>> buffers;
+    std::map<BufferKey, std::unique_ptr<Buffer>> buffers;
     // the Buffers by wl_buffer: a release dispatched while its Buffer was dropped finds none
     std::map<wl_buffer*, Buffer*> byWl;
+    // the Buffers the compositor is asked for; null: dropped meanwhile. The params stay until the answer: libwayland cannot skip
+    // the new object it names
+    std::map<zwp_linux_buffer_params_v1*, Buffer*> asking;
+    std::map<int64_t, std::set<BufferKey>> refused;   // by layer: the buffers the compositor refused (the client target shows them)
+    void commitWaiting();
     Buffer* last = nullptr;   // the client target of the last frame; none if that frame had no layer in it
     std::map<int32_t, std::unique_ptr<Task>> tasks;
     std::map<int64_t, std::unique_ptr<Plane>> planes;   // by layer
@@ -1053,7 +1073,8 @@ struct WaylandFrameComposer::State {
     void layout(Display* display, int64_t now);
     const char* clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const;
     bool makePixel(Pixel* p);
-    Buffer* import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque);
+    static bool keyOf(const cros_gralloc_handle* ch, bool opaque, BufferKey* key);
+    Buffer* import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer);
     void update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer*>>* replaced);
     void dropSurface(Plane* p);
     void dropBuffer(Buffer* b);
@@ -1317,6 +1338,39 @@ void bufferRelease(void* data, wl_buffer* wl) {
     st->released.notify_all();
 }
 const wl_buffer_listener kBuffer = {bufferRelease};
+
+void bufferTaken(void* data, zwp_linux_buffer_params_v1* params, wl_buffer* wl) {
+    auto* st = static_cast<State*>(data);
+    std::scoped_lock l(st->mu);
+    zwp_linux_buffer_params_v1_destroy(params);
+    State::Buffer* b = st->asking[params];
+    st->asking.erase(params);
+    if (b == nullptr) {
+        wl_buffer_destroy(wl);
+        return;
+    }
+    b->params = nullptr, b->wl = wl;
+    st->byWl[wl] = b;
+    wl_buffer_add_listener(wl, &kBuffer, st);
+    st->commitWaiting();
+}
+void bufferRefused(void* data, zwp_linux_buffer_params_v1* params) {
+    auto* st = static_cast<State*>(data);
+    std::scoped_lock l(st->mu);
+    zwp_linux_buffer_params_v1_destroy(params);
+    State::Buffer* b = st->asking[params];
+    st->asking.erase(params);
+    if (b == nullptr) return;
+    b->params = nullptr;
+    ALOGW("hwc3-wayland: layer %" PRId64 ": the compositor refused a buffer %ux%u fourcc %.4s stride %u", b->layer, b->key.width,
+          b->key.height, reinterpret_cast<const char*>(&b->key.format), b->key.strides[0]);
+    if (b->layer >= 0) {   // SurfaceFlinger composes it, also when the app draws no other frame
+        st->refused[b->layer].insert(b->key);
+        if (st->display != nullptr) st->display->refresh();
+    }
+    st->commitWaiting();
+}
+const zwp_linux_buffer_params_v1_listener kBufferParams = {bufferTaken, bufferRefused};
 
 // ---- seat
 
@@ -4235,7 +4289,14 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
         const auto cr = ycbcrOf(layer->getDataspace());
         if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";
     }
+    if (ch->format_modifier != DRM_FORMAT_MOD_LINEAR) return "not a linear buffer, as gralloc makes them";
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
+    if (auto r = refused.find(layer->getId()); r != refused.end()) {
+        BufferKey key;
+        if (r->second.size() >= kRefusedMost || !keyOf(ch, layer->getBlendMode() == common::BlendMode::NONE, &key) ||
+            r->second.count(key) != 0)
+            return "the compositor refused its buffer";
+    }
     const common::FRect c = layer->getSourceCrop();
     if (c.left < 0 || c.top < 0 || c.right > ch->width || c.bottom > ch->height || c.right - c.left < 1 || c.bottom - c.top < 1)
         return "a source crop outside its buffer";
@@ -4255,25 +4316,36 @@ bool State::makePixel(Pixel* p) {
     return true;
 }
 
-// the wl_buffer of a gralloc buffer (its dma-buf, by inode: the handle of a buffer differs between imports), made once
-State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque) {
-    struct stat st{};
-    if (fstat(ch->fds[0], &st) != 0) return nullptr;
-    auto& b = (*cache)[st.st_ino];
+bool State::keyOf(const cros_gralloc_handle* ch, bool opaque, BufferKey* key) {
+    if (ch->num_planes == 0 || ch->num_planes > DRV_MAX_PLANES) return false;
+    key->planes = ch->num_planes, key->width = ch->width, key->height = ch->height;
+    key->format = opaque ? opaqueFormat(ch->format) : ch->format, key->modifier = ch->format_modifier;
+    for (uint32_t i = 0; i < ch->num_planes; i++) {
+        struct stat st{};
+        if (fstat(ch->fds[i], &st) != 0) return false;
+        key->inodes[i] = st.st_ino, key->strides[i] = ch->strides[i], key->offsets[i] = ch->offsets[i];
+    }
+    return true;
+}
+
+// the wl_buffer of a gralloc buffer (the handle of a buffer differs between imports), asked for once
+State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer) {
+    BufferKey key;
+    if (!keyOf(ch, opaque, &key)) return nullptr;
+    auto& b = (*cache)[key];
     if (b != nullptr) return b.get();
     b = std::make_unique<Buffer>();
-    b->st = this;
+    b->key = key;
+    b->layer = layer;
     b->fd.reset(dup(ch->fds[0]));   // keeps the inode, and gives the buffer's fences
-    zwp_linux_buffer_params_v1* params = zwp_linux_dmabuf_v1_create_params(dmabuf);
+    zwp_linux_buffer_params_v1* params = b->params = zwp_linux_dmabuf_v1_create_params(dmabuf);
+    asking[params] = b.get();
+    zwp_linux_buffer_params_v1_add_listener(params, &kBufferParams, this);
     for (uint32_t i = 0; i < ch->num_planes; i++)
         zwp_linux_buffer_params_v1_add(params, ch->fds[i], i, ch->offsets[i], ch->strides[i],
                                        static_cast<uint32_t>(ch->format_modifier >> 32),
                                        static_cast<uint32_t>(ch->format_modifier & 0xffffffff));
-    b->wl = zwp_linux_buffer_params_v1_create_immed(params, static_cast<int32_t>(ch->width), static_cast<int32_t>(ch->height),
-                                                    opaque ? opaqueFormat(ch->format) : ch->format, 0);
-    zwp_linux_buffer_params_v1_destroy(params);
-    byWl[b->wl] = b.get();
-    wl_buffer_add_listener(b->wl, &kBuffer, this);
+    zwp_linux_buffer_params_v1_create(params, static_cast<int32_t>(ch->width), static_cast<int32_t>(ch->height), key.format, 0);
     return b.get();
 }
 
@@ -4290,12 +4362,14 @@ void State::dropSurface(Plane* p) {
 }
 
 void State::dropBuffer(Buffer* b) {
+    if (b->params != nullptr) asking[b->params] = nullptr;
+    if (b->wl == nullptr) return;
     byWl.erase(b->wl);
     wl_buffer_destroy(b->wl);
 }
 
 void State::dropBuffers(Plane* p) {
-    for (auto& [inode, b] : p->buffers) dropBuffer(b.get());
+    for (auto& [key, b] : p->buffers) dropBuffer(b.get());
     p->buffers.clear();
     p->current = p->attached = nullptr;
 }
@@ -4327,7 +4401,7 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
         const bool opaque = layer->getBlendMode() == common::BlendMode::NONE;
         if (p->colour || opaque != p->opaque) dropBuffers(p);
         p->colour = false, p->opaque = opaque;
-        Buffer* b = import(&p->buffers, ch, opaque);
+        Buffer* b = import(&p->buffers, ch, opaque, layer->getId());
         if (b != nullptr && b != p->current) {
             if (p->current != nullptr) replaced->emplace_back(layer->getId(), p->current);
             p->current = b, p->dirty = true;
@@ -4391,6 +4465,11 @@ void State::frameShown(int32_t task, int64_t shownAt, int64_t input) {
 void State::commit(Task* t) {
     if (t->layer != nullptr && !t->configured) return;   // (until its first configure)
     if (t->stale) return;
+    // a buffer the compositor has not answered for: the window keeps its last frame whole until then
+    t->waits = t->client && last != nullptr && last->params != nullptr;
+    for (auto& [id, p] : planes)
+        if (p->task == t->id && !p->colour && p->current != nullptr && p->current->params != nullptr) t->waits = true;
+    if (t->waits) return;
     if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
@@ -4421,7 +4500,7 @@ void State::commit(Task* t) {
     t->margin = m;
     std::vector<std::pair<int64_t, Plane*>> order;
     for (auto& [id, p] : planes)
-        if (p->task == t->id && (p->colour || p->current != nullptr)) order.emplace_back(id, p.get());
+        if (p->task == t->id && (p->colour || (p->current != nullptr && p->current->wl != nullptr))) order.emplace_back(id, p.get());
     std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.second->z < b.second->z; });
     for (auto& [id, p] : order) {
         if (p->surface == nullptr) {
@@ -4495,7 +4574,7 @@ void State::commit(Task* t) {
         wl_subsurface_place_above(t->targetSub, below);
         t->order = ids;
     }
-    Buffer* target = t->client ? last : nullptr;
+    Buffer* target = t->client && last != nullptr && last->wl != nullptr ? last : nullptr;
     if (target != nullptr) {
         wl_surface_attach(t->target, target->wl, 0, 0);
         wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(t->x), wl_fixed_from_int(t->y), wl_fixed_from_int(t->w),
@@ -4557,6 +4636,13 @@ void State::commit(Task* t) {
     // a new window the compositor did not activate (yet): Android's focus, which its start moved there, goes back to
     // the active window; the compositor's activation of it (configure, "focus") moves it again
     if (!t->activated) refuse(t->id);
+}
+
+// the frames that waited for the compositor's answer (the event thread, mu held)
+void State::commitWaiting() {
+    for (auto& [id, t] : tasks)
+        if (t->waits && t->configured && t->surface != nullptr) commit(t.get());
+    wl_display_flush(dpy);
 }
 
 void State::loop() {
@@ -4859,6 +4945,7 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
             outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
     }
     s.why = std::move(why);
+    std::erase_if(s.refused, [&s](const auto& r) { return s.why.count(r.first) == 0; });   // layers that are gone
     return HWC3::Error::None;
 }
 
@@ -4888,7 +4975,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         }
         const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
         const size_t known = s.buffers.size();
-        target = s.import(&s.buffers, ch, false);   // one wl_buffer per client target buffer: the same for every task's surface
+        target = s.import(&s.buffers, ch, false, -1);   // one wl_buffer per client target buffer: the same for every task's surface
         if (target == nullptr) return HWC3::Error::BadParameter;
         if (s.buffers.size() != known)
             ALOGI("hwc3-wayland: client target buffer %ux%u fourcc %.4s modifier %" PRIx64 " stride %u", ch->width,
