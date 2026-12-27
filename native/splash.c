@@ -5,7 +5,10 @@
      app LABEL            the app LABEL starts (ahl.Splash)
      appstep I N NAME     its step I of N (task, sandbox, process)
      done                 the app's first window is there (ahl.DesktopTasks): the splash ends
+     first                AHL's first start: what comes of it
      error TEXT           the start failed: TEXT with a button to close
+     need KEY [ARG]       the system lacks what AHL needs (needs[] below), told in the desktop's language; allow: with a button for it, exit status ALLOWED
+     removed FILE         AHL is removed, its FILE is left
    The bar is the share of the phase's steps done. Without ICON the logo is drawn from the icon's shapes (splash-logo.h) and moves: waves at the antennas' balls, a slight sway, now and then a blink, at most 20 frames a second, only its area; it stands still when the desktop switched animations off and when the start failed. With ICON (an app's) that file stands still. Ends with its parent (ahl). GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
 #include <inttypes.h>
@@ -16,22 +19,139 @@
 #include <unistd.h>
 #include "splash-logo.h"
 
-enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
+enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_REMOVED, T_REMOVED_FILE, T_COUNT };
 
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
-    {"en", {"Starting AHL …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
-    {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
-    {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s"}},
-    {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s"}},
-    {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s"}},
-    {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s"}},
-    {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s"}},
-    {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s"}},
-    {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s"}},
-    {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s"}},
-    {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s"}},
-    {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s"}},
-    {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
+    {"en", {"Starting AHL …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s",
+        "The first start takes a little longer. AHL is then in the desktop's app menu.",
+        "This system lets only programs it knows make sandboxes, and AHL runs every app in one. Allow it once; the system asks for your password.",
+        "Allow",
+        "These programs are missing: %s. Install them with the desktop's software centre and start AHL again.",
+        "This system is too old for AHL or of another kind: AHL needs glibc %s or newer.",
+        "There is no Vulkan graphics driver. Install the one for your graphics card (Mesa's package: mesa-vulkan-drivers) and start AHL again.",
+        "User namespaces are switched off on this system; AHL needs them for its sandboxes. To switch them on, in a terminal: %s",
+        "AHL is removed",
+        "You can now delete the file: %s"}},
+    {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s",
+        "První spuštění trvá trochu déle. AHL pak najdete v nabídce aplikací.",
+        "Tento systém dovoluje sandboxy jen programům, které zná, a AHL v nich spouští každou aplikaci. Povolte to jednou; systém se zeptá na heslo.",
+        "Povolit",
+        "Chybí tyto programy: %s. Nainstalujte je ve správci softwaru a spusťte AHL znovu.",
+        "Tento systém je pro AHL příliš starý nebo jiného druhu: AHL potřebuje glibc %s nebo novější.",
+        "Chybí grafický ovladač Vulkan. Nainstalujte ovladač své grafické karty (balíček Mesa: mesa-vulkan-drivers) a spusťte AHL znovu.",
+        "Uživatelské jmenné prostory jsou v tomto systému vypnuté; AHL je potřebuje pro sandboxy. Zapnutí v terminálu: %s",
+        "AHL je odebráno",
+        "Nyní můžete smazat soubor: %s"}},
+    {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s",
+        "Der erste Start dauert etwas länger. Danach steht AHL im App-Menü des Desktops.",
+        "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach deinem Passwort.",
+        "Erlauben",
+        "Diese Programme fehlen: %s. In der Software-Verwaltung installieren und AHL neu starten.",
+        "Dieses System ist für AHL zu alt oder anderer Art: AHL braucht glibc %s oder neuer.",
+        "Es fehlt ein Vulkan-Grafiktreiber. Den Treiber der Grafikkarte installieren (Mesa: Paket mesa-vulkan-drivers) und AHL neu starten.",
+        "User Namespaces sind auf diesem System ausgeschaltet; AHL braucht sie für seine Sandboxes. Einschalten im Terminal: %s",
+        "AHL ist entfernt",
+        "Diese Datei kannst du jetzt löschen: %s"}},
+    {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s",
+        "El primer inicio tarda un poco más. Después AHL está en el menú de aplicaciones.",
+        "Este sistema solo permite sandboxes a los programas que conoce, y AHL ejecuta cada app en una. Permítelo una vez; el sistema pide tu contraseña.",
+        "Permitir",
+        "Faltan estos programas: %s. Instálalos en el centro de software y vuelve a iniciar AHL.",
+        "Este sistema es demasiado antiguo para AHL o de otro tipo: AHL necesita glibc %s o posterior.",
+        "Falta un controlador gráfico Vulkan. Instala el de tu tarjeta gráfica (paquete de Mesa: mesa-vulkan-drivers) y vuelve a iniciar AHL.",
+        "Los espacios de nombres de usuario están desactivados; AHL los necesita para sus sandboxes. Para activarlos, en un terminal: %s",
+        "AHL se ha quitado",
+        "Ya puedes borrar el archivo: %s"}},
+    {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s",
+        "Le premier démarrage prend un peu plus de temps. AHL se trouve ensuite dans le menu des applications.",
+        "Ce système n'autorise les sandbox qu'aux programmes qu'il connaît, et AHL exécute chaque appli dans une sandbox. Autorisez-le une fois ; le système demande votre mot de passe.",
+        "Autoriser",
+        "Ces programmes manquent : %s. Installez-les avec le gestionnaire de logiciels et relancez AHL.",
+        "Ce système est trop ancien pour AHL ou d'un autre type : AHL a besoin de glibc %s ou plus récent.",
+        "Il manque un pilote graphique Vulkan. Installez celui de votre carte graphique (paquet de Mesa : mesa-vulkan-drivers) et relancez AHL.",
+        "Les espaces de noms utilisateur sont désactivés ; AHL en a besoin pour ses sandbox. Pour les activer, dans un terminal : %s",
+        "AHL est supprimé",
+        "Vous pouvez maintenant supprimer le fichier : %s"}},
+    {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s",
+        "Il primo avvio dura un po' di più. Poi AHL si trova nel menu delle applicazioni.",
+        "Questo sistema consente le sandbox solo ai programmi che conosce, e AHL esegue ogni app in una sandbox. Consentilo una volta; il sistema chiede la password.",
+        "Consenti",
+        "Mancano questi programmi: %s. Installali dal centro software e riavvia AHL.",
+        "Questo sistema è troppo vecchio per AHL o di altro tipo: AHL richiede glibc %s o successiva.",
+        "Manca un driver grafico Vulkan. Installa quello della tua scheda grafica (pacchetto Mesa: mesa-vulkan-drivers) e riavvia AHL.",
+        "Gli spazi dei nomi utente sono disattivati; AHL ne ha bisogno per le sandbox. Per attivarli, in un terminale: %s",
+        "AHL è stato rimosso",
+        "Ora puoi eliminare il file: %s"}},
+    {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s",
+        "初回の起動には少し時間がかかります。その後、AHL はアプリメニューに表示されます。",
+        "このシステムは登録されたプログラムにのみサンドボックスを許可します。AHL は各アプリをサンドボックスで実行します。一度だけ許可してください。パスワードの入力が求められます。",
+        "許可",
+        "次のプログラムがありません: %s。ソフトウェアセンターでインストールし、AHL をもう一度起動してください。",
+        "このシステムは古いか、種類が異なります。AHL には glibc %s 以降が必要です。",
+        "Vulkan グラフィックドライバーがありません。グラフィックカード用のドライバー (Mesa: mesa-vulkan-drivers) をインストールし、AHL をもう一度起動してください。",
+        "ユーザー名前空間が無効です。AHL のサンドボックスに必要です。端末で有効にするには: %s",
+        "AHL を削除しました",
+        "次のファイルを削除できます: %s"}},
+    {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s",
+        "De eerste start duurt iets langer. Daarna staat AHL in het toepassingenmenu.",
+        "Dit systeem staat sandboxes alleen toe aan programma's die het kent, en AHL voert elke app in een sandbox uit. Sta het één keer toe; het systeem vraagt om je wachtwoord.",
+        "Toestaan",
+        "Deze programma's ontbreken: %s. Installeer ze via het softwarecentrum en start AHL opnieuw.",
+        "Dit systeem is te oud voor AHL of van een andere soort: AHL heeft glibc %s of nieuwer nodig.",
+        "Er is geen Vulkan-stuurprogramma. Installeer dat van je grafische kaart (Mesa-pakket: mesa-vulkan-drivers) en start AHL opnieuw.",
+        "Gebruikersnaamruimten zijn uitgeschakeld; AHL heeft ze nodig voor zijn sandboxes. Inschakelen in een terminal: %s",
+        "AHL is verwijderd",
+        "Je kunt dit bestand nu verwijderen: %s"}},
+    {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s",
+        "Pierwsze uruchomienie trwa trochę dłużej. Potem AHL jest w menu aplikacji.",
+        "Ten system pozwala tworzyć piaskownice tylko znanym programom, a AHL uruchamia w nich każdą aplikację. Zezwól na to raz; system zapyta o hasło.",
+        "Zezwól",
+        "Brakuje programów: %s. Zainstaluj je w centrum oprogramowania i uruchom AHL ponownie.",
+        "Ten system jest za stary dla AHL lub innego rodzaju: AHL wymaga glibc %s lub nowszego.",
+        "Brakuje sterownika graficznego Vulkan. Zainstaluj sterownik swojej karty (pakiet Mesa: mesa-vulkan-drivers) i uruchom AHL ponownie.",
+        "Przestrzenie nazw użytkownika są wyłączone; AHL potrzebuje ich do piaskownic. Aby je włączyć, w terminalu: %s",
+        "AHL został usunięty",
+        "Możesz teraz usunąć plik: %s"}},
+    {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s",
+        "O primeiro início demora um pouco mais. Depois o AHL fica no menu de aplicativos.",
+        "Este sistema só permite sandboxes a programas que conhece, e o AHL executa cada app em uma. Permita uma vez; o sistema pede sua senha.",
+        "Permitir",
+        "Faltam estes programas: %s. Instale-os na central de programas e inicie o AHL novamente.",
+        "Este sistema é antigo demais para o AHL ou de outro tipo: o AHL precisa da glibc %s ou mais nova.",
+        "Falta um driver gráfico Vulkan. Instale o da sua placa de vídeo (pacote do Mesa: mesa-vulkan-drivers) e inicie o AHL novamente.",
+        "Os namespaces de usuário estão desativados; o AHL precisa deles para suas sandboxes. Para ativá-los, em um terminal: %s",
+        "O AHL foi removido",
+        "Agora você pode excluir o arquivo: %s"}},
+    {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s",
+        "Первый запуск длится немного дольше. Затем AHL появится в меню приложений.",
+        "Эта система разрешает песочницы только известным ей программам, а AHL запускает в них каждое приложение. Разрешите один раз; система спросит пароль.",
+        "Разрешить",
+        "Не хватает программ: %s. Установите их в центре приложений и запустите AHL снова.",
+        "Эта система слишком старая для AHL или другого вида: AHL нужна glibc %s или новее.",
+        "Нет графического драйвера Vulkan. Установите драйвер вашей видеокарты (пакет Mesa: mesa-vulkan-drivers) и запустите AHL снова.",
+        "Пользовательские пространства имён отключены; они нужны AHL для песочниц. Включить в терминале: %s",
+        "AHL удалён",
+        "Теперь можно удалить файл: %s"}},
+    {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s",
+        "Перший запуск триває трохи довше. Потім AHL буде в меню програм.",
+        "Ця система дозволяє пісочниці лише відомим їй програмам, а AHL запускає в них кожен застосунок. Дозвольте один раз; система запитає пароль.",
+        "Дозволити",
+        "Бракує програм: %s. Установіть їх у центрі програм і запустіть AHL знову.",
+        "Ця система застара для AHL або іншого виду: AHL потрібна glibc %s або новіша.",
+        "Немає графічного драйвера Vulkan. Установіть драйвер вашої відеокарти (пакет Mesa: mesa-vulkan-drivers) і запустіть AHL знову.",
+        "Простори імен користувача вимкнено; вони потрібні AHL для пісочниць. Увімкнути в терміналі: %s",
+        "AHL видалено",
+        "Тепер можна видалити файл: %s"}},
+    {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s",
+        "首次启动需要稍长时间。之后可在应用菜单中找到 AHL。",
+        "此系统只允许已知程序创建沙盒,而 AHL 在沙盒中运行每个应用。请允许一次;系统会要求输入密码。",
+        "允许",
+        "缺少以下程序:%s。请在软件中心安装后重新启动 AHL。",
+        "此系统过旧或类型不同:AHL 需要 glibc %s 或更新版本。",
+        "没有 Vulkan 图形驱动。请安装显卡的驱动(Mesa 软件包:mesa-vulkan-drivers),然后重新启动 AHL。",
+        "此系统已关闭用户命名空间;AHL 的沙盒需要它。在终端中开启:%s",
+        "AHL 已移除",
+        "现在可以删除此文件:%s"}},
 };
 
 /* the desktop's language as the camera helper takes it (native/camera.c) */
@@ -54,6 +174,11 @@ static size_t desktop_language(void) {
 
 static const char* const* t;
 static GtkWidget *phase, *step, *bar, *detail, *close_button;
+static GtkWidget* allow_button;
+enum { ALLOWED = 10 };
+static int result;
+static const struct { const char* key; int text; } needs[] = {{"allow", T_ALLOW}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}};
+static gint64 stays;         /* how long a message is left on the screen, in s */
 static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */
 static gboolean failed, app; /* the app's phase begun */
@@ -68,19 +193,49 @@ static void show_step(uint32_t i, uint32_t n, const char* name) {
     }
 }
 
+/* a message to be read, with a button to close */
+static void message(const char* title, const char* text, gint64 seconds) {
+    failed = TRUE;
+    stays = seconds;
+    stop_moving();
+    gtk_label_set_text(GTK_LABEL(phase), title);
+    gtk_label_set_text(GTK_LABEL(detail), text);
+    gtk_widget_hide(bar);
+    gtk_widget_hide(step);
+    gtk_widget_show(detail);
+    gtk_widget_show(close_button);
+}
+static void message_with(const char* title, const char* format, const char* arg) {
+    gchar* text = g_strdup_printf(format, arg);
+    message(title, text, 600);
+    g_free(text);
+}
+static void need(const char* what) {
+    const char* arg = strchr(what, ' ');
+    const size_t n = arg != NULL ? (size_t)(arg - what) : strlen(what);
+    for (size_t i = 0; i < G_N_ELEMENTS(needs); i++)
+        if (strlen(needs[i].key) == n && strncmp(what, needs[i].key, n) == 0) {
+            message_with(needs[i].text == T_ALLOW ? "" : t[T_FAILED], t[needs[i].text], arg != NULL ? arg + 1 : "");
+            if (needs[i].text == T_ALLOW) gtk_widget_show(allow_button);
+            return;
+        }
+    message(t[T_FAILED], what, 600);
+}
+static void allowed(void) { result = ALLOWED; gtk_main_quit(); }
+
 static gboolean status(const char* line) {
     uint32_t i = 0, n = 0;
     int at = 0;
     if (strcmp(line, "done") == 0) return FALSE;
     if (strncmp(line, "error ", 6) == 0) {
-        failed = TRUE;
-        stop_moving();
-        gtk_label_set_text(GTK_LABEL(phase), t[T_FAILED]);
-        gtk_label_set_text(GTK_LABEL(detail), line + 6);
-        gtk_widget_hide(bar);
-        gtk_widget_hide(step);
+        message(t[T_FAILED], line + 6, 60);
+    } else if (strncmp(line, "need ", 5) == 0) {
+        need(line + 5);
+    } else if (strncmp(line, "removed ", 8) == 0) {
+        message_with(t[T_REMOVED], t[T_REMOVED_FILE], line + 8);
+    } else if (strcmp(line, "first") == 0) {
+        gtk_label_set_text(GTK_LABEL(detail), t[T_FIRST]);
         gtk_widget_show(detail);
-        gtk_widget_show(close_button);
     } else if (strcmp(line, "start") == 0) {
         show_step(1, 1, "broker");
     } else if (sscanf(line, "services %" SCNu32 " %" SCNu32 " %n", &i, &n, &at) == 2 && at > 0 && !app) {
@@ -121,8 +276,8 @@ static gboolean poll_status(gpointer data) {
         }
     }
     g_free(text);
-    /* nothing new for 10 minutes (an error shown: 1 minute): not left on the screen */
-    if (now - changed_at > (failed ? 60 : 600) * G_USEC_PER_SEC) { gtk_main_quit(); return G_SOURCE_REMOVE; }
+    /* nothing new for 10 minutes (a message shown: its time): not left on the screen */
+    if (now - changed_at > (failed ? stays : 600) * G_USEC_PER_SEC) { gtk_main_quit(); return G_SOURCE_REMOVE; }
     return G_SOURCE_CONTINUE;
 }
 
@@ -331,6 +486,7 @@ int main(int argc, char** argv) {
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
     detail = gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(detail), TRUE);
+    gtk_label_set_justify(GTK_LABEL(detail), GTK_JUSTIFY_CENTER);
     gtk_label_set_max_width_chars(GTK_LABEL(detail), narrow ? 32 : 48);
     gtk_label_set_selectable(GTK_LABEL(detail), TRUE);
     gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);
@@ -339,12 +495,20 @@ int main(int argc, char** argv) {
     g_signal_connect_swapped(close_button, "clicked", G_CALLBACK(gtk_widget_destroy), w);
     gtk_box_pack_start(GTK_BOX(box), close_button, FALSE, FALSE, 0);
 
+    allow_button = gtk_button_new_with_label(t[T_ALLOW_DO]);
+    gtk_widget_set_halign(allow_button, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(allow_button), GTK_STYLE_CLASS_SUGGESTED_ACTION);
+    g_signal_connect(allow_button, "clicked", G_CALLBACK(allowed), NULL);
+    gtk_box_pack_start(GTK_BOX(box), allow_button, FALSE, FALSE, 0);
+    gtk_box_reorder_child(GTK_BOX(box), close_button, -1);
+
     gtk_widget_show_all(w);
     gtk_widget_hide(detail);
     gtk_widget_hide(close_button);
+    gtk_widget_hide(allow_button);
     changed_at = g_get_monotonic_time();
     if (poll_status(NULL) == G_SOURCE_REMOVE) return 0;   /* done before it was shown */
     g_timeout_add(100, poll_status, NULL);
     gtk_main();
-    return 0;
+    return result;
 }

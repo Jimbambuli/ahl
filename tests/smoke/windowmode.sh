@@ -229,6 +229,7 @@ done
 waitfor "keyboard focus on task ${HS[3]}\$" 10
 # Mutter: strict gives a window without a token no focus (as KWin's Medium)
 [ $C = mutter ] && printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='strict'\n" > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; sleep 2
+config put $P size 300x200 >> $O/config-bar.txt 2>&1   # (the first window's, sized since then, is the app's by now)
 NS5=$(wc -l < $L); NB5=$(wc -l < $O/broker.log); t0=$(date +%s%N)
 TF5=$(htask); waitfor "hwc3-wayland: -> broker: shown $TF5( |\$)" 20; t1=$(date +%s%N)
 [ $C = kwin ] && hdrive "move:0,770" >> $O/drive.txt 2>&1   # (on the desktop where it is seen)
@@ -307,7 +308,13 @@ n=$(wc -l < $L); RS=$(htask); waitfor "hwc3-wayland: -> broker: shown $RS( |\$)"
 RT=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task $RS: xdg_toplevel .* for [0-9]+,[0-9]+ [0-9]+x[0-9]+" | head -1 | grep -oE '[0-9]+x[0-9]+' | tail -1)
 RG=; [ $C = kwin ] && RG=$(hdrive geo 2> /dev/null | grep '^GEO' | tail -1)
 echo "${RT:-?}|$RG" > $O/remembered.txt   # (the steps run in a shell of their own: the checks read it)
-gone $RS
+# ... and stays so, start after start, also as its icon starts it into its task again: Android's own record of its last window differs
+sh activity task resize $RS 0 0 900 700 > /dev/null 2>&1; sleep 1; gone $RS; config put $P size 1000x700 > /dev/null 2>&1; RL=
+for i in 1 2 3 4 5; do
+  RS=$(htask); waitfor "hwc3-wayland: -> broker: shown $RS( |\$)" 20; sh activity start-activity -n $P/.Main --activity-clear-top > /dev/null 2>&1; sleep 1
+  RL+=" $(at $RS | awk '{print $3 "x" $4}')"; gone $RS
+done
+echo $RL > $O/remembered-again.txt
 # 12. a first activity that starts the game anew in its task (CLEAR_TASK), which WindowManager maximizes again: still the desktop's window, and it follows its size
 config put $FX session > /dev/null 2>&1; n=$(wc -l < $L); sh activity start-activity -W -n $FX/.Boot > $O/start-boot.txt 2>&1
 TB=$(newtask $n); [ -n "$TB" ] && waitfor "FIX +: game create task $TB config" 20; waitfor "hwc3-wayland: -> broker: shown $TB( |\$)" 20; sleep 2
@@ -402,6 +409,8 @@ chk "a remembered size keeps its ratio, 1.0 (${QW1}x$QH1: $(arat $QW1 $QH1)), dr
 chk "after a fullscreen window the next one has the screen's ratio again (${RW}x$RH: $(arat $RW $RH); the size: $(grep -E '^ *size' $O/config-9.txt | head -1))" "rat '$(arat $RW $RH)' 1.6 0.03 && ! grep -qE '^ *size=[0-9]' $O/config-9.txt"
 chk "no step between its own size and a scaled one: the window follows the pointer's sizes in steps of at most 40 px (the largest: $MAXSTEP px over $(wc -l < $O/steps.txt) sizes)" "[ \$(wc -l < $O/steps.txt) -gt 8 ] && [ '$MAXSTEP' -le 40 ]"
 RT=$(cut -d'|' -f1 $O/remembered.txt); RG=$(cut -d'|' -f2 $O/remembered.txt)
+RL=$(sort -u <(tr ' ' '\n' < $O/remembered-again.txt))
+chk "... five starts, each started into its task again: the same size (1000x700 dp: $(( 1000 * DPI / 160 ))x$(( 700 * DPI / 160 )) px, had ${RL:-?})" "[ '$RL' = $(( 1000 * DPI / 160 ))x$(( 700 * DPI / 160 )) ]"
 read -r GX GY GW GH < <(echo "$RG" | awk '{print $(NF-6), $(NF-5), $(NF-4), $(NF-3)}')
 chk "a window with a remembered size (1100x800 dp, $(( 1100 * DPI / 160 )) px wide) is made at it from the start (its toplevel ${RT:-?}), not at WindowManager's first size" "[ \$(( ${RT%x*} - 1100 * $DPI / 160 )) -le 1 ] && [ \$(( ${RT%x*} - 1100 * $DPI / 160 )) -ge -1 ] && [ '${RT#*x}' -ge $(( 800 * DPI / 160 )) ]"
 [ $C = kwin ] && chk "the desktop places it within the screen (client ${GW:-?}x${GH:-?} at ${GX:-?},${GY:-?} of 1600x1000)" "[ -n '$GX' ] && [ $((${GX:-0} + ${GW:-9999})) -le 1600 ] && [ $((${GY:-0} + ${GH:-9999})) -le 1000 ] && [ ${GX:-0} -ge 0 ] && [ ${GY:-0} -ge 0 ]"

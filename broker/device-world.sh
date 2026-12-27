@@ -151,7 +151,7 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 ahl_shared
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/anr $AHL_SYS/cache $AHL_SYS/app-metadata $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
 chmod 0751 $AHL_SYS/app-staging; chmod 0775 $AHL_SYS/anr $AHL_SYS/tombstones; chmod 0770 $AHL_SYS/cache $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb; chmod 0700 $AHL_SYS/app-metadata
-[ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
+[ -e $AHL_SYS/app ] && [ ! -L $AHL_SYS/app ] || ln -sfn $AHL_REG $AHL_SYS/app   # (anew: the data directory may have been moved)
 # /data/resource-cache: idmap2d's idmaps, which every app reads
 mkdir -p $AHL_SYS/resource-cache
 # /data/user/0 is a relative link to /data/data as vold makes it, so that it resolves alike outside the sandbox; an older world's
@@ -168,7 +168,7 @@ world_link $AHL_SYS /data
 # (AHL_STORE), with a device's links /storage/self/primary and /sdcard; an older world's storage/ content moves to storage/0
 if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
   for e in $AHL_STORE/* $AHL_STORE/.[!.]*; do [ -e "$e" ] && [ "$e" != $AHL_STORE/.0 ] && mv "$e" $AHL_STORE/.0/; done; mv $AHL_STORE/.0 $AHL_STORE/0; fi
-[ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
+[ -L $AHL_SYS/media ] && ln -sfn $AHL_STORE $AHL_SYS/media || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
   || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
 mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
 # The desktop's folders (XDG) are user 0's Download, Documents, Pictures, Music and Movies unless AHL Settings switched one off:

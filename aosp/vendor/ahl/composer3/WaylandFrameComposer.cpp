@@ -560,6 +560,9 @@ struct WaylandFrameComposer::State {
         std::string toldState;   // the states told to the broker last
         bool wantsFullscreen = false, awaitsFullscreen = false;   // once the desktop said whether it maximizes; asked, not yet answered
         bool restored = false, child = false;   // the desktop restores it from its session; it has a parent window
+        int64_t awaitsSize = 0;   // since when its first configure waits for the task at the size the desktop restores (0: not)
+        bool unmaximized = false;   // asked to open floating, for the size chosen in AHL Settings
+        int32_t keptW = 0, keptH = 0;   // the floating size told to the broker last ("size", pixels)
         Shadow shadow;
         int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
@@ -686,7 +689,7 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, Aspect> aspects;
     void keepAspect(Task* t);
     // the windows' sessions of the desktop (xdg-session-management-v1), one per app (its app id): the desktop puts a window of
-    // it where the app's window was (its place, its size), where it keeps them. The broker's "session ID SESSION|-" before
+    // it where the app's window was (its place, its size), where it keeps them. The broker's "session ID SESSION|- [own]" before
     // "app": the session the app had ("-": a new one; none told: the app's windows are not remembered); "session APPID ID" to
     // the broker when the desktop made a new one
     struct AppSession {
@@ -698,6 +701,10 @@ struct WaylandFrameComposer::State {
     };
     std::map<std::string, std::unique_ptr<AppSession>> appSessions;
     std::map<int32_t, std::string> sessionOf;   // the broker's word per task
+    std::set<int32_t> ownSizes;   // ... with "own": the window opens at the task's size, not at the session's
+    void configureFirst(Task* t, uint32_t serial);
+    void commitFirst(Task* t);
+    void keepSize(Task* t);
     void joinSession(Task* t);
     void leaveSession(Task* t);
     void keepPlace(Task* t);
@@ -1228,16 +1235,15 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
         t->awaitsFullscreen = false;
         return;
     }
-    xdg_surface_ack_configure(xs, serial);   // the first: before the first buffer
-    ALOGI("hwc3-wayland: task %d: toplevel configured", t->id);
-    t->configured = true;
-    t->st->activateWith(t);   // before its first buffer: the compositor decides with it when it maps the window
-    // the frame with its first layers came before this: it is shown now, from what that frame gave (its layers' buffers,
-    // which SurfaceFlinger keeps until their next ones). An app that draws once gives no later frame to show it with
-    if (t->missingSince == 0) {
-        t->st->commit(t);
-        wl_display_flush(t->st->dpy);
+    // a frame at another size than the one restored would move the window once it follows: KWin centres a size of the client's own
+    if (t->restored && t->resizing) {
+        if (t->awaitsSize == 0) t->awaitsSize = nowNs();
+        t->configureSerial = serial;
+        ALOGI("hwc3-wayland: task %d: waits for its restored size %dx%d", t->id, t->askedW, t->askedH);
+        return;
     }
+    t->st->configureFirst(t, serial);
+    t->st->commitFirst(t);
 }
 const xdg_surface_listener kSurface = {surfaceConfigure};
 
@@ -1274,8 +1280,15 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
         const bool floating = !maximized && !fullscreen && !tiled;
-        // a new window in its place of the last time: the place is the desktop's, the size the one it was made at (the app's setting)
-        if (!t->configured && floating && !t->sessionName.empty()) width = height = 0;
+        // a window restored has the place and the size of the desktop's session; a size chosen in AHL Settings since then, or one
+        // that is not to be remembered, is the task's: it goes into the session with the window's first frame
+        const bool own = !t->configured && t->restored && t->st->ownSizes.count(t->id) != 0;
+        const bool unmaximize = own && maximized && !fullscreen && !t->unmaximized;
+        if (unmaximize) {   // (its answer is waited for as fullscreen's)
+            t->unmaximized = t->awaitsFullscreen = true;
+            xdg_toplevel_unset_maximized(t->toplevel);
+        }
+        if (unmaximize || (own && floating)) width = height = 0;
         // a window's first configure says whether the desktop maximizes all (a phone's shell), unless it restores that window
         if (!t->system() && !t->child && !t->restored && (floating || (maximized && !t->configured))) {
             t->st->maximizes = maximized, t->st->maximizesKnown = true;
@@ -3183,6 +3196,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     setTitle(t->toplevel, title);
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
     t->restored = false, t->child = parentOf != nullptr;
+    t->awaitsSize = 0, t->unmaximized = false, t->configureSerial = 0, t->keptW = t->keptH = 0;
     if (parentOf != nullptr) xdg_toplevel_set_parent(t->toplevel, parentOf);
     // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
     // protocol (Mutter) the window decorates itself
@@ -3307,6 +3321,33 @@ void State::leaveSession(Task* t) {
     if (--it->second->windows > 0) return;   // (a name is not given twice in one session object: it stays taken)
     xdg_session_v1_destroy(it->second->session);   // the desktop keeps it for the app's next window
     appSessions.erase(it);
+}
+
+// a window's first configure is answered: its frames show from now on (mu held)
+void State::configureFirst(Task* t, uint32_t serial) {
+    t->awaitsSize = 0, t->configureSerial = 0;
+    xdg_surface_ack_configure(t->xsurface, serial);   // before the first buffer
+    ALOGI("hwc3-wayland: task %d: toplevel configured", t->id);
+    t->configured = true;
+    activateWith(t);   // before its first buffer: the compositor decides with it when it maps the window
+}
+void State::commitFirst(Task* t) {
+    // the frame with its first layers came before this: it is shown now, from what that frame gave (its layers' buffers,
+    // which SurfaceFlinger keeps until their next ones). An app that draws once gives no later frame to show it with
+    if (t->missingSince == 0) {
+        commit(t);
+        wl_display_flush(dpy);
+    }
+}
+
+// The size of the app's window that the desktop keeps in its session, told to the broker when it changes, so that both keep the
+// same one: "size ID W H" (pixels). None while the desktop sizes the window or its answer is under way (mu held)
+void State::keepSize(Task* t) {
+    if (t->sessionName != "main") return;
+    if (t->maximized || t->fullscreen || t->tiled || t->resizing || t->configureSerial != 0 ||
+        (t->w == t->keptW && t->h == t->keptH)) return;
+    t->keptW = t->w, t->keptH = t->h;
+    tell("size %d %d %d", t->id, t->w, t->h);
 }
 
 // Whether the user sent the window away (mu held). KWin's state "suspended" says that; Mutter's comes for a covered window as
@@ -4040,6 +4081,7 @@ void State::taskLine(const std::string& line) {
         minimized.erase(id);
         aspects.erase(id);
         sessionOf.erase(id);
+        ownSizes.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
@@ -4166,9 +4208,11 @@ void State::taskLine(const std::string& line) {
         return;
     }
     char sid[256];
-    if (sscanf(line.c_str(), "session %d %255s", &id, sid) == 2) {   // before "app": the app's session of the desktop
+    char whose[8];
+    if (const int n = sscanf(line.c_str(), "session %d %255s %7s", &id, sid, whose); n >= 2) {   // before "app": the app's session of the desktop
         std::unique_lock l(mu);
         sessionOf[id] = sid;
+        if (n == 3 && !strcmp(whose, "own")) ownSizes.insert(id);
         return;
     }
     if (sscanf(line.c_str(), "pip %d %15s", &id, how) == 2) {   // the task in picture-in-picture (on) or out of it (off)
@@ -4225,6 +4269,11 @@ void State::taskLine(const std::string& line) {
             resize(t);
         }
         if (t->configureSerial == 0 || t->resizing) return;   // (a newer size is under way: its frame answers the configure)
+        if (t->awaitsSize != 0) {
+            configureFirst(t, t->configureSerial);
+            commitFirst(t);
+            return;
+        }
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
         if (t->shown) commit(t);
@@ -4349,6 +4398,10 @@ void State::layout(Display* display, int64_t now) {
             if (!fresh) ALOGI("hwc3-wayland: task %d: input flags%s (were %u)", id, inputText(in->second), t->input);
             t->input = in->second;
             if (t->surface != nullptr) { inputRegion(t.get()); t->dirty = true; }
+        }
+        if (t->awaitsSize != 0 && resized) {   // the size restored, or the one Android gave it: this frame is its window's first
+            t->resizing = false;
+            configureFirst(t.get(), t->configureSerial);
         }
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
@@ -4982,6 +5035,7 @@ void State::commit(Task* t) {
     }
     wl_surface_commit(t->surface);
     t->dirty = false;
+    keepSize(t);
     if (t->shown) return;
     t->shown = true;
     ALOGI("hwc3-wayland: task %d: first frame %.1f ms after its first layers", t->id,
@@ -5059,6 +5113,13 @@ void State::loop() {
                 if (topTask == it->first) topTask = 0;
                 asked.erase(it->first);
                 it = tasks.erase(it);
+            }
+            for (auto& [id, t] : tasks) {   // Android has the size told, the task shows another one all the same
+                if (t->awaitsSize == 0 || now - t->awaitsSize < kToldWithinNs) continue;
+                ALOGW("hwc3-wayland: task %d: not at its restored size in %" PRId64 " ms", id, (now - t->awaitsSize) / 1000000);
+                t->resizing = false;
+                configureFirst(t.get(), t->configureSerial);
+                commitFirst(t.get());
             }
             for (auto& [id, t] : tasks) {   // not told in time: no window (no makeshift one), a loud error
                 if (t->surface != nullptr || t->overlay || t->overdue || t->missingSince != 0 || now - t->seenAt < kToldWithinNs)
