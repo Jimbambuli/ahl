@@ -1,4 +1,4 @@
-# updates-server.py DIR LOG [RATE]: (tests/updates.sh) the files of DIR on 127.0.0.1:8099, also ranges of them; RATE: bytes a second.
+# updates-server.py DIR LOG [RATE]: (updatetest.sh, tests/updates.sh) the files of DIR on 127.0.0.1:8099, also ranges of them; RATE: bytes a second.
 # LOG: a line per answer: METHOD FILE FIRST LAST SENT
 import http.server, os, re, sys, time
 

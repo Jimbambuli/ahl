@@ -18,7 +18,7 @@ make() {   # FILE CONTENT [KEY]
 }
 mkdir $D/s $D/made; for x in "1a p1 a" "2a p2 a" "2b p2 b" "2none p2"; do set -- $x; make $D/made/$1 $D/$2 $3; done
 offer() { cp $D/made/$1 $D/s/ahl.AppImage; [ -z "$2" ] || (cd $D/s; eval "$2"); (cd $D/s; $ZM -u http://127.0.0.1:8099/ahl.AppImage -o ahl.AppImage.zsync ahl.AppImage 2> /dev/null); }
-web() { [ -z "$WEB" ] || { kill $WEB; wait $WEB; } 2> /dev/null; WEB=; : > $D/web; [ "$1" = off ] || { python3 -I $R/tests/updates-server.py $D/s $D/web "$@" & WEB=$!; for i in $(seq 50); do : 2> /dev/null < /dev/tcp/127.0.0.1/8099 && break; sleep 0.1; done; }; }
+web() { [ -z "$WEB" ] || { kill $WEB; wait $WEB; } 2> /dev/null; WEB=; : > $D/web; [ "$1" = off ] || { python3 -I $R/tests/smoke/updates-server.py $D/s $D/web "$@" & WEB=$!; for i in $(seq 50); do : 2> /dev/null < /dev/tcp/127.0.0.1/8099 && break; sleep 0.1; done; }; }
 # as broker/ahl has them
 W=$D/w AHL_RUN=$D/w/run AHL_SYS=$D/w/broker T=$D/t STARTER=set.tings CLI=$D/w.AppImage; mkdir -p $AHL_RUN $AHL_SYS/system $T/data $D/app
 mkdir $T/update; ln -s $TOOL/bin $TOOL/lib $T/update/; echo key > $T/update/key; ln -s $D/app/ahl.AppImage $CLI

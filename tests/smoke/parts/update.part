@@ -1,0 +1,16 @@
+# smoke part update: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh).
+# Needs AHL_APPIMAGE and AHL_UPDATE_DIR, AppImages made for it (updatetest.sh); free: port 8099 of the loopback
+group=1
+order=435
+limit=900
+files="updatetest.sh updates-server.py settingsdrive.sh viewdump.py notifyd.py pkg.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-update; local d r=0
+  { [ -f "$AHL_APPIMAGE" ] && [ -f "$AHL_UPDATE_DIR/new.AppImage" ]; } || { echo "update  NOT RUN: AHL_APPIMAGE and AHL_UPDATE_DIR name no AppImages with a test key"; return; }
+  # (in /tmp: the data directory is below the test's home, a path of at most 78 bytes)
+  d=$(mktemp -d /tmp/ahl-up.XXXXXX); mkdir -p $O
+  guard $O env AHL_TEST_CLI=$AHL_APPIMAGE AHL_UPDATE_DIR=$AHL_UPDATE_DIR bash $TREE/broker/pkg.sh $TREE $d $TREE/broker/updatetest.sh > $O.txt 2>&1 || r=1
+  cp $d/*.txt $d/*.png $O/ 2> /dev/null; grep -q " $d" /proc/mounts || rmtree $d > /dev/null
+  if [ $r = 0 ]; then echo "update  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "update  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed update; fi
+}
