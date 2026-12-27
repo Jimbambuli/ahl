@@ -481,4 +481,14 @@
     <string name="location_altitude_looking">Höhe wird abgefragt…</string>
     <string name="location_altitude_failed">Keine Antwort des Höhendienstes. Höhe von Hand eingeben.</string>
     <string name="location_altitude_none">Der Dienst kennt für diesen Ort keine Höhe. Von Hand eingeben.</string>
+    <string name="checking">Wird geprüft…</string>
+    <string name="cannot_check">microG-Aktualisierungen können nicht geprüft werden (%1$s)</string>
+    <string name="update_microg_q">microG aktualisieren?</string>
+    <string name="update_microg_text">Die neueren Versionen von microG Services und microG Companion werden aus dem microG-Repository heruntergeladen, geprüft und über die vorhandenen installiert. Konten und Einstellungen bleiben.</string>
+    <string name="google_update">microG aktualisieren</string>
+    <string name="google_check">Nach microG-Aktualisierungen suchen</string>
+    <string name="google_check_hint">Fragt das microG-Repository (microg.org) erst, wenn du tippst</string>
+    <string name="google_up_to_date">microG ist aktuell</string>
+    <string name="google_play_store">Play-Store-Einstellungen</string>
+    <string name="google_play_store_hint">Lizenzprüfung und Käufe von Apps</string>
 </resources>

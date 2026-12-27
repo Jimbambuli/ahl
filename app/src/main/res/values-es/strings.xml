@@ -483,4 +483,14 @@
     <string name="location_altitude_looking">Buscando la altitud…</string>
     <string name="location_altitude_failed">Sin respuesta del servicio de altitud. Introduce la altitud a mano.</string>
     <string name="location_altitude_none">El servicio no tiene altitud para este lugar. Introdúcela a mano.</string>
+    <string name="checking">Comprobando…</string>
+    <string name="cannot_check">No se pueden comprobar las actualizaciones de microG (%1$s)</string>
+    <string name="update_microg_q">¿Actualizar microG?</string>
+    <string name="update_microg_text">Las versiones más recientes de microG Services y microG Companion se descargan del repositorio de microG, se comprueban y se instalan sobre las actuales. Las cuentas y los ajustes se conservan.</string>
+    <string name="google_update">Actualizar microG</string>
+    <string name="google_check">Buscar actualizaciones de microG</string>
+    <string name="google_check_hint">Consulta el repositorio de microG (microg.org) solo cuando tocas</string>
+    <string name="google_up_to_date">microG está actualizado</string>
+    <string name="google_play_store">Ajustes de Play Store</string>
+    <string name="google_play_store_hint">Comprobación de licencias y compras de las apps</string>
 </resources>

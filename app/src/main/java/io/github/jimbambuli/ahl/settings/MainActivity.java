@@ -91,6 +91,10 @@ public class MainActivity extends AppCompatActivity {
     private static File setupDir;  // downloaded setup APKs during install
     private static String setupName;  // setup under way, for its outcome
     private static String setupFailure;  // English, for the log
+    private static boolean setupUpdate;  // the setup under way updates the installed microG instead of installing it
+    /** What the last check for microG updates found (null: not asked yet); the page lists those still newer than what is installed. */
+    List<Setup.Update> microgUpdates;
+    private boolean microgChecking;
     private Runnable afterSetup;  // install waiting for microG's setup
     private static String openAfter;  // VIEW install: Open is offered afterwards
 
@@ -314,7 +318,7 @@ public class MainActivity extends AppCompatActivity {
     private void handleView(Intent intent) {
         if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith(".Setup")) {
             boolean microg = "microg".equals(intent.getStringExtra("setup"));
-            setup(microg ? "microG" : "Aurora Store", microg);
+            setup(microg ? "microG" : "Aurora Store", microg, false);
             intent.setComponent(getComponentName());
             return;
         }
@@ -518,12 +522,57 @@ public class MainActivity extends AppCompatActivity {
     void confirmSetup(int title, int text, String name, boolean microg) {
         new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(text)
                 .setNegativeButton(R.string.not_now, null)
-                .setPositiveButton(R.string.set_up, (d, w) -> setup(name, microg)).show();
+                .setPositiveButton(R.string.set_up, (d, w) -> setup(name, microg, false)).show();
+    }
+
+    void confirmMicrogUpdate() {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.update_microg_q).setMessage(R.string.update_microg_text)
+                .setNegativeButton(R.string.not_now, null)
+                .setPositiveButton(R.string.update, (d, w) -> setup("microG", true, true)).show();
+    }
+
+    /** Asks the microG repository, on the user's tap only, which of the installed microG packages have a newer version. */
+    void checkMicrog(Runnable then) {
+        if (microgChecking || setupDir != null) return;
+        microgChecking = true;
+        message(getString(R.string.checking));
+        work.execute(() -> {
+            try {
+                List<Setup.Update> found = Setup.microgUpdates(Setup.microgIndex(Setup.MICROG_SOURCE), this::installedCode);
+                ui.post(() -> {
+                    microgChecking = false;
+                    microgUpdates = found;
+                    then.run();
+                });
+            } catch (java.io.IOException | RuntimeException e) {
+                ui.post(() -> {
+                    microgChecking = false;
+                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.cannot_check, getString(setupReason(e))))
+                            .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null).show();
+                });
+            }
+        });
+    }
+
+    long installedCode(String pkg) {
+        try {
+            return getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode();
+        } catch (PackageManager.NameNotFoundException e) {
+            return -1;
+        }
+    }
+
+    /** The checked updates that are still newer than what is installed now. */
+    List<Setup.Update> pendingMicrogUpdates() {
+        List<Setup.Update> pending = new ArrayList<>();
+        if (microgUpdates != null) for (Setup.Update u : microgUpdates) if (u.release().code() > installedCode(u.pkg())) pending.add(u);
+        return pending;
     }
 
     /** Downloads Aurora Store or the missing microG packages and installs them in turn: the next session is committed only after the previous result (two open confirmations leave one unanswered). */
-    private void setup(String name, boolean microg) {
+    private void setup(String name, boolean microg, boolean update) {
         if (setupDir != null) return;           // a setup is still running
+        setupUpdate = update;
         message(getString(R.string.setting_up));
         File dir = new File(getCacheDir(), "setup-" + System.nanoTime());
         setupDir = dir;
@@ -534,8 +583,15 @@ public class MainActivity extends AppCompatActivity {
                 if (!dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
                 List<File> apks = new ArrayList<>();
                 if (microg) {
-                    byte[] index = Setup.microgIndex();
-                    for (String pkg : Setup.MICROG) if (!installed(pkg)) apks.add(Setup.microg(this, pkg, index, dir));
+                    byte[] index = Setup.microgIndex(Setup.MICROG_SOURCE);
+                    Setup.Verifier verify = Setup.verifier(this, Setup.MICROG_SOURCE.signer());
+                    if (update) {
+                        for (Setup.Update u : Setup.microgUpdates(index, this::installedCode)) {
+                            apks.add(Setup.microg(verify, Setup.MICROG_SOURCE, u.pkg(), index, dir));
+                        }
+                    } else {
+                        for (String pkg : Setup.MICROG) if (!installed(pkg)) apks.add(Setup.microg(verify, Setup.MICROG_SOURCE, pkg, index, dir));
+                    }
                 } else {
                     apks.add(Setup.aurora(this, dir));
                 }
@@ -585,7 +641,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void endSetup() {
         if (setupName != null) android.util.Log.i("AhlSettings", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
-        if (setupName != null && setupFailure == null && "microG".equals(setupName)) offerReinstall();
+        if (setupName != null && setupFailure == null && "microG".equals(setupName) && !setupUpdate) offerReinstall();
         setupName = null;
         Runnable then = afterSetup;   // the app that waited for microG, after its setup (whatever came of it)
         afterSetup = null;
@@ -733,7 +789,7 @@ public class MainActivity extends AppCompatActivity {
                     chosen[0] = true;
                     if (setupDir != null) { install.run(); return; }
                     afterSetup = install;
-                    setup("microG", true);
+                    setup("microG", true, false);
                 })
                 .setOnDismissListener(d -> { if (!chosen[0]) dropped.run(); }).show();
     }

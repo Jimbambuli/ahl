@@ -479,4 +479,14 @@
     <string name="location_altitude_looking">標高を調べています…</string>
     <string name="location_altitude_failed">標高サービスから応答がありません。標高を手入力してください。</string>
     <string name="location_altitude_none">この場所の標高はサービスにありません。手入力してください。</string>
+    <string name="checking">確認中…</string>
+    <string name="cannot_check">microGの更新を確認できません（%1$s）</string>
+    <string name="update_microg_q">microGを更新しますか？</string>
+    <string name="update_microg_text">microG ServicesとmicroG Companionの新しいバージョンがmicroGリポジトリからダウンロードされ、確認されてから現在のものに上書きインストールされます。アカウントと設定はそのまま残ります。</string>
+    <string name="google_update">microGを更新</string>
+    <string name="google_check">microGの更新を確認</string>
+    <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
+    <string name="google_up_to_date">microGは最新です</string>
+    <string name="google_play_store">Play Storeの設定</string>
+    <string name="google_play_store_hint">アプリのライセンス確認と購入</string>
 </resources>

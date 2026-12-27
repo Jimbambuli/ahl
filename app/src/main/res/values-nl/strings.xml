@@ -481,4 +481,14 @@
     <string name="location_altitude_looking">Hoogte wordt opgezocht…</string>
     <string name="location_altitude_failed">Geen antwoord van de hoogtedienst. Voer de hoogte met de hand in.</string>
     <string name="location_altitude_none">De dienst heeft geen hoogte voor deze plaats. Voer haar met de hand in.</string>
+    <string name="checking">Controleren…</string>
+    <string name="cannot_check">Updates van microG kunnen niet worden gecontroleerd (%1$s)</string>
+    <string name="update_microg_q">microG bijwerken?</string>
+    <string name="update_microg_text">De nieuwere versies van microG Services en microG Companion worden gedownload uit de microG-repository, gecontroleerd en over de aanwezige geïnstalleerd. Accounts en instellingen blijven behouden.</string>
+    <string name="google_update">microG bijwerken</string>
+    <string name="google_check">Controleren op updates van microG</string>
+    <string name="google_check_hint">Raadpleegt de microG-repository (microg.org) pas als je tikt</string>
+    <string name="google_up_to_date">microG is up-to-date</string>
+    <string name="google_play_store">Play Store-instellingen</string>
+    <string name="google_play_store_hint">Licentiecontrole en aankopen van apps</string>
 </resources>

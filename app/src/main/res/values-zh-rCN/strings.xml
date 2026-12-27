@@ -479,4 +479,14 @@
     <string name="location_altitude_looking">正在查询海拔…</string>
     <string name="location_altitude_failed">海拔服务没有响应。请手动输入海拔。</string>
     <string name="location_altitude_none">该服务没有此地点的海拔。请手动输入。</string>
+    <string name="checking">正在检查…</string>
+    <string name="cannot_check">无法检查 microG 更新（%1$s）</string>
+    <string name="update_microg_q">更新 microG？</string>
+    <string name="update_microg_text">microG Services 和 microG Companion 的新版本将从 microG 仓库下载，校验后覆盖安装。账户和设置会保留。</string>
+    <string name="google_update">更新 microG</string>
+    <string name="google_check">检查 microG 更新</string>
+    <string name="google_check_hint">仅在你点按时才查询 microG 仓库（microg.org）</string>
+    <string name="google_up_to_date">microG 已是最新</string>
+    <string name="google_play_store">Play Store 设置</string>
+    <string name="google_play_store_hint">应用的许可验证和购买</string>
 </resources>

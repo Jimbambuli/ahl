@@ -485,4 +485,14 @@
     <string name="location_altitude_looking">Запитується висота…</string>
     <string name="location_altitude_failed">Служба висот не відповіла. Введіть висоту вручну.</string>
     <string name="location_altitude_none">Служба не має висоти для цього місця. Введіть її вручну.</string>
+    <string name="checking">Перевірка…</string>
+    <string name="cannot_check">Не вдалося перевірити оновлення microG (%1$s)</string>
+    <string name="update_microg_q">Оновити microG?</string>
+    <string name="update_microg_text">Новіші версії microG Services і microG Companion завантажуються зі сховища microG, перевіряються й встановлюються поверх наявних. Облікові записи та налаштування зберігаються.</string>
+    <string name="google_update">Оновити microG</string>
+    <string name="google_check">Перевірити оновлення microG</string>
+    <string name="google_check_hint">Звертається до сховища microG (microg.org) лише після дотику</string>
+    <string name="google_up_to_date">microG оновлено</string>
+    <string name="google_play_store">Налаштування Play Store</string>
+    <string name="google_play_store_hint">Перевірка ліцензій і покупки в застосунках</string>
 </resources>
