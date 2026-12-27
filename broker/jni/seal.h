@@ -152,7 +152,8 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* 
                 e |= snprintf(d, sizeof(d), "%s/%s", in[i].dir, p) < (int)sizeof(d) ? seal_rule_make(rs, d, in[i].make) : -1;
             }
     }
-    e |= prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    // the kernel wants CAP_SYS_ADMIN in the sandbox's own user namespace (box.sh; AOSP's zygote gives it up for each app) or no_new_privs,
+    // which an app process does not have on a device
     e |= (int32_t)syscall(SYS_landlock_restrict_self, rs, 0);
     close(rs);
     return e == 0 ? 0 : -1;
