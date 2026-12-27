@@ -112,6 +112,7 @@ if [ "$role" = hal ]; then
   [ -n "$AHL_HAL_DISPLAY" ] && hb+=(--bind ${AHL_VIEW}desktop /dev/socket/desktop)
   [ -n "$wl" ] && hb+=(--bind $wl /run/ahl/wayland)
   he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)
+  [ ${#va[@]} = 0 ] || va=(setpriv --no-new-privs "${va[@]}")   # (bwrap itself sets it for the service)
   exec "${va[@]}" bwrap --die-with-parent --new-session "${un[@]}" "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH $DP "${he[@]}" "${is[@]}" "$@"
 fi
 # box.sh appzygote PACKAGE UID SOCK (ahl.SystemZygote): the app's sandbox with AOSP's zygote in the device ART, unchanged; every process
