@@ -116,13 +116,13 @@ def until(s, f):
         time.sleep(0.02)
     return False
 n = 0
-def app(cmd, uid=10101, own=True, wait=True, isolate=True, args=()):
+def app(cmd, uid=10101, own=True, wait=True, isolate=True, args=(), fds=()):
     """a sandbox with the mount at /s, as an app's; the output with wait, else its Popen"""
     global n; n += 1; d = f"{O}/m{n}"; os.mkdir(d)
     a = [B + "/storagemount", SOCK, str(uid), d, *([PKG] if own else []), "--", "bwrap", "--die-with-parent", "--unshare-user", "--unshare-ipc", "--unshare-net", *(["--unshare-pid", "--proc", "/proc"] if isolate else ["--ro-bind", "/proc", "/proc"]),
          "--cap-drop", "ALL", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin", "--dev", "/dev", "--bind", d, "/s"]
     if own: a += ["--bind", OWN, f"/s/0/Android/data/{PKG}", "--bind", OWN, f"/s/0/Android/obb/{PKG}"]
-    p = subprocess.Popen([*a, "/bin/bash" if isinstance(cmd, str) else "/usr/bin/python3", "-c", cmd if isinstance(cmd, str) else cmd[0], *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE, text=True)
+    p = subprocess.Popen([*a, "/bin/bash" if isinstance(cmd, str) else "/usr/bin/python3", "-c", cmd if isinstance(cmd, str) else cmd[0], *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE, text=True, pass_fds=fds)
     if not wait: return p
     try: return p.communicate(timeout=60)[0].strip()
     except subprocess.TimeoutExpired: p.kill(); return "TIMEOUT"
@@ -264,6 +264,26 @@ print(os.getpid(), k, flush=True); sys.stdin.readline(); socket.send_fds(a, [b"x
         if who != "unknown": message(5, uid=10105, pid=y)
         r = p.communicate("\n", timeout=20)[0].strip()
         chk(f"... a file handed to a process that is {who}: read and fstat, no chmod, times or listing; opened again if MediaProvider lets its own uid", r == want and (who == "unknown" or [x[0] for x in D.opens][-2:] == [10105, 10105]), f"{r} {D.opens}")
+    # one app hands another a file it opened at its own mount: the other's calls have the other's right, never the first one's
+    give = """import os, socket, sys
+s = socket.socket(fileno=int(sys.argv[1])); f = [os.open("/s/0/Download/" + x, 0) for x in ("a.txt", "secret.jpg")]; os.close(os.open(f"/proc/self/fd/{f[0]}", os.O_RDWR)); os.utime(f[0]); print("own", flush=True)
+if os.fork() == 0: os.close(os.open(f"/proc/self/fd/{f[0]}", os.O_RDWR)); print("child", flush=True); os._exit(0)
+os.wait(); socket.send_fds(s, [b"x"], f); sys.stdin.readline()"""
+    take = """import fcntl, os, socket, struct, sys
+print(os.getpid(), flush=True); sys.stdin.readline(); f, g = socket.recv_fds(socket.socket(fileno=int(sys.argv[1])), 1, 2)[1]
+def e(c):
+    try: c(); return 0
+    except OSError as x: return x.errno
+print(len(os.read(f, 99)) > 0, os.read(g, 9).decode(), os.fstat(f).st_size > 0, e(lambda: os.fchmod(f, 0o600)), e(lambda: os.utime(f)), e(lambda: os.truncate(f"/proc/self/fd/{f}", 0)), e(lambda: os.open(f"/proc/self/fd/{f}", os.O_RDWR)), e(lambda: os.open(f"/proc/self/fd/{f}", 0)), flush=True)
+print(*[str(struct.unpack("QQ", fcntl.ioctl(x, 0x801041f5, bytes(16)))).replace(" ", "") for x in (f, g)], flush=True)"""
+    x = os.stat(LOWER + "/0/Download/a.txt"); x = f"({x.st_dev},{x.st_ino}) (0,0)"
+    for who, want in ("unknown", "True xxxx True 13 13 13 13 13"), ("known", "True xxxx True 13 13 13 0 0"):
+        a, b = socket.socketpair(); D.redact = {10101}; D.opens.clear(); p = app([give], wait=False, args=(str(a.fileno()),), fds=(a.fileno(),)); q = app([take], uid=10105, own=False, wait=False, isolate=False, args=(str(b.fileno()),), fds=(b.fileno(),))
+        y = int(q.stdout.readline()); own = [p.stdout.readline().strip(), p.stdout.readline().strip()]
+        if who == "known": message(5, uid=10105, pid=y)
+        k = len(D.opens); r = q.communicate("\n", timeout=20)[0].strip().split("\n"); p.communicate("\n", timeout=20); D.redact = set()
+        chk(f"a file one app hands another, the other {who}: read as the first reads it; no chmod, times or cut, opened again only as MediaProvider lets the other", own == ["own", "child"] and r[0] == want and {u for u, _ in D.opens[k:]} == ({10105} if who == "known" else set()), f"{own} {r} {D.opens}")
+        chk("... the lower file it is, none for changed content", r[1:] == [x], f"{r} {x}")
     x = message(3, uid=1000, pid=os.getpid(), names=["7"])[0]; chk("a process whose number in its own namespace is another is refused", x == errno.ESRCH, str(x))
     p = app(["""import os, sys
 print(os.getpid(), flush=True); sys.stdin.readline()

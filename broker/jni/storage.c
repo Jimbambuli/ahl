@@ -28,6 +28,7 @@
 #include <strings.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -67,7 +68,7 @@ _Static_assert(sizeof(struct init_in) == 64 && sizeof(struct init_out) == 64, "F
 
 // what a directory is to the rules of the names (the apps' own directories' places)
 enum kind { PLAIN, ROOT, VOLUME, ANDROID, DATA, OBB, MEDIA };
-struct mount { int32_t dev, refs, alive, minor; uint32_t uid; char* names; size_t namelen; };
+struct mount { int32_t dev, refs, alive, minor, pid, pidfd; uint32_t uid; char* names; size_t namelen; };
 // up: MediaProvider's number of the directory it is in; stale: its name is gone or another file's by now, which the kernel does not know
 struct node { struct node* next; uint64_t id, far, session, lookups, left, up; struct node *nextfar, *nextname; struct mount* m; enum kind kind; int32_t refs, dead, stale, nudge; uint64_t ino; char* name; };   // nudge: how often another mount changed the file; ino: the lower file its attributes are of
 struct handle { struct handle* next; uint64_t id, far, session; struct mount* m; struct node* n; uint32_t uid; int32_t fd, refs, dir; };
@@ -113,7 +114,7 @@ static void answer_entry(struct mount* m, uint64_t unique, uint64_t id, uint64_t
 static void answer_attr(struct mount* m, uint64_t unique, uint64_t id, uint64_t s) { struct fuse_attr_out o = {.attr_valid = s, .attr = dir_attr(id)}; answer(m, unique, 0, &o, sizeof o); }
 
 // --- everything below under the lock, but where it says otherwise
-static void put_mount(struct mount* m) { if (--m->refs == 0) { close(m->dev); free(m->names); free(m); } }
+static void put_mount(struct mount* m) { if (--m->refs == 0) { close(m->dev); if (m->pidfd >= 0) close(m->pidfd); free(m->names); free(m); } }
 static void put_node(struct node* n) { if (n != NULL && --n->refs == 0) { free(n->name); free(n); } }
 static void put_handle(struct handle* h) { if (h != NULL && --h->refs == 0) { if (h->fd >= 0) close(h->fd); put_node(h->n); free(h); } }
 
@@ -212,12 +213,13 @@ static int32_t fixed(struct mount* m, enum kind parent, const char* name) {
 
 // --- whose a call is
 // a thread's process and its number in its own pid namespace: MediaProvider knows its threads by that
-static int32_t read_thread(uint32_t tid, int32_t* tgid, uint32_t* inner, int32_t* killed) {
+static int32_t read_thread(uint32_t tid, int32_t* tgid, int32_t* parent, uint32_t* inner, int32_t* killed) {
     char p[40], b[4096]; snprintf(p, sizeof p, "/proc/%u/status", tid);
     int32_t fd = open(p, O_RDONLY | O_CLOEXEC); if (fd < 0) return -1;
     ssize_t n = read(fd, b, sizeof b - 1); close(fd); if (n <= 0) return -1;
     b[n] = 0; char* s;
     if (tgid) { if (!(s = strstr(b, "\nTgid:"))) return -1; *tgid = atoi(s + 6); }
+    if (parent) { if (!(s = strstr(b, "\nPPid:"))) return -1; *parent = atoi(s + 6); }
     if (inner) { if (!(s = strstr(b, "\nNSpid:"))) return -1; for (s += 7; *s == '\t'; ) *inner = (uint32_t)strtoul(s + 1, &s, 10); }
     if (killed) for (int32_t i = 0; i < 2; i++) if ((s = strstr(b, i ? "\nShdPnd:" : "\nSigPnd:"))) *killed |= (strtoull(s + 8, NULL, 16) >> (SIGKILL - 1)) & 1;
     return 0;
@@ -225,15 +227,26 @@ static int32_t read_thread(uint32_t tid, int32_t* tgid, uint32_t* inner, int32_t
 static int32_t gone(int32_t pidfd) { struct pollfd p = {pidfd, POLLIN, 0}; return poll(&p, 1, 0) != 0; }
 // The caller waits in this very call, so its number is its own; the entry's process lives, so the number is not a later one's
 static int32_t is_isolated(uint32_t uid) { return uid % 100000 >= 90000; }   // AOSP's Process.FIRST_APP_ZYGOTE_ISOLATED_UID: such a process has no shared storage
+// Whether a thread is of the sandbox the mount was made for, below its bwrap; else UID: whose it is, if that is known
+static int32_t inside(const struct mount* m, uint32_t tid, uint32_t* uid) {
+    int32_t p, up; if (tid == 0 || read_thread(tid, &p, NULL, NULL, NULL)) return 0;
+    for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == p && !gone(procs[i].fd)) { *uid = procs[i].uid; return *uid == m->uid; }
+    if (m->pidfd < 0 || gone(m->pidfd)) return 0;
+    for (int32_t k = 0; k < 64 && p > 1 && p != m->pid; k++, p = up) if (read_thread((uint32_t)p, NULL, &up, NULL, NULL)) return 0;
+    return p == m->pid;
+}
 // -1: nobody's; 1: a process that has no path here
 static int32_t caller(struct mount* m, struct fuse_in_header* h) {
     int32_t tgid, any = 0; uint32_t inner = 0;
     if (m->uid != STORAGE_BY_PROCESS) {
         for (int32_t i = 0; i < nprocs && !any; i++) any = is_isolated(procs[i].uid);
-        if (any && h->pid && !read_thread(h->pid, &tgid, NULL, NULL)) for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && is_isolated(procs[i].uid) && !gone(procs[i].fd)) return -1;
-        h->uid = h->gid = m->uid; h->pid = 0; return 0;
+        if (any && h->pid && !read_thread(h->pid, &tgid, NULL, NULL, NULL)) for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && is_isolated(procs[i].uid) && !gone(procs[i].fd)) return -1;
+        // any process may have been handed a file open here: what it does without that open file (opens it again, sets its times) it does by its own right, never the app's
+        uint32_t uid = 0; const int32_t in = (h->opcode != FUSE_OPEN && h->opcode != FUSE_SETATTR) || inside(m, h->pid, &uid);
+        if (!in && uid == 0) return -1;
+        h->uid = h->gid = in ? m->uid : uid; h->pid = 0; return !in;
     }
-    if (h->pid == 0 || read_thread(h->pid, &tgid, &inner, NULL)) return -1;
+    if (h->pid == 0 || read_thread(h->pid, &tgid, NULL, &inner, NULL)) return -1;
     for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && !gone(procs[i].fd)) {
         if (is_isolated(procs[i].uid)) return -1;
         h->uid = h->gid = procs[i].uid; h->pid = inner; return procs[i].receiver;
@@ -475,7 +488,7 @@ static void interrupted(struct mount* m, const struct fuse_in_header* h) {
     pthread_mutex_unlock(&lock); usleep(2000); pthread_mutex_lock(&lock);
     answer(m, h->unique, EAGAIN, NULL, 0);   // not here yet (another worker has it): the kernel says it again, unless the call has ended
 }
-static int32_t is_killed(uint32_t tid) { int32_t k = 0; return tid != 0 && (read_thread(tid, NULL, NULL, &k) != 0 || k); }
+static int32_t is_killed(uint32_t tid) { int32_t k = 0; return tid != 0 && (read_thread(tid, NULL, NULL, NULL, &k) != 0 || k); }
 static void unparked(struct parked** p, int32_t err) {
     struct parked* k = *p; *p = k->next; waiting -= k->interrupted;
     answer(k->m, ((struct fuse_in_header*)k->b)->unique, err, NULL, 0); put_mount(k->m); free(k);
@@ -546,6 +559,11 @@ static int32_t request(struct mount* m, char* b, size_t n, char* out) {
         case FUSE_FORGET: forgotten(m, id, ((struct fuse_forget_in*)in)->nlookup); return 0;
         case FUSE_BATCH_FORGET: { struct fuse_forget_one* o = (void*)(in + sizeof(struct fuse_batch_forget_in)); for (uint32_t i = 0; i < ((struct fuse_batch_forget_in*)in)->count; i++) forgotten(m, o[i].nodeid, o[i].nlookup); return 0; }
         case FUSE_INTERRUPT: interrupted(m, h); return 0;
+        case FUSE_IOCTL: {   // the world's descriptor filter asks what file an open one is
+            const struct fuse_ioctl_in* i = (void*)in; if (i->cmd != STORAGE_FILE || i->out_size < sizeof(struct storage_file)) return ENOTTY;
+            struct { struct fuse_ioctl_out o; struct storage_file f; } r = {0}; struct stat s;
+            if ((f = find_handle(m, i->fh)) && is_lower(f) && !fstat(f->fd, &s)) r.f = (struct storage_file){s.st_dev, s.st_ino};
+            answer(m, unique, 0, &r, sizeof r); return 0; }
         case FUSE_READ: case FUSE_WRITE: case FUSE_FSYNC: case FUSE_FALLOCATE: case FUSE_LSEEK: case FUSE_FLUSH: case FUSE_RELEASE: case FUSE_RELEASEDIR: case FUSE_READDIRPLUS: fh = (void*)in; break;
         case FUSE_GETATTR: if (((struct fuse_getattr_in*)in)->getattr_flags & FUSE_GETATTR_FH) fh = &((struct fuse_getattr_in*)in)->fh; break;
         case FUSE_SETATTR: if (((struct fuse_setattr_in*)in)->valid & FATTR_FH) fh = &((struct fuse_setattr_in*)in)->fh; break;
@@ -672,8 +690,9 @@ static int32_t message(int32_t client, char* b, size_t n, int32_t fd) {
     if (q->what == STORAGE_MOUNT && fd >= 0) {
         int32_t i = 0; while (i < MOUNTS && mounts[i]) i++;
         if (i == MOUNTS) { err = EMFILE; goto out; }
+        struct ucred of = {0}; socklen_t z = sizeof of; getsockopt(client, SOL_SOCKET, SO_PEERCRED, &of, &z);   // storagemount, which becomes the sandbox's bwrap
         struct mount* m = need(calloc(1, sizeof *m)); fcntl(fd, F_SETFL, O_RDWR | O_NONBLOCK);
-        *m = (struct mount){.dev = fd, .refs = 1, .alive = 1, .uid = q->uid, .names = need(malloc(len + 1)), .namelen = len}; memcpy(m->names, names, len);
+        *m = (struct mount){.dev = fd, .refs = 1, .alive = 1, .pid = of.pid, .pidfd = (int32_t)syscall(SYS_pidfd_open, of.pid, 0), .uid = q->uid, .names = need(malloc(len + 1)), .namelen = len}; memcpy(m->names, names, len);
         mounts[i] = m; fd = -1; struct epoll_event e = {.events = EPOLLIN, .data.u32 = (uint32_t)i};
         if (epoll_ctl(epfd, EPOLL_CTL_ADD, m->dev, &e)) { err = errno; unmounted(m); }
         goto out;
@@ -683,7 +702,7 @@ static int32_t message(int32_t client, char* b, size_t n, int32_t fd) {
         if (fd < 0) { err = errno; goto out; }
         // the number may be another process' by now: the pidfd holds the one that has it, whose own number tells
         int32_t tgid; uint32_t inner = 0;
-        if (len && (read_thread((uint32_t)q->pid, &tgid, &inner, NULL) || tgid != q->pid || inner != (uint32_t)strtoul(names, NULL, 10) || gone(fd))) { err = ESRCH; goto out; }
+        if (len && (read_thread((uint32_t)q->pid, &tgid, NULL, &inner, NULL) || tgid != q->pid || inner != (uint32_t)strtoul(names, NULL, 10) || gone(fd))) { err = ESRCH; goto out; }
         int32_t i = 0; while (i < nprocs && procs[i].pid != q->pid) i++;
         if (i == (int32_t)(sizeof procs / sizeof procs[0])) { err = EMFILE; goto out; }
         if (i == nprocs) nprocs++; else close(procs[i].fd);

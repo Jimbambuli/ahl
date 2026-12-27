@@ -1,6 +1,7 @@
 // The messages on the socket of the shared storage's program (storage.c), one datagram each: this head, then names, each with its NUL.
 // The answer: int32_t errno (0: done), then a text.
 #include <stdint.h>
+#include <sys/ioctl.h>
 #define STORAGE_BY_PROCESS 0xffffffffu
 enum {
     STORAGE_SESSION = 1,   // with MediaProvider's session (a SEQPACKET socket); names: the user. Answered when it serves; the connection ends with the session, and the session with it
@@ -11,3 +12,6 @@ enum {
     STORAGE_RECEIVER,      // as STORAGE_PROCESS, for one that has no path at those mounts: a file there which it was handed open it may open again, if MediaProvider lets its uid
 };
 struct storage_message { uint32_t what, uid; int32_t pid; };
+// ioctl of a file open at a mount: the lower file it is; zeros if what is read is not that file's content (MediaProvider changes it). aosp/vendor/ahl/rpc has these too
+struct storage_file { uint64_t dev, ino; };
+#define STORAGE_FILE _IOR('A', 0xf5, struct storage_file)
