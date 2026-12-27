@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Drag and drop between the desktop and the world (wl_data_device). WindowManager keeps Android's drags; the Wayland bridge is the desktop's side, on DesktopTasks' socket: it tells "drag enter|move|leave|drop" for desktop drags over a window, and "drag out" lets an app's drag leave its window. */
 final class DesktopDrag {
@@ -28,8 +27,7 @@ final class DesktopDrag {
     private static final String URIS = "text/uri-list";
     // the desktop's files as a document portal transfer (what a file manager offers a sandboxed program: its key; RetrieveFiles gives the paths)
     private static final String TRANSFER = "application/vnd.portal.filetransfer";
-    private static final ExecutorService ONE = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "desktop-drag"); t.setDaemon(true); return t; });
+    private static final ExecutorService ONE = D.worker("desktop-drag");
 
     private static WindowManagerInternal wm;
     // the desktop's drag over the world (ONE): number, WindowManager's token, text type to read on the drop, URIs (read at start), whether a window takes it (told last)
@@ -280,7 +278,7 @@ final class DesktopDrag {
             }
             if (u != null) uris.append(u).append("\r\n");
             CharSequence t = it.getText() != null ? it.getText() : u != null ? u.toString() : null;
-            if (t == null && it.getHtmlText() != null) t = android.text.Html.fromHtml(it.getHtmlText(), android.text.Html.FROM_HTML_MODE_LEGACY);
+            if (t == null && it.getHtmlText() != null) t = DesktopClipboard.plain(it.getHtmlText());
             if (t == null) continue;
             if (text.length() > 0) text.append('\n');
             text.append(t);

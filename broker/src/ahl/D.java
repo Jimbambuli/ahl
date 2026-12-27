@@ -49,6 +49,17 @@ public final class D {
         t.start();
     }
 
+    /** One thread for work on what apps and the desktop hand over: a task that fails, however, is only logged. An uncaught exception would end the broker. */
+    static java.util.concurrent.ExecutorService worker(String name) {
+        return new java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, name); t.setDaemon(true); return t;
+        }) {
+            @Override public void execute(Runnable r) {
+                super.execute(() -> { try { r.run(); } catch (Throwable e) { warn("broker: " + name + ": " + android.util.Log.getStackTraceString(e)); } });
+            }
+        };
+    }
+
     static long ms(long t0) { return (System.nanoTime() - t0) / 1000000; }
 
     static final boolean FP = new java.io.File("/.flatpak-info").exists();

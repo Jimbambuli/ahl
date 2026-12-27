@@ -14,7 +14,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** The desktop's clipboard (wl_data_device). ClipboardService is unchanged and the world's only clipboard; the desktop's selection is one more participant in its clip, not a second store. */
 final class DesktopClipboard {
@@ -30,13 +29,30 @@ final class DesktopClipboard {
     private static final String URIS = "text/uri-list", TRANSFER = "application/vnd.portal.filetransfer";
 
     private static IClipboard clipboard;
-    private static final ExecutorService ONE = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "desktop-clipboard"); t.setDaemon(true); return t; });
+    private static final ExecutorService ONE = D.worker("desktop-clipboard");
     // the desktop's selection taken last: the bridge tells it at each focus of a world window, the same one again is not taken again (a newer app clip stays) until the desktop has a new one
     private static String inKey;
     private static final java.util.List<android.net.Uri> inDocs = new java.util.ArrayList<>();
     private static ClipData out;
     private static Dbus outBus;
+
+    /** characters of HTML that Html.fromHtml is given: its time grows with the square of the tags */
+    private static final int MAX_HTML = 64 << 10;
+
+    /** The text of html; of a large one, or one Android's parser fails on, without its tags only */
+    static CharSequence plain(String html) {
+        if (html.length() <= MAX_HTML) try { return android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY); }
+        catch (RuntimeException | StackOverflowError e) { D.warn("desktop clipboard: HTML not understood: " + e); }
+        StringBuilder b = new StringBuilder();
+        boolean tag = false;
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c == '<') tag = true;
+            if (!tag) b.append(c);
+            if (c == '>') tag = false;
+        }
+        return b;
+    }
 
     static void start(Context ctx) throws android.os.RemoteException {
         clipboard = IClipboard.Stub.asInterface(android.os.ServiceManager.getService(Context.CLIPBOARD_SERVICE));
@@ -82,7 +98,7 @@ final class DesktopClipboard {
             String textType = first(TEXT, types);
             text = textType != null ? string(read(n, textType, MAX)) : null;
             html = types.contains("text/html") ? string(read(n, "text/html", MAX)) : null;
-            if (text == null && html != null) text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+            if (text == null && html != null) text = plain(html).toString();
             imageType = first(IMAGES, types);
             image = imageType != null ? read(n, imageType, MAX_IMAGE) : null;
         }
@@ -238,7 +254,7 @@ final class DesktopClipboard {
                 }
             }
             CharSequence t = it.getText();
-            if (t == null && it.getHtmlText() != null) t = android.text.Html.fromHtml(it.getHtmlText(), android.text.Html.FROM_HTML_MODE_LEGACY);
+            if (t == null && it.getHtmlText() != null) t = plain(it.getHtmlText());
             if (t == null && u != null && !"content".equals(u.getScheme())) t = u.toString();
             if (t == null) continue;
             if (text.length() > 0) text.append('\n');
