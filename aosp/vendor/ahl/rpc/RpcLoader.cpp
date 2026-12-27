@@ -1384,7 +1384,12 @@ void rpcStop(JNIEnv* env, jclass, jstring path) {
     if (it == gServers.end()) return;
     unlink(p.c_str());
     closeGate(p);
-    std::thread([server = it->second] { server->shutdown(); }).detach();   // waits for its sessions' threads
+    std::thread([server = it->second]() mutable {
+        server->shutdown();   // waits for its sessions' threads
+        (void)attachedEnv();   // the last reference ends the root object, a Java one: ~JavaBBinder needs this thread's JNIEnv
+        server.clear();
+        gVm->DetachCurrentThread();
+    }).detach();
     gServers.erase(it);
 }
 
