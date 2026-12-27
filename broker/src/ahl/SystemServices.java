@@ -52,6 +52,10 @@ final class SystemServices {
         else D.log("system services: " + pkg + " not " + (there ? "shown" : "hidden"));
     }
 
+    /** The steps no app runs without, or none safely (permissions, the lock): as on a device, where system_server ends, one that fails ends the world. Another is only reported. */
+    private static final java.util.Set<String> NEEDED = java.util.Set.of("ctx", "zygote", "compat", "installer", "urigrants", "access", "atms", "ams", "power",
+            "display", "phase_display", "pms", "users", "setsys", "overlay", "resources", "providers", "content", "alarm", "input", "wms", "locksettings", "ready", "boot");
+
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");
         List<String> want = new java.util.ArrayList<>();
@@ -97,6 +101,7 @@ final class SystemServices {
                 D.log("system services: step " + n + " ok " + (System.nanoTime() - s0) / 1000000 + " ms");
             } catch (Throwable e) {
                 D.warn("system services: step " + n + " FAILED " + (System.nanoTime() - s0) / 1000000 + " ms: " + android.util.Log.getStackTraceString(e));
+                if (NEEDED.contains(n)) throw new IllegalStateException("Android's service step \"" + n + "\" failed, without which nothing runs: the world ends", e);
             }
             w.cancel(false);
         }
