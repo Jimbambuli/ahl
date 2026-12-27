@@ -23,50 +23,89 @@ public class Rcv extends BroadcastReceiver {
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
-    /** OVERLAY (window.sh): an overlay without an app window (TYPE_APPLICATION_OVERLAY), teal 200x120 at 300,200; extra remove: it goes. Extra kind: an invisible one taking no focus or touches (Waydroid #2426): clear, alpha0, zero; filter: a visible translucent red screen filter; stack (composer.sh): three red ones of alpha 0.7 over each other, 200x120 at 1100,1000. */
-    private static android.view.View overlay;
-    private static final java.util.List<android.view.View> stack = new java.util.ArrayList<>();
+    /**
+     * OVERLAY (overlay.sh): overlays of an app without a window (TYPE_APPLICATION_OVERLAY); extra remove: they go. Extra kind: none, a teal one of 200x120 at
+     * 100,200 that takes touches; bubble, 120x120 at the screen's right edge as apps place one, dragged by its touches, a tap is told; field, one that takes the
+     * keys; beyond, 120x120 with its red right half beyond the edge (FLAG_LAYOUT_NO_LIMITS); and without focus or touches clear, alpha0, zero (Waydroid #2426), filter (a translucent red one over everything), stack (three red ones of alpha
+     * 0.7 over each other at 100,300)
+     */
+    private static final java.util.List<android.view.View> overlays = new java.util.ArrayList<>();
     private static void overlay(Context c, boolean remove, String kind) {
         try {
             // a window context of the overlay's type, as AOSP asks of a non-visual context that adds windows
             Context w = c.createWindowContext(c.getSystemService(android.hardware.display.DisplayManager.class)
                     .getDisplay(android.view.Display.DEFAULT_DISPLAY), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
             android.view.WindowManager wm = w.getSystemService(android.view.WindowManager.class);
-            if (overlay != null) wm.removeView(overlay);
-            overlay = null;
-            for (android.view.View v : stack) wm.removeView(v);
-            stack.clear();
-            for (int i = 0; i < 3 && "stack".equals(kind) && !remove; i++) {
-                android.view.View v = new android.view.View(w);
-                v.setBackgroundColor(0xffff0000);
+            for (android.view.View v : overlays) wm.removeView(v);
+            overlays.clear();
+            String k = kind == null ? "" : kind;
+            boolean whole = k.equals("clear") || k.equals("filter"), stack = k.equals("stack");
+            boolean touched = k.isEmpty() || k.equals("bubble") || k.equals("field") || k.equals("beyond");
+            for (int i = 0; i < (stack ? 3 : 1) && !remove; i++) {
                 android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(200, 120, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
-                lp.alpha = 0.7f;
+                        k.equals("field") ? android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                        touched ? android.graphics.PixelFormat.OPAQUE : android.graphics.PixelFormat.TRANSLUCENT);
+                if (!touched) lp.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                if (whole) lp.width = lp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+                if (k.equals("zero")) lp.width = lp.height = 0;
+                if (k.equals("bubble") || k.equals("beyond")) lp.width = lp.height = 120;
+                if (k.equals("beyond")) lp.flags |= android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+                if (k.equals("alpha0")) lp.alpha = 0;
+                if (stack) lp.alpha = 0.7f;
                 lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
-                lp.x = 1100;
-                lp.y = 1000;
+                lp.x = whole ? 0 : k.equals("bubble") ? c.getResources().getDisplayMetrics().widthPixels - 120 : 100;
+                if (k.equals("beyond")) lp.x = wm.getCurrentWindowMetrics().getBounds().width() - 60;
+                lp.y = whole ? 0 : stack ? 300 : 200;
+                android.view.View v = new Overlay(w, wm, lp, k);
+                v.setBackgroundColor(k.equals("clear") ? 0 : k.equals("filter") ? 0x60ff0000 : stack ? 0xffff0000 : 0xff00838f);
                 wm.addView(v, lp);
-                stack.add(v);
-            }
-            if (!remove && !"stack".equals(kind)) {
-                android.view.View v = new android.view.View(w);
-                boolean whole = "clear".equals(kind) || "filter".equals(kind);
-                v.setBackgroundColor("clear".equals(kind) ? 0 : "filter".equals(kind) ? 0x60ff0000 : 0xff00838f);
-                int size = whole ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : "zero".equals(kind) ? 0 : -3;
-                android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(size == -3 ? 200 : size,
-                        size == -3 ? 120 : size, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | (kind != null ? android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0),
-                        kind != null ? android.graphics.PixelFormat.TRANSLUCENT : android.graphics.PixelFormat.OPAQUE);
-                if ("alpha0".equals(kind)) lp.alpha = 0;
-                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
-                lp.x = whole ? 0 : 300;
-                lp.y = whole ? 0 : 200;
-                wm.addView(v, lp);
-                overlay = v;
+                overlays.add(v);
             }
             System.err.println("RCV " + c.getPackageName() + " overlay " + (remove ? "removed" : "shown") + (kind != null && !remove ? " " + kind : ""));
         } catch (RuntimeException e) {
             System.err.println("RCV " + c.getPackageName() + " overlay: " + e);
+        }
+    }
+
+    private static final class Overlay extends android.view.View {
+        private final android.view.WindowManager wm;
+        private final android.view.WindowManager.LayoutParams lp;
+        private final String kind;
+        private int x, y;
+        private float downX, downY;
+        Overlay(Context c, android.view.WindowManager wm, android.view.WindowManager.LayoutParams lp, String kind) {
+            super(c);
+            this.wm = wm; this.lp = lp; this.kind = kind;
+            setFocusableInTouchMode(kind.equals("field"));
+        }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            if (!kind.equals("beyond")) return;
+            c.clipRect(getWidth() / 2, 0, getWidth(), getHeight());
+            c.drawColor(0xffff0000);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                // where it is, not where it was asked for (at the screen's edge)
+                int width = wm.getCurrentWindowMetrics().getBounds().width();
+                x = Math.min(lp.x, width - getWidth()); y = lp.y;
+                downX = e.getRawX(); downY = e.getRawY();
+            }
+            float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+            if (kind.equals("bubble") && e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                lp.x = x + Math.round(dx); lp.y = y + Math.round(dy);
+                wm.updateViewLayout(this, lp);
+            }
+            if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE)
+                System.err.println("RCV overlay touch " + android.view.MotionEvent.actionToString(e.getActionMasked()) + " moved " + Math.round(dx) + "," + Math.round(dy));
+            return true;
+        }
+        @Override public boolean onKeyUp(int code, android.view.KeyEvent e) {
+            System.err.println("RCV overlay key " + android.view.KeyEvent.keyCodeToString(code));
+            return true;
+        }
+        @Override protected void onWindowVisibilityChanged(int v) {
+            super.onWindowVisibilityChanged(v);
+            System.err.println("RCV overlay visibility " + v);
         }
     }
 

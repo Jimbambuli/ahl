@@ -22,6 +22,10 @@
          width of 600 dp, else such an app takes the whole display). WindowManager keeps the app's own size and scales it
          into the window the user sizes, letterboxed (size compatibility mode), as on a large screen or in desktop windowing. -->
     <integer name="config_supportsNonResizableMultiWindow">1</integer>
+    <!-- The apps' overlays (TYPE_APPLICATION_OVERLAY and an app's own older types) have a display area of their own, which the
+         broker gives the bounds of the desktop's active window (vendor/ahl/overlayarea, ahl.OverlayArea): they lie over
+         Android's active window, not over the desktop -->
+    <string name="config_deviceSpecificDisplayAreaPolicyProvider" translatable="false">com.android.server.wm.OverlayAreaPolicyProvider</string>
     <!-- Signature spoofing (frameworks/base signature-spoofing) for microG alone: the SHA-256 digest of the certificate microG signs
          its packages with (GmsCore com.google.android.gms and its companion com.android.vending, from
          microg.org/fdroid/repo). Only a package of this signer obtains android.permission.FAKE_PACKAGE_SIGNATURE and is

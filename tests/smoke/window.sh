@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "window": apps' windows on the desktop through the Wayland bridge, private test session (KWin virtual or Mutter on a test bus).
-# Covers window per task, input/focus routing (also beside a system dialog), activation tokens, resize/close/wheel/drag, dialogs and overlays, HOME, scale, time to first window.
+# Covers window per task, input/focus routing (also beside a system dialog), activation tokens, resize/close/wheel/drag, dialogs, HOME, scale, time to first window.
 # Both compositors default to focus-on-map; the test sets protecting policies that decide by token.
 # env AHL_TEST_SCALE=S (KWin only, default 1); AHL_TEST_REFRESH=HZ (Mutter only, default 60);
 #   AHL_TEST_COMPOSITOR=kwin (default) | mutter (seat via remote desktop + screen cast, mutterseat.py; keys via Mutter bindings)
@@ -201,14 +201,6 @@ if [ -n "$h" ]; then
   key 34 >> $O/input-2.txt 2>&1; waitfor "HELLO dialog dismissed task $T1" 5
   key 25 >> $O/input-2.txt 2>&1; waitfor "HELLO popup shown task $T1" 5; sleep 1; shot popup; colour popup f9a825
   key 25 >> $O/input-2.txt 2>&1; waitfor "HELLO popup dismissed task $T1" 5
-  # hello's toast view: an xdg_popup at Android's place, gone with the toast
-  NTV=$(grep -c 'an xdg_popup of task' $L)
-  sh activity broadcast -a io.github.jimbambuli.ahl.hello.TOAST_VIEW -p $P > $O/toast-view.txt 2>&1
-  waitfor "HELLO toast view shown task $T1" 5; waitfor "hwc3-wayland: task -[0-9]+: an xdg_popup of task $T1 " 5 $((NTV + 1))
-  TV=$(grep -oE "hwc3-wayland: task -[0-9]+: an xdg_popup of task $T1 " $L | tail -1 | awk '{print $3}' | tr -d :)
-  [ -n "$TV" ] && waitfor "hwc3-wayland: task $TV: first frame" 5; sleep 1; shot toastview; colour toastview 6a1b9a
-  python3 -I $B/windowshot.py $O/shot-toastview.png 2a7f62 > $O/areas-toastview-hello.txt 2>&1
-  [ -n "$TV" ] && waitfor "hwc3-wayland: task $TV: xdg_popup destroyed" 10
 fi
 # closed on the desktop (KWin scripting; Mutter Alt+F4): gamepad's task goes, hello's window stays; then hello's too
 nf=$(grep -c "keyboard focus on task $T2\$" $L)
@@ -413,65 +405,6 @@ NHI=$(wc -l < $L); NBI=$(wc -l < $O/broker.log)
 sh activity start-activity -a android.intent.action.MAIN -c android.intent.category.HOME > $O/home-intent.txt 2>&1
 waitfor "HELLO onStop task $TF" 10; sleep 1
 for t in $TD $TE $TF; do sh ahl.desktop_tasks request $t close > /dev/null 2>&1; done
-# an overlay of an app without a window (SYSTEM_ALERT_WINDOW): a toplevel named as the app, not activated, gone when removed
-sh appops set io.github.jimbambuli.ahl.prov SYSTEM_ALERT_WINDOW allow > $O/overlay.txt 2>&1
-NOV=$(grep -c 'a window of no task of uid' $L)
-sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv >> $O/overlay.txt 2>&1
-waitfor "RCV io.github.jimbambuli.ahl.prov overlay shown" 10; waitfor "hwc3-wayland: task -[0-9]+: a window of no task of uid" 10 $((NOV + 1))
-OV=$(grep -oE "hwc3-wayland: task -[0-9]+: a window of no task of uid [0-9]+" $L | tail -1 | awk '{print $3, $11}' | tr -d :)
-read -r OVT OVU <<< "$OV"
-[ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: first frame" 10; sleep 1; shot overlay; colour overlay 00838f
-# its caption as a system dialog's
-OCAP=; OC1=; OC2=; OA1=; OA2=
-if [ $C = mutter ] && [ -n "$OVT" ]; then
-  for i in $(seq 100); do OCAP=$(grep -oE "window bar: dialog $OVT: caption [0-9]+x[0-9]+ above the dialog's frame at -?[0-9]+,-?[0-9]+ of its surface" $O/broker.log | tail -1)
-    [ -n "$OCAP" ] && break; sleep 0.1; done
-  read -r OCW OCH <<< "$(echo "$OCAP" | sed -E 's/.*caption ([0-9]+)x([0-9]+) .*/\1 \2/')"
-  OBG=$(grep -oE "window bar: dialog $OVT: caption [^,]*, [a-z]+, active, background #[0-9a-f]{8}" $O/broker.log | tail -1 | grep -oE '[0-9a-f]{6}$')
-  # the overlay's teal: its window's place, 8 px cells; the caption in the rows above it
-  bigarea() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3} END {if (m) print a}' $O/areas-$1.txt; }
-  sleep 1; shot overlaycap; colour overlaycap 00838f; OA1=$(bigarea overlaycap); read -r _ PY <<< "$OA1"
-  [ -n "$PY" ] && OC1=$(capat overlaycap "$OBG" "$OCW" $((PY - ${OCH:-0} - 20)) $((PY + 4)))
-  read -r QX QY QW QR <<< "$OC1"
-  if [ -n "$QR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)
-    a=("abs $((QX + 24)) $((QY + ${OCH:-0} / 2))" "sleep 80" "btn 272 1" "sleep 60")
-    for i in $(seq 25); do a+=("abs $((QX + 24 - 4 * i)) $((QY + ${OCH:-0} / 2 - 2 * i))" "sleep 16"); done
-    seat "${a[@]}" "btn 272 0" "sleep 300"; sleep 1; shot overlaymoved; colour overlaymoved 00838f; OA2=$(bigarea overlaymoved); read -r _ PY <<< "$OA2"
-    [ -n "$PY" ] && OC2=$(capat overlaymoved "$OBG" "$OCW" $((PY - ${OCH:-0} - 20)) $((PY + 4)))
-  fi
-fi
-sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
-[ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: xdg_toplevel destroyed" 10
-# NOT_FOCUSABLE and NOT_TOUCHABLE overlays: invisible ones make no window; clear and filter ones are an undecorated toplevel with empty input region
-NBG=$(wc -l < $O/broker.log)
-TG=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TG( |\$)" 20; sleep 1; shot inv0
-read -r _ GX GY GW GH < <(grep -m1 '^area' $O/areas-inv0.txt 2>/dev/null); nf=$(grep -c "keyboard focus on task $TG\$" $L)
-[ -n "$GH" ] && { click $((GX + GW / 2)) $((GY + GH / 2)); waitfor "keyboard focus on task $TG\$" 5 $((nf + 1)); sleep 0.5; shot inv0; } > $O/input-inv.txt 2>&1
-NIV=$(wc -l < $L); : > $O/inv.txt
-# KWin's default focus policy (Low) for the overlays, the test's again after
-kwinlevel() { printf '[Windows]\nFocusStealingPreventionLevel=%s\n' $1 > $XDG_CONFIG_HOME/kwinrc
-  dbus-send --session --print-reply --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure > /dev/null 2>&1; sleep 0.5; }
-[ $C = kwin ] && kwinlevel 1
-for k in alpha0 zero clear filter; do
-  [ $k = clear ] && NCL=$(wc -l < $L)
-  nd=$(grep -c "HELLO touch ACTION_DOWN at [0-9]*,[0-9]* task $TG" $L); nk=$(grep -c "HELLO key up KEYCODE_A task $TG" $L); nl=$(wc -l < $L)
-  sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --es kind $k >> $O/overlay.txt 2>&1
-  waitfor "RCV io.github.jimbambuli.ahl.prov overlay shown $k" 10; sleep 1.5; shot inv-$k
-  [ -n "$GH" ] && { click $((GX + GW / 2)) $((GY + GH / 2)); key 30; } >> $O/input-inv.txt 2>&1
-  waitfor "HELLO key up KEYCODE_A task $TG" 5 $((nk + 1))
-  # the windows the desktop gave the click and the overlay's window of no task, if any
-  VIA=$(tail -n +$((nl + 1)) $L | grep -oE 'pointer (button 272|touch) down on task -?[0-9]+' | awk '{print $NF}' | sort -u | tr '\n' ',')
-  WIN=$(tail -n +$((nl + 1)) $L | grep -oE 'hwc3-wayland: task -[0-9]+: a window of no task' | awk '{print $3}' | tr -d : | head -1)
-  echo "$k touch $(( $(grep -c "HELLO touch ACTION_DOWN at [0-9]*,[0-9]* task $TG" $L) - nd )) key $(( $(grep -c "HELLO key up KEYCODE_A task $TG" $L) - nk )) changed $(python3 -I -c "
-import sys, numpy as np; from PIL import Image
-a, b = (np.asarray(Image.open(f).convert('RGB')).astype(int) for f in sys.argv[1:3])
-print('%.4f' % (np.abs(a - b).max(axis=2) > 24).mean())" $O/shot-inv0.png $O/shot-inv-$k.png 2>&1) via ${VIA:-none} window ${WIN:-none}" >> $O/inv.txt
-  sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
-  waitfor "RCV io.github.jimbambuli.ahl.prov overlay removed" 10 $(( $(grep -c 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L) + 1 )); sleep 0.5
-done
-[ $C = kwin ] && kwinlevel 2
-sed -n "$((NIV + 1)),${NCL:-\$}p" $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-log.txt
-tail -n +$((${NCL:-0} + 1)) $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-clear.txt
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 kill $LP 2>/dev/null; wait $LP 2>/dev/null
@@ -528,45 +461,6 @@ fi
 echo "info layers in the client target, by reason: $(grep -oE 'hwc3-wayland: layer [0-9]+ of task [0-9]+: in the client target: .*' $L | sed 's/.*client target: //' | sort | uniq -c | tr -s ' \n' ' '); $(grep -oE 'hwc3-wayland: frames [0-9]+ \([0-9]+ with layers of a task in the client target\)' $L | tail -1 | sed 's/hwc3-wayland: //')" >> $O/summary.txt
 chk "a dialog of hello (its dim layer and its window) is in hello's window, in no other" "grep -q 'HELLO dialog shown task $T1' $L && within $O/areas-dialog.txt"
 chk "a popup window of hello is in hello's window, in no other: a window of hello's task (its layers carry the task), no window of its own" "grep -q 'HELLO popup shown task $T1' $L && within $O/areas-popup.txt && ! sed -n '/HELLO popup shown task $T1/,/HELLO popup dismissed task $T1/p' $L | grep -q 'a window of no task of uid'"
-# hello's toast view: its place relative to hello's window as in Android; 8 px cells
-read -r _ TVX TVY TVW TVH < <(grep -m1 '^area' $O/areas-toastview.txt 2>/dev/null)
-read -r HVL HVB < <(awk '$1 == "area" {if (l == "" || $2 < l) l = $2; if ($3 + $5 > b) b = $3 + $5} END {print l, b}' $O/areas-toastview-hello.txt 2>/dev/null)
-read -r TVDX TVDY < <(grep -oE "hwc3-wayland: task ${TV:-x}: an xdg_popup of task $T1 \(.*\) at -?[0-9]+,-?[0-9]+ on it" $L | tail -1 | sed 's/.* at \(-*[0-9]*\),\(-*[0-9]*\) on it/\1 \2/')
-TVTH=$(sed -n "/hwc3-wayland: task ${TV:-x}: an xdg_popup of task/q; s/.*hwc3-wayland: task $T1 at [0-9]*,[0-9]* [0-9]*x\([0-9]*\)\$/\1/p" $L | tail -1)
-chk "hello's own toast view (TYPE_TOAST, a window of no task of hello's uid) while hello's window is shown: a popup of hello's window, no window of its own" "[ -n '$TV' ] && grep -qE 'hwc3-wayland: task $TV: a window of no task of uid [0-9]+' $L && ! grep -qE 'hwc3-wayland: task $TV: xdg_toplevel' $L && grep -q 'hwc3-wayland: task $TV: first frame' $L"
-chk "... on the screen purple 160x96 at Android's place on hello's window (${TVDX:-?},${TVDY:-?} on its task of height ${TVTH:-?}: at ${TVX:-?},${TVY:-?} on the screen, hello's window's left edge ${HVL:-?}, bottom ${HVB:-?})" "[ -n '$TVH' ] && [ -n '$HVB' ] && [ -n '$TVDY' ] && [ -n '$TVTH' ] && near2 \$(( $TVX - $HVL )) $TVDX && near2 \$(( $TVY - $HVB )) \$(( $TVDY - $TVTH )) && near2 $TVW 160 && near2 $TVH 96"
-chk "... gone with the toast (its popup destroyed)" "[ -n '$TV' ] && grep -q 'hwc3-wayland: task $TV: xdg_popup destroyed' $L"
-chk "an overlay of an app without a window (prov, TYPE_APPLICATION_OVERLAY): a toplevel of its own named as the app (the broker's owner $OVU: Provider, app id the package), not as the system" "[ -n '$OVU' ] && grep -q 'desktop tasks: owner $OVU\$' $O/broker.log && grep -qE 'hwc3-wayland: task $OVT: xdg_toplevel \"Provider\" app id io.github.jimbambuli.ahl.prov ' $L"
-chk "... on the screen teal 200x120" "wide 200 $O/areas-overlay.txt"
-if [ $C = kwin ]; then
-  chk "... KWin decorates it (server side): no caption of the world" "[ -n '$OVT' ] && grep -q 'hwc3-wayland: task $OVT: decoration server side' $L && ! grep -qE 'window bar: dialog $OVT: caption [0-9]+x' $O/broker.log"
-else
-  read -r PX1 PY1 <<< "$OA1"; read -r PX2 PY2 <<< "$OA2"; read -r QX1 QY1 QW1 QR1 <<< "$OC1"; read -r QX2 QY2 _ QR2 <<< "$OC2"
-  chk "... Mutter leaves its decoration to it: the world's caption above it ($OCW x $OCH px), the app's name (Provider), no buttons; on the screen ${QW1:-0} x ${QR1:-0} px at ${QX1:-?},${QY1:-?}, right above the overlay (${PX1:-?},${PY1:-?})" \
-    "grep -q 'hwc3-wayland: task $OVT: decoration client side (the compositor has no xdg-decoration): the broker.s caption' $L && [ -n \"\$OCAP\" ] && grep -qE 'window bar: dialog $OVT: caption [^,]*, [a-z]+, active, .*, Provider\$' $O/broker.log && ! grep -q 'window bar: task $OVT: caption texts' $O/broker.log && [ -n '$QR1' ] && [ -n '$PY1' ] && [ \$(( ${PY1:-0} - ${QY1:-0} - ${OCH:-0} )) -ge -4 ] && [ \$(( ${PY1:-0} - ${QY1:-0} - ${OCH:-0} )) -le 12 ]"
-  chk "... a drag on the caption moves the window (its request, the desktop's move): caption ${QX1:-?},${QY1:-?} -> ${QX2:-?},${QY2:-?}, overlay ${PX1:-?},${PY1:-?} -> ${PX2:-?},${PY2:-?} (by -100,-50)" \
-    "grep -q 'window bar: dialog $OVT: move' $O/broker.log && grep -q 'hwc3-wayland: task $OVT: move 0 0 asked of the desktop' $L && [ -n '$QR2' ] && [ -n '$PY2' ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -ge -12 ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -le 12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -ge -12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -le 12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -ge -12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -le 12 ]"
-fi
-chk "... gone when the app removes it" "[ -n '$OVT' ] && grep -q 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L && grep -q 'hwc3-wayland: task $OVT: xdg_toplevel destroyed' $L"
-chk "... its caption with it: the broker's gone (KWin and Mutter)" "[ -n '$OVT' ] && grep -q 'desktop tasks: gone $OVT\$' $O/broker.log"
-for k in alpha0 zero; do
-  chk "an invisible overlay ($k: NOT_FOCUSABLE, NOT_TOUCHABLE) over hello: no window of the desktop, the screen as before ($(grep "^$k " $O/inv.txt)), a click and a key go to hello" \
-    "grep -q 'overlay shown $k' $L && grep -qE '^$k touch [1-9][0-9]* key [1-9][0-9]* changed 0\.00[0-4]' $O/inv.txt"
-done
-chk "... none takes the keyboard focus or becomes a window of no task" "[ -n '$GH' ] && ! grep -qE 'task -|keyboard focus on task (-|[0-9]+\$)' <(grep -v 'keyboard focus on task $TG\$' $O/inv-log.txt)"
-for k in clear filter; do
-  read -r _ _ _ _ _ _ KC _ KV _ KW <<< "$(grep "^$k " $O/inv.txt)"; [ "$KW" = none ] && KW=
-  [ $k = clear ] && SEEN="the screen as before ($KC)" SC2="awk -v c='$KC' 'BEGIN {exit !(c != \"\" && c < 0.005)}'" || SEEN="shown: the screen tinted ($KC)" SC2="awk -v c='$KC' 'BEGIN {exit !(c != \"\" && c > 0.5)}'"
-  if [ $C = kwin ]; then   # KWin has layers: one above everything, no keyboard focus
-    chk "an overlay over the whole display ($k: NOT_FOCUSABLE, NOT_TOUCHABLE): a layer surface of its own (${KW:-none}, overlay), no toplevel, no task bar entry, $SEEN" \
-      "[ -n '$KW' ] && grep -qE 'hwc3-wayland: task $KW: a layer surface \(overlay, [a-z.]+\) for .*not touchable \(no decoration, an empty input region\), not focusable' $L && ! grep -qE 'hwc3-wayland: task $KW: xdg_toplevel' $L && ! grep -q 'desktop tasks: dialog $KW ' $O/broker.log && $SC2"
-  else
-    chk "an overlay over the whole display ($k: NOT_FOCUSABLE, NOT_TOUCHABLE): a toplevel of its own (${KW:-none}) without decoration (Mutter has no layers), $SEEN" \
-      "[ -n '$KW' ] && grep -qE 'hwc3-wayland: task $KW: xdg_toplevel \"Provider\" ' $L && grep -q 'hwc3-wayland: task $KW: not touchable (no decoration, an empty input region), not focusable' $L && ! grep -q 'desktop tasks: dialog $KW ' $O/broker.log && $SC2"
-  fi
-  chk "... the click goes through it to hello's window on the desktop (pointer on task ${KV%,}), the key to hello, the desktop does not activate it (KWin: under its default rule Low)" \
-    "grep -qE '^$k touch [1-9][0-9]* key [1-9][0-9]* ' $O/inv.txt && [ '${KV}' = '$TG,' ] && [ -n '$KW' ] && ! grep -qE 'hwc3-wayland: (task $KW: activated|keyboard focus on task $KW\$)' $L"
-done
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
 chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
