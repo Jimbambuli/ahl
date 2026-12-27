@@ -29,8 +29,7 @@
 #   pulse  the sound of audio on a desktop with PulseAudio and no PipeWire (a private pulseaudio, AHL_PULSEAUDIO; the manifest right pulseaudio): the app's
 #          AudioTrack is a sink input of its own at the default sink (natively the part devaudiopulse)
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
-#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
-#          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
+#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, AppWidgetService runs
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
 #          with another key; a test artifact: the same APK signed with AOSP's test key, build/make/target/product/security/testkey)
 #          as a system update of the world: its fingerprints change and the PackageManager takes its upgrade path once
@@ -787,7 +786,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
     chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.ahl.settings, role: android.app.role.HOME' $O/logcat.txt"
     chk "no device lock: neither its service nor its controller app (no FEATURE_DEVICE_LOCK)" "! grep -qE 'step devicelock|: com.android.devicelockcontroller uid' $O/broker.log"
-    chk "the widget picker of the starter's «Add widget»: Settings' AppWidgetPickActivity is shown, the starter and Settings do not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'com.android.settings/.AppWidgetPickActivity' $O/widgets-act.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.ahl.settings.log $O/log/com.android.settings.log"
+    chk "AppWidgetService runs (FEATURE_APP_WIDGETS), the starter does not crash" "grep -q '^Providers:' $O/widgets.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.ahl.settings.log"
     V=$(sed -n 's/^tree //p' $O/versions.txt)
     chk "AHL's version from one source: the tree's ($V) is ahl --version's, the metainfo's and AHL Settings' (that up to its build's +COMMIT)" "echo '$V' | grep -qE '^[0-9]+\\.[0-9]+\\.[0-9]+(-dev\\+[0-9a-z]+)?\$' && grep -qF 'ahl ahl $V (' $O/versions.txt && grep -qxF 'metainfo $V' $O/versions.txt && [ \"\$(sed -n 's/^settings //p' $O/versions.txt | cut -d+ -f1)\" = '${V%%+*}' ]";;
   win)

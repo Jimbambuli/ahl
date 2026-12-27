@@ -126,7 +126,7 @@ page devices de-; taprow all_features && waitany button1 10 && { shot features; 
 # --- Google services: the question to set up microG, Not now
 page google go-; taprow microg_setup && waitany button2 10 && { shot microg; tap id/button2; gone button2 && note "microg not now"; }
 
-# --- Desktop integration: a folder, the background, Add widget
+# --- Desktop integration: a folder, the background
 page desktop dk-; note "downloads before $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" off 20 && note "downloads off"; sleep 1; note "downloads after $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" null 20 && note "downloads on"
@@ -137,7 +137,7 @@ slide 6; awaitv "cfg $P background" 1800 20; sleep 1; note "background middle $(
 slide 11; awaitv "cfg $P background" always 20; sleep 1; note "background right $(txt background_value)|$(txt background_hint)"; shot background-always
 slide 0; awaitv "cfg $P background" 0 20; sleep 1; note "background left $(txt background_value)|$(txt background_hint)"
 timeout 60 bash $B/box.sh am config put $P background 300 >> $O/drive.txt 2>&1
-taprow add_widget; sleep 2; note "add widget $(dumpsys activity activities 2> /dev/null | grep -m1 -oE 'ResumedActivity.*' | grep -oE '[a-z.]+/[A-Za-z.]+')"; shot widget; key 4; awaitv top $P 20
+for w in SHORTCUT APPWIDGET; do note "pin $w $(dumpsys package $P 2> /dev/null | grep -c "^ *android.content.pm.action.CONFIRM_PIN_$w:")"; done
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
 page location lo-
@@ -234,7 +234,7 @@ chk "Desktop: Downloads off and on (the starter's downloads), the row tells the 
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
 chk "Desktop: how long AHL goes on without an open app: 5 minutes, then the slider's middle, right and left, and what it says" \
   "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*do not arrive until' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && grep -qE '^background left 0 seconds\|.+' $O/steps.txt"
-chk "Desktop: «Add widget…» opens Android's widget picker" "st 'add widget com.android.settings/.AppWidgetPickActivity'"
+chk "it confirms pinned shortcuts, not widgets" "st 'pin SHORTCUT 1' && st 'pin APPWIDGET 0'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"
 chk "Location: accuracy and altitude typed in (the place's)" "st 'accuracy 500' && st 'altitude 1234'"

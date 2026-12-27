@@ -648,9 +648,7 @@ case $C in
     sleep 3; : > $O/dnd-want2; for i in $(seq 1200); do [ -e $O/dnd-done2 ] && break; sleep 0.1; done
     sleep 2; : > $O/dnd-end;;
   starter) sleep 10   # the system services' steps (broker.log), the roles (logcat)
-    # the widget picker the starter's «Add widget» opens (AddWidgetActivity, not exported), here with an id the picker only shows
-    sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
-    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1
+    timeout 60 bash $B/box.sh am cmd dumpsys appwidget > $O/widgets.txt 2>&1
     # AHL's version in each place (build: VERSION)
     { echo "tree $(cat /app/ahl/data/version)"; echo "ahl $(ahl --version)"
       echo "metainfo $(grep -o '<release version="[^"]*"' /app/share/metainfo/io.github.Jimbambuli.AHL.metainfo.xml | cut -d'"' -f2)"

@@ -83,7 +83,7 @@ chk "CameraManager: no camera (no camera of the desktop), cameraserver there" "g
 chk "gpuservice there (GraphicsEnv)" "! grep -qE 'Failed to get gpu service|No GPU service' $O/app.log"
 chk "BiometricManager: no hardware (BiometricService, AuthService)" "grep -q 'CONTRACT biometric true canAuthenticate 12' $O/app.log"
 chk "TextServicesManager there" "grep -q 'CONTRACT textservices true' $O/app.log"
-chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its providers listed" "grep -qE 'CONTRACT appwidget feature true manager true providers [0-9]+' $O/app.log"
+chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its providers listed, none to be pinned (the desktop shows no widgets)" "grep -qE 'CONTRACT appwidget feature true manager true providers [0-9]+ pin false' $O/app.log"
 # the world's start line: "device-world: vulkan: devices N;device ...;level L;version V;compute C;"
 VK=$(grep -m1 'device-world: vulkan: ' $O/broker.log); vk() { echo "$VK" | grep -oE ";$1 [0-9]+" | awk '{print $2}'; }
 VE="level $(vk level) version $(vk version) compute $(vk compute)"; VE=$(echo "$VE" | sed -E 's/(level|version|compute) ( |$)/\1 none\2/g')
