@@ -102,9 +102,15 @@ static bool parse_uuid(const char* s, uint8_t uuid[16]) {
     return n == 16;
 }
 
-/* fd: a descriptor that goes with the message, -1: none */
+static void reply(uint32_t type, uint32_t seq, int32_t status);
+
+/* fd: a descriptor that goes with the message, -1: none. A reply that is too long is the error EMSGSIZE. */
 static void send_message_fd(struct message* m, uint32_t type, uint32_t seq, int32_t status, int32_t fd) {
-    if (m->over) { fprintf(stderr, "ahl_bluetooth: message %u too long, not sent\n", type); return; }
+    if (m->over) {
+        fprintf(stderr, "ahl_bluetooth: message %u too long, not sent\n", type);
+        if (seq != 0) reply(type, seq, -EMSGSIZE);
+        return;
+    }
     const struct ahl_bt_header h = {.type = GUINT32_TO_LE(type), .seq = GUINT32_TO_LE(seq), .status = GINT32_TO_LE(status),
                                     .length = GUINT32_TO_LE(m->length - (uint32_t)sizeof h)};
     memcpy(m->data, &h, sizeof h);

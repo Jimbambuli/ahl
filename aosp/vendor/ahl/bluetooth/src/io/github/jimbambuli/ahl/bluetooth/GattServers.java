@@ -54,10 +54,11 @@ final class GattServers {
     /** An app's BluetoothGattServer */
     private final class Server implements IBinder.DeathRecipient {
         final IBluetoothGattServerCallback callback;
+        final int uid;
         final Map<Integer, Integer> services = new HashMap<>();   // a service's handle -> its application at the helper
         final java.util.Set<String> connected = new java.util.HashSet<>();   // the devices it was told are connected
 
-        Server(IBluetoothGattServerCallback callback) { this.callback = callback; }
+        Server(IBluetoothGattServerCallback callback, int uid) { this.callback = callback; this.uid = uid; }
         @Override public void binderDied() { mService.runOnMain(() -> unregister(callback)); }
     }
 
@@ -70,6 +71,8 @@ final class GattServers {
     private record Request(Server server, String address, int request) {}
     private final Map<Integer, Request> mRequests = new HashMap<>();   // by the id the app has
     private final Map<String, Integer> mMtu = new HashMap<>();   // a device's address -> its link's MTU as told to the servers
+    private static final int HANDLES = 0xffff, HANDLES_PER_APP = 4096, NO_RESOURCES = 0x80;
+    private final Map<Integer, Integer> mHandles = new HashMap<>();   // the handles in use -> the uid of the app
     private int mHandle, mApplication, mRequest;
 
     private interface Call { void run() throws RemoteException; }
@@ -77,8 +80,8 @@ final class GattServers {
 
     boolean registered(IBluetoothGattServerCallback callback) { return callback != null && mServers.containsKey(callback.asBinder()); }
 
-    void register(IBluetoothGattServerCallback callback) {
-        Server s = new Server(callback);
+    void register(IBluetoothGattServerCallback callback, int uid) {
+        Server s = new Server(callback, uid);
         try { callback.asBinder().linkToDeath(s, 0); } catch (RemoteException e) { return; }
         mServers.put(callback.asBinder(), s);
         tell(() -> callback.onServerRegistered(BluetoothGatt.GATT_SUCCESS));
@@ -111,8 +114,16 @@ final class GattServers {
     private void remove(Server s, int handle) {
         Integer application = s.services.remove(handle);
         if (application == null) return;
+        mHandles.keySet().removeIf(h -> { Attribute a = mAttributes.get(h); return a != null && a.application() == application; });
         mAttributes.values().removeIf(a -> a.application() == application);
         mService.request(Protocol.GATT_SERVER_REMOVE, reply -> {}, Protocol.u32(application));
+    }
+
+    /** A handle nothing uses, for a server of uid: the next one, so that a late event of BlueZ does not meet another's */
+    private int handle(int uid) {
+        do mHandle = mHandle % HANDLES + 1; while (mHandles.containsKey(mHandle));
+        mHandles.put(mHandle, uid);
+        return mHandle;
     }
 
     /**
@@ -127,7 +138,14 @@ final class GattServers {
             tell(() -> callback.onServiceAdded(BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, service));
             return;
         }
-        int application = ++mApplication, serviceHandle = ++mHandle;
+        int needed = 1;
+        for (BluetoothGattCharacteristic c : service.getCharacteristics()) needed += 1 + c.getDescriptors().size();
+        if (mHandles.size() + needed > HANDLES || java.util.Collections.frequency(mHandles.values(), s.uid) + needed > HANDLES_PER_APP) {
+            Log.w(TAG, "addService " + service.getUuid() + ": too many attributes of uid " + s.uid);
+            tell(() -> callback.onServiceAdded(NO_RESOURCES, service));
+            return;
+        }
+        int application = ++mApplication, serviceHandle = handle(s.uid);
         Map<Integer, Attribute> attributes = new HashMap<>();
         BluetoothGattService added = new BluetoothGattService(service.getUuid(), serviceHandle, service.getType());
         Protocol.Body list = new Protocol.Body();
@@ -135,13 +153,13 @@ final class GattServers {
         attribute(list, serviceHandle, Protocol.SERVICE, service.getUuid(), service.getType() == BluetoothGattService.SERVICE_TYPE_PRIMARY ? 1 : 0, 0);
         attributes.put(serviceHandle, new Attribute(s, application, Protocol.SERVICE, 0, 0));
         for (BluetoothGattCharacteristic c : service.getCharacteristics()) {
-            int handle = ++mHandle, configuration = 0;
+            int handle = handle(s.uid), configuration = 0;
             BluetoothGattCharacteristic copy = new BluetoothGattCharacteristic(c.getUuid(), handle, c.getProperties(), c.getPermissions());
             added.addCharacteristic(copy);
             attribute(list, handle, Protocol.CHARACTERISTIC, c.getUuid(), c.getProperties(), c.getPermissions());
             count++;
             for (BluetoothGattDescriptor d : c.getDescriptors()) {
-                int descriptor = ++mHandle;
+                int descriptor = handle(s.uid);
                 copy.addDescriptor(new BluetoothGattDescriptor(d.getUuid(), descriptor, d.getPermissions()));
                 attribute(list, descriptor, Protocol.DESCRIPTOR, d.getUuid(), 0, d.getPermissions());
                 count++;
@@ -151,8 +169,13 @@ final class GattServers {
             attributes.put(handle, new Attribute(s, application, Protocol.CHARACTERISTIC, c.getProperties(), configuration));
         }
         mService.request(Protocol.GATT_SERVER_ADD, reply -> {
-            if (mServers.get(callback.asBinder()) != s) return;   // unregistered meanwhile: the helper's session has the application until it ends
+            if (mServers.get(callback.asBinder()) != s) {   // unregistered meanwhile
+                mHandles.keySet().removeAll(attributes.keySet());
+                if (reply.status == 0) mService.request(Protocol.GATT_SERVER_REMOVE, r -> {}, Protocol.u32(application));
+                return;
+            }
             if (reply.status != 0) {
+                mHandles.keySet().removeAll(attributes.keySet());
                 Log.w(TAG, "addService " + service.getUuid() + ": BlueZ did not take it: " + reply.status);
                 tell(() -> callback.onServiceAdded(BluetoothGatt.GATT_FAILURE, service));
                 return;
@@ -258,6 +281,6 @@ final class GattServers {
     /** StackService: Android's Bluetooth goes off, the session with the helper ends (and with it the world's services at BlueZ) */
     void off() {
         for (Server s : mServers.values()) { s.services.clear(); s.connected.clear(); }
-        mAttributes.clear(); mRequests.clear(); mMtu.clear();
+        mAttributes.clear(); mHandles.clear(); mRequests.clear(); mMtu.clear();
     }
 }

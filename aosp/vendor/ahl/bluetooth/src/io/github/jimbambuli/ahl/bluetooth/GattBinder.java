@@ -132,7 +132,8 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     /** A device's attributes as an app gets them, and what the checks of a handle need */
     private static final class Attributes {
-        int mtu;
+        int mtu = DEFAULT_MTU;
+        boolean failed;   // the helper cannot name them
         final List<BluetoothGattService> services = new ArrayList<>();
         final Set<Integer> descriptors = new HashSet<>();
         final Set<Integer> restricted = new HashSet<>();           // handles that need BLUETOOTH_PRIVILEGED
@@ -436,8 +437,9 @@ final class GattBinder extends IBluetoothGatt.Stub {
         mService.request(Protocol.GATT_DATABASE, reply -> {
             if (!link.loading) return;   // the link went meanwhile
             link.loading = false;
-            if (reply.status != 0) { Log.w(TAG, "gatt: no attributes of " + link.address + ": " + reply.status); return; }   // not resolved yet: deviceChanged
-            link.attributes = attributes(new Protocol.Database(reply));
+            if (reply.status == Protocol.EMSGSIZE) { link.attributes = new Attributes(); link.attributes.failed = true; }
+            else if (reply.status != 0) { Log.w(TAG, "gatt: no attributes of " + link.address + ": " + reply.status); return; }   // not resolved yet: deviceChanged
+            else link.attributes = attributes(new Protocol.Database(reply));
             List<Consumer<Attributes>> waiting = new ArrayList<>(link.waiting);
             link.waiting.clear();
             for (Consumer<Attributes> w : waiting) w.accept(link.attributes);
@@ -518,7 +520,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
                 if (!c.connected) return;
                 List<BluetoothGattService> services = new ArrayList<>(a.services);
                 if (only != null) services.removeIf(s -> !only.equals(s.getUuid()));
-                tell(() -> c.callback.onSearchComplete(c.device, services, BluetoothGatt.GATT_SUCCESS));
+                tell(() -> c.callback.onSearchComplete(c.device, services, a.failed ? BluetoothGatt.GATT_FAILURE : BluetoothGatt.GATT_SUCCESS));
             });
         });
     }
@@ -770,7 +772,8 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     @Override public void registerServer(ParcelUuid appId, IBluetoothGattServerCallback callback, boolean eattSupport, int transport, AttributionSource source) {
         need(callback);
-        if (allowed(source, "registerServer")) mService.runForApp(() -> mServers.register(callback));
+        int uid = Binder.getCallingUid();
+        if (allowed(source, "registerServer")) mService.runForApp(() -> mServers.register(callback, uid));
     }
     @Override public void unregisterServer(IBluetoothGattServerCallback callback, AttributionSource source) {
         need(callback);
