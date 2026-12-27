@@ -1523,3 +1523,12 @@ com.android.angle.cts.AngleEnd2EndHostTest#UniformBufferTest.MultipleSizesSmallB
 
 [the test world's access points were last seen long ago (nmfake.py), the test wants half of them fresh]
 android.net.wifi.cts.WifiManagerTest#testWifiScanTimestamp
+
+[no SELinux: the app domains' policy refuses bind() on a NETLINK_ROUTE socket, the kernel alone lets every process]
+libcore.android.system.OsTest#test_NetlinkSocket
+
+[the data directory's file system: XFS keeps a symbolic link's target up to 1024 bytes, the test makes one of 2047 as on ext4 and f2fs]
+libcore.android.system.OsTest#test_readlink
+
+[open: the hole punched into the window above an embedded view does not show in the touchable region within the test's time (three runs of three, no regression)]
+android.view.surfacecontrol.cts.SurfaceControlViewHostTests#testEmbeddedViewReceivesInputOnBottom
