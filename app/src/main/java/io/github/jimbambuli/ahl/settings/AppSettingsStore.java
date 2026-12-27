@@ -18,7 +18,7 @@ final class AppSettingsStore {
     AppSettings get(String pkg) {
         Bundle b = call("get", pkg, null);
         if (b == null) return null;
-        return new AppSettings(b.getString("mouse") != null,
+        return new AppSettings(b.getBoolean("mouse_touch"),
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"), "1".equals(b.getString("fullscreen")),
