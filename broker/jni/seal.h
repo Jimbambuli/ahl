@@ -85,8 +85,8 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 }
 
 // The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote (single-threaded) before it forks, so every process has it and none can loosen it.
-// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and hides /usr, which a
-// portal sub-sandbox shows (Flatpak's own /sys and runtime /usr) and no mount may cover; no app process needs it. No boundary between apps, replaces no mount.
+// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and /usr, should the sandbox
+// have one; no app process needs it. No boundary between apps, replaces no mount.
 // Landlock only allows: the ruleset handles reading files, listing directories and refer (ABI 2: rename/link across directories, refused otherwise), so
 // programs of /usr cannot run either. Allowed below every entry of / but sys and usr (links get no rule), below each of parts, and below store (a descriptor
 // of the shared storage's directory or -1: files MediaProvider or the file picker hand over reopen via /proc/self/fd/N; the caller closes store).
@@ -145,7 +145,7 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* 
     if (own != NULL) {
         static const struct { const char* dir; uint64_t make; } in[] = {{"/data/data", SEAL_MAKE}, {"/data/user_de/0", SEAL_MAKE}, {"/data/misc/profiles/cur/0", SEAL_FILES},
             {"/storage/emulated/0/Android/data", SEAL_FILES}, {"/storage/emulated/0/Android/media", SEAL_FILES}, {"/storage/emulated/0/Android/obb", SEAL_FILES}};
-        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE);   // (/dev/socket: elsewhere in a portal sub-sandbox)
+        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE);
         for (char* p = strtok(own, " "); p != NULL; p = strtok(NULL, " "))
             for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
                 char d[PATH_MAX];
@@ -163,7 +163,7 @@ static void seal_sys_report(char* out, size_t n) {
     const long abi = seal_landlock_abi();
     if (abi >= 6) snprintf(out, n, "device: landlock %ld", abi);
     else if (abi >= 2) snprintf(out, n, "reduced: landlock %ld (an app with INTERNET reaches the desktop's abstract sockets)", abi);
-    else snprintf(out, n, "reduced: %s (an app with INTERNET reaches the desktop's abstract sockets; an app may make links in the shared storage; in a Flatpak it reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
+    else snprintf(out, n, "reduced: %s (an app with INTERNET reaches the desktop's abstract sockets; an app may make links in the shared storage)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below; devs: a directory of devices, or NULL; sockets: the only Unix socket paths to connect to (each a socket or a directory; ABI 9), NULL: no confinement; sockdir: the only directory to bind a Unix socket in (a child zygote's own), or NULL
