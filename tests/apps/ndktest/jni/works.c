@@ -306,7 +306,6 @@ static const char *hints(JNIEnv *e, jobject token)
 #include <sys/socket.h>
 #include <sys/syscall.h>
 struct hwdesc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; };
-struct handle { int version, numFds, numInts, data[]; };
 static int forged(int (*recvHandle)(int, void **), const int *ints, int n, const int *fds, int nfds)
 {
 	int s[2];
@@ -323,6 +322,10 @@ static int forged(int (*recvHandle)(int, void **), const int *ints, int n, const
 	close(s[0]); close(s[1]);
 	return r == 0 && b ? 1 : 0;
 }
+/* A buffer as it goes to another process (GraphicBuffer::flatten), then handles an app makes up of it: gralloc has to refuse
+   each whose memory can end before the size it names (minigbm, cros_gralloc_handle.h). */
+enum { G_WIDTH = 1, G_HEIGHT, G_STRIDE, HANDLE = 13, H_STRIDE0 = HANDLE + 3, H_OFFSET0 = HANDLE + 7, H_ID = HANDLE + 15, H_WIDTH, H_HEIGHT,
+	H_PIXEL_STRIDE = HANDLE + 25, H_REGION = HANDLE + 30, H_INTS = HANDLE + 34 };   /* one plane, the reserved region: 2 descriptors */
 static const char *buffers(void)
 {
 	F("libnativewindow.so", int, AHardwareBuffer_allocate, const struct hwdesc *, void **);
@@ -332,10 +335,9 @@ static const char *buffers(void)
 	F("libnativewindow.so", int, AHardwareBuffer_unlock, void *, int32_t *);
 	F("libnativewindow.so", int, AHardwareBuffer_sendHandleToUnixSocket, const void *, int);
 	F("libnativewindow.so", int, AHardwareBuffer_recvHandleFromUnixSocket, int, void **);
-	F("libnativewindow.so", const struct handle *, AHardwareBuffer_getNativeHandle, const void *);
 	struct hwdesc d = {64, 32, 1, 1 /* RGBA_8888 */, 3 | 3 << 4 /* CPU */, 0, 0, 0};
 	void *a = NULL, *b = NULL, *px = NULL;
-	int s[2], same = 0, refused = 0, tried = 0, shrunk = 0;
+	int s[2], same = 0, cut = 0;
 	if (AHardwareBuffer_allocate(&d, &a) || AHardwareBuffer_lock(a, 3 << 4, -1, NULL, &px)) return "no buffer";
 	AHardwareBuffer_describe(a, &d);
 	for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = i;
@@ -349,19 +351,29 @@ static const char *buffers(void)
 	struct msghdr m = {0};
 	m.msg_iov = &v; m.msg_iovlen = 1; m.msg_control = ctl; m.msg_controllen = sizeof ctl;
 	AHardwareBuffer_sendHandleToUnixSocket(a, s[0]);
-	ssize_t got = recvmsg(s[1], &m, 0);
+	const int n = (int)(recvmsg(s[1], &m, 0) / (ssize_t)sizeof(int));
 	for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) if (c->cmsg_type == SCM_RIGHTS) { nfds = (int)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int)); memcpy(fds, CMSG_DATA(c), sizeof(int) * (size_t)nfds); }
-	int n = (int)(got / (ssize_t)sizeof(int)), at = 0;
-	while (at < n && msg[at] != 0x57434231) at++;
-	int unchanged = forged(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, fds, nfds);
-	static const struct { int i, value; } change[] = {{2, 1 << 20}, {3, 1 << 20}, {4, 1000}, {5, 0x23}, {11, 1 << 20}, {18, 64}, {8, 1 << 24}, {1, 1}, {14, 1 << 20}};
-	for (size_t k = 0; k < sizeof change / sizeof *change && at + 22 <= n; k++) {
-		int x[256];
+	if (n < H_INTS || nfds != 2 || msg[H_WIDTH] != (int)d.width || msg[H_HEIGHT] != (int)d.height) return "not a handle of minigbm";
+	/* an id of its own per handle: the process imports it anew. own: the id of the buffer it has already */
+	int id = 0x40000000;
+	int x[256];
+	memcpy(x, msg, sizeof x);
+	x[H_ID] = id++;
+	const int unchanged = forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, fds, nfds);
+	static const struct { const char *what; int own, i, value, i2, value2; } change[] = {
+		{"width", 0, G_WIDTH, 1 << 14, H_WIDTH, 1 << 14}, {"height", 0, G_HEIGHT, 1 << 14, H_HEIGHT, 1 << 14},
+		{"own-height", 1, G_HEIGHT, 1 << 14, H_HEIGHT, 1 << 14}, {"stride", 0, H_STRIDE0, 1 << 20, H_STRIDE0, 1 << 20},
+		{"offset", 0, H_OFFSET0, 4096, H_OFFSET0, 4096}, {"region-large", 0, H_REGION, 1 << 20, H_REGION, 1 << 20},
+		{"region-small", 0, H_REGION, 16, H_REGION, 16}};
+	char took[256] = "";
+	for (size_t k = 0; k < sizeof change / sizeof *change; k++) {
 		memcpy(x, msg, sizeof x);
-		x[at + change[k].i] = change[k].value;
-		tried++; refused += forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, fds, nfds) == 0;
+		if (!change[k].own) x[H_ID] = id++;
+		x[change[k].i] = change[k].value;
+		x[change[k].i2] = change[k].value2;
+		if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, fds, nfds)) { strcat(took, " "); strcat(took, change[k].what); }
 	}
-	for (int k = 0; k < nfds; k++) {   /* a descriptor that can still be cut, one that is none of memory */
+	for (int k = 0; k < nfds; k++) {   /* memory that can still be cut */
 		int f[8];
 		memcpy(f, fds, sizeof f);
 #ifdef __aarch64__
@@ -370,14 +382,13 @@ static const char *buffers(void)
 		f[k] = (int)syscall(319, "x", 2);
 #endif
 		ftruncate(f[k], 1 << 20);
-		tried++; refused += forged(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, f, nfds) == 0;
+		memcpy(x, msg, sizeof x);
+		x[H_ID] = id++;
+		if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, f, nfds)) strcat(took, k ? " region-memfd" : " plane-memfd");
 		close(f[k]);
-		f[k] = s[0];
-		tried++; refused += forged(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, f, nfds) == 0;
 	}
-	const struct handle *h = AHardwareBuffer_getNativeHandle(a);
-	for (int k = 0; h && k < h->numFds; k++) shrunk |= ftruncate(h->data[k], 0) == 0;
-	snprintf(out, sizeof out, "send %d recv %d %s unchanged %d forged %s cut %d", r1, r2, same ? "same" : "other", unchanged, tried > 10 && refused == tried ? "refused" : "ACCEPTED", shrunk);
+	for (int k = 0; k < nfds; k++) cut |= ftruncate(fds[k], 0) == 0;
+	snprintf(out, sizeof out, "send %d recv %d %s unchanged %d taken:%s cut %d", r1, r2, same ? "same" : "other", unchanged, *took ? took : " none", cut);
 	if (b) AHardwareBuffer_release(b);
 	AHardwareBuffer_release(a);
 	return out;

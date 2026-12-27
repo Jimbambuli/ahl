@@ -38,7 +38,7 @@ diff --git a/Android.bp b/Android.bp
 diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_driver.cc
 --- a/cros_gralloc/cros_gralloc_driver.cc
 +++ b/cros_gralloc/cros_gralloc_driver.cc
-@@ -192,6 +192,13 @@ bool cros_gralloc_driver::get_resolved_format_and_use_flags(
+@@ -205,6 +205,13 @@ bool cros_gralloc_driver::get_resolved_format_and_use_flags(
  	uint64_t resolved_use_flags;
  	struct combination *combo;
  
@@ -55,15 +55,15 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
 diff --git a/udmabuf.c b/udmabuf.c
 --- a/udmabuf.c
 +++ b/udmabuf.c
-@@ -13,6 +13,7 @@
- #include <fcntl.h>
+@@ -14,6 +14,7 @@
  #include <linux/dma-buf.h>
+ #include <linux/magic.h>
  #include <linux/udmabuf.h>
 +#include <pthread.h>
  #include <stdint.h>
  #include <string.h>
  #include <sys/ioctl.h>
-@@ -22,10 +23,23 @@
+@@ -24,10 +25,23 @@
  
  #include "drv_helpers.h"
  #include "drv_priv.h"
@@ -87,7 +87,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  static const uint32_t render_formats[] = { DRM_FORMAT_ARGB8888,	   DRM_FORMAT_XRGB8888,
  					   DRM_FORMAT_ABGR8888,	   DRM_FORMAT_XBGR8888,
  					   DRM_FORMAT_RGB565,	   DRM_FORMAT_ABGR2101010,
-@@ -77,12 +91,118 @@ static int udmabuf_init(struct driver *drv)
+@@ -79,12 +93,118 @@ static int udmabuf_init(struct driver *drv)
  	return drv_modify_linear_combinations(drv);
  }
  
@@ -206,7 +206,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  static int udmabuf_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
  			     uint64_t use_flags)
  {
-@@ -92,7 +212,9 @@ static int udmabuf_bo_create(struct bo *bo, uint32_t width, uint32_t height, uin
+@@ -94,7 +214,9 @@ static int udmabuf_bo_create(struct bo *bo, uint32_t width, uint32_t height, uin
  	if (bo->drv->fd < 0)
  		return -ENODEV;
  
@@ -217,7 +217,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  	bo->meta.format_modifier = DRM_FORMAT_MOD_LINEAR;
  	bo->meta.total_size = ALIGN(bo->meta.total_size, (uint64_t)getpagesize());
  
-@@ -206,6 +328,16 @@ static int udmabuf_bo_flush(struct bo *bo, struct mapping *mapping)
+@@ -251,6 +373,16 @@ static int udmabuf_bo_flush(struct bo *bo, struct mapping *mapping)
  	return udmabuf_bo_sync(bo, mapping, DMA_BUF_SYNC_END);
  }
  
@@ -234,7 +234,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  const struct backend backend_udmabuf = {
  	.name = "udmabuf",
  	.init = udmabuf_init,
-@@ -219,7 +351,7 @@ const struct backend backend_udmabuf = {
+@@ -264,7 +396,7 @@ const struct backend backend_udmabuf = {
  	.bo_unmap = drv_bo_munmap,
  	.bo_invalidate = udmabuf_bo_invalidate,
  	.bo_flush = udmabuf_bo_flush,
