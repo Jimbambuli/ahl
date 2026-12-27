@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sync/sync.h>
+#include <linux/sockios.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -128,6 +129,7 @@ constexpr uint32_t kNoOpHz = 30;
 // BaseErrorDialog: TYPE_SYSTEM_ALERT, of a persistent process TYPE_SYSTEM_ERROR; TYPE_SYSTEM_DIALOG, TYPE_KEYGUARD_DIALOG)
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
 constexpr int64_t kReconnectNs = 500000000, kReconnectMostNs = 10000000000, kReconnectQuietNs = 60000000000;   // WaylandFrameComposer::run
+constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not read: whether it does again
 constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
@@ -603,6 +605,11 @@ struct WaylandFrameComposer::State {
     std::map<zwp_linux_buffer_params_v1*, Buffer*> asking;
     std::map<int64_t, std::set<BufferKey>> refused;   // by layer: the buffers the compositor refused (the client target shows them)
     void commitWaiting();
+    // the compositor does not read (it hangs): nothing more is committed until it does, then the last frame. libwayland ends a
+    // connection it cannot write to
+    bool hangs = false;
+    int32_t unreadMost = 0;   // bytes of the socket's buffer the compositor may leave unread: the rest holds what a frame adds
+    bool unread() const;
     Buffer* last = nullptr;   // the client target of the last frame; none if that frame had no layer in it
     std::map<int32_t, std::unique_ptr<Task>> tasks;
     std::map<int64_t, std::unique_ptr<Plane>> planes;   // by layer
@@ -4471,7 +4478,7 @@ void State::commit(Task* t) {
     if (t->layer != nullptr && !t->configured) return;   // (until its first configure)
     if (t->stale) return;
     // a buffer the compositor has not answered for: the window keeps its last frame whole until then
-    t->waits = t->client && last != nullptr && last->params != nullptr;
+    t->waits = hangs || (t->client && last != nullptr && last->params != nullptr);
     for (auto& [id, p] : planes)
         if (p->task == t->id && !p->colour && p->current != nullptr && p->current->params != nullptr) t->waits = true;
     if (t->waits) return;
@@ -4643,7 +4650,12 @@ void State::commit(Task* t) {
     if (!t->activated) refuse(t->id);
 }
 
-// the frames that waited for the compositor's answer (the event thread, mu held)
+bool State::unread() const {
+    int32_t n = 0;
+    return (wl_display_flush(dpy) < 0 && errno == EAGAIN) || (ioctl(wl_display_get_fd(dpy), SIOCOUTQ, &n) == 0 && n > unreadMost);
+}
+
+// the frames that waited for the compositor (the event thread, mu held)
 void State::commitWaiting() {
     for (auto& [id, t] : tasks)
         if (t->waits && t->configured && t->surface != nullptr) commit(t.get());
@@ -4741,9 +4753,19 @@ void State::loop() {
             ALOGE("hwc3-wayland: the compositor's connection broke (%s; %s error %u)", strerror(e), on ? on->name : "no protocol", code);
             return;
         }
-        wl_display_flush(dpy);
-        pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
-        const int32_t r = poll(p, 4, static_cast<int32_t>(wheelTimeout(nowNs()) / 1000000));   // (a closed socket's -1 is not polled)
+        const bool full = wl_display_flush(dpy) < 0 && errno == EAGAIN;
+        int64_t timeout = wheelTimeout(nowNs());
+        {
+            std::scoped_lock l(mu);
+            if (hangs && !unread()) {
+                ALOGI("hwc3-wayland: the compositor reads again");
+                hangs = false;
+                commitWaiting();
+            }
+            if (hangs) timeout = std::min(timeout, kHangLookNs);
+        }
+        pollfd p[4] = {{wl_display_get_fd(dpy), static_cast<int16_t>(full ? POLLIN | POLLOUT : POLLIN), 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
+        const int32_t r = poll(p, 4, static_cast<int32_t>(timeout / 1000000));   // (a closed socket's -1 is not polled)
         if (r > 0 && (p[0].revents & (POLLIN | POLLERR | POLLHUP))) {
             wl_display_read_events(dpy);
         } else {
@@ -4938,6 +4960,10 @@ bool State::connect() {
           first ? first->logicalHeight : 0, s.scale, s.textInput ? "yes" : "no (the compositor has no zwp_text_input_v3)");
     s.tasksPath = ::android::base::GetProperty("ro.vendor.hwcomposer.wayland.tasks", "/dev/socket/desktop/tasks");
     s.inputPath = ::android::base::GetProperty("ro.input.event_hub_socket", "/dev/socket/desktop/input");
+    int32_t room = 0;
+    socklen_t size = sizeof(room);
+    (void)getsockopt(wl_display_get_fd(s.dpy), SOL_SOCKET, SO_SNDBUF, &room, &size);
+    s.unreadMost = room / 4;
     return pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) == 0;
 }
 
@@ -5105,13 +5131,18 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     State::Task* paced = nullptr;
     for (auto& [id, t] : s.tasks)
         if (t->configured && t->dirty && !t->stale && (paced == nullptr || id == s.keyboardTask)) paced = t.get();
-    if (paced != nullptr && s.presentation != nullptr && s.feedback == nullptr) {
+    if (!s.hangs && s.unread()) {
+        ALOGW("hwc3-wayland: the compositor does not read: the windows keep their last frame until it does");
+        s.hangs = true;
+        (void)write(s.wake[1], "x", 1);
+    }
+    if (!s.hangs && paced != nullptr && s.presentation != nullptr && s.feedback == nullptr) {
         s.feedback = wp_presentation_feedback(s.presentation, paced->surface);
         wp_presentation_feedback_add_listener(s.feedback, &kFeedback, &s);
     }
     for (auto& [id, t] : s.tasks) {
         if (!t->configured || !t->dirty || t->stale) continue;
-        if (t->framesWatched && s.presentation != nullptr) {
+        if (!s.hangs && t->framesWatched && s.presentation != nullptr) {
             wp_presentation_feedback_add_listener(wp_presentation_feedback(s.presentation, t->surface), &kFrameFeedback,
                                                   new FrameFeedback{&s, id, t->inputWaiting});
             t->inputWaiting = 0;
