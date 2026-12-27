@@ -212,6 +212,7 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 | `--system-talk-name=org.bluez` | the desktop's Bluetooth adapter and devices |
 | `--usb=all` | USB devices through the USB portal, each opened after the desktop's dialog |
 | `--system-talk-name=org.freedesktop.login1`, `--talk-name=org.freedesktop.ScreenSaver` | the session's idle and lock state, which Android's display and screen lock follow |
+| `--talk-name=org.kde.StatusNotifierWatcher` | AHL's icon in the desktop's system tray while it runs (a switch in AHL Settings) |
 | `--system-talk-name=org.freedesktop.PolicyKit1` | the desktop user's password confirms a key bound to Android's screen lock where there is no fingerprint reader (polkit's agent asks; needs `ahl --setup-auth` once, see `aosp/vendor/ahl/hal/README.md`, The screen lock) |
 
 The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,

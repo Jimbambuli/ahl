@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "audiotrack": sound output of an app's native code as x86_64 and as arm64 code (through the native bridge), in a desktop session with a private PipeWire (world_pipewire).
+# Smoke test "audiotrack": sound output of an app's native code as x86_64 and as arm64 code (through the native bridge), in a desktop session with a private PipeWire (world_pipewire; AHL_TEST_SOUND=pulse: a PulseAudio).
 # audtest plays 440 Hz for AUD_SECONDS (default 3) through AAudio (callback and blocking), OpenSL ES and AudioTrack, each idle, with a busy thread per CPU, and with a GC's stop-the-world signals (Boehm's SIGPWR/SIGXCPU) every 2 ms.
 # Per case: at least 90 % of frames in time with no 500 ms pause, no failed call, the tone in the null sink, and no "obtainBuffer unexpected error" (Angry Birds 2 on arm64: the host signal handler lost errno, frameworks/libs/binary_translation signal-handler-keeps-errno).
 # The product's system sounds (/product/media/audio) are loaded by AudioService, the key click and the default alarm sound reach the null sink, the default ringtone and notification sound exist.
@@ -9,7 +9,7 @@ P=io.github.jimbambuli.ahl.audtest; SEC=${AUD_SECONDS:-3}
 CASES=
 for w in callback write opensl track; do for l in none cpu gc; do CASES=$CASES${CASES:+,}$w:$l; done; done
 world_pipewire
-world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
+world_start "${SOUND_ENV[@]}"
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!; date +%s%3N > $O/rec-start.txt
 for abi in x86_64:x86_64 arm64-v8a:arm64; do a=${abi#*:} abi=${abi%:*}
   sh package install --abi $abi -S $(stat -c %s $B/audtest.apk) < $B/audtest.apk > $O/install-$abi.txt 2>&1; added $P

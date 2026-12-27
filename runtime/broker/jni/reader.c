@@ -48,7 +48,7 @@ static int32_t try_root(int32_t r, const char* path, int32_t flags, const struct
     } else if (snprintf(rel, sizeof rel, "%s", rest) >= (int)sizeof rel) {
         return -ENAMETOOLONG;
     }
-    struct open_how how = {.flags = (uint64_t)(flags | O_RDONLY | O_CLOEXEC | O_NOCTTY | O_NOFOLLOW),
+    struct open_how how = {.flags = (uint64_t)(flags | O_RDONLY | O_CLOEXEC | O_NOCTTY | O_NOFOLLOW | O_NONBLOCK),   // no waiting for a pipe's other end: one loop serves all
                            .resolve = RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS};
     int32_t fd = (int32_t)syscall(SYS_openat2, roots[r].fd, rel, &how, sizeof how);
     if (fd < 0) return -errno;
@@ -57,6 +57,7 @@ static int32_t try_root(int32_t r, const char* path, int32_t flags, const struct
     if (fstat(fd, &st) != 0 || fstatvfs(fd, &v) != 0) { int32_t e = errno; close(fd); return -e; }
     if (st.st_dev != o->st_dev || st.st_ino != o->st_ino || !S_ISREG(st.st_mode)) { close(fd); return -EXDEV; }
     if ((v.f_flag & ST_RDONLY) == 0) { close(fd); return -EPERM; }   // a writable view would hand on what the owner's does
+    if ((flags & O_PATH) == 0 && fcntl(fd, F_SETFL, 0) != 0) { int32_t e = errno; close(fd); return -e; }   // as the owner opened it
     return fd;
 }
 

@@ -399,7 +399,7 @@ final class SystemServices {
         steps.put("shortcut", () -> {
             ssm.startService("com.android.server.pm.ShortcutService$Lifecycle");
             ssm.startService("com.android.server.pm.LauncherAppsService");
-            DesktopEntries.shortcuts();
+            DesktopEntries.shortcuts(ctx);
         });
         steps.put("crossprofileapps", () -> ssm.startService("com.android.server.pm.CrossProfileAppsService"));
         steps.put("people", () -> ssm.startService("com.android.server.people.PeopleService"));
@@ -553,6 +553,7 @@ final class SystemServices {
         // the world ends with the desktop session (logind's PrepareForShutdown, the end of the portal's session): AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
         steps.put("desktopapp", () -> DesktopApp.start(ctx));
+        steps.put("desktoptray", () -> DesktopTray.start(ctx));
         return steps;
     }
 

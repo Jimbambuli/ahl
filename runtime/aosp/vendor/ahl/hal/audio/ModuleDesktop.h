@@ -1,6 +1,6 @@
 /*
  * The primary module of the audio HAL on the desktop's sound server: the reference HAL's ModulePrimary
- * (default/ModulePrimary.cpp) with PipeWire streams where it has its primary (ALSA) streams. Its telephony, MMAP and
+ * (default/ModulePrimary.cpp) with the sound server's streams where it has its primary (ALSA) streams. Its telephony, MMAP and
  * offload are the reference HAL's stubs, as on Cuttlefish.
  * On top of the primary configuration: its primary output at the sound server's rate, and the app buses (AppBuses.h),
  * each an attached bus device with a mix port of its own.
@@ -12,9 +12,9 @@
 
 namespace aidl::android::hardware::audio::core {
 
-class ModulePipeWire final : public Module {
+class ModuleDesktop final : public Module {
   public:
-    explicit ModulePipeWire(std::unique_ptr<Configuration>&& config)
+    explicit ModuleDesktop(std::unique_ptr<Configuration>&& config)
         : Module(Type::DEFAULT, withAppBuses(std::move(config))) {}
 
   protected:

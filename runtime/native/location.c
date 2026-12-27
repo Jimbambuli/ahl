@@ -40,6 +40,7 @@ static bool wanted;          /* the HAL wants locations */
 static uint32_t interval;    /* its interval, ms */
 static gchar* session;       /* the portal's session (NULL: none) */
 static uint32_t started;     /* the interval of the session that runs */
+static bool creating;        /* the portal is asked for one */
 static guint fixes, response;   /* signal subscriptions */
 static uint32_t serial;      /* for the tokens */
 static guint tick, check;    /* the place's timer (mode gps), the file's check while wanted */
@@ -80,7 +81,7 @@ static void on_fix(GDBusConnection* c, const gchar* sender, const gchar* path, c
     const gchar* s;
     g_autoptr(GVariant) l = NULL;
     g_variant_get(params, "(&o@a{sv})", &s, &l);
-    if (session == NULL || strcmp(s, session) != 0) return;
+    if (session == NULL || strcmp(s, session) != 0 || mode != DESKTOP || read_conf() != DESKTOP) return;
     struct ahl_location_msg m = {.type = AHL_LOCATION_FIX};
     double v;
     guint64 sec = 0, usec = 0;
@@ -136,6 +137,8 @@ static void on_started(GObject* source, GAsyncResult* result, gpointer data) {
 static void on_created(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(GError) error = NULL;
     g_autoptr(GVariant) reply = g_dbus_connection_call_finish(bus, result, &error);
+    creating = false;
+    if (reply == NULL && !(wanted && mode == DESKTOP)) return;
     if (reply == NULL) {   /* no portal, or the desktop's location services are off (the portal's lockdown: not allowed) */
         g_autofree gchar* name = g_dbus_error_get_remote_error(error);
         fprintf(stderr, "ahl_location: CreateSession: %s\n", error->message);
@@ -143,7 +146,7 @@ static void on_created(GObject* source, GAsyncResult* result, gpointer data) {
         return;
     }
     g_variant_get(reply, "(o)", &session);
-    if (!wanted || started != interval) { close_session(); if (wanted) start_session(); return; }   /* changed meanwhile */
+    if (!wanted || mode != DESKTOP || started != interval) { close_session(); if (wanted && mode == DESKTOP) start_session(); return; }   /* changed meanwhile */
     fixes = g_dbus_connection_signal_subscribe(bus, PORTAL, LOCATION, "LocationUpdated", OBJECT, NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_fix, NULL, NULL);
     g_autofree gchar* token = g_strdup_printf("ahl%u", ++serial);
     g_autofree gchar* req = request_path(token);
@@ -156,6 +159,8 @@ static void on_created(GObject* source, GAsyncResult* result, gpointer data) {
 }
 
 static void start_session(void) {
+    if (creating) return;   /* on_created goes on with what is wanted then */
+    creating = true;
     GVariantBuilder o;
     g_autofree gchar* token = g_strdup_printf("ahl%u", ++serial);
     started = interval;

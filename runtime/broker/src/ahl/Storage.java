@@ -38,15 +38,15 @@ final class Storage extends ahl.storage.IStorage.Stub {
 
     @Override public void mkdir(String path, int mode) { run(() -> { fuse(path).mkdir(caller(0), names(path), mode); return null; }); }
 
-    @Override public void unlink(String path) { run(() -> { fuse(path).remove(caller(0), names(path), Fuse.UNLINK); return null; }); }
+    @Override public void unlink(String path) { run(() -> { fuse(path).remove(caller(0), movable(path), Fuse.UNLINK); return null; }); }
 
-    @Override public void rmdir(String path) { run(() -> { fuse(path).remove(caller(0), names(path), Fuse.RMDIR); return null; }); }
+    @Override public void rmdir(String path) { run(() -> { fuse(path).remove(caller(0), movable(path), Fuse.RMDIR); return null; }); }
 
     @Override public void rename(String from, String to, int flags) {
         run(() -> {
             Fuse f = fuse(from);
             if (f != fuse(to)) throw new Fuse.Errno(OsConstants.EXDEV);
-            f.rename(caller(0), names(from), names(to), flags);
+            f.rename(caller(0), movable(from), movable(to), flags);
             return null;
         });
     }
@@ -148,6 +148,15 @@ final class Storage extends ahl.storage.IStorage.Stub {
         }
         return r;
     }
+
+    /** names() of a path to be moved, replaced or removed: EBUSY, the kernel's answer for a mount, for the volume, Android and its data, media and obb, whose names tell the apps' own directories. */
+    private static List<String> movable(String path) throws Fuse.Errno {
+        List<String> n = names(path);
+        if (n.size() < 2 || n.get(1).equalsIgnoreCase("Android") && (n.size() == 2 || n.size() == 3 && OWN.contains(n.get(2).toLowerCase(java.util.Locale.ROOT))))
+            throw new Fuse.Errno(OsConstants.EBUSY);
+        return n;
+    }
+    private static final java.util.Set<String> OWN = java.util.Set.of("data", "media", "obb");
 
     private static ahl.storage.Stat stat(Fuse.Stat f) {
         ahl.storage.Stat s = new ahl.storage.Stat();

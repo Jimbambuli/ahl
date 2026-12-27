@@ -79,7 +79,7 @@ if [ -z "$AHL_START_ONLY" ]; then   # (AHL_START_ONLY: only the starts of sectio
 # 1. the game: a freeform landscape window
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-1.txt 2>&1
 T1=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 30; waitfor "FIX +: game view" 10; sleep 2
-grown() { for i in $(seq 150); do grep -q "desktop tasks: task $1 .* grows by the bars" $O/broker.log && break; sleep 0.1; done; sleep 1; }   # (the window grows by the world's bars once shown)
+grown() { for i in $(seq 150); do grep -q "desktop tasks: task $1 .* grows by the bars" $O/broker.log && break; sleep 0.1; done; sleep 1; }   # (the window grows by the world's bars)
 grown $T1
 dump one; shot one; bands one; read -r X1 Y1 W1 H1 < <(at $T1); read -r AX AY AW AH < <(area one)
 grep -E "FIX|hwc3-wayland: task $T1|desktop tasks: task $T1" $L $O/broker.log | cut -c1-240 > $O/game-1.txt
@@ -153,7 +153,8 @@ dump max; shot max; bands max; read -r XM YM WM HM < <(at $T2)
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
 # 5. a phone's size, then a tablet's (each a new window)
 gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
-gone $T2; config put $FX size 412x732 > $O/config-phone.txt 2>&1; sleep 1
+gone $T2; config put $FX session > /dev/null 2>&1   # (it closed maximized: KWin would restore it so)
+config put $FX size 412x732 > $O/config-phone.txt 2>&1; sleep 1
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video > $O/start-3.txt 2>&1   # (a resizable activity: a phone's screen)
 T3=$(newtask $NL); [ -n "$T3" ] && waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 30; sleep 2
 read -r X5 Y5 W5 H5 < <(at ${T3:-$T2}); shot phone 3a8fc0

@@ -28,6 +28,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #define TAG "ahl_resolv"
@@ -170,6 +171,8 @@ static int32_t on_connect(int fd, const struct fwmark_connect_info* c, bool has_
 // one client's command (and its socket), the answer an int32 as FwmarkServer's
 static void* fwmark_client(void* arg) {
     const int c = (int)(intptr_t)arg;
+    const struct timeval wait = {.tv_sec = 5};   // netd's client sends its command with the connection
+    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
     struct fwmark_command cmd;
     struct fwmark_connect_info info;
     struct iovec iov[2] = {{&cmd, sizeof(cmd)}, {&info, sizeof(info)}};
@@ -194,9 +197,18 @@ static void* fwmark_client(void* arg) {
 static void* fwmark_server(void* arg) {
     const int s = (int)(intptr_t)arg;
     if (listen(s, 64) != 0) { __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: listen: %s", strerror(errno)); return NULL; }
+    int32_t failed = 0;   // the last error, logged once
     for (;;) {
         const int c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
-        if (c < 0) { if (errno == EINTR || errno == ECONNABORTED) continue; __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: %s", strerror(errno)); return NULL; }
+        if (c < 0) {
+            if (errno == EINTR || errno == ECONNABORTED) continue;
+            const int32_t e = errno;
+            if (e != failed) __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: %s", strerror(e));
+            failed = e;
+            usleep(10000);   // no descriptor free: until a client's connection ends
+            continue;
+        }
+        failed = 0;
         pthread_t t;
         if (pthread_create(&t, NULL, fwmark_client, (void*)(intptr_t)c) == 0) pthread_detach(t); else close(c);
     }

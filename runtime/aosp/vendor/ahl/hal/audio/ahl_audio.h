@@ -1,8 +1,8 @@
 /*
- * The protocol between AHL's audio HAL (PipeWire.cpp in the HAL's process, bionic) and its audio helper (native/audio.c, glibc:
- * the desktop's PipeWire).
+ * The protocol between AHL's audio HAL (DesktopAudio.cpp in the HAL's process, bionic) and its audio helper (native/audio_pipewire.c or audio_pulse.c, glibc:
+ * the desktop's sound server).
  *
- * The helper starts the HAL (box.sh hal: `ahl_audio FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
+ * The helper starts the HAL (box.sh hal: `ahl_audio_pipewire` or `ahl_audio_pulse FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_AUDIO_FD; each ends with the other. The socket is SOCK_SEQPACKET: one struct per message, a request of the HAL
  * (ahl_audio_msg) is answered with REPLY of the same id; DEVICES comes on its own.
  *
@@ -61,7 +61,7 @@ struct ahl_audio_device {
     char name[128];          /* its node's */
     char description[128];   /* what the desktop shows */
     char address[64];        /* a USB device's ALSA card and PCM device ("card=C;device=D", as UsbAlsaManager names it; a USB
-                                node without its ALSA card is not reported), an HDMI sink's node name */
+                                node without its ALSA card is not reported), "hdmi=" and a hash of an HDMI sink's node name */
 };
 struct ahl_audio_devices {
     uint32_t type;

@@ -1,6 +1,6 @@
 /*
- * Streams of the audio HAL on the desktop's sound server (PipeWire), in the place of the reference HAL's ALSA streams
- * (default/alsa/StreamAlsa): the same DriverInterface of StreamCommonImpl, the I/O through PipeWire.h.
+ * Streams of the audio HAL on the desktop's sound server, in the place of the reference HAL's ALSA streams
+ * (default/alsa/StreamAlsa): the same DriverInterface of StreamCommonImpl, the I/O through DesktopAudio.h.
  */
 #pragma once
 
@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "core-impl/Stream.h"
-#include "PipeWire.h"
+#include "DesktopAudio.h"
 
 namespace aidl::android::hardware::audio::core {
 
@@ -22,10 +22,10 @@ int32_t soundServerPeriodFrames(int32_t sampleRateHz);
 // the module's microphone mute (IModule::setMicMute): input streams deliver silence while it is set
 void setInputMuted(bool muted);
 
-class StreamPipeWire : public StreamCommonImpl {
+class StreamDesktop : public StreamCommonImpl {
   public:
-    StreamPipeWire(StreamContext* context, const Metadata& metadata);
-    ~StreamPipeWire();
+    StreamDesktop(StreamContext* context, const Metadata& metadata);
+    ~StreamDesktop();
 
     // Methods of 'DriverInterface'.
     ::android::status_t init(DriverCallbackInterface* callback) override;
@@ -48,7 +48,7 @@ class StreamPipeWire : public StreamCommonImpl {
     const uint32_t mFormat;   // AHL_AUDIO_*, 0 if not PCM the sound server takes
     const uint32_t mChannels;
     const size_t mBufferSizeFrames;
-    std::unique_ptr<ahl::PipeWireStream> mStream;   // only used on the worker thread
+    std::unique_ptr<ahl::DesktopStream> mStream;   // only used on the worker thread
     // no sound server at the start: the stream plays to nothing (or records silence) in real time, as the reference HAL's stub
     // driver (DriverStubImpl), until its standby; only used on the worker thread
     bool mSilent = false;
@@ -59,10 +59,10 @@ class StreamPipeWire : public StreamCommonImpl {
     bool mMoved = false;   // to another device since mStream was opened; guarded by mDevicesLock
 };
 
-class StreamInPipeWire final : public StreamIn, public StreamPipeWire {
+class StreamInDesktop final : public StreamIn, public StreamDesktop {
   public:
     friend class ndk::SharedRefBase;
-    StreamInPipeWire(StreamContext&& context,
+    StreamInDesktop(StreamContext&& context,
                      const ::aidl::android::hardware::audio::common::SinkMetadata& sinkMetadata,
                      const std::vector<::aidl::android::media::audio::common::MicrophoneInfo>& microphones);
 
@@ -70,10 +70,10 @@ class StreamInPipeWire final : public StreamIn, public StreamPipeWire {
     void onClose(StreamDescriptor::State) override { defaultOnClose(); }
 };
 
-class StreamOutPipeWire final : public StreamOut, public StreamPipeWire {
+class StreamOutDesktop final : public StreamOut, public StreamDesktop {
   public:
     friend class ndk::SharedRefBase;
-    StreamOutPipeWire(StreamContext&& context,
+    StreamOutDesktop(StreamContext&& context,
                       const ::aidl::android::hardware::audio::common::SourceMetadata& sourceMetadata,
                       const std::optional<::aidl::android::media::audio::common::AudioOffloadInfo>& offloadInfo);
 

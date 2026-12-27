@@ -76,7 +76,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
     private void run(AttributionSource source, String method, Runnable r) {
         int state = mService.state();
         if (state != BluetoothAdapter.STATE_ON && state != BluetoothAdapter.STATE_BLE_ON) return;
-        if (Utils.checkAdvertisePermissionForDataDelivery(mService, source, TAG + "." + method + "()")) mService.runOnMain(r);
+        if (Utils.checkAdvertisePermissionForDataDelivery(mService, source, TAG + "." + method + "()")) mService.runForApp(r);
     }
 
     private Set set(int advertiserId) {
@@ -191,6 +191,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
     @Override public void startAdvertisingSet(AdvertisingSetParameters parameters, AdvertiseData advertiseData, AdvertiseData scanResponse,
             PeriodicAdvertisingParameters periodicParameters, AdvertiseData periodicData, int duration, int maxExtAdvEvents,
             IBluetoothGattServerCallback gattServerCallback, IAdvertisingSetCallback callback, AttributionSource source) {
+        java.util.Objects.requireNonNull(callback);
         if (parameters.getOwnAddressType() != AdvertisingSetParameters.ADDRESS_TYPE_DEFAULT || gattServerCallback != null || parameters.isDirected()) {
             mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
         }
@@ -214,6 +215,7 @@ final class AdvertiseBinder extends IBluetoothAdvertise.Stub {
     }
 
     @Override public void stopAdvertisingSet(IAdvertisingSetCallback callback, AttributionSource source) {
+        java.util.Objects.requireNonNull(callback);
         run(source, "stopAdvertisingSet", () -> {
             Set s = mSets.remove(callback.asBinder());
             if (s == null) return;

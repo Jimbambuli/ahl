@@ -1,5 +1,5 @@
 /*
- * The desktop's sound server (PipeWire) for the HAL, through the audio helper (protocol ahl_audio.h). Without the helper, or without a
+ * The desktop's sound server (PipeWire or PulseAudio) for the HAL, through the audio helper (protocol ahl_audio.h). Without the helper, or without a
  * sound server, no stream opens. The process ends with the helper.
  */
 #pragma once
@@ -14,15 +14,15 @@
 namespace aidl::android::hardware::audio::core::ahl {
 
 // one playback or capture stream of the sound server; used by one thread
-class PipeWireStream {
+class DesktopStream {
   public:
     // rate in Hz, format AHL_AUDIO_*, bufferFrames: what the sound server is asked to hold; app and device as ahl_audio_msg has
     // them; nullptr if the sound server is not reached
-    static std::unique_ptr<PipeWireStream> open(bool isInput, uint32_t rate, uint32_t channels, uint32_t format,
+    static std::unique_ptr<DesktopStream> open(bool isInput, uint32_t rate, uint32_t channels, uint32_t format,
                                                 uint32_t bufferFrames, const std::string& app, const std::string& device);
-    ~PipeWireStream();
-    PipeWireStream(const PipeWireStream&) = delete;
-    PipeWireStream& operator=(const PipeWireStream&) = delete;
+    ~DesktopStream();
+    DesktopStream(const DesktopStream&) = delete;
+    DesktopStream& operator=(const DesktopStream&) = delete;
 
     // playback: frames of buf into the stream, waits while its buffer is full; capture: frames into buf, waits for data.
     // Returns the frames moved, or < 0 (-errno)
@@ -37,7 +37,7 @@ class PipeWireStream {
 
   private:
     struct Cycle { uint32_t index; int64_t nowNs, delay, queued; };
-    PipeWireStream() = default;
+    DesktopStream() = default;
     bool lastCycle(Cycle* cycle) const;
     uint32_t filled() const;   // bytes in the ring
     void sleep(uint32_t wake, int64_t ns);
@@ -54,7 +54,7 @@ class PipeWireStream {
 };
 
 // the graph's quantum in frames and rate in Hz: 0, or < 0 (-errno) if the sound server is not reached
-int32_t pipeWireClock(uint32_t* quantum, uint32_t* rate);
+int32_t desktopClock(uint32_t* quantum, uint32_t* rate);
 
 // waits until the devices that come and go changed since the last call (the first time: until they are known); every one there now
 std::vector<ahl_audio_device> waitForDevices();

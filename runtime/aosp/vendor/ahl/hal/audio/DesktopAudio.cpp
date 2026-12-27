@@ -13,7 +13,7 @@
 #include <thread>
 #include <unistd.h>
 
-#include "PipeWire.h"
+#include "DesktopAudio.h"
 
 namespace aidl::android::hardware::audio::core::ahl {
 
@@ -121,7 +121,7 @@ T load(const T& v) {
 }
 }  // namespace
 
-std::unique_ptr<PipeWireStream> PipeWireStream::open(bool isInput, uint32_t rate, uint32_t channels, uint32_t format,
+std::unique_ptr<DesktopStream> DesktopStream::open(bool isInput, uint32_t rate, uint32_t channels, uint32_t format,
                                                      uint32_t bufferFrames, const std::string& app, const std::string& device) {
     ahl_audio_msg m{};
     m.type = AHL_AUDIO_OPEN;
@@ -138,7 +138,7 @@ std::unique_ptr<PipeWireStream> PipeWireStream::open(bool isInput, uint32_t rate
         if (fd >= 0) close(fd);
         return nullptr;
     }
-    std::unique_ptr<PipeWireStream> s(new PipeWireStream());
+    std::unique_ptr<DesktopStream> s(new DesktopStream());
     s->mId = m.stream;
     s->mIsInput = isInput;
     s->mRate = rate;
@@ -152,7 +152,7 @@ std::unique_ptr<PipeWireStream> PipeWireStream::open(bool isInput, uint32_t rate
     return s;
 }
 
-PipeWireStream::~PipeWireStream() {
+DesktopStream::~DesktopStream() {
     ahl_audio_msg m{};
     m.type = AHL_AUDIO_CLOSE;
     m.stream = mId;
@@ -160,19 +160,19 @@ PipeWireStream::~PipeWireStream() {
     if (mShared != nullptr) munmap(mShared, AHL_AUDIO_DATA + mSize);
 }
 
-uint32_t PipeWireStream::filled() const {
+uint32_t DesktopStream::filled() const {
     const uint32_t n = mIsInput ? load(mShared->write) - mIndex : mIndex - load(mShared->read);
     return n <= mSize ? n : 0;
 }
 
 // until the graph's next cycle after the count wake, at most ns
-void PipeWireStream::sleep(uint32_t wake, int64_t ns) {
+void DesktopStream::sleep(uint32_t wake, int64_t ns) {
     __atomic_store_n(&mShared->waiting, 1, __ATOMIC_SEQ_CST);
     const timespec t = {static_cast<time_t>(ns / kSecondNs), static_cast<long>(ns % kSecondNs)};
     syscall(SYS_futex, &mShared->wake, FUTEX_WAIT, wake, &t, nullptr, 0);   // returns at once if the count moved on
 }
 
-int32_t PipeWireStream::transfer(void* buf, uint32_t frames) {
+int32_t DesktopStream::transfer(void* buf, uint32_t frames) {
     const uint32_t bytes = frames * mStride;
     uint32_t done = 0;
     int64_t since = 0;   // the time without progress: a second without a cycle, the sound server is gone
@@ -219,7 +219,7 @@ int32_t PipeWireStream::transfer(void* buf, uint32_t frames) {
     return static_cast<int32_t>(frames);
 }
 
-bool PipeWireStream::lastCycle(Cycle* cycle) const {
+bool DesktopStream::lastCycle(Cycle* cycle) const {
     for (;;) {   // (the helper's real-time thread writes it, once per cycle)
         const uint32_t seq = load(mShared->seq);
         if (seq == 0) return false;
@@ -236,12 +236,12 @@ bool PipeWireStream::lastCycle(Cycle* cycle) const {
     }
 }
 
-int64_t PipeWireStream::delay() const {
+int64_t DesktopStream::delay() const {
     Cycle c;
     return filled() / mStride + (lastCycle(&c) ? c.delay : 0);
 }
 
-int32_t PipeWireStream::position(int64_t* pending, int64_t* nowNs) const {
+int32_t DesktopStream::position(int64_t* pending, int64_t* nowNs) const {
     Cycle c;
     if (!lastCycle(&c)) return -EAGAIN;
     // the ring at that cycle; signed: a capture stream may have read on since
@@ -251,7 +251,7 @@ int32_t PipeWireStream::position(int64_t* pending, int64_t* nowNs) const {
     return 0;
 }
 
-int32_t PipeWireStream::setActive(bool active) {
+int32_t DesktopStream::setActive(bool active) {
     ahl_audio_msg m{};
     m.type = AHL_AUDIO_ACTIVE;
     m.stream = mId;
@@ -259,7 +259,7 @@ int32_t PipeWireStream::setActive(bool active) {
     return Helper::get().ask(&m) ? m.status : -EPIPE;
 }
 
-void PipeWireStream::flush() {
+void DesktopStream::flush() {
     ahl_audio_msg m{};
     m.type = AHL_AUDIO_FLUSH;
     m.stream = mId;
@@ -270,7 +270,7 @@ void PipeWireStream::flush() {
     }
 }
 
-int32_t pipeWireClock(uint32_t* quantum, uint32_t* rate) {
+int32_t desktopClock(uint32_t* quantum, uint32_t* rate) {
     ahl_audio_msg m{};
     m.type = AHL_AUDIO_CLOCK;
     if (!Helper::get().ask(&m)) return -ECONNREFUSED;

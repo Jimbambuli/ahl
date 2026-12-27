@@ -16,7 +16,7 @@ host_ready() { :; }; host_scope() { :; }; session_env() { :; }
 world_sandbox() { python3 -I $SELF/slowstart.py $X/w; }
 E
 printf '#!/bin/bash\necho . >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
-printf '#!/bin/bash\necho $$ >> %s\nwhile /usr/bin/sleep 0.05; do grep -qE "^(app|error)" $1 && exit; done\n' $X/splashes > $X/tree/own/bin/ahl_splash
+printf '#!/bin/bash\necho $$ >> %s\nwhile /usr/bin/sleep 0.05; do grep -qE "^app" /dev/stdin && exit; grep -qE "^error" /dev/stdin && [ ! -e %s ] && exit; done\n' $X/splashes $X/unread > $X/tree/own/bin/ahl_splash
 chmod +x $X/bin/sleep $X/tree/own/bin/ahl_splash
 export PATH=$X/bin:$PATH XDG_RUNTIME_DIR=$X/run HOME=$X/home XDG_DATA_HOME=$X/home/.local/share AHL_HOME=$X/d WAYLAND_DISPLAY=none
 unset DISPLAY AHL_TREE AHL_CLI DBUS_SESSION_BUS_ADDRESS
@@ -55,6 +55,18 @@ end_world
 $A start a.first > $O/died.txt 2>&1 & C1=$!
 until_ 20 '[ $(worlds) = 1 ]'; t=$SECONDS; touch $X/w/die; wait $C1; r1=$?
 chk "a broker that ends is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 2 ] && grep -q 'the Android services did not start' $O/died.txt"
+end_world
+
+# its message stands until the user closes it: the next command starts the world meanwhile, the message stays its own
+touch $X/unread; : > $X/splashes
+$A start a.first > $O/message.txt 2>&1 & C1=$!
+until_ 20 '[ $(worlds) = 1 ]'; touch $X/w/die; until_ 10 "grep -q 'did not start' $O/message.txt"; rm -f $X/w/*
+$A start a.second > $O/meanwhile.txt 2>&1 & C2=$!
+chk "a message that stands does not hold the next start" "until_ 10 '[ \$(worlds) = 1 ]' && kill -0 $C1 && kill -0 \$(head -1 $X/splashes)"
+touch $X/w/go; wait $C2; r2=$?
+chk "... the next command is answered, the message still stands ($r2)" "[ $r2 = 0 ] && grep -q '^start a.second' $O/meanwhile.txt && kill -0 $C1 && kill -0 \$(head -1 $X/splashes)"
+rm $X/unread; wait $C1; r1=$?
+chk "... closed, its command ends with the error ($r1)" "[ $r1 = 1 ] && ! grep -q '^start a.first' $O/message.txt && [ -z \"\$(find $X/d -name 'failed*')\" ]"
 end_world
 
 # the limit, as 1 s

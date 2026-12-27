@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke part modules on the device world: the broker's life (ahl.DeviceLife, ahl.Autostart) and what the mod app asks of the unchanged services, in a test session (world.sh: kwin --virtual).
-# Parts life and ready drive ahl itself with a data directory each; life: persisted job, autostart entry, shutdown and the next start as a boot; ready: the "background" switch and broker replacement; api: the app's calls.
+# Parts life and ready drive ahl itself with a data directory each; life: persisted job, shutdown and the next start as a boot; ready: the "background" setting, autostart entry and broker replacement; api: the app's calls.
 # usage: modules.sh TREE OUTDIR [PART...]   exit 0 if all pass; OUTDIR/summary.txt
 . $(dirname $0)/world.sh; world_init $1 $2 desktop -- "$@"; shift 2
 PARTS=${*:-life ready api}
@@ -16,7 +16,7 @@ has() { for i in $(seq $(( $2 * 10 ))); do [ $(( i % 10 )) = 0 ] && alive; grep 
 cli_init() {   # NAME
   O=$O/$1; mkdir -p $O; : > $O/summary.txt
   W=$(mktemp -d /tmp/ahl-mod.XXXXXX)
-  export AHL_HOME=$W AHL_TREE=$T XDG_CONFIG_HOME=$O/config AHL_STARTER_APK=/app/ahl/broker/ststarter.apk
+  export AHL_HOME=$W AHL_TREE=$T XDG_CONFIG_HOME=$O/config AHL_STARTER_APK=/app/ahl/broker/ststarter.apk AHL_LOGS=verbose
   ahl_layout $W; A=$AHL_LOG/$P.log A2=$AHL_LOG/${P}2.log E=$XDG_CONFIG_HOME/$ENTRY
 }
 . $B/layout.sh
@@ -34,42 +34,40 @@ life() {
   cli_init life
   cli install $B/mod.apk > $O/install.txt 2>&1; cli install --allow-old-target $B/mod2.apk >> $O/install.txt 2>&1   # targetSdk 23
   cli $P -- --es url job,finish > $O/start1.txt 2>&1; has 'MOD job set 1' 20 $A
-  for i in $(seq 150); do [ -f $E ] && break; sleep 0.1; done; cp $E $O/entry.txt 2>/dev/null; sleep 3
+  sleep 8; [ -f $E ] && echo "entry for a job" >> $O/out.txt   # DeviceLife looks every 5 s
   cp $AHL_LOG/broker.log $O/broker1.log
   local t=$(date +%s); cli stop > $O/stop.txt 2>&1; echo "stop rc $? after $(( $(date +%s) - t )) s" >> $O/stop.txt
   cp $AHL_LOG/broker.log $O/broker1-end.log; cp $AHL_LOG/device.log $O/device1.log 2>/dev/null
-  [ -f $E ] && echo "entry after stop" >> $O/out.txt
   # the first world may have sent it too: UserController posts BOOT_COMPLETED after the unlock, with the receivers of that
   # moment; an app started before (here: right after the broker is ready) gets it, as on a device. Counted: the next start's
   echo "boot1 $(grep -c "manifest $P android.intent.action.BOOT_COMPLETED" $A 2>/dev/null)" >> $O/out.txt
   cli boot > $O/boot.txt 2>&1   # as the session's autostart
   has "manifest $P android.intent.action.BOOT_COMPLETED" 30 $A
   cli $P -- --es url alarm,finish > $O/start2.txt 2>&1; has 'MOD alarm set' 20 $A; sleep 2
-  cli shell cmd activity kill $P > $O/kill1.txt 2>&1   # its cached process: alarm and job alone keep the broker
+  cli shell cmd activity kill $P > $O/kill1.txt 2>&1   # its cached process: no app is open, the default's 5 minutes run
   has 'MOD alarm fired rtc' 70 $A && echo "alarm fired, broker $(runs && echo runs)" >> $O/out.txt
   has 'MOD job ran 7' 120 $A && echo "job ran, broker $(runs && echo runs)" >> $O/out.txt
   cli shell dumpsys alarm > $O/alarm.txt 2>&1   # the text dump reads the kernel's timers (getNextAlarm)
   sleep 2; cli shell cmd activity kill $P > $O/kill2.txt 2>&1
-  echo "ended after $(ended 70) s" >> $O/out.txt; [ -f $E ] || echo "entry gone" >> $O/out.txt
+  cli shell config put $S background 30 > /dev/null 2>&1; echo "ended after $(ended 70) s" >> $O/out.txt
   cp $AHL_LOG/broker.log $O/broker2.log; cli_end
-  chk "an app's persisted job: the autostart entry (ahl boot)" "grep -q '^Exec=.*ahl.* boot$' $O/entry.txt && grep -q 'autostart entry $E' $O/broker1.log"
+  chk "an app's persisted job: no autostart entry" "grep -q '^stop rc' $O/stop.txt && ! grep -q 'entry for a job' $O/out.txt"
   chk "stop: AOSP's shutdown (ShutdownThread, sys.powerctl as init's), nothing killed" "grep -q 'stop rc 0' $O/stop.txt && grep -q 'sys.powerctl=shutdown' $O/device1.log && ! grep -q 'killed' $O/stop.txt"
-  chk "... the entry stays" "grep -q 'entry after stop' $O/out.txt"
   chk "the next start is a boot: BOOT_COMPLETED for the package started before" "[ \$(grep -c 'manifest $P android.intent.action.BOOT_COMPLETED' $A) = \$(( \$(sed -n 's/^boot1 //p' $O/out.txt) + 1 )) ]"
   chk "... not for a package never started (stopped)" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && ! grep -q 'BOOT_COMPLETED' $A2"
   chk "... LOCKED_BOOT_COMPLETED only for direct boot aware receivers" "! grep -q 'LOCKED_BOOT_COMPLETED' $A"
-  chk "the persisted job comes back (JobStore) and runs, the broker kept by it" "grep -q 'MOD job ran 7 ä' $A && grep -q 'job ran, broker runs' $O/out.txt"
-  chk "alarms fire on the kernel's timers without the wake-up, the broker kept by them" "grep -q 'MOD alarm fired null' $A && grep -q 'alarm fired, broker runs' $O/out.txt && grep -q 'wake-up alarm clocks refused' $O/broker2.log"
+  chk "the persisted job comes back (JobStore) and runs, the broker there with no app open" "grep -q 'MOD job ran 7 ä' $A && grep -q 'job ran, broker runs' $O/out.txt"
+  chk "alarms fire on the kernel's timers without the wake-up, the broker there with no app open" "grep -q 'MOD alarm fired null' $A && grep -q 'alarm fired, broker runs' $O/out.txt && grep -q 'wake-up alarm clocks refused' $O/broker2.log"
   chk "... no fallback of AlarmManagerService" "! grep -q 'getAlarmOperationBundle\|Unable to set kernel alarm' $O/broker2.log"
-  chk "nothing left: the broker ends, the entry goes" "grep -qE 'ended after ([3-5][0-9]) s' $O/out.txt && grep -q 'entry gone' $O/out.txt"
+  chk "a shorter time chosen when it is over already: the broker ends" "grep -qE 'ended after 1?[0-9] s' $O/out.txt && grep -q 'nothing to do, ends after 300 s' $O/broker2.log"
 }
 
 ready() {
   cli_init ready
   cli install $B/mod.apk > $O/install.txt 2>&1
-  cli shell config put $S background 2 > /dev/null 2>&1; echo "wrong value rc $?" >> $O/out.txt
-  cli shell config put $P background 1 > /dev/null 2>&1; echo "another package rc $?" >> $O/out.txt
-  cli shell config put $S background 1 > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] && break; sleep 0.1; done
+  cli shell config put $S background 45 > /dev/null 2>&1; echo "wrong value rc $?" >> $O/out.txt
+  cli shell config put $P background always > /dev/null 2>&1; echo "another package rc $?" >> $O/out.txt
+  cli shell config put $S background always > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] && break; sleep 0.1; done
   echo "on: entry $(grep -c 'ahl.* boot' $E 2>/dev/null)" >> $O/out.txt; for i in $(seq 40); do alive; sleep 1; done; echo "on: runs $(runs && echo yes || echo no)" >> $O/out.txt
   local g=$(gen); echo another > $W/run/version; cli list > /dev/null 2> $O/list1.err
   [ "$g" != "$(gen)" ] && runs && echo "replaced idle: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt
@@ -79,10 +77,10 @@ ready() {
   cli shell cmd activity force-stop $P > /dev/null 2>&1
   for i in $(seq 300); do [ "$g" != "$(gen)" ] && [ -S $W/run/sock/shell.sock ] && break; [ $(( i % 10 )) = 0 ] && alive; sleep 0.1; done
   [ "$g" != "$(gen)" ] && runs && echo "replaced after the last app" >> $O/out.txt
-  cli shell config put $S background > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] || break; sleep 0.1; done
+  cli shell config put $S background 30 > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] || break; sleep 0.1; done
   echo "off: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt; echo "off: ended after $(ended 70) s" >> $O/out.txt
   cli_end
-  chk "background: only 1, only of the starter" "grep -q 'wrong value rc [1-9]' $O/out.txt && grep -q 'another package rc [1-9]' $O/out.txt"
+  chk "background: only the choices, only of the starter" "grep -q 'wrong value rc [1-9]' $O/out.txt && grep -q 'another package rc [1-9]' $O/out.txt"
   chk "on: the entry at once, the broker stays" "grep -qx 'on: entry 1' $O/out.txt && grep -qx 'on: runs yes' $O/out.txt"
   chk "a new version replaces it at once when no app has work, the entry stays" "grep -qx 'replaced idle: entry 1' $O/out.txt"
   chk "... and the command says so in one line (the services start anew)" "[ \$(grep -c 'the Android services start anew' $O/list1.err) = 1 ] && ! grep -q 'previous version goes on' $O/list1.err"

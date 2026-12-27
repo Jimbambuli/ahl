@@ -1,6 +1,6 @@
 /*
  * What the audio helpers of AHL's audio HAL have in common: the HAL's side (protocol ahl_audio.h). The sound server's side is
- * audio.c (ahl_audio: PipeWire) or audio_pulse.c (ahl_audio_pulse: PulseAudio); box.sh starts the one the desktop has.
+ * audio_pipewire.c (ahl_audio_pipewire: PipeWire) or audio_pulse.c (ahl_audio_pulse: PulseAudio); box.sh starts the one the desktop has.
  */
 #pragma once
 #include <stddef.h>
@@ -8,7 +8,7 @@
 
 #include "ahl_audio.h"
 
-// ---- a stream's ring in shared memory (audio_helper.c); the HAL has the other end
+// ---- a stream's ring in shared memory (audio_common.c); the HAL has the other end
 struct ring {
     struct ahl_audio_shared* shared;
     uint8_t* data;      // the ring, behind shared
@@ -51,6 +51,7 @@ extern struct stream* streams[AHL_AUDIO_MAX_STREAMS];   // by the number the HAL
 extern const char* const server_env[];                  // the variables that name the server, the helper's alone; ends with NULL
 void server_lock(void);
 void server_unlock(void);
+uint8_t server_name(void);                                 // its name to stdout (audio_pulse.c alone); false: no answer
 int32_t server_clock(uint32_t* quantum, uint32_t* rate);   // 0, or < 0 (-errno)
 struct stream* open_stream(const struct ahl_audio_msg* m, const struct ring** ring);   // NULL: no sound server
 // with the server's lock held:

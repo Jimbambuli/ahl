@@ -437,6 +437,7 @@ struct WaylandFrameComposer::State {
         std::string sessionName;   // its name there; empty: it is in none
         // away: the user sent the window away (minimized), a covered one is not (updateAway)
         bool away = false, suspended = false, entered = false;
+        bool leaving = false;      // the desktop was asked to minimize it and has not told yet that it did (KWin: 0.3 s later)
         bool attention = false;    // the desktop's attention is wanted once it is away (attention)
         int32_t onOutputs = 0;     // the outputs it is on (wl_surface.enter, leave)
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
@@ -503,6 +504,7 @@ struct WaylandFrameComposer::State {
         bool wantClient = false, framed = false;
         bool maximized = false, fullscreen = false, tiled = false;   // the desktop's states of the window (xdg_toplevel)
         std::string toldState;   // the states told to the broker last
+        bool wantsFullscreen = false, awaitsFullscreen = false;   // once the desktop said whether it maximizes; asked, not yet answered
         bool restored = false, child = false;   // the desktop restores it from its session; it has a parent window
         Shadow shadow;
         int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
@@ -606,7 +608,7 @@ struct WaylandFrameComposer::State {
     // compositor has layers, else its toplevel as it is (the user's "Always on Top" of the desktop's window menu)
     std::set<int32_t> pips;
     std::set<int32_t> minimized;   // the broker's "minimize ID" before the window: it is made minimized, until a new start wants it
-    std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen before its first commit
+    std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen from the start
     // the broker's "aspect ID RATIO BARS": a non-resizable app's aspect ratio, the world's bars above and below it (pixels), and
     // "ratio ID LO HI ORIENT BARS": limits of the window's ratio between the bars (width / height, 0: none; ORIENT 1 stays
     // upright, 2 across), for keepAspect
@@ -634,7 +636,7 @@ struct WaylandFrameComposer::State {
     bool kwin = false;   // the compositor has protocols of KDE's
     // what the desktop does with windows (tellDesktop): it maximized the last new window unasked, the area it leaves a window
     // (xdg_toplevel.configure_bounds, logical, 0: not told)
-    bool maximizes = false;
+    bool maximizes = false, maximizesKnown = false;
     int32_t boundsW = 0, boundsH = 0;
     std::string toldDesktop;   // the "desktop" line told to the broker last
     void tellDesktop();
@@ -1103,6 +1105,10 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
         t->configureSerial = serial;
         return;
     }
+    if (t->awaitsFullscreen) {   // no frame before the answer: the window would show at another size first
+        t->awaitsFullscreen = false;
+        return;
+    }
     xdg_surface_ack_configure(xs, serial);   // the first: before the first buffer
     ALOGI("hwc3-wayland: task %d: toplevel configured", t->id);
     t->configured = true;
@@ -1134,6 +1140,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
     }
     if (activated) t->attention = false;
+    const bool back = activated && !t->activated;
     if (activated != t->activated) {
         t->activated = activated;
         if (activated) t->st->activeTask = t->id;
@@ -1151,9 +1158,15 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         if (!t->configured && floating && !t->sessionName.empty()) width = height = 0;
         // a window's first configure says whether the desktop maximizes all (a phone's shell), unless it restores that window
         if (!t->system() && !t->child && !t->restored && (floating || (maximized && !t->configured))) {
-            t->st->maximizes = maximized;
+            t->st->maximizes = maximized, t->st->maximizesKnown = true;
             t->st->tellDesktop();
         }
+        if (t->wantsFullscreen && !fullscreen && !(t->st->maximizesKnown ? t->st->maximizes : maximized)) {
+            xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
+            t->awaitsFullscreen = true;
+            ALOGI("hwc3-wayland: task %d: fullscreen from the start, the desktop does not maximize", t->id);
+        }
+        t->wantsFullscreen = false;
         // a configure of the window's own size restates it (KWin's of the fullscreen size after fullscreen, before the window
         // shows the size asked for): the size asked before stays
         const bool aspect = !t->system() && !maximized && !fullscreen && !tiled && t->st->aspects.count(t->id) != 0;
@@ -1166,7 +1179,9 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
         if (!t->system()) {
             t->st->tellState(t);
+            if (suspended || back) t->leaving = false;
             t->st->updateAway(t);
+            t->st->keepPlace(t);   // (back before the desktop told that it was away)
             t->st->resize(t);
         }
     }
@@ -2859,6 +2874,8 @@ void State::request(Task* t, const char* what, int32_t a, int32_t b) {
                                           t->margin + static_cast<int32_t>(std::lround(b / scale)));
         }
     } else if (!strcmp(what, "minimize")) {
+        t->leaving = !t->suspended;
+        keepPlace(t);
         xdg_toplevel_set_minimized(t->toplevel);
     } else if (!strcmp(what, "maximize")) {
         xdg_toplevel_set_maximized(t->toplevel);
@@ -3020,11 +3037,17 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         setMinSize(t);
         joinSession(t);   // before the first commit: the desktop puts it where the app's window was
         exportWindow(t);
-        if (fullscreens.count(t->id) != 0) {   // the app's window was fullscreen when it closed (the broker remembers it)
+        // the app's window was fullscreen when it closed (the broker remembers it); the world's first window has to see first
+        // whether the desktop maximizes (its first configure)
+        t->awaitsFullscreen = false;
+        t->wantsFullscreen = fullscreens.count(t->id) != 0 && !maximizesKnown;
+        if (fullscreens.count(t->id) != 0 && maximizesKnown && !maximizes) {
             xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
             ALOGI("hwc3-wayland: task %d: fullscreen from the start", t->id);
         }
         if (minimized.erase(t->id) != 0) {
+            t->leaving = true;
+            keepPlace(t);
             xdg_toplevel_set_minimized(t->toplevel);
             ALOGI("hwc3-wayland: task %d: minimized from the start", t->id);
         }
@@ -3125,11 +3148,13 @@ void State::updateAway(Task* t) {
 }
 
 // KWin keeps with a window's place that it was minimized, and starts the app's next window minimized, whatever token opens
-// it: the session does not have the window while it is (mu held; at each change, as the world may end any time)
+// it: the session does not have the window while it is, from the request on, as the app may end before KWin tells of it
+// (mu held; at each change, as the world may end any time)
 void State::keepPlace(Task* t) {
     auto it = appSessions.find(t->appId);
-    if (!kwin || t->sessionName.empty() || t->away == (t->session == nullptr) || it == appSessions.end()) return;
-    if (t->away) {
+    const bool out = t->away || t->leaving;
+    if (!kwin || t->sessionName.empty() || out == (t->session == nullptr) || it == appSessions.end()) return;
+    if (out) {
         xdg_session_v1_remove_toplevel(it->second->session, t->sessionName.c_str());
         xdg_toplevel_session_v1_destroy(t->session);
         t->session = nullptr;
@@ -3257,7 +3282,7 @@ void State::destroyToplevel(Task* t) {
     t->layerX = INT32_MIN, t->framed = false;
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
-    t->suspended = false, t->entered = false, t->onOutputs = 0;
+    t->suspended = false, t->leaving = false, t->entered = false, t->onOutputs = 0;
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->placedDx = INT32_MIN;
 }

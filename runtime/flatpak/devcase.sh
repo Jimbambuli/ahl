@@ -26,6 +26,8 @@
 #   audio  audioserver, AudioService and the audio HAL on a private PipeWire (through the manifest right xdg-run/pipewire-0, named to the
 #          broker as AHL_PIPEWIRE), an app's bus, its AudioTrack plays (systest's step audio) through its own node of the
 #          PipeWire graph; the session's Realtime portal never answers (tests/smoke/portalhung.py) and the HAL does not wait for it
+#   pulse  the sound of audio on a desktop with PulseAudio and no PipeWire (a private pulseaudio, AHL_PULSEAUDIO; the manifest right pulseaudio): the app's
+#          AudioTrack is a sink input of its own at the default sink (natively the part devaudiopulse)
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
 #          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
@@ -120,6 +122,8 @@
 #   quit   the desktop's «Quit» as Plasma's background apps call it: ActivateAction("quit") of org.freedesktop.Application at
 #          the app ID, which the broker owns without a further right; the world shuts down, every process ends; the instances
 #          xdg-desktop-portal's background monitor lists (KDE's backend, KWin of the session) (natively the part quit)
+#   tray   a system tray on the session bus (tests/smoke/trayhost.py) gets AHL's icon through the manifest's right, reads the menu;
+#          its «Quit AHL» ends the world (natively the parts tray and quit)
 #   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
@@ -271,7 +275,7 @@ REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
 mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest clocktest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ] || [ $C = tray ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/persistlib.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/anr.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
@@ -307,6 +311,7 @@ HS=; if [ $C = download ] || [ $C = folders ]; then   # outside the Flatpak: the
 [ $C = crash ] && { rm -f $O/kill-want $O/kill-done; ( for i in $(seq 3000); do [ -e $O/kill-want ] && break; sleep 0.1; done; [ -e $O/kill-want ] || exit 0
   p=$(pgrep -f "ahl.D broker $RH/" | head -1); [ -n "$p" ] && kill -KILL $p; echo "killed ${p:-none}" > $O/kill-done ) & }
 [ $C = devall ] && flatpak override --user --device=all $ID
+export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native   # the manifest shares the sound server: never the machine's
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = net ] || [ '$C' = download ] || [ '$C' = folders ] || [ '$C' = setup ] || [ '$C' = setupneg ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
@@ -338,6 +343,9 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
     ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi; fi   # while the app runs (in.sh)
+  if [ '$C' = pulse ]; then export PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse AHL_PIPEWIRE=; AHL_TEST_SOUND=pulse
+    . '$S'/pwprivate.sh; sound_private '$O'; pw_null_sink out rate=48000 channels=2
+    ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; for k in sinks sink-inputs clients; do pactl -f json list $k > '$O'/pulse-$k.json 2>/dev/null; done ) & fi
   if [ '$C' = camera ] || [ '$C' = camdialog ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one (camdialog: the desktop'"'"'s, below)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     . '$S'/pwprivate.sh; pw_private '$O'
@@ -368,7 +376,7 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( while :; do if [ -s '$O'/shot-want ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-$(cat '$O'/shot-want).png > /dev/null 2>&1; rm -f '$O'/shot-want; fi; sleep 0.2; done ) & fi
-  if [ '$C' = splash ] || [ '$C' = quit ] || [ '$C' = print ]; then   # the desktop: KWin of this session
+  if [ '$C' = splash ] || [ '$C' = quit ] || [ '$C' = tray ] || [ '$C' = print ]; then   # the desktop: KWin of this session
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin; fi
   if [ '$C' = splash ]; then   # the splash screens as the desktop has them (until in.sh ends): first seen and gone (ms, pid), their status, a screenshot
@@ -396,6 +404,11 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
       flatpak ps --columns=instance,application,pid > '$O'/instances.txt 2>&1
       timeout 30 gdbus call --session --dest '$ID' --object-path /io/github/Jimbambuli/AHL --method org.freedesktop.Application.ActivateAction quit "[]" "{}" > '$O'/quit.txt 2>&1; echo "rc $?" >> '$O'/quit.txt
       for i in $(seq 300); do owner | grep -q false && break; sleep 0.1; done; owner > '$O'/quit-owner2.txt; : > '$O'/quit-done ) & fi
+  if [ '$C' = tray ]; then   # the desktop'"'"'s tray once the world runs, its click on «Quit AHL» (OUTDIR/quit-want)
+    ( for i in $(seq 1200); do [ -e '$O'/quit-want ] && break; sleep 0.25; done
+      mkfifo '$O'/tray.in; python3 -I '$S'/trayhost.py < '$O'/tray.in > '$O'/tray.txt 2>&1 & exec 5> '$O'/tray.in
+      line() { for i in $(seq 200); do grep -q "$1" '$O'/tray.txt && break; sleep 0.1; done; }
+      line "^icon"; echo menu >&5; line "^end"; echo "click Quit AHL" >&5; line "^gone"; exec 5>&-; : > '$O'/quit-done ) & fi
   if [ '$C' = arm64win ] || [ '$C' = microg ] || [ '$C' = gamepad ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -652,8 +665,8 @@ case $C in
     chk "the audio HAL's pid is one the broker sees (its portal sub-sandbox with --expose-pids): its uid by its start (getUidForPid)" "grep -qE 'IModule/default added by uid 1041 pid [1-9][0-9]* \(getUidForPid 1041\)' $O/broker.log"
     chk "SchedulingPolicyService runs (the list's step schedulingpolicy)" "grep -q 'system services: step schedulingpolicy ok' $O/broker.log"
     chk "with a Realtime portal that never answers, AudioService's step is done within 30 s" "grep -q '^owned' $O/portalhung.log && grep -qE 'system services: step audio ok [0-9]{1,4} ms|system services: step audio ok [12][0-9]{4} ms' $O/broker.log"
-    chk "the audio HAL has one client of its own at the sound server (the graph's clock), each app another" "[ \"\$(python3 -I -c 'import json,sys; p=[o[\"info\"][\"props\"] for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\"]; h=[c for c in p if c.get(\"application.process.binary\") == \"ahl_audio\"]; print(sum(1 for c in h if not c.get(\"android.uid\")), sum(1 for c in h if c.get(\"android.uid\")))' $O/pwdump.json)\" = '1 1' ]"
-    chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -aq 'AHAL_StreamPipeWire: open: output of app $U:io.github.jimbambuli.ahl.systest' $O/logcat.txt"
+    chk "the audio HAL has one client of its own at the sound server (the graph's clock), each app another" "[ \"\$(python3 -I -c 'import json,sys; p=[o[\"info\"][\"props\"] for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\"]; h=[c for c in p if c.get(\"application.process.binary\") == \"ahl_audio_pipewire\"]; print(sum(1 for c in h if not c.get(\"android.uid\")), sum(1 for c in h if c.get(\"android.uid\")))' $O/pwdump.json)\" = '1 1' ]"
+    chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -aq 'AHAL_StreamDesktop: open: output of app $U:io.github.jimbambuli.ahl.systest' $O/logcat.txt"
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
     chk "... of a client of its own named as the app on the desktop (its name, its package, its entry's icon), still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); q=\"io.github.jimbambuli.ahl.systest\"; p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; sys.exit(not (all(x.get(\"application.id\")==q and x.get(\"application.icon_name\")==\"$ID.\"+q for x in (p, c)) and c.get(\"application.name\")==\"Systest\" and str(c.get(\"android.uid\"))==\"$U\" and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json"
@@ -661,6 +674,19 @@ case $C in
     chk "an alarm with the default sound (RingtoneManager) plays to its end" "grep -q 'AUD case alarm none .* ok ' $O/logcat.txt"
     chk "canonical paths of the partitions' files are below their mount points in an app's sub-sandbox" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/logcat.txt | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
     chk "StorageStatsManager counts an app's files (natively the part contract)" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/logcat.txt";;
+  pulse)
+    chk "the Flatpak has the sound server's socket by its right pulseaudio" "grep -q '^socket yes' $O/pulse-in.txt"
+    chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
+    python3 -I - $O > $O/pulse-app.txt 2>&1 <<'PY'
+import json, sys
+l = lambda k: json.load(open(sys.argv[1] + '/pulse-' + k + '.json')); q = 'io.github.jimbambuli.ahl.systest'; s = {i['index']: i['name'] for i in l('sinks')}
+p = [i for i in l('sink-inputs') if i['properties'].get('android.package') == q]; c = {str(i['index']): i['properties'] for i in l('clients')}
+for i in p: print('input', s.get(i['sink']), '|'.join(str(c.get(str(i['client']), {}).get(k)) for k in ('application.name', 'application.id', 'android.package')))
+print('sinks', *sorted(s.values()))
+PY
+    chk "... as one sink input at the default sink, of a client named as the app ($(head -1 $O/pulse-app.txt)); no device of the machine" "[ \$(grep -c '^input ' $O/pulse-app.txt) = 1 ] && grep -qE '^input out [^|]+\|io.github.jimbambuli.ahl.systest\|io.github.jimbambuli.ahl.systest\$' $O/pulse-app.txt && grep -qx 'sinks out' $O/pulse-app.txt"
+    chk "an alarm with the default sound (RingtoneManager) plays to its end" "grep -q 'AUD case alarm none .* ok ' $O/logcat.txt"
+    sed 's/^/info   /' $O/pulse-in.txt >> $O/summary.txt;;
   mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
            # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
     N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
@@ -746,6 +772,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
     chk "... the broker's FUSE client on it (INIT answered); an app with READ_MEDIA_IMAGES lists the desktop's Documents by path through ahl.storage and opens its picture read only" "grep -q 'FUSE session, MediaProvider.s daemon' $O/broker.log && grep -q 'FILES st list /storage/emulated/0/Documents ok \\[.*desk-before.png' $O/app.txt && grep -q 'FILES st open /storage/emulated/0/Documents/desk-before.png ok size [1-9][0-9]* sha [0-9a-f]* readonly true' $O/app.txt"
     chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt"
+    chk "MANAGE_EXTERNAL_STORAGE: Android and its data, media and obb not moved, replaced or removed (EBUSY, as a mount); another directory there moves and goes" "[ \$(grep -cE 'FILES st (rename|rmdir) .* err 16\$' $O/app.txt) = 6 ] && grep -q 'FILES pa rename /storage/emulated/0/Android ok false' $O/app.txt && grep -q 'FILES st rename /storage/emulated/0/Android/other ok' $O/app.txt && [ \$(grep -cE 'FILES st rmdir .*/Download/(other|new) ok' $O/app.txt) = 2 ]"
     chk "an app that installs packages (its app op) writes another app's Android/obb, which has the file; without it neither, and never the other's Android/data" \
       "grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/allow.obb ok' $O/app.txt && grep -qE 'FILES pa list [^ ]*/obb/io.github.jimbambuli.ahl.files ok .allow.obb.$' $O/app.txt && grep -qE 'FILES pa write [^ ]*/obb/[^ ]*/deny.obb refused' $O/app.txt && [ \$(grep -cE 'FILES pa write [^ ]*/data/[^ ]* refused' $O/app.txt) = 2 ]";;
   starter)
@@ -932,6 +959,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "... the app reaches no system bus and not the helper's service, and opens no Bluetooth socket (AF_BLUETOOTH)" "[ \$(grep -c 'BT reach /.* false' $O/app2.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/app2.txt && grep -q 'BT try reach service = null' $O/app2.txt && [ \$(grep -cE 'BT try socket [03] = ErrnoException' $O/app2.txt) = 2 ]"
     chk "... pairing: BlueZ pairs with the desktop's agent, the pairing is kept as the world's own in its data" "grep -q 'BT createBond true' $O/app2.txt && grep -q 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12' $O/app2.txt && grep -q 'agent asks' $O/btfake.log && grep -qx '00:00:00:00:00:02' $O/bonds.txt"
     chk "... a GATT client: connected, services, MTU, read, write, an attribute's error, notifications, disconnected and connected again" "grep -q 'BT gatt services 0 3' $O/app2.txt && grep -q 'BT gatt mtu 185 0' $O/app2.txt && grep -q 'BT gatt read neu 0' $O/app2.txt && grep -q 'BT gatt read  15' $O/app2.txt && grep -q 'BT gatt notifications true' $O/app2.txt && [ \$(grep -c 'BT gatt state 0 2' $O/app2.txt) = 2 ] && grep -q 'BT try restricted = SecurityException' $O/app2.txt"
+    chk "... a characteristic is not read before the app has discovered the services, nor under a number that is none of the device's handles; nothing of it reaches BlueZ" "[ \"\$(grep 'BT gatt' $O/app2.txt | sed -n '/BT gatt undiscovered/{n;p}' | grep -c 'BT gatt read  8$')\" = 1 ] && [ \"\$(grep 'BT gatt' $O/app2.txt | sed -n '/BT gatt forged/{n;p}' | grep -c 'BT gatt read  1$')\" = 3 ] && ! grep -q 'ReadValue.*char0031\|char0031.*ReadValue' $O/btfake.log"
     chk "... RFCOMM by a service's UUID, BlueZ handing the sockets over: as a client (data both ways) and as a server (two peers)" "grep -q 'BT spp HELLO connected true to 00:00:00:00:00:02' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 one' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 two' $O/app2.txt && grep -q 'peer got antwort1' $O/btfake.log"
     chk "... an advertisement and a GATT service of an app at BlueZ; a central's read is answered by the app and the app's notification reaches it; both gone when the app stops them" "grep -q 'BT adv started' $O/app2.txt && grep -q \"central read b'value'\" $O/btfake.log && grep -q 'central notified \[42\]' $O/btfake.log && grep -q '^state .* adverts 1 profiles 0 apps 1 ' $O/btfake.log && [ \"\$(grep '^state ' $O/btfake.log | tail -1 | grep -c ' adverts 0 profiles 0 apps 0 ')\" = 1 ]"
     chk "... a headset the desktop has connected (BlueZ's A2DP transport) is an output device of Android's (TYPE_BLUETOOTH_A2DP, its name) and in the profile A2DP; gone when it goes" "grep -qE \"BT devcb added .*\[8 sink 'Kopfhörer'\" $O/app2.txt && grep -q 'BT audio a2dp connected \[00:00:00:00:00:02\] state 2' $O/app2.txt && grep -qE 'BT devcb removed .*\[8 sink' $O/app2.txt"
@@ -1067,6 +1095,17 @@ PY
     chk "... with the file types it views and edits (PDF, Android's image types, text), no catch-all or type it only shares" "grep -qx application/pdf $O/types.txt && grep -qx image/png $O/types.txt && grep -qx text/plain $O/types.txt && ! grep -qE '^\\*|^application/octet-stream\$|^audio/' $O/types.txt"
     chk "the portal's command with a PDF's path (--file-forwarding): the document portal's file, the app started, VIEW, written back too" "grep -qx 'rc 0' $O/open-test.pdf.txt && grep -qE 'OT view android.intent.action.VIEW application/pdf content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ bytes [0-9]+ head %PDF-1.4 pages 1' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT view written' $O/log/io.github.jimbambuli.ahl.open.log"
     chk "... with a text's path: EDIT, read, written back through the document portal into the desktop's file" "grep -qx 'rc 0' $O/open-note.txt.txt && grep -qE 'OT edit android.intent.action.EDIT text/plain content://.* read hello note' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT edit written' $O/log/io.github.jimbambuli.ahl.open.log && printf 'hello note\\nedited by Android\\n' | cmp -s - $O/note-after.txt"
+    chk "a pinned shortcut whose id and label have several lines: its entry at the portal has one command, the shortcut's start" "python3 -I - $O/launcher.log \$(cat $O/pin-hex) <<'PY'
+import ast, re, sys
+from gi.repository import GLib
+hx = sys.argv[2]; q = re.compile(r'''\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*\x27''')
+e = [ast.literal_eval(q.findall(l)[2]) for l in open(sys.argv[1]) if l.startswith('Install ') and '.shortcut.' + hx in l]
+assert len(e) == 1
+k = GLib.KeyFile(); k.load_from_data(e[0], len(e[0].encode()), 0); lines = e[0].splitlines()
+assert sum(l.startswith('Exec') for l in lines) == 1 and not any(l.startswith('X-Rest') for l in lines)
+assert k.get_string('Desktop Entry', 'Exec').endswith(' shortcut io.github.jimbambuli.ahl.st ' + hx)
+PY"
+    chk "... and that command starts it" "grep -q 'ST intent android.intent.action.VIEW data ahlst://pinned' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "uninstalled: its entry removed at the portal (Uninstall)" "grep -q '^Uninstall .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop' $O/launcher.log"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)
@@ -1089,6 +1128,9 @@ PY
     chk "ahl boot: the broker serves and owns $ID on the session bus (no further right)" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q true $O/quit-owner.txt && grep -q 'broker: $ID owned on the session bus' $O/broker.log"
     chk "the desktop's Quit (ActivateAction quit): answered, AOSP's shutdown, the world ends, the name with it" "grep -qx '()' $O/quit.txt && grep -q '^rc 0' $O/quit.txt && grep -q 'the desktop asks AHL to quit' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && grep -q false $O/quit-owner2.txt && grep -q '^ended' $O/quit-end.txt"
     grep -o "'instance': <'[^']*'>" $O/background.txt | sort -u | wc -l | sed 's/^/background apps of AHL (instances): /' >> $O/summary.txt;;
+  tray)
+    chk "the tray has AHL's icon (a name of the desktop's icon theme) and its menu" "grep -q '^item .* /StatusNotifierItem' $O/tray.txt && grep -q '^icon $ID-symbolic ' $O/tray.txt && grep -q 'enabled Quit AHL' $O/tray.txt"
+    chk "... Quit AHL: AOSP's shutdown, the world ends" "grep -q 'the user ends AHL (the tray)' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && grep -qx ended $O/quit-end.txt";;
   crash)
     chk "ahl list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
     chk "the broker is killed (as a crash ends it); the next command, at once, starts the services anew by itself and is answered" \

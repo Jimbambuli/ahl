@@ -223,6 +223,14 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.lmk.pressure_after_kill_min_score=701 \
     ro.lmk.kill_min_score=201 \
     ro.lmk.stall_limit_critical=70
+# What one app may take of the broker (vendor/ahl/rpc RpcLoader.cpp). RPC sessions: a process has one, a program it runs its own, an
+# isolated uid is one process; an app of many processes has some dozens. The private copies of files handed to other apps that are
+# still open (deleted files, those of a FUSE proxy): in memory, and in all.
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.ahl.rpc.sessions=128 \
+    ro.ahl.rpc.sessions_isolated=8 \
+    ro.ahl.copies.memory_mb=256 \
+    ro.ahl.copies.total_mb=4096
 # Android's media volume starts at its full level (bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
 # every other program of the desktop. AOSP's default is a phone's, a third of the steps (AudioService: 5 of 15, the volume

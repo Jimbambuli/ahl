@@ -52,7 +52,7 @@ final class RunAs {
                     "--seinfo=" + ai.seInfo + (ai.seInfoUser == null ? "" : ai.seInfoUser), "--instruction-set=x86_64", "--app-data-dir=" + ai.dataDir,
                     "--package-name=" + pkg, "--invoke-with", "exec /test/run-as -serve /dev/socket/" + name, "android.app.ActivityThread"));
             if (pid <= 0) return "the zygote of " + pkg + " answered " + pid;
-            try (android.net.LocalSocket h = SystemZygote.AppZygote.connect(z.socket.substring(0, z.socket.length() - "zygote".length()) + name)) {
+            try (android.net.LocalSocket h = connect(z.sockets + name)) {
                 h.setFileDescriptorsForSend(new java.io.FileDescriptor[] {s.getFileDescriptor()});
                 h.getOutputStream().write(pkg.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
@@ -66,5 +66,20 @@ final class RunAs {
         Thread t = new Thread(r, name);
         t.setDaemon(true);
         t.start();
+    }
+
+    /** a connection to the socket at path; one binding just now is waited for, up to 10 s */
+    private static android.net.LocalSocket connect(String path) throws java.io.IOException {
+        for (int i = 0; ; i++) {
+            android.net.LocalSocket c = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
+            try {
+                c.connect(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                return c;
+            } catch (java.io.IOException e) {
+                c.close();
+                if (i == 200) throw e;
+                android.os.SystemClock.sleep(50);
+            }
+        }
     }
 }

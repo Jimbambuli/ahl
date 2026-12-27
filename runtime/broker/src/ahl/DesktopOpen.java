@@ -14,7 +14,7 @@ import java.util.Map;
 final class DesktopOpen {
     static final String OPEN_URI = "org.freedesktop.portal.OpenURI", EMAIL = "org.freedesktop.portal.Email";
     private static final File BASE = new File("/data/system/desktop-open");
-    private static final long KEEP_MS = 86400000L;
+    private static final long KEEP_MS = 86400000L, FREE = 1L << 30;   // free space a copy leaves on the disk
 
     static void request(String what, Bundle x, int uid) {
         if (x == null) throw new IllegalArgumentException("desktop " + what + ": nothing given");
@@ -94,7 +94,7 @@ final class DesktopOpen {
         } finally { close(files); }
     }
 
-    /** The content of in as a file with its name (made safe; the type's extension if none) where the desktop can read it; copies of earlier opens older than a day are removed first */
+    /** The content of in as a file with its name (made safe; the type's extension if none) where the desktop can read it */
     private static File copy(ParcelFileDescriptor in, String name, String type) throws java.io.IOException {
         if (name == null || name.isEmpty()) name = "file";
         name = name.replaceAll("[/\\x00-\\x1f]", "_");
@@ -104,15 +104,28 @@ final class DesktopOpen {
             if (ext != null) name += "." + ext;
         }
         BASE.mkdirs();
+        clean();
+        File dir = new File(BASE, Long.toString(System.nanoTime(), 36));
+        if (!dir.mkdir()) throw new java.io.IOException("cannot make " + dir);
+        File f = new File(dir, name);
+        boolean done = false;
+        try (FileInputStream is = new FileInputStream(in.getFileDescriptor()); FileOutputStream os = new FileOutputStream(f)) {
+            byte[] b = new byte[1 << 16];
+            long n = 0, max = BASE.getUsableSpace() / 2;
+            for (int k; (k = is.read(b)) > 0; n += k) {
+                if (n > max || n % (1 << 24) < b.length && BASE.getUsableSpace() < FREE) throw new java.io.IOException("no space for it: " + n + " bytes copied");
+                os.write(b, 0, k);
+            }
+            done = true;
+        } finally { if (!done) { f.delete(); dir.delete(); } }
+        return f;
+    }
+    /** The copies older than a day go: at the world's start and with each new one */
+    static void clean() {
         File[] old = BASE.listFiles();
         if (old != null) for (File d : old) if (System.currentTimeMillis() - d.lastModified() > KEEP_MS) {
             File[] l = d.listFiles(); if (l != null) for (File e : l) e.delete();
             d.delete();
         }
-        File dir = new File(BASE, Long.toString(System.nanoTime(), 36));
-        if (!dir.mkdir()) throw new java.io.IOException("cannot make " + dir);
-        File f = new File(dir, name);
-        try (FileInputStream is = new FileInputStream(in.getFileDescriptor()); FileOutputStream os = new FileOutputStream(f)) { is.transferTo(os); }
-        return f;
     }
 }

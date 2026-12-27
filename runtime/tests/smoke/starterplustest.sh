@@ -27,6 +27,18 @@ n=$(new $L); chk "a web link of an app: the desktop's browser" '$CLI $P -- --es 
 n=$(new $L); SN=$(new $SL); ES=$DATA/applications/io.github.Jimbambuli.AHL.$P.shortcut.pinned.desktop
 chk "requestPinShortcut: the starter confirms, the app gets the result" '$CLI $P -- --es cmd pin > /dev/null; swait $L $n "ST pin supported true requested true" 20 && swait $SL $SN "ST pin shortcut pinned Pinned one valid true accepted true" 20 && swait $L $n "ST pin result 1" 20'
 chk "... its desktop entry starts the shortcut" 'for i in $(seq 50); do [ -f $ES ] && break; sleep 0.1; done; grep -qx "Name=Pinned one" $ES && grep -q "^Exec=.* shortcut $P pinned$" $ES && n=$(new $L) && eval "$(sed -n "s/^Exec=//p" $ES)" > /dev/null 2>&1 && swait $L $n "ST intent android.intent.action.VIEW data ahlst://pinned" 10'
+# an id and a label of several lines: one entry with one command, which starts that shortcut
+ID=$'two "$HOME"\nExec=/usr/bin/false\nX-Rest=ü'; HEX=x$(printf %s "$ID" | od -An -v -tx1 | tr -d ' \n'); EH=$DATA/applications/io.github.Jimbambuli.AHL.$P.shortcut.$HEX.desktop
+# as GLib reads it, the last of equal keys
+key() { python3 -I -c 'import sys; from gi.repository import GLib; k = GLib.KeyFile(); k.load_from_file(sys.argv[1], 0); print(k.get_string("Desktop Entry", sys.argv[2]))' "$1" $2; }
+one() { key $EH Exec | grep -q " shortcut $P $HEX$" && [ $(grep -c "^Exec" $EH) = 1 ] && ! grep -q "^X-Rest" $EH; }
+n=$(new $L); $CLI $P -- --es cmd pin --es id "$ID" > /dev/null; swait $L $n "ST pin result" 20; for i in $(seq 50); do [ -f $EH ] && break; sleep 0.1; done
+chk "a shortcut whose id and label have several lines: its entry has one command" 'one && [ "$(key $EH Name)" = "Pinned two \"\$HOME\" Exec=/usr/bin/false X-Rest=ü" ]'
+chk "... which starts it" 'n=$(new $L) && eval "$(key $EH Exec)" > /dev/null 2>&1 && swait $L $n "ST intent android.intent.action.VIEW data ahlst://pinned" 10'
+# an entry with another command: written again at the next start of the world, the others stay
+sed -i 's|^Exec=.*|Exec=/usr/bin/false\nX-Rest=1|' $EH; M=$(stat -c %i $ES)
+$CLI stop > /dev/null 2>&1; $CLI $P > /dev/null 2>&1
+chk "the world's next start writes an entry with another command again, only that one" 'for i in $(seq 100); do one && break; sleep 0.1; done; one && [ $M = $(stat -c %i $ES) ]'
 kill $PP
 cat $O/summary.txt
 [ $ok = 0 ]

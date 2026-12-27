@@ -251,7 +251,7 @@ final class Shell {
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
                 try {
                     if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
-                            .startShortcut("com.android.shell", a[1], null, a[2], null, null, 0)) { log("Error: shortcut " + a[2] + " of " + a[1] + " not started"); return 1; }
+                            .startShortcut("com.android.shell", a[1], null, DesktopEntries.shortcutId(a[2]), null, null, 0)) { log("Error: shortcut " + a[2] + " of " + a[1] + " not started"); return 1; }
                 } catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
                 return 0;
             }

@@ -15,6 +15,7 @@ block = b''.join(struct.pack('<h', int(12000 * math.sin(2 * math.pi * 330 * i / 
 while True: f.write(block); f.flush(); time.sleep(0.1)" & MIC=$!
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/call.apk $B/call2.apk; added $P; added $Q
+timeout 60 bash $B/box.sh am config put io.github.jimbambuli.ahl.settings background 30 > /dev/null 2>&1   # the shortest time without an open app (ahl.DeviceLife)
 for p in $P $Q; do for r in POST_NOTIFICATIONS RECORD_AUDIO; do sh package grant $p android.permission.$r; done; done > $O/grant.txt 2>&1
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!; T0=$(date +%s%3N)
 c() { sh activity broadcast --include-stopped-packages -n $1/$P.Cmd --es do $2 >> $O/drive.txt 2>&1; }   # PACKAGE COMMAND
