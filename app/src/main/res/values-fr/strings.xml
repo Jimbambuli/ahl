@@ -11,8 +11,10 @@
     <string name="sort_started">Dernier lancement</string>
     <string name="get_apps">Obtenir des applications (Aurora Store)</string>
     <string name="setup_microg">Configurer microG…</string>
-    <string name="background">Garder les services Android prêts en arrière-plan</string>
-    <string name="background_hint">Les applications démarrent plus vite ; utilise en permanence un peu plus de mémoire.</string>
+    <string name="background">Continuer sans appli ouverte</string>
+    <string name="background_always">Toujours</string>
+    <string name="background_hint">AHL s\'arrête après ce délai une fois la dernière appli fermée. Ensuite, les messages, les rappels et les téléchargements planifiés des applis n\'arrivent que lorsque vous rouvrez une appli. AHL reste actif tant qu\'une musique, un appel, une navigation ou un téléchargement est en cours ou qu\'un réveil est réglé.</string>
+    <string name="background_hint_always">AHL reste actif et démarre avec la session du bureau. C\'est la seule façon de recevoir les messages de manière fiable sans appli ouverte. Utilise en permanence un peu de mémoire.</string>
     <string name="about">À propos d’AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">aucune valeur signalée</string>
@@ -265,9 +267,9 @@
     <string name="privacy_location_none">Le bureau n\'a pas de service de localisation</string>
     <string name="privacy_not_asked">Pas encore demandé</string>
     <string name="privacy_autostart">Démarrer avec la session du bureau</string>
-    <string name="privacy_autostart_entry">Autorisé : AHL démarre avec la session tant que des alarmes ou des tâches d\'applis sont en attente</string>
+    <string name="privacy_autostart_entry">Autorisé : AHL démarre avec la session, car un réveil est réglé ou il reste toujours actif</string>
     <string name="privacy_autostart_refused">Refusé par le bureau</string>
-    <string name="privacy_autostart_none">Inutile pour l\'instant : aucune alarme ni tâche en attente</string>
+    <string name="privacy_autostart_none">Inutile pour l\'instant : aucun réveil n\'est réglé et AHL ne reste pas toujours actif</string>
     <string name="privacy_desktop_text">Le bureau conserve ces décisions. Elles se modifient dans les paramètres du bureau pour les applications et leurs autorisations.</string>
     <string name="privacy_android">Confidentialité</string>
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
@@ -310,7 +312,7 @@
     <string name="splash_screen">Écran de démarrage</string>
     <string name="splash_screen_hint">Affiche AHL et la progression du démarrage, du clic jusqu\'à l\'ouverture de la fenêtre de l\'application.</string>
     <string name="desktop_start">Arrière-plan et démarrage automatique</string>
-    <string name="desktop_autostart_text">Tant que des alarmes ou des tâches d\'applis sont en attente, AHL s\'ajoute au démarrage automatique du bureau pour qu\'elles s\'exécutent après la prochaine connexion.</string>
+    <string name="desktop_autostart_text">Tant qu\'un réveil est réglé, ou s\'il reste toujours actif, AHL s\'ajoute au démarrage automatique du bureau pour être actif après la prochaine connexion.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Chaque widget dans sa propre fenêtre sur le bureau</string>
     <!-- About AHL -->

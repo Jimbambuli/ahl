@@ -11,8 +11,10 @@
     <string name="sort_started">Ultimo avvio</string>
     <string name="get_apps">Ottieni app (Aurora Store)</string>
     <string name="setup_microg">Configura microG…</string>
-    <string name="background">Tieni pronti i servizi Android in background</string>
-    <string name="background_hint">Le app si avviano più rapidamente; richiede sempre un po’ più di memoria.</string>
+    <string name="background">Resta attivo senza app aperte</string>
+    <string name="background_always">Sempre</string>
+    <string name="background_hint">Trascorso questo tempo dalla chiusura dell\'ultima app, AHL termina. Da quel momento messaggi, promemoria e download pianificati delle app arrivano solo quando apri di nuovo un\'app. AHL resta attivo finché sono in corso musica, una chiamata, la navigazione o un download, oppure è impostata una sveglia.</string>
+    <string name="background_hint_always">AHL resta attivo e si avvia con la sessione del desktop. Solo così i messaggi arrivano in modo affidabile senza un\'app aperta. Richiede sempre un po\' di memoria.</string>
     <string name="about">Informazioni su AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nessun valore segnalato</string>
@@ -265,9 +267,9 @@
     <string name="privacy_location_none">Il desktop non ha un servizio di localizzazione</string>
     <string name="privacy_not_asked">Non ancora richiesto</string>
     <string name="privacy_autostart">Avvia con la sessione del desktop</string>
-    <string name="privacy_autostart_entry">Consentito: AHL si avvia con la sessione finché sono in attesa sveglie o attività delle app</string>
+    <string name="privacy_autostart_entry">Consentito: AHL si avvia con la sessione perché è impostata una sveglia o perché resta sempre attivo</string>
     <string name="privacy_autostart_refused">Rifiutato dal desktop</string>
-    <string name="privacy_autostart_none">Non necessario ora: nessuna sveglia o attività in attesa</string>
+    <string name="privacy_autostart_none">Non necessario ora: nessuna sveglia è impostata e AHL non resta sempre attivo</string>
     <string name="privacy_desktop_text">Il desktop conserva queste decisioni. Si modificano nelle impostazioni del desktop per le applicazioni e le relative autorizzazioni.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
@@ -310,7 +312,7 @@
     <string name="splash_screen">Schermata di avvio</string>
     <string name="splash_screen_hint">Mostra AHL e l\'avanzamento dell\'avvio dal clic fino all\'apertura della finestra dell\'app.</string>
     <string name="desktop_start">Background e avvio automatico</string>
-    <string name="desktop_autostart_text">Finché sono in attesa sveglie o attività delle app, AHL si inserisce nell\'avvio automatico del desktop, così vengono eseguite dopo il prossimo accesso.</string>
+    <string name="desktop_autostart_text">Finché è impostata una sveglia, o se resta sempre attivo, AHL si inserisce nell\'avvio automatico del desktop, così è attivo dopo il prossimo accesso.</string>
     <string name="desktop_widgets">Widget</string>
     <string name="desktop_widgets_hint">Ogni widget in una finestra propria sul desktop</string>
     <!-- About AHL -->

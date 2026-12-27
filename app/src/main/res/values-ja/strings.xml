@@ -11,8 +11,10 @@
     <string name="sort_started">最終起動</string>
     <string name="get_apps">アプリを入手 (Aurora Store)</string>
     <string name="setup_microg">microG をセットアップ…</string>
-    <string name="background">Android サービスをバックグラウンドで待機させる</string>
-    <string name="background_hint">アプリの起動が速くなりますが、常に少し多くのメモリを使用します。</string>
+    <string name="background">アプリを開いていないときの動作時間</string>
+    <string name="background_always">常に</string>
+    <string name="background_hint">最後のアプリを閉じてからこの時間が経つと、AHL は終了します。その後、アプリのメッセージ、リマインダー、予定されたダウンロードは、次にアプリを開くまで届きません。音楽、通話、ナビ、ダウンロードの実行中や、アラームの設定中は、AHL は終了しません。</string>
+    <string name="background_hint_always">AHL は動作し続け、デスクトップ セッションとともに起動します。アプリを開いていなくてもメッセージが確実に届くのは、この設定だけです。常に少しメモリを使用します。</string>
     <string name="about">AHL について</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>
@@ -261,9 +263,9 @@
     <string name="privacy_location_none">デスクトップに位置情報サービスがありません</string>
     <string name="privacy_not_asked">まだ確認されていません</string>
     <string name="privacy_autostart">デスクトップ セッションとともに起動</string>
-    <string name="privacy_autostart_entry">許可: アプリのアラームやジョブが待機している間、AHL はセッションとともに起動します</string>
+    <string name="privacy_autostart_entry">許可: アラームが設定されているか、常に動作する設定のため、AHL はセッションとともに起動します</string>
     <string name="privacy_autostart_refused">デスクトップが拒否しました</string>
-    <string name="privacy_autostart_none">現在は不要: 待機中のアラームやジョブはありません</string>
+    <string name="privacy_autostart_none">現在は不要: アラームは設定されておらず、常に動作する設定でもありません</string>
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
@@ -306,7 +308,7 @@
     <string name="splash_screen">スプラッシュ画面</string>
     <string name="splash_screen_hint">クリックからアプリのウィンドウが開くまで、AHL と起動の進行状況を表示します。</string>
     <string name="desktop_start">バックグラウンドと自動起動</string>
-    <string name="desktop_autostart_text">アプリのアラームやジョブが待機している間、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に実行されるようにします。</string>
+    <string name="desktop_autostart_text">アラームが設定されている間、または常に動作する設定の場合、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に動作するようにします。</string>
     <string name="desktop_widgets">ウィジェット</string>
     <string name="desktop_widgets_hint">各ウィジェットをデスクトップ上の独立したウィンドウで表示</string>
     <!-- About AHL -->
