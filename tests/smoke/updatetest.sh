@@ -1,5 +1,5 @@
 # Smoke test "update" (sourced by pkg.sh, AHL_TEST_CLI: the AppImage): AHL's update as a user has it, from AHL Settings. AHL_UPDATE_DIR: new.AppImage (another build, signed with the same key)
-# and foreign.AppImage (with another key), each with its .zsync; all look at http://127.0.0.1:8099/ahl.AppImage.zsync, where this serves them. The file, the signatures and what can go wrong: tests/updates.sh. The screen has room for two windows side by side (parts/update.part)
+# foreign.AppImage (with another key) and older.AppImage (the same key, an older version), each with its .zsync; all look at http://127.0.0.1:8099/ahl.AppImage.zsync, where this serves them. The file, the signatures and what can go wrong: tests/updates.sh. The screen has room for two windows side by side (parts/update.part)
 P=io.github.jimbambuli.ahl.settings Q=io.github.jimbambuli.ahl.hello B=$T/broker K=$AHL_HOME ok=0; : > $O/summary.txt; : > $O/steps.txt; : > $O/drive.txt
 mkdir -p $O/app $O/www; cp --reflink=auto $CLI $O/app/ahl.AppImage; A=$O/app/ahl.AppImage CLI=$O/app/ahl.AppImage; V1=$($A --version) V2=$($AHL_UPDATE_DIR/new.AppImage --version); ln -sfn $A $K.AppImage   # (--version sets the link, too)
 serve() { cp --reflink=auto $AHL_UPDATE_DIR/$1.AppImage $O/www/ahl.AppImage; cp $AHL_UPDATE_DIR/$1.AppImage.zsync $O/www/ahl.AppImage.zsync; }
@@ -23,6 +23,8 @@ taprow update_often; sleep 1; shot often; tap_() { v=$(views . | python3 -I $B/v
 $K.AppImage --install $B/hello.apk > $O/install.txt 2>&1; $K.AppImage $Q > /dev/null 2>&1; sleep 2; W0=$(cat $K/run/version | sha256sum); pid=$(pgrep -f "ahl.D broker $K" | head -1)
 serve foreign; waitview update_go 10; taprow update_go; until_ 120 '[[ "$(state state)" = failed ]]'; sleep 1; shot foreign
 chk "one signed with another key is refused, and said ($(state why); $(txt update_state | head -1))" "[ \"$(state why)\" = signature ] && same $A $AHL_TEST_CLI && [ \"\$(ls -A $O/app)\" = ahl.AppImage ]"
+serve older; : > $O/web.txt; taprow update_go; until_ 5 '[ "$(state state)" = loading ]'; until_ 120 '[[ "$(state state)" = failed ]]'; sleep 1; shot older
+chk "an older AHL with the right signature is refused, and said ($(state why); $(txt update_state | head -1))" "[ \"$(state why)\" = older ] && same $A $AHL_TEST_CLI && [ \"\$(ls -A $O/app)\" = ahl.AppImage ]"
 serve new; rate 40000; : > $O/web.txt; taprow update_go; until_ 60 '[ "$(state state)" = loading ] && [ "$(state loaded)" -gt 0 ] 2> /dev/null'; sleep 1; shot loading
 chk "it shows how far it is ($(state loaded) of $(state size) bytes)" "[ \"$(state size)\" -gt 0 ] && [ -n \"\$(txt update_amount)\" ]"
 taprow update_go; until_ 10 '[ "$(state state)" = found ]'; chk "cancelled: AHL's file is as it was" "[ \"$(state state)\" = found ] && same $A $AHL_TEST_CLI && [ \"\$(ls -A $O/app)\" = ahl.AppImage ]"

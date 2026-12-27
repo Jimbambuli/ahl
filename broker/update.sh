@@ -1,7 +1,7 @@
 # update.sh: AHL's own updates (sourced by ahl). AppImageUpdate's appimageupdatetool (update/ in the AppImage) does them: it looks for one, loads only what differs and
-# compares the signatures. Here is when it looks, that AHL's file stays as it is until the tool has accepted the new one, and what AHL Settings shows.
+# compares the signatures. Here is that no older AHL is taken, when it looks, that AHL's file stays as it is until the tool has accepted the new one, and what AHL Settings shows.
 # Only a signed AppImage has update/key (appimage/build.sh) and updates: the tool takes any file as the update of an unsigned one.
-#   $W/updates: for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state idle|checking|current|found|loading|ready|failed, why net|signature|write|space|gnupg,
+#   $W/updates: for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state idle|checking|current|found|loading|ready|failed, why net|signature|older|write|space|gnupg,
 #               checked (the last look that got an answer, in seconds), loaded and size (bytes of the differences), file (AHL's), old (the previous one), self (the file this is about)
 #   $AHL_RUN/update.fifo: a line per request: check, load, cancel, due (look if the time has come). It is there while updates are possible
 UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_TOOL=$T/update/appimageupdatetool
@@ -31,11 +31,22 @@ update_check() {
   case $r in 0|1) UP[checked]=$(date +%s); [ $r = 0 ] && up_state current || up_state found;; *) [ -n "$1" ] || up_state failed net;; esac
 }
 
+# AHL's version in an AppImage: FILE DIR (to unpack in). Out of the signed image, not by a name; the AppImage's own runtime reads it, a desktop may have no unsquashfs
+update_version() {
+  rm -rf --one-file-system "$2"; mkdir "$2" || return 1
+  (cd "$2" && env -u TARGET_APPIMAGE timeout 60 "$1" --appimage-extract ahl/data/version < /dev/null > /dev/null 2>&1; cat squashfs-root/ahl/data/version 2> /dev/null)
+}
+# is version $1 before $2? 1.0.0-beta.2-dev+COMMIT < 1.0.0-beta.2 < 1.0.0-beta.10 < 1.0.0-rc.1 < 1.0.0; builds of one version (what is after the +) are equal
+update_older() {
+  local a=${1%%+*} b=${2%%+*}; a=${a//-/\~} b=${b//-/\~}
+  [ "$a" != "$b" ] && [ "$(printf '%s\n' "$a" "$b" | LC_ALL=C sort -V | head -1)" = "$a" ]
+}
+
 hundredths() { local i=${1%%.*} f=; [[ $1 != *.* ]] || f=${1#*.}; f=${f}00; H=$((10#${i:-0} * 100 + 10#${f:0:2})); }
 # the tool works on a second name of the file in a directory beside it; the finished one takes the file's place at once. The world that runs goes on with the old
 # file, which stays under a name of its own. What a broken connection leaves (*.part) the tool uses the next time
 update_load() {
-  local f d n s old c r=0 log= base= last= moved=$SECONDS told= size need got
+  local f d n s old v w c r=0 log= base= last= moved=$SECONDS told= size need got
   f=$(readlink -f "$CLI") d=${f%/*} n=${f##*/}; s=$d/.$n.update old=$d/${n%.AppImage}-old.AppImage
   unset UP[loaded] UP[size]; UP[file]=$f
   command -v gpg > /dev/null || { up_state failed gnupg; return; }
@@ -65,7 +76,10 @@ update_load() {
   r=0; wait $UPDATE_PID || r=$?; exec 5<&-
   echo "appimageupdatetool: $r"
   if [ $r = 0 ] && [[ $log == *"New AppImage signature validation report"* ]]; then
-    if [ -f "$s/$n" ] && ! [ "$s/$n" -ef "$f" ] && { ln -fT "$f" "$old" || cp --reflink=auto -p "$f" "$old"; } && mv -fT "$s/$n" "$f"; then
+    # an older AHL with a good signature is no update; who wants it back starts its file
+    v=$(update_version "$f" "$s/v") w=$(update_version "$s/$n" "$s/v"); echo "AHL $v -> ${w:-no version}"
+    if [ -z "$w" ] || update_older "$w" "$v"; then up_state failed older
+    elif [ -f "$s/$n" ] && ! [ "$s/$n" -ef "$f" ] && { ln -fT "$f" "$old" || cp --reflink=auto -p "$f" "$old"; } && mv -fT "$s/$n" "$f"; then
       UP[old]=$old UP[self]=$(update_self); up_state ready
     else up_state failed write; fi
   elif [ $r = 0 ] && [[ $log == *"Update not required"* ]]; then up_state current
