@@ -490,8 +490,9 @@ final class WindowBar {
             actions.removeAllViews();
             if (params == null || params.getActions() == null) return;
             for (android.app.RemoteAction a : params.getActions()) {
-                Drawable d = Icons.drawable(a.getIcon(), ctx);
-                ImageButton b = button(d != null ? d : square(dpi / 160f, 4, 12, 0), a.getContentDescription() != null ? a.getContentDescription().toString() : a.getTitle().toString());
+                android.graphics.Bitmap d = Icons.bitmap(a.getIcon(), ctx, px(24));
+                if (d != null) d.setDensity(android.graphics.Bitmap.DENSITY_NONE);   // its size is in pixels here
+                ImageButton b = button(d != null ? new android.graphics.drawable.BitmapDrawable(ctx.getResources(), d) : square(dpi / 160f, 4, 12, 0), a.getContentDescription() != null ? a.getContentDescription().toString() : a.getTitle().toString());
                 b.setImageTintList(ColorStateList.valueOf(0xffffffff));
                 b.setBackground(null);
                 b.setEnabled(a.isEnabled());
@@ -533,12 +534,11 @@ final class WindowBar {
             for (LinearLayout x : new LinearLayout[] {start, end}) { x.setGravity(Gravity.CENTER_VERTICAL); x.setPadding(edge, 0, edge, 0); }
             if (back) {
                 // the app's icon before Back, where a desktop's title bar has it: as large as a button in KDE's style, 16 dp in GNOME's, else WMShell's 24 dp
-                Drawable ic = appIcon(i);
-                int backW = desk ? px(l.back) : height;
+                int backW = desk ? px(l.back) : height, box = desk ? size : height, pad = l.kind.equals("kde") ? 0 : (box - px(desk ? 16 : 24)) / 2;
+                android.graphics.Bitmap ic = appIcon(i, box - 2 * pad);
                 if (ic != null) {
-                    int box = desk ? size : height, pad = l.kind.equals("kde") ? 0 : (box - px(desk ? 16 : 24)) / 2;
                     android.widget.ImageView iv = new android.widget.ImageView(ctx);
-                    iv.setImageDrawable(ic);
+                    iv.setImageBitmap(ic);
                     iv.setPadding(pad, pad, pad, pad);
                     start.addView(iv, new LinearLayout.LayoutParams(box, box));
                     D.log("window bar: task " + b.task + ": caption: the app's icon " + (box - 2 * pad) + " px at " + (edge + pad) + ", Back "
@@ -598,10 +598,11 @@ final class WindowBar {
             if (bars.task < 0) new SurfaceControl.Transaction().setPosition(root, frame != null ? frame.left : 0, (frame != null ? frame.top : 0) - height).apply();
         }
 
-        private Drawable appIcon(ActivityManager.RunningTaskInfo i) {
+        /** drawn here once: an icon that fails only when a view draws it would fail at every frame */
+        private android.graphics.Bitmap appIcon(ActivityManager.RunningTaskInfo i, int px) {
             android.content.ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
             if (base == null) return null;
-            try { return Icons.drawable(ctx.getPackageManager().getActivityInfo(base, 0), ctx.getPackageManager()); }
+            try { return Icons.bitmap(ctx.getPackageManager().getActivityInfo(base, 0), ctx.getPackageManager(), Math.max(px, 1)); }
             catch (android.content.pm.PackageManager.NameNotFoundException e) { return null; }
         }
 

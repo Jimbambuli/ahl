@@ -39,6 +39,10 @@ A HAL that needs Linux libraries (glibc: PipeWire, D-Bus) has two parts: a progr
 in the HAL's sandbox, and a small helper (glibc, `native/`) outside it, which has the desktop's side, starts the HAL and hands it
 a socket (`box.sh hal`). The parts below are of this kind.
 
+A helper that ends takes its HAL with it, and the broker starts both again, as init does a service that ends: 5 s from start to
+start, doubled up to 60 s for one that ends again and again (`ahl.Hals`). The codec helper's decoding process, which reads what
+apps give it, is started again by the helper; the codecs then open end with an error.
+
 ## A HAL of AHL's own on AOSP's library: the audio HAL
 
 AOSP's reference audio HAL (`libaudioserviceexampleimpl`, unchanged) with a primary module of AHL's (`hal/audio`), a program of

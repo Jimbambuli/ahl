@@ -11,8 +11,24 @@ import java.nio.file.Paths;
 public final class D {
     /** «Verbose logs» (AHL Settings): every line. Off, the default: broker.log, device.log and the HALs' logs only with warnings, errors and crashes, an app's log at most 2 MB. */
     static volatile boolean verbose;
-    static void log(String s) { if (verbose) System.err.println("D " + s); }
-    static void warn(String s) { System.err.println("D " + s); }
+    static void log(String s) { if (verbose) warn(s); }
+    static void warn(String s) { System.err.println("D " + s); keepSmall(); }
+
+    private static final java.util.concurrent.atomic.AtomicLong LOOKED = new java.util.concurrent.atomic.AtomicLong();
+    /** broker.log (this process' standard error) and device.log under their limit as the others: processes hold them open to append, so what they have goes to NAME.log.1 and they begin anew in place. Looks every 10 s at most. */
+    static void keepSmall() {
+        long now = android.os.SystemClock.uptimeMillis(), last = LOOKED.get();
+        if (now - last < 10_000 || !LOOKED.compareAndSet(last, now)) return;
+        for (String n : new String[] {"broker", "device"}) {
+            java.io.File f = logPath(n);
+            if (f.length() <= logLimit()) continue;
+            try (java.io.RandomAccessFile all = new java.io.RandomAccessFile(f, "rw")) {
+                try { Files.copy(f.toPath(), Paths.get(f + ".1"), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+                catch (java.io.IOException e) { if (f.length() < 4 * logLimit()) throw e; }   // a full disk: rather without the older lines
+                all.setLength(0);
+            } catch (java.io.IOException e) { }   // looked at again
+        }
+    }
 
     static long rssKb() {
         try {
@@ -25,6 +41,23 @@ public final class D {
     static void setServiceManager(Object sm) throws ReflectiveOperationException {
         java.lang.reflect.Field f = Class.forName("android.os.ServiceManager").getDeclaredField("sServiceManager");
         f.setAccessible(true); f.set(null, sm);
+    }
+
+    static void thread(String name, Runnable r) {
+        Thread t = new Thread(r, name);
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** One thread for work on what apps and the desktop hand over: a task that fails, however, is only logged. An uncaught exception would end the broker. */
+    static java.util.concurrent.ExecutorService worker(String name) {
+        return new java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, name); t.setDaemon(true); return t;
+        }) {
+            @Override public void execute(Runnable r) {
+                super.execute(() -> { try { r.run(); } catch (Throwable e) { warn("broker: " + name + ": " + android.util.Log.getStackTraceString(e)); } });
+            }
+        };
     }
 
     static long ms(long t0) { return (System.nanoTime() - t0) / 1000000; }
@@ -45,11 +78,11 @@ public final class D {
     static void follow(java.lang.Process p, String name) {
         Thread t = new Thread(() -> {
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
-                    java.io.FileOutputStream o = new java.io.FileOutputStream(logFile(name), true)) {
+                    LogFile o = new LogFile(name)) {
                 for (String l; (l = r.readLine()) != null; ) {
                     java.util.regex.Matcher m = verbose ? null : LEVEL.matcher(l);
                     if (m != null && m.matches() && "VDI".contains(m.group(1))) continue;
-                    o.write((l + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    o.line(l);
                 }
             } catch (java.io.IOException e) { warn("broker: log of " + name + ": " + e); }
         }, "log " + name);

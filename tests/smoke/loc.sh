@@ -68,6 +68,9 @@ portal_up 1; wstart w1
 mark; start w1-listen $P/.Main; step w1-listening 'LOC listening' 30; step w1-nogps 'LOC no gps provider' 5
 fstep w1-geoclue-started '^call Start client' 1 30
 c fix 47.3769 8.5417 30; step w1-desktop 'LOC location network 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' 30
+# the desktop helper ends (as if it crashed): the portal's session of its connection too, and there is a new one
+pkill -KILL -s $BW -x ahl_desktop; fstep w1-helper-session '^call Start client' 2 40; sleep 1
+c fix 47.4 8.6 30; step w1-helper-place 'LOC location network 47.4000 8.6000 acc 30' 30
 sleep 1.5; c gpsfix 47.3771 8.5419 8 420; step w1-receiver-network 'LOC location network 47.3771 8.5419 acc 8 alt 420' 20
 for i in $(seq 50); do grep -qx 'gnss 1' $WH/broker/system/ahl-location 2>/dev/null && break; sleep 0.1; done
 cp $WH/broker/system/ahl-location $O/w1-gnss-file.txt 2>/dev/null
@@ -116,7 +119,7 @@ chk "world 1 (mode desktop, no receiver): no GPS feature, no GPS provider" "grep
 chk "world 2 (mode gps): the GPS feature and provider, AHL's GNSS" "grep -q 'LOC feature location true gps true' $O/w2-list.txt && grep -q 'LOC providers .*gps' $O/w2-list.txt && grep -q 'LOC model \"AHL: the place set by hand or the desktop.s receiver\" .* measurements false' $O/w2-list.txt"
 chk "world 3 (mode desktop, the desktop's receiver noted): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w3-list.txt && grep -q 'LOC providers .*gps' $O/w3-list.txt"
 chk "world 4 (no portal, mode gps): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w4-list.txt && grep -q 'LOC providers .*gps' $O/w4-list.txt"
-for s in w1-listening w1-nogps w1-geoclue-started w1-desktop w1-receiver-network w1-manual-session-ends w1-manual-place w1-manual-no-desktop w1-gps-place w1-gps-no-gps \
+for s in w1-listening w1-nogps w1-geoclue-started w1-desktop w1-helper-session w1-helper-place w1-receiver-network w1-manual-session-ends w1-manual-place w1-manual-no-desktop w1-gps-place w1-gps-no-gps \
          w2-listening w2-gps w2-network w2-no-desktop w2-still-gps w2-still-network w2-manual-no-gps w2-manual-network \
          w3-listening w3-geoclue-started w3-wifi-network w3-wifi-no-gps w3-receiver-gps w3-receiver-network w3-manual-no-gps w3-manual-network w3-manual-no-desktop \
          w4-listening w4-gps w4-network w4-desktop-network w4-desktop-no-gps w4-cleared; do chk "step $s" "stepped $s"; done

@@ -106,7 +106,7 @@ pageschk wired $O/logcat1.txt "wired, the Wi-Fi device beside it"
 chk "while the module takes the desktop's Wi-Fi: the user restrictions DISALLOW_CHANGE_WIFI_STATE, CONFIG_WIFI, ADD_WIFI_CONFIG" \
   "urs $O/user1.txt | grep -q no_change_wifi_state && urs $O/user1.txt | grep -q no_config_wifi && urs $O/user1.txt | grep -q no_add_wifi_config"
 # the same world again, the module's switch off (a static overlay)
-mkdir -p $O/product; cp -rs $T/device/system/product/. $O/product/ 2>/dev/null || cp -rs $(readlink -f $T/device)/system/product/. $O/product/
+mkdir -p $O/product; cp -rL --reflink=auto $T/device/system/product/. $O/product/   # (no links: PackageManager reads no APK through one, and without the product's packages the services do not get ready)
 mkdir -p $O/product/overlay; cp $B/wifioff.apk $O/product/overlay/AhlTestWifiOff.apk
 WH=$H world_start --ro-bind $O/product /app/ahl/device/system/product
 sleep 3
@@ -115,5 +115,5 @@ sh overlay list com.android.wifi.resources > $O/overlay2.txt 2>&1
 WKEEP=0 world_stop
 chk "the module's switch off (a product's overlay): WifiService does not take the desktop's Wi-Fi" "grep -q 'io.github.jimbambuli.ahl.wifioff' $O/overlay2.txt && grep -q \"broker: wifi: WifiService does not take the desktop's Wi-Fi\" $O/broker.log"
 chk "... and the user restrictions the broker set are gone" "urs $O/user2.txt | grep -q Restrictions && ! urs $O/user2.txt | grep -q 'no_change_wifi_state\|no_config_wifi\|no_add_wifi_config'"
-kill $NM; wait $NM 2>/dev/null
+kill $NM; wait $NM 2>/dev/null; rm -rf $O/product
 world_end

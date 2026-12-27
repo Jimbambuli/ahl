@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -75,8 +76,8 @@ void run() {
             continue;
         }
         if (!send(now)) {
-            LOG(WARNING) << "devices " << describe(now) << ": the broker has no " << kService;
-            continue;
+            LOG(WARNING) << "devices " << describe(now) << ": the broker has no " << kService << " yet";
+            do std::this_thread::sleep_for(std::chrono::seconds(1)); while (!send(now));
         }
         LOG(INFO) << "devices " << describe(now);
         sent = std::move(now);

@@ -9,7 +9,7 @@ org.freedesktop.ScreenSaver
 Printed: "system ADDRESS", "session ADDRESS", every call, "released WHAT" when an inhibitor of logind ends (its descriptor
 closed). Commands on stdin: "secret VALUE|-" (the keyring's secret for the portal's caller, - none, as at
 the start), "idle|lock|saver|sleep|shutdown true|false" (logind's PropertiesChanged with the session's changed
-properties, as logind sends them; the screen saver's ActiveChanged; logind's PrepareForSleep, PrepareForShutdown).
+properties, as logind sends them; the screen saver's ActiveChanged; logind's PrepareForSleep, PrepareForShutdown), "portal new" (the portal ended and another one runs).
 usage: deskfake.py gnome|kde PATH (the buses' sockets: PATH.sys, PATH.ses)"""
 import os, subprocess, sys
 from gi.repository import Gio, GLib
@@ -85,6 +85,12 @@ def portal(c, s, path, itf, m, p, inv):
     requests[h] = c.register_object(h, PI.interfaces[1], request, None, None)
     inv.return_value(GLib.Variant('(o)', (h,)))
 sesc.register_object('/org/freedesktop/portal/desktop', PI.interfaces[0], portal, None, None)
+portals = [sesc]
+def portal_new():   # another process has the portal's name now
+    c = Gio.DBusConnection.new_for_address_sync(sesa, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+    c.register_object('/org/freedesktop/portal/desktop', PI.interfaces[0], portal, None, None)
+    portals[-1].call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReleaseName', GLib.Variant('(s)', ('org.freedesktop.portal.Desktop',)), None, 0, -1, None)
+    portals.append(c); own(c, 'org.freedesktop.portal.Desktop')
 SE = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.portal.Secret"><method name="RetrieveSecret">
 <arg type="h" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface></node>''').interfaces[0]
 secret = [None]
@@ -115,6 +121,7 @@ def cmd():
     if not l: loop.quit(); return False
     a = l.split(); v = a[1] == 'true'
     if a[0] == 'secret': secret[0] = None if a[1] == '-' else l.split(None, 1)[1].strip().encode()
+    elif a[0] == 'portal': portal_new()
     elif a[0] == 'idle': changed({'IdleHint': GLib.Variant('b', v), 'IdleSinceHint': GLib.Variant('t', GLib.get_real_time() if v else 0)})
     elif a[0] == 'lock': changed({'LockedHint': GLib.Variant('b', v)})
     elif a[0] == 'sleep': sysc.emit_signal(None, '/org/freedesktop/login1', LG + '.Manager', 'PrepareForSleep', GLib.Variant('(b)', (v,)))

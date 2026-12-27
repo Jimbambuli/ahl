@@ -31,6 +31,7 @@ final class DesktopFolders {
     private final Context ctx;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "desktop folders"));
     private final Map<String, Watch> watches = new HashMap<>();     // directory -> its watch (worker thread only)
+    private final Set<Object> watched = new java.util.HashSet<>();  // their inodes: a link leads to one a second time, or round in a circle (worker thread only)
     private final Set<String> changed = new LinkedHashSet<>();      // device paths to scan (under this)
     private final AtomicBoolean started = new AtomicBoolean();
     private int base = -1;   // the inotify watches of this process before the folders' (worker thread only)
@@ -71,6 +72,7 @@ final class DesktopFolders {
                 watchTree(new File(e.getValue()), e.getKey(), e.getValue());
                 D.log("desktop folders: " + e.getKey() + " is the desktop's, " + (watches.size() - n) + " directories watched");
             }
+            follow();
             checkLimit();
         });
     }
@@ -109,30 +111,38 @@ final class DesktopFolders {
             full = true;
             return;
         }
-        Watch w = new Watch(dir, name, root);
+        Object inode;
+        try { inode = java.nio.file.Files.readAttributes(dir.toPath(), java.nio.file.attribute.BasicFileAttributes.class).fileKey(); }
+        catch (java.io.IOException e) { return; }   // gone already
+        if (!watched.add(inode)) return;
+        Watch w = new Watch(dir, name, root, inode);
         watches.put(dir.getPath(), w);
         w.startWatching();
         File[] sub = dir.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
-        if (sub != null) for (File s : sub) watchTree(s, name, root);
+        if (sub != null) for (File s : sub)
+            if (java.nio.file.Files.isSymbolicLink(s.toPath())) links.add(() -> watchTree(s, name, root)); else watchTree(s, name, root);
     }
+    /** the links found, followed once the directories themselves are watched (worker thread only) */
+    private final java.util.ArrayDeque<Runnable> links = new java.util.ArrayDeque<>();
+    private void follow() { for (Runnable l; (l = links.poll()) != null; ) l.run(); }
 
     /** dir and the directories below it moved away or gone: their watches end */
     private void unwatchTree(String dir) {
         watches.entrySet().removeIf(e -> {
             boolean in = e.getKey().equals(dir) || e.getKey().startsWith(dir + "/");
-            if (in) e.getValue().stopWatching();
+            if (in) { e.getValue().stopWatching(); watched.remove(e.getValue().inode); }
             return in;
         });
     }
 
     private final class Watch extends FileObserver {
-        final File dir; final String name, root;
-        Watch(File dir, String name, String root) { super(dir, MASK); this.dir = dir; this.name = name; this.root = root; }
+        final File dir; final String name, root; final Object inode;
+        Watch(File dir, String name, String root, Object inode) { super(dir, MASK); this.dir = dir; this.name = name; this.root = root; this.inode = inode; }
 
         @Override public void onEvent(int event, String child) {
             int e = event & ALL_EVENTS;
             if ((e & (DELETE_SELF | MOVE_SELF)) != 0) {   // a move is MOVED_FROM and MOVED_TO in the directories
-                worker.execute(() -> { if (watches.remove(dir.getPath(), this)) stopWatching(); });
+                worker.execute(() -> { if (watches.remove(dir.getPath(), this)) { stopWatching(); watched.remove(inode); } });
                 return;
             }
             if (child == null || child.startsWith(".")) return;   // MediaProvider's pending and trashed files are hidden ones
@@ -142,7 +152,7 @@ final class DesktopFolders {
             String device = VOLUME + name + f.getPath().substring(root.length());
             worker.execute(() -> {
                 if (isDir && (e & (DELETE | MOVED_FROM)) != 0) unwatchTree(f.getPath());
-                if (isDir && (e & (CREATE | MOVED_TO)) != 0) { watchTree(f, name, root); added = true; }
+                if (isDir && (e & (CREATE | MOVED_TO)) != 0) { watchTree(f, name, root); follow(); added = true; }
                 if (changed.isEmpty()) worker.schedule(DesktopFolders.this::flush, 1, TimeUnit.SECONDS);
                 changed.add(device);
             });

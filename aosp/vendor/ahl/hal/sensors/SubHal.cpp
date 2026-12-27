@@ -190,8 +190,7 @@ class SubHal : public ISensorsSubHal {
 
     bool mHelper = false;
     std::mutex mLock;
-    std::condition_variable mAnswered;   // with mLock: an answer to an activation has come, or the helper ended
-    bool mHelperEnded = false;
+    std::condition_variable mAnswered;   // with mLock: an answer to an activation has come
     State mStates[AHL_SENSOR_COUNT];
     int32_t mNextDynamicHandle = kFirstDynamicHandle;
     sp<IHalProxyCallback> mCallback;
@@ -237,10 +236,8 @@ void SubHal::read() {
             mAnswered.notify_all();
         }
     }
-    ALOGE("the sensors helper ended: no more readings");
-    std::lock_guard<std::mutex> lock(mLock);
-    mHelperEnded = true;
-    mAnswered.notify_all();
+    ALOGE("the sensors helper ended");
+    _exit(1);   // the broker starts both again
 }
 
 int32_t SubHal::kindOf(int32_t handle) const {
@@ -365,7 +362,7 @@ Return<Result> SubHal::activate(int32_t handle, bool enabled) {
     tell(AHL_SENSORS_ACTIVATE, static_cast<uint32_t>(kind), enabled ? 1 : 0);
     if (!enabled) return Result::OK;
     // the claim at the desktop (a D-Bus call and polkit's decision); no answer in time: active, silent until a reading comes
-    if (!mAnswered.wait_for(lock, std::chrono::seconds(5), [&] { return s.answer >= 0 || mHelperEnded; })) {
+    if (!mAnswered.wait_for(lock, std::chrono::seconds(5), [&] { return s.answer >= 0; })) {
         ALOGW("%s: no answer of the sensors helper to its activation", kKinds[kind].name);
     }
     if (s.answer == 0) {

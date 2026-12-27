@@ -7,6 +7,11 @@ of it with /dev/udmabuf, which GPU drivers import and the CPU maps. All
 buffers are linear. Without /dev/udmabuf a process can still import buffers. A
 machine with a backend uses that as before.
 
+Any app hands buffers to other processes, which map them: an import takes only
+a dma-buf that holds every plane, and a region of metadata (a memfd here, for
+want of a dma-buf heap) that cannot be cut and is as large as its handle says.
+A handle with the id of a buffer the process has must describe that buffer.
+
 diff --git a/Android.bp b/Android.bp
 --- a/Android.bp
 +++ b/Android.bp
@@ -18,10 +23,104 @@ diff --git a/Android.bp b/Android.bp
          "cros_gralloc/cros_gralloc_buffer.cc",
          "cros_gralloc/cros_gralloc_driver.cc",
          "cros_gralloc/cros_gralloc_helpers.cc",
+diff --git a/cros_gralloc/cros_gralloc_buffer.cc b/cros_gralloc/cros_gralloc_buffer.cc
+--- a/cros_gralloc/cros_gralloc_buffer.cc
++++ b/cros_gralloc/cros_gralloc_buffer.cc
+@@ -91,6 +91,14 @@ cros_gralloc_buffer::~cros_gralloc_buffer()
+ 	native_handle_delete(hnd_);
+ }
+ 
++bool cros_gralloc_buffer::is_described_by(const struct cros_gralloc_handle *hnd) const
++{
++	// All but the descriptors, which differ from handle to handle.
++	return hnd->numFds == hnd_->numFds && hnd->numInts == hnd_->numInts &&
++	       memcmp(hnd->strides, hnd_->strides,
++		      sizeof(*hnd) - offsetof(struct cros_gralloc_handle, strides)) == 0;
++}
++
+ uint32_t cros_gralloc_buffer::get_id() const
+ {
+ 	return hnd_->id;
+@@ -174,7 +182,7 @@ int32_t cros_gralloc_buffer::get_name(std::optional<std::string> *name) const
+ 		return ret;
+ 	}
+ 
+-	*name = metadata->name;
++	*name = std::string(metadata->name, strnlen(metadata->name, sizeof(metadata->name)));
+ 	return 0;
+ }
+ 
+@@ -401,13 +409,13 @@ int32_t cros_gralloc_buffer::get_reserved_region(void **addr, uint64_t *size) co
+ 	}
+ 
+ 	if (!reserved_region_addr_) {
+-		reserved_region_addr_ =
+-		    mmap(nullptr, hnd_->reserved_region_size, PROT_WRITE | PROT_READ, MAP_SHARED,
+-			 reserved_region_fd, 0);
+-		if (reserved_region_addr_ == MAP_FAILED) {
++		void *region = mmap(nullptr, hnd_->reserved_region_size, PROT_WRITE | PROT_READ,
++				    MAP_SHARED, reserved_region_fd, 0);
++		if (region == MAP_FAILED) {
+ 			ALOGE("Failed to mmap reserved region: %s.", strerror(errno));
+ 			return -errno;
+ 		}
++		reserved_region_addr_ = region;
+ 	}
+ 
+ 	*addr = reserved_region_addr_;
+diff --git a/cros_gralloc/cros_gralloc_buffer.h b/cros_gralloc/cros_gralloc_buffer.h
+--- a/cros_gralloc/cros_gralloc_buffer.h
++++ b/cros_gralloc/cros_gralloc_buffer.h
+@@ -30,6 +30,7 @@ class cros_gralloc_buffer
+ 	int32_t initialize_metadata(const struct cros_gralloc_buffer_descriptor *descriptor);
+ 
+ 	uint32_t get_id() const;
++	bool is_described_by(const struct cros_gralloc_handle *hnd) const;
+ 	uint32_t get_width() const;
+ 	uint32_t get_pixel_stride() const;
+ 	uint32_t get_height() const;
 diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_driver.cc
 --- a/cros_gralloc/cros_gralloc_driver.cc
 +++ b/cros_gralloc/cros_gralloc_driver.cc
-@@ -148,7 +148,8 @@ static struct driver *init_try_nodes()
+@@ -10,7 +10,10 @@
+ #include <cutils/properties.h>
+ #include <fcntl.h>
+ #include <hardware/gralloc.h>
++#include <linux/magic.h>
+ #include <sys/mman.h>
++#include <sys/stat.h>
++#include <sys/vfs.h>
+ #include <syscall.h>
+ #include <xf86drm.h>
+ 
+@@ -67,8 +70,10 @@ int memfd_create_wrapper(const char *name, unsigned int flags)
+ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserved_region_size)
+ {
+ 	const std::string reserved_region_name = buffer_name + " reserved region";
++	int ret;
+ 
+-	int reserved_region_fd = memfd_create_wrapper(reserved_region_name.c_str(), FD_CLOEXEC);
++	int reserved_region_fd =
++	    memfd_create_wrapper(reserved_region_name.c_str(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
+ 	if (reserved_region_fd == -1)
+ 		return -errno;
+ 
+@@ -77,6 +82,14 @@ int memfd_create_reserved_region(const std::string &buffer_name, uint64_t reserv
+ 		return -errno;
+ 	}
+ 
++	// Every process with the buffer maps the region and has the descriptor.
++	if (fcntl(reserved_region_fd, F_ADD_SEALS, F_SEAL_SHRINK)) {
++		ret = -errno;
++		ALOGE("Failed to seal reserved region: %s.", strerror(errno));
++		close(reserved_region_fd);
++		return ret;
++	}
++
+ 	return reserved_region_fd;
+ }
+ 
+@@ -148,7 +161,8 @@ static struct driver *init_try_nodes()
  			return drv;
  	}
  
@@ -31,6 +130,68 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
  }
  
  static void drv_destroy_and_close(struct driver *drv)
+@@ -372,6 +386,29 @@ destroy_hnd:
+ 	return ret;
+ }
+ 
++// Whether the reserved region of a handle from another process holds the metadata and keeps its size.
++static bool is_reserved_region_valid(cros_gralloc_handle_t hnd)
++{
++	if (hnd->reserved_region_size == 0)
++		return true;
++	if (hnd->reserved_region_size < sizeof(struct cros_gralloc_buffer_metadata))
++		return false;
++
++	const int fd = hnd->fds[hnd->num_planes];
++	struct stat st;
++	if (fstat(fd, &st) || st.st_size < 0 ||
++	    static_cast<uint64_t>(st.st_size) < hnd->reserved_region_size)
++		return false;
++
++	const int seals = fcntl(fd, F_GET_SEALS);
++	if (seals >= 0)
++		return seals & F_SEAL_SHRINK;
++
++	// A dma-buf of the system heap has no seals and one size.
++	struct statfs fs;
++	return fstatfs(fd, &fs) == 0 && static_cast<uint32_t>(fs.f_type) == DMA_BUF_MAGIC;
++}
++
+ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ {
+ 	std::lock_guard<std::mutex> lock(mutex_);
+@@ -396,6 +433,11 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ 		return 0;
+ 	}
+ 
++	if (hnd->num_planes > DRV_MAX_PLANES) {
++		ALOGE("Invalid handle: %u planes.", hnd->num_planes);
++		return -EINVAL;
++	}
++
+ 	uint32_t id = hnd->id;
+ 
+ 	cros_gralloc_buffer *buffer = nullptr;
+@@ -407,10 +449,19 @@ int32_t cros_gralloc_driver::retain(buffer_handle_t handle)
+ 		// yet been registered. Increase the buffer reference count (here) and start
+ 		// to track the handle (below).
+ 		buffer = buffer_it->second.get();
++		if (!buffer->is_described_by(hnd)) {
++			ALOGE("Invalid handle: not that of buffer %u.", id);
++			return -EINVAL;
++		}
+ 		buffer->increase_refcount();
+ 	} else {
+ 		// The underlying buffer has not yet been imported into this process. Import
+ 		// and start to track the buffer (here) and start to track the handle (below).
++		if (!is_reserved_region_valid(hnd)) {
++			ALOGE("Invalid handle: its reserved region can end before its size.");
++			return -EINVAL;
++		}
++
+ 		struct drv_import_fd_data data = {
+ 			.format_modifier = hnd->format_modifier,
+ 			.width = hnd->width,
 diff --git a/drv.c b/drv.c
 --- a/drv.c
 +++ b/drv.c
@@ -112,7 +273,7 @@ diff --git a/udmabuf.c b/udmabuf.c
 new file mode 100644
 --- /dev/null
 +++ b/udmabuf.c
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,278 @@
 +/*
 + * Copyright 2026 Jimbambuli
 + * Use of this source code is governed by a BSD-style license that can be
@@ -127,12 +288,14 @@ new file mode 100644
 +#include <errno.h>
 +#include <fcntl.h>
 +#include <linux/dma-buf.h>
++#include <linux/magic.h>
 +#include <linux/udmabuf.h>
 +#include <stdint.h>
 +#include <string.h>
 +#include <sys/ioctl.h>
 +#include <sys/mman.h>
 +#include <sys/stat.h>
++#include <sys/vfs.h>
 +#include <unistd.h>
 +
 +#include "drv_helpers.h"
@@ -248,10 +411,53 @@ new file mode 100644
 +	return udmabuf_bo_create(bo, width, height, format, 0);
 +}
 +
++/*
++ * The handle may come from another process that made it up: only a dma-buf keeps its size, and each
++ * plane has to lie in it.
++ */
++static int udmabuf_check_planes(const struct bo *bo, const struct drv_import_fd_data *data)
++{
++	struct statfs fs;
++	off_t size;
++
++	if (fstatfs(data->fds[0], &fs))
++		return -errno;
++	if ((uint32_t)fs.f_type != DMA_BUF_MAGIC)
++		return -EINVAL;
++	size = lseek(data->fds[0], 0, SEEK_END);
++	if (size < 0)
++		return -errno;
++
++	/* In 64 bits: drv_stride_from_format() below cannot overflow then. */
++	if ((uint64_t)data->width * drv_bytes_per_pixel_from_format(data->format, 0) >
++	    data->strides[0])
++		return -EINVAL;
++	/* A mapping begins with the first plane. */
++	if (data->offsets[0])
++		return -EINVAL;
++	for (size_t plane = 0; plane < bo->meta.num_planes; plane++) {
++		const uint64_t rows = drv_height_from_format(data->format, data->height, plane);
++		/* By an even width: the last chroma sample of an odd one may go past a tight row. */
++		const uint32_t width = plane ? data->width & ~1u : data->width;
++
++		if (data->strides[plane] < drv_stride_from_format(data->format, width, plane) ||
++		    data->offsets[plane] + data->strides[plane] * rows > (uint64_t)size)
++			return -EINVAL;
++	}
++	return 0;
++}
++
 +static int udmabuf_bo_import(struct bo *bo, struct drv_import_fd_data *data)
 +{
 +	struct stat st;
 +	int32_t fd, ret;
++
++	ret = udmabuf_check_planes(bo, data);
++	if (ret) {
++		drv_loge("%.4s %ux%u: not a buffer of that size\n", (const char *)&data->format,
++			 data->width, data->height);
++		return ret;
++	}
 +
 +	/* All planes are in one dma-buf. */
 +	if (fstat(data->fds[0], &st))

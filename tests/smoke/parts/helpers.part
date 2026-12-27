@@ -1,0 +1,9 @@
+# smoke part helpers: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=2
+order=318
+files="helpers.sh helpersbus.conf vaapihelper.py camconsent.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-helpers   # the codec helper after a crash and with sizes that do not fit, the camera helper while the portal's dialog is open
+  if guard $O env bash $TREE/broker/helpers.sh $TREE $O > $O.txt 2>&1; then echo "helpers  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "helpers  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed helpers; fi
+}

@@ -2,25 +2,16 @@ package ahl;
 
 /** The world's JDWP transport (the debug way): the role adbd's jdwp service has on a device, without adbd. ART starts its adbconnection plugin only in a process of a debuggable app and connects to this control socket. */
 final class Jdwp {
-    private static final java.util.Map<String, android.net.LocalServerSocket> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
-    /** kept with SERVED: a collected socket's finalizer would close the descriptor the listening socket has, and the sandbox' control socket refused every connection */
-    private static final java.util.Map<String, android.net.LocalSocket> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Server> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int MOST = 64;   // processes of one app
 
     static String serve(String name) {
         String path = Broker.sockDir + "/" + name + ".jdwp";
+        stop(path);
         try {
-            new java.io.File(path).delete();
-            android.net.LocalSocket l = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_SEQPACKET);
-            l.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
-            KEPT.put(path, l);
+            Server srv = new Server(path, android.net.LocalSocket.SOCKET_SEQPACKET);
             SERVED.put(path, srv);
-            daemon("jdwp-control", () -> {
-                for (;;) try {
-                    android.net.LocalSocket c = srv.accept();
-                    daemon("jdwp-process", () -> process(c));
-                } catch (java.io.IOException e) { return; }
-            });
+            srv.serve("jdwp-control", MOST, Jdwp::process);
             return path;
         } catch (java.io.IOException e) {
             D.warn("jdwp: no control socket " + path + ": " + e);
@@ -29,12 +20,8 @@ final class Jdwp {
     }
 
     static void stop(String path) {
-        android.net.LocalServerSocket srv = path == null ? null : SERVED.remove(path);
-        if (srv == null) return;
-        try { srv.close(); } catch (java.io.IOException e) { }
-        android.net.LocalSocket l = KEPT.remove(path);
-        try { if (l != null) l.close(); } catch (java.io.IOException e) { }
-        new java.io.File(path).delete();
+        Server srv = path == null ? null : SERVED.remove(path);
+        if (srv != null) srv.closeAll();
     }
 
     /** a CTS test world's adbd (the tree's test part, tests/cts/adbd; the Flatpak has none): the debuggable app's connection goes to it */
@@ -56,8 +43,7 @@ final class Jdwp {
 
     private static void process(android.net.LocalSocket c) {
         if (ADBD != null) { toAdbd(c); return; }
-        android.net.LocalSocket l = null;
-        android.net.LocalServerSocket debuggers = null;
+        Server debuggers = null;
         java.io.File path = null, link = null;
         try (android.net.LocalSocket s = c) {
             int pid = s.getPeerCredentials().getPid();
@@ -69,14 +55,11 @@ final class Jdwp {
             path = new java.io.File(System.getenv("AHL_RUN") + "/jdwp/" + pid);
             path.getParentFile().mkdirs();
             try { android.system.Os.chmod(path.getParent(), 0700); } catch (android.system.ErrnoException e) { }
-            path.delete();
-            l = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
-            l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            final android.net.LocalServerSocket srv = debuggers = new android.net.LocalServerSocket(l.getFileDescriptor());
+            final Server srv = debuggers = new Server(path.getPath(), android.net.LocalSocket.SOCKET_STREAM);
             final java.io.OutputStream out = s.getOutputStream();
             final String where = path.getPath();
-            daemon("jdwp-debuggers", () -> {
-                for (;;) try (android.net.LocalSocket d = srv.accept()) {
+            D.thread("jdwp-debuggers", () -> {
+                for (android.net.LocalSocket next; (next = srv.accept()) != null; ) try (android.net.LocalSocket d = next) {
                     // as adbd's jdwp service: one byte with the debugger's descriptor; ART answers its handshake
                     synchronized (out) {
                         s.setFileDescriptorsForSend(new java.io.FileDescriptor[] {d.getFileDescriptor()});
@@ -102,8 +85,7 @@ final class Jdwp {
         } catch (java.io.IOException | RuntimeException e) {
             D.warn("jdwp: " + e);
         } finally {
-            try { if (debuggers != null) debuggers.close(); if (l != null) l.close(); } catch (java.io.IOException e) { }
-            if (path != null) path.delete();
+            if (debuggers != null) debuggers.close();
             try { if (link != null && String.valueOf(path.getName()).equals(android.system.Os.readlink(link.getPath()))) link.delete(); }
             catch (android.system.ErrnoException e) { }
         }
@@ -148,11 +130,5 @@ final class Jdwp {
             i += (int) len;
         }
         return null;
-    }
-
-    private static void daemon(String name, Runnable r) {
-        Thread t = new Thread(r, name);
-        t.setDaemon(true);
-        t.start();
     }
 }

@@ -60,13 +60,17 @@ public class Main extends Activity {
         own.eraseColor(0xffcc0000);
         for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) own.setPixel(x, y, 0xffffffff);
         vk.setPointerIcon(android.view.PointerIcon.create(own, 2, 2));
+        // one that would cover the desktop beside the window, over GL
+        android.graphics.Bitmap large = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888);
+        large.eraseColor(0xffcc0000);
+        gl.setPointerIcon(android.view.PointerIcon.create(large, 2, 2));
         l.addView(label); l.addView(edit); l.addView(button); l.addView(note); l.addView(gl); l.addView(vk);
         setContentView(l);
         // view positions on every layout change (cursor.sh)
         l.addOnLayoutChangeListener((v, l0, t0, r0, b0, l1, t1, r1, b1) -> {
             StringBuilder at = new StringBuilder();
-            String[] names = {"label", "edit", "button", "note", "vk"};
-            android.view.View[] views = {label, edit, button, note, vk};
+            String[] names = {"label", "edit", "button", "note", "vk", "gl"};
+            android.view.View[] views = {label, edit, button, note, vk, gl};
             for (int i = 0; i < views.length; i++) {
                 int[] p = new int[2];
                 views[i].getLocationInWindow(p);

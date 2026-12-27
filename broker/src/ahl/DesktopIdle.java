@@ -7,8 +7,7 @@ import android.os.SystemClock;
 import android.view.Display;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /** Android's display follows the desktop session: while the session is active the display stays on; when the desktop goes idle, starts its screen saver or locks, PowerManagerService puts the display to sleep (goToSleep) and wakes it when the session is active again. */
@@ -25,13 +24,17 @@ final class DesktopIdle {
     private boolean asleep;
     private ParcelFileDescriptor sleepDelay;
     private Dbus sessionBus;
-    private Object inhibitor;
+    private Object inhibitor;   // it, the service that has it, both ends of its connection (Dbus.pair), and whether Android wants one: inhibits' thread only
+    private String inhibitorOf, peers;
+    private boolean wanted;
     /** the inhibitor's calls and USER_PRESENT in order, off PowerManagerService's threads (a call may take its time) */
-    private final ThreadPoolExecutor inhibits = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+    private final ScheduledThreadPoolExecutor inhibits = new ScheduledThreadPoolExecutor(1);
+    private static final long AGAIN_S = 10;
 
     private DesktopIdle(Context ctx) {
         this.ctx = ctx;
         power = ctx.getSystemService(PowerManager.class);
+        inhibits.setKeepAliveTime(10, TimeUnit.SECONDS);
         inhibits.allowCoreThreadTimeOut(true);
     }
 
@@ -89,6 +92,12 @@ final class DesktopIdle {
             Map<?, ?> ch = (Map<?, ?>) a[1];
             if (ch.containsKey("IdleHint") || ch.containsKey("LockedHint")) update(ch.get("IdleHint"), ch.get("LockedHint"), null, null, "logind");
         });
+        read(bus, session);
+        // what changed while there was no connection to it told no one
+        bus.watch(LOGIN, false, present -> { if (present) read(bus, session); });
+    }
+
+    private void read(Dbus bus, String session) {
         try {
             Map<String, Object> s = bus.getAll(LOGIN, session, LOGIN + ".Session");
             update(s.get("IdleHint"), s.get("LockedHint"), null, null, "logind " + session);
@@ -118,7 +127,9 @@ final class DesktopIdle {
             if (present) try { active = bus.call(SAVER, SAVER_PATH, SAVER, "GetActive", "")[0]; }
                 catch (Dbus.Error e) { D.warn("broker: desktop idle: screen saver: " + e.getMessage()); }
             update(null, null, active, null, present ? "screen saver" : "no screen saver");
+            inhibits.execute(this::again);
         });
+        bus.watch(Portal.NAME, false, present -> inhibits.execute(this::again));
     }
 
     /** PowerManagerService's screen timeout policy of the default display: called with the current one, then on each change */
@@ -132,17 +143,31 @@ final class DesktopIdle {
         });
     }
 
+    /** An inhibitor ends with the service that has it and with this connection: then another one, while Android wants it. */
+    private void again() {
+        if (inhibitor != null) try {
+            if (sessionBus.pair(inhibitorOf).equals(peers)) return;
+            D.log("broker: desktop idle: the desktop's idle inhibitor went with its service or the connection to it");
+            inhibitor = null;
+        } catch (Dbus.Error e) { inhibits.schedule(this::again, AGAIN_S, TimeUnit.SECONDS); return; }
+        if (wanted) inhibit(true);
+    }
+
     private void inhibit(boolean on) {
+        wanted = on;
         if (on == (inhibitor != null)) return;
         try {
             if (on) {
-                if (!Dbus.FLATPAK && (Boolean) sessionBus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", SAVER)[0])
+                if (!Dbus.FLATPAK && (Boolean) sessionBus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", SAVER)[0]) {
+                    inhibitorOf = SAVER;
                     inhibitor = ((Number) sessionBus.call(SAVER, SAVER_PATH, SAVER, "Inhibit", "ss", NAME, REASON)[0]).longValue();
-                else {
+                } else {
+                    inhibitorOf = Portal.NAME;
                     Map<String, Object> o = new HashMap<>();
                     o.put("reason", REASON);
                     inhibitor = sessionBus.call(Portal.NAME, Portal.PATH, INHIBIT, "Inhibit", "sua{sv}", "", INHIBIT_IDLE, o)[0];
                 }
+                peers = sessionBus.pair(inhibitorOf);   // (after the call, which may start the service)
             } else {
                 if (inhibitor instanceof String) sessionBus.call(Portal.NAME, (String) inhibitor, "org.freedesktop.portal.Request", "Close", "");
                 else sessionBus.call(SAVER, SAVER_PATH, SAVER, "UnInhibit", "u", inhibitor);
@@ -152,6 +177,7 @@ final class DesktopIdle {
         } catch (Dbus.Error | RuntimeException e) {
             D.warn("broker: desktop idle: the desktop's idle inhibitor" + (on ? "" : " (end)") + ": " + e.getMessage());
             if (!on) inhibitor = null;
+            else if (e instanceof Dbus.Error && ((Dbus.Error) e).passing()) inhibits.schedule(this::again, AGAIN_S, TimeUnit.SECONDS);
         }
     }
 

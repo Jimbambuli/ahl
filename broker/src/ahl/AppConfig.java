@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,10 +31,11 @@ final class AppConfig {
 
     private static synchronized Map<String, String> all() {
         if (all != null) return all;
+        String s;
+        try { s = Stored.read(FILE.toFile()); }
+        catch (IOException e) { D.warn("broker: " + FILE + " not read: " + e); return new TreeMap<>(); }   // the next one tries again; until then nothing is written (save)
         all = new TreeMap<>();
-        try {
-            if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
-        } catch (IOException e) { D.warn("broker: " + FILE + ": " + e); }
+        if (s != null) for (String l : s.split("\n")) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
         if (all.keySet().removeIf(k -> k.endsWith(" sdk")) | sizes(all) | all.replace(STARTER + " background", "1", "always")) save();   // ("1": an older version's switch)
         return all;
     }
@@ -73,14 +73,11 @@ final class AppConfig {
     }
     static synchronized void forget(String pkg) { if (all().keySet().removeIf(k -> k.startsWith(pkg + " "))) save(); }
     private static void save() {
+        if (all == null) { D.warn("broker: " + FILE + " not written: it could not be read"); return; }
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> e : all.entrySet()) sb.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-        try {
-            Path t = Paths.get(FILE + ".tmp");
-            Files.createDirectories(FILE.getParent());
-            Files.write(t, sb.toString().getBytes(StandardCharsets.UTF_8));
-            Files.move(t, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) { D.warn("broker: " + FILE + " not written: " + e); }
+        try { Stored.write(FILE.toFile(), sb.toString()); }
+        catch (IOException e) { D.warn("broker: " + FILE + " not written: " + e); }
     }
 
     static String recording(String pkg) {

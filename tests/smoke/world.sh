@@ -95,6 +95,12 @@ await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] |
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 
+# helper_end HELPER SERVICE: SIGKILL to a HAL's helper of this world (as if it crashed); whether the HAL ended with it and both started again
+helper_end() {
+  local n=$(grep -c "hals: started $2 " $O/broker.log) p=$(pgrep -s $BW -x $1); [ -n "$p" ] || return 1
+  kill -KILL $p; await 60 started_after "$2" $n && await 10 pgrep -s $BW -x $1 > /dev/null; }
+started_after() { [ $(grep -c "hals: started $1 " $O/broker.log) -gt $2 ]; }
+
 # app_kill PACKAGE: SIGKILL to that app's process of this world alone (a descendant of its sandbox), as the kernel's when memory runs out
 app_kill() {
   local p q; for p in $(pgrep -f "^$1\$"); do q=$p

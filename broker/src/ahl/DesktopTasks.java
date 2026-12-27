@@ -5,9 +5,7 @@ import android.app.ActivityTaskManager;
 import android.app.WindowConfiguration;
 import android.content.ComponentName;
 import android.graphics.Rect;
-import android.net.LocalServerSocket;
 import android.net.LocalSocket;
-import android.net.LocalSocketAddress;
 import android.os.Binder;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -20,7 +18,6 @@ final class DesktopTasks {
 
     static final String SOCKET = "/dev/socket/desktop/tasks";
 
-    private static LocalSocket listening;   // kept: its descriptor is the server socket's (a collected LocalSocket closes it)
 
     // ATMS calls a local listener under its lock, where getTasks and resizeTask must not run: the lines are made on this thread
     private static final java.util.concurrent.ExecutorService TASKS = java.util.concurrent.Executors.newSingleThreadExecutor(
@@ -84,9 +81,7 @@ final class DesktopTasks {
 
     static void serve(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx) throws java.io.IOException {
         served = atm; servedCtx = ctx;
-        LocalSocket l = listening = new LocalSocket(LocalSocket.SOCKET_STREAM);
-        l.bind(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.FILESYSTEM));
-        LocalServerSocket srv = new LocalServerSocket(l.getFileDescriptor());
+        Server srv = new Server(SOCKET, LocalSocket.SOCKET_STREAM);
         Broker.SERVICES.put(COMMANDS, new Commands());
         WindowBar.start(ctx);
         DesktopBack.start(ctx);
@@ -188,9 +183,9 @@ final class DesktopTasks {
                 TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by, clicked, front, up); });
             }
         });
-        Thread t = new Thread(() -> {
-            for (;;) try {
-                LocalSocket c = srv.accept();
+        D.thread("desktop-tasks", () -> {
+            for (LocalSocket next; (next = srv.accept()) != null; ) try {
+                LocalSocket c = next;
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_UNKNOWN);
@@ -207,10 +202,8 @@ final class DesktopTasks {
                 });
                 connection(c, atm, ctx);
                 synchronized (DesktopTasks.class) { bridge = null; bridgeSocket = null; }
-            } catch (java.io.IOException e) { D.warn("desktop tasks: " + e); return; }
-        }, "desktop-tasks");
-        t.setDaemon(true);
-        t.start();
+            } catch (java.io.IOException e) { D.warn("desktop tasks: " + e); }
+        });
     }
 
     private static void connection(LocalSocket c, com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx) {

@@ -186,7 +186,13 @@ struct UinputNodes::Node {
             default: return;
         }
         frame.push_back(e);
-        if (frame.size() >= kFrame) flush();
+        if (frame.size() >= kFrame - 1) {   // (the kernel ends a full frame so: its last SYN_REPORT may come alone, and is dropped)
+            e.type = EV_SYN;
+            e.code = SYN_REPORT;
+            e.value = 0;
+            frame.push_back(e);
+            flush();
+        }
     }
 
     // input_handle_abs_event: whether the axis changed
@@ -353,7 +359,7 @@ bool UinputNodes::take(const std::string& path, Node& n) {
         LOG(INFO) << "uinput: \"" << n.name << "\" at " << (n.phys.empty() ? "no place" : n.phys) << " is " << path;
         mCreated(path);
     }
-    return send(n.client.get(), &error, sizeof(error), MSG_NOSIGNAL) == sizeof(error);
+    return send(n.client.get(), &error, sizeof(error), MSG_NOSIGNAL | MSG_DONTWAIT) == sizeof(error);   // one that reads no answers is dropped
 }
 
 void UinputNodes::run() {
