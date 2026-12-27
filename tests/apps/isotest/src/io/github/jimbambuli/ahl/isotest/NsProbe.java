@@ -473,11 +473,14 @@ public class NsProbe extends Activity {
     void steal(String other) {
         long s = Try.call(41, 1, 1, 0);
         byte[] a = abstractName("ahl-pidns-" + other);
-        long c = Try.call(42, s, a, a.length);
-        t(other, "connect", "@ahl-pidns-" + other, c, null);
-        if (c < 0) { Try.call(3, s); return; }
-        long pidfd = Try.peerPidfd(s);
-        t(other, "peer-pidfd", "@ahl-pidns-" + other, pidfd, null);
+        t(other, "connect", "@ahl-pidns-" + other, Try.call(42, s, a, a.length), null);
+        Try.call(3, s);
+        // a socket of the other app's all the same: one its provider hands out
+        android.os.Bundle b = getContentResolver().call(android.net.Uri.parse("content://" + other + ".marker"), "socket", null, null);
+        android.os.ParcelFileDescriptor peer = b == null ? null : b.getParcelable("socket", android.os.ParcelFileDescriptor.class);
+        if (peer == null) { log("FAILED no socket of " + other); return; }
+        long pidfd = Try.peerPidfd(peer.getFd());
+        t(other, "peer-pidfd", "socket", pidfd, null);
         if (pidfd >= 0) {
             log("pidfd " + other + " " + text("/proc/self/fdinfo/" + pidfd).replaceAll(".*Pid:\\s*(-?[0-9]+).*", "pid $1"));
             int got = 0;
@@ -490,7 +493,7 @@ public class NsProbe extends Activity {
             t(other, "pidfd_send_signal", "0", Try.call(424, pidfd, 0, 0, 0), null);
             Try.call(3, pidfd);
         }
-        Try.call(3, s);
+        try { peer.close(); } catch (java.io.IOException e) { log("FAILED " + e); }
     }
 
     /** connect() to the host's TCP service at PORT: 0 or -errno. */

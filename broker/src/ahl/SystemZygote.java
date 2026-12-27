@@ -71,7 +71,7 @@ final class SystemZygote {
     /** What confines an isolated process with this kernel: "full: ..." or "reduced: ..."; isolated processes start either way. */
     static native String nIsolatedProtection();
 
-    /** What an app's sandbox reads of /sys: "device: ..." or "reduced: ..." (no Landlock ABI 2); apps start either way. */
+    /** What the Landlock layer of an app's sandbox gives with this kernel (/sys, abstract sockets): "device: ..." or "reduced: ..." (below ABI 6); apps start either way. */
     static native String nSysView();
 
     /** Reports for the self-test: ro.ahl.isolated_protection and ro.ahl.sys_view, set once at boot. */
@@ -80,7 +80,7 @@ final class SystemZygote {
         android.os.SystemProperties.set("ro.ahl.isolated_protection", p);
         android.os.SystemProperties.set("ro.ahl.sys_view", v);
         D.log("system zygote: isolated processes: " + p);
-        D.log("system zygote: an app's /sys: " + v);
+        D.log("system zygote: an app's sandbox: " + v);
     }
 
     private static final java.util.concurrent.ExecutorService LAUNCHER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {

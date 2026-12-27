@@ -1,5 +1,5 @@
 // libahl_d_seal (bionic, the broker): what confines an isolated process with this kernel (jni/seal.h seal_report, AHL
-// and what an app's sandbox reads of /sys (seal_sys_report), for the self-test (ahl.SystemZygote:
+// and an app's sandbox: /sys, abstract sockets (seal_sys_report), for the self-test (ahl.SystemZygote:
 // ro.ahl.isolated_protection, ro.ahl.sys_view)
 #include <jni.h>
 
@@ -12,7 +12,7 @@ JNIEXPORT jstring JNICALL Java_ahl_SystemZygote_nIsolatedProtection(JNIEnv* env,
 }
 
 JNIEXPORT jstring JNICALL Java_ahl_SystemZygote_nSysView(JNIEnv* env, jclass c) {
-    char r[250];
+    char r[350];
     seal_sys_report(r, sizeof(r));
     return (*env)->NewStringUTF(env, r);
 }

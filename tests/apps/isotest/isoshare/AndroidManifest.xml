@@ -5,6 +5,7 @@
     android:sharedUserId="io.github.jimbambuli.ahl.isoshared" android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries><package android:name="io.github.jimbambuli.ahl.isoapp" /></queries>   <!-- its provider (NsProbe step steal) -->
     <application android:label="IsoShare" android:hasCode="true">
         <activity android:name="io.github.jimbambuli.ahl.isotest.NsProbe" android:exported="true" />
     </application>
