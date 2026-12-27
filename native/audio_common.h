@@ -1,6 +1,6 @@
 /*
  * What the audio helpers of AHL's audio HAL have in common: the HAL's side (protocol ahl_audio.h). The sound server's side is
- * audio.c (ahl_audio: PipeWire) or audio_pulse.c (ahl_audio_pulse: PulseAudio); box.sh starts the one the desktop has.
+ * audio_pipewire.c (ahl_audio_pipewire: PipeWire) or audio_pulse.c (ahl_audio_pulse: PulseAudio); box.sh starts the one the desktop has.
  */
 #pragma once
 #include <stddef.h>
@@ -8,7 +8,7 @@
 
 #include "ahl_audio.h"
 
-// ---- a stream's ring in shared memory (audio_helper.c); the HAL has the other end
+// ---- a stream's ring in shared memory (audio_common.c); the HAL has the other end
 struct ring {
     struct ahl_audio_shared* shared;
     uint8_t* data;      // the ring, behind shared

@@ -1,4 +1,4 @@
-# Our own C code outside the AOSP tree (Meson): the audio HAL's audio helpers ahl_audio (PipeWire) and ahl_audio_pulse, the broker's desktop helper ahl_desktop (D-Bus), the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the splash screen ahl_splash and the test tools. ccache via Meson.
+# Our own C code outside the AOSP tree (Meson): the audio HAL's audio helpers ahl_audio_pipewire (PipeWire) and ahl_audio_pulse, the broker's desktop helper ahl_desktop (D-Bus), the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the splash screen ahl_splash and the test tools. ccache via Meson.
 DEPS=""
 MESON_ARGS=""
 # PipeWire's and PulseAudio's headers where the machine has none: the Flatpak SDK's (architecture independent)
@@ -29,7 +29,7 @@ build() {
   # the VA-API helper's, the audio helpers', the desktop helper's, the camera helper's, the sensors helper's, the Bluetooth helper's, the location helper's, the modem helper's and the fingerprint helper's sources for the Flatpak, which builds them against the
   # runtime's FFmpeg, PipeWire, libpulse, GIO and libjpeg (flatpak/src/hostlibs.sh)
   mkdir -p $OUT/flatpak-src; cp $R/native/vaapi.c $R/native/vaapi_helper.c $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $OUT/flatpak-src/
-  cp $R/native/audio.c $R/native/audio_pulse.c $R/native/audio_helper.[ch] $R/aosp/vendor/ahl/hal/audio/ahl_audio.h $R/native/desktop.c $OUT/flatpak-src/
+  cp $R/native/audio_pipewire.c $R/native/audio_pulse.c $R/native/audio_common.[ch] $R/aosp/vendor/ahl/hal/audio/ahl_audio.h $R/native/desktop.c $OUT/flatpak-src/
   cp $R/native/camera.c $R/aosp/vendor/ahl/hal/camera/ahl_camera.h $OUT/flatpak-src/
   cp $R/native/sensors.c $R/aosp/vendor/ahl/hal/sensors/ahl_sensors.h $OUT/flatpak-src/
   cp $R/native/bluetooth.c $R/aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h $OUT/flatpak-src/

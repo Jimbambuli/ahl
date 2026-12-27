@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "Broker.h"
-#include "PipeWire.h"
+#include "DesktopAudio.h"
 
 namespace aidl::android::hardware::audio::core::ahl {
 

@@ -1,7 +1,7 @@
 /*
- * The HAL's side of the audio helpers (audio_helper.h): the socket, the rings and the start of the HAL.
+ * The HAL's side of the audio helpers (audio_common.h): the socket, the rings and the start of the HAL.
  *
- *   ahl_audio FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_audio_pipewire|ahl_audio_pulse FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -19,7 +19,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include "audio_helper.h"
+#include "audio_common.h"
 
 struct stream* streams[AHL_AUDIO_MAX_STREAMS];
 

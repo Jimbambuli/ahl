@@ -1,7 +1,7 @@
 /*
  * The broker's service "ahl.audio_devices" (ahl.AudioDevices), for what the HAL has to tell or ask beside its AIDL interfaces.
  *
- * The desktop's audio devices that come and go (a USB headset, an HDMI sink: PipeWire.h, waitForDevices) are told to it as a device's
+ * The desktop's audio devices that come and go (a USB headset, an HDMI sink: DesktopAudio.h, waitForDevices) are told to it as a device's
  * kernel side tells the system server of a USB audio device or an HDMI sink (UsbAlsaManager, WiredAccessoryManager): it connects
  * them at AudioService (setWiredDeviceConnectionState), whose audio policy then connects them at this HAL
  * (Module::connectExternalDevice on the external device ports of the configuration).
