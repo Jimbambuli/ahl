@@ -503,6 +503,9 @@
     <string name="tray">Ikona v systémové liště</string>
     <string name="tray_hint">Zobrazuje se, dokud AHL běží. Nabídka obsahuje otevřené a naposledy použité aplikace a „Ukončit AHL“.</string>
     <string name="tray_running">AHL běží</string>
+    <string name="tray_always">AHL běží stále</string>
+    <string name="tray_why">AHL běží: %1$s</string>
+    <string name="tray_ends">AHL se ukončí v %1$s</string>
     <string name="tray_recent">Naposledy použité</string>
     <string name="tray_settings">Otevřít AHL Settings</string>
     <string name="checking">Kontrola…</string>

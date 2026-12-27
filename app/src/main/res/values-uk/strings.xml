@@ -503,6 +503,9 @@
     <string name="tray">Значок у системному лотку</string>
     <string name="tray_hint">Видно, поки AHL працює. У меню: відкриті та нещодавні застосунки й «Завершити AHL».</string>
     <string name="tray_running">AHL працює</string>
+    <string name="tray_always">AHL працює завжди</string>
+    <string name="tray_why">AHL працює: %1$s</string>
+    <string name="tray_ends">AHL завершиться о %1$s</string>
     <string name="tray_recent">Нещодавні</string>
     <string name="tray_settings">Відкрити AHL Settings</string>
     <string name="checking">Перевірка…</string>

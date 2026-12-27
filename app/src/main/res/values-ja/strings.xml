@@ -497,6 +497,9 @@
     <string name="tray">システムトレイのアイコン</string>
     <string name="tray_hint">AHL の動作中に表示されます。メニューには、開いているアプリ、最近使ったアプリ、「AHL を終了」があります。</string>
     <string name="tray_running">AHL は動作中です</string>
+    <string name="tray_always">AHL は常に動作します</string>
+    <string name="tray_why">AHL は動作中です：%1$s</string>
+    <string name="tray_ends">AHL は %1$s に終了します</string>
     <string name="tray_recent">最近使ったアプリ</string>
     <string name="tray_settings">AHL Settings を開く</string>
     <string name="checking">確認中…</string>

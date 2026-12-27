@@ -501,6 +501,9 @@
     <string name="tray">Ícone na bandeja do sistema</string>
     <string name="tray_hint">Visível enquanto o AHL está em execução. O menu mostra os apps abertos, os usados recentemente e “Encerrar AHL”.</string>
     <string name="tray_running">O AHL está em execução</string>
+    <string name="tray_always">O AHL está sempre em execução</string>
+    <string name="tray_why">O AHL está em execução: %1$s</string>
+    <string name="tray_ends">O AHL se encerra às %1$s</string>
     <string name="tray_recent">Usados recentemente</string>
     <string name="tray_settings">Abrir AHL Settings</string>
     <string name="checking">Verificando…</string>

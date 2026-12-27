@@ -499,6 +499,9 @@
     <string name="tray">Pictogram in het systeemvak</string>
     <string name="tray_hint">Zichtbaar zolang AHL actief is. Het menu toont geopende en onlangs gebruikte apps en ‘AHL afsluiten’.</string>
     <string name="tray_running">AHL is actief</string>
+    <string name="tray_always">AHL blijft altijd actief</string>
+    <string name="tray_why">AHL is actief: %1$s</string>
+    <string name="tray_ends">AHL sluit af om %1$s</string>
     <string name="tray_recent">Onlangs gebruikt</string>
     <string name="tray_settings">AHL Settings openen</string>
     <string name="checking">Controleren…</string>

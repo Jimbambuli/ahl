@@ -503,6 +503,9 @@
     <string name="tray">Ikona w zasobniku systemowym</string>
     <string name="tray_hint">Widoczna, gdy AHL działa. Menu pokazuje otwarte i ostatnio używane aplikacje oraz „Zakończ AHL”.</string>
     <string name="tray_running">AHL działa</string>
+    <string name="tray_always">AHL działa zawsze</string>
+    <string name="tray_why">AHL działa: %1$s</string>
+    <string name="tray_ends">AHL zakończy się o %1$s</string>
     <string name="tray_recent">Ostatnio używane</string>
     <string name="tray_settings">Otwórz AHL Settings</string>
     <string name="checking">Sprawdzanie…</string>

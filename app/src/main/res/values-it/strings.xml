@@ -501,6 +501,9 @@
     <string name="tray">Icona nel vassoio di sistema</string>
     <string name="tray_hint">Visibile finché AHL è in esecuzione. Il menu mostra le app aperte, quelle usate di recente e «Chiudi AHL».</string>
     <string name="tray_running">AHL è in esecuzione</string>
+    <string name="tray_always">AHL è sempre in esecuzione</string>
+    <string name="tray_why">AHL è in esecuzione: %1$s</string>
+    <string name="tray_ends">AHL si chiude alle %1$s</string>
     <string name="tray_recent">Usate di recente</string>
     <string name="tray_settings">Apri AHL Settings</string>
     <string name="checking">Verifica in corso…</string>

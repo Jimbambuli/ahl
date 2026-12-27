@@ -501,6 +501,9 @@
     <string name="tray">Icône dans la zone de notification</string>
     <string name="tray_hint">Visible tant qu’AHL est actif. Son menu montre les applis ouvertes, celles utilisées récemment et « Quitter AHL ».</string>
     <string name="tray_running">AHL est actif</string>
+    <string name="tray_always">AHL reste toujours actif</string>
+    <string name="tray_why">AHL est actif : %1$s</string>
+    <string name="tray_ends">AHL s’arrête à %1$s</string>
     <string name="tray_recent">Utilisées récemment</string>
     <string name="tray_settings">Ouvrir AHL Settings</string>
     <string name="checking">Vérification…</string>
