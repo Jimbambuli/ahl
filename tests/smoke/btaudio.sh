@@ -32,7 +32,7 @@ run() {   # NAME PACKAGE COMMANDS [S]: the app runs the commands (a new activity
 BTP="device.api=bluez5 api.bluez5.address=00:00:00:00:00:02 api.bluez5.profile=a2dp-sink"
 [ "${AHL_TEST_SOUND:-}" = pulse ] && BTP="device.bus=bluetooth device.string=00:00:00:00:00:02"
 sink_on() {
-  HS=$(pactl load-module module-null-sink sink_name=headset rate=48000 channels=2 sink_properties="'device.description=Kopfhörer $BTP'")
+  HS=$(pactl load-module module-null-sink $PW_NULL sink_name=headset rate=48000 channels=2 sink_properties="'device.description=Kopfhörer $BTP'")
   pactl set-default-sink headset
   parec -d headset.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/$1 & HR=$!
 }
@@ -118,8 +118,8 @@ run b-state $P audio,tone,3500 50; since > $O/b-state.txt; quiet
 grep -ac 'AudioTrack: restoreTrack_l' $O/logcat.txt > $O/b-first-restores.txt   # the world's first track: how often it was set up again
 sink_off; rec_end
 run b-watch $P audiowatch 20; mark $P
-UM=$(pactl load-module module-null-sink sink_name=plug rate=48000 channels=2 sink_properties="'device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug'")
-HM=$(pactl load-module module-null-sink sink_name=hdmi-out rate=48000 channels=2 sink_properties="device.description=Monitor")
+UM=$(pactl load-module module-null-sink $PW_NULL sink_name=plug rate=48000 channels=2 sink_properties="'device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug'")
+HM=$(pactl load-module module-null-sink $PW_NULL sink_name=hdmi-out rate=48000 channels=2 sink_properties="device.description=Monitor")
 step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; step hdmi-added "devcb added .*\[9 sink 'Monitor' addr 'hdmi-out'\]" 15
 recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; played b-usb; since > $O/b-usb.txt; recs_end
 recs b-hdmi plug hdmi-out out; run b-hdmi $P tone3000at9 30; played b-hdmi; since > $O/b-hdmi.txt; recs_end

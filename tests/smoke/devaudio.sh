@@ -28,7 +28,7 @@ stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
   # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
-  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* 9$') $(pgrep -x audioserver); do ours $p || continue
+  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* 9 ') $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
     { echo "== $(cat /proc/$p/comm) pid $p: $1"; for f in /proc/$p/task/*; do echo "${f##*/} $(cat $f/comm) $(cut -d' ' -f3 $f/stat) $(cat $f/wchan)"; done
       timeout 60 eu-stack -p $p 2>&1 | while read -r n a rest; do
@@ -82,8 +82,8 @@ l0=$(wc -l < $HL)
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null; sleep 1
 T4=$(date +%s%N); apprun apptone4 60 ahl_apptone 4 440; echo "ms $(( ($(date +%s%N) - T4) / 1000000 ))" >> $O/apptone4.txt
 sleep 2; { echo "refused $(grep -ac 'can not be handled in the state ERROR' $HL)"; echo "silent $(grep -ac 'no sound server: played to nothing' $HL)"; echo "lines $(($(wc -l < $HL) - l0))"; } > $O/nosound.txt
-# the sound server is back: the app's next tone is heard
-server; parecord -d out.monitor --file-format=wav $O/back.wav & REC=$!; apprun apptone5 60 ahl_apptone 5 440; sleep 0.5; kill $REC; wait $REC 2>/dev/null
+# the sound server is back: the app's next tone is heard, once the stream that played to nothing is in standby (AudioFlinger's, after 3 s)
+sleep 3; server; parecord -d out.monitor --file-format=wav $O/back.wav & REC=$!; apprun apptone5 60 ahl_apptone 5 440; sleep 0.5; kill $REC; wait $REC 2>/dev/null
 # the same program started at the app's socket (not by the system zygote nor as an app child): the broker refuses it a service manager, it fails as such a client on a device, without a crash
 V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date +%s%N)
 [ -n "$X" ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \

@@ -15,7 +15,7 @@ pw_private() {
   for i; do case $i in pulse) pulse=1;; nosession) wp=;; libcamera|v4l2) cam=$i;; *) echo "pw_private: $i?" >&2; exit 3;; esac; done
   for i in /usr/lib64 /usr/lib/$(uname -m)-linux-gnu /usr/lib; do [ -d $i/pipewire-0.3 ] && [ -d $i/spa-0.2 ] && { lib=$i; break; }; done
   [ -n "$lib" ] || { echo "pw_private: no PipeWire modules" >&2; exit 3; }
-  PW_PA=; rm -rf $d; mkdir -p $d/modules $d/spa $d/conf $d/wp/wireplumber.conf.d $d/state
+  PW_PA= PW_NULL=; rm -rf $d; mkdir -p $d/modules $d/spa $d/conf $d/wp/wireplumber.conf.d $d/state
   for m in $PW_MODULES; do ln -s $lib/pipewire-0.3/libpipewire-module-$m.so $d/modules/; done
   for m in $PW_SPA $cam; do ln -s $lib/spa-0.2/$m $d/spa/; done
   cp /usr/share/pipewire/pipewire.conf /usr/share/pipewire/client.conf /usr/share/pipewire/pipewire-pulse.conf $d/conf/ && cp /usr/share/wireplumber/wireplumber.conf $d/wp/ || exit 3
@@ -40,7 +40,8 @@ pa_private() {
   local o=$1 d=$XDG_RUNTIME_DIR/paprivate r=${AHL_PULSEAUDIO:-} l= m i
   for i in /usr/lib64 /usr/lib/$(uname -m)-linux-gnu /usr/lib; do l=$(ls -d $r$i/pulseaudio/modules $r$i/pulse-*/modules 2>/dev/null | head -1); [ -n "$l" ] && break; done
   [ -n "$l" ] && [ -x $r/usr/bin/pulseaudio ] || { echo "pa_private: no pulseaudio (AHL_PULSEAUDIO)" >&2; exit 3; }
-  PW_PA=1; rm -rf $d; mkdir -p $d/modules $d/state $XDG_RUNTIME_DIR/pulse; chmod 700 $XDG_RUNTIME_DIR/pulse
+  PW_PA=1 PW_NULL=norewinds=1   # its blocks have 50 ms at most as a device's, not 2 s, which delay even pacat by 700 ms
+  rm -rf $d; mkdir -p $d/modules $d/state $XDG_RUNTIME_DIR/pulse; chmod 700 $XDG_RUNTIME_DIR/pulse
   for m in $PA_MODULES; do ln -s $l/module-$m.so $d/modules/; done
   PW_W= PW_U=
   "${PW_PREFIX[@]}" env -u PULSE_SERVER PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse PULSE_STATE_PATH=$d/state DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus \
@@ -50,7 +51,7 @@ pa_private() {
   pw_check
 }
 
-# sound_private LOGDIR: the sound server a part runs with, PipeWire or (AHL_TEST_SOUND=pulse) PulseAudio; SOUND_ENV: how the broker is told of it
+# sound_private LOGDIR: the sound server a part runs with, PipeWire or (AHL_TEST_SOUND=pulse) PulseAudio; SOUND_ENV: how the broker is told of it, PW_NULL: an argument its null sinks need
 sound_private() {
   if [ "${AHL_TEST_SOUND:-}" = pulse ]; then pa_private $1; SOUND_ENV=(--setenv AHL_PULSE $XDG_RUNTIME_DIR/pulse/native)
   else pw_private $1 pulse; SOUND_ENV=(--setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0); fi
@@ -59,7 +60,7 @@ sound_private() {
 # pw_null_sink NAME [PACTL-ARGS]: a null sink, the default one; checked: nothing else can take the sound
 pw_null_sink() {
   local n=$1 i; shift
-  pw_pactl load-module module-null-sink sink_name=$n "$@" > /dev/null; pw_pactl set-default-sink $n
+  pw_pactl load-module module-null-sink $PW_NULL sink_name=$n "$@" > /dev/null; pw_pactl set-default-sink $n
   for i in $(seq 50); do [ "$(pw_pactl get-default-sink 2>/dev/null)" = $n ] && break; sleep 0.1; done
   [ "$(pw_pactl get-default-sink 2>/dev/null)" = $n ] || pw_end "the default sink is not $n"
   pw_check $n
