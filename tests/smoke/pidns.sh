@@ -325,7 +325,7 @@ if [ "$mode" = check ]; then
       "grep -q '^NSP t reopen:own read .* =OPEN read=marker-$me\$' $L && grep -q '^NSP t reopen:media read .* =OPEN read=media-$me\$' $L && grep -q '^NSP t reopen:media-rw read .* =OPEN read=media-$me\$' $L && ! grep -q '^NSP reopen .* FAILED' $L"
     # MediaProvider's descriptor "r" stays read only in the app (a read-only mount or a sealed copy; written,
     # truncated, chmod, utimes, setxattr, opened again for writing: refused; the file as before); "rw" writes (RoFd)
-    chk "$n: MediaStore's read-only descriptor stays read only (RoFd), its read-write one writes" "grep -q '^NSP RO media result PASS\$' $L && grep -q '^NSP RW media-rw write OK\$' $L"
+    chk "$n: MediaStore's read-only descriptor of its own item writes nothing, opened again it is its own to write, as on a device (RoFd); its read-write one writes" "grep -q '^NSP RO media result PASS\$' $L && grep -q '^NSP RW media-rw write OK\$' $L"
     # the shared storage (the emulated volume): its own directory, the other's not (ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"

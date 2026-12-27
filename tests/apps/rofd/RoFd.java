@@ -42,7 +42,9 @@ public final class RoFd {
         } catch (Exception x) { return "?" + e(x); }
     }
 
-    public static boolean check(StringBuilder out, String kind, ParcelFileDescriptor p) {
+    public static boolean check(StringBuilder out, String kind, ParcelFileDescriptor p) { return check(out, kind, p, false); }
+    /** own: the file is this app's own item at MediaProvider's mount: by its own right, not the descriptor's, it may open it for writing, as on a device */
+    public static boolean check(StringBuilder out, String kind, ParcelFileDescriptor p, boolean own) {
         java.io.FileDescriptor fd = p.getFileDescriptor();
         String q = "/proc/self/fd/" + p.getFd(), pre = "RO " + kind + " ";
         boolean ok = true;
@@ -82,8 +84,9 @@ public final class RoFd {
             boolean t = new File(q).setLastModified(s.st_mtime * 1000);
             out.append(pre).append("utimes ").append(t ? "=OPEN" : "=refused").append('\n');
             ok &= !t || copy;
-            ok &= refused(out, pre + "reopen-rdwr", () -> reopenWrite(q, OsConstants.O_RDWR, copy));
-            ok &= refused(out, pre + "reopen-append", () -> reopenWrite(q, OsConstants.O_WRONLY | OsConstants.O_APPEND, copy));
+            final boolean may = own && mount;
+            ok &= refused(out, pre + "reopen-rdwr", () -> reopenWrite(q, OsConstants.O_RDWR, copy)) != may;
+            ok &= refused(out, pre + "reopen-append", () -> reopenWrite(q, OsConstants.O_WRONLY | OsConstants.O_APPEND, copy)) != may;
         } catch (Exception x) { out.append(pre).append("fstat ").append(e(x)).append('\n'); ok = false; }
         out.append(pre).append("copy ").append(copy).append('\n');
         boolean same = before.equals(snapshot(fd, !copy));
