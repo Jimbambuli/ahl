@@ -43,7 +43,7 @@ final class Crashes {
             app.setSoTimeout(1000);
             byte[] p = new byte[PACKET];
             if (app.getInputStream().read(p) != PACKET || p[0] != DUMP_REQUEST || p[4] != TOMBSTONE_PROTO) return;
-            if (Rpc.uidOf(pid) < 0) pid = dumped(pid, ByteBuffer.wrap(p, 8, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+            pid = dumped(pid, ByteBuffer.wrap(p, 8, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
             int uid = Rpc.uidOf(pid);
             if (uid < 0 || Broker.context(uid) == null) return;
             text = ParcelFileDescriptor.createPipe(); proto = ParcelFileDescriptor.createPipe();
@@ -60,11 +60,12 @@ final class Crashes {
         finally { close(text); close(proto); }
     }
 
-    /** The process crash_dump (dumper) names by its number in their sandbox, -1: none. An isolated process runs no program (jni/seal.h), so none stands behind a crash_dump. */
-    private static int dumped(int dumper, int inner) throws ErrnoException {
-        android.system.StructStat is = Os.stat("/proc/" + dumper + "/exe"), dump = Os.stat(CRASH_DUMP);
-        if (is.st_dev != dump.st_dev || is.st_ino != dump.st_ino) return -1;
-        final int sandbox = first(dumper);
+    /** The process crash_dump (peer) names by its number in their sandbox, -1: none; any other peer is the one that crashed. (By its program, not Rpc.uidOf: that
+     *  gives crash_dump the app's uid too until the process between them has ended.) An isolated process runs no program (jni/seal.h), so none stands behind a crash_dump. */
+    private static int dumped(int peer, int inner) throws ErrnoException {
+        android.system.StructStat is = Os.stat("/proc/" + peer + "/exe"), dump = Os.stat(CRASH_DUMP);
+        if (is.st_dev != dump.st_dev || is.st_ino != dump.st_ino) return peer;
+        final int sandbox = first(peer);
         String[] all = new java.io.File("/proc").list();
         for (String d : all == null ? new String[0] : all) {
             if (!d.matches("[0-9]+")) continue;
