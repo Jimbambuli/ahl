@@ -182,6 +182,12 @@ static void on_state(pa_stream* p, void* d) {
     tell_state(s);
 }
 
+// a stream closed before the server had made it: ended once it is there
+static void on_closed(pa_stream* p, void* d) {
+    (void)d;
+    if (pa_stream_get_state(p) == PA_STREAM_READY) pa_stream_disconnect(p);
+}
+
 static void stream_end(struct stream* s) {
     if (s->again != NULL) pulse.api->time_free(s->again);
     s->again = NULL;
@@ -189,8 +195,8 @@ static void stream_end(struct stream* s) {
     pa_stream_set_state_callback(s->stream, NULL, NULL);
     pa_stream_set_write_callback(s->stream, NULL, NULL);
     pa_stream_set_read_callback(s->stream, NULL, NULL);
-    pa_stream_disconnect(s->stream);
-    pa_stream_unref(s->stream);
+    if (pa_stream_disconnect(s->stream) != 0) pa_stream_set_state_callback(s->stream, on_closed, NULL);
+    pa_stream_unref(s->stream);   // (its context keeps it to its end)
     s->stream = NULL;
 }
 
