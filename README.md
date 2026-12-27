@@ -221,7 +221,7 @@ unpacks it, `squashfs-root/AppRun` starts it).
   `KERNEL=="udmabuf", TAG+="uaccess"` in `/etc/udev/rules.d/70-ahl.rules`. Both take effect at once, without a restart. After moving the file, run it once so the profile
   matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
 - Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile, the udev rule
-  and polkit's action go; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
+  and polkit's action go, and the old AppImage an update has left beside the file; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: AHL Settings, Updates. AppImageUpdate's `appimageupdatetool`, part of the AppImage, loads only what differs and takes a file only with a signature of the
   same key; AHL refuses one with an older AHL in it, signed or not. GnuPG's `gpg` has to be installed. The new file takes the old one's place and runs from AHL's next start on; the old one stays beside it as
   `ahl-ARCH-old.AppImage`: to go back, start it. Only an AppImage built with `AHL_UPDATE_KEY` and `AHL_UPDATE_URL` has updates. `AppImageUpdate` on the file does the same. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync`), which names
