@@ -114,9 +114,7 @@
     <string name="install_anyway">仍然安装</string>
     <string name="only_32bit">%1$s 是 32 位应用。AHL 只运行 64 位应用。</string>
     <string name="install_other_apps">安装未知应用</string>
-    <string name="widget_add">添加微件…</string>
     <string name="pin_shortcut_q">将 %2$s 的“%1$s”添加到菜单?</string>
-    <string name="pin_widget_q">添加 %2$s 的微件“%1$s”?</string>
     <string name="pin_add">添加</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">大小</string>
@@ -309,8 +307,6 @@
     <string name="splash_screen_hint">从点击到应用窗口打开，显示 AHL 和启动进度。</string>
     <string name="desktop_start">后台和自动启动</string>
     <string name="desktop_autostart_text">设有闹钟时，或设为始终运行时，AHL 会把自己加入桌面的自动启动，以便在下次登录后运行。</string>
-    <string name="desktop_widgets">微件</string>
-    <string name="desktop_widgets_hint">每个微件显示在桌面上各自的窗口中</string>
     <!-- About AHL -->
     <string name="about_what">Linux 桌面上的 Android 应用</string>
     <string name="about_versions_title">版本</string>

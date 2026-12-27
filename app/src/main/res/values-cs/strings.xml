@@ -120,9 +120,7 @@
     <string name="install_anyway">Přesto nainstalovat</string>
     <string name="only_32bit">%1$s je 32bitová aplikace. AHL spouští pouze 64bitové aplikace.</string>
     <string name="install_other_apps">Instalace neznámých aplikací</string>
-    <string name="widget_add">Přidat widget…</string>
     <string name="pin_shortcut_q">Přidat «%1$s» z aplikace %2$s do nabídky?</string>
-    <string name="pin_widget_q">Přidat widget «%1$s» z aplikace %2$s?</string>
     <string name="pin_add">Přidat</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Velikost</string>
@@ -315,8 +313,6 @@
     <string name="splash_screen_hint">Zobrazuje AHL a průběh spouštění od kliknutí až po otevření okna aplikace.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
     <string name="desktop_autostart_text">Dokud je nastavený budík nebo pokud má běžet vždy, AHL se přidá do automatického spouštění pracovní plochy, aby po příštím přihlášení běželo.</string>
-    <string name="desktop_widgets">Widgety</string>
-    <string name="desktop_widgets_hint">Každý widget ve vlastním okně na pracovní ploše</string>
     <!-- About AHL -->
     <string name="about_what">Aplikace pro Android na linuxové pracovní ploše</string>
     <string name="about_versions_title">Verze</string>

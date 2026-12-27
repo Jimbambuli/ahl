@@ -116,9 +116,7 @@
     <string name="install_anyway">Trotzdem installieren</string>
     <string name="only_32bit">%1$s ist eine 32-Bit-App. AHL führt nur 64-Bit-Apps aus.</string>
     <string name="install_other_apps">Installieren unbekannter Apps</string>
-    <string name="widget_add">Widget hinzufügen…</string>
     <string name="pin_shortcut_q">«%1$s» von %2$s zum Menü hinzufügen?</string>
-    <string name="pin_widget_q">Widget «%1$s» von %2$s hinzufügen?</string>
     <string name="pin_add">Hinzufügen</string>
     <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Grösse</string>
@@ -311,8 +309,6 @@
     <string name="splash_screen_hint">Zeigt AHL und den Fortschritt des Starts vom Klick, bis sich das Fenster der App öffnet.</string>
     <string name="desktop_start">Hintergrund und Autostart</string>
     <string name="desktop_autostart_text">Solange ein Wecker gestellt ist oder wenn es immer weiterläuft, trägt sich AHL in den Autostart des Desktops ein, damit es nach der nächsten Anmeldung läuft.</string>
-    <string name="desktop_widgets">Widgets</string>
-    <string name="desktop_widgets_hint">Jedes Widget in einem eigenen Fenster auf dem Desktop</string>
     <!-- About AHL -->
     <string name="about_what">Android-Apps auf dem Linux-Desktop</string>
     <string name="about_versions_title">Versionen</string>

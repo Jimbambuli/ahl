@@ -95,7 +95,6 @@
     <item name="microg_daily" type="id" />
     <item name="microg_update" type="id" />
     <!-- AHL's own rows -->
-    <item name="add_widget" type="id" />
     <item name="background_time" type="id" />
     <item name="background_value" type="id" />
     <item name="background_hint" type="id" />
