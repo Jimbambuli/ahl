@@ -1,6 +1,8 @@
 # updates-server.py DIR LOG [RATE]: (updatetest.sh, tests/updates.sh) the files of DIR on 127.0.0.1:8099, also ranges of them; RATE: bytes a second of an AppImage.
 # LOG: a line per answer: METHOD FILE FIRST LAST SENT
-import http.server, os, re, sys, time
+import ctypes, http.server, os, re, signal, sys, time
+
+ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: with the script that started it, whatever its end
 
 d, log = sys.argv[1], open(sys.argv[2], 'a', 1)
 rate = int(sys.argv[3]) if len(sys.argv) > 3 else 0

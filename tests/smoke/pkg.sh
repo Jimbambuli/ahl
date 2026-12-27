@@ -34,4 +34,11 @@ desktop_exec() { local e=$XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.\$
 kill \$KP \$NP; wait
 exit \$RC
 IN
-nice -n 19 ionice -c3 dbus-run-session --config-file=$T/data/bus.conf -- bash $RUN/inner.sh
+# the session, the world and the bus end with this script, whatever its end (dbus-run-session's bus outlives one that is killed; dbus-daemon may lose a parent-death signal when
+# it starts): a process of its own, whose command line does not name the test, waits for that end
+export CLI=${AHL_TEST_CLI:-$T/broker/ahl}
+exec 3< <(exec dbus-daemon --nofork --print-address --config-file=$T/data/bus.conf); BUS=$!
+setsid bash -c 'tail --pid=$1 -f /dev/null; timeout 60 "$CLI" stop; kill $2' - $$ $BUS 3<&- > /dev/null 2>&1 < /dev/null & END=$!
+read -r DBUS_SESSION_BUS_ADDRESS <&3 || { echo "pkg.sh: no session bus"; exit 1; }; export DBUS_SESSION_BUS_ADDRESS
+nice -n 19 ionice -c3 setpriv --pdeathsig TERM bash $RUN/inner.sh 3<&-; r=$?
+kill -- -$END; kill $BUS; exit $r
