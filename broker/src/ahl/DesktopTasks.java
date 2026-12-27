@@ -901,6 +901,10 @@ final class DesktopTasks {
     /** the line with the descriptor fd (null: none) in the same write (SCM_RIGHTS on its first byte) */
     private static synchronized void send(String line, java.io.FileDescriptor fd) {
         if (bridge == null) return;
+        if (line.indexOf('\n') >= 0) {   // the rest would be a line of its own
+            D.warn("desktop tasks: a line for the bridge with a line break, not sent: " + line.split("[ \n]", 2)[0]);
+            return;
+        }
         try {
             if (fd != null) bridgeSocket.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
             bridge.write((line + "\n").getBytes(StandardCharsets.UTF_8));

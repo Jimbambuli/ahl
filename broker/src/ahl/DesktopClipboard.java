@@ -27,6 +27,8 @@ final class DesktopClipboard {
     private static final String PKG = "android";
     private static final String[] TEXT = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
     private static final String[] IMAGES = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"};
+    /** An image's type as an app's provider tells it: one word the bridge can take (63 characters) */
+    private static final java.util.regex.Pattern IMAGE = java.util.regex.Pattern.compile("image/[A-Za-z0-9.+_-]{1,57}");
     private static final String URIS = "text/uri-list", TRANSFER = "application/vnd.portal.filetransfer";
 
     private static IClipboard clipboard;
@@ -227,7 +229,7 @@ final class DesktopClipboard {
                 try {
                     android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
                     String type = SystemServices.ctx.getContentResolver().getType(u);
-                    if (f != null && image == null && type != null && type.startsWith("image/")) {
+                    if (f != null && image == null && type != null && IMAGE.matcher(type).matches()) {
                         image = readAll(f, MAX_IMAGE);
                         if (image != null) imageType = type;
                     }
