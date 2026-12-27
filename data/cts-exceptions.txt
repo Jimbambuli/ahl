@@ -128,7 +128,7 @@ android.view.accessibility.cts.CaptioningManagerTest#testSystemAudioCaption
 [IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
 
-[named deviation: the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
+[named deviation: the root, /dev and the /data skeleton an app sees are its own sandbox's (its root stays writable to it); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
 android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
@@ -236,7 +236,7 @@ android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
 [RADV answers an empty submit with the fence of the work before it, which is older than the test]
 android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
 
-[no FUSE in the sandbox (the Flatpak has no /dev/fuse): StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
+[no FUSE in the sandbox: StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
 android.appsearch.cts.AppSearchDataMigrationTest#testAppSearchDataMigration
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_async

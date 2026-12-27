@@ -2,11 +2,11 @@
 # Smoke test "anr": an app whose receiver hangs: ActivityManagerService writes its report to /data/anr with the app's Java threads (AOSP's tombstoned), ends it, and
 # the app reads the report as its exit's trace. Also the directories of init.rc a command or an app needs.
 # usage: anr.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        anr.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case anr; env ANR_APKS: the test apps' directory)
+#        anr.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        anr.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 PH=io.github.jimbambuli.ahl.hello PV=io.github.jimbambuli.ahl.prov
 if [ "$1" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${ANR_APKS:-$B}; A=$AHL_SYS/anr
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B; A=$AHL_SYS/anr
   export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }

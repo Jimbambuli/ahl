@@ -3,7 +3,6 @@
 # usage: isoapp.sh TREE OUTDIR   exit 0 if nothing is open that is not the app's own, but the named deviations:
 #   loopback of the host from an app holding INTERNET (it shares the host's network namespace, as apps
 #   share theirs on Android); /dev/dri while an app has share-gpu (until Venus). OUTDIR/summary.txt, OUTDIR/table.txt
-#   env AHL_BOX (as gui.sh): inside the Flatpak
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt
 A=io.github.jimbambuli.ahl.isoapp B=io.github.jimbambuli.ahl.isoapp2
 AHL_EXTRA="$T/broker/isoapp2.apk $B 10172" AHL_GUI_DRIVE="bash $T/broker/isodrive.sh" bash $T/broker/gui.sh $T $O/gui $T/broker/isoapp.apk $A 10171 "" > $O/gui.txt 2>&1

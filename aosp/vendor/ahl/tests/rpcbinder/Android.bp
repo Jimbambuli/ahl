@@ -4,7 +4,7 @@
 // with a reply is answered while the far side handles a oneway call, and a process takes further calls while one of its
 // threads is in a callback that calls back; and a proxy written by hand for the kernel's binder, which fills its Parcel without
 // naming the target (patch frameworks/native rpc-service-manager-as-context, rpc-parcels-as-kernel-parcels). A program of the system as the
-// broker's process is one; components/device.sh puts it into the world's test/ directory, which the Flatpak does not ship.
+// broker's process is one; components/device.sh puts it into the world's test/ directory, which the package does not have.
 cc_test {
     name: "ahl_rpcbinder",
     gtest: false,

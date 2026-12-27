@@ -537,7 +537,7 @@ JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_nativeChec
 	else if (!strcmp(w, "decode")) r = decode(e, a);
 	else if (!strcmp(w, "bitmap")) r = bitmap(e, a);
 	else if (!strcmp(w, "sharedmem")) r = sharedmem();
-	else if (!strcmp(w, "binder")) r = binder(e, a, (uid_t)(*e)->CallIntMethod(e, b, (*e)->GetMethodID(e, (*e)->FindClass(e, "java/lang/Integer"), "intValue", "()I")));   /* arm64 code in a Flatpak sees the desktop user's as getuid() */
+	else if (!strcmp(w, "binder")) r = binder(e, a, (uid_t)(*e)->CallIntMethod(e, b, (*e)->GetMethodID(e, (*e)->FindClass(e, "java/lang/Integer"), "intValue", "()I")));
 	else if (!strcmp(w, "input")) r = input(e, a, b);
 	else if (!strcmp(w, "rest")) r = rest();
 	else if (!strcmp(w, "procnet")) r = procnet(e, a);

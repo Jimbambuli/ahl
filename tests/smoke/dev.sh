@@ -1,7 +1,7 @@
 #!/bin/bash
 # Smoke test "dev": fingerprint and telephony on a fake fprintd and ModemManager (devfake.py on its own bus as the system bus), apps .dev and .dev2 in a private headless KWin.
 # Parts: bio, bioui, tel, telrole, telecom, call, none (nothing of it on the bus).
-# usage: dev.sh TREE OUTDIR [PART...]   env AHL_BOX as gui.sh   exit 0 if all pass; OUTDIR/summary.txt
+# usage: dev.sh TREE OUTDIR [PART...]   exit 0 if all pass; OUTDIR/summary.txt
 T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui tel telrole telnosim telnone telecom call none}
 [ -d $O ] && rmtree $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
 export AHL_A=$(readlink -f $T/art) AHL_S=$(readlink -f $T/system) AHL_B=$B AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)
@@ -31,10 +31,10 @@ exec 7> $D/ctl; F=$D/fake.log BL=$D/broker.log L=$D/log/io.github.jimbambuli.ahl
 # the fake owns its names before the broker probes the host (L1-1 dev under load: python ready after 8 s, no modem)
 for i in \$(seq 300); do grep -q '^bus ' \$F && break; sleep 0.1; done
 export AHL_SYSTEM_BUS=unix:path=$D/sysbus
-[ -z "$AHL_BOX" ] && mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=ahl
+mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=ahl
 python3 -I $B/portalfake.py > $D/portal.log 2>&1 & PF=\$!
-broker() { ${AHL_BOX:-bash $B/box.sh} broker 2>> \$BL & BP=\$!; for i in \$(seq 300); do grep -q 'broker: serving /' \$BL && break; sleep 0.1; done; }
-am() { AHL_AM_URL=\$2 ${AHL_BOX:-bash $B/box.sh} am io.github.jimbambuli.ahl.dev\$1 1 2>> $D/am.log; }
+broker() { bash $B/box.sh broker 2>> \$BL & BP=\$!; for i in \$(seq 300); do grep -q 'broker: serving /' \$BL && break; sleep 0.1; done; }
+am() { AHL_AM_URL=\$2 bash $B/box.sh am io.github.jimbambuli.ahl.dev\$1 1 2>> $D/am.log; }
 c() { echo "\$*" >&7; }
 # a wait that times out: the broker's threads (ART's SIGQUIT dump) to the broker's log, for the cause
 # ART's thread dump of the broker into its log; waits for its end (mn f2 under load: the second given was not enough, the dump was cut)
@@ -150,7 +150,7 @@ IN
   chk $F "Voice CreateCall .*'\+41791234567'" "placeCall: the SIM dials (Modem.Voice)"; chk $O/tel/portal.log 'OpenURI tel:\+41791111111 ' "ACTION_DIAL"; no $F "CreateCall .*'117'" "ACTION_CALL of an emergency number: not placed for an app (Telecom: the system dialer's)"; chk $L 'incall = (true|false) null' "isInCall, no default dialer"
   chk $L 'received .* parts 2 from \+41790000009 .* length 240' "long SMS received (7 bit)"; chk $L 'received .* parts 2 from SenderCo .* text Ελλάδα 😀 (ж){80}' "long SMS received (UCS-2, alphanumeric sender)"
   chk $L 'received io.github.jimbambuli.ahl.dev pid .* text afterwards' "after the processes ended"; chk $U 'stays 0' "the connection stays for it"
-  [ -n "$AHL_BOX" ] || chk $O/tel/autostart/io.github.Jimbambuli.AHL.desktop 'Exec=.*boot' "the broker starts with the session"
+  chk $O/tel/autostart/io.github.Jimbambuli.AHL.desktop 'Exec=.*boot' "the broker starts with the session"
   chk $L 'tel sim = 2' "PIN"
   nofail $L "no failure"; nofail $L2 "no failure (2)"; no $U 'timeout' "nothing missing"; no $O/tel/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
 }
@@ -217,7 +217,7 @@ IN
 telecom() {
   run telecom "" "" "" <<'IN'
 kill $BP; wait $BP; : > $BL; : > $D/pulse; export AHL_PULSE=$D/pulse; broker   # a sound server named: microphone, and with it android.software.telecom
-${AHL_BOX:-bash $B/box.sh} am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
+bash $B/box.sh am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
 am "" tcacct; has 20 'done tcacct' $L
 am "" tcin; has 15 'incall state 4 sip:anna' $L; has 8 'cs in extras hello' $L; has 8 'incall rtt failed' $L
 am "" tcout; has 10 'incall (added|state) 4 sip:bert' $L
@@ -247,14 +247,14 @@ call() {
   run call mm "$TEL $P.READ_CALL_LOG=granted $P.ANSWER_PHONE_CALLS=granted" "" <<'IN'
 # the SIM's PhoneAccount, as TelephonyConnectionService registers it once the modem is there: waited for, not timed
 has 30 'New phone account registered: .*com.android.services.telephony.TelephonyConnectionService' $BL; sleep 0.5
-${AHL_BOX:-bash $B/box.sh} am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
+bash $B/box.sh am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
 am "" tcpstn,telwatch; has 10 'done telwatch' $L
 am "" telcall; has 10 'Call Start' $F; has 10 'incall (added|state) 1 tel:' $L
 c far answer; has 10 'incall state 4 tel:' $L; am "" tcdtmf,tcstate; has 10 'Call SendDtmf' $F; has 10 'tc state' $L
 c ring +41790000077; has 10 'Voice HoldAndAccept' $F; has 10 'incall state 3 tel:' $L
 am "" tcmerge; has 10 'Call JoinMultiparty' $F; has 10 'incall children 2' $L
 c far hangup; has 10 'incall removed 7 tel:.*41790000077' $L; sleep 1; c calls; mark $L; am "" tcstate; more 8 'tc state' $L
-${AHL_BOX:-bash $B/box.sh} am cmd cmd telecom set-default-dialer com.example.none > /dev/null 2>&1; sleep 3   # the in-call service is unbound 2 s after the last call
+bash $B/box.sh am cmd cmd telecom set-default-dialer com.example.none > /dev/null 2>&1; sleep 3   # the in-call service is unbound 2 s after the last call
 c ring +41790000088; has 10 'setCallState NEW -> RINGING' $BL; sleep 1; c far hangup; has 10 'showMissedCallNotification' $BL; sleep 1
 IN
   local L=$O/call/log/io.github.jimbambuli.ahl.dev.log F=$O/call/fake.log BL=$O/call/broker.log
@@ -284,6 +284,6 @@ IN
   no $O/none/broker.log 'UNIMPLEMENTED|FATAL' "no unimplemented call"
 }
 
-for p in $PARTS; do if [ -n "$AHL_BOX" ]; then $p; else $p & fi; done; wait   # instances of a Flatpak started at once disturb each other
+for p in $PARTS; do $p & done; wait
 cat $O/summary.txt
 ! grep -q '^FAIL' $O/summary.txt

@@ -326,7 +326,7 @@ public class NsProbe extends Activity {
         open("sysway", "list", l + "/net", DIR);
         t("sysname", "stat", "/sys/class/net/lo", Try.call(262, -100, "/sys/class/net/lo", new byte[144], 0), null);
         t("sysname", "readlink", "/sys/class/net/lo", Try.call(267, -100, "/sys/class/net/lo", new byte[200], 200), null);
-        // /usr: natively none, in a Flatpak the runtime's is refused
+        // /usr: none
         for (String p : new String[] {"/usr", "/usr/bin", "/usr/lib"}) open("usr", "list", p, DIR);
         for (String p : new String[] {"/usr/lib/os-release", "/usr/bin/bash", "/lib64/ld-linux-x86-64.so.2"}) open("usr", "read", p, RD);
         // the root directory is not listed (a device: rootfs dir search only)

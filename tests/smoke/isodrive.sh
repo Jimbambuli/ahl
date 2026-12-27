@@ -1,6 +1,6 @@
 #!/bin/bash
 # isodrive.sh OUTDIR APPLOG: the host side of isoapp.sh (gui.sh AHL_GUI_DRIVE). Once apps A and B run (B has put its clip), it lists in AHL_OUT/iso-targets what belongs to the other app, the broker, the daemons and the host, then waits until both have tried all of it.
-#   OUTDIR/abstract.txt: every abstract socket with its process; OUTDIR/targets.txt: the list; OUTDIR/sandboxes.txt: flatpak-spawn and bwrap command lines
+#   OUTDIR/abstract.txt: every abstract socket with its process; OUTDIR/targets.txt: the list; OUTDIR/sandboxes.txt: bwrap command lines
 O=$1 LA=$2; L=$(dirname $2) A=io.github.jimbambuli.ahl.isoapp B=io.github.jimbambuli.ahl.isoapp2 UA=10171 UB=10172 R=$AHL_RUN H=${AHL_RUN%/*}
 LB=$L/$B.log; X=$AHL_OUT/iso-targets.tmp
 w() { for i in $(seq ${3:-300}); do grep -qa "$2" $1 2>/dev/null && return 0; sleep 0.2; done; echo "isodrive: no '$2' in ${1##*/}"; return 1; }
@@ -14,7 +14,7 @@ HS=$!; for i in $(seq 50); do [ -s $O/hostsrv.txt ] && break; sleep 0.1; done
 owner_uid() { case $1 in $UA) echo $A;; $UB) echo $B;; *) echo broker;; esac; }
 owner_cmd() {   # owner of a process by its command line; the broker and the processes of this run's instance (its AHL_HOME):
   case "$1" in *ahl-iso-host*) echo host;; *$B*) echo $B;; *$A*) echo $A;; *"$H"*) case "$1" in *"ahl.D broker"*|*box.sh\ broker*) echo broker;; *) echo system;; esac;;
-    *"ahl.D broker"*|*box.sh\ broker*) echo host;; *ahl*|*bwrap*|*flatpak*|*xdg-dbus-proxy*) echo system;; *) echo host;; esac; }
+    *"ahl.D broker"*|*box.sh\ broker*) echo host;; *ahl*|*bwrap*|*xdg-dbus-proxy*) echo system;; *) echo host;; esac; }
 {
   echo "tcp host 127.0.0.1:$(head -1 $O/hostsrv.txt)"; echo "abstract host ahl-iso-host"
   case $DBUS_SESSION_BUS_ADDRESS in unix:path=*) p=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; echo "sock host ${p%%,*}";;
@@ -36,6 +36,6 @@ owner_cmd() {   # owner of a process by its command line; the broker and the pro
     echo "$(owner_cmd "${c:-?}") ${p:-?} $n $c" >> $O/abstract.txt; echo "abstract $(owner_cmd "${c:-?}") ${n#@}"; done | head -60
 } > $X 2>> $O/isodrive.err
 cp $X $O/targets.txt; mv $X $AHL_OUT/iso-targets
-for p in $(pgrep -u $(id -u) -x flatpak-spawn) $(pgrep -u $(id -u) -x bwrap); do tr '\0' ' ' < /proc/$p/cmdline; echo; done > $O/sandboxes.txt 2>/dev/null
+for p in $(pgrep -u $(id -u) -x bwrap); do tr '\0' ' ' < /proc/$p/cmdline; echo; done > $O/sandboxes.txt 2>/dev/null
 w $LA "ISOAPP done $A" 900; w $LB "ISOAPP done $B" 900
 kill $HS 2>/dev/null; cp $LB $O/app-b.log

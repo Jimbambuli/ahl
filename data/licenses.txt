@@ -1,4 +1,4 @@
-# What AOSP's licence metadata do not know, for tools/licenses.py. Paths of files as in /app, others in the AOSP tree
+# What AOSP's licence metadata do not know, for tools/licenses.py. Paths of files as in the AppImage, others in the AOSP tree
 #   file GLOB ORIGIN...       where a delivered file comes from: a directory of the AOSP tree, module:DIRECTORY:NAME, ahl (this repository), apk (the APK's assets/licenses), a name of a text line
 #   package DIR TEXT...       a directory whose Android.bp names no licence
 #   text LICENCE TEXT...      the texts of a licence module that names none
@@ -9,7 +9,6 @@
 # the world: what components/device.sh adds itself
 file ahl/device/system/bin/ahl_init_sockets                          vendor/ahl
 file ahl/device/system/lib64/libahl_d_*.so                           vendor/ahl
-file ahl/device/vendor/lib64/libahl_d_ids.so                        vendor/ahl
 file ahl/device/system/system_ext/bin/ahl_resolv                     vendor/ahl
 file ahl/device/system/system_ext/etc/init/ahl_resolv.rc             vendor/ahl
 file ahl/device/vendor/etc/init/ahl_*.rc                             vendor/ahl

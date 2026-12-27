@@ -1,4 +1,4 @@
-# campid.sh: the pids of cameraserver's clients, sourced by cam.sh and the Flatpak case camera (flatpak/devcase-in.sh steps, devcase.sh checks).
+# campid.sh: the pids of cameraserver's clients, sourced by cam.sh.
 # cameraserver runs in its own pid namespace; the broker gives it each caller's pid as AMS has it (RpcLoader.cpp forwardedPid), not the app's Process.myPid(). camtest and camtest2 (same code, other uid):
 # the client pid is AMS's; of two clients the one in front wins by process priority (the holder is evicted); an app naming another's pid (mode spoof) is the process it is.
 # campid_steps OUT: in a world with a camera, both apps installed with CAMERA; needs B and sh. Files OUT/campid-*.

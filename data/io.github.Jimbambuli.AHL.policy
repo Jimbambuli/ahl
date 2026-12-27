@@ -3,7 +3,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!-- AHL (io.github.Jimbambuli.AHL): the desktop user's own password confirms a use of a key bound to Android's screen lock
      (BiometricPrompt's device credential, the broker's ahl.DesktopKey) where the desktop has no fingerprint reader. Each use
-     asks (auth_self, never kept); it grants nothing on the machine. A Flatpak cannot install it: the command ahl with the option setup-auth puts it
+     asks (auth_self, never kept); it grants nothing on the machine. The command ahl with the option setup-auth puts it
      into /etc/polkit-1/actions (sudo). -->
 <policyconfig>
   <vendor>AHL</vendor>

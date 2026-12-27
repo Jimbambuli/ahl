@@ -276,7 +276,7 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 #                       them (ahl.DesktopNotifications); the text toasts of StatusBarManagerService's bar (IStatusBar registered as
 #                       SystemUI's CommandQueue registers it, ahl.DesktopStatusBar) as transient desktop notifications, its
 #                       BiometricPrompt dialog as an Android dialog in a window of its own (AhlDesktopFiles); natively
-#                       org.freedesktop.Notifications, in the Flatpak the Notification portal
+#                       org.freedesktop.Notifications
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app
 #                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.PACKAGE): ahl.DesktopMedia
@@ -291,8 +291,8 @@ step desktopfolders     AHL: the desktop's folders Download, Documents, Pictures
 #                       a device, and all scanned after the boot: ahl.DesktopFolders
 step hostnfc            AHL: whether an app's window is shown, which AHL's NFC HAL looks for tags with (ahl.HostNfc, ahl.nfc.poll): the desktop's
 #                       contactless reader stays its own otherwise; nothing without the feature android.hardware.nfc (device-world.sh)
-step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
-#                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
+step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor):
+#                       AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Application: the desktop's «Quit» is AOSP's shutdown
 #                       (ahl stop): ahl.DesktopApp
 step desktoptray        AHL: an icon in the desktop's system tray while the world runs (StatusNotifierItem), its menu: the open apps, what

@@ -1,4 +1,4 @@
-# isocheck.sh (sourced by iso.sh and flatpak/devcase.sh, case iso): checks of an isotest run on its files in O (MODE-iso.txt, MODE-broker.log, MODE-logcat.txt); chk of the caller.
+# isocheck.sh (sourced by iso.sh): checks of an isotest run on its files in O (MODE-iso.txt, MODE-broker.log, MODE-logcat.txt); chk of the caller.
 # usage: iso_check MODE ABI    ABI: empty for the kernel's Landlock, 5 or 0 for the test builds (natively only)
 # open in every run: metadata, sandbox process names and scheduling, a socket pair, the zygote's socket (it refuses a peer inside its sandbox), what an isolated process needs
 # descriptors of the sandbox's dumpable processes (listed, not opened), a pidfd and the app processes' limits: not in a renderer's seccomp list

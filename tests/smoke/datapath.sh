@@ -2,24 +2,22 @@
 # Smoke test "datapath": the paths an app has of its own data are the device's (/data/..., /storage/emulated/0/...), as the app
 # resolves them (File.getCanonicalPath, realpath(3), the kernel's name of a descriptor: readlink of /proc/self/fd/N) and as the
 # framework does in the app's process (StorageManager.getUuidForPath, getAllocatableBytes, allocateBytes of a descriptor, the
-# storage volume of a path, StorageStatsManager's sizes of that volume): what an app store asks before a download. Natively the app's directories are mounts of its
-# sandbox (box.sh appzygote); in a portal sub-sandbox they are symbolic links to the directories the broker has them in, and
-# libahl_d_appzygote gives their device paths. /data/data is the directory of the credential protected data and /data/user/0 a
+# storage volume of a path, StorageStatsManager's sizes of that volume): what an app store asks before a download. The app's directories are mounts of its
+# sandbox (box.sh appzygote). /data/data is the directory of the credential protected data and /data/user/0 a
 # link to it, as in an app's mount namespace on a device: an app's data is its own by both paths, /data/data cannot be listed,
-# by the app or a program it runs (whose descriptors' device paths are its data's as well: the zygote's list of links). The directories of the shared storage of a shared user id's packages are the device's paths for the system
+# by the app or a program it runs. The directories of the shared storage of a shared user id's packages are the device's paths for the system
 # as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
 # No app resolves or lists a private path of an app of another uid, by its device paths or as the broker has it.
 # usage: datapath.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        datapath.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case datapath);
-#                                   env DATAPATH_APKS: the directory of the test apps (default: the tree's broker/)
+#        datapath.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        datapath.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
 S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2 ST=io.github.jimbambuli.ahl.settings
 mode=$1
 
 if [ "$mode" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${DATAPATH_APKS:-$B}
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
@@ -48,7 +46,6 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $AB/$N --es step paths >> $O/start.txt 2>&1; wait_done $AB 2
   lines $AB NSP | tail -n +$(( $(wc -l < $O/app-isoapp2.txt) + 1 )) > $O/app-isoapp2-again.txt
   { [ -L $R/user/0 ] && [ -d $R/data ] && [ ! -L $R/data ] && echo "root now: user/0 -> $(readlink $R/user/0), data a directory" || echo "root now: not as expected"; } >> $O/old-root.txt
-  echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" > $O/where.txt
   # the world's /data as the system services have it: /data/data the directory of user 0's data, /data/user/0 a link to it
   { echo "user0 $(readlink /data/user/0)"; [ -d /data/data ] && [ ! -L /data/data ] && echo "data a directory"
     echo "data $(ls /data/data | tr '\n' ' ')"; echo "same $([ /data/data/$A -ef /data/user/0/$A ] && echo yes)"; } > $O/world-data.txt 2>&1
@@ -60,7 +57,6 @@ fi
 if [ "$mode" = check ]; then
   O=$2; ok=0
   chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
-  echo "note $(cat $O/where.txt 2>/dev/null)" >> $O/summary.txt
   DEF=41217664-9172-527a-b3d5-edabb50a7d69   # StorageManager.UUID_DEFAULT: the volume of /data, and of the emulated shared storage on it
   # f FILE NAME KEY: the field KEY of the app's line of directory NAME
   f() { awk -v n="$2" -v k="$3=" '$1 == "NSP" && $2 == "path" && $4 == n {for (i = 5; i <= NF; i++) if (index($i, k) == 1) print substr($i, length(k) + 1)}' $1; }

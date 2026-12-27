@@ -3,14 +3,13 @@
 # Covers its trigger on the machine's PSI, LowMemDetector's three triggers, AMS socket/registration, no kill without shortage, property service checks, restart and world end.
 # An app's oom_score_adj stays untouched (the process is not dumpable, so its file belongs to root and lmkd lacks CAP_DAC_OVERRIDE): recorded, not checked.
 # usage: lmkd.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        lmkd.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case lmkd);
-#                               env LMKD_APKS: the directory of the test apps (default: the tree's broker/)
+#        lmkd.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        lmkd.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 P=io.github.jimbambuli.ahl.hello A=io.github.jimbambuli.ahl.isoapp N=io.github.jimbambuli.ahl.isotest.NsProbe
 mode=$1
 
 if [ "$mode" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${LMKD_APKS:-$B}
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }

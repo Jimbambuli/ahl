@@ -2,7 +2,7 @@
 # Smoke test "rpcrace": a client that goes away or breaks the protocol while setting up its RPC session ends its own session, never the broker.
 # rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-protocol-break-ends-the-session, rpc-connections-on-demand, rpc-death-notices, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
+#        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 N=25
 mode=$1
@@ -20,11 +20,10 @@ if [ "$mode" = in ]; then
   echo "python $?" >> $O/race.txt
   # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
   python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
-  # what a native service's oneway call (its command's result) names as caller to a client outside every app sandbox: its uid and, as the kernel's binder, no pid; natively only (a Flatpak forbids the pid namespace)
+  # what a native service's oneway call (its command's result) names as caller to a client outside every app sandbox: its uid and, as the kernel's binder, no pid
   rm -f $O/callerpid.txt
-  if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
-    for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
-  fi
+  G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
+  for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
   # a native service's process (gpuservice's uid) adds services: a new name, then those the broker serves itself (a system service, AHL's, a stand-in, one made when first asked for)
   timeout 60 python3 -I $(dirname $0)/rpcrace.py /dev/socket/hal-gpu.sock 1 replace ahl.smoke activity ahl.audio_devices installd ahl.thread_priority > $O/replace.txt 2>&1
   sh package list packages android > $O/cmd-after.txt 2>&1

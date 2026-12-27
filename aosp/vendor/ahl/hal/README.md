@@ -19,8 +19,8 @@ PipeWire ...), that is a HAL implementation of its own; the services above it do
 | servicemanager on `/dev/binder` | the broker's service manager (`Broker.Sm`) on a socket of its own per HAL process, at `/dev/socket/rpc_servicemanager` in its sandbox (libbinder's UDS service manager, RPC binder); every call carries the HAL's uid |
 | SELinux `add` check of servicemanager | only declared instances, only from a HAL process with that uid (`Hals.add`) |
 | init's property area | `ahl_property_area` (this directory) makes it once from the device build's build.prop files: `box.sh properties` |
-| property files owned by root (init) | patches `bionic properties-owned-by-the-own-uid`, `system/core property-info-of-the-own-uid`: the property area and `property_info` may also belong to the reading process's own uid (an unprivileged user namespace maps one uid, nobody is root; in a Flatpak every process has the user's uid) |
-| each process has its Android uid (system_server 1000, a service its rc file's user) | the desktop user's uid may be any number, also one Android gives an app. A user namespace maps it to the Android uid where a sandbox can (natively each service); elsewhere `libahl_d_ids` (`broker/jni/ids_device.c`, `AHL_UID`) lets the process see its Android uid instead of the kernel's: the broker and what starts before it, in a Flatpak every service. Not translated: `fstat`, `/proc` (the broker's record of the starts answers `Process.getUidForPid`), the uid of a socket in the kernel's socket diagnosis. No security boundary: a caller is who its RPC session was made for |
+| property files owned by root (init) | patches `bionic properties-owned-by-the-own-uid`, `system/core property-info-of-the-own-uid`: the property area and `property_info` may also belong to the reading process's own uid (an unprivileged user namespace maps one uid, nobody is root) |
+| each process has its Android uid (system_server 1000, a service its rc file's user) | the desktop user's uid may be any number, also one Android gives an app. A user namespace maps it to the Android uid for each service; elsewhere `libahl_d_ids` (`broker/jni/ids_device.c`, `AHL_UID`) lets the process see its Android uid instead of the kernel's: the broker and what starts before it. Not translated: `fstat`, `/proc` (the broker's record of the starts answers `Process.getUidForPid`), the uid of a socket in the kernel's socket diagnosis. No security boundary: a caller is who its RPC session was made for |
 | one libbinder of the system partition on both ends | patch `frameworks/native rpc-parcel-header`: the host build's Parcel header is the system's (`SYST`), as the device build's processes write it (`UNKN` before: every call of a HAL was refused as "Mixing copies of libbinder") |
 | kernel binder thread pool | patch `frameworks/native rpc-service-manager-as-context`: the UDS service manager session takes incoming calls, `joinThreadPool` waits, `ProcessState` goes on without `/dev/binder` when the UDS socket is there |
 
@@ -60,7 +60,7 @@ ends: the HAL ends with it and init's rule for its service starts it again, with
 
 Named limit: the HAL's stream threads keep the desktop's normal priority. They are in the HAL's own pid namespace, whose
 threads the Realtime portal does not take. PipeWire's data thread in the helper asks for itself (module-rt, through the
-Realtime portal, from a Flatpak and natively); the helper logs the answer ("real time for the sound: granted" or "refused")
+Realtime portal); the helper logs the answer ("real time for the sound: granted" or "refused")
 and asks again when a sound starts, at most every 10 minutes.
 
 Named limit: on a desktop that grants no real time (no rtkit), the sound has audible gaps while the CPUs are overloaded.
@@ -74,7 +74,7 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 | On a device | In AHL |
 |---|---|
 | the kernel's driver of a USB camera: `/dev/videoN`, the V4L2 calls, Motion-JPEG frames in memory-mapped buffers | `libahl_v4l2` in the HAL's process (`LD_PRELOAD`, `box.sh hal`): a file `/dev/videoN` per camera in the HAL's own `/dev`, `ioctl()` on it answered as a capture driver does, the buffers parts of that file |
-| the camera itself | the camera helper `ahl_camera` (glibc, `native/camera.c`) outside the HAL's sandbox, which starts the HAL with a socket (as the Codec2 HAL's VA-API helper): the desktop's PipeWire nodes with `media.role` Camera (WirePlumber makes them of the cameras of V4L2 and of libcamera alike; a camera's raw frames are encoded here), their frames as Motion-JPEG; in a Flatpak a stream starts with the user's consent through the camera portal |
+| the camera itself | the camera helper `ahl_camera` (glibc, `native/camera.c`) outside the HAL's sandbox, which starts the HAL with a socket (as the Codec2 HAL's VA-API helper): the desktop's PipeWire nodes with `media.role` Camera (WirePlumber makes them of the cameras of V4L2 and of libcamera alike; a camera's raw frames are encoded here), their frames as Motion-JPEG |
 | where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware/interfaces external-camera-facing`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
 | a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera; when the desktop's PipeWire restarts, its cameras go and come again as the helper connects anew |
 
@@ -84,10 +84,6 @@ Named limits of the camera:
   (`ExternalCameraDevice::getResourceCost`) and cameraserver allows 100 in all: two webcams are never used by two apps at
   the same time (part `camera`: an app of another uid that opens the external camera while an app streams camera 0 gets
   it, the first one's device is disconnected). No patch of the HAL's cost.
-- The desktop's no: in a Flatpak the desktop keeps the user's answer of the camera portal's dialog, also a no; every
-  further stream is refused without a dialog until the user allows the camera in the desktop's privacy settings. The helper
-  tells the user once by a desktop notification (Notification portal, in the desktop's language as far as the starter app
-  has it); the next refusal after an allowed stream is told again.
 
 ### A desktop without a camera (the placeholder is gone)
 
@@ -97,8 +93,7 @@ features are written only with a camera, not the product's), `camera.external` a
 listed at once; the two features come with the world's next start). The number of cameras is the desktop's: none, or the
 first as devices 0 and 1 and every further one external. A camera plugged in takes its devices at once, one that goes
 (also the desktop's PipeWire ending) takes them away, a stream on them ends as when a camera is unplugged
-(`onDisconnected`). Tests: part `camera` (a world without a camera, then a camera that comes and goes), the Flatpak's case
-`camera`.
+(`onDisconnected`). Tests: part `camera` (a world without a camera, then a camera that comes and goes).
 
 ## A HAL of AOSP with a part of its own: the sensors
 
@@ -117,8 +112,7 @@ on the system bus, and SensorFW's magnetometer where SensorFW runs), so AHL's pa
 
 On a device LocationManagerService has a network provider (a system app's service, `config_networkLocationProviderPackageName`)
 and a GNSS provider (`GnssLocationProvider`, unchanged) on the GNSS HAL (`android.hardware.gnss`, `IGnss/default`); AOSP's
-FusedLocation fuses them. Here the desktop's location is GeoClue's, through xdg-desktop-portal's location portal (natively and in
-a Flatpak alike); on a desktop it is mostly made of Wi-Fi networks or the IP address, a network provider's kind of location.
+FusedLocation fuses them. Here the desktop's location is GeoClue's, through xdg-desktop-portal's location portal; on a desktop it is mostly made of Wi-Fi networks or the IP address, a network provider's kind of location.
 The user can also set a place by hand (AHL Settings' location page: a world map in the package, a search of places by name
 at OpenStreetMap's Nominatim on the user's request).
 
@@ -136,7 +130,7 @@ The place set by hand, its accuracy (default 1 km), altitude, the mode and the b
 kept per world in `/data/system/ahl-location` (`ahl.HostLocation`). Named deviations beside the features: the GPS reports no
 satellites (`GnssStatus` never reports any); Android's location switch is Android's (the desktop's location services and the
 user's answer act at the portal); a desktop with a satellite receiver gets the GPS only after GeoClue gave one of its
-locations (the broker cannot ask GeoClue's sources through the portal, and a Flatpak has no right to talk to GeoClue itself).
+locations (the broker cannot ask GeoClue's sources through the portal, and the world has no right to talk to GeoClue itself).
 
 Expected CTS consequences (E, not run): `SystemFeaturesTest#testLocationFeatures` holds (network provider and
 `location.network` together; the GPS provider and `location.gps` together). With `location` on every desktop the location
@@ -145,8 +139,7 @@ need a location of the network provider fail on a desktop that gives none and ha
 none relabelled "not applicable"); `CtsLocationGnssTestCases` are skipped without the GPS feature
 (`TestUtils.deviceHasGpsFeature`) and with the GPS see one without satellites (as before). Tests: part `location`
 (each mode with and without a portal, with and without a satellite receiver of the fake GeoClue: features and which provider
-reports which place), part `contract`, the Flatpak's case
-`location`.
+reports which place), part `contract`.
 
 ## A HAL of AHL's own on AOSP's library: the modem
 
@@ -207,7 +200,7 @@ of the interface (`hal/fingerprint`, bionic, a sandbox of its own):
 | the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, WEAK, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
 | the sensor itself | the fingerprint helper `ahl_fprint` (glibc, `native/fprint.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_fprint.h`): fprintd's default device, its fingers of the desktop's user (fprintd's finger number is the enrollment id), a verification of any enrolled finger with the device claimed (`Device.Claim`, `VerifyStart any`) until a match, a cancel or the lockout, then released |
 | the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop: the framework takes the HAL's enrollments (frameworks/base fingerprints-enrolled-by-the-host, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
-| a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, a device or (Flatpak) the right `--system-talk-name=net.reactivated.Fprint` none, and FingerprintService does not start |
+| a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, or a device none, and FingerprintService does not start |
 
 Named deviations and limits:
 
@@ -328,7 +321,7 @@ A device without Bluetooth has neither feature nor `BluetoothAdapter`. Here the 
 as Wi-Fi's: Google Play implies `android.hardware.bluetooth` (and `bluetooth_le`) from an app's Bluetooth
 permissions and offers such apps no device without it (100 apps of the corpus lack `bluetooth`, 8 `bluetooth_le`);
 apps written for phones take Bluetooth for granted. A desktop without an adapter at the world's start (no adapter of BlueZ, no
-bluetoothd, no system bus, or in a Flatpak no right to talk to `org.bluez`) is a device whose Bluetooth is off and cannot be
+bluetoothd, no system bus) is a device whose Bluetooth is off and cannot be
 switched on:
 
 | A device | Here, without an adapter |
@@ -342,7 +335,7 @@ Expected CTS consequences (not run): with the features the Bluetooth tests are a
 `cmd bluetooth_manager enable`) or need it on fail there or are skipped by their own checks (`assumeTrue` of an adapter that is
 on); `SystemFeaturesTest.testBluetoothFeature` holds (the adapter is there). None is relabelled "not applicable":
 "deliberately not supported" where they switch Bluetooth on without an adapter, "technically open" otherwise. With an adapter
-nothing changes. Tests: part `bt` (worlds b and b2: no BlueZ, bluetoothd without an adapter), the Flatpak's case `bt`.
+nothing changes. Tests: part `bt` (worlds b and b2: no BlueZ, bluetoothd without an adapter).
 
 Two limits of the boundary to the desktop that BlueZ gives no means to close:
 
@@ -414,7 +407,7 @@ formatting of every tag type anew, which AOSP's stack does over a HAL.
 | On a device | In AHL |
 |---|---|
 | the features `android.hardware.nfc` and `nfc.any`, the persistent NFC app | with a contactless reader of pcscd's at the world's start (`ahl_nfc` without arguments, `device-world.sh`); without one neither (the app hidden, the HAL not declared, `NfcAdapter` null). A reader that comes later is there with the next start; one that was there may go and come |
-| the NFC controller | the NFC HAL and its helper `ahl_nfc` (glibc, `native/nfc.c`: PC/SC through pcsc-lite's client library) outside the HAL's sandbox, the only process that talks to pcscd. Flatpak right: `--socket=pcsc`; no app's sandbox has the socket |
+| the NFC controller | the NFC HAL and its helper `ahl_nfc` (glibc, `native/nfc.c`: PC/SC through pcsc-lite's client library) outside the HAL's sandbox, the only process that talks to pcscd. No app's sandbox has the socket |
 | the controller polls while the screen is on and unlocked | also only while an app's window is shown (`ahl.HostNfc`, property `ahl.nfc.poll`): the reader is the desktop's too. Otherwise no connection to pcscd at all; with one, cards are shared (`SCARD_SHARE_SHARED`), and one another program holds alone is tried again |
 | which readers are NFC | PC/SC does not tell. By the card on it (the ATR's form for contactless cards, PC/SC part 3), else by the reader's name; a reader with another card in it is none (security keys) |
 | type A and B ISO-DEP | APDUs (short ones); commands of the class FF, which are the reader's, are answered 6E00 and never sent |
@@ -427,7 +420,7 @@ does not tell), one reader at a time. Test: the part `nfc` (virtual readers, too
 ## No HAL at all: USB host devices
 
 AOSP's `UsbHostManager` finds devices itself in `/dev/bus/usb` (libusbhost) and opens them in the system process; AOSP's USB
-HAL (`IUsb`) is about the device's own ports, not about devices on them. In the Flatpak the world has no `/dev/bus/usb`: the
+HAL (`IUsb`) is about the device's own ports, not about devices on them. The world has no `/dev/bus/usb`: the
 desktop gives USB devices through its USB portal (`org.freedesktop.portal.Usb`), each device only after its user's yes in the
 desktop's dialog. So there is no HAL; `UsbService` is AOSP's with one patch (`frameworks/base usb-devices-of-a-portal`): its `UsbHostManager`
 has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on the portal (over the desktop bridge).
@@ -436,15 +429,14 @@ has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on th
 |---|---|
 | USB host is a feature of the device | `android.hardware.usb.host` and `UsbService` when the portal had a device at the world's start (`device-world.sh`) |
 | the system reads every device's descriptors at once | before the user's yes the portal tells vendor, product, names, version and serial number, no class and no configurations: the app's list has the device without them; with the yes it has its descriptors |
-| AOSP leaves hubs and HID boot devices (keyboard, mouse) out by their class | hubs: the devices the portal names as another's parent and those without a parent (root hubs; the manifest's `--usb=all` makes every device enumerable); an empty external hub and a HID boot device only once their descriptors are known: after the user's yes the device is refused, detached and released at the portal |
+| AOSP leaves hubs and HID boot devices (keyboard, mouse) out by their class | hubs: the devices the portal names as another's parent and those without a parent (root hubs; every device is enumerable: below); an empty external hub and a HID boot device only once their descriptors are known: after the user's yes the device is refused, detached and released at the portal |
 | `requestPermission`: the system's dialog (`UsbPermissionActivity`) | the desktop's dialog (the portal's `AcquireDevices`), its answer the app's permission; `openDevice` of a device the app has Android's permission for but the user has not given yet asks the desktop first |
 | `openDevice`: the system opens the device | the portal's descriptor of it (writable where the desktop gives the user the device, else read only: descriptors, no transfers) |
 | the names of configurations and interfaces from the device's strings | none: the system cannot ask the device through its address; the device's names are the portal's |
 | USB audio and MIDI devices through the kernel's ALSA | not through Android: the desktop's PipeWire has the sound devices |
 
-Natively (not in a Flatpak) the portal lets a program of the host enumerate every device (xdg-desktop-portal 1.22.1,
-`xdp-app-info-host.c`: "all"), so the native world has the same USB as the Flatpak; the earlier choice of no USB natively rested on a
-wrong reading of the portal and names no limit. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
+The portal lets a program of the host enumerate every device (xdg-desktop-portal 1.22.1,
+`xdp-app-info-host.c`: "all"). Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
 they need a real device (the hardware run with the owner).
 
 
@@ -469,24 +461,12 @@ whose touch screen has not been touched yet starts the world without the feature
 | a reader with log credentials (uid root, system, log, or `READ_LOGS`) reads every entry | the same below the first app uid (the system's packages); an app's uid with `READ_LOGS` reads its own entries: a device asks the user first (LogcatManagerService), here **a named deviation**, as if the user declined |
 | `logcat -c`, `-g`, `-S` (logd's control socket) | none in an app's sandbox (its `logcat -c` clears nothing) |
 
-## An app's sandbox in a Flatpak: no /usr
-
-A portal sub-sandbox always has the Flatpak runtime's `/usr` (its programs and libraries; `/lib`, `/lib64`, `/sbin` link into
-it), which no option of Flatpak leaves out. The zygote's Landlock layer (`broker/jni/seal.h`, `seal_sys_view`) gives an app no
-right below it: listing, reading and running a program of it are refused (EACCES, a program 126), natively it is not there
-(ENOENT, 127; part pidns and the Flatpak case pidns). No exception is needed: an app's code, fonts (`/system/fonts`), graphics
-(Venus, `/vendor`) and linker are the device world's (Flatpak cases web, win, arm64win and starter). Named limits: `stat`,
-`access` and `readlink` of a name in `/usr` are not covered (Landlock has no right for them); without Landlock ABI 2 an app
-reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as before.
-
 ## The machine's name
 
-init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Natively every sandbox of
-the world has a UTS namespace with that name (`ahl`, `box.sh`). Flatpak has no such option and its seccomp filter allows no
-namespace, so libc's `uname`, `gethostname` and `getdomainname` answer as Android (`broker/jni/hostname_device.c`, in every
-process of the device world; also for translated arm64 code), and opening the file is refused (`storage_device.c`).
+init sets the host name `localhost` (`init.rc`), and SELinux closes `/proc/sys/kernel/hostname` to apps. Every sandbox of
+the world has a UTS namespace with that name (`host.sh`, `box.sh`), libc's `uname` and `getdomainname` answer with Android's domain name
+(`broker/jni/hostname_device.c`), and opening the file is refused (`storage_device.c`).
 
-- **Named deviation**, in a Flatpak only: the `uname` system call made without libc, and the file opened by one, give the desktop's name.
 - The desktop's name on purpose: the Bluetooth adapter's (BlueZ's alias, usually the machine's name, which nearby devices see
   too; an app needs `BLUETOOTH_CONNECT`), and a recording's filter, which takes it out (`HOSTNAME`, `ahl.Recording`).
 
@@ -503,7 +483,7 @@ another's). Unchanged: descriptors opened for writing, those whose mount is read
 (SharedMemory after `setProtect(PROT_READ)`), sockets, pipes, dma-bufs, fences, and descriptors for native services and the
 system's packages. AHL decides nothing about who may read what: that was the sender's (MediaProvider's, the provider app's).
 Checked by parts pidns (MediaStore, another app's provider), files (another app's picture, the desktop's), sysserv (the font
-map, the reader serving) and the Flatpak case pidns, with one routine in the receiving app (`tests/apps/rofd`).
+map, the reader serving), with one routine in the receiving app (`tests/apps/rofd`).
 
 Named deviations: the descriptor's offset starts at 0 and `readlink` of it names the reader's view or `memfd:ahl-copy`; an app
 cannot write through a read-only descriptor of its own media file either (a device's FUSE asks MediaProvider again); a copy
@@ -515,7 +495,7 @@ there on `seal_sys_view` keeps an app's connections to abstract sockets in its s
 
 | A device | Here |
 |---|---|
-| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (natively a bind, in a Flatpak a link that `libahl_d_path` names as a mount point), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
+| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages/providers/MediaProvider fuse-over-a-socket`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. The system's packages' sandbox shows the volume's lower file system at `/data/media` too (a bind), where the daemon and MediaProvider's database backup (xattrs of `/data/media/USER`, `.transforms/recovery`) use it. MediaProvider's decisions and file operations are unchanged |
 
 Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
 the volume once it is mounted, as on a device. The broker's INIT offers Android's passthrough and the
@@ -535,7 +515,7 @@ daemon agrees (`persist.sys.fuse.passthrough.enable`); MediaProvider then opens 
 Checked by part fuse (an app's uid at each stage: none, pictures, location, revoked, partial access, all, MANAGE and its
 revocation, by hand and by path with Java's File API, the NDK's `fopen` and a program the app runs; writing and creating,
 ContentResolver `"r"` redacted through `/mnt/user`; a forked child; a gallery of 1000 pictures; the daemon killed and the
-volume mounted anew), parts files and pidns and the Flatpak case folders.
+volume mounted anew), parts files, folders and pidns.
 
 Named deviations: direct system calls, static programs and programs without the inherited LD_PRELOAD
 find the sandbox' skeleton (ENOENT); a child forked without exec gets ENOENT (its parent's session); a directory's
@@ -614,9 +594,7 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
 - Sound per app: each app's stream is a client of the sound server of its own, named as the app on the desktop
   (application.name: its desktop entry's name, application.id: its windows' app id, its icon's name), so the desktop's mixer
   lists and mutes it per app and Plasma's task manager puts it on the app's window (by the name; the portal app id and the pid
-  do not tell the world's apps apart). Android's own volume stays. **Named limit (Flatpak):** PipeWire gives every client of
-  the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
-  AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.
+  do not tell the world's apps apart). Android's own volume stays.
 
 ## Protected media: AOSP's ClearKey alone
 
@@ -647,8 +625,7 @@ token for the operation, as SystemUI's CredentialInteractor). Test: part lock.
 The desktop is the key (no PIN of Android, no login of its own, and still keys
 bound to the lock and passkeys): when user 0 has no screen lock at a world's start, the broker sets one (`ahl.DesktopKey`),
 a password nobody types: the HMAC-SHA256 of a random salt of the world (`/data/system/ahl_desktop_key`) under the secret the
-desktop's keyring keeps for AHL, which xdg-desktop-portal's Secret portal hands out (KDE: ksecretd, GNOME: gnome-keyring; no
-Flatpak permission). At each start the broker verifies it without a prompt (CE storage, keystore's keys, gatekeeper's token
+desktop's keyring keeps for AHL, which xdg-desktop-portal's Secret portal hands out (KDE: ksecretd, GNOME: gnome-keyring). At each start the broker verifies it without a prompt (CE storage, keystore's keys, gatekeeper's token
 for keys with a time). The keyguard locks as Android's display sleeps (the desktop locked or idle, `ahl.DesktopIdle`; as
 KeyguardViewMediator locks when a device sleeps); when the display wakes and the desktop is not locked the broker verifies
 the key again and tells the keyguard; while the desktop is locked nothing is verified. The keyguard asks the broker before it
@@ -670,10 +647,9 @@ view of the device credential asks the desktop user's own password through polki
 action `io.github.jimbambuli.ahl.confirm-credential` (`data/io.github.Jimbambuli.AHL.policy`: `auth_self` for any session,
 never kept, so each use asks) with user interaction; the desktop's polkit agent (KDE's, GNOME Shell's) shows its dialog and
 checks the password with PAM; then the broker gives gatekeeper's token. polkit reads actions only from the host's files: the
-optional step `ahl --setup-auth` installs the file into `/etc/polkit-1/actions` with sudo (in a Flatpak it prints the
-command); without it the dialog says how to set it up and only Cancel ends it. Not confirmed (the agent cancelled, a wrong
-password): "Try again". Cancelling Android's dialog cancels polkit's check. Flatpak right: `--system-talk-name=org.freedesktop.PolicyKit1`
-(the subject is the broker's bridge's own connection; polkit takes the desktop's display session for a process outside a
+optional step `ahl --setup-auth` installs the file into `/etc/polkit-1/actions` with sudo; without it the dialog says how to set it up and only Cancel ends it. Not confirmed (the agent cancelled, a wrong
+password): "Try again". Cancelling Android's dialog cancels polkit's check.
+(The subject is the broker's bridge's own connection; polkit takes the desktop's display session for a process outside a
 session, polkit 127). Chosen over the Secret Service (`--talk-name=org.freedesktop.secrets`): a collection of its own asks the
 password of that collection, not the desktop's, locking the login collection locks it for every program, and the right
 would give AHL every secret of the user.
