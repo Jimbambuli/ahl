@@ -246,7 +246,7 @@ static void relay_free(struct relay* r) {
     pthread_mutex_unlock(&relays_lock);
 }
 
-// what comes on one of the two goes to the other, until either closes
+// what comes on one of the two goes to the other; false: no more comes, or the other is closed
 static bool relay_some(int32_t from, int32_t to) {
     char b[4096];
     const ssize_t n = TEMP_FAILURE_RETRY(recv(from, b, sizeof(b), 0));
@@ -263,8 +263,13 @@ static void* dns_relay(void* arg) {
     const int32_t m = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (m >= 0 && connect(m, (const struct sockaddr*)&module_address, sizeof(module_address)) == 0) {
         struct pollfd p[2] = {{.fd = r->app, .events = POLLIN}, {.fd = m, .events = POLLIN}};
-        while (TEMP_FAILURE_RETRY(poll(p, 2, -1)) > 0
-                && (p[0].revents == 0 || relay_some(r->app, m)) && (p[1].revents == 0 || relay_some(m, r->app))) { }
+        while (TEMP_FAILURE_RETRY(poll(p, 2, -1)) > 0) {
+            if (p[1].revents != 0 && !relay_some(m, r->app)) break;
+            if (p[0].revents == 0) continue;
+            if (p[0].events == 0) break;   // the app's end is closed
+            // the app has asked all it wants (resNetworkSend's shutdown) and still waits for the answer
+            if (!relay_some(r->app, m)) { shutdown(m, SHUT_WR); p[0].events = 0; }
+        }
     } else __android_log_print(ANDROID_LOG_ERROR, TAG, "dnsrelay: %s", strerror(errno));
     if (m >= 0) close(m);
     close(r->app);
