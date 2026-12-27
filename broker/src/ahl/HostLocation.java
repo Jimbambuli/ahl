@@ -6,11 +6,8 @@ import android.os.Messenger;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -40,22 +37,20 @@ final class HostLocation {
     private String desktop = "unknown";
 
 
-    static synchronized Map<String, String> load() {
+    private static Map<String, String> load() {
+        try { return read(); } catch (IOException e) { D.warn("location: " + FILE + ": " + e); return new TreeMap<>(); }
+    }
+    private static synchronized Map<String, String> read() throws IOException {
         Map<String, String> m = new TreeMap<>();
-        try {
-            if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 2); if (f.length == 2) m.put(f[0], f[1]); }
-        } catch (IOException e) { D.warn("location: " + FILE + ": " + e); }
+        String s = Stored.read(FILE.toFile());
+        if (s != null) for (String l : s.split("\n")) { String[] f = l.split(" ", 2); if (f.length == 2) m.put(f[0], f[1]); }
         return m;
     }
     private static synchronized void save(Map<String, String> m) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> e : m.entrySet()) sb.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-        try {
-            Path t = Paths.get(FILE + ".tmp");
-            Files.createDirectories(FILE.getParent());
-            Files.write(t, sb.toString().getBytes(StandardCharsets.UTF_8));
-            Files.move(t, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) { D.warn("location: " + FILE + " not written: " + e); }
+        try { Stored.write(FILE.toFile(), sb.toString()); }
+        catch (IOException e) { D.warn("location: " + FILE + " not written: " + e); }
     }
     private static boolean set(Map<String, String> m) { return m.containsKey("lat") && m.containsKey("lon"); }
     private static boolean on(Map<String, String> m, String k) { return "1".equals(m.get(k)); }
@@ -105,7 +100,8 @@ final class HostLocation {
     }
 
     private Bundle put(Bundle x) {
-        Map<String, String> m = load();
+        Map<String, String> m;
+        try { m = read(); } catch (IOException e) { throw new IllegalStateException("location: " + FILE + ": " + e); }
         if (Boolean.TRUE.equals(x.get("clear")) || "true".equals(x.get("clear"))) { for (String k : new String[] {"lat", "lon", "alt", "acc", "mode"}) m.remove(k); }
         if (x.containsKey("latitude") != x.containsKey("longitude")) throw new IllegalArgumentException("location: latitude and longitude together");
         if (x.containsKey("latitude")) { m.put("lat", Double.toString(range(x, "latitude", -90, 90))); m.put("lon", Double.toString(range(x, "longitude", -180, 180))); }
@@ -252,7 +248,7 @@ final class HostLocation {
         Object d = l.get("Description");
         Map<String, String> m = load();
         if (d instanceof String && ((String) d).startsWith("GPS ") && !on(m, "gnss")) {
-            m.put("gnss", "1"); save(m);
+            try { m = read(); m.put("gnss", "1"); save(m); } catch (IOException e) { D.warn("location: " + FILE + ": " + e); }
             D.log("location: the desktop's location comes from a satellite receiver (" + d + "): GPS from the world's next start");
         }
         if (client == null || manual(m)) return;
