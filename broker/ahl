@@ -9,10 +9,13 @@
 #          --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
 #          ARGS                          an intent, as the arguments of Android's `am start`
 #        ahl [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
+#        ahl --uninstall [--purge]   remove AHL's menu entries, its autostart and what --setup-sandbox and --setup-auth made; the apps and
+#                                their data only with --purge or a yes at the terminal; the AppImage itself stays
 #        ahl --setup-aurora | --setup-microg | --setup-auth | --setup-sandbox | --version | --help
 #        (--setup-auth: once, with sudo: polkit's action of AHL on the desktop, so that its password confirms a key of
 #        Android where the desktop has no fingerprint reader)
-#        (--setup-sandbox: once, with sudo, where Ubuntu's AppArmor keeps AHL from its sandboxes: a profile for this file)
+#        (--setup-sandbox: once, with sudo, where Ubuntu's AppArmor keeps AHL from its sandboxes: a profile for this file;
+#        started from the desktop, AHL offers it in a window)
 #        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
@@ -27,7 +30,7 @@
 # The broker is never part of the command that starts it: a session of its own.
 # Data: AHL_HOME ($XDG_DATA_HOME/ahl): reg/, apps/, broker/, storage/, log/, run/ (layout.sh).
 # The broker gets only AHL_PIPEWIRE (PipeWire's socket) and, where that has the sound, AHL_PULSE (PulseAudio's), and AHL_DESKTOP_DATA (desktop entries) from the desktop; empty: not given. Tree: the directory above this script, or AHL_TREE.
-set -e
+set -e; ARGV=("$@")
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
 D=${XDG_DATA_HOME:-$HOME/.local/share}
 # a double click has no terminal: the desktop shows it
@@ -37,13 +40,34 @@ tell_desktop() { gdbus call --session --dest org.freedesktop.Notifications --obj
 case $T in *[[:space:]]*) NO="AHL cannot run from $T: a path with a space. $([ -z "$AHL_CLI" ] || echo "Give the AppImage a name without one: ${AHL_CLI##*/}")";; esac
 case ${AHL_HOME:-$D} in *[[:space:]]*) NO="AHL's data cannot be in ${AHL_HOME:-$D}: a path with a space (AHL_HOME names another directory)";; esac
 [ -z "$NO" ] || { echo "ahl: $NO" >&2; [ -t 2 ] || tell_desktop "$NO"; exit 1; }
-. $T/broker/layout.sh; . $T/broker/host.sh; W=${AHL_HOME:-$(ahl_home)}; ahl_layout $W
+. $T/broker/layout.sh; . $T/broker/host.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: by AHL_HOME)
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
 # an AppImage (AHL_CLI: its file): what menu entries call is a link to it beside the data directory, which every start sets anew, so that they outlast a new name or
 # place of the file; the world does not reach the link. Its own programs before the system's
 CLI=$AHL_CLI; if [ -n "$CLI" ]; then CLI=$W.AppImage; mkdir -p ${W%/*}; [ "$(readlink "$CLI")" = "$AHL_CLI" ] || ln -sfn "$AHL_CLI" "$CLI"; fi
+MENU=${AHL_DESKTOP_DATA-$D}
+# the menu entries or icons changed: the desktops' caches of both, as ahl.DesktopEntries does it (a theme's icon cache is valid while it is newer than the theme's directory)
+menu_changed() {
+  local i=$MENU/icons/hicolor
+  ! command -v update-desktop-database > /dev/null || update-desktop-database -q "$MENU/applications" 2> /dev/null || true
+  [ -d "$i" ] || return 0
+  touch "$i"; [ ! -f "$i/icon-theme.cache" ] || ! command -v gtk-update-icon-cache > /dev/null || gtk-update-icon-cache -q -t -f "$i" 2> /dev/null || true
+  gdbus emit --session --object-path /KIconLoader --signal org.kde.KIconLoader.iconChanged 0 > /dev/null 2>&1 || true
+}
+# AHL's own menu entry, which also opens APK files, and its icons, also the tray's (Plasma finds it there alone); not for a data directory named by AHL_HOME, which the entry would not name
+own_entry() {
+  [ -n "$CLI" ] && [ -z "$NAMED" ] && [ -n "$MENU" ] && [ -f $T/../$AHL_ID.desktop ] || return 0
+  local f=$MENU/applications/$AHL_ID.desktop i=$MENU/icons/hicolor/scalable/apps/$AHL_ID.svg s=$MENU/icons/hicolor/symbolic/apps/$AHL_ID-symbolic.svg l text=
+  while IFS= read -r l; do [[ $l != Exec=* ]] || l="Exec=${CLI//%/%%} ${l#Exec=ahl }"; text+=$l$'\n'; done < $T/../$AHL_ID.desktop
+  text+="StartupNotify=true"$'\n'"StartupWMClass=$STARTER"
+  [ -f "$i" ] && [ -f "$s" ] && [ "$(cat "$f" 2> /dev/null)" = "$text" ] && return 0
+  { mkdir -p "${f%/*}" "${i%/*}" "${s%/*}" && cat $T/../$AHL_ID.svg > "$i" && cat $T/broker/icons/hicolor/symbolic/apps/$AHL_ID-symbolic.svg > "$s" && echo "$text" > "$f.new" && mv -f "$f.new" "$f"; } 2> /dev/null || { echo "ahl: no menu entry of AHL written in $MENU" >&2; return 0; }
+  menu_changed
+}
 [ ! -d $T/bin ] || export PATH=$(readlink -f $T/bin):$PATH
 STARTER=io.github.jimbambuli.ahl.settings VERSION=$(cat $T/data/version 2> /dev/null || echo unknown) ALLOW_OLD=
+own_entry
+FIRST=; [ -e $W/broker ] || FIRST=1   # AHL's first start
 running() { ! flock -n $W/broker.lock true; }
 # a broker serves: its socket is there and its process lives (it holds run/alive.lock); a crashed one leaves the socket, and its sandbox holding broker.lock ends only a while later
 serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! flock -n $W/run/alive.lock true; }; }
@@ -72,7 +96,7 @@ newlog() {
   for f in $AHL_LOG/broker.log $AHL_LOG/*.*.log; do [ ! -s "$f" ] || { mv -f "$f" "$f.1"; rm -f "$f.2"; }; done
   : > $AHL_LOG/broker.log
 }
-start_broker() { short_enough; host_ready || failed 1 "$HOST_MISSING"; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
+start_broker() { short_enough; host_ready || missing; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || { rm -f $AHL_FAILED; exit 1; }; }   # the broker came up
 # The splash screen (native/splash.c) while the world starts, until the app's first window; not without a display or when switched off in app-config. AHL_SPLASH=0: none (tests).
 SHOW= SPLASH=
@@ -107,11 +131,32 @@ start_broker_locked() {
     ! current || return 0
   done
   rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock   # of a broker that was killed
-  splash; newlog; graphics_ready || failed 1 "$GFX_MISSING"
+  splash; [ -z "$FIRST" ] || splash_tell first; newlog; graphics_ready || failed 1 "$GFX_MISSING"
   local bp; launch
   export AHL_FAILED=$AHL_SHELL/failed.$$.$EPOCHREALTIME   # there once this start failed
   export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, box.sh am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
+}
+# window LINE: a window of its own that shows LINE (native/splash.c) until it is closed; 10: its button was pressed; another status: there is none
+window() {
+  [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] || return 1
+  local f r=0; f=$(mktemp); echo "$1" > $f; $AHL_N/bin/ahl_splash $f $VERSION < $f > /dev/null 2>&1 || r=$?; rm -f $f; [ $r -le 128 ] || r=0; return $r   # (ended by a signal: it was there)
+}
+# without AHL's own window: the desktop's, else a notification; none with AHL_SPLASH=0 (tests)
+tell_window() { { [ "${AHL_SPLASH:-1}" != 0 ] && { kdialog --title AHL --error "$1" || zenity --error --title AHL --text "$1"; }; } 2> /dev/null || tell_desktop "$1"; }
+# the system lacks something (host_ready): said at the terminal, or in a window to who started AHL from the desktop, there with the way to allow the sandboxes
+missing() {
+  local r=0
+  { [ -n "$TELL" ] && [ ! -t 2 ]; } || failed 1 "$HOST_MISSING"
+  window "need $HOST_NEED" || r=$?
+  if [ $r = 10 ] && [ "$HOST_NEED" = allow ]; then
+    setup_sandbox >&2
+    [ -n "$AHL_ALLOWED" ] || AHL_ALLOWED=1 exec "$AHL_CLI" "${ARGV[@]}"   # the profile is a program's from its start on
+    failed 1 "$HOST_MISSING"
+  fi
+  echo "ahl: $HOST_MISSING" >&2
+  [ $r = 0 ] || tell_window "$HOST_MISSING"   # (a system too old for that window)
+  exit 1
 }
 # launch [broker-next]: bp: the process whose end is the broker's end
 launch() {
@@ -184,6 +229,13 @@ run_worlds() {
   done
 }
 
+# AHL Settings' «Remove AHL» (ahl.AppConfig: quit), once the world has ended
+removal() {
+  local u; u=$(cat $AHL_RUN/uninstall 2> /dev/null) || return 0
+  rm -f $AHL_RUN/uninstall; case $u in keep|purge) ;; *) return 0;; esac
+  uninstall $u || true; exec 7>&-   # (AHL has ended, whether the window is still open or not)
+  [ -z "$FILE_LEFT" ] || window "removed $FILE_LEFT" || tell_desktop "AHL is removed. You can now delete the file $FILE_LEFT"
+}
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox
 kill_broker() {
   local p=$(find /proc/[0-9]*/fd/7 -lname "$(readlink -f $W)/broker.lock" 2> /dev/null | cut -d/ -f3)
@@ -222,7 +274,7 @@ setup_auth() {
   [ -f "$f" ] || failed 1 "no polkit action in this AHL ($f)"
   cmp -s "$f" "$d/${f##*/}" && { echo "ahl: polkit's action of AHL is set up ($d/${f##*/})"; return; }
   # by a copy: root may not read the user's FUSE mount an AppImage is
-  t=$(mktemp); cat "$f" > $t; sudo install -m 644 $t "$d/${f##*/}" || { rm -f $t; failed 1 "polkit's action not installed (sudo)"; }; rm -f $t
+  t=$(mktemp); cat "$f" > $t; as_root install -m 644 $t "$d/${f##*/}" || { rm -f $t; failed 1 "polkit's action not installed (no root rights)"; }; rm -f $t
   echo "ahl: polkit's action of AHL is set up ($d/${f##*/}): the desktop's password confirms Android's keys"
 }
 # the JDWP socket of the app's process (AHL_RUN/jdwp/PROCESS), once the process is there
@@ -276,14 +328,47 @@ install_files() {
 failed() {
   echo "ahl: $2" >&2
   splash_tell "error $2"; exec 8>&-   # the next start does not wait for the message
-  splash_end 600   # its message until it is closed
-  [ -t 2 ] || [ -z "$TELL" ] || tell_desktop "$2"
+  local SHOWN=$SPLASH; splash_end 600   # its message until it is closed
+  [ -t 2 ] || [ -z "$TELL" ] || [ -n "$SHOWN" ] || window "error $2" || tell_window "$2"
   exit $1
+}
+
+# end the broker and its apps; 1: it still runs
+stop_broker() {
+  local i c
+  exec 8> $W/start.lock; flock 8   # not while one starts
+  rm -f $W/run/update   # no new version takes over
+  if running; then cmd shutdown > /dev/null & c=$!   # its apps end with it (box.sh)
+    for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
+    kill $c 2> /dev/null || true; fi
+  ! running
+}
+# uninstall keep|purge: (no broker runs) what AHL made on the desktop goes, only what calls this AHL; purge: its data too. FILE_LEFT: the AppImage
+uninstall() {
+  local c=${CLI:-$T/broker/ahl} f k n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
+  FILE_LEFT=$(readlink "$CLI" || true)
+  mine() { [ -f "$1" ] && grep -qF -e "Exec=${c//%/%%} " -e "Exec=\"${c//%/%%}\" " "$1"; }
+  for f in "$MENU/applications/$AHL_ID.desktop" "$MENU/applications/$AHL_ID".*.desktop; do mine "$f" || continue
+    k=${f##*/}; k=${k%.desktop}; rm -f "$f" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; done
+  menu_changed
+  f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! mine "$f" || rm -f "$f"
+  # what root installed: AppArmor's profile and polkit's action
+  [ ! -f $SANDBOX_PROFILE ] || ! grep -q '^profile ahl ' $SANDBOX_PROFILE || root+=($SANDBOX_PROFILE)
+  [ ! -f $policy ] || root+=($policy)
+  [ ${#root[@]} = 0 ] || as_root sh -c 'for f; do case $f in */apparmor.d/*) apparmor_parser -R "$f";; esac; rm -f "$f"; done' sh "${root[@]}" || echo "ahl: left, root rights are needed: ${root[*]}" >&2
+  [ ! -L "$CLI" ] || rm -f "$CLI"
+  if [ $1 = purge ]; then
+    n=$(readlink -f $W)
+    [ "$(cat $n/layout 2> /dev/null)" = "$AHL_LAYOUT" ] || { echo "ahl: $W is not AHL's data directory: left" >&2; return 1; }
+    ! cut -d' ' -f5 /proc/self/mountinfo | grep -qF "$n/" || { echo "ahl: something is mounted in $W: left" >&2; return 1; }
+    cd /; find $n -xdev -type d ! -perm -700 -exec chmod u+rwx {} \; 2> /dev/null || true   # (what an app may not change is not writable)
+    rm -rf --one-file-system $n
+  elif [ -f $AHL_SYS/system/app-config ]; then sed -i '/^[^ ]* offered /d' $AHL_SYS/system/app-config; fi   # started again, AHL writes the entries anew
 }
 
 # the command line's options
 options() {
-  local uri has_uri mode arg purge keep=(-k) t
+  local uri has_uri mode arg purge keep=(-k) t a
   SIZE= DEBUG=
   while [ $# -gt 0 ]; do case $1 in
     --) shift; break;;
@@ -293,7 +378,7 @@ options() {
     --allow-old-target) ALLOW_OLD=1;;
     --purge) purge=1;;
     --install|--remove) { [ -z "$mode" ] && [ $# -gt 1 ]; } || wrong "$1 needs one argument"; mode=$1 arg=$2; shift;;
-    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--setup-sandbox|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
+    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--setup-sandbox|--uninstall|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
     -h|--help) usage; exit 0;;
     -*) wrong "unknown option $1";;
     *) break;;
@@ -301,7 +386,7 @@ options() {
   # a menu entry started without a link: the desktop drops its %u, so "--uri %u PACKAGE" arrives as "--uri PACKAGE"
   if [ -n "$has_uri" ] && [ $# = 0 ] && [[ $uri != *:* ]]; then set -- "$uri"; uri=; fi
   if [ -n "$mode" ] && { [ -n "$has_uri$SIZE$DEBUG" ] || { [ $# -gt 0 ] && [ $mode != --install ]; }; }; then wrong "$mode takes no other arguments"; fi
-  [ -z "$purge" ] || [[ $mode == --remove* ]] || wrong "--purge only works with --remove or --remove-all"
+  [ -z "$purge" ] || [[ $mode == --remove* || $mode == --uninstall ]] || wrong "--purge only works with --remove, --remove-all or --uninstall"
   [ -z "$ALLOW_OLD" ] || [ -z "$mode" ] || [ $mode = --install ] || wrong "--allow-old-target only works with a file or --install"
   [ -z "$purge" ] || keep=()
   case $mode in
@@ -311,6 +396,11 @@ options() {
     --remove) start_broker; cmd uninstall "${keep[@]}" "$arg";;
     --remove-all) start_broker; cmd remove-all "${keep[@]}";;
     --setup-auth) setup_auth;;
+    --uninstall)
+      if [ -z "$purge" ] && [ -t 0 ] && [ -t 2 ]; then read -r -p "ahl: also delete the apps and all their data in $W? This cannot be undone. [y/N] " a || a=; [[ $a != [yY]* ]] || purge=1; fi
+      stop_broker || failed 1 "the broker still runs"
+      if [ -n "$purge" ]; then uninstall purge; else uninstall keep; fi
+      echo "ahl: AHL is removed.$([ -n "$purge" ] || echo " Its apps and their data are still in $W.")${FILE_LEFT:+ You can now delete the file $FILE_LEFT}"; exit;;
     --setup-sandbox) setup_sandbox;;
     --setup-*) start_broker; setup ${mode#--setup-};;
     *)
@@ -326,7 +416,7 @@ options() {
         if [[ $uri == /* ]]; then f=$uri
         elif [[ $uri == file:* ]]; then f=${uri#file://}; f=${f#localhost}; f=$(printf '%b' "${f//%/\\x}"); fi
         [ -z "$f" ] || { [ -f "$f" ] && [ -r "$f" ]; } || TELL=1 failed 3 "$f: no such file"
-        export AHL_START=$t; SHOW=1; start_broker
+        export AHL_START=$t; TELL=1 SHOW=1; start_broker
         if [ -n "$f" ]; then { exec {fd}<> "$f"; } 2> /dev/null || exec {fd}< "$f"; start_cmd start "$t" "$uri" -- "$@" <&$fd
         else start_cmd start "$t" $uri -- "$@"; fi
         [ -z "$DEBUG" ] || jdwp_of "$t"
@@ -337,16 +427,16 @@ options() {
 case $1 in
   broker)   # internal
     exec 7> $W/broker.lock; flock -n 7 || exit 1
-    ENDED=; trap ENDED=1 TERM   # systemd ends a session's or an app's scope with SIGTERM to all: the broker writes first, this one ends with it
+    rm -f $AHL_RUN/uninstall; ENDED=; trap ENDED=1 TERM   # systemd ends a session's or an app's scope with SIGTERM to all: the broker writes first, this one ends with it
     rm -f $AHL_RUN/restart
-    host_scope; run_worlds;;
+    host_scope; run_worlds; removal;;
   broker-next)   # internal: the broker of an update, once the previous one has ended (current); one waits
     exec 6> $W/run/next.lock; flock -n 6 || exit 0
     exec 7> $W/broker.lock; flock 7; exec 6>&-
     ENDED=; trap ENDED=1 TERM   # as broker
     [ "$(cat $W/run/update 2>/dev/null)" = "$(version)" ] || exit 0   # stopped meanwhile, or another version is newer
     rm -f $AHL_RUN/restart; newlog; exec 2>> $AHL_LOG/broker.log; host_scope
-    run_worlds;;
+    run_worlds; removal;;
   boot) AHL_BOOT=1 start_broker; started;;
   ""|start) TELL=1 SHOW=1; export AHL_START=${2:-$STARTER}; start_broker; start_cmd start ${2:-$STARTER};;
   install) shift; [ "$1" != --allow-old-target ] || { ALLOW_OLD=1; shift; }; start_broker; install_files install "$@";;
@@ -356,12 +446,7 @@ case $1 in
   clear) start_broker; cmd clear "$2";;
   list) start_broker; cmd list;;
   stop)
-    exec 8> $W/start.lock; flock 8   # not while one starts
-    rm -f $W/run/update   # no new version takes over
-    if running; then cmd shutdown > /dev/null & c=$!   # its apps end with it (box.sh)
-      for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
-      kill $c 2> /dev/null || true; fi
-    running && { echo "ahl: the broker still runs" >&2; exit 1; } || echo "stopped";;
+    stop_broker || { echo "ahl: the broker still runs" >&2; exit 1; }; echo "stopped";;
   config) [ $# = 3 ] && [ "$2" = logs ] && [[ $3 =~ ^(verbose|normal)$ ]] || wrong "config logs verbose|normal"
     start_broker; if [ $3 = verbose ]; then cmd config put $STARTER logs verbose; else cmd config put $STARTER logs; fi;;
   debug)

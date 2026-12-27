@@ -209,8 +209,16 @@ Connections AHL makes by itself, without an app of yours:
 newer (Ubuntu 24.04, Debian 13, Fedora 40 on), a GPU with a hardware Vulkan driver, PipeWire (or PulseAudio with its client library: sound, but no cameras and MIDI devices), D-Bus, `unzip`, `gdbus` and FUSE 3 (`fusermount3`; without it `--appimage-extract`
 unpacks it, `squashfs-root/AppRun` starts it).
 
-- Ubuntu lets only programs with an AppArmor profile make sandboxes: `ahl-x86_64.AppImage --setup-sandbox` once, with sudo, and again after moving the file.
-- Menu entries call the link `~/.local/share/ahl.AppImage`, which every start sets to the file.
+- Starting the file is the installation. Every start sets the link `~/.local/share/ahl.AppImage` to the file and writes AHL's menu entry (also for opening APK
+  files); this and the apps' entries call the link. After moving or renaming the file, start it once by itself.
+- What the system lacks (programs, a Vulkan driver, user namespaces, glibc) is said in a window with what to do. Without FUSE 3 not even that: the file system is
+  mounted before anything of AHL runs, so there is only the message of the AppImage runtime at a terminal.
+- Ubuntu lets only programs with an AppArmor profile make sandboxes: AHL asks for it in a window at the first start and makes the profile with the desktop's password
+  dialog, again after moving the file. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
+- Android's graphics buffers come from `/dev/udmabuf`. systemd opens it to the user at the screen since some version after 255; Ubuntu 24.04 (255) does not: there a udev rule is needed,
+  `KERNEL=="udmabuf", TAG+="uaccess"` in `/etc/udev/rules.d/70-ahl.rules`, and a restart. AHL says so when it starts.
+- Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile and polkit's
+  action go; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: `AppImageUpdate` or `appimageupdatetool` on the file. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync`), which names
   the file of the newest AHL release; built without `AHL_UPDATE_URL` it has none and there is no `.zsync`.
 

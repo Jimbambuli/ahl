@@ -389,6 +389,12 @@ final class AppConfig {
                 }
                 case "quit":
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("quit " + pkg);
+                    String remove = x == null ? null : x.getString("uninstall");   // the command that started this world does it once the world ended (ahl removal)
+                    if (remove != null) {
+                        if (!remove.equals("keep") && !remove.equals("purge")) throw new IllegalArgumentException("uninstall " + remove);
+                        try { Files.writeString(Paths.get(System.getenv("AHL_RUN"), "uninstall"), remove); }
+                        catch (java.io.IOException e) { throw new IllegalStateException("uninstall: " + e, e); }
+                    }
                     new Thread(() -> DeviceLife.quit("AHL Settings"), "quit").start();   // (after the answer: its sockets close)
                     return null;
                 case "activation":

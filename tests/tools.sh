@@ -28,7 +28,25 @@ chk "a tree with a space (an AppImage of such a name)" '! ahl AHL_TREE="$W/a b/t
 # setup_auth: root gets a file it may read
 printf '#!/bin/bash\n[ "$1 $2 $3" = "install -m 644" ] || exit 9\n[[ $4 != '"$R"'/* ]] || exit 8\ncp "$4" %s/installed\n' $W > $W/bin/sudo; chmod 755 $W/bin/sudo
 sed -n '/^setup_auth() {/,/^}/p' $R/broker/ahl > $W/auth.sh
-chk "--setup-auth: sudo is given a copy, not the file in the AppImage" '(PATH=$W/bin:$PATH T=$R; failed() { exit 1; }; cmp() { return 1; }; . $W/auth.sh; setup_auth) && command cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy'
+chk "--setup-auth: sudo is given a copy, not the file in the AppImage" '(PATH=$W/bin:$PATH T=$R; failed() { exit 1; }; as_root() { sudo "$@"; }; cmp() { return 1; }; . $W/auth.sh; setup_auth) && command cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy'
+
+# AHL's own menu entry, and what --uninstall removes: a tree as in the AppImage, no broker
+ID=io.github.Jimbambuli.AHL M=$W/home/.local/share; mkdir -p $W/app/ahl; ln -s $R/data $W/app/ahl/; mkdir -p $W/app/ahl/own $W/app/ahl/broker/icons/hicolor/symbolic/apps; ln -s $R/broker/* $W/app/ahl/broker/; cp $R/data/desktop/$ID-symbolic.svg $W/app/ahl/broker/icons/hicolor/symbolic/apps/; printf '#!/bin/bash\nexit 1\n' > $W/bin/pkexec; chmod 755 $W/bin/pkexec; cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $W/app/; : > $W/AHL.AppImage
+image() { local n=$1; shift; ahl AHL_TREE=$W/app/ahl AHL_CLI=$n bash $R/broker/ahl "$@" < /dev/null; }
+E=$M/applications/$ID.desktop
+chk "the AppImage's first command writes AHL's menu entry and icon, by the link beside the data" 'image $W/AHL.AppImage --version && grep -qx "Exec=$M/ahl.AppImage --uri %u io.github.jimbambuli.ahl.settings" $E && grep -q "^MimeType=.*package-archive" $E && [ -s $M/icons/hicolor/scalable/apps/$ID.svg ] && [ -s $M/icons/hicolor/symbolic/apps/$ID-symbolic.svg ] && [ "$(readlink $M/ahl.AppImage)" = $W/AHL.AppImage ]'
+chk "... a changed file under a new name: the link follows, the entry stays" 'mv $W/AHL.AppImage $W/new.AppImage && cp $E $W/entry && image $W/new.AppImage --version && [ "$(readlink $M/ahl.AppImage)" = $W/new.AppImage ] && cmp $E $W/entry'
+chk "... not for a data directory named by AHL_HOME, nor without a directory for entries" 'rm $E && AH=$W/other && (export AHL_HOME=$AH; ahl AHL_HOME=$AH AHL_TREE=$W/app/ahl AHL_CLI=$W/new.AppImage bash $R/broker/ahl --version) && ahl AHL_DESKTOP_DATA= AHL_TREE=$W/app/ahl AHL_CLI=$W/new.AppImage bash $R/broker/ahl --version && [ ! -e $E ]'
+mine() { image $W/new.AppImage --version > /dev/null; mkdir -p $M/icons/hicolor/256x256/apps $W/home/.config/autostart; printf '[Desktop Entry]\nExec=%s start a.b\n' $M/ahl.AppImage > $M/applications/$ID.a.b.desktop; : > $M/icons/hicolor/256x256/apps/$ID.a.b.png
+  printf '[Desktop Entry]\nExec=/usr/bin/other start c.d\n' > $M/applications/$ID.c.d.desktop; printf '[Desktop Entry]\nExec=%s boot\n' $M/ahl.AppImage > $W/home/.config/autostart/$ID.desktop; mkdir -p $M/ahl/broker/system; printf 'a.b offered 1\na.b menu off\n' > $M/ahl/broker/system/app-config; mkdir -p $M/ahl/apps/a.b/root/cache; : > $M/ahl/apps/a.b/root/cache/f; chmod 0555 $M/ahl/apps/a.b/root/cache; }
+gone() { [ ! -e $E ] && [ ! -e $M/applications/$ID.a.b.desktop ] && [ ! -e $M/icons/hicolor/256x256/apps/$ID.a.b.png ] && [ ! -e $W/home/.config/autostart/$ID.desktop ] && [ ! -L $M/ahl.AppImage ] && [ -z "$(find $M/icons -type f)" ] && [ -e $M/applications/$ID.c.d.desktop ] && [ -e $W/new.AppImage ]; }
+mine; chk "--uninstall: AHL's entries, icons, autostart and link go, another program's entry, the file and the data stay" 'image $W/new.AppImage --uninstall && grep -q "still in $M/ahl.*delete the file $W/new.AppImage" $W/out && gone && [ -e $M/ahl/apps/a.b/root/cache/f ] && grep -qx "a.b menu off" $M/ahl/broker/system/app-config && ! grep -q offered $M/ahl/broker/system/app-config'
+mine; echo other > $M/ahl/layout.x; chk "--uninstall --purge: the data too, also what an app may not change" 'image $W/new.AppImage --uninstall --purge && gone && [ ! -e $M/ahl ]'
+# a system that lacks something: what it is, in words for the terminal and for the window
+need() { ( . $R/broker/host.sh; T=$R; running() { return 1; }; command() { :; }; bwrap() { echo "--disable-userns --allow-new-privs"; }; eval "$1"; host_ready; r=$?; echo "$HOST_NEED|$HOST_MISSING"; return $r ); }
+chk "a glibc too old, another C library" '! need "AHL_CLI=x; getconf() { echo glibc 2.35; }" && grep -q "^glibc 2.39|.*has 2.35" $W/out && ! need "AHL_CLI=x; getconf() { return 1; }" && grep -q "another C library" $W/out'
+chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulkan|" $W/out'
+chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
 
 # the data directory's layout
 settle() { ( . $R/broker/layout.sh; ahl_settle $W/data ); }
