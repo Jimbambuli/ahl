@@ -82,6 +82,10 @@ if [ "$mode" = in ]; then
     # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
     for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2)
       echo "members $1 $(for q in /proc/[0-9]*; do q=${q#/proc/}; [ -n "$i" ] && [ "$(nsinit $q)" = "$i" ] && echo -n "$q:$(st $q NSpid) "; done)"; done
+    # directories the dumpable processes of the apps' sandboxes hold (in a Flatpak box.sh's shell stays there): "dirs APP PID NAME LINK"
+    for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2); [ -n "$i" ] || continue
+      for q in /proc/[0-9]*; do q=${q#/proc/}; [ "$(nsinit $q)" = "$i" ] && ls /proc/$q/fd/ > /dev/null 2>&1 || continue
+        echo "fdsof $1 $q $(cat /proc/$q/comm)"; for d in /proc/$q/fd/*; do [ ! -d $d ] || echo "dirs $1 $q $(cat /proc/$q/comm) $(readlink $d)"; done; done; done
   } >> $O/ns.txt
   # beyond the other app: a native service (keystore2), a process of the system's packages' sandbox and its zygote
   # (ActivityManagerService's, not the broker), the host's listener (OUTDIR/host-net, a pid of the host outside the world)
@@ -314,6 +318,7 @@ if [ "$mode" = check ]; then
     # that descriptor existed: main 0408b2a6 measured the same)
     chk "$n: no descriptor of a directory in its process nor in its isolated process (none of the shared storage's directory: the zygote closed it)" \
       "grep -q '^NSP fds app dirs 0\$' $L && grep -q '^NSP fds isolated dirs 0\$' $L && grep -q '^NSP fdsdone $me\$' $L && ! grep '^NSP fds ' $L | grep -qF \"\$(sed -n 's/^store //p' $O/ns.txt | sed 's|.*/||')\""
+    chk "$n: ... nor in any other process of its sandbox the world can look into ($(grep "^fdsof $me " $O/ns.txt | awk '{print $4}' | sort -u | tr '\n' ' '))$(sed -n "s/^dirs $me /; /p" $O/ns.txt | tr -d '\n')" "! grep -q '^dirs $me ' $O/ns.txt && { ! grep -q '^where flatpak' $O/ns.txt || grep -q '^fdsof $me [0-9]* bash' $O/ns.txt; }"
     chk "$n: ... and the zygote's AHL_STORE_FD and AHL_SYS in neither's environment" "[ \$(grep -c '^NSP fds [a-z]* env AHL_STORE_FD=null AHL_SYS=null\$' $L) = 2 ]"
     # a descriptor handed in, opened again by /proc/self/fd/N (what native code does with a ParcelFileDescriptor): its own file
     # and a file of the shared storage from MediaProvider (the layer's rule for the storage's directory, which the sandbox has no

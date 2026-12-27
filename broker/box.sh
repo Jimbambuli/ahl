@@ -244,6 +244,7 @@ if [ "$role" = appzygote ]; then
     until [ -S $S/venus ]; do [ ! -e $S/venus.none ] || exit 1; sleep 0.01; done   # its render server, started beside this sandbox (below)
     $B/spawn - - env -i PATH=$DP "${ENV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD ${AHL_WEBVIEW_ADDRESS:+AHL_WEBVIEW_ADDRESS=$AHL_WEBVIEW_ADDRESS} ${AHL_BOOT_IMAGE:+AHL_BOOT_IMAGE=$AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
+    exec {AHL_STORE_FD}>&-   # the zygote's alone: this shell stays beside the app's processes
     read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox alive (also when --watch-bus signals this shell alone)
     trap 'cd /data; chmod 0700 $PASS 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
