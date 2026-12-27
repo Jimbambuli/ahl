@@ -370,7 +370,7 @@ diff --git a/libs/binder/ProcessState.cpp b/libs/binder/ProcessState.cpp
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
-@@ -299,6 +299,13 @@ bool RpcSession::shutdownAndWait(bool wait) {
+@@ -419,6 +419,13 @@ bool RpcSession::shutdownAndWait(bool wait) {
  
  status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Parcel& data,
                                Parcel* reply, uint32_t flags) {
@@ -384,19 +384,19 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
      ExclusiveConnection connection;
      status_t status =
              ExclusiveConnection::find(sp<RpcSession>::fromExisting(this),
-@@ -306,7 +313,7 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
+@@ -426,7 +433,7 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
                                                                       : ConnectionUse::CLIENT,
                                        &connection);
      if (status != OK) return status;
 -    return state()->transact(connection.get(), binder, code, data,
 +    return state()->transact(connection.get(), binder, code, *sent,
-                              sp<RpcSession>::fromExisting(this), reply, flags);
+                              sp<RpcSession>::fromExisting(this), reply, flags, connection.nested());
  }
  
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -798,9 +798,9 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -844,9 +844,9 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
          }
      });
  
@@ -407,8 +407,8 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +        if (reply == nullptr) reply = &unwanted;
      }
  
-     uint64_t asyncNumber = 0;
-@@ -1537,6 +1537,25 @@ processTransactInternalTailCall:
+     auto* rpcFields = data.maybeRpcFields();
+@@ -1592,6 +1592,25 @@ processTransactInternalTailCall:
          }
      }
  
@@ -434,7 +434,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      std::string errorMsg;
      if (status_t status = validateParcel(session, reply, &errorMsg); status != OK) {
          ALOGE("Reply Parcel failed validation: %s", errorMsg.c_str());
-@@ -1691,6 +1710,26 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
+@@ -1746,6 +1765,26 @@ status_t RpcState::doDecStrong(const sp<RpcSession>& session, uint64_t addr, uin
      return OK;
  }
  
@@ -464,7 +464,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
 --- a/libs/binder/RpcState.h
 +++ b/libs/binder/RpcState.h
-@@ -135,6 +135,13 @@ public:
+@@ -137,6 +137,13 @@ public:
  
      [[nodiscard]] sp<IBinder> lookupAddress(uint64_t address);
  
