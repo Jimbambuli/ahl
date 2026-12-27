@@ -271,6 +271,9 @@
     <string name="privacy_autostart_refused">Odmítnuto pracovní plochou</string>
     <string name="privacy_autostart_none">Ne, není potřeba</string>
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Kontrolovat certifikáty navíc</string>
+    <string name="certificate_list_hint">Denně stahuje seznam od Googlu (gstatic.com)</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
     <string name="screen_lock">Zámek obrazovky</string>

@@ -265,6 +265,9 @@
     <string name="privacy_autostart_refused">已被桌面拒绝</string>
     <string name="privacy_autostart_none">否，不需要</string>
     <string name="privacy_desktop_text">这些决定由桌面保存。可在桌面针对应用程序及其权限的设置中更改。</string>
+    <string name="internet">互联网</string>
+    <string name="certificate_list">额外检查证书</string>
+    <string name="certificate_list_hint">每天从 Google 下载一份列表 (gstatic.com)</string>
     <string name="privacy_android">隐私</string>
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
     <string name="screen_lock">屏幕锁定</string>

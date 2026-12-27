@@ -271,6 +271,9 @@
     <string name="privacy_autostart_refused">Отклонено рабочим столом</string>
     <string name="privacy_autostart_none">Нет, не нужно</string>
     <string name="privacy_desktop_text">Эти решения хранит рабочий стол. Их можно изменить в настройках рабочего стола для приложений и их разрешений.</string>
+    <string name="internet">Интернет</string>
+    <string name="certificate_list">Дополнительно проверять сертификаты</string>
+    <string name="certificate_list_hint">Ежедневно загружает список от Google (gstatic.com)</string>
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
     <string name="screen_lock">Блокировка экрана</string>

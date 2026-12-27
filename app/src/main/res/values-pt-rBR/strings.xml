@@ -269,6 +269,9 @@
     <string name="privacy_autostart_refused">Recusado pela área de trabalho</string>
     <string name="privacy_autostart_none">Não, desnecessário</string>
     <string name="privacy_desktop_text">A área de trabalho guarda essas decisões. Elas são alteradas nas configurações da área de trabalho para aplicativos e suas permissões.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Verificar certificados adicionalmente</string>
+    <string name="certificate_list_hint">Baixa todos os dias uma lista do Google (gstatic.com)</string>
     <string name="privacy_android">Privacidade</string>
     <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
     <string name="screen_lock">Bloqueio de tela</string>

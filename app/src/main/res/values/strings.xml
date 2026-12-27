@@ -270,6 +270,9 @@
     <string name="privacy_autostart_refused">Refused by the desktop</string>
     <string name="privacy_autostart_none">No, not needed</string>
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Also check certificates</string>
+    <string name="certificate_list_hint">Downloads a list from Google each day (gstatic.com)</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
     <string name="screen_lock">Screen lock</string>

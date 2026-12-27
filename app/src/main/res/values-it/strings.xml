@@ -269,6 +269,9 @@
     <string name="privacy_autostart_refused">Rifiutato dal desktop</string>
     <string name="privacy_autostart_none">No, non serve</string>
     <string name="privacy_desktop_text">Il desktop conserva queste decisioni. Si modificano nelle impostazioni del desktop per le applicazioni e le relative autorizzazioni.</string>
+    <string name="internet">Internet</string>
+    <string name="certificate_list">Verifica aggiuntiva dei certificati</string>
+    <string name="certificate_list_hint">Scarica ogni giorno un elenco da Google (gstatic.com)</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">La pagina della privacy di Android: la dashboard della privacy con gli accessi recenti delle app, la gestione delle autorizzazioni</string>
     <string name="screen_lock">Blocco schermo</string>
