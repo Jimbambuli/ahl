@@ -20,7 +20,7 @@ final class DesktopTasks {
 
 
     // ATMS calls a local listener under its lock, where getTasks and resizeTask must not run: the lines are made on this thread
-    private static final java.util.concurrent.ExecutorService TASKS = java.util.concurrent.Executors.newSingleThreadExecutor(
+    private static final java.util.concurrent.ScheduledExecutorService TASKS = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
             r -> { Thread t = new Thread(r, "desktop-tasks-told"); t.setDaemon(true); return t; });
     private static OutputStream bridge;
     private static LocalSocket bridgeSocket;
@@ -139,6 +139,7 @@ final class DesktopTasks {
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
                     remember(id);
+                    forgetBounds(atm, pkgOf.get(id));
                     own.remove(id);
                     grown.remove(id);
                     placed.remove(id);
@@ -254,6 +255,9 @@ final class DesktopTasks {
                         // the desktop's new session of an app's windows (its app id): kept for its next windows
                         String pkg = packageOf(w[1]);
                         if (keepsPlace(pkg) && w[2].matches("[!-~]{1,200}")) AppConfig.put(pkg, "session", w[2]);
+                    } else if (w[0].equals("size") && w.length > 3) {
+                        final int task = id, width = Integer.parseInt(w[2]), height = Integer.parseInt(w[3]);
+                        TASKS.execute(() -> kept(atm, task, width, height));
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
                         final boolean turn = DesktopDisplay.justTurned();
@@ -436,7 +440,9 @@ final class DesktopTasks {
         pkgOf.put(id, pkg);
         if (keepsPlace(pkg)) {
             String session = AppConfig.get(pkg, "session");
-            send("session " + id + " " + (session != null ? session : "-"));
+            // "own": the window opens at the app's size, not at the one the desktop keeps with its place
+            boolean chosen = AppConfig.get(pkg, "chosen") != null || !remembers(pkg);
+            send("session " + id + " " + (session != null ? session : "-") + (chosen ? " own" : ""));
         }
         if (!maximizes && "1".equals(AppConfig.get(pkg, "fullscreen"))) send("fullscreen " + id);
     }
@@ -458,16 +464,39 @@ final class DesktopTasks {
     }
     private static boolean near(int[] size, int w, int h) { return Math.abs(size[0] - w) <= 1 && Math.abs(size[1] - h) <= 1; }
 
-    /** AHL Settings' size of the app's next window: what its open windows had before is older */
+    /** AHL Settings' size of the app's next window: what its open windows had before is older, and so is the desktop's (chosen, until a window has it) */
     static void sizeSet(String pkg) {
+        AppConfig.put(pkg, "chosen", "1");
         for (java.util.Map.Entry<Integer, String> e : pkgOf.entrySet()) if (e.getValue().equals(pkg)) lastSize.remove(e.getKey());
     }
 
     private static void remember(int id) {
         String pkg = pkgOf.get(id), size = lastSize.remove(id);
         if (pkg == null || size == null || !remembers(pkg)) return;
-        D.log("desktop tasks: task " + id + " (" + pkg + ") goes: its window's size " + size + " dp remembered");
+        D.log("desktop tasks: task " + id + " (" + pkg + "): its window's size " + size + " dp remembered");
         AppConfig.put(pkg, "size", size);
+        AppConfig.put(pkg, "chosen", null);
+    }
+
+    /** (TASKS) the desktop keeps this size (px) of the window with its place: the app's size is the same one, also when the world ends at once; written when it is not dragged any more */
+    private static void kept(com.android.server.wm.ActivityTaskManagerService atm, int id, int width, int height) {
+        ActivityManager.RunningTaskInfo me = info(atm, id);
+        String pkg = pkgOf.get(id);
+        if (me == null || pkg == null || !keepsPlace(pkg)) return;
+        int[] f = free.get(id), held = logical(width, height);
+        if (f != null && near(held, f[2], f[3]) && !near(held, f[0], f[1])) {   // the display holds no more of it: the user's size stays, for the next window
+            if (AppConfig.get(pkg, "size") != null) AppConfig.put(pkg, "chosen", "1");
+            return;
+        }
+        int[] a = own.get(id), hs = a == null || !grown.contains(id) && width == a[0] && height == a[1] ? new int[2] : WindowBar.heights(id);
+        String size = dp(width, height - hs[0] - hs[1], me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT);
+        lastSize.put(id, size);
+        TASKS.schedule(() -> { if (size.equals(lastSize.get(id))) remember(id); }, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    /** Android keeps the bounds of each activity's last window itself and gives them to a task again with every activity started into it: only the app's size here and the desktop's place count */
+    private static void forgetBounds(com.android.server.wm.ActivityTaskManagerService atm, String pkg) {
+        if (pkg != null) atm.clearLaunchParamsForPackages(java.util.List.of(pkg));
     }
     private static final java.util.Map<Integer, String> minSizes = new java.util.HashMap<>();
     private static final java.util.Set<Integer> icons = new java.util.HashSet<>();
@@ -590,6 +619,7 @@ final class DesktopTasks {
         if (remembers(pkg) && AppConfig.get(pkg, "size") != null) {
             D.log("desktop tasks: task " + id + " (" + pkg + ") fullscreen: its remembered size is gone (the next window: the screen's ratio)");
             AppConfig.put(pkg, "size", null);
+            AppConfig.put(pkg, "chosen", "1");   // the desktop's session has the size of before still
         }
     }
 
@@ -971,6 +1001,8 @@ final class DesktopTasks {
             me = info(atm, id);
         }
         if (!freeform(me)) return;
+        ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;
+        forgetBounds(atm, c == null ? null : c.getPackageName());
         Rect now = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
         Rect b = sized(me, now, max);
         if (!me.isResizeable) own.put(id, new int[] {b.width(), b.height()});
@@ -1100,8 +1132,11 @@ final class DesktopTasks {
     static String size(android.content.Context ctx, int width, int height) {
         android.util.DisplayMetrics m = new android.util.DisplayMetrics();
         ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealMetrics(m);
+        return dp(width, height, m.density);
+    }
+    private static String dp(int width, int height, float density) {
         java.text.DecimalFormat f = new java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT));
-        return f.format(width / (double) m.density) + "x" + f.format(height / (double) m.density);
+        return f.format(width / (double) density) + "x" + f.format(height / (double) density);
     }
 
     /** Picture-in-picture as WMShell's PiP places it: bottom right, 16 dp from the edges, shorter edge 23 % of the display's (at least 108 dp), at the app's aspect ratio within 1:2.39 to 2.39:1 (none: 16:9) */
@@ -1223,7 +1258,7 @@ final class DesktopTasks {
             boolean chosen = user && (same ? lastSize.containsKey(id) && to.width() >= width && to.height() >= height : !held);
             float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
             int[] hs = own.containsKey(id) ? WindowBar.heights(id) : new int[2];
-            if (chosen) lastSize.put(id, Math.round(to.width() / density) + "x" + Math.round((to.height() - hs[0] - hs[1]) / density));
+            if (chosen && !keepsPlace(pkgOf.getOrDefault(id, ""))) lastSize.put(id, Math.round(to.width() / density) + "x" + Math.round((to.height() - hs[0] - hs[1]) / density));
         }
         // the bounds as WMShell's caption drag sets them: resizeTask's change transition screenshot lay over the window for a frame, showing its content twice
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
