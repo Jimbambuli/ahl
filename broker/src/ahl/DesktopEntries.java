@@ -11,6 +11,8 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /** Desktop entries of installed apps (the desktop's menu is the launcher): on install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and a 256x256 PNG icon in DATA/icons/hicolor, removed on uninstall. DATA is AHL_DESKTOP_DATA (bound into the broker's sandbox by box.sh); without it nothing is written. */
@@ -27,7 +29,17 @@ final class DesktopEntries {
         if (a.matches("[A-Za-z0-9_./=:+-]+")) return a.replace("%", "%%");
         return "\"" + a.replaceAll("([\"`$\\\\])", "\\\\$1").replace("\\", "\\\\").replace("%", "%%") + "\"";
     }
-    static String value(CharSequence s) { return s.toString().replace("\\", "\\\\").replace("\n", " ").replace("\r", " ").strip(); }
+    static String value(CharSequence s) { return s.toString().replaceAll("\\p{Cc}", " ").replace("\\", "\\\\").strip(); }
+
+    /** The text of an entry with these lines; a line is one line: IllegalArgumentException for a control character in it. */
+    static String text(List<String> lines) {
+        StringBuilder b = new StringBuilder("[Desktop Entry]\n");
+        for (String l : lines) {
+            if (l.chars().anyMatch(Character::isISOControl)) throw new IllegalArgumentException("control character in a desktop entry's " + l.replaceAll("(?s)[^A-Za-z0-9-].*", ""));
+            b.append(l).append('\n');
+        }
+        return b.toString();
+    }
 
     /** asked: the user's switch (AppConfig "menu" on), else the offer of an installation or update. */
     static void installed(String pkg, Context sys, boolean asked) {
@@ -108,16 +120,14 @@ final class DesktopEntries {
             b.compress(Bitmap.CompressFormat.PNG, 100, png);
         }
         String cli = System.getenv("AHL_CLI");
-        StringBuilder e = new StringBuilder("[Desktop Entry]\nType=Application\n");
-        e.append("Name=").append(value(name)).append('\n');
-        if (local != null && !local.toString().equals(name.toString()))
-            e.append("Name[").append(desk.getLanguage()).append("]=").append(value(local)).append('\n');
-        e.append("Exec=").append(quote(PORTAL || cli == null || cli.isEmpty() ? "ahl" : cli)).append(' ').append(args).append('\n');
-        if (!mime.isEmpty()) e.append("MimeType=").append(mime).append('\n');
-        if (d != null && !PORTAL) e.append("Icon=").append(PREFIX).append(key).append('\n');
-        e.append("Terminal=false\nStartupNotify=true\nCategories=Utility;\nStartupWMClass=").append(PORTAL ? PREFIX + pkg : pkg).append('\n');
-        e.append("X-AHL-Package=").append(pkg).append('\n');
-        if (PORTAL) { portal(key, name(local, name), png.toByteArray(), e.toString(), update); return; }
+        List<String> e = new ArrayList<>(List.of("Type=Application", "Name=" + value(name)));
+        if (local != null && !local.toString().equals(name.toString())) e.add("Name[" + desk.getLanguage() + "]=" + value(local));
+        e.add("Exec=" + quote(PORTAL || cli == null || cli.isEmpty() ? "ahl" : cli) + " " + args);
+        if (!mime.isEmpty()) e.add("MimeType=" + mime);
+        if (d != null && !PORTAL) e.add("Icon=" + PREFIX + key);
+        e.addAll(List.of("Terminal=false", "StartupNotify=true", "Categories=Utility;", "StartupWMClass=" + (PORTAL ? PREFIX + pkg : pkg), "X-AHL-Package=" + pkg));
+        String text = text(e);
+        if (PORTAL) { portal(key, name(local, name), png.toByteArray(), text, update); return; }
         File ic = icon(data, key);
         ic.getParentFile().mkdirs();
         if (d != null) {
@@ -127,7 +137,7 @@ final class DesktopEntries {
         }
         File f = entry(data, key), t = new File(f.getPath() + ".tmp");
         f.getParentFile().mkdirs();
-        Files.write(t.toPath(), e.toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(t.toPath(), text.getBytes(StandardCharsets.UTF_8));
         Files.move(t.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         D.log("broker: desktop entry " + f + " (" + value(name) + (local != null ? " / " + value(local) : "") + ")");
         mimeCache(data);
@@ -150,18 +160,64 @@ final class DesktopEntries {
 
     private static final java.nio.file.Path SHORTCUTS = java.nio.file.Paths.get("/data/system/shortcut_entries");
 
-    static void shortcuts() {
+    static void shortcuts(Context sys) {
         com.android.server.LocalServices.getService(android.content.pm.ShortcutServiceInternal.class).addListener((pkg, user) -> {
             if (user == 0) ASK.execute(() -> shortcutsOf(pkg));
         });
+        // ShortcutService answers once user 0 is unlocked
+        sys.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, android.content.Intent i) { ASK.execute(DesktopEntries::renewShortcuts); }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_BOOT_COMPLETED));
     }
 
-    /** The key of the entry of shortcut id of pkg: PACKAGE.shortcut.ID, the id hex-coded unless it has only desktop file id characters */
-    static String shortcutKey(String pkg, String id) {
-        if (id.matches("[A-Za-z0-9_-]+")) return pkg + ".shortcut." + id;
-        StringBuilder h = new StringBuilder("x");
-        for (byte b : id.getBytes(StandardCharsets.UTF_8)) h.append(String.format("%02x", b & 0xff));
-        return pkg + ".shortcut." + h;
+    private static final String HEX = "x([0-9a-f]{2})+";
+    /** A shortcut's id as its entry has it: hex-coded unless it has only desktop file id characters (and does not look coded) */
+    static String shortcutArg(String id) {
+        if (id.matches("[A-Za-z0-9_-]+") && !id.matches(HEX)) return id;
+        return "x" + com.android.internal.util.HexDump.toHexString(id.getBytes(StandardCharsets.UTF_8), false);
+    }
+    static String shortcutId(String arg) {
+        return arg.matches(HEX) ? new String(com.android.internal.util.HexDump.hexStringToByteArray(arg.substring(1)), StandardCharsets.UTF_8) : arg;
+    }
+    /** The key of the entry of shortcut id of pkg: PACKAGE.shortcut.ARG */
+    static String shortcutKey(String pkg, String id) { return pkg + ".shortcut." + shortcutArg(id); }
+
+    /** At the world's start: an entry whose command is not the one written today is written again. */
+    private static synchronized void renewShortcuts() {
+        java.util.Set<String> stale = new java.util.LinkedHashSet<>(), pkgs = new java.util.LinkedHashSet<>();
+        try {
+            if (data() == null && !PORTAL || !Files.exists(SHORTCUTS)) return;
+            List<String> keys = Files.readAllLines(SHORTCUTS);
+            for (String k : keys) {
+                int i = k.lastIndexOf(".shortcut.");
+                if (i < 0) continue;
+                String pkg = k.substring(0, i), text = text(k);
+                if (text == null || starts(text, pkg, k.substring(i + 10))) continue;
+                removed(k);
+                stale.add(k); pkgs.add(pkg);
+            }
+            if (stale.isEmpty()) return;
+            keys.removeAll(stale);
+            Files.write(SHORTCUTS, keys);
+        } catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); return; }
+        D.log("broker: desktop entries of shortcuts written again: " + stale);
+        for (String p : pkgs) shortcutsOf(p);
+    }
+    /** Whether the entry has one command, the start of shortcut arg of pkg (before it the portal puts its own). */
+    static boolean starts(String text, String pkg, String arg) {
+        List<String> exec = text.lines().filter(l -> l.strip().startsWith("Exec")).collect(java.util.stream.Collectors.toList());
+        return exec.size() == 1 && exec.get(0).endsWith(" shortcut " + pkg + " " + arg);
+    }
+    /** The entry as the desktop has it, null: none, or it cannot be told. */
+    private static String text(String key) throws java.io.IOException {
+        if (!PORTAL) { File f = entry(data(), key); return f.exists() ? Files.readString(f.toPath()) : null; }
+        String[] t = new String[1];
+        try {
+            Dbus bus = bus();
+            try { call("GetDesktopEntry", () -> t[0] = String.valueOf(bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + key + ".desktop")[0])); }
+            catch (Dbus.Error e) { closed(e); return null; }
+        } catch (Dbus.Error e) { return null; }
+        return t[0];
     }
 
     private static synchronized void shortcutsOf(String pkg) {
@@ -198,7 +254,7 @@ final class DesktopEntries {
     private static boolean shortcut(String pkg, String id, CharSequence label, Drawable icon) {
         try {
             Drawable d = icon != null ? icon : SystemServices.ctx.getPackageManager().getApplicationIcon(pkg);
-            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + quote(pkg) + " " + quote(id), "", false);
+            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + pkg + " " + shortcutArg(id), "", false);
             return true;
         } catch (Throwable e) {
             D.warn("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));

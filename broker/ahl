@@ -17,7 +17,7 @@
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
 #        ahl start PACKAGE       start the app (the desktop entries call this)
-#        ahl shortcut PACKAGE ID start its pinned shortcut (the shortcut's desktop entry calls this)
+#        ahl shortcut PACKAGE ID start its pinned shortcut (the shortcut's desktop entry calls this; ID as there: x and its UTF-8 bytes in hex, or as it is)
 #        (the broker ends by itself when nothing is left to do, ahl.DeviceLife; while an app's alarm or job has to come back
 #        after the session's end, the session starts it: an autostart entry, ahl.Autostart)
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
