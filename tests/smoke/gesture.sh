@@ -81,8 +81,8 @@ if [ -n "$Hh" ]; then
   mark; input key 29 1 sleep 100 wheel 1 sleep 700 key 29 0 sleep 200; keep zoomout                  # Ctrl + 1 detent down
   mark; input key 29 1 sleep 100 wheel -0.5 sleep 700 key 29 0 sleep 200; keep zoomhalf             # Ctrl + half a detent up
   mark; input key 29 1 key 42 1 sleep 100 wheel 2 sleep 700 key 42 0 key 29 0 sleep 200; keep turn  # Ctrl + Shift + 2 down
-  mark; pad "pinch begin 2"; sleep 0.2   # ten updates as a touchpad's: scale 1.05 ... 1.5, one degree each
-  for i in 1 2 3 4 5 6 7 8 9 10; do pad "pinch update 0 0 $(awk -v i=$i 'BEGIN {print 1 + 0.05 * i}') 1"; sleep 0.02; done
+  mark; pad "pinch begin 2"; sleep 0.2   # ten updates as a touchpad's: scale 1.05 ... 1.5, one degree each, so close that AOSP's resampling runs ahead of the last
+  for z in 1.05 1.1 1.15 1.2 1.25 1.3 1.35 1.4 1.45 1.5; do pad "pinch update 0 0 $z 1"; sleep 0.012; done
   sleep 0.2; pad "pinch end 0"; keep pinch
   mark; pad "swipe begin 3" "swipe update 40 0" "swipe update 40 0" "swipe end 0" "hold begin 2" "hold end 0"; keep swipehold
   mark; input key 42 1 sleep 100 wheel 1 sleep 300 key 42 0 sleep 200; keep shiftwheel             # Shift + wheel
@@ -155,7 +155,7 @@ chk "Ctrl + one detent down: one stroke, centre at the pointer, ScaleGestureDete
 chk "Ctrl + half a detent up (KWin: a continuous axis, Mutter: a smooth scroll): in proportion, 1.25^0.5: ScaleGestureDetector's factor $(product zoomhalf), the bridge's zoom $(zoom zoomhalf)" "[ \$(strokes zoomhalf) = 1 ] && scaled zoomhalf 1.1180 && near '$(zoom zoomhalf)' 1.1180 0.0005"
 chk "Ctrl + Shift + two detents down: the two fingers turn 30 degrees clockwise ($(val turn turn)), apart as before (ratio $(val turn ratio)), centre at the pointer, events in order" "[ \$(strokes turn) = 1 ] && order turn && centred turn && near '$(val turn turn)' 30 0.5 && near '$(val turn ratio)' 1 0.01"
 chk "a touchpad's pinch (scale 1.5, rotation 10 times one degree): one stroke of two fingers, turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch turn)' 10 0.5"
-chk "... ScaleGestureDetector's factor 1.5 ($(product pinch))" "scaled pinch 1.5"
+chk "... ScaleGestureDetector's factor 1.5 ($(product pinch))" "near '$(product pinch)' 1.5 0.0075"
 chk "both windows' minimum scaling spans are AOSP's, from sw600dp on 32 mm and below 27 mm: $(grep -o 'window sw.*' $L | tr '\n' ',')" \
   "[ \"\$(grep -o 'window sw.*' $L | awk '{print (\$3 >= 600), \$NF}' | tr '\n' ' ')\" = '1 403 0 340 1 403 ' ]"
 chk "134 dpi set in Android: the window (${W3:-?}x${H3:-?}) of 660 dp, Ctrl + two detents up: 1.5625 ($(product densein))" "[ '${H3:-999}' -lt 600 ] && scaled densein 1.5625"
