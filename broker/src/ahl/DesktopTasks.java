@@ -718,7 +718,8 @@ final class DesktopTasks {
     private static void home(int id) {
         int n = 0;
         for (java.util.Map.Entry<Integer, String> e : told.entrySet())
-            if (e.getValue().startsWith("app ")) {
+            // (not the window of a task that has just ended, the home app's own among them: the desktop would restore it minimized)
+            if (e.getValue().startsWith("app ") && (served == null || info(served, e.getKey()) != null)) {
                 minimize(e.getKey());
                 if (!shownTasks.contains(e.getKey())) homeFirst.add(e.getKey());
                 n++;
