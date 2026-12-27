@@ -278,7 +278,7 @@ pages() {
   U=$(sed -n 's/^Url=//p' $O/$F); BR=$(sed -n 's/^Branch=//p' $O/$F); V=$(cat $T/data/version)
   [[ $U != https://example.org/* ]] || die "$O/$F names the placeholder $U: make-ahl package with AHL_REPO_URL"
   [ -n "${AHL_REPO_KEY:-}" ] || die "the repository's summary is signed again: AHL_REPO_KEY=FILE"
-  [ $BR != stable ] || [[ $V != *-* ]] || die "$T is AHL $V, no release (AHL_RELEASE=1 make-ahl build)"
+  [ $BR != stable ] || [[ $V != *-dev* ]] || die "$T is AHL $V, no release (AHL_RELEASE=1 make-ahl build)"
   # one site for both architectures: what is missing here, its users would lose
   tag=$(release_tag)
   for a in x86_64 aarch64; do
