@@ -157,7 +157,7 @@ final class SystemZygote {
         final long forking = Rpc.forking();
         int inner, pid;
         try {
-            inner = child != null && child.real != null ? AppZygote.fork(child.real, fwd) : z.fork(fwd);
+            inner = child != null && child.real != null ? z.fork(child.real, child.pid, fwd) : z.fork(fwd);
             if (inner <= 0) { D.log("system zygote: " + nice + " uid " + uid + " seq " + seq + ": the app's " + (child != null && child.real != null ? "child " : "") + "zygote answered " + inner); return -1; }
             // the zygote reports the pid in the app's pid namespace; AMS needs the one Binder.getCallingPid gives here
             pid = outerPid(z.pid, inner);
@@ -213,14 +213,12 @@ final class SystemZygote {
         volatile android.content.pm.ApplicationInfo app;
         AppZygote z;
         String real;
+        int pid;   // of an app's: as seen here
         // kept: a collected LocalSocket closes its descriptor (LocalSocketImpl.finalize), so the WebView zygote's connections were refused and no renderer started
         android.net.LocalSocket socket;
 
         int preload(List<String> args) throws java.io.IOException {
-            try (android.net.LocalSocket c = AppZygote.connect(real)) {
-                AppZygote.send(c, args);
-                return new java.io.DataInputStream(c.getInputStream()).readInt();
-            }
+            return z.answer(real, pid, args, 4);
         }
     }
 
@@ -251,7 +249,8 @@ final class SystemZygote {
                 int pid = inner > 0 ? outerPid(z.pid, inner) : -1;
                 if (pid <= 0) { D.log("system zygote: child zygote of " + pkg + ": the app's zygote answered " + inner); return -1; }
                 child.z = z;
-                child.real = z.socket.substring(0, z.socket.length() - "zygote".length()) + CHILD_DIR.substring("/dev/socket/".length())
+                child.pid = pid;
+                child.real = z.sockets + CHILD_DIR.substring("/dev/socket/".length())
                         + child.name.substring(CHILD_DIR.length());
                 z.forked.put(inner, new int[] {pid, uid});
                 AppLogs.forked(pid, pkg);
@@ -367,7 +366,10 @@ final class SystemZygote {
         private long lastActive;
         private boolean ended;
         private final java.util.Set<String> isolatedServed = new java.util.HashSet<>();
-        String socket;
+        String sockets;   // its /dev/socket/ as seen here
+        String socket;    // its zygote's socket itself (held), whatever the app makes of the name
+        private android.os.ParcelFileDescriptor held;
+        private volatile boolean answered;
         android.os.ParcelFileDescriptor dev;
         String isolated;
         String smaps;
@@ -388,7 +390,7 @@ final class SystemZygote {
             // it shows the code it was started with: an update's is at another place
             if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
-            if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); if (z.socket != null) new java.io.File(z.socket).delete(); }
+            if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); }
             if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
             z = new AppZygote();
             z.code = code;
@@ -433,6 +435,7 @@ final class SystemZygote {
                 process.destroyForcibly();
                 if (exits != null) try { exits.close(); } catch (java.io.IOException e) { }
                 if (dev != null) try { dev.close(); } catch (java.io.IOException e) { }
+                if (held != null) try { held.close(); } catch (java.io.IOException e) { }
                 if (uids == null) Broker.stopUid(sandbox);
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
@@ -584,12 +587,12 @@ final class SystemZygote {
                     android.os.ParcelFileDescriptor dir = d.isDirectory() ? android.os.ParcelFileDescriptor.open(d, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null;
                     String s = dir == null ? null : "/proc/self/fd/" + dir.getFd() + "/zygote";
                     long zp = s != null && new java.io.File(s).exists() ? listener(s) : -1;
-                    if (zp > 0) { pid = zp; zygote = zp; dev = dir; socket = s; break; }
+                    if (zp > 0) { pid = zp; zygote = zp; dev = dir; hold(s); break; }
                     if (dir != null) dir.close();
                 } else {
                     long zp = descendant(pid, "zygote64");
                     String s = "/proc/" + zp + "/root/dev/socket/zygote";
-                    if (zp > 0 && new java.io.File(s).exists()) { zygote = zp; socket = s; break; }
+                    if (zp > 0 && new java.io.File(s).exists()) { zygote = zp; hold(s); break; }
                 }
                 Thread.sleep(20);
             }
@@ -601,6 +604,15 @@ final class SystemZygote {
             if (launched != 0) D.log("system zygote: AOSP's zygote of " + name + ": its socket " + D.ms(launched) + " ms after its start");
             launched = 0;
         }
+
+        /** The socket at path before any code of the app runs: later connections go to it by its descriptor */
+        private void hold(String path) throws java.io.IOException, android.system.ErrnoException {
+            java.io.FileDescriptor f = android.system.Os.open(path, O_PATH | android.system.OsConstants.O_NOFOLLOW | android.system.OsConstants.O_CLOEXEC, 0);
+            try { held = android.os.ParcelFileDescriptor.dup(f); } finally { android.system.Os.close(f); }
+            sockets = path.substring(0, path.length() - "zygote".length());
+            socket = "/proc/self/fd/" + held.getFd();
+        }
+        private static final int O_PATH = 010000000;
 
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes or portal sub-sandboxes). A pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
@@ -650,7 +662,7 @@ final class SystemZygote {
         /** ZygoteProcess' request on a connection of its own: the pid in the app's pid namespace, or -1 */
         int fork(List<String> args) throws java.io.IOException {
             tellExemptions();
-            return fork(socket, args);
+            return fork(socket, zygote, args);
         }
 
         private List<String> told = List.of();   // the exemptions its zygote has; a new one: none
@@ -660,43 +672,46 @@ final class SystemZygote {
             if (now.equals(told)) return;
             List<String> args = new ArrayList<>(now);
             args.add(0, EXEMPTIONS);
-            try (android.net.LocalSocket c = connect(socket)) {
-                send(c, args);
-                int status = new java.io.DataInputStream(c.getInputStream()).readInt();
-                if (status != 0) throw new java.io.IOException("exemptions of hidden APIs: the zygote answered " + status);
-            }
+            int status = answer(socket, zygote, args, 4);
+            if (status != 0) throw new java.io.IOException("exemptions of hidden APIs: the zygote answered " + status);
             told = now;
         }
 
-        static int fork(String path, List<String> args) throws java.io.IOException {
-            try (android.net.LocalSocket c = connect(path)) {
-                send(c, args);
-                java.io.DataInputStream in = new java.io.DataInputStream(c.getInputStream());
-                int pid = in.readInt();
-                in.readBoolean();
-                return pid;
-            }
+        int fork(String path, long peer, List<String> args) throws java.io.IOException {
+            return answer(path, peer, args, 5);   // the pid, whether a wrapper runs
         }
 
-        /** a connection to the zygote at path; one binding just now (an app's child zygote after its fork) is waited for, up to 10 s */
-        static android.net.LocalSocket connect(String path) throws java.io.IOException {
-            for (int i = 0; ; i++) {
-                android.net.LocalSocket c = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
+        /** Its first answer comes after its preload; from then on it answers in milliseconds. One that does not is no use to its app, and AMS waits for it with every other start: its sandbox ends. */
+        private static final int FIRST_MS = START_S * 1000, ANSWER_MS = 10_000;
+
+        /** the number in the answer, bytes long, of the zygote with the pid peer (as seen here) to args at path */
+        private int answer(String path, long peer, List<String> args, int bytes) throws java.io.IOException {
+            try (android.os.ParcelFileDescriptor c = connect(path, peer, answered && uids == null ? ANSWER_MS : FIRST_MS)) {
                 try {
-                    c.connect(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-                    return c;
-                } catch (java.io.IOException e) {
-                    c.close();
-                    if (i == 200) throw e;
-                    android.os.SystemClock.sleep(50);
+                    StringBuilder m = new StringBuilder().append(args.size()).append('\n');
+                    for (String a : args) m.append(a).append('\n');
+                    byte[] w = m.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), r = new byte[bytes];
+                    for (int at = 0; at < w.length; ) at += android.system.Os.write(c.getFileDescriptor(), w, at, w.length - at);
+                    for (int at = 0, n; at < bytes; at += n)
+                        if ((n = android.system.Os.read(c.getFileDescriptor(), r, at, bytes - at)) <= 0) throw new java.io.EOFException();
+                    answered = true;
+                    return java.nio.ByteBuffer.wrap(r).getInt();
+                } catch (java.io.IOException | android.system.ErrnoException e) {
+                    if (uids == null) end("no answer of its zygote: " + e);
+                    throw new java.io.IOException(e);
                 }
             }
         }
 
-        static void send(android.net.LocalSocket c, List<String> args) throws java.io.IOException {
-            StringBuilder m = new StringBuilder().append(args.size()).append('\n');
-            for (String a : args) m.append(a).append('\n');
-            c.getOutputStream().write(m.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        /** a connection to the zygote peer at path, each step of it at most ms; one binding just now (an app's child zygote after its fork) is waited for, up to 10 s */
+        private static android.os.ParcelFileDescriptor connect(String path, long peer, int ms) throws java.io.IOException {
+            for (int i = 0; ; i++) {
+                int c = Rpc.connectTo(path, (int) peer, ms);
+                if (c >= 0) return android.os.ParcelFileDescriptor.adoptFd(c);
+                if (i == 200 || c == -android.system.OsConstants.EAGAIN || c == -android.system.OsConstants.EPERM)
+                    throw new java.io.IOException("the zygote " + peer + " at " + path + ": " + android.system.Os.strerror(-c));
+                android.os.SystemClock.sleep(50);
+            }
         }
     }
 

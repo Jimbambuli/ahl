@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <application android:label="Mod" android:hasCode="true">
         <activity android:name=".Main" android:exported="true">
@@ -22,6 +23,7 @@
         </receiver>
         <receiver android:name=".Alarm" android:exported="false" />
         <service android:name=".Job" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".Transfer" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".Svc" android:exported="true" />
         <service android:name=".Rem" android:process=":rem" android:exported="false" />
         <service android:name=".Rem2" android:process=":rem2" android:exported="false" />

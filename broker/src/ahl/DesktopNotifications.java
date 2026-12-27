@@ -7,8 +7,6 @@ import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.os.UserHandle;
@@ -38,7 +36,6 @@ final class DesktopNotifications extends NotificationListenerService {
         final Map<String, Integer> actions = new HashMap<>();
         final Notification.Action[] all;
         final int rank, count;
-        boolean asked;   // whether its full-screen intent is to be sent
         Runnable ring;
         Shown(String id, String key, String pkg, int user, PendingIntent content, Notification.Action[] all, int rank, int count) {
             this.id = id; this.key = key; this.pkg = pkg; this.user = user; this.content = content; this.all = all; this.rank = rank; this.count = count;
@@ -76,16 +73,21 @@ final class DesktopNotifications extends NotificationListenerService {
         if (why != null) {
             // a group that alerts with its summary (GROUP_ALERT_SUMMARY), which the desktop does not show: a child's sound
             DesktopSounds.Sound s = ranked && sbn.getNotification().isGroupSummary() ? DesktopSounds.of(sbn.getKey(), r.getLastAudiblyAlertedMillis()) : null;
-            handler.post(() -> { removed(sbn.getKey(), "not shown: " + why); if (s != null) summary(sbn.getGroupKey(), s); });
+            post(sbn.getKey(), () -> { removed(sbn.getKey(), "not shown: " + why); if (s != null) summary(sbn.getGroupKey(), s); });
             return;
         }
         int rank = r.getRank(), count = rm.getOrderedKeys().length, importance = r.getImportance();
         boolean full = fullScreen(sbn, r);
         DesktopSounds.Sound sound = DesktopSounds.of(sbn.getKey(), r.getLastAudiblyAlertedMillis());
-        handler.post(() -> { shown(sbn, rank, count, importance, sound); if (full) ask(sbn); });
+        post(sbn.getKey(), () -> { shown(sbn, rank, count, importance, sound); if (full) ask(sbn); });
     }
     @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rm, int reason) {
-        handler.post(() -> removed(sbn.getKey(), "removed, reason " + reason));
+        post(sbn.getKey(), () -> removed(sbn.getKey(), "removed, reason " + reason));
+    }
+
+    /** On the handler; an app's notification that fails there is that one's failure, whatever the error. */
+    private static void post(String key, Runnable r) {
+        handler.post(() -> { try { r.run(); } catch (Throwable e) { D.warn("broker: desktop notification for " + key + ": " + android.util.Log.getStackTraceString(e)); } });
     }
 
     private static String hidden(StatusBarNotification sbn, Ranking r) {
@@ -104,11 +106,11 @@ final class DesktopNotifications extends NotificationListenerService {
                 && (n.getBubbleMetadata() == null || !n.getBubbleMetadata().isNotificationSuppressed())
                 && (r.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT) == 0;
     }
+    private static final java.util.Set<String> ASKED = new java.util.HashSet<>();   // (handler) the notifications whose full-screen intent was asked for
     /** (handler) An incoming call's or alarm's activity, asked once per notification: sent with the desktop locked or idle, as on a device, and while the user works in a program of the desktop. */
     private static void ask(StatusBarNotification sbn) {
-        Shown s = BY_KEY.get(sbn.getKey());
         boolean away = DesktopIdle.away() || !ctx.getSystemService(android.os.PowerManager.class).isInteractive();
-        if (s != null) { if (s.asked) return; s.asked = true; }
+        if (!ASKED.add(sbn.getKey())) return;
         if (!away && DesktopTasks.focused()) return;
         try {
             send(sbn.getNotification().fullScreenIntent, null);
@@ -158,7 +160,48 @@ final class DesktopNotifications extends NotificationListenerService {
         handler.postDelayed(() -> SUMMARY.remove(group, s), SUMMARY_MS);
     }
 
+    /** What the app itself gives for a notification: its image, and its sound as a file. */
+    private static final class Load { volatile Bitmap image; volatile String wav; volatile boolean done; }
+    private static final long LOAD_MS = 5000;   // an app that does not give them in this time: shown without them
+    private static final Map<String, java.util.concurrent.ThreadPoolExecutor> LOADERS = new HashMap<>();   // (handler) by package: one thread, so its notifications keep their order
+    private static final Map<String, List<Load>> LOADING = new HashMap<>();   // (handler) by notification
+
+    /** (handler) Loads on the package's thread, then shows; the other packages' do not wait for it. */
     private static void show(StatusBarNotification sbn, int rank, int count, int importance, DesktopSounds.Sound sound) {
+        String key = sbn.getKey(), pkg = sbn.getPackageName();
+        Load l = new Load();
+        LOADING.computeIfAbsent(key, k -> new ArrayList<>()).add(l);
+        java.util.concurrent.ThreadPoolExecutor t = LOADERS.computeIfAbsent(pkg, k -> {
+            java.util.concurrent.ThreadPoolExecutor x = new java.util.concurrent.ThreadPoolExecutor(1, 1, 10, java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.LinkedBlockingQueue<>(), r -> new Thread(r, "notification " + k));
+            x.allowCoreThreadTimeOut(true);
+            return x;
+        });
+        Runnable[] late = new Runnable[1];
+        Runnable then = () -> {
+            handler.removeCallbacks(late[0]);
+            List<Load> of = LOADING.get(key);
+            if (of == null || !of.remove(l)) return;   // shown already, or gone
+            if (of.isEmpty()) LOADING.remove(key);
+            if (!l.done) D.warn("broker: image or sound for " + key + " not loaded within " + LOAD_MS + " ms");
+            show(sbn, rank, count, importance, sound, l);
+        };
+        Runnable job = () -> {
+            try {
+                android.graphics.drawable.Icon large = sbn.getNotification().getLargeIcon();
+                Context pc = packageContext(pkg, sbn.getUser());
+                l.image = large != null ? Icons.bitmap(large, pc, ICON_PX) : Icons.bitmap(pkg, pc, ICON_PX);
+                if (sound != null && !PORTAL) l.wav = DesktopSounds.forDesktop(sound);
+            } catch (Throwable e) { D.warn("broker: image or sound for " + key + ": " + e); }
+            l.done = true;
+            post(key, then);
+        };
+        late[0] = () -> { t.remove(job); try { then.run(); } catch (Throwable e) { D.warn("broker: desktop notification for " + key + ": " + android.util.Log.getStackTraceString(e)); } };
+        handler.postDelayed(late[0], LOAD_MS);
+        t.execute(job);
+    }
+
+    private static void show(StatusBarNotification sbn, int rank, int count, int importance, DesktopSounds.Sound sound, Load load) {
         Notification n = sbn.getNotification();
         String pkg = sbn.getPackageName();
         Context pc = packageContext(pkg, sbn.getUser());
@@ -168,9 +211,6 @@ final class DesktopNotifications extends NotificationListenerService {
         boolean none = empty(title) && empty(plain);
         CharSequence text = none ? layoutText(n.contentView != null ? n.contentView : n.bigContentView) : plain;
         if (none) title = label;
-        Drawable icon = null;
-        try { icon = n.getLargeIcon() != null ? n.getLargeIcon().loadDrawable(pc) : pc.getPackageManager().getApplicationIcon(pkg); }
-        catch (Exception e) { D.warn("broker: notification icon of " + pkg + ": " + e); }
         List<String[]> buttons = new ArrayList<>();
         Notification.Action[] all = n.actions;
         Map<String, Integer> actions = new HashMap<>();
@@ -185,19 +225,18 @@ final class DesktopNotifications extends NotificationListenerService {
         PendingIntent click = n.contentIntent != null ? n.contentIntent : n.fullScreenIntent;
         Shown old = BY_KEY.get(sbn.getKey());
         if (old != null) silence(old);
-        String wav = sound != null && !PORTAL ? DesktopSounds.forDesktop(sound) : null;
+        String wav = load.wav;
         // an update with a sound is shown anew: KDE plays the sound of a new popup only
         CharSequence head = title;
-        Bitmap image = bitmap(icon);
+        Bitmap image = load.image;
         java.util.function.UnaryOperator<String> post = replace -> post(replace, pkg, label, head, text, image, urgency, click != null, buttons,
                 false, !sbn.isClearable(), (n.flags & Notification.FLAG_AUTO_CANCEL) == 0, wav);
         String id = post.apply(old == null || wav != null ? null : old.id);
         if (id == null) return;
         if (old != null && !old.id.equals(id)) close(old.id);
-        if (sound != null && wav == null) DesktopSounds.play(sound);
+        if (sound != null && wav == null && load.done) DesktopSounds.play(sound, pkg);
         if (old != null) BY_ID.remove(old.id);
         Shown s = new Shown(id, sbn.getKey(), pkg, sbn.getUserId(), click, all, rank, count);
-        s.asked = old != null && old.asked;
         if (wav != null && sound.looping) ring(s, post, DesktopSounds.lengthMs(wav));
         s.actions.putAll(actions);
         BY_KEY.put(s.key, s); BY_ID.put(id, s);
@@ -215,6 +254,7 @@ final class DesktopNotifications extends NotificationListenerService {
 
     private static void removed(String key, String why) {
         waited(key);
+        LOADING.remove(key); ASKED.remove(key);
         Shown s = BY_KEY.remove(key);
         if (s == null) return;
         silence(s);
@@ -314,7 +354,7 @@ final class DesktopNotifications extends NotificationListenerService {
                         (long) image.getRowBytes(), true, 8L, 4L, px.array()}));
             }
             Object[] r = b.call(SERVICE, PATH, SERVICE, "Notify", "susssasa{sv}i", str(app), replace != null ? Long.parseLong(replace) : 0L, "",
-                    str(title), str(body), actions, hints, -1L);
+                    str(title), plain(b, str(body)), actions, hints, -1L);
             return String.valueOf(((Number) r[0]).longValue());
         } catch (Dbus.Error e) {
             closed(e);
@@ -334,10 +374,16 @@ final class DesktopNotifications extends NotificationListenerService {
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         handler.post(() -> {
             for (Shown s : new ArrayList<>(BY_ID.values())) { silence(s); close(s.id); }
-            BY_ID.clear(); BY_KEY.clear();
+            BY_ID.clear(); BY_KEY.clear(); LOADING.clear();
             done.countDown();
         });
         try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { }
+    }
+
+    /** Android's text for a service that reads the body as markup (capability "body-markup"): the same characters, no markup. */
+    private static String plain(Dbus b, String body) throws Dbus.Error {
+        if (!body.matches("(?s).*[&<>].*") || !((List<?>) b.call(SERVICE, PATH, SERVICE, "GetCapabilities", "")[0]).contains("body-markup")) return body;
+        return body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** The notification service plays the sound of a notification (capability "sound"), under its own Do Not Disturb. */
@@ -348,7 +394,7 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     /** Whether Android may play the sound itself: only where the desktop's Do Not Disturb holds for it. */
     static synchronized boolean mayPlay() {
-        if (PORTAL) return DesktopTasks.KDE;   // no portal tells it; KDE mutes the streams of notifications (media.role, native/audio.c)
+        if (PORTAL) return DesktopTasks.KDE;   // no portal tells it; KDE mutes the streams of notifications (media.role, native/audio_pipewire.c)
         try { return Boolean.FALSE.equals(bus().get(SERVICE, PATH, SERVICE, "Inhibited")); }
         catch (Dbus.Error e) { closed(e); return false; }
     }
@@ -412,13 +458,6 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     private static boolean empty(CharSequence s) { return s == null || s.length() == 0; }
     private static String str(CharSequence s) { return s == null ? "" : s.toString(); }
-    static Bitmap bitmap(Drawable d) {
-        if (d == null) return null;
-        Bitmap b = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888);
-        d.setBounds(0, 0, ICON_PX, ICON_PX);
-        d.draw(new Canvas(b));
-        return b;
-    }
     private static byte[] png(Bitmap b) {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         b.compress(Bitmap.CompressFormat.PNG, 100, o);

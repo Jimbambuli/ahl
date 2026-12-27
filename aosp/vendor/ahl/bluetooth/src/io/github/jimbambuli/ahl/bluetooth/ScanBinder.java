@@ -144,7 +144,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
         Objects.requireNonNull(callback);
         boolean privileged = Utils.checkCallerHasPrivilegedPermission(mService);
         Client c = new Client(source, callback, null);
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             try {
                 if (!privileged && tooFrequent(c.uid)) {
                     Log.e(TAG, c.packageName + " is scanning too frequently");
@@ -162,7 +162,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
     @Override public void unregisterScanner(int scannerId, AttributionSource source) {
         if (!allowed(source, "unregisterScanner")) return;
         int uid = Binder.getCallingUid();
-        mService.runOnMain(() -> { Client c = mine(scannerId, uid); if (c != null) remove(c); });
+        mService.runForApp(() -> { Client c = mine(scannerId, uid); if (c != null) remove(c); });
     }
 
     /** ScanBinder.enforcePrivilegedPermissionIfNeeded of the Bluetooth app, for the settings and for the filters */
@@ -260,7 +260,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
         int uid = Binder.getCallingUid();
         Client probe = new Client(source, null, null);
         prepare(probe, settings, filters, source);
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Client c = mine(scannerId, uid);
             if (c == null || c.started) return;
             c.settings = probe.settings; c.filters = probe.filters; c.disavowedLocation = probe.disavowedLocation;
@@ -274,7 +274,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
         if (!allowed(source, "registerPiAndStartScan")) return;
         Client c = new Client(source, null, Objects.requireNonNull(intent));
         prepare(c, settings, filters, source);
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             for (Client other : mClients.values()) if (intent.equals(other.intent)) return;   // the same scan runs already
             c.id = ++mLastId;
             mClients.put(c.id, c);
@@ -285,13 +285,14 @@ final class ScanBinder extends IBluetoothScan.Stub {
     @Override public void stopScan(int scannerId, AttributionSource source) {
         if (!allowed(source, "stopScan")) return;
         int uid = Binder.getCallingUid();
-        mService.runOnMain(() -> { Client c = mine(scannerId, uid); if (c != null) { ended(c); mService.updateSession(ok -> {}); } });
+        mService.runForApp(() -> { Client c = mine(scannerId, uid); if (c != null) { ended(c); mService.updateSession(ok -> {}); } });
     }
 
     @Override public void stopScanForIntent(PendingIntent intent, AttributionSource source) {
         if (!allowed(source, "stopScanForIntent")) return;
+        Objects.requireNonNull(intent);
         int uid = Binder.getCallingUid();
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             for (Client c : new ArrayList<>(mClients.values())) if (intent.equals(c.intent) && c.uid == uid) remove(c);
         });
     }

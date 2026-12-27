@@ -1,6 +1,6 @@
 /*
  * The audio HAL's process, as AOSP's main.cpp of the reference HAL (hardware/interfaces/audio/aidl/default/main.cpp): the config
- * service and one module per module of the audio policy configuration, the primary one on the desktop's PipeWire (ModulePipeWire).
+ * service and one module per module of the audio policy configuration, the primary one on the desktop's sound server (ModuleDesktop).
  */
 
 #define LOG_TAG "AHAL_Main"
@@ -15,7 +15,7 @@
 #include "core-impl/Config.h"
 #include "core-impl/Module.h"
 #include "Broker.h"
-#include "ModulePipeWire.h"
+#include "ModuleDesktop.h"
 
 using aidl::android::hardware::audio::core::ChildInterface;
 using aidl::android::hardware::audio::core::Config;
@@ -32,7 +32,7 @@ ChildInterface<Module> createModule(const std::string& name, std::unique_ptr<Mod
     }
     // the primary module on the desktop's sound server, the others (remote submix, stub ...) as the reference HAL has them
     std::shared_ptr<Module> module = *moduleType == Module::Type::DEFAULT
-            ? ndk::SharedRefBase::make<aidl::android::hardware::audio::core::ModulePipeWire>(std::move(config))
+            ? ndk::SharedRefBase::make<aidl::android::hardware::audio::core::ModuleDesktop>(std::move(config))
             : Module::createInstance(*moduleType, std::move(config));
     if (module == nullptr) return result;
     result = std::move(module);

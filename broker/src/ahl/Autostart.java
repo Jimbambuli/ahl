@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** The broker's entry in the desktop session's autostart: while something has to come back after the world's end, the session starts the broker (ahl boot). */
+/** The broker's entry in the desktop session's autostart: while an alarm of the user is set, or AHL always goes on, the session starts the broker (ahl boot). */
 final class Autostart {
     static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");
@@ -38,12 +38,12 @@ final class Autostart {
             Path f = Paths.get(MODE, NAME);
             if (on) {
                 Files.createDirectories(f.getParent());
-                Files.write(f, ("[Desktop Entry]\nType=Application\nName=AHL\nComment=Android services: alarms and jobs of the apps\nExec="
-                        + DesktopEntries.quote(System.getenv("AHL_CLI")) + " boot\nNoDisplay=true\nTerminal=false\n").getBytes(StandardCharsets.UTF_8));
+                Files.write(f, DesktopEntries.text(List.of("Type=Application", "Name=AHL", "Comment=Android services: your alarms in Android apps, and the apps in the background",
+                        "Exec=" + DesktopEntries.quote(System.getenv("AHL_CLI")) + " boot", "NoDisplay=true", "Terminal=false")).getBytes(StandardCharsets.UTF_8));
             } else if (!Files.deleteIfExists(f)) { mark(ENTRY, false); return; }
             mark(ENTRY, on);
             D.log("broker: autostart " + (on ? "entry " + f : "entry removed"));
-        } catch (IOException | Dbus.Error e) { D.warn("broker: autostart: " + e); }
+        } catch (IOException | IllegalArgumentException | Dbus.Error e) { D.warn("broker: autostart: " + e); }
     }
 
     private static void portal(boolean on) throws Dbus.Error {
@@ -51,7 +51,7 @@ final class Autostart {
         Dbus bus = Dbus.session();
         CountDownLatch l = new CountDownLatch(1);
         Map<String, Object> o = new HashMap<>();
-        o.put("reason", "Alarms and background jobs of the installed Android apps");
+        o.put("reason", "Your alarms in Android apps, and the apps in the background if AHL always goes on");
         o.put("autostart", on);
         o.put("commandline", new Dbus.Var("as", List.of("ahl", "boot")));
         o.put("dbus-activatable", false);
@@ -66,7 +66,8 @@ final class Autostart {
     }
 
     private static void mark(Path p, boolean v) {
-        try { if (v) Files.write(p, new byte[0]); else Files.deleteIfExists(p); }
+        if (Files.exists(p) == v) return;
+        try { if (v) Files.write(p, new byte[0]); else Files.deleteIfExists(p); AppConfig.changed(AppConfig.STARTER); }
         catch (IOException e) { D.warn("broker: autostart: " + e); }
     }
 }

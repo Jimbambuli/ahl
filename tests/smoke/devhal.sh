@@ -31,7 +31,7 @@ for n in $NAMES; do
 done
 cat $O/dumpsys.out >> $O/lookup.txt
 ours() { local p=$1; while [ "${p:-0}" -gt 1 ]; do [ $p = $BW ] && return 0; p=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$p/status 2>/dev/null); done; return 1; }   # below the broker's bwrap (HALs: sessions of their own)
-hp=$(for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal'); do ours $p && echo $p; done | head -1) ap=$(pgrep -s $BW -x ahl_audio | head -1)
+hp=$(for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal'); do ours $p && echo $p; done | head -1) ap=$(pgrep -s $BW -f '/ahl_audio_pipewire 9 ' | head -1)
 [ -z "$ap" ] || { tr '\0' '\n' < /proc/$ap/environ > $O/audio-helper.env; cp /proc/$ap/maps $O/audio-helper.maps; }
 if [ -n "$hp" ]; then tr '\0' '\n' < /proc/$hp/environ > $O/audio-hal.env; cp /proc/$hp/maps $O/audio-hal.maps; readlink /proc/$hp/ns/{pid,net,mnt} > $O/audio-hal.ns; readlink /proc/$BW/ns/{pid,net,mnt} > $O/world.ns; ls /proc/$hp/root/run /proc/$hp/root$O > $O/audio-hal.root 2>&1; tr '\0' ' ' < /proc/$hp/cmdline > $O/audio-hal.cmdline; fi
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }

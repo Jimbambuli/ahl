@@ -60,6 +60,8 @@ for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO; do sh package gran
 run all $F2 "$B0"
 sh appops set $F2 MANAGE_EXTERNAL_STORAGE allow >> $O/install.txt 2>&1
 run manage $F2 "$B0,st:stat:$V/Android/data/$F1,st:stat:$V/Android/obb/$F1,pa:exists:$V/Android/data/$F1,st:stat:$V/Android/.uid-$A_UID/data/$F1,pa:exists:$V/Android/.uid-$A_UID/data/$F1,st:unlink:$D/a.png,st:stat:$D/a.png"
+# the directories whose names tell the apps' own: moved, replaced or removed by nobody; a directory beside them moves
+run mounts $F2 "st:rename:$V/Android/data:$DL/moved,st:rename:$V/Android/./media:$DL/moved,st:rename:$V/Download/../Android/obb:$DL/moved,st:mkdir:$DL/new,st:rename:$DL/new:$V/Android/obb,st:rmdir:$V/Android/data,pa:rename:$V/Android:$V/Moved,st:rename:$V/Android:$V/Moved,st:stat:$V/Moved/.uid-$A_UID/data/$F1,st:mkdir:$V/Android/other,st:rename:$V/Android/other:$DL/other,st:rmdir:$DL/other,st:rmdir:$DL/new"
 sh appops set $F2 MANAGE_EXTERNAL_STORAGE default >> $O/install.txt 2>&1
 run unmanaged $F2 "st:open:$DL/a.txt,st:list:$DL,pa:read:$DL/a.txt"
 # B installs packages (REQUEST_INSTALL_PACKAGES, an app op): the other apps' obb directories, never their data; an obb there before its app is
@@ -240,6 +242,9 @@ c "... ... A's obb gone for it: not read" "pa read $OB/$F1/main.obb refused" $O/
 chk "... ... not found, no directory made there, nothing deleted" "grep -q 'st stat $OB/$F1 err 2\$' $O/uninstaller.log && grep -q 'pa mkdir $OB/$F2.other ok false dir false' $O/uninstaller.log && grep -q 'pa read $OB/$F1/main.obb ok size 16' $O/kept.log"
 chk "... ... by path neither" "[ -n '$A_UID' ] && grep -q 'pa exists $V/Android/.uid-$A_UID/data/$F1 exists false' $O/manage.log"
 chk "... ... (unlink done)" "grep -q 'st unlink $D/a.png ok' $O/manage.log"
+chk "MANAGE_EXTERNAL_STORAGE: Android and its data, media and obb not moved, replaced or removed (EBUSY, as a mount)" "[ \$(grep -cE 'st (rename|rmdir) .* err 16$' $O/mounts.log) = 6 ] && grep -q 'pa rename $V/Android ok false' $O/mounts.log"
+c "... A's directories not found below another name" "st stat $V/Moved/.uid-$A_UID/data/$F1 err 2$" $O/mounts.log
+chk "... another directory there moves and goes" "grep -q 'st rename $V/Android/other ok' $O/mounts.log && grep -q 'st rmdir $DL/other ok' $O/mounts.log && grep -q 'st rmdir $DL/new ok' $O/mounts.log"
 c "MANAGE_EXTERNAL_STORAGE revoked: the text file no more" "st open $DL/a.txt $E" $O/unmanaged.log
 c "... by path neither" "pa read $DL/a.txt refused" $O/unmanaged.log
 # the daemon anew

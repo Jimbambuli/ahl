@@ -20,7 +20,7 @@ if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2; touch $O/splash-stop
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; cp /app/ahl/broker/system-services.txt $O/; exit 0
 fi
-if [ "$C" = quit ]; then D=$2; unset AHL_HOME
+if [ "$C" = quit ] || [ "$C" = tray ]; then D=$2; unset AHL_HOME
   t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
   touch $O/quit-want; for i in $(seq 600); do [ -e $O/quit-done ] && break; sleep 0.1; done
   for i in $(seq 300); do flock -n $D/broker.lock true && break; sleep 0.1; done
@@ -49,6 +49,11 @@ if [ "$C" = open ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl
   for i in $(seq 200); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done
   touch $O/open-want; for i in $(seq 2400); do [ -e $O/open-done ] && break; sleep 0.1; done
   for i in $(seq 100); do grep -qs 'OT edit written\|OT edit error' $L && break; sleep 0.1; done
+  # a shortcut pinned by an app, its id and label of several lines (the stand-in of the starter confirms it), then started by its entry's argument
+  P=io.github.jimbambuli.ahl.st; timeout 120 ahl install $A/st.apk > $O/install-st.txt 2>&1; ID=$'two "$HOME"\nExec=/usr/bin/false\nX-Rest=ü'; HEX=x$(printf %s "$ID" | od -An -v -tx1 | tr -d ' \n'); echo $HEX > $O/pin-hex
+  timeout 60 ahl $P -- --es cmd pin --es id "$ID" > $O/pin.txt 2>&1
+  for i in $(seq 200); do grep -qs "^Install .*shortcut\.$HEX" $O/launcher.log && break; sleep 0.1; done
+  timeout 60 ahl shortcut $P $HEX > $O/shortcut.txt 2>&1; for i in $(seq 100); do grep -qs 'ST intent android.intent.action.VIEW data ahlst://pinned' $D/log/$P.log && break; sleep 0.1; done
   timeout 60 ahl uninstall io.github.jimbambuli.ahl.open > $O/uninstall.txt 2>&1
   for i in $(seq 100); do grep -qs '^Uninstall ' $O/launcher.log && break; sleep 0.1; done
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
@@ -103,6 +108,8 @@ if [ "$C" = setup ] || [ "$C" = setupneg ]; then
 fi
 world() {   # world [N]: the broker as ahl starts it, its log and the world's log (N: their suffix), until it serves
   local t0=$(date +%s%N)
+  # as ahl's run_broker: the sound server Flatpak shares, which it names in PULSE_SERVER
+  [ $C != pulse ] || { v=${PULSE_SERVER#unix:}; { [ -S "$v" ] && echo "socket yes $v" || echo "socket no $v"; echo "sound devices $(ls /dev/snd 2> /dev/null | wc -l)"; } > $O/pulse-in.txt; unset AHL_PIPEWIRE; export AHL_PULSE=$v; }
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
@@ -357,6 +364,7 @@ case $C in
       sh package install -S $(stat -c %s $A/hello.apk) < $A/hello.apk > $O/install.txt 2>&1
       { sh package grant $P android.permission.CAMERA; sh appops set $P RUN_ANY_IN_BACKGROUND ignore; sh settings put global ahl_idleend 7
         sh appops note $P VIBRATE; } > $O/set.txt 2>&1
+      timeout 60 bash $B/box.sh am config put io.github.jimbambuli.ahl.settings background 30 > /dev/null 2>&1   # the shortest time without an open app
       sh activity start-activity -W -n $P/.Main > $O/start.txt 2>&1
       for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
       sh activity force-stop $P >> $O/set.txt 2>&1; fi   # its use (UsageStatsService)
@@ -396,7 +404,7 @@ case $C in
         : > $O/reset-want; for i in $(seq 100); do [ -e $O/reset-done ] && break; sleep 0.1; done
         camrun allowed; camrun on; fi
     fi;;
-  audio)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
+  audio|pulse)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SYS audio track state' $O/logcat.txt && break; sleep 0.1; done; sleep 0.5; : > $O/audio-now
@@ -543,6 +551,10 @@ case $C in
       for i in $(seq 300); do grep -qs "FILES pa write $D/data/$F/$m.obb" $O/logcat.txt && break; sleep 0.1; done; done
     sh activity start-activity -W -S -n $F/.Main --es url "pa:list:$D/obb/$F" >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs "FILES pa list $D/obb/$F" $O/logcat.txt && break; sleep 0.1; done
+    # with MANAGE_EXTERNAL_STORAGE: the directories whose names tell the apps' own, moved, replaced or removed by nobody (tests/smoke/fuse.sh)
+    sh appops set ${F}2 MANAGE_EXTERNAL_STORAGE allow >> $O/start.txt 2>&1; V=/storage/emulated/0
+    sh activity start-activity -W -S -n ${F}2/$F.Main --es url "st:rename:$D/data:$V/Download/moved,st:rename:$V/Android/./media:$V/Download/moved,st:rename:$V/Download/../Android/obb:$V/Download/moved,st:mkdir:$V/Download/new,st:rename:$V/Download/new:$D/obb,st:rmdir:$D/data,st:rename:$D:$V/Moved,pa:rename:$D:$V/Moved,st:mkdir:$D/other,st:rename:$D/other:$V/Download/other,st:rmdir:$V/Download/other,st:rmdir:$V/Download/new" >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs "FILES st rmdir $V/Download/new" $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
     rm $HOME/Docs/desk-live.png;;   # the case's own file
   iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)

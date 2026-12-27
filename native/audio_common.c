@@ -1,7 +1,8 @@
 /*
- * The HAL's side of the audio helpers (audio_helper.h): the socket, the rings and the start of the HAL.
+ * The HAL's side of the audio helpers (audio_common.h): the socket, the rings and the start of the HAL.
  *
- *   ahl_audio FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_audio_pipewire|ahl_audio_pulse FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_audio_pulse --server                               what the sound server calls itself (broker/ahl)
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -19,7 +20,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include "audio_helper.h"
+#include "audio_common.h"
 
 struct stream* streams[AHL_AUDIO_MAX_STREAMS];
 
@@ -130,6 +131,13 @@ void app_names(struct app_names* n, const char* app) {
 }
 
 // ---- the devices that come and go. Others than USB's and HDMI's (the desktop's own card, Bluetooth, virtual sinks) are not told: the attached speaker and microphone are the desktop's default ones
+// An HDMI sink's address: AudioPolicy takes 31 characters, a node's name may have more, alike but for its end: the name's hash (FNV-1a)
+static void hdmi_address(char* to, size_t size, const char* name) {
+    uint32_t h = 2166136261u;
+    for (const char* c = name; *c != '\0'; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    snprintf(to, size, "hdmi=%08x", h);
+}
+
 void devices_add(struct ahl_audio_devices* all, const struct node* n) {
     const uint8_t hdmi = n->hdmi && !n->is_input;
     const uint8_t kind = n->usb ? (n->headset ? AHL_AUDIO_USB_HEADSET : AHL_AUDIO_USB) : hdmi ? AHL_AUDIO_HDMI : 0;
@@ -139,7 +147,7 @@ void devices_add(struct ahl_audio_devices* all, const struct node* n) {
     d->kind = kind;
     snprintf(d->name, sizeof(d->name), "%s", n->name);
     if (n->usb) snprintf(d->address, sizeof(d->address), "card=%d;device=%d", n->card, n->pcm >= 0 ? n->pcm : 0);
-    else snprintf(d->address, sizeof(d->address), "%s", n->name);
+    else hdmi_address(d->address, sizeof(d->address), n->name);
     snprintf(d->description, sizeof(d->description), "%s", n->description);
 }
 
@@ -150,7 +158,9 @@ uint8_t node_is(const struct node* n, const char* device) {
     if (strlen(device) == 17 && sscanf(device, "%2x:%2x:%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6) {
         return strcasecmp(n->bt, device) == 0;
     }
-    return strcmp(n->name, device) == 0;
+    char hdmi[16];
+    hdmi_address(hdmi, sizeof(hdmi), n->name);
+    return strcmp(hdmi, device) == 0;
 }
 
 // ---- the socket
@@ -213,6 +223,7 @@ static int32_t serve(struct ahl_audio_msg* m) {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 && strcmp(argv[1], "--server") == 0) return !server_name();
     if (argc < 3) { fprintf(stderr, "usage: ahl_audio FD PROGRAM ARG...\n"); return 2; }
     const int32_t fd = atoi(argv[1]);
     int32_t sv[2];

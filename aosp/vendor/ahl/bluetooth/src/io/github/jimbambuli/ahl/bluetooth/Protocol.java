@@ -34,7 +34,7 @@ final class Protocol {
     static final int SERVICE = 1, CHARACTERISTIC = 2, DESCRIPTOR = 3;
     static final int ATT_ERROR = 0x85;
     /** errno values the helper answers with */
-    static final int EPERM = -1, ENOENT = -2, E2BIG = -7, EAGAIN = -11, EEXIST = -17, EACCES = -13, EUSERS = -87, ETIMEDOUT = -110, ECONNREFUSED = -111,
+    static final int EPERM = -1, ENOENT = -2, E2BIG = -7, EAGAIN = -11, EEXIST = -17, EACCES = -13, EUSERS = -87, EMSGSIZE = -90, ETIMEDOUT = -110, ECONNREFUSED = -111,
             ECANCELED = -125, EKEYREJECTED = -129;
     static final int ADDRESS_BREDR = 0, ADDRESS_LE_PUBLIC = 1, ADDRESS_LE_RANDOM = 2;
     static final int TRANSPORT_AUTO = 0, TRANSPORT_BREDR = 1, TRANSPORT_LE = 2;

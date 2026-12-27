@@ -3,7 +3,7 @@
 bonded LE device C0:..:01 (heart rate and an own service), a classic device 00:..:02 (SPP, A2DP sink; seen by discovery with
 transport auto), one and an iBeacon that appear in the scan (C0:..:03, :04). Every call is printed with its client's number. Commands on stdin:
 "set PATH IFACE PROP GVARIANT"; "link PATH true|false"; "reject" (the next pairing); "incoming UUID TEXT [PATH]" (a peer, the
-classic device or the one named, connects to an app's RFCOMM server); "central read|write|command|notify|unsubscribe|desc|offset" (a central, the LE device, uses the GATT
+classic device or the one named, connects to an app's RFCOMM server); "central read|write|command|notify|unsubscribe|desc|offset|slow" (a central, the LE device, uses the GATT
 service registered last: as BlueZ 5.88 calls it, a write without its kind, notifications through AcquireNotify); an
 advertisement with a timeout is released after it; "hid" (a host connects
 to an app's HID device: control and interrupt channel, then SET_PROTOCOL, GET_REPORT and an output report); "hidunplug"; "state" (what
@@ -17,6 +17,7 @@ bus = subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address
 conn = Gio.DBusConnection.new_for_address_sync(bus.stdout.readline().strip(), Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
                                                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
 def out(*a): print(*a, flush=True)
+slow = [False]
 B, A, PROPS, OM = 'org.bluez', '/org/bluez/hci0', 'org.freedesktop.DBus.Properties', 'org.freedesktop.DBus.ObjectManager'
 LE, CL, NEW, BEACON = (A + '/dev_' + x for x in ('C0_00_00_00_00_01', '00_00_00_00_00_02', 'C0_00_00_00_00_03', 'C0_00_00_00_00_04'))
 EAR, AID, SET = A + '/dev_C0_00_00_00_00_05', A + '/dev_C0_00_00_00_00_06', A + '/set_1'   # an LE audio earbud of a set of two, a hearing aid (ASHA)
@@ -154,6 +155,7 @@ def call(c, sender, path, itf, meth, p, inv):
         if sender in discovery: return err(inv, 'InProgress')
         if not OBJ[A][itf]['Powered'].unpack(): return err(inv, 'NotReady')
         discovery.add(sender); upd()
+        if slow[0]: GLib.timeout_add(1500, lambda: inv.return_value(None) or False); return
     elif meth == 'StopDiscovery':
         if sender not in discovery: return err(inv, 'Failed', 'No discovery started')
         discovery.discard(sender); upd()
@@ -215,6 +217,7 @@ def central(what):
     (sender, root), objs = list(apps.items())[-1]
     ch = next(p for p, d in objs.items() if B + '.GattCharacteristic1' in d); opt = {'device': GLib.Variant('o', LE), 'link': s('LE'), 'mtu': GLib.Variant('q', 185)}
     if what == 'offset': opt['offset'] = GLib.Variant('q', 99)
+    if what == 'slow': opt['offset'] = GLib.Variant('q', 98)
     itf, meth, arg = B + '.GattCharacteristic1', 'ReadValue', GLib.Variant('(a{sv})', (opt,))
     if what == 'write': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'ping', opt))
     if what == 'command': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'push', opt))
@@ -272,6 +275,7 @@ def cmd(fd, cond):
             discovery.clear(); upd()
             for p in [p for p in OBJ if OBJ[p].get(B + '.Device1', {}).get('Connected', b(False)).unpack()]: link(p, False)
         changed(a[1], a[2], {a[3]: V(' '.join(a[4:]))})
+    elif a[0] == 'slowstart': slow[0] = a[1] == '1'   # the answer to StartDiscovery after 1.5 s
     elif a[0] == 'link': link(a[1], a[2] == 'true')
     elif a[0] == 'reject': reject[0] = True
     elif a[0] == 'incoming':

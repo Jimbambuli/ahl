@@ -413,15 +413,8 @@ final class WindowBar {
 
         /** The starter app's text of that name, formatted with args, for bars texts the framework lacks: in the starter's language, English if the starter app is absent. */
         String starterText(String name, String english, Object... args) {
-            try {
-                if (starter == null)
-                    starter = ctx.createPackageContext(AppConfig.STARTER, 0).createConfigurationContext(ctx.getResources().getConfiguration()).getResources();
-                int id = starter.getIdentifier(name, "string", AppConfig.STARTER);
-                if (id != 0) return starter.getString(id, args);
-            } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
-            return String.format(english, args);
+            return AppConfig.text(name, english, args);
         }
-        private Resources starter;
 
         String text(String name, String english) {
             int id = ctx.getResources().getIdentifier(name, "string", "android");
@@ -497,7 +490,7 @@ final class WindowBar {
             actions.removeAllViews();
             if (params == null || params.getActions() == null) return;
             for (android.app.RemoteAction a : params.getActions()) {
-                Drawable d = a.getIcon().loadDrawable(ctx);
+                Drawable d = Icons.drawable(a.getIcon(), ctx);
                 ImageButton b = button(d != null ? d : square(dpi / 160f, 4, 12, 0), a.getContentDescription() != null ? a.getContentDescription().toString() : a.getTitle().toString());
                 b.setImageTintList(ColorStateList.valueOf(0xffffffff));
                 b.setBackground(null);
@@ -608,7 +601,7 @@ final class WindowBar {
         private Drawable appIcon(ActivityManager.RunningTaskInfo i) {
             android.content.ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
             if (base == null) return null;
-            try { return ctx.getPackageManager().getActivityInfo(base, 0).loadIcon(ctx.getPackageManager()); }
+            try { return Icons.drawable(ctx.getPackageManager().getActivityInfo(base, 0), ctx.getPackageManager()); }
             catch (android.content.pm.PackageManager.NameNotFoundException e) { return null; }
         }
 

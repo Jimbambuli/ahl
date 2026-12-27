@@ -1,0 +1,10 @@
+# smoke part firststeps: AHL Settings' page First steps, when it comes by itself and when not (firststeps.sh, KWin test session). Needs AHL_SETTINGS_APK.
+group=2
+order=431
+limit=600
+files="firststeps.sh settingsdrive.sh viewdump.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-firststeps
+  if guard $O env bash $TREE/broker/firststeps.sh $TREE $O > $O.txt 2>&1; then echo "firststeps ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "firststeps FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed firststeps; fi
+}

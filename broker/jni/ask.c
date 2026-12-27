@@ -1,5 +1,5 @@
 // ask SOCKET COMMAND... : (ahl) a command of the running broker (ahl.Commands): its arguments and AHL_START_* in one packet; the answers' text to the standard output, the command's exit status; 68: no broker took it, 69: it ended meanwhile.
-// AHL_WAIT: the broker is just being started; its socket is waited for until AHL_SHELL/failed says that it does not come (1), at most AHL_WAIT seconds.
+// AHL_WAIT: the broker is just being started; its socket is waited for until the file AHL_FAILED says that it does not come (1), at most AHL_WAIT seconds.
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -34,14 +34,12 @@ int main(int argc, char** argv) {
     for (int32_t i = 2; i < argc; i++) add("", argv[i]);
 
     int32_t s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-    const char* shell = getenv("AHL_SHELL");
-    char failed[4096];
-    snprintf(failed, sizeof failed, "%s/failed", shell == NULL ? "" : shell);
+    const char* failed = getenv("AHL_FAILED");
     const char* limit = getenv("AHL_WAIT");
     const int32_t tries = limit == NULL ? 0 : atoi(limit) * 200;   /* of 5 ms */
     for (int32_t i = 0; connect(s, (struct sockaddr*)&a, sizeof a) != 0; i++) {
         if (i >= tries) { fprintf(stderr, "ask: %s: %s\n", a.sun_path, strerror(errno)); return 68; }
-        if (access(failed, F_OK) == 0) return 1;
+        if (failed != NULL && access(failed, F_OK) == 0) return 1;
         usleep(5000);
     }
     if (send(s, buf, len, MSG_NOSIGNAL) != (ssize_t)len) { perror("ask: send"); return 68; }

@@ -63,5 +63,24 @@ kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
 pkill -f "ahl_splash $F "; wait $CP; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP; rmdir $AHL_HOME/run/version
 cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
 chk "the world does not start: the splash screen shows ahl's message, the command waits until it is closed" "grep -q '^error ' $O/failed.lines && [ -s $O/failed-wait.txt ] && ! grep -q 'rc 0' $O/start4.txt && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
+# 5. the logo moves (waves, sway, blink) and stands still: with animations switched off in the desktop, once the start failed, with an app's icon
+SP=$T/own/bin/ahl_splash; SS=$O/logo.status
+logo_shots() {   # NAME [ARGS]: the splash screen NAME seen twice 0.7 s apart; the pixels that differ
+  printf 'start\nservices 1 4 a\n' > $SS
+  $SP $SS 1.0.0 "${@:2}" < $SS > /dev/null 2>&1 & local P=$!   # the status is its input, as ahl starts it
+  sleep 1.5; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1
+  if [ "$1" = failed-logo ]; then echo 'error no' >> $SS; sleep 1; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1; fi
+  kill $P 2> /dev/null; wait $P 2> /dev/null; differs $O/shot-$1-a.png $O/shot-$1-b.png > $O/diff-$1.txt
+}
+logo_shots moving
+mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; printf '[org/gnome/desktop/interface]\nenable-animations=false\n' > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile
+GSETTINGS_BACKEND=keyfile logo_shots still; rm -f $XDG_CONFIG_HOME/glib-2.0/settings/keyfile
+logo_shots failed-logo
+python3 -I -c "from PIL import Image; Image.new('RGB', (64, 64), (200, 40, 40)).save('$O/icon.png')"
+logo_shots icon $O/icon.png
+chk "the logo moves: two views 0.7 s apart differ (waves at the balls, sway)" "[ \$(cat $O/diff-moving.txt) -gt 100 ]"
+chk "... animations off in the desktop (gtk-enable-animations): it stands still" "[ \$(cat $O/diff-still.txt) = 0 ]"
+chk "... the start failed: it stands still (the message and its button stay)" "[ \$(cat $O/diff-failed-logo.txt) = 0 ] && [ \$(differs $O/shot-moving-a.png $O/shot-failed-logo-a.png) -gt 1000 ]"
+chk "... an app's icon as argument: that icon, standing still" "[ \$(cat $O/diff-icon.txt) = 0 ] && [ \$(differs $O/shot-moving-a.png $O/shot-icon-a.png) -gt 100 ]"
 cat $O/times.txt >> $O/summary.txt
 cat $O/summary.txt; [ $ok = 0 ]

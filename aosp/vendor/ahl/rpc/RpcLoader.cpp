@@ -4,6 +4,7 @@
 // seen here plus that uid; the pid is never the app's own, every sandbox counts from 1.
 // innerPid: a pid's value in its own pid namespace; raise: jni/prio_device.c's ahl_raise; mayFind/mayAdd: servicemanager's Access.
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 #include <android-base/unique_fd.h>
 #include <android/os/BnServiceManager.h>
 #include <android/os/IServiceManager.h>
@@ -26,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/inotify.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -33,10 +35,14 @@
 #include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <private/android_filesystem_config.h>
 #include <unistd.h>
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <list>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -421,8 +427,9 @@ int32_t askReader(int32_t fd, const char* path, int32_t flags) {
             sockaddr_un a = {};
             a.sun_family = AF_UNIX;
             strlcpy(a.sun_path, sock, sizeof a.sun_path);
-            const timeval t = {2, 0};   // a reader that hangs costs a call no more
+            const timeval t = {2, 0};   // a reader that hangs costs a call no more (sending: also the connect)
             if (s < 0 || setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) != 0 ||
+                setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t) != 0 ||
                 connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) {
                 const int32_t e = errno;
                 if (s >= 0) close(s);
@@ -477,43 +484,127 @@ int32_t sameReadOnly(int32_t fd, int32_t got) {
     return -EXDEV;
 }
 
-int32_t privateCopy(int32_t fd, off_t size) {
-    char buf[65536];
-    if (size <= kCopyMax) {
-        int32_t m = memfd_create("ahl-copy", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-        if (m < 0) return -errno;
-        for (off_t at = 0;;) {
-            const ssize_t n = pread(fd, buf, sizeof buf, at);   // pread: the sender's offset stays
-            if (n < 0 && errno == EINTR) continue;
-            if (n < 0 || (n > 0 && write(m, buf, n) != n)) { const int32_t e = errno; close(m); return -e; }
-            if (n == 0) break;
-            at += n;
+// The private copies alive, by the app sandbox their files came from. A copy has no name, so its inode ends with its last
+// descriptor in any process: inotify says so (IN_IGNORED).
+std::mutex gCopiesMutex;
+struct Copy { int32_t sandbox; uint64_t bytes; bool memory; };
+std::map<int32_t, Copy> gCopies;   // with gCopiesMutex: inotify watch -> the copy
+int32_t gCopiesWatch = -1;         // with gCopiesMutex: set once
+
+void copiesLoop() {
+    alignas(inotify_event) char b[4096];
+    for (;;) {
+        const ssize_t n = TEMP_FAILURE_RETRY(read(gCopiesWatch, b, sizeof b));
+        if (n <= 0) { PLOG(ERROR) << "rpc: the copies' inotify"; return; }
+        std::lock_guard<std::mutex> l(gCopiesMutex);
+        for (ssize_t at = 0; at < n;) {
+            const auto* e = reinterpret_cast<const inotify_event*>(b + at);
+            if ((e->mask & IN_IGNORED) != 0) gCopies.erase(e->wd);
+            at += sizeof *e + e->len;
         }
-        int32_t r = -EIO;
-        if (fcntl(m, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) == 0) {
-            const std::string p = "/proc/self/fd/" + std::to_string(m);
-            r = open(p.c_str(), O_RDONLY | O_CLOEXEC);
-            if (r < 0) r = -errno;
-        } else {
-            r = -errno;
-        }
-        close(m);
-        return r;
     }
-    const char* dir = getenv("AHL_READER_COPIES");
-    if (dir == nullptr) return -ENOENT;
-    char p[PATH_MAX];
-    snprintf(p, sizeof p, "%s/copy-%d-XXXXXX", dir, getpid());
-    int32_t c = mkostemp(p, O_CLOEXEC);
-    if (c < 0) return -errno;
-    int32_t r = 0;
+}
+
+// counts the copy c of bytes for sandbox: false if that sandbox' copies alive would be more than the product allows
+bool countCopy(int32_t c, int32_t sandbox, uint64_t bytes, bool memory) {
+    if (sandbox <= 1) return true;   // the system's, as in fdFilter
+    static const uint64_t memoryMax = android::base::GetUintProperty<uint64_t>("ro.ahl.copies.memory_mb", 256) << 20;
+    static const uint64_t max = android::base::GetUintProperty<uint64_t>("ro.ahl.copies.total_mb", 4096) << 20;
+    std::lock_guard<std::mutex> l(gCopiesMutex);
+    if (gCopiesWatch < 0) {
+        gCopiesWatch = inotify_init1(IN_CLOEXEC);
+        if (gCopiesWatch < 0) return false;
+        std::thread(copiesLoop).detach();
+    }
+    uint64_t all = bytes, inMemory = memory ? bytes : 0;
+    for (const auto& [wd, o] : gCopies) {
+        if (o.sandbox != sandbox) continue;
+        all += o.bytes;
+        if (o.memory) inMemory += o.bytes;
+    }
+    if (all > max || inMemory > memoryMax) return false;
+    const int32_t wd = inotify_add_watch(gCopiesWatch, ("/proc/self/fd/" + std::to_string(c)).c_str(), IN_DELETE_SELF);
+    if (wd < 0) return false;
+    gCopies[wd] = Copy{sandbox, bytes, memory};
+    return true;
+}
+
+// what fd has from at on: the next data in [*at, *end), false at the end; a file system without SEEK_DATA has data only
+bool nextData(int32_t fd, off_t size, off_t* at, off_t* end) {
+    const off_t was = lseek(fd, 0, SEEK_CUR);   // the sender's offset stays
+    const off_t data = lseek(fd, *at, SEEK_DATA);
+    const bool none = data < 0 && errno == ENXIO;
+    if (data >= 0) *at = data;
+    const off_t hole = data >= 0 ? lseek(fd, data, SEEK_HOLE) : -1;
+    *end = hole > *at ? hole : size;
+    if (was >= 0) lseek(fd, was, SEEK_SET);
+    return !none && *at < size;
+}
+
+// a file that does not tell its size (procfs), to its end; 0 or -errno
+int32_t copyToEnd(int32_t fd, int32_t c) {
+    char buf[65536];
     for (off_t at = 0;;) {
         const ssize_t n = pread(fd, buf, sizeof buf, at);
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0 || (n > 0 && write(c, buf, n) != n)) { r = -errno; break; }
-        if (n == 0) break;
+        if (n <= 0) return n < 0 ? -errno : 0;
+        if (at + n > kCopyMax) return -EFBIG;
+        const ssize_t w = pwrite(c, buf, n, at);
+        if (w != n) return w < 0 ? -errno : -ENOSPC;
         at += n;
     }
+}
+
+// fd's bytes at c, its holes as holes; 0 or -errno
+int32_t copyData(int32_t fd, int32_t c, off_t size) {
+    char buf[65536];
+    if (ftruncate(c, size) != 0) return -errno;
+    for (off_t at = 0, end = 0; nextData(fd, size, &at, &end);) {
+        while (at < end) {
+            const ssize_t n = pread(fd, buf, std::min<off_t>(sizeof buf, end - at), at);
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0) return -errno;
+            if (n == 0) return 0;   // shorter meanwhile
+            const ssize_t w = pwrite(c, buf, n, at);
+            if (w != n) return w < 0 ? -errno : -ENOSPC;
+            at += n;
+        }
+    }
+    return 0;
+}
+
+uint64_t dataOf(int32_t fd, off_t size) {
+    uint64_t r = 0;
+    for (off_t at = 0, end = 0; nextData(fd, size, &at, &end); at = end) r += end - at;
+    return r;
+}
+
+int32_t privateCopy(int32_t fd, off_t size, int32_t sandbox) {
+    char p[PATH_MAX];
+    const uint64_t bytes = size > 0 ? dataOf(fd, size) : pread(fd, p, 1, 0) == 0 ? 0 : kCopyMax;
+    if (size <= kCopyMax) {
+        int32_t m = memfd_create("ahl-copy", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        if (m < 0) return -errno;
+        if (countCopy(m, sandbox, bytes, true)) {
+            int32_t r = size > 0 ? copyData(fd, m, size) : copyToEnd(fd, m);
+            if (r == 0 && fcntl(m, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) != 0) r = -errno;
+            if (r == 0) {
+                snprintf(p, sizeof p, "/proc/self/fd/%d", m);
+                r = open(p, O_RDONLY | O_CLOEXEC);
+                if (r < 0) r = -errno;
+            }
+            close(m);
+            return r;
+        }
+        close(m);   // too much in memory: a file
+    }
+    if (size == 0) return -EDQUOT;
+    const char* dir = getenv("AHL_READER_COPIES");
+    if (dir == nullptr) return -ENOENT;
+    snprintf(p, sizeof p, "%s/copy-%d-XXXXXX", dir, getpid());
+    int32_t c = mkostemp(p, O_CLOEXEC);
+    if (c < 0) return -errno;
+    int32_t r = countCopy(c, sandbox, bytes, false) ? copyData(fd, c, size) : -EDQUOT;
     if (r == 0) r = sameReadOnly(c, askReader(c, p, 0));
     unlink(p);
     close(c);
@@ -521,18 +612,25 @@ int32_t privateCopy(int32_t fd, off_t size) {
 }
 
 int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_t senderUid) {
+    int32_t from = 0;   // the sender's sandbox
     {
         std::lock_guard<std::mutex> l(gServersMutex);
         auto receiver = gPeers.find(receiverPid);
         // a native service (0), the system's packages (SystemZygote.SYSTEM, 1): not an app
         if (receiver == gPeers.end() || receiver->second.sandbox <= 1) return fd;
         auto sender = senderPid > 0 ? gPeers.find(senderPid) : gPeers.end();
-        if (sender != gPeers.end() && sender->second.sandbox == receiver->second.sandbox && senderUid == receiverUid) return fd;
+        if (sender != gPeers.end()) from = sender->second.sandbox;
+        if (sender != gPeers.end() && from == receiver->second.sandbox && senderUid == receiverUid) return fd;
     }
     const int32_t flags = fcntl(fd, F_GETFL);
     struct stat st;
     struct statfs fs;
     if (flags < 0 || fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return fd;   // not sent anyway
+    // a directory of another view would show what is above it (openat ".."), which no mount of the receiver's sandbox hides
+    if (S_ISDIR(st.st_mode)) {
+        LOG(INFO) << "rpc: a descriptor of a directory for pid " << receiverPid << ": not handed on";
+        return -EACCES;
+    }
     if (!S_ISREG(st.st_mode) || fs.f_type == ANON_INODE_FS_MAGIC || fs.f_type == DMA_BUF_MAGIC) return fd;
     const bool path = (flags & O_PATH) != 0;
     if ((flags & O_ACCMODE) != O_RDONLY && !path) return fd;   // handed on for writing: it may
@@ -548,7 +646,7 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
         r = sameReadOnly(fd, askReader(fd, l, path ? O_PATH : 0));
     }
     if (r >= 0) return r;
-    const int32_t c = path ? -EACCES : privateCopy(fd, st.st_size);
+    const int32_t c = path ? -EACCES : privateCopy(fd, st.st_size, from);
     LOG(INFO) << "rpc: a read-only descriptor of " << l << " for pid " << receiverPid << ": not the reader's ("
               << strerror(-r) << "), " << (c >= 0 ? std::string("a private copy") : std::string("not handed on: ") + strerror(-c));
     return c;
@@ -561,6 +659,25 @@ jint rpcReaderView(JNIEnv* env, jclass, jint fd, jstring path) {
     const int32_t r = sameReadOnly(fd, askReader(fd, p, 0));
     env->ReleaseStringUTFChars(path, p);
     return r;
+}
+
+jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (p == nullptr) return -ENOMEM;
+    sockaddr_un a = {};
+    a.sun_family = AF_UNIX;
+    const bool fits = strlcpy(a.sun_path, p, sizeof a.sun_path) < sizeof a.sun_path;
+    env->ReleaseStringUTFChars(path, p);
+    if (!fits) return -ENAMETOOLONG;
+    android::base::unique_fd s(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+    const timeval t = {ms / 1000, ms % 1000 * 1000};
+    ucred c = {};
+    socklen_t n = sizeof c;
+    if (!s.ok() || setsockopt(s.get(), SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t) != 0 || setsockopt(s.get(), SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) != 0 ||
+        connect(s.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || getsockopt(s.get(), SOL_SOCKET, SO_PEERCRED, &c, &n) != 0) {
+        return -errno;
+    }
+    return c.pid == peer ? s.release() : -EPERM;
 }
 
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
@@ -659,6 +776,160 @@ private:
     static binder::Status denied() { return binder::Status::fromExceptionCode(binder::Status::EX_SECURITY, "SELinux denied."); }
 };
 
+// The sockets of the app sandboxes: libbinder gives every connection a thread, which waits for its header without a limit. So one
+// thread here accepts them, waits for the header of each and hands the connection on (RpcServer's bootstrap socket). A socket has
+// at most kMaxWaiting connections without a header, the next ones wait in its queue, and as many sessions as its processes need.
+constexpr size_t kMaxWaiting = 64;
+constexpr auto kHeaderTime = std::chrono::seconds(30);
+struct Waiting {
+    android::base::unique_fd fd;
+    std::chrono::steady_clock::time_point until;
+};
+struct Gate {
+    std::string path;
+    android::base::unique_fd listener, server;   // server: the other end of the RpcServer's bootstrap socket
+    size_t maxSessions;
+    bool accepting = true;
+    std::list<Waiting> waiting;
+    std::vector<wp<RpcSession>> sessions;
+    std::list<std::chrono::steady_clock::time_point> asked;   // new sessions handed on, not made yet
+};
+std::mutex gGatesMutex;
+std::map<std::string, std::shared_ptr<Gate>> gGates;   // with gGatesMutex: by socket path
+int32_t gGateEpoll = -1;                               // with gGatesMutex: set once
+
+// libbinder's RpcConnectionHeader (RpcWireFormat.h): 16 bytes, the size of the session's id (0: a new one) in the last two, then the id
+enum class Header { kPart, kNew, kKnown, kEnded };
+Header headerOf(int32_t fd) {
+    uint8_t h[16 + 32];
+    const ssize_t n = recv(fd, h, sizeof h, MSG_PEEK | MSG_DONTWAIT);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) return Header::kEnded;
+    if (n < 16) return Header::kPart;
+    uint16_t id;
+    memcpy(&id, h + 14, sizeof id);
+    if (id == 0) return Header::kNew;
+    return n < 16 + std::min<ssize_t>(id, 32) ? Header::kPart : Header::kKnown;
+}
+
+// with gGatesMutex: how many sessions the socket has, and how many are about to be
+size_t sessionsOf(Gate& g) {
+    const auto old = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+    while (!g.asked.empty() && g.asked.front() < old) g.asked.pop_front();   // failed before it was made
+    std::erase_if(g.sessions, [](const wp<RpcSession>& s) { return s.promote() == nullptr; });
+    return g.sessions.size() + g.asked.size();
+}
+
+void gateSession(const std::string& path, const wp<RpcSession>& session) {
+    std::lock_guard<std::mutex> l(gGatesMutex);
+    auto g = gGates.find(path);
+    if (g == gGates.end()) return;
+    if (!g->second->asked.empty()) g->second->asked.pop_front();
+    g->second->sessions.push_back(session);
+}
+
+// hands fd on to the socket's RpcServer
+void handOn(Gate& g, int32_t fd, bool isNew) {
+    if (isNew && sessionsOf(g) >= g.maxSessions) {
+        LOG(ERROR) << "rpc: " << g.path << " has " << g.maxSessions << " sessions: no more";
+        return;
+    }
+    int32_t zero = 0;
+    iovec v{&zero, sizeof zero};
+    char c[CMSG_SPACE(sizeof(int32_t))] = {};
+    msghdr m = {};
+    m.msg_iov = &v;
+    m.msg_iovlen = 1;
+    m.msg_control = c;
+    m.msg_controllen = sizeof c;
+    cmsghdr* h = CMSG_FIRSTHDR(&m);
+    h->cmsg_level = SOL_SOCKET;
+    h->cmsg_type = SCM_RIGHTS;
+    h->cmsg_len = CMSG_LEN(sizeof(int32_t));
+    memcpy(CMSG_DATA(h), &fd, sizeof fd);
+    if (TEMP_FAILURE_RETRY(sendmsg(g.server.get(), &m, MSG_NOSIGNAL | MSG_DONTWAIT)) < 0) {
+        PLOG(ERROR) << "rpc: a connection to " << g.path << " not handed on";
+    } else if (isNew) {
+        g.asked.push_back(std::chrono::steady_clock::now());
+    }
+}
+
+void gateLoop() {
+    for (bool some = false;;) {   // some: connections wait, whose time ends
+        epoll_event e[32];
+        const int32_t n = epoll_wait(gGateEpoll, e, 32, some ? 1000 : -1);
+        const auto now = std::chrono::steady_clock::now();
+        bool full = false;
+        some = false;
+        {
+            std::lock_guard<std::mutex> l(gGatesMutex);
+            for (auto& [path, g] : gGates) {
+                for (int32_t i = 0; i < n; i++) {
+                    if (e[i].data.fd != g->listener.get()) continue;
+                    android::base::unique_fd c(accept4(e[i].data.fd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+                    if (!c.ok()) { full |= errno == EMFILE || errno == ENFILE; continue; }
+                    epoll_event w = {.events = EPOLLIN | EPOLLRDHUP | EPOLLET};
+                    w.data.fd = c.get();
+                    if (epoll_ctl(gGateEpoll, EPOLL_CTL_ADD, c.get(), &w) != 0) continue;
+                    g->waiting.push_back({std::move(c), now + kHeaderTime});
+                }
+                for (auto w = g->waiting.begin(); w != g->waiting.end();) {
+                    const bool ready = std::any_of(e, e + std::max(n, 0), [&w](const epoll_event& x) { return x.data.fd == w->fd.get(); });
+                    const Header h = ready ? headerOf(w->fd.get()) : Header::kPart;
+                    if (h == Header::kPart && now < w->until) { ++w; continue; }
+                    epoll_ctl(gGateEpoll, EPOLL_CTL_DEL, w->fd.get(), nullptr);
+                    if (h == Header::kNew || h == Header::kKnown) handOn(*g, w->fd.get(), h == Header::kNew);
+                    w = g->waiting.erase(w);
+                }
+                some |= !g->waiting.empty();
+                if (const bool more = g->waiting.size() < kMaxWaiting; more != g->accepting) {
+                    epoll_event a = {.events = more ? EPOLLIN : 0u};
+                    a.data.fd = g->listener.get();
+                    if (epoll_ctl(gGateEpoll, EPOLL_CTL_MOD, a.data.fd, &a) == 0) g->accepting = more;
+                }
+            }
+        }
+        if (full) usleep(10000);   // no descriptor free: until another connection ends
+    }
+}
+
+// path served through the gate: the bootstrap socket for its RpcServer, or -1
+android::base::unique_fd openGate(const std::string& path, size_t maxSessions) {
+    auto g = std::make_shared<Gate>();
+    g->path = path;
+    g->maxSessions = maxSessions;
+    sockaddr_un a = {};
+    a.sun_family = AF_UNIX;
+    if (path.size() >= sizeof a.sun_path) return {};
+    strcpy(a.sun_path, path.c_str());
+    const int32_t on = 1;   // as libbinder's own listening socket (RpcServer::setupRawSocketServer)
+    int32_t pair[2];
+    g->listener.reset(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+    if (!g->listener.ok() || setsockopt(g->listener.get(), SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0 ||
+        bind(g->listener.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(g->listener.get(), 50) != 0 ||
+        socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) {
+        PLOG(ERROR) << "rpc: " << path;
+        return {};
+    }
+    g->server.reset(pair[0]);
+    android::base::unique_fd bootstrap(pair[1]);
+    std::lock_guard<std::mutex> l(gGatesMutex);
+    if (gGateEpoll < 0) {
+        gGateEpoll = epoll_create1(EPOLL_CLOEXEC);
+        if (gGateEpoll < 0) return {};
+        std::thread(gateLoop).detach();
+    }
+    epoll_event e = {.events = EPOLLIN};
+    e.data.fd = g->listener.get();
+    if (epoll_ctl(gGateEpoll, EPOLL_CTL_ADD, g->listener.get(), &e) != 0) return {};
+    gGates[path] = g;
+    return bootstrap;
+}
+
+void closeGate(const std::string& path) {
+    std::lock_guard<std::mutex> l(gGatesMutex);
+    gGates.erase(path);   // its descriptors close and leave the epoll set
+}
+
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox, jstring context) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
@@ -673,15 +944,27 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         env->ReleaseStringUTFChars(context, c);
     }
     sp<RpcServer> server = RpcServer::make();
-    if (status_t st = server->setupUnixDomainServer(p.c_str()); st != OK) {
-        LOG(ERROR) << "setupUnixDomainServer " << p << ": " << statusToString(st);
+    const bool app = sandbox > 1;   // as in fdFilter
+    status_t st;
+    if (app) {
+        static const size_t ofUid = android::base::GetUintProperty<size_t>("ro.ahl.rpc.sessions", 128);
+        static const size_t ofIsolated = android::base::GetUintProperty<size_t>("ro.ahl.rpc.sessions_isolated", 8);
+        android::base::unique_fd bootstrap = openGate(p, uid % AID_USER_OFFSET >= AID_ISOLATED_START ? ofIsolated : ofUid);
+        st = bootstrap.ok() ? server->setupUnixDomainSocketBootstrapServer(std::move(bootstrap)) : UNKNOWN_ERROR;
+    } else {
+        st = server->setupUnixDomainServer(p.c_str());
+    }
+    if (st != OK) {
+        LOG(ERROR) << "rpc: no server at " << p << ": " << statusToString(st);
+        if (app) closeGate(p);
         return JNI_FALSE;
     }
     sp<IBinder> rootBinder = ibinderForJavaObject(env, root);
     sp<IBinder> denied = sp<DeniedServiceManager>::make();
     server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
-    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid](wp<RpcSession> weak, const void*, size_t) {
+    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox, sid, app, p](wp<RpcSession> weak, const void*, size_t) {
+        if (app) gateSession(p, weak);
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
@@ -976,6 +1259,7 @@ void rpcStop(JNIEnv* env, jclass, jstring path) {
     auto it = gServers.find(p);
     if (it == gServers.end()) return;
     unlink(p.c_str());
+    closeGate(p);
     std::thread([server = it->second] { server->shutdown(); }).detach();   // waits for its sessions' threads
     gServers.erase(it);
 }
@@ -1007,6 +1291,7 @@ const JNINativeMethod gRpc[] = {
         {"connect", "(Ljava/lang/String;IZ)Landroid/os/IBinder;", (void*)rpcConnect},
         {"serve", "(Ljava/lang/String;Landroid/os/IBinder;IILjava/lang/String;)Z", (void*)rpcServe},
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
+        {"connectTo", "(Ljava/lang/String;II)I", (void*)rpcConnectTo},
         {"checked", "(I)V", (void*)rpcChecked},
         {"forking", "()J", (void*)rpcForking},
         {"forked", "(II)V", (void*)rpcForked},

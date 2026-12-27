@@ -69,8 +69,20 @@ logical() { timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's
 taprow window_width_field && clearfield && text 700 && key 66; for i in $(seq 100); do case $(logical) in *700,*) note "window set"; break;; esac; sleep 0.2; done
 note "window size $(logical) kept as $(cfg $H0 size)"
 taprow window_width_field && clearfield && text 99999 && key 66; sleep 2; note "window beyond $(logical) most $(timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's/^ *most=//p')"
+taprow window_width_field && clearfield && text 55; timeout 60 bash $B/box.sh am config put $H0 size 650x490 >> $O/drive.txt 2>&1; sleep 1; texts; note "window typing $(txt window_width_field)"   # (a change meanwhile leaves what is being typed)
 taprow window_width_field && clearfield && text 700 && key 66; sleep 2
 timeout 60 bash $B/box.sh am config put $H0 size 640x480 >> $O/drive.txt 2>&1; sleep 1; texts; note "window told $(txt window_width_field) $(logical)"   # (changed outside the page: shown at once)
+tapratio() { texts; taprow MaterialSwitch#$(awk '/Keep the aspect ratio/ {print n; exit} $2 ~ /Switch$/ {n++}' $O/texts.txt); }   # (its switch stands before its text)
+# the aspect ratio kept: the other side follows; free again: it does not
+tapratio; sleep 0.5; taprow window_width_field && clearfield && text 800 && key 66; sleep 2; note "window ratio $(logical)"
+tapratio; sleep 0.5; taprow window_width_field && clearfield && text 700 && key 66; sleep 2; note "window free $(logical)"
+# the desktop resizes the app's window and closes it: its size is the next start's, and the open page shows it
+hdrive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $H0 "$@" >> $O/drive.txt 2>&1; }
+ng=$(grep -c 'hwc3-wayland: -> broker: gone ' $L)
+start sized $H0/.Main; sleep 2; hdrive resize:560,420; sleep 3; hdrive close:; waitfor 'hwc3-wayland: -> broker: gone ' 10 $((ng + 1)); sleep 2
+texts; note "window closed $(txt window_width_field) $(txt window_height_field) $(logical) kept as $(cfg $H0 size)"
+start sizedagain $H0/.Main; sleep 3; hdrive geo:; note "window reopened $(awk '/^GEO / {print $(NF-4) "x" $(NF-3)}' $O/drive.txt | tail -1)"
+sh activity force-stop $H0 >> $O/drive.txt 2>&1; sleep 1
 setting fullscreen tapswitch 'Start in fullscreen' $H0 fullscreen 1
 setting remember tapswitch 'Remember the size' $H0 remember off
 sleep 2; note "fullscreen without remembering $(swtok 'Start in fullscreen') $(cfg $H0 fullscreen)"   # (they stay)
@@ -119,7 +131,12 @@ page desktop dk-; note "downloads before $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" off 20 && note "downloads off"; sleep 1; note "downloads after $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" null 20 && note "downloads on"
 note "documents $(txt folder_documents | tr '\n' '|')"
-taprow background_services; awaitv "cfg $P background" 1 20 && note "background on"; taprow background_services; awaitv "cfg $P background" null 20 && note "background off"
+note "background at first $(cfg $P background) $(txt background_value)"
+taprow background_time; awaitv "cfg $P background" 1800 20; sleep 1; note "background middle $(txt background_value)|$(txt background_hint)"; shot background   # its middle: the sixth of eleven choices
+slide() { local v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/background_time)) l=$(xof background_time); sh input tap $(( ${v[0]} + $1 * (${v[0]} - l - $(( (${v[0]} - l) / 20 )) ) )) ${v[1]} >> $O/drive.txt 2>&1; }   # -1 | 1: a tap at its left, right end
+slide 1; awaitv "cfg $P background" always 20; sleep 1; note "background right $(txt background_value)|$(txt background_hint)"; shot background-always
+slide -1; awaitv "cfg $P background" 30 20; sleep 1; note "background left $(txt background_value)"
+timeout 60 bash $B/box.sh am config put $P background 300 >> $O/drive.txt 2>&1
 taprow add_widget; sleep 2; note "add widget $(dumpsys activity activities 2> /dev/null | grep -m1 -oE 'ResumedActivity.*' | grep -oE '[a-z.]+/[A-Za-z.]+')"; shot widget; key 4; awaitv top $P 20
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
@@ -151,7 +168,9 @@ window back 1200x1300; page storage st-; page updates up-; page about ab-
 # --- the world anew on its data: the settings stay
 timeout 60 bash $B/box.sh am config put $H0 bar back >> $O/drive.txt 2>&1
 cp $H/broker/system/app-config $O/app-config-before.txt 2> /dev/null
-WKEEP=1 world_stop; world_pipewire; testbus; world_start "${SB_ARGS[@]}"
+WKEEP=1 world_stop; cp $L $O/logcat-first.txt; printf '%s window phone\n%s window tablet-port\n%s window desktop\n' $PF $H0 com.example.none >> $H/broker/system/app-config   # an older version's choice of a screen
+world_pipewire; testbus; world_start "${SB_ARGS[@]}"
+note "old screens $(cfg $PF size) $(cfg $H0 size) $(cfg $PF window)|"; cp $H/broker/system/app-config $O/app-config-after.txt
 note "after restart bar $(cfg $H0 bar) remember $(cfg $H0 remember) gestures $(cfg $H0 gestures)"
 window anew 1200x1300; details hello; texts; note "anew: bar $(radioon 'With back button') remember $(switch 'Remember the size')"
 
@@ -169,7 +188,7 @@ st() { grep -qxF -- "$1" $O/steps.txt; }   # LINE: noted
 fv() { grep -vE '^(page_[a-z]+|list_pane|head_version|page_title) ' $O/texts-$2.txt > $O/fv.txt; fact "$1" $O/fv.txt; }   # NAME PAGE: a fact's value on a page (not the list of pages)
 stperf() { fact Perftest $O/texts-st-storage.txt | sed 's/App //; s/Data //; s/Cache //'; }   # Perftest's row on the page Storage as Performance writes it
 SV=$(cat $O/settings-version.txt); RT=$(prop ro.ahl.build.runtime); RT=${RT:-unknown}
-chk "the head: AHL's version ($SV)" "grep -qx 'head_version MaterialTextView Version $SV' $O/texts-head.txt"
+AV=$(cat $T/data/version); chk "the head: AHL's version ($AV)" "grep -qxF 'head_version MaterialTextView Version $AV' $O/texts-head.txt"
 chk "Apps: the search finds by name, emptied it lists all again" "st 'search hello: Hello,' && st 'search none: AHL Settings,Hello,Not Aurora Store,Perftest,'"
 chk "Apps: sorted by size (the largest first), then by name" "grep '^sort size: ' $O/steps.txt | sed 's/AHL Settings,//' | grep -qx 'sort size: Hello,Perftest,Not Aurora Store,' && st 'sort name: AHL Settings,Hello,Not Aurora Store,Perftest,'"
 chk "Apps: «Install APK» opens Android's file picker (DocumentsUI)" "st 'install apk: com.android.documentsui'"
@@ -182,17 +201,23 @@ chk "... the debug app: Android's setting debug_app is the app" "st 'debug app $
 chk "... «Remember the size» off: the size and fullscreen stay as they are set" "st 'fullscreen without remembering [x] 1' && st 'fullscreen remembering [x]'"
 WM=$(sed -n 's/^window beyond \[*\([0-9]*\),.*most \[*\([0-9]*\),.*/\1 \2/p' $O/steps.txt)
 chk "... a width beyond the desktop's area is the area's ($WM)" "[ -n '$WM' ] && [ '${WM% *}' = '${WM#* }' ]"
+chk "... a size changed meanwhile does not replace the number being typed ($(grep '^window typing' $O/steps.txt))" "st 'window typing 55'"
 TW=$(sed -n 's/^window told \([0-9]*\) \[*\([0-9]*\),.*/\1 \2/p' $O/steps.txt)
 chk "... a size changed outside the open page is shown at once ($TW)" "[ -n '$TW' ] && [ '${TW% *}' = '${TW#* }' ]"
+chk "... «Keep the aspect ratio»: a new width takes the height along (640x480 to 800x600), without it the height stays ($(grep -E '^window (ratio|free)' $O/steps.txt | tr '\n' ' '))" "grep -qE '^window ratio \\[?800, ?600' $O/steps.txt && grep -qE '^window free \\[?700, ?600' $O/steps.txt"
+chk "... the desktop resizes the app's window and closes it: that is the next start's size, shown on the open page ($(grep '^window closed' $O/steps.txt)), and the next window has it ($(grep '^window reopened' $O/steps.txt))" \
+  "grep -qE '^window closed 560 [0-9]+ \\[?560,' $O/steps.txt && st 'window reopened 560x420'"
 chk "... the choices shown again after AHL Settings starts anew" "st 'again: bar on fullscreen on remember off place off mouse on gestures off debug on'"
 for k in bar-default remember-on fullscreen-off place-on mouse-off gestures-on; do chk "... back: $k" "st '$k set'"; done
+chk "an older version's choice of a phone's or tablet's screen (key window) is the window's size now ($(grep '^old screens' $O/steps.txt)), the key is gone" "st 'old screens 412x732 800x1280 |' && ! grep -q ' window ' $O/app-config-after.txt"
 chk "... the debug app off: debug_app none" "st 'debug app off null'"
 chk "... «Uninstall…» asks in Android's dialog (PackageInstaller), OK: the app is gone, its details close" "grep -q '^uninstall asks: [1-9]' $O/steps.txt && st 'uninstalled: 0' && st 'details closed'"
 chk "Input: an app's mouse shortcuts off and on (AppConfig gestures)" "st 'input gestures off' && st 'input gestures on'"
 chk "Input: Back with a swipe on and off (the starter's backswipe)" "st 'back swipe on' && st 'back swipe off'"
 chk "Input: Back's shortcut: a key pressed in the question is the shortcut, shown on the row; Remove: none" "st 'back key F9' && st 'back key shown Keyboard shortcut for Back|F9|' && st 'back key removed'"
 chk "Display: the dark theme as the world has it ($(head -c 40 $O/night.txt))" "grep -q 'Night mode: no' $O/night.txt && [ \"\$(fv 'Dark theme' display)\" = Light ]"
-chk "Display: the density as the world has it ($(grep -o 'Override density: [0-9]*' $O/density.txt))" "fv 'Text and display size' display | grep -q \"^\$(grep -o 'Override density: [0-9]*' $O/density.txt | cut -d' ' -f3) dpi, from the desktop\""
+DPI=$(sed -n 's/^Override density: //p; s/^Physical density: //p' $O/density.txt | tail -1)   # (none but the physical one at the desktop's scale 1)
+chk "Display: the density as the world has it ($DPI)" "[ -n '$DPI' ] && fv 'Text and display size' display | grep -q '^$DPI dpi, from the desktop'"
 chk "Display: the language and region (C.UTF-8: English, United States)" "grep -q '^language_region TextView From the desktop (English, United States)' $O/texts-display.txt"
 chk "Display: the window bar of all apps (the starter's bar)" "st 'bar all back' && st 'bar all system'"
 chk "Devices: Wi-Fi, the connection and Bluetooth as the world has them" "grep -q 'Wifi is enabled' $O/wifi.txt && [ \"\$(fv Wi‑Fi devices)\" = On ] && grep -q 'ni{ETHERNET CONNECTED' $O/connectivity.txt && [ \"\$(fv Connection devices)\" = \"Ethernet (the desktop's connection)\" ] && grep -q 'enabled: false' $O/bluetooth.txt && grep -qx 'shown_devices TextView Off (no adapter, or switched off)' $O/texts-devices.txt"
@@ -203,11 +228,12 @@ for f in wifi bluetooth bluetooth_le camera.any camera camera.front microphone l
   e=No; grep -qE "^feature:android.(hardware|software).$f\$" $O/features.txt && e=Yes
   chk "Devices: the feature $f ($e) as the package manager has it" "[ \"\$(fv $f devices)\" = $e ]"; done
 chk "Devices: «All features» shows them" "st 'all features shown'"
-chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = 'Not needed now: no alarms or jobs wait' ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
+chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = 'Not needed now: no alarm is set, and AHL does not always keep running' ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
-chk "Desktop: the background on and off (the starter's background)" "st 'background on' && st 'background off'"
+chk "Desktop: how long AHL goes on without an open app: 5 minutes, then the slider's middle, right and left, and what it says" \
+  "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*do not arrive until' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && st 'background left 30 seconds'"
 chk "Desktop: «Add widget…» opens Android's widget picker" "st 'add widget com.android.settings/.AppWidgetPickActivity'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"

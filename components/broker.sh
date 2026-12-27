@@ -3,7 +3,7 @@ DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
 cc() { command $A_CC "$@"; }   # the desktop side's compiler of the architecture (build)
-keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL-symbolic.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
@@ -230,7 +230,13 @@ build() {
   mkdir -p $W/aucls $W/audex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/aucls $(find $R/tests/apps/audtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/audex $(find $W/aucls -name '*.class')
-  $AAPT2 compile -o $W/aures.zip --dir $R/tests/apps/audtest/res   # a notification sound of its own
+  cp -r $R/tests/apps/audtest/res $W/aures   # a notification sound of its own; an image of 30000 x 30000 pixels, not scaled to the display's density
+  mkdir -p $W/aures/raw-nodpi; python3 -I - $W/aures/raw-nodpi/big.png <<'PY' || return 1
+import struct, sys, zlib
+n = 30000; chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 1, 0, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(bytes(n * (n // 8 + 1)), 9)) + chunk(b'IEND', b''))
+PY
+  $AAPT2 compile -o $W/aures.zip --dir $W/aures
   $AAPT2 link --manifest $R/tests/apps/audtest/AndroidManifest.xml -I $S/android.jar -o $W/audtest.apk $W/aures.zip
   (cd $W/audex && $JDK/bin/jar -u -M -f $W/audtest.apk classes.dex)
   # (arm64: atomics inline, as without -nostdlib the compiler-rt builtins would be missing)
@@ -534,7 +540,7 @@ build() {
   # the D-Bus names of the Flatpak's manifest, for the native world's filter (host.sh)
   sed -nE 's/^  - --(system-)?talk-name=/\1 /p' $R/flatpak/io.github.Jimbambuli.AHL.yml | sed 's/^system- /system /; s/^ /session /' > $OUT/dbus-names; [ -s $OUT/dbus-names ] || return 1
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
-  cp $R/flatpak/io.github.Jimbambuli.AHL.svg $OUT/   # AHL's icon for the splash screen (ahl)
+  mkdir -p $OUT/icons/hicolor/symbolic/apps; cp $R/flatpak/io.github.Jimbambuli.AHL-symbolic.svg $OUT/icons/hicolor/symbolic/apps/   # for the desktop's tray (ahl.DesktopTray)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)
   rmtree $W > /dev/null
 }

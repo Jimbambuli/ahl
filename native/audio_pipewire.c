@@ -1,6 +1,6 @@
 /*
- * ahl_audio: the audio helper of AHL's audio HAL. The HAL (aosp/vendor/ahl/hal/audio) is in a bionic sandbox without the sound
- * server; its streams are here streams of the desktop's PipeWire (audio_helper.h).
+ * ahl_audio_pipewire: the audio helper of AHL's audio HAL. The HAL (aosp/vendor/ahl/hal/audio) is in a bionic sandbox without the sound
+ * server; its streams are here streams of the desktop's PipeWire (audio_common.h).
  *
  * One client of the sound server per process, one more per app whose stream is on an app bus. PipeWire's real-time process callback
  * drains or fills a stream's ring in shared memory and wakes the HAL. Only the server PIPEWIRE_REMOTE names is used (the
@@ -19,7 +19,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "audio_helper.h"
+#include "audio_common.h"
 
 struct app_client;
 struct stream {
@@ -410,6 +410,8 @@ void close_stream(struct stream* s) {
     ring_close(&s->ring);
     free(s);
 }
+
+uint8_t server_name(void) { return 0; }   // (only PulseAudio's socket may be another server's)
 
 int32_t server_clock(uint32_t* quantum, uint32_t* rate) {
     if (!client()) return -ECONNREFUSED;

@@ -46,7 +46,7 @@ the vendor APEX `com.android.hardware.audio` in the reference HAL's place (patch
 
 | On a device | In AHL |
 |---|---|
-| the sound card's driver (tinyalsa) | the audio helper `ahl_audio` (`native/audio.c`; on a desktop with PulseAudio and no PipeWire `ahl_audio_pulse`, `native/audio_pulse.c`): streams of the desktop's PipeWire, one client per process and one per app on an app bus; socket for open, close, pause (`ahl_audio.h`) |
+| the sound card's driver (tinyalsa) | the audio helper `ahl_audio_pipewire` (`native/audio_pipewire.c`; on a desktop with PulseAudio and no PipeWire `ahl_audio_pulse`, `native/audio_pulse.c`): streams of the desktop's sound server, one client per process and one per app on an app bus; socket for open, close, pause (`ahl_audio.h`) |
 | the card's buffer in memory and its interrupt | per stream a ring in shared memory (a sealed memfd): PipeWire's real-time callback takes from it or fills it and wakes the HAL by a futex, so the sound server's clock paces the HAL; the position of its last cycle is there, too |
 | a USB or HDMI device comes and goes | the helper tells the HAL the sound server's devices, the HAL the broker (`ahl.AudioDevices`), which connects them at AudioService |
 | - | whose an app bus is: the HAL asks the broker (`ahl.AudioDevices`, `ahl.AppAudio`) when a stream starts there, and names the stream as that app |
@@ -353,7 +353,7 @@ The audio HAL's input streams record the desktop's default source at its sound s
 The feature `android.hardware.microphone` is the product's on every desktop (`ahl_desktop.xml`, as AOSP's PC device declares
 it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus lack it). A desktop without a source (no
 microphone, no `Audio/Source` node at the sound server) is a device whose microphone hears nothing: a record stream there
-records silence at its own rate (`native/audio.c`, the stream not linked and no source to link it to), not an error; a
+records silence at its own rate (`native/audio_pipewire.c`, the stream not linked and no source to link it to), not an error; a
 source that comes is linked by the desktop's session manager and its sound follows in the same stream. Without a sound server
 at all the input stream fails as before (as an audio HAL without its card).
 

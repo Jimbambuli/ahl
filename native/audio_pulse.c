@@ -1,6 +1,6 @@
 /*
- * ahl_audio_pulse: the audio helper of AHL's audio HAL where the desktop has PulseAudio and no PipeWire (audio_helper.h). As
- * audio.c, with libpulse: one client of the sound server per process, one more per app whose stream is on an app bus.
+ * ahl_audio_pulse: the audio helper of AHL's audio HAL where the desktop has PulseAudio and no PipeWire (audio_common.h). As
+ * audio_pipewire.c, with libpulse: one client of the sound server per process, one more per app whose stream is on an app bus.
  *
  * libpulse's thread moves a stream's ring to the server when that asks for more, or from it when it has something, and wakes the
  * HAL. Only the server PULSE_SERVER names is used (the launcher's AHL_PULSE, never guessed) and none is started.
@@ -13,7 +13,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "audio_helper.h"
+#include "audio_common.h"
 
 #define APP_ID "io.github.Jimbambuli.AHL"
 
@@ -72,8 +72,8 @@ static uint8_t has_source(void) {
 
 // what the HAL's worker does with the stream now. A capture stream the server has nothing for records silence
 static void tell_state(struct stream* s) {
-    ring_state(&s->ring, s->ring.input && !pulse.broken && (s->failed || s->stream == NULL) ? AHL_AUDIO_QUIET
-                       : s->failed ? AHL_AUDIO_BROKEN : AHL_AUDIO_OK);
+    const uint8_t none = s->failed || s->stream == NULL;
+    ring_state(&s->ring, !none ? AHL_AUDIO_OK : s->ring.input && !pulse.broken ? AHL_AUDIO_QUIET : AHL_AUDIO_BROKEN);
 }
 
 // ---- the streams (the loop's thread, or its lock held)
@@ -182,6 +182,12 @@ static void on_state(pa_stream* p, void* d) {
     tell_state(s);
 }
 
+// a stream closed before the server had made it: ended once it is there
+static void on_closed(pa_stream* p, void* d) {
+    (void)d;
+    if (pa_stream_get_state(p) == PA_STREAM_READY) pa_stream_disconnect(p);
+}
+
 static void stream_end(struct stream* s) {
     if (s->again != NULL) pulse.api->time_free(s->again);
     s->again = NULL;
@@ -189,8 +195,8 @@ static void stream_end(struct stream* s) {
     pa_stream_set_state_callback(s->stream, NULL, NULL);
     pa_stream_set_write_callback(s->stream, NULL, NULL);
     pa_stream_set_read_callback(s->stream, NULL, NULL);
-    pa_stream_disconnect(s->stream);
-    pa_stream_unref(s->stream);
+    if (pa_stream_disconnect(s->stream) != 0) pa_stream_set_state_callback(s->stream, on_closed, NULL);
+    pa_stream_unref(s->stream);   // (its context keeps it to its end)
     s->stream = NULL;
 }
 
@@ -460,6 +466,34 @@ static struct app_client* app_ref(const char* app, const struct app_names* n) {
     if (wait_for(a->context) == 0) return a;
     app_unref(a);
     return NULL;
+}
+
+// `ahl_audio_pulse --server`: what the server PULSE_SERVER names calls itself, for the launcher; false: no answer within a second
+static void on_name(pa_context* c, const pa_server_info* i, void* d) {
+    (void)c;
+    if (i != NULL && i->server_name != NULL) printf("%s\n", i->server_name);
+    *(uint8_t*)d = 1;
+    pa_threaded_mainloop_signal(pulse.loop, 0);
+}
+static void on_change(pa_context* c, void* d) {
+    (void)c; (void)d;
+    pa_threaded_mainloop_signal(pulse.loop, 0);
+}
+uint8_t server_name(void) {
+    static uint8_t answered, late;
+    if (!client()) return 0;
+    server_lock();
+    pa_proplist* p = pa_proplist_new();
+    pa_proplist_sets(p, PA_PROP_APPLICATION_NAME, "Android");
+    pa_context* c = context_new(p, on_change, NULL);
+    if (c != NULL && wait_for(c) == 0) {
+        pa_context_rttime_new(c, pa_rtclock_now() + PA_USEC_PER_SEC, on_late, &late);
+        started(pa_context_get_server_info(c, on_name, &answered));
+        while (!answered && !late && PA_CONTEXT_IS_GOOD(pa_context_get_state(c))) pa_threaded_mainloop_wait(pulse.loop);
+    }
+    server_unlock();
+    fflush(stdout);
+    return answered;
 }
 
 // ---- the HAL's requests
