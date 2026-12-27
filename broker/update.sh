@@ -2,7 +2,7 @@
 # compares the signatures. Here is when it looks, that AHL's file stays as it is until the tool has accepted the new one, and what AHL Settings shows.
 # Only a signed AppImage has update/key (appimage/build.sh) and updates: the tool takes any file as the update of an unsigned one.
 #   $W/updates: for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state idle|checking|current|found|loading|ready|failed, why net|signature|write|space|gnupg,
-#               checked (the last look that got an answer, in seconds), loaded and size (bytes of the differences), old (the previous AppImage), self (the file this is about)
+#               checked (the last look that got an answer, in seconds), loaded and size (bytes of the differences), file (AHL's), old (the previous one), self (the file this is about)
 #   $AHL_RUN/update.fifo: a line per request: check, load, cancel, due (look if the time has come). It is there while updates are possible
 UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_TOOL=$T/update/bin/appimageupdatetool
 UPDATE_STILL=300   # seconds without progress until the tool is ended: a dead connection, or a file it does not come to an end with
@@ -37,7 +37,7 @@ hundredths() { local i=${1%%.*} f=; [[ $1 != *.* ]] || f=${1#*.}; f=${f}00; H=$(
 update_load() {
   local f d n s old c r=0 log= base= last= moved=$SECONDS told= size need got
   f=$(readlink -f "$CLI") d=${f%/*} n=${f##*/}; s=$d/.$n.update old=$d/${n%.AppImage}-old.AppImage
-  unset UP[loaded] UP[size]
+  unset UP[loaded] UP[size]; UP[file]=$f
   command -v gpg > /dev/null || { up_state failed gnupg; return; }
   { [ -w "$d" ] && mkdir -p "$s"; } || { up_state failed write; return; }
   exec 4< "$s"; flock -n 4 || return 0   # another AHL_HOME of the same file
@@ -95,7 +95,7 @@ updates_serve() {
       check) update_run update_check;;
       load) update_run update_load;;
       cancel) up_read; if [ "${UP[state]}" = loading ]; then update_stop; up_read
-          [ "${UP[state]}" != loading ] || { s=$(readlink -f "$CLI"); rm -rf --one-file-system "${s%/*}/.${s##*/}.update"; up_state found; }; fi;;
+          [ "${UP[state]}" != loading ] || { s=$(readlink -f "$CLI"); rm -rf --one-file-system "${s%/*}/.${s##*/}.update"; unset UP[loaded] UP[size]; up_state found; }; fi;;
       due) up_read; ! update_due || update_run update_check quiet;;
     esac
     IFS= read -r -t 3600 r <&3 || r=due   # (a machine that sleeps is not woken by it)

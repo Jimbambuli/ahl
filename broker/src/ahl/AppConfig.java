@@ -388,6 +388,7 @@ final class AppConfig {
                     if (what != null && !update(what)) throw new IllegalStateException("updates: not possible");
                     Bundle r = new Bundle();
                     r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_RUN"), "update.fifo")));
+                    r.putString("often", get(STARTER, "updates"));
                     try {
                         for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_HOME"), "updates"))) {
                             int i = l.indexOf(' ');
