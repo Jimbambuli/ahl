@@ -300,6 +300,7 @@ final class AppConfig {
                     for (String n : x.keySet()) {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
+                    if (method.equals("put") && x.containsKey("size")) DesktopTasks.sizeSet(pkg);
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     // the app's next window takes them
@@ -325,6 +326,7 @@ final class AppConfig {
                     String size = DesktopTasks.size(SystemServices.ctx, x.getInt("width"), x.getInt("height"));
                     check(pkg, "size", size);
                     put(pkg, "size", size);
+                    DesktopTasks.sizeSet(pkg);
                     return null;
                 }
                 case "selftest": {

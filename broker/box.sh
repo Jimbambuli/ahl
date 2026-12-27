@@ -430,8 +430,8 @@ if [ "$role" = am ] || [ "$role" = adbd ]; then
     exec 9> $R/cmd.lock; flock -s 9   # the broker does not end meanwhile (ahl.DeviceLife)
     mkdir -p $SH
     # the command that started the broker (ahl: AHL_WAIT): until that one serves, or failed
-    if [ -n "$AHL_WAIT" ]; then while [ $SECONDS -lt $AHL_WAIT ]; do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
-    [ -e $SH/failed ] && exit 1
+    if [ -n "$AHL_WAIT" ]; then while [ $SECONDS -lt $AHL_WAIT ]; do [ -S $SH/broker.sock ] || [ -e "$AHL_FAILED" ] && break; sleep 0.05; done; fi
+    [ -e "$AHL_FAILED" ] && exit 1
     [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 68; }
     mapfile -t ie < $WP/environ
     if [ -n "$FP" ]; then
