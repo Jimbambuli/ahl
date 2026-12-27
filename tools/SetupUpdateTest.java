@@ -49,6 +49,11 @@ public final class SetupUpdateTest {
         List<Setup.Update> one = Setup.microgUpdates(index, p -> GMS.equals(p) ? 252432036L : -1);
         check("only what is installed: GmsCore", one.size() == 1 && one.get(0).pkg().equals(GMS));
 
+        // once a day
+        long day = 24 * 3600_000L, now = 1_800_000_000_000L;
+        check("the daily look: due the first time, after a day, after the clock was set back", Setup.due(now, 0) && Setup.due(now, now - day) && Setup.due(now, now + 5));
+        check("... not earlier", !Setup.due(now, now) && !Setup.due(now, now - day + 1));
+
         // the highest version code of several listed wins
         String many = index(252432040L, 84022640L, sha(gmsApk), sha(venApk)).replace("\"versionCode\":252432040",
                 "\"versionCode\":252432040},{\"apkName\":\"old.apk\",\"hash\":\"" + "0".repeat(64) + "\",\"hashType\":\"sha256\",\"versionName\":\"0.1\",\"versionCode\":1");

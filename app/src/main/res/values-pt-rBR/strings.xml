@@ -511,6 +511,9 @@
     <string name="google_check">Verificar atualizações do microG</string>
     <string name="google_check_hint">Consulta o repositório do microG (microg.org) só quando você toca</string>
     <string name="google_up_to_date">O microG está atualizado</string>
+    <string name="google_daily">Procurar atualizações uma vez por dia</string>
+    <string name="google_daily_text">Ao abrir o AHL Settings, no máximo uma vez a cada 24 horas: consulta microg.org. Nada é instalado sozinho.</string>
+    <string name="google_newer">Há uma versão mais recente do microG</string>
     <string name="first_steps">Primeiros passos</string>
     <string name="first_steps_hint">Configurar a Aurora Store e o microG, abrir um arquivo APK</string>
     <string name="first_welcome">Boas-vindas ao AHL</string>

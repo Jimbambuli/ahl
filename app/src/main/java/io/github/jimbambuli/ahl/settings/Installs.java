@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -138,23 +139,50 @@ final class Installs {
 
     // --- microG's updates
 
-    /** Asks the microG repository, on the user's tap only, which of the installed microG packages have a newer version. */
-    static void checkMicrog() {
+    /** The daily look for microG's updates: "daily" (off by default), "asked" (when), "found" (PACKAGE CODE VERSION). */
+    private static SharedPreferences daily() {
+        return app.getSharedPreferences("microg-updates", Context.MODE_PRIVATE);
+    }
+
+    static boolean dailyOn() {
+        return daily().getBoolean("daily", false);
+    }
+
+    static void setDaily(boolean on) {
+        daily().edit().putBoolean("daily", on).apply();
+    }
+
+    /** AHL Settings is opened: looks for microG's updates if the user wants it daily and a day has passed. Without a network nothing is asked. */
+    static void opened() {
+        if (!dailyOn() || !Setup.due(System.currentTimeMillis(), daily().getLong("asked", 0))
+                || !Apps.installed(app, Setup.GMS) && !Apps.installed(app, Setup.VENDING)
+                || app.getSystemService(android.net.ConnectivityManager.class).getActiveNetwork() == null) return;
+        checkMicrog(true);
+    }
+
+    /** Asks the microG repository which of the installed microG packages have a newer version: on the user's tap, or quietly (opened): only news are told. */
+    static void checkMicrog(boolean quiet) {
         if (microgChecking || setupDir != null) return;
         microgChecking = true;
-        MainActivity.message(app.getString(R.string.checking));
+        if (quiet) daily().edit().putLong("asked", System.currentTimeMillis()).apply();
+        else MainActivity.message(app.getString(R.string.checking));
         work.execute(() -> {
             try {
                 List<Setup.Update> found = Setup.microgUpdates(Setup.microgIndex(Setup.MICROG_SOURCE), Installs::installedCode);
                 ui.post(() -> {
                     microgChecking = false;
                     microgUpdates = found;
-                    if (MainActivity.shown() != null) MainActivity.shown().reshow();
+                    daily().edit().putStringSet("found", found.stream().map(u -> u.pkg() + " " + u.release().code() + " " + u.release().version())
+                            .collect(java.util.stream.Collectors.toSet())).apply();
+                    MainActivity w = MainActivity.shown();
+                    if (w == null) return;
+                    if (!quiet) w.reshow();
+                    else if (!found.isEmpty()) w.newerMicrog();
                 });
             } catch (IOException | RuntimeException e) {
                 ui.post(() -> {
                     microgChecking = false;
-                    ask(w -> dialog(w, w.getString(R.string.cannot_check, w.getString(setupReason(e))))
+                    if (!quiet) ask(w -> dialog(w, w.getString(R.string.cannot_check, w.getString(setupReason(e))))
                             .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null), null);
                 });
             }
@@ -172,6 +200,13 @@ final class Installs {
     /** The checked updates that are still newer than what is installed now. */
     static List<Setup.Update> pendingMicrogUpdates() {
         List<Setup.Update> pending = new ArrayList<>();
+        if (microgUpdates == null && daily().contains("found")) {   // told before AHL's restart; the update asks for the files anew
+            microgUpdates = new ArrayList<>();
+            for (String f : daily().getStringSet("found", java.util.Set.of())) {
+                String[] p = f.split(" ", 3);
+                microgUpdates.add(new Setup.Update(p[0], -1, new Setup.Release("", "", Long.parseLong(p[1]), p[2])));
+            }
+        }
         if (microgUpdates != null) for (Setup.Update u : microgUpdates) if (u.release().code() > installedCode(u.pkg())) pending.add(u);
         return pending;
     }

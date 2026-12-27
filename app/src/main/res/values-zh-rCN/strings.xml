@@ -507,6 +507,9 @@
     <string name="google_check">检查 microG 更新</string>
     <string name="google_check_hint">仅在你点按时才查询 microG 仓库（microg.org）</string>
     <string name="google_up_to_date">microG 已是最新</string>
+    <string name="google_daily">每天检查一次更新</string>
+    <string name="google_daily_text">打开 AHL Settings 时，24 小时内最多一次：查询 microg.org。不会自动安装任何内容。</string>
+    <string name="google_newer">microG 有新版本</string>
     <string name="first_steps">入门</string>
     <string name="first_steps_hint">设置 Aurora Store 和 microG，打开 APK 文件</string>
     <string name="first_welcome">欢迎使用 AHL</string>

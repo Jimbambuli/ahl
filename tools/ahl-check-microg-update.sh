@@ -40,6 +40,18 @@ chk "not now: both packages still installed, nothing downloading" "sh package li
 open_page updates; sleep 1.5; texts; shot updates-narrow; copy updates-narrow narrow-4-updates
 chk "Updates page: the update row for microG" "seen microg_update && grep -qF \"$T2\" $O/texts.txt"
 
+asked() { grep -c 'GET /index.json' $O/src.log; }
+switch() { texts; grep -E '^microg_daily .*\[' $O/texts.txt; }
+key 4; n=$(asked); window off 480x800; sleep 4
+chk "opened again: not asked by itself (off as installed)" "[ $(asked) = $n ]"
+open_page google; switch > $O/daily.txt; taprow microg_daily; sleep 1; switch >> $O/daily.txt
+chk "the switch for a daily look: off, then on" "head -1 $O/daily.txt | grep -q '\[o' && tail -1 $O/daily.txt | grep -q '\[x'"; shot daily; copy daily narrow-5-daily
+chk "... it does not ask at once" "[ $(asked) = $n ]"
+window on 480x800; sleep 4; chk "opened again: asked once" "[ $(asked) = $((n + 1)) ]"
+window soon 480x800; sleep 4; chk "opened again soon: not asked" "[ $(asked) = $((n + 1)) ]"
+open_page google; chk "... what was found is still there" "waitview microg_update 5"
+chk "nothing is installed by itself" "! grep -q 'GET /[a-z]*.apk' $O/src.log"
+
 window wide 1200x900
 open_page google; sleep 1.5; shot google-wide; copy google-wide wide-1-google
 open_page updates; sleep 1.5; shot updates-wide; copy updates-wide wide-2-updates

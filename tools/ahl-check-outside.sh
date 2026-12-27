@@ -12,9 +12,9 @@ testbus; WORLD_MAX_S=500 world_start --ro-bind $(readlink -f $S) /tmp/ahl-settin
 install_apks $B/sharetest.apk
 window one 1200x900
 start apps $A/.Main --es go apk,zip,apkmain; await 30 said done
-chk "an app's APK: Android's PackageInstaller" "said 'resolves apk com.android.packageinstaller/'"
-chk "an app's archive: nothing here" "said 'resolves zip none'"
-chk "AHL Settings started by its name with an APK takes no notice of it" "said 'started apkmain' && ! waitany 'snackbar_text|alertTitle' 6"
+for t in vnd.android.package-archive zip octet-stream; do sh package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://x.example/a.apk -t application/$t > $O/for-$t.txt 2>&1; done
+chk "an app's APK: Android's PackageInstaller takes it, AHL Settings does not" "grep -q packageinstaller/ $O/for-vnd.android.package-archive.txt && ! grep -q $P/ $O/for-*.txt"
+chk "AHL Settings started by its name with an APK takes no notice of it" "said 'started apkmain' && ! waitany alertTitle 5 && texts && ! grep -q 'snackbar_text .*picture' $O/texts.txt"
 sh activity force-stop $A; start open $A/.Main --es go apkopen; await 30 said '(started|FAILED) apkopen'
 chk "an app may not start the desktop's way in" "said 'FAILED apkopen java.lang.SecurityException'"
 timeout 60 bash $B/box.sh am start $P file:///hello.apk < $B/hello.apk > $O/desktop.txt 2>&1

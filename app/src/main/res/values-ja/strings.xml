@@ -507,6 +507,9 @@
     <string name="google_check">microGの更新を確認</string>
     <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
     <string name="google_up_to_date">microGは最新です</string>
+    <string name="google_daily">1 日 1 回アップデートを確認</string>
+    <string name="google_daily_text">AHL Settings を開いたとき、24 時間に 1 回まで microg.org に問い合わせます。自動でインストールされることはありません。</string>
+    <string name="google_newer">microG の新しいバージョンがあります</string>
     <string name="first_steps">はじめに</string>
     <string name="first_steps_hint">Aurora Store と microG のセットアップ、APK ファイルを開く</string>
     <string name="first_welcome">AHL へようこそ</string>

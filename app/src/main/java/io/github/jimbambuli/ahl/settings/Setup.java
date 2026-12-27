@@ -132,6 +132,11 @@ final class Setup {
         return updates;
     }
 
+    /** The daily look for updates is due; last: when it was made, by a clock that may have been set back since. */
+    static boolean due(long now, long last) {
+        return now - last >= 24 * 3600_000L || now < last;
+    }
+
     static File microg(Verifier verify, Source source, String pkg, byte[] index, File dir) throws IOException {
         Release r = newest(index, pkg);
         File apk = new File(dir, pkg + ".apk");

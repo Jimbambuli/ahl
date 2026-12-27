@@ -40,6 +40,10 @@ final class GooglePage extends Page {
                     a.confirmSetup(R.string.setup_microg_q, R.string.setup_microg_text, "microG", true));
         }
         updateRows(a, state);
+        if (gms != null || vending != null) {
+            ((View) Ui.toggle(state, a.getString(R.string.google_daily), a.getString(R.string.google_daily_text), Installs.dailyOn(), Installs::setDaily)
+                    .getParent()).setId(R.id.microg_daily);
+        }
         if (gms != null) {
             Ui.heading(column, R.string.google_microg);
             LinearLayout microg = Ui.card(column);
@@ -71,7 +75,7 @@ final class GooglePage extends Page {
             Ui.next(card, R.id.microg_update, a.getString(R.string.google_update), lines.toString(), v -> a.confirmMicrogUpdate());
         } else {
             Ui.next(card, R.id.microg_check, a.getString(R.string.google_check), a.getString(Installs.microgUpdates == null
-                    ? R.string.google_check_hint : R.string.google_up_to_date), v -> Installs.checkMicrog());
+                    ? R.string.google_check_hint : R.string.google_up_to_date), v -> Installs.checkMicrog(false));
         }
     }
 

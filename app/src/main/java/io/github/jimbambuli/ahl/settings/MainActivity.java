@@ -185,6 +185,7 @@ public class MainActivity extends AppCompatActivity {
         if (state != null && selected != null && s == Section.APPS) AppsPage.reopen(this, selected);
         handleView(getIntent());
         Installs.shown(this);
+        if (state == null) Installs.opened();
     }
 
     private void nav() {
@@ -318,6 +319,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
         handleView(intent);
+        Installs.opened();
     }
 
     /** Started as an app, not for a file, a page or a setup. */
@@ -661,6 +663,12 @@ public class MainActivity extends AppCompatActivity {
     void installed(String pkg) {
         for (Page p : pages) p.packagesChanged();
         if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);
+    }
+
+    /** The daily look found a newer microG: its row on the pages that have it, else a message that leads there. */
+    void newerMicrog() {
+        if (section == Section.GOOGLE || section == Section.UPDATES) page().packagesChanged();
+        else message(getString(R.string.google_newer), R.string.page_google, () -> open(Section.GOOGLE, true));
     }
 
     /** The window shown, null if there is none. */

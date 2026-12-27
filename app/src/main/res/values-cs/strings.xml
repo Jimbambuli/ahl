@@ -513,6 +513,9 @@
     <string name="google_check">Zkontrolovat aktualizace microG</string>
     <string name="google_check_hint">Úložiště microG (microg.org) se zeptá, až klepnete</string>
     <string name="google_up_to_date">microG je aktuální</string>
+    <string name="google_daily">Hledat aktualizace jednou denně</string>
+    <string name="google_daily_text">Při otevření AHL Settings, nejvýše jednou za 24 hodin: dotáže se microg.org. Nic se neinstaluje samo.</string>
+    <string name="google_newer">Je k dispozici novější verze microG</string>
     <string name="first_steps">První kroky</string>
     <string name="first_steps_hint">Nastavit Aurora Store a microG, otevřít soubor APK</string>
     <string name="first_welcome">Vítejte v AHL</string>

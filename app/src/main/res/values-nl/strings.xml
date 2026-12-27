@@ -509,6 +509,9 @@
     <string name="google_check">Controleren op updates van microG</string>
     <string name="google_check_hint">Raadpleegt de microG-repository (microg.org) pas als je tikt</string>
     <string name="google_up_to_date">microG is up-to-date</string>
+    <string name="google_daily">Eén keer per dag naar updates zoeken</string>
+    <string name="google_daily_text">Bij het openen van AHL Settings, hoogstens één keer per 24 uur: vraagt microg.org. Er wordt niets vanzelf geïnstalleerd.</string>
+    <string name="google_newer">Er is een nieuwere versie van microG</string>
     <string name="first_steps">Eerste stappen</string>
     <string name="first_steps_hint">Aurora Store en microG instellen, een APK-bestand openen</string>
     <string name="first_welcome">Welkom bij AHL</string>
