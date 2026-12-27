@@ -343,6 +343,7 @@ case $1 in
     if [ "${AHL_RELEASE:-}" = 1 ]; then   # nothing with a test key into a release, nor of another state
       [ -n "${AHL_SIGN_KEYS:-}" ] || die "a release needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"
       [ -n "${AHL_UPDATE_KEY:-}" ] || die "a release is signed: AHL_UPDATE_KEY=FILE (docs/signing.md)"
+      [ -n "${AHL_UPDATE_URL:-}" ] || die "a release finds its updates: AHL_UPDATE_URL (docs/signing.md)"
       release_state
       if [ "${AHL_RELEASE_PINNED:-}" = 1 ]; then say "AHL_RELEASE_PINNED=1: not asked whether the security fixes and the WebView are the newest"
       else python3 -I $R/tools/security.py current >&2 || die "not a release: raise the versions named above, commit, test and build again (an old release once more: AHL_RELEASE_PINNED=1)"; fi

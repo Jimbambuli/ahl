@@ -1,4 +1,4 @@
-# updates-server.py DIR LOG [RATE]: (updatetest.sh, tests/updates.sh) the files of DIR on 127.0.0.1:8099, also ranges of them; RATE: bytes a second.
+# updates-server.py DIR LOG [RATE]: (updatetest.sh, tests/updates.sh) the files of DIR on 127.0.0.1:8099, also ranges of them; RATE: bytes a second of an AppImage.
 # LOG: a line per answer: METHOD FILE FIRST LAST SENT
 import http.server, os, re, sys, time
 
@@ -45,7 +45,7 @@ class Files(http.server.BaseHTTPRequestHandler):
                         left -= len(x)
                         self.wfile.write(x)
                         sent += len(x)
-                        if rate:
+                        if rate and p.endswith('.AppImage'):
                             time.sleep(len(x) / rate)
         except OSError:
             self.close_connection = True
