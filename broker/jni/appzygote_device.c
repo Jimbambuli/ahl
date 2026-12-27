@@ -51,6 +51,7 @@ static uint32_t told;   // one bit per deviation already reported
 static struct {
     ssize_t (*readlink)(const char*, char*, size_t);
     ssize_t (*readlinkat)(int, const char*, char*, size_t);
+    char* (*getcwd)(char*, size_t);
     int (*connect)(int, const struct sockaddr*, socklen_t);
     int (*unshare)(int);
     int (*mount)(const char*, const char*, const char*, unsigned long, const void*);
@@ -77,6 +78,7 @@ static int32_t resolved;
 
 static void resolve_next(void) {
     next.readlink = (ssize_t (*)(const char*, char*, size_t))dlsym(RTLD_NEXT, "readlink");
+    next.getcwd = (char* (*)(char*, size_t))dlsym(RTLD_NEXT, "getcwd");
     next.readlinkat = (ssize_t (*)(int, const char*, char*, size_t))dlsym(RTLD_NEXT, "readlinkat");
     next.connect = (int (*)(int, const struct sockaddr*, socklen_t))dlsym(RTLD_NEXT, "connect");
     next.unshare = (int (*)(int))dlsym(RTLD_NEXT, "unshare");
@@ -421,6 +423,21 @@ ssize_t readlink(const char* p, char* buf, size_t n) { return descriptor_path(p,
 ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
     const ssize_t r = NEXT(readlinkat)(dir, p, buf, n);
     return r > 0 && (dir == AT_FDCWD || p[0] == '/') ? descriptor_path(p, buf, n, r) : r;
+}
+// the working directory by its device path, as the descriptors' (a game's archive reader cuts the path it named off getcwd's)
+char* getcwd(char* buf, size_t n) {
+    char real[PATH_MAX], dev[PATH_MAX];
+    if (NEXT(getcwd)(real, sizeof(real)) == NULL) return NULL;
+    const char* p = real;
+    size_t len = strlen(real);
+    const size_t l = device_path(real, len, dev);
+    if (l != 0) { p = dev; len = l; }
+    if (buf != NULL && n == 0) { errno = EINVAL; return NULL; }
+    if (n != 0 && n <= len) { errno = ERANGE; return NULL; }
+    if (buf == NULL && (buf = malloc(n != 0 ? n : len + 1)) == NULL) return NULL;
+    memcpy(buf, p, len);
+    buf[len] = '\0';
+    return buf;
 }
 
 // JDWP transport of a debuggable app only: adbd's abstract "jdwp-control" socket is the broker's /dev/socket/jdwp-control; init.svc.adbd reads running; the connected descriptor is tracked by inode
