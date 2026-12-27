@@ -116,12 +116,13 @@ def until(s, f):
         time.sleep(0.02)
     return False
 n = 0
-def app(cmd, uid=10101, own=True, wait=True, isolate=True, args=(), fds=()):
+def app(cmd, uid=10101, own=True, wait=True, isolate=True, args=(), fds=(), outside=False):
     """a sandbox with the mount at /s, as an app's; the output with wait, else its Popen"""
     global n; n += 1; d = f"{O}/m{n}"; os.mkdir(d)
     a = [B + "/storagemount", SOCK, str(uid), d, *([PKG] if own else []), "--", "bwrap", "--die-with-parent", "--unshare-user", "--unshare-ipc", "--unshare-net", *(["--unshare-pid", "--proc", "/proc"] if isolate else ["--ro-bind", "/proc", "/proc"]),
          "--cap-drop", "ALL", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--symlink", "usr/bin", "/bin", "--dev", "/dev", "--bind", d, "/s"]
     if own: a += ["--bind", OWN, f"/s/0/Android/data/{PKG}", "--bind", OWN, f"/s/0/Android/obb/{PKG}"]
+    if outside: a = ["bwrap", "--dev-bind", "/", "/", "--unshare-user", "--unshare-pid", "--proc", "/proc", "--die-with-parent", "--", *a]
     p = subprocess.Popen([*a, "/bin/bash" if isinstance(cmd, str) else "/usr/bin/python3", "-c", cmd if isinstance(cmd, str) else cmd[0], *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE, text=True, pass_fds=fds)
     if not wait: return p
     try: return p.communicate(timeout=60)[0].strip()
@@ -146,6 +147,7 @@ try:
     # identities
     D.seen.clear(); app("stat /s/0/Download/a.txt"); app("stat /s/0/DCIM", uid=10102, own=False)
     chk("each mount's calls have its app's uid, none another", {(x[0], x[2]) for x in D.seen if x[2].count("/") > 1 and "Android" not in x[2]} == {(10101, "/0/Download"), (10101, "/0/Download/a.txt"), (10102, "/0/DCIM")}, str(D.seen))
+    r = app("cat /s/0/Download/a.txt; exec 3< /s/0/Download/a.txt; cat /proc/self/fd/3; touch /s/0/Download/a.txt && echo ok", outside=True); chk("a sandbox of another pid namespace than the program's (the shell's, started outside the world) opens files", r == "hellohellook", r)
     # files
     r = app("""set -e; cd /s/0/Download; mkdir d; echo one > d/f; echo two >> d/f; cat d/f; mv d/f d/g; truncate -s 5 d/g; cat d/g; touch -d @1700000000 d/g; stat -c %Y d/g; ls d; ln -s a l 2>/dev/null && echo LINK
         dd if=/dev/urandom of=big bs=1M count=20 status=none; cp big big2; sha256sum < big; sha256sum < big2; rm d/g big big2; rmdir d; ls; df /s > /dev/null; stat -c %U:%a . > /dev/null""").split()

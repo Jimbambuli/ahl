@@ -539,7 +539,8 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
 // there, as all processes of the world have one kernel uid and /proc/self/fd/N would reopen it writable. In this order:
 // unchanged (read-only mount or sealed memfd), the reader's descriptor (box.sh reader), a sealed private copy (memfd or file).
 constexpr off_t kCopyMax = 64 << 20;
-// broker/jni/storage.h: the ioctl of a file open at a shared storage mount: the lower file, zeros if MediaProvider changes what is read. No other file has it
+// broker/jni/storage.h: the ioctl of a file open at a shared storage mount: the lower file, zeros if MediaProvider changes what is read. No other file has it,
+// nor one at a mount where the program cannot tell who calls (a shell of another pid namespace)
 struct StorageFile { uint64_t dev, ino; };
 constexpr int32_t kStorageFile = _IOR('A', 0xf5, StorageFile);
 std::mutex gReaderMutex;

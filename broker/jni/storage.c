@@ -233,7 +233,8 @@ static int32_t gone(int32_t pidfd) { struct pollfd p = {pidfd, POLLIN, 0}; retur
 static int32_t is_isolated(uint32_t uid) { return uid % 100000 >= 90000; }   // AOSP's Process.FIRST_APP_ZYGOTE_ISOLATED_UID: such a process has no shared storage
 // Whether a thread is of the sandbox the mount was made for, below its bwrap; else UID: whose it is, if that is known
 static int32_t inside(const struct mount* m, uint32_t tid, uint32_t* uid) {
-    int32_t p, up; if (tid == 0 || read_thread(tid, &p, NULL, NULL, NULL)) return 0;
+    int32_t p, up; if (m->pid == 0) return 1;   // (its numbers mean nothing here: such a mount's files are not handed on, STORAGE_FILE)
+    if (tid == 0 || read_thread(tid, &p, NULL, NULL, NULL)) return 0;
     for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == p && !gone(procs[i].fd)) { *uid = procs[i].uid; return *uid == m->uid; }
     if (m->pidfd < 0 || gone(m->pidfd)) return 0;
     for (int32_t k = 0; k < 64 && p > 1 && p != m->pid; k++, p = up) if (read_thread((uint32_t)p, NULL, &up, NULL, NULL)) return 0;
@@ -570,7 +571,7 @@ static int32_t request(struct mount* m, char* b, size_t n, char* out) {
         case FUSE_BATCH_FORGET: { struct fuse_forget_one* o = (void*)(in + sizeof(struct fuse_batch_forget_in)); for (uint32_t i = 0; i < ((struct fuse_batch_forget_in*)in)->count; i++) forgotten(m, o[i].nodeid, o[i].nlookup); return 0; }
         case FUSE_INTERRUPT: interrupted(m, h); return 0;
         case FUSE_IOCTL: {   // the world's descriptor filter asks what file an open one is
-            const struct fuse_ioctl_in* i = (void*)in; if (i->cmd != STORAGE_FILE || i->out_size < sizeof(struct storage_file)) return ENOTTY;
+            const struct fuse_ioctl_in* i = (void*)in; if (i->cmd != STORAGE_FILE || i->out_size < sizeof(struct storage_file) || m->pid == 0) return ENOTTY;
             struct { struct fuse_ioctl_out o; struct storage_file f; } r = {0}; struct stat s;
             if ((f = find_handle(m, i->fh)) && is_lower(f) && !fstat(f->fd, &s)) r.f = (struct storage_file){s.st_dev, s.st_ino};
             answer(m, unique, 0, &r, sizeof r); return 0; }
@@ -705,8 +706,10 @@ static int32_t message(int32_t client, char* b, size_t n, int32_t fd) {
         int32_t i = 0; while (i < MOUNTS && mounts[i]) i++;
         if (i == MOUNTS) { err = EMFILE; goto out; }
         struct ucred of = {0}; socklen_t z = sizeof of; getsockopt(client, SOL_SOCKET, SO_PEERCRED, &of, &z);   // storagemount, which becomes the sandbox's bwrap
+        struct stat own, its; char ns[40]; snprintf(ns, sizeof ns, "/proc/%d/ns/pid", of.pid);   // 0: of another pid namespace (a shell started outside the world)
+        if (of.pid && (stat("/proc/self/ns/pid", &own) || stat(ns, &its) || own.st_ino != its.st_ino)) of.pid = 0;
         struct mount* m = need(calloc(1, sizeof *m)); fcntl(fd, F_SETFL, O_RDWR | O_NONBLOCK);
-        *m = (struct mount){.dev = fd, .refs = 1, .alive = 1, .slot = i, .pid = of.pid, .pidfd = (int32_t)syscall(SYS_pidfd_open, of.pid, 0), .uid = q->uid, .names = need(malloc(len + 1)), .namelen = len}; memcpy(m->names, names, len);
+        *m = (struct mount){.dev = fd, .refs = 1, .alive = 1, .slot = i, .pid = of.pid, .pidfd = of.pid ? (int32_t)syscall(SYS_pidfd_open, of.pid, 0) : -1, .uid = q->uid, .names = need(malloc(len + 1)), .namelen = len}; memcpy(m->names, names, len);
         mounts[i] = m; fd = -1; struct epoll_event e = {.events = EPOLLIN, .data.u32 = (uint32_t)i};
         if (epoll_ctl(epfd, EPOLL_CTL_ADD, m->dev, &e)) { err = errno; unmounted(m); }
         goto out;
