@@ -89,6 +89,7 @@ public class MainActivity extends AppCompatActivity {
     String selected;  // app whose details are shown, for a restart
     private android.content.SharedPreferences remembered;
     private OnBackPressedCallback back;
+    private Snackbar limitsBar;  // the self-test's message, while shown
     private static final java.util.ArrayDeque<File> setupQueue = new java.util.ArrayDeque<>();
     private static File setupDir;  // downloaded setup APKs during install
     private static String setupName;  // setup under way, for its outcome
@@ -97,6 +98,14 @@ public class MainActivity extends AppCompatActivity {
     /** What the last check for microG updates found (null: not asked yet); the page lists those still newer than what is installed. */
     List<Setup.Update> microgUpdates;
     private boolean microgChecking;
+    static final String AURORA_NAME = "Aurora Store", MICROG_NAME = "microG";
+    /** Bytes of the file being downloaded; size -1: unknown. */
+    record Loaded(long bytes, long size) {
+    }
+
+    static Loaded setupLoaded;  // null: no download under way
+    static boolean setupInstalling;  // the setup's downloads are done
+    static final java.util.Map<String, String> setupFailed = new java.util.HashMap<>();  // setup by name: why its last try failed, for the user
     private Runnable afterSetup;  // install waiting for microG's setup
     private static String openAfter;  // VIEW install: Open is offered afterwards
 
@@ -193,7 +202,15 @@ public class MainActivity extends AppCompatActivity {
             // a page of another version
         }
         if (s.planned) s = Section.APPS;
+        // "section" is written from the first start on: a world with it, or with apps, has been in use
+        boolean first = state == null && !remembered.contains("section") && plain(getIntent()) && !Apps.byUser(this, List.of());
         open(s, state != null && state.getBoolean("page_open"));
+        if (first || state != null && state.getBoolean("first_steps")) {
+            pages.push(new FirstStepsPage(this));
+            show(pages.peek());
+            if (first) panes.openPane();
+            updateBack();
+        }
         if (state != null && selected != null && s == Section.APPS) AppsPage.reopen(this, selected);
         handleView(getIntent());
     }
@@ -291,6 +308,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void show(Page p) {
+        if (p.showsSetup() && limitsBar != null) limitsBar.dismiss();
         pageView.removeAllViews();
         View v = p.create(pageView);
         v.setId(p.id());
@@ -330,11 +348,16 @@ public class MainActivity extends AppCompatActivity {
         handleView(intent);
     }
 
+    /** Started as an app, not for a file, a page or a setup. */
+    private static boolean plain(Intent i) {
+        return i.getData() == null && !i.hasExtra("page") && (i.getComponent() == null || !i.getComponent().getClassName().endsWith(".Setup"));
+    }
+
     /** Opened from the file manager, or by the Setup alias (INSTALL_PACKAGES holders only) to set up Aurora Store or microG. */
     private void handleView(Intent intent) {
         if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith(".Setup")) {
             boolean microg = "microg".equals(intent.getStringExtra("setup"));
-            setup(microg ? "microG" : "Aurora Store", microg, false);
+            setup(microg ? MICROG_NAME : AURORA_NAME, microg, false);
             intent.setComponent(getComponentName());
             return;
         }
@@ -355,6 +378,7 @@ public class MainActivity extends AppCompatActivity {
         out.putString("selected", selected);
         out.putString("section", section.name());
         out.putBoolean("page_open", panes.isOpen());
+        out.putBoolean("first_steps", pages.peek() instanceof FirstStepsPage);
     }
 
     void selected(String pkg) {
@@ -489,24 +513,47 @@ public class MainActivity extends AppCompatActivity {
             String known = String.join(",", limits);
             if (known.equals(remembered.getString("limits", ""))) return;
             if (limits.isEmpty()) { remembered.edit().remove("limits").apply(); return; }
-            List<String> parts = new ArrayList<>();
-            for (String l : limits) {
-                int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
-                        : l.equals("portal") ? R.string.limit_portal : l.equals("isolated") ? R.string.limit_isolated : 0;
-                if (r != 0) parts.add(getString(r));
-            }
-            if (parts.isEmpty()) return;
-            String text = getString(R.string.limits, String.join(", ", parts));
+            String text = limitsText(limits);
+            if (text == null) return;
             android.util.Log.i("AhlSettings", "self-test: " + limits);
             ui.post(() -> {
-                if (isDestroyed() || shown == null) return;
+                if (isDestroyed() || shown == null || shown.page() instanceof FirstStepsPage) return;  // that page shows them itself
                 Snackbar b = Snackbar.make(shown.panes, text, Snackbar.LENGTH_INDEFINITE)
-                        .setAction(android.R.string.ok, v -> remembered.edit().putString("limits", known).apply());
+                        .setAction(android.R.string.ok, v -> limitsRead(known));
                 TextView t = b.getView().findViewById(com.google.android.material.R.id.snackbar_text);
                 if (t != null) t.setMaxLines(6);
                 b.show();
+                shown.limitsBar = b;
             });
         });
+    }
+
+    /** The world's limits in a sentence, null if there are none to tell. */
+    private String limitsText(List<String> limits) {
+        List<String> parts = new ArrayList<>();
+        for (String l : limits) {
+            int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
+                    : l.equals("portal") ? R.string.limit_portal : l.equals("isolated") ? R.string.limit_isolated : 0;
+            if (r != 0) parts.add(getString(r));
+        }
+        return parts.isEmpty() ? null : getString(R.string.limits, String.join(", ", parts));
+    }
+
+    /** Hands over the world's limits: as they are remembered, and in a sentence (null: none). */
+    void limits(java.util.function.BiConsumer<String, String> to) {
+        config.execute(() -> {
+            List<String> limits = settings.limits(getPackageName());
+            if (limits == null) return;
+            String text = limitsText(limits);
+            ui.post(() -> {
+                if (!isDestroyed()) to.accept(String.join(",", limits), text);
+            });
+        });
+    }
+
+    /** The user has read these limits: told again only when they change. */
+    void limitsRead(String known) {
+        remembered.edit().putString("limits", known).apply();
     }
 
     /** The app's error report (null: the world's): the broker's zip, shown before it is saved. */
@@ -561,7 +608,7 @@ public class MainActivity extends AppCompatActivity {
     void confirmMicrogUpdate() {
         new MaterialAlertDialogBuilder(this).setTitle(R.string.update_microg_q).setMessage(R.string.update_microg_text)
                 .setNegativeButton(R.string.not_now, null)
-                .setPositiveButton(R.string.update, (d, w) -> setup("microG", true, true)).show();
+                .setPositiveButton(R.string.update, (d, w) -> setup(MICROG_NAME, true, true)).show();
     }
 
     /** Asks the microG repository, on the user's tap only, which of the installed microG packages have a newer version. */
@@ -603,14 +650,27 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Downloads Aurora Store or the missing microG packages and installs them in turn: the next session is committed only after the previous result (two open confirmations leave one unanswered). */
-    private void setup(String name, boolean microg, boolean update) {
+    void setup(String name, boolean microg, boolean update) {
         if (setupDir != null) return;           // a setup is still running
         setupUpdate = update;
-        message(getString(R.string.setting_up));
+        if (!setupShown()) message(getString(R.string.setting_up));
         File dir = new File(getCacheDir(), "setup-" + System.nanoTime());
         setupDir = dir;
         setupName = name;
         setupFailure = null;
+        setupFailed.remove(name);
+        long[] told = {0};
+        Setup.progress = (bytes, size) -> {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - told[0] < 100 && bytes != size) return;
+            told[0] = now;
+            ui.post(() -> {
+                if (setupDir != dir || setupInstalling) return;
+                setupLoaded = new Loaded(bytes, size);
+                setupChanged();
+            });
+        };
+        setupChanged();
         work.execute(() -> {
             try {
                 if (!dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
@@ -629,13 +689,19 @@ public class MainActivity extends AppCompatActivity {
                     apks.add(Setup.aurora(this, dir));
                 }
                 ui.post(() -> {
+                    setupInstalling = true;
+                    setupLoaded = null;
+                    setupChanged();
                     setupQueue.addAll(apks);
                     commitNextSetup();
                 });
             } catch (java.io.IOException | RuntimeException e) {
                 ui.post(() -> {
                     setupFailure = String.valueOf(e.getMessage());
-                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.cannot_setup, name, getString(setupReason(e))))
+                    int reason = setupReason(e);
+                    String text = getString(R.string.cannot_setup, name, getString(reason));
+                    setupFailed.put(name, reason == R.string.setup_reason_network ? getString(R.string.first_network) : text);
+                    if (!setupShown()) new MaterialAlertDialogBuilder(this).setTitle(text)
                             .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null).show();
                     endSetup();
                 });
@@ -643,9 +709,26 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private static int setupReason(Exception e) {
-        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
+    /** The name of the setup under way, null if there is none. */
+    static String setupName() {
+        return setupDir == null ? null : setupName;
+    }
+
+    /** The page shown tells how the setup goes. */
+    private static boolean setupShown() {
+        return shown != null && shown.page() != null && shown.page().showsSetup();
+    }
+
+    private static void setupChanged() {
+        if (shown != null && shown.page() != null) shown.page().setupChanged();
+    }
+
+    private static int setupReason(Throwable e) {
+        if (e.getCause() instanceof java.io.IOException) return setupReason(e.getCause());
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException
                 || e instanceof java.net.SocketTimeoutException || e instanceof javax.net.ssl.SSLException) return R.string.setup_reason_network;
+        // broken off on the way
+        if (e instanceof java.net.ProtocolException || e instanceof java.net.SocketException || e instanceof java.io.EOFException) return R.string.setup_reason_download;
         String m = String.valueOf(e.getMessage());
         if (m.contains("checksum") || m.contains("not signed") || m.contains("is not ")) return R.string.setup_reason_check;
         if (m.contains("incompletely") || m.contains("ended early") || m.contains("larger than expected") || m.contains("HTTP")) return R.string.setup_reason_download;
@@ -665,7 +748,8 @@ public class MainActivity extends AppCompatActivity {
             } catch (java.io.IOException | RuntimeException e) {
                 ui.post(() -> {
                     if (setupFailure == null) setupFailure = pkg + ": " + e.getMessage();
-                    message(getString(R.string.cannot_install, pkg, e.getMessage()));
+                    setupFailed.put(setupName, getString(R.string.cannot_install, setupName, e.getMessage()));
+                    if (!setupShown()) message(getString(R.string.cannot_install, pkg, e.getMessage()));
                     commitNextSetup();
                 });
             }
@@ -685,6 +769,9 @@ public class MainActivity extends AppCompatActivity {
             work.execute(() -> Installer.deleteTree(dir));
         }
         setupDir = null;
+        setupInstalling = false;
+        setupLoaded = null;
+        setupChanged();
     }
 
     private boolean installed(String pkg) {
@@ -822,7 +909,7 @@ public class MainActivity extends AppCompatActivity {
                     chosen[0] = true;
                     if (setupDir != null) { install.run(); return; }
                     afterSetup = install;
-                    setup("microG", true, false);
+                    setup(MICROG_NAME, true, false);
                 })
                 .setOnDismissListener(d -> { if (!chosen[0]) dropped.run(); }).show();
     }
@@ -843,7 +930,8 @@ public class MainActivity extends AppCompatActivity {
             if (confirm != null) startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        if (i.getBooleanExtra(Installer.EXTRA_SETUP, false)) {
+        boolean setup = i.getBooleanExtra(Installer.EXTRA_SETUP, false);
+        if (setup) {
             if (status != PackageInstaller.STATUS_SUCCESS && setupFailure == null) {
                 String r = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 setupFailure = name + ": " + (status == PackageInstaller.STATUS_FAILURE_ABORTED ? "not confirmed" : r == null ? "status " + status : r);
@@ -858,7 +946,7 @@ public class MainActivity extends AppCompatActivity {
             } catch (android.content.pm.PackageManager.NameNotFoundException | NullPointerException ignored) {
                 // fall back to the file name
             }
-            message(getString(R.string.installed_app, label));
+            if (!setup || !setupShown()) message(getString(R.string.installed_app, label));
             for (Page p : pages) p.packagesChanged();
             if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);
             // the stores filter by uses-feature but Android installs anyway, so say it here
@@ -876,6 +964,10 @@ public class MainActivity extends AppCompatActivity {
         }
         String reason = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+        if (setup && setupName != null) {
+            setupFailed.put(setupName, getString(R.string.cannot_install, setupName, reason == null ? "status " + status : reason));
+            if (setupShown()) return;
+        }
         if (reason != null && reason.contains("INSTALL_FAILED_MISSING_SPLIT")) {
             message(getString(R.string.missing_split, name));
         } else {

@@ -507,4 +507,19 @@
     <string name="google_check">microGの更新を確認</string>
     <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
     <string name="google_up_to_date">microGは最新です</string>
+    <string name="first_steps">はじめに</string>
+    <string name="first_steps_hint">Aurora Store と microG のセットアップ、APK ファイルを開く</string>
+    <string name="first_welcome">AHL へようこそ</string>
+    <string name="first_what">デスクトップで Android アプリを</string>
+    <string name="first_aurora_text">Google Play ストアのアプリをダウンロードできます。Google アカウントがなくても使えます</string>
+    <string name="first_microg_text">通知などで Google サービスを必要とするアプリのためのものです。迷ったらセットアップしてください。</string>
+    <string name="first_apk">APK ファイルを開く</string>
+    <string name="first_apk_text">手元のファイルからアプリをインストールします</string>
+    <string name="first_choose">ファイルを選択</string>
+    <string name="first_later">後で</string>
+    <string name="first_where">「はじめに」は「AHL について」からいつでも開けます。</string>
+    <string name="first_network">サーバーに接続できません。インターネット接続を確認して、もう一度お試しください。</string>
+    <string name="retry">再試行</string>
+    <string name="first_state_done">完了</string>
+    <string name="first_state_open">未完了</string>
 </resources>

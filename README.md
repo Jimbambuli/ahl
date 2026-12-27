@@ -16,6 +16,9 @@ and display size, privacy dashboard, keyboards, notifications, opening links, an
 developer options, an app's languages), a row opens that page; AHL Settings itself shows only what exists only in AHL. A page can
 be opened from outside by its name (`am start -n io.github.jimbambuli.ahl.settings/.MainActivity --es page STORAGE`).
 
+The page First steps sets up Aurora Store and microG and opens an APK file. It comes by itself only at the first start in a
+world without apps, later from About AHL. `tools/ahl-check-first-steps.sh` checks its setups against a local source.
+
 Language and region are the desktop's: the runtime takes them from the desktop's LANG and LC_* (hour cycle, first day of the week
 and temperature unit from LC_TIME and LC_MEASUREMENT) when AHL starts, and the page Display only shows them. A number format of a
 region other than LC_TIME's and the paper size (LC_PAPER) have no place in Android's locale.

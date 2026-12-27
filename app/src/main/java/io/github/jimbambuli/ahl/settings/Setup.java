@@ -45,6 +45,13 @@ final class Setup {
     private static final Pattern APK_NAME = Pattern.compile("[A-Za-z0-9._-]+\\.apk");
     private static final int TIMEOUT_MS = 60_000;
 
+    /** How far the download under way is; size: -1 if the server does not tell it. */
+    interface Progress {
+        void at(long bytes, long size);
+    }
+
+    static volatile Progress progress = (bytes, size) -> { };
+
     private Setup() {
     }
 
@@ -150,7 +157,7 @@ final class Setup {
                 new JSONObject(new String(index, StandardCharsets.UTF_8));
                 return index;
             } catch (IOException | JSONException e) {
-                last = new IOException("the microG repository index was downloaded incompletely: " + e.getMessage());
+                last = new IOException("the microG repository index was downloaded incompletely: " + e.getMessage(), e);
             }
         }
         throw last;
@@ -206,6 +213,7 @@ final class Setup {
                 if (total > limit) throw new IOException("the download is larger than expected: " + h.getURL());
                 if (md != null) md.update(buf, 0, n);
                 out.write(buf, 0, n);
+                if (md != null) progress.at(total, expected);
             }
         } finally {
             h.disconnect();

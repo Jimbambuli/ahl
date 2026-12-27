@@ -516,4 +516,19 @@
     <string name="google_check_hint">Asks the microG repository (microg.org) when you tap</string>
     <string name="google_up_to_date">microG is up to date</string>
     <string name="google_update_line" translatable="false">%1$s: %2$s → %3$s</string>
+    <string name="first_steps">First steps</string>
+    <string name="first_steps_hint">Set up Aurora Store and microG, open an APK file</string>
+    <string name="first_welcome">Welcome to AHL</string>
+    <string name="first_what">Android apps on your desktop</string>
+    <string name="first_aurora_text">Download apps from the Google Play Store, even without a Google account</string>
+    <string name="first_microg_text">For apps that need Google services, for example for notifications. If in doubt, set it up.</string>
+    <string name="first_apk">Open an APK file</string>
+    <string name="first_apk_text">Install an app you have as a file</string>
+    <string name="first_choose">Choose file</string>
+    <string name="first_later">Later</string>
+    <string name="first_where">“First steps” can be found under “About AHL” at any time.</string>
+    <string name="first_network">No connection to the server. Check the internet connection and try again.</string>
+    <string name="retry">Try again</string>
+    <string name="first_state_done">Done</string>
+    <string name="first_state_open">Not done yet</string>
 </resources>

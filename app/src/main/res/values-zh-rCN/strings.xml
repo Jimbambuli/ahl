@@ -507,4 +507,19 @@
     <string name="google_check">检查 microG 更新</string>
     <string name="google_check_hint">仅在你点按时才查询 microG 仓库（microg.org）</string>
     <string name="google_up_to_date">microG 已是最新</string>
+    <string name="first_steps">入门</string>
+    <string name="first_steps_hint">设置 Aurora Store 和 microG，打开 APK 文件</string>
+    <string name="first_welcome">欢迎使用 AHL</string>
+    <string name="first_what">在桌面上使用 Android 应用</string>
+    <string name="first_aurora_text">从 Google Play 商店下载应用，无需 Google 帐号</string>
+    <string name="first_microg_text">供需要 Google 服务的应用使用，例如接收通知。如果不确定，建议设置。</string>
+    <string name="first_apk">打开 APK 文件</string>
+    <string name="first_apk_text">安装以文件形式保存的应用</string>
+    <string name="first_choose">选择文件</string>
+    <string name="first_later">稍后</string>
+    <string name="first_where">可随时在“关于 AHL”中找到“入门”。</string>
+    <string name="first_network">无法连接到服务器。请检查网络连接，然后重试。</string>
+    <string name="retry">重试</string>
+    <string name="first_state_done">已完成</string>
+    <string name="first_state_open">未完成</string>
 </resources>

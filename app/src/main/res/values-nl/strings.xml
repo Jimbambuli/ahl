@@ -509,4 +509,19 @@
     <string name="google_check">Controleren op updates van microG</string>
     <string name="google_check_hint">Raadpleegt de microG-repository (microg.org) pas als je tikt</string>
     <string name="google_up_to_date">microG is up-to-date</string>
+    <string name="first_steps">Eerste stappen</string>
+    <string name="first_steps_hint">Aurora Store en microG instellen, een APK-bestand openen</string>
+    <string name="first_welcome">Welkom bij AHL</string>
+    <string name="first_what">Android-apps op je bureaublad</string>
+    <string name="first_aurora_text">Download apps uit de Google Play Store, ook zonder Google-account</string>
+    <string name="first_microg_text">Voor apps die Google-diensten nodig hebben, bijvoorbeeld voor meldingen. Stel het bij twijfel in.</string>
+    <string name="first_apk">APK-bestand openen</string>
+    <string name="first_apk_text">Een app installeren die je als bestand hebt</string>
+    <string name="first_choose">Bestand kiezen</string>
+    <string name="first_later">Later</string>
+    <string name="first_where">‘Eerste stappen’ staat altijd onder ‘Over AHL’.</string>
+    <string name="first_network">Geen verbinding met de server. Controleer de internetverbinding en probeer het opnieuw.</string>
+    <string name="retry">Opnieuw proberen</string>
+    <string name="first_state_done">Voltooid</string>
+    <string name="first_state_open">Nog te doen</string>
 </resources>
