@@ -564,6 +564,25 @@ jint rpcReaderView(JNIEnv* env, jclass, jint fd, jstring path) {
     return r;
 }
 
+jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (p == nullptr) return -ENOMEM;
+    sockaddr_un a = {};
+    a.sun_family = AF_UNIX;
+    const bool fits = strlcpy(a.sun_path, p, sizeof a.sun_path) < sizeof a.sun_path;
+    env->ReleaseStringUTFChars(path, p);
+    if (!fits) return -ENAMETOOLONG;
+    android::base::unique_fd s(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
+    const timeval t = {ms / 1000, ms % 1000 * 1000};
+    ucred c = {};
+    socklen_t n = sizeof c;
+    if (!s.ok() || setsockopt(s.get(), SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t) != 0 || setsockopt(s.get(), SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) != 0 ||
+        connect(s.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || getsockopt(s.get(), SOL_SOCKET, SO_PEERCRED, &c, &n) != 0) {
+        return -errno;
+    }
+    return c.pid == peer ? s.release() : -EPERM;
+}
+
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
 
 jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
@@ -1008,6 +1027,7 @@ const JNINativeMethod gRpc[] = {
         {"connect", "(Ljava/lang/String;IZ)Landroid/os/IBinder;", (void*)rpcConnect},
         {"serve", "(Ljava/lang/String;Landroid/os/IBinder;IILjava/lang/String;)Z", (void*)rpcServe},
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
+        {"connectTo", "(Ljava/lang/String;II)I", (void*)rpcConnectTo},
         {"checked", "(I)V", (void*)rpcChecked},
         {"forking", "()J", (void*)rpcForking},
         {"forked", "(II)V", (void*)rpcForked},
