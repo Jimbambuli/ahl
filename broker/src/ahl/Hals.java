@@ -286,19 +286,14 @@ final class Hals {
     }
 
     /** The control messages of init (ctl.start, ctl.stop, ctl.restart NAME) from the property service (ahl_property_area: one NAME=VALUE line per connection) for the native services this world started; handled one after another on their own thread, as init queues them. */
-    private static android.net.LocalSocket control;
 
     static void serveControl() throws java.io.IOException {
-        android.net.LocalSocket l = control = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
-        l.bind(new android.net.LocalSocketAddress("/dev/socket/ahl_control", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+        Server srv = new Server("/dev/socket/ahl_control", android.net.LocalSocket.SOCKET_STREAM);
         java.util.concurrent.ExecutorService handler = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "hals-control"); t.setDaemon(true); return t;
         });
-        Thread t = new Thread(() -> {
-            for (;;) {
-                android.net.LocalSocket c;
-                try { c = srv.accept(); } catch (java.io.IOException e) { D.warn("hals: control: accept: " + e); return; }
+        D.thread("hals-control-accept", () -> {
+            for (android.net.LocalSocket c; (c = srv.accept()) != null; ) {
                 try (android.net.LocalSocket cc = c;
                         java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
                     String m = r.readLine();
@@ -308,9 +303,7 @@ final class Hals {
                     } else if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
                 } catch (java.io.IOException e) { D.warn("hals: control: " + e); }
             }
-        }, "hals-control-accept");
-        t.setDaemon(true);
-        t.start();
+        });
     }
 
     /** The property service's question for a sender in the system packages' sandbox ("ahl.context_of=PID"): "UID CONTEXT", the uid the system zygote forked the process for and the SELinux context seapp_contexts gives it: radio for uid radio, nfc for uid nfc, system_app for uid system; AOSP's policy decides each property. "-" for every other uid, "-1 -" without a record. */

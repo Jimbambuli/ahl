@@ -5,29 +5,13 @@ import java.util.List;
 
 /** The sockets AOSP's ActivityManagerService talks to, served by the device-ART broker: /dev/socket/zygote (process starts handed to the app's own zygote in its sandbox) and the WebView zygote's socket. */
 final class SystemZygote {
-    private static android.net.LocalSocket zygote;
-
     static void serveZygote() throws java.io.IOException {
-        android.net.LocalSocket l = zygote = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
-        l.bind(new android.net.LocalSocketAddress("/dev/socket/zygote", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
-        daemon("zygote", () -> {
-            for (;;) try {
-                android.net.LocalSocket c = srv.accept();
-                daemon("zygote-connection", () -> zygoteConnection(c, null));
-            } catch (java.io.IOException e) { D.warn("system zygote: accept: " + e); return; }
-        });
+        new Server("/dev/socket/zygote", android.net.LocalSocket.SOCKET_STREAM).serve("zygote", Integer.MAX_VALUE, c -> zygoteConnection(c, null));
     }
 
     private static final String EXEMPTIONS = "--set-api-denylist-exemptions";
     /** ActivityManagerService's exemptions of hidden APIs (hidden_api_blacklist_exemptions): every app's zygote gets them before its next fork */
     private static volatile List<String> exemptions = List.of();
-
-    private static void daemon(String name, Runnable r) {
-        Thread t = new Thread(r, name);
-        t.setDaemon(true);
-        t.start();
-    }
 
     /** one ZygoteProcess connection: commands "argc\nargs..."; child: of a child zygote (null: of /dev/socket/zygote) */
     private static void zygoteConnection(android.net.LocalSocket c, Child child) {
@@ -214,8 +198,6 @@ final class SystemZygote {
         AppZygote z;
         String real;
         int pid;   // of an app's: as seen here
-        // kept: a collected LocalSocket closes its descriptor (LocalSocketImpl.finalize), so the WebView zygote's connections were refused and no renderer started
-        android.net.LocalSocket socket;
 
         int preload(List<String> args) throws java.io.IOException {
             return z.answer(real, pid, args, 4);
@@ -290,23 +272,19 @@ final class SystemZygote {
 
     /** served until the child zygote or its sandbox ends; then its socket in the sandbox goes too */
     private static void serveChild(Child child, int inner) throws java.io.IOException {
-        java.io.File path = new java.io.File(child.name);
-        path.getParentFile().mkdirs(); path.delete();
-        android.net.LocalSocket l = child.socket = new android.net.LocalSocket();
-        l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
-        daemon("zygote-child", () -> {
-            for (;;) try {
-                android.net.LocalSocket c = srv.accept();
-                daemon("zygote-child-connection", () -> zygoteConnection(c, child));
-            } catch (java.io.IOException e) { return; }
-        });
+        Server srv = serveChild(child);
         child.z.childEnds.put(inner, () -> {
             D.log("system zygote: child zygote " + child.name + " ended");
-            try { srv.close(); l.close(); } catch (java.io.IOException e) { }
-            path.delete();
+            srv.closeAll();
             new java.io.File(child.real).delete();
         });
+    }
+
+    private static Server serveChild(Child child) throws java.io.IOException {
+        new java.io.File(child.name).getParentFile().mkdirs();
+        Server srv = new Server(child.name, android.net.LocalSocket.SOCKET_STREAM);
+        srv.serve("zygote-child", Integer.MAX_VALUE, c -> zygoteConnection(c, child));
+        return srv;
     }
 
     /** --start-child-zygote: the child's socket is served here at the path ZygoteProcess names (a filesystem socket, since AOSP's abstract one would be open to every process in the host's network namespace); any other name is refused. The pid of its placeholder process, or -1 */
@@ -316,24 +294,13 @@ final class SystemZygote {
             for (String a : args) if (a.startsWith("--zygote-socket=")) child.name = a.substring(16);
             if (child.name == null || !child.name.matches(CHILD_DIR + "[0-9a-f-]{36}"))
                 throw new IllegalArgumentException("child zygote socket " + child.name + ": not " + CHILD_DIR + "UUID");
-            java.io.File path = new java.io.File(child.name);
-            path.getParentFile().mkdirs(); path.delete();
-            android.net.LocalSocket l = child.socket = new android.net.LocalSocket();
-            l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+            Server srv = serveChild(child);
             Process holder = new ProcessBuilder("/system/bin/sleep", "2147483647").redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null")).start();
-            daemon("zygote-child", () -> {
-                for (;;) try {
-                    android.net.LocalSocket c = srv.accept();
-                    daemon("zygote-child-connection", () -> zygoteConnection(c, child));
-                } catch (java.io.IOException e) { return; }
-            });
-            daemon("zygote-child-holder", () -> {
+            D.thread("zygote-child-holder", () -> {
                 for (;;) try { holder.waitFor(); break; } catch (InterruptedException e) { }
                 D.log("system zygote: child zygote " + child.name + " ended");
-                try { srv.close(); l.close(); } catch (java.io.IOException e) { }
-                path.delete();
+                srv.closeAll();
             });
             int pid = pid(holder);
             D.log("system zygote: child zygote " + child.name + " served here, placeholder pid " + pid);

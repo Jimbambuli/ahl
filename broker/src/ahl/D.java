@@ -27,6 +27,12 @@ public final class D {
         f.setAccessible(true); f.set(null, sm);
     }
 
+    static void thread(String name, Runnable r) {
+        Thread t = new Thread(r, name);
+        t.setDaemon(true);
+        t.start();
+    }
+
     static long ms(long t0) { return (System.nanoTime() - t0) / 1000000; }
 
     static final boolean FP = new java.io.File("/.flatpak-info").exists();

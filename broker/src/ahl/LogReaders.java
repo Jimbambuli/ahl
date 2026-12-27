@@ -10,8 +10,7 @@ final class LogReaders {
     private static final java.util.Map<Integer, java.util.List<Owner>> OWNERS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<Integer, Boolean> NONE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<Long, Integer> TIDS = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<String, android.net.LocalServerSocket> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<String, android.net.LocalSocket> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Server> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int MAX = 5 * 1024;   // LOGGER_ENTRY_MAX_LEN
     private static final int ROOT = 0, SYSTEM = 1000, LOG = 1007, SECURITY = 6, EVENTS = 2;
 
@@ -65,18 +64,9 @@ final class LogReaders {
     static String serve(String name, int uid) {
         String path = Broker.sockDir + "/" + name + ".logdr";
         try {
-            new java.io.File(path).delete();
-            android.net.LocalSocket l = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_SEQPACKET);
-            l.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
-            KEPT.put(path, l);
+            Server srv = new Server(path, android.net.LocalSocket.SOCKET_SEQPACKET);
             SERVED.put(path, srv);
-            daemon("logdr " + name, () -> {
-                for (;;) try {
-                    android.net.LocalSocket c = srv.accept();
-                    daemon("logdr reader " + name, () -> reader(c, uid));
-                } catch (java.io.IOException e) { return; }
-            });
+            srv.serve("logdr " + name, Integer.MAX_VALUE, c -> reader(c, uid));
             return path;
         } catch (java.io.IOException e) {
             D.log("log readers: no logdr " + path + ": " + e);
@@ -85,12 +75,8 @@ final class LogReaders {
     }
 
     static void stop(String path) {
-        android.net.LocalServerSocket srv = path == null ? null : SERVED.remove(path);
-        if (srv == null) return;
-        try { srv.close(); } catch (java.io.IOException e) { }
-        android.net.LocalSocket l = KEPT.remove(path);
-        try { if (l != null) l.close(); } catch (java.io.IOException e) { }
-        new java.io.File(path).delete();
+        Server srv = path == null ? null : SERVED.remove(path);
+        if (srv != null) srv.closeAll();
     }
 
     private static void reader(android.net.LocalSocket c, int sandboxUid) {
@@ -203,11 +189,5 @@ final class LogReaders {
     private static long number(String cmd, String key) {
         String w = word(cmd, key);
         try { return w == null ? 0 : Long.parseLong(w); } catch (NumberFormatException e) { return 0; }
-    }
-
-    private static void daemon(String name, Runnable r) {
-        Thread t = new Thread(r, name);
-        t.setDaemon(true);
-        t.start();
     }
 }
