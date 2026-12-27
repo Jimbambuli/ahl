@@ -14,8 +14,8 @@
 #        ahl --setup-aurora | --setup-microg | --setup-auth | --setup-sandbox | --version | --help
 #        (--setup-auth: once, with sudo: polkit's action of AHL on the desktop, so that its password confirms a key of
 #        Android where the desktop has no fingerprint reader)
-#        (--setup-sandbox: once, with sudo, where Ubuntu's AppArmor keeps AHL from its sandboxes: a profile for this file;
-#        started from the desktop, AHL offers it in a window)
+#        (--setup-sandbox: once, with sudo, what the system still needs so a window shows: where Ubuntu's AppArmor keeps AHL from its
+#        sandboxes, a profile for this file; where /dev/udmabuf is closed to the session, a udev rule. Started from the desktop, AHL offers it in a window)
 #        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
@@ -352,10 +352,11 @@ uninstall() {
     k=${f##*/}; k=${k%.desktop}; rm -f "$f" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; done
   menu_changed
   f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! mine "$f" || rm -f "$f"
-  # what root installed: AppArmor's profile and polkit's action
+  # what root installed: AppArmor's profile, the udev rule for /dev/udmabuf, and polkit's action
   [ ! -f $SANDBOX_PROFILE ] || ! grep -q '^profile ahl ' $SANDBOX_PROFILE || root+=($SANDBOX_PROFILE)
+  [ ! -f $UDEV_RULE ] || ! grep -q udmabuf $UDEV_RULE || root+=($UDEV_RULE)
   [ ! -f $policy ] || root+=($policy)
-  [ ${#root[@]} = 0 ] || as_root sh -c 'for f; do case $f in */apparmor.d/*) apparmor_parser -R "$f";; esac; rm -f "$f"; done' sh "${root[@]}" || echo "ahl: left, root rights are needed: ${root[*]}" >&2
+  [ ${#root[@]} = 0 ] || as_root sh -c 'u=; for f; do case $f in */apparmor.d/*) apparmor_parser -R "$f";; */rules.d/*) u=1;; esac; rm -f "$f"; done; [ -z "$u" ] || { udevadm control --reload && udevadm trigger /dev/udmabuf; }' sh "${root[@]}" || echo "ahl: left, root rights are needed: ${root[*]}" >&2
   [ ! -L "$CLI" ] || rm -f "$CLI"
   if [ $1 = purge ]; then
     n=$(readlink -f $W)

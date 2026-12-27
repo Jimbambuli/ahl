@@ -18,26 +18,50 @@ host_ready() {
     HOST_NEED="userns sudo sysctl -w $p=$v" HOST_MISSING="user namespaces are switched off, AHL needs them for its sandboxes: sudo sysctl -w $p=$v (for good: in a file in /etc/sysctl.d)"; return 1
   done
   vulkan_driver || { HOST_NEED=vulkan HOST_MISSING="there is no Vulkan driver (Mesa's package: mesa-vulkan-drivers)"; return 1; }
-  # Ubuntu lets only programs with an AppArmor profile make user namespaces; asked only there: a sandbox in a sandbox, as the world's
-  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" = 0 ] && return 0
-  p=$(command -v bwrap); "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null && return 0
-  HOST_NEED=allow HOST_MISSING="AppArmor on this system keeps AHL from its sandboxes. Run once in a terminal (it asks for your sudo password): $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
+  # Two one-time setups that ask for the password together in the one window (setup_sandbox): an AppArmor profile where the system lets only
+  # programs it knows make user namespaces (a sandbox in a sandbox, as the world's), and a udev rule where /dev/udmabuf, which Android's
+  # graphics buffers come from, is closed to the session. Each only where it is still needed; a window never shows otherwise.
+  local need=
+  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" != 0 ]; then
+    p=$(command -v bwrap)
+    "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null || need="AppArmor keeps AHL from its sandboxes"
+  fi
+  ! udmabuf_closed || need="${need:+$need, and }/dev/udmabuf is closed to you"
+  [ -z "$need" ] && return 0
+  HOST_NEED=allow HOST_MISSING="AHL needs a one-time setup that asks for your password ($need). Press Allow in the window, or run in a terminal: $(printf %q "${AHL_CLI:-$T/broker/ahl}") --setup-sandbox"; return 1
 }
 AHL_GLIBC=2.39   # the oldest the package runs with (appimage/build.sh)
 # a Vulkan driver where the world sees it (/usr and /etc), or named by the environment
 vulkan_driver() { [ -n "$VK_DRIVER_FILES$VK_ICD_FILENAMES" ] || compgen -G '/usr/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/usr/local/share/vulkan/icd.d/*.json' > /dev/null || compgen -G '/etc/vulkan/icd.d/*.json' > /dev/null; }
 # as_root CMD...: with sudo at a terminal, else with the desktop's password window
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
-# setup_sandbox: an AppArmor profile that allows user namespaces for the AppImage's file, and nothing else to anyone else (its own bwrap has no profile and keeps this one)
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
+UDEV_RULE=/etc/udev/rules.d/70-ahl.rules
+# /dev/udmabuf (Android's graphics buffers come from it) is there but closed to us: a udev rule (uaccess) would open it to the session at the screen
+udmabuf_closed() { [ -e /dev/udmabuf ] && ! { [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ]; }; }
+# setup_sandbox: in one password prompt, what this system still needs so the sandboxes run and a window shows -- an AppArmor profile that lets
+# the AppImage's file make user namespaces (and nothing to anyone else, its own bwrap has no profile and keeps this one), and a udev rule that
+# opens /dev/udmabuf to the session. Each only where it is missing; both take effect at once, without a restart.
 setup_sandbox() {
-  local f=$SANDBOX_PROFILE t
-  [ -n "$AHL_CLI" ] || failed 1 "--setup-sandbox is for the AppImage"
-  [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] || { echo "ahl: not needed on this system"; return; }
-  [[ $AHL_CLI != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "rename the AppImage: its path has characters AppArmor reads as a pattern"
-  t=$(mktemp); printf 'abi <abi/4.0>,\nprofile ahl "%s" flags=(unconfined) {\n  userns,\n}\n' "$AHL_CLI" > $t
-  as_root sh -c 'install -m 644 "$1" "$2" && apparmor_parser -r "$2"' sh $t $f || { rm -f $t; failed 1 "AppArmor's profile not installed: ${HOST_MISSING:-no root rights}"; }
-  rm -f $t; echo "ahl: AppArmor's profile of AHL is set up ($f) for $AHL_CLI; run this again after moving the file"
+  local prof= t rule= p
+  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" != 0 ] && [ -n "$AHL_CLI" ]; then
+    p=$(command -v bwrap)
+    if ! "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null; then
+      [[ $AHL_CLI != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "rename the AppImage: its path has characters AppArmor reads as a pattern"
+      t=$(mktemp); printf 'abi <abi/4.0>,\nprofile ahl "%s" flags=(unconfined) {\n  userns,\n}\n' "$AHL_CLI" > $t; prof=$t
+    fi
+  fi
+  udmabuf_closed && rule=1
+  [ -n "$prof$rule" ] || { echo "ahl: the sandbox setup is already in place"; return; }
+  # one call, one password: a copy of the profile (root may not read the AppImage's own FUSE mount), the rule by its fixed text
+  as_root sh -c '
+    [ -z "$1" ] || { install -m 644 "$1" "$2" && apparmor_parser -r "$2"; } || exit 1
+    [ -z "$3" ] || { printf "%s\n" '\''KERNEL=="udmabuf", TAG+="uaccess"'\'' > "$3" && chmod 644 "$3" && udevadm control --reload && udevadm trigger /dev/udmabuf; } || exit 1
+  ' sh "$prof" "$SANDBOX_PROFILE" "${rule:+$UDEV_RULE}" || { [ -z "$prof" ] || rm -f "$prof"; failed 1 "the sandbox setup did not finish: ${HOST_MISSING:-no root rights}"; }
+  [ -z "$prof" ] || rm -f "$prof"
+  echo "ahl: the sandbox setup is done"
+  [ -z "$prof" ] || echo "ahl: AppArmor's profile is at $SANDBOX_PROFILE for $AHL_CLI; run this again after moving the file"
+  [ -z "$rule" ] || echo "ahl: a udev rule at $UDEV_RULE opens /dev/udmabuf to you"
 }
 
 # session_env NAME: does a variable of the desktop's session reach the world? What the session and graphics drivers need, nothing else (tokens, agents' sockets)

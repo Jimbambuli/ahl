@@ -47,6 +47,14 @@ need() { ( . $R/broker/host.sh; T=$R; running() { return 1; }; command() { :; };
 chk "a glibc too old, another C library" '! need "AHL_CLI=x; getconf() { echo glibc 2.35; }" && grep -q "^glibc 2.39|.*has 2.35" $W/out && ! need "AHL_CLI=x; getconf() { return 1; }" && grep -q "another C library" $W/out'
 chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulkan|" $W/out'
 chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
+chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why" '! need "vulkan_driver() { :; }; udmabuf_closed() { :; }" && grep -q "^allow|.*udmabuf is closed to you" $W/out'
+
+# setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf
+printf '#!/bin/bash\n:\n' > $W/bin/apparmor_parser; printf '#!/bin/bash\n:\n' > $W/bin/udevadm; chmod 755 $W/bin/apparmor_parser $W/bin/udevadm
+sed -n '/^udmabuf_closed()/p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh
+chk "--setup-sandbox: only /dev/udmabuf closed: a udev rule, made and reloaded in one root call, no profile" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof UDEV_RULE=$W/rule AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -qx '"'"'KERNEL=="udmabuf", TAG+="uaccess"'"'"' $W/rule && [ ! -e $W/prof ])'
+chk "--setup-sandbox: AppArmor and /dev/udmabuf both needed: the profile and the rule in the same root call, one password" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof2 UDEV_RULE=$W/rule2 AHL_CLI=$W/new.AppImage; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; cat() { echo 1; }; command() { echo /bin/false; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -q new.AppImage $W/prof2 && grep -q userns $W/prof2 && grep -q udmabuf $W/rule2)'
+chk "--setup-sandbox: nothing closed: no root call, nothing written" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof3 UDEV_RULE=$W/rule3 AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { return 1; }; setup_sandbox && [ $n = 0 ] && [ ! -e $W/prof3 ] && [ ! -e $W/rule3 ] && grep -q "already in place" $W/out)'
 
 # the data directory's layout
 settle() { ( . $R/broker/layout.sh; ahl_settle $W/data ); }
