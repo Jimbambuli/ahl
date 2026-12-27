@@ -77,14 +77,14 @@ fetch() {
   mv "$2.part" "$2"
 }
 
-# the AppImage; a release's with a signature beside it. Its updates: ahl-ARCH.AppImage.zsync at the fixed address of the update site (pages), which names the
+# the AppImage; a release's signed in itself (for its updates) and with a signature beside it (for people). Its updates: ahl-ARCH.AppImage.zsync at the fixed address of the update site (pages), which names the
 # file of that release on GitHub, whatever other releases (the WebView's) or betas there are; without AHL_UPDATE_URL it has no address
 appimage() {
   local f n=ahl-$ARCH.AppImage D=$TL/appimage
   mkdir -p $D $O
-  for f in $AI_RUNTIME $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  for f in $AI_RUNTIME $AI_TOOL $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
   [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
-  run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
+  run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
     bash $R/appimage/build.sh $T $AIW $D || die "the AppImage was not built"
   rm -f $O/$n.asc $O/$n.zsync; mv $AIW/$n $O/; [ ! -f $AIW/$n.zsync ] || mv $AIW/$n.zsync $O/
   [ -z "${AHL_UPDATE_KEY:-}" ] || gpg --homedir $GH --batch --yes --armor --detach-sign -u $KEY -o $O/$n.asc $O/$n || die "the AppImage is not signed"
@@ -370,6 +370,8 @@ case $1 in
     if [ -f $O/ahl-$ARCH.AppImage ]; then   # what the AppImage has beside the tree
       printf '\nThe AppImage (runtime/appimage): the released archives, bubblewrap with runtime/appimage/bubblewrap-allow-new-privs.diff\n' >> $O/sources/SOURCES.txt
       for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
+      echo "appimageupdatetool in it is the released one of AppImageUpdate; its sources, and those of the libraries beside it that ask for them:" >> $O/sources/SOURCES.txt
+      mkdir -p $TL/appimage; for f in $AI_TOOL_SOURCES; do fetch "${AI_URL[$f]}" $TL/appimage/$f ${AI_SHA[$f]}; cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
       (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
     fi
     say "sources done in $(( $(date +%s) - t )) s: $O/sources";;

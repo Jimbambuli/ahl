@@ -203,6 +203,8 @@ Connections AHL makes by itself, without an app of yours:
 
 - `microg.org`, only if you switch it on (AHL Settings, Google services) and microG is installed: at most once in 24 hours, when AHL Settings opens, whether there is a newer version.
 
+- the update site (GitHub), only when you press "Look now" or choose how often in AHL Settings, Updates: whether there is a newer AHL.
+
 ## The AppImage
 
 `make-ahl package` makes `ahl-x86_64.AppImage`, with its `.zsync` if `AHL_UPDATE_URL` is set. It needs a desktop with glibc 2.39 or
@@ -220,7 +222,9 @@ unpacks it, `squashfs-root/AppRun` starts it).
   matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
 - Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile, the udev rule
   and polkit's action go; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
-- Updates: `AppImageUpdate` or `appimageupdatetool` on the file. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync`), which names
+- Updates: AHL Settings, Updates. AppImageUpdate's `appimageupdatetool`, part of the AppImage, loads only what differs and takes a file only with a signature of the
+  same key; GnuPG's `gpg` has to be installed. The new file takes the old one's place and runs from AHL's next start on; the old one stays beside it as
+  `ahl-ARCH-old.AppImage`: to go back, start it. Only an AppImage built with `AHL_UPDATE_KEY` and `AHL_UPDATE_URL` has updates. `AppImageUpdate` on the file does the same. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync`), which names
   the file of the newest AHL release; built without `AHL_UPDATE_URL` it has none and there is no `.zsync`.
 
 ## A release

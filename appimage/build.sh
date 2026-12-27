@@ -5,6 +5,7 @@
 #   glibc, the Vulkan driver, libva, PipeWire's, PulseAudio's and GLib's libraries, bash, coreutils, unzip.
 #   env AI_ARCH: the tree's architecture (default: this machine's); another one's SDK runs with qemu-user (binfmt_misc)
 #   AI_STARTER: AHL Settings' APK (default: the tree's starter/, if any); AI_TRACES=stop|warn, AI_TRACE_PATHS: paths and names of this machine looked for (tools/buildpaths.py)
+#   AI_SIGN_HOME, AI_SIGN_KEY: a GnuPG home and its key the AppImage is signed with, in itself (sign.sh); only a signed one with an address gets updates (broker/update.sh)
 #   AI_UPDATE: the update address in the AppImage (empty: none), AI_FILE_URL: where the file itself will be, for its .zsync (default: beside it), AI_LEVEL: zstd's level (default 19), AI_GLIBC: the oldest glibc (default 2.39)
 set -e
 T=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=${AI_ARCH:-$(uname -m)}; R=$H/..
@@ -42,7 +43,14 @@ flatpak build --unshare=network $S bash /app/host/hostlibs.sh /app/host > $WK/ho
 cp $S/files/host/bin/* $S/files/bin/ahl_vaapi_codec $A/ahl/own/bin/
 cp $S/files/bin/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
 cp $S/files/lib/libjpeg.so.62 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
-flatpak build --unshare=network --filesystem=$WK $S bash -c 'find "$@" -type f -exec sh -c '\''[ "$(head -c4 "$1" | tail -c3)" != ELF ] || strip --strip-unneeded "$1"'\'' - {} \;' - $A/ahl/{broker,own,venus}
+# AppImageUpdate's tool (broker/update.sh): of its AppImage the program and the libraries it loads that a desktop may lack or has with another soname; update/key: updates are possible
+o=$(readelf -hW $SRC/$AI_TOOL | awk '/Start of section headers/ {a = $5} /Size of section headers/ {b = $5} /Number of section headers/ {c = $5} END {print a + b * c}')
+P=$WK/updatetool; [ ! -e $P ] || rm -rf --one-file-system $P
+unsquashfs -q -n -o $o -d $P $SRC/$AI_TOOL usr/bin/appimageupdatetool usr/lib/lib{appimageupdate.so,ssl.so.1.1,crypto.so.1.1,gcrypt.so.20,gpgme.so.11,assuan.so.0} usr/share/doc/lib{ssl1.1,gcrypt20,gpgme11,assuan0} > /dev/null
+mkdir $A/ahl/update; mv $P/usr/bin $P/usr/lib $A/ahl/update/
+UL=$A/share/licenses/$ID/appimageupdate; mkdir -p $UL; cp $H/licenses-appimageupdate $UL/LICENSE; for f in ssl1.1 gcrypt20 gpgme11 assuan0; do cp $P/usr/share/doc/lib$f/copyright $UL/lib$f; done
+[ -z "$AI_UPDATE" ] || [ -z "$AI_SIGN_KEY" ] || echo "$AI_SIGN_KEY" > $A/ahl/update/key
+flatpak build --unshare=network --filesystem=$WK $S bash -c 'find "$@" -type f -exec sh -c '\''[ "$(head -c4 "$1" | tail -c3)" != ELF ] || strip --strip-unneeded "$1"'\'' - {} \;' - $A/ahl/{broker,own,venus,update}
 
 # every program and library for the system's glibc runs on the oldest one named
 bad=0; while read -r f; do
@@ -50,7 +58,7 @@ bad=0; while read -r f; do
   v=$(readelf -VW "$f" | grep -oE 'GLIBC_(ABI_[A-Z0-9_]+|[0-9.]+)' | sort -uV | tail -1)
   case $v in GLIBC_ABI_DT_RELR) v=;; GLIBC_ABI*) ;; *) [ "$(printf '%s\n' ${v#GLIBC_} ${AI_GLIBC:-2.39} | sort -V | tail -1)" != ${AI_GLIBC:-2.39} ] || v=;; esac
   [ -z "$v" ] || { echo "appimage: ${f#$A/} needs $v" >&2; bad=1; }
-done < <(find $A/ahl/{bin,broker,own,venus} -type f)
+done < <(find $A/ahl/{bin,broker,own,venus,update} -type f)
 [ $bad = 0 ] || exit 1
 
 # the licence texts of all that is in it: a file without a licence ends the build
@@ -72,6 +80,7 @@ if [ -n "$AI_UPDATE" ]; then
   read -r off size < <(readelf -SW $SRC/$AI_RUNTIME | sed -n 's/.*\.upd_info *PROGBITS *[0-9a-f]* \([0-9a-f]*\) \([0-9a-f]*\) .*/\1 \2/p')
   [ -n "$off" ] && [ ${#AI_UPDATE} -lt $((16#$size)) ] || { echo "appimage: no room for the update address" >&2; exit 1; }
   printf %s "$AI_UPDATE" | dd of=$I bs=1 seek=$((16#$off)) conv=notrunc status=none
+  [ -z "$AI_SIGN_KEY" ] || bash $H/sign.sh $I $AI_SIGN_HOME $AI_SIGN_KEY
   (cd $WK && flatpak build --unshare=network --filesystem=$WK $S /app/bin/zsyncmake -u ${AI_FILE_URL:-${I##*/}} -o $I.zsync $I)
 fi
 echo "appimage: $I, $(stat -c %s $I) bytes"

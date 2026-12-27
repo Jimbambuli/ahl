@@ -49,6 +49,8 @@ file ahl/broker/*                   ahl
 file ahl/own/*                      ahl
 file ahl/data/*                     ahl
 file ahl/components.txt             ahl
+file ahl/update/key                 ahl
+file ahl/update/*                   appimageupdate
 file ahl/venus/*                    virglrenderer
 file ahl/starter/ahl-settings.apk   apk
 file AppRun                         ahl
@@ -60,6 +62,7 @@ text xdg-dbus-proxy  share/licenses/io.github.Jimbambuli.AHL/xdg-dbus-proxy/COPY
 text ffmpeg          share/licenses/io.github.Jimbambuli.AHL/ffmpeg/COPYING.LGPLv2.1 share/licenses/io.github.Jimbambuli.AHL/ffmpeg/LICENSE.md
 text pcsc-lite       share/licenses/io.github.Jimbambuli.AHL/pcsc-lite/COPYING
 text libjpeg         share/licenses/io.github.Jimbambuli.AHL/jpeg/LICENSE.md
+text appimageupdate  share/licenses/io.github.Jimbambuli.AHL/appimageupdate/LICENSE share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libssl1.1 share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libgcrypt20 share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libgpgme11 share/licenses/io.github.Jimbambuli.AHL/appimageupdate/libassuan0 share/licenses/io.github.Jimbambuli.AHL/ffmpeg/COPYING.LGPLv2.1
 text libepoxy        share/licenses/io.github.Jimbambuli.AHL/libepoxy/COPYING
 text virglrenderer   ahl/venus/licenses/COPYING
 # AOSP's color library in the broker (components/broker.sh), both parts Apache 2.0
