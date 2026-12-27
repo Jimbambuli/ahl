@@ -30,6 +30,13 @@
 set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
 D=${XDG_DATA_HOME:-$HOME/.local/share}
+# a double click has no terminal: the desktop shows it
+tell_desktop() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+  --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${1//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true; }
+# the scripts and the sandboxes take paths without spaces only: said before anything is made there
+case $T in *[[:space:]]*) NO="AHL cannot run from $T: a path with a space. $([ -z "$AHL_CLI" ] || echo "Give the AppImage a name without one: ${AHL_CLI##*/}")";; esac
+case ${AHL_HOME:-$D} in *[[:space:]]*) [ -f /.flatpak-info ] || NO="AHL's data cannot be in ${AHL_HOME:-$D}: a path with a space (AHL_HOME names another directory)";; esac
+[ -z "$NO" ] || { echo "ahl: $NO" >&2; [ -t 2 ] || tell_desktop "$NO"; exit 1; }
 . $T/broker/layout.sh; . $T/broker/host.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
 # In a Flatpak the portal passes a sub-sandbox the directories in the sandbox directory by name (layout.sh: ahl_expose); others each take a descriptor, over the session bus's limit of 16 per message
 if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
@@ -277,13 +284,11 @@ install_files() {
     *) failed 1 "$p";;
   esac
 }
-# a double click has no terminal: the desktop shows it
 failed() {
   echo "ahl: $2" >&2
   splash_tell "error $2"; exec 8>&-   # the next start does not wait for the message
   splash_end 600   # its message until it is closed
-  [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
+  [ -t 2 ] || [ -z "$TELL" ] || tell_desktop "$2"
   exit $1
 }
 
