@@ -10,7 +10,7 @@ def chk(what, ok, more=""):
     line = ("ok   " if ok else "FAIL ") + what + ("" if ok and not more else f" ({more})"); print(line, flush=True); summary.write(line + "\n"); summary.flush(); bad |= not ok
 
 class Daemon(threading.Thread):
-    """FUSE over the socket for LOWER: names with "hang" are never answered, "slow" after 1.5 s, "secret" is read changed (no descriptor) for uids in self.redact"""
+    """FUSE over the socket for LOWER: names with "hang" are never answered, "slow" after 1.5 s, "secret" is read changed (no descriptor) for uids in self.redact, "film" is read from the file beside it, FILM.out"""
     base = 1 << 40
     def __init__(self):
         super().__init__(daemon=True)
@@ -75,7 +75,7 @@ class Daemon(threading.Thread):
             self.reply(u)
         elif op in (14, 35):
             if op == 35: fl, mode = struct.unpack("<II", b[:8]); p = text(16); fd = os.open(LOWER + p, os.O_RDWR | os.O_CREAT | fl & os.O_EXCL | fl & os.O_TRUNC, mode & 0o777)
-            else: self.opens.append((uid, p)); fl = struct.unpack("<I", b[:4])[0]; fd = os.open(LOWER + p, (os.O_RDWR if fl & 3 else os.O_RDONLY) | fl & os.O_TRUNC)
+            else: self.opens.append((uid, p)); fl = struct.unpack("<I", b[:4])[0]; fd = os.open(LOWER + p, (os.O_RDWR if fl & 3 else os.O_RDONLY) | fl & os.O_TRUNC) if "film" not in p else os.open(LOWER + p + ".out", 0)
             secret = "secret" in p and uid in self.redact; self.next += 16; fh = self.next; self.files[fh] = (fd, secret)
             self.reply(u, 0, (self.entry(p) if op == 35 else b"") + struct.pack("<QIi", fh, 2 | (0 if secret else 128), 0 if secret else fd), None if secret else fd)
         elif op == 15: fh, off, n = struct.unpack("<QQI", b[:20]); d = os.pread(self.files[fh][0], n, off); self.reply(u, 0, b"x" * len(d) if self.files[fh][1] else d)
@@ -189,6 +189,12 @@ f = "/s/0/Download/secret.jpg"
 for x in range(3): print(open(f).read(), flush=True); sys.stdin.readline()"""], wait=False)
     r = [p.stdout.readline().strip()]; D.redact = set(); p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip()); D.redact = {10101}; p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip()); p.communicate("\n", timeout=20); D.redact = set()
     chk("changed content never comes from the page cache, nor the real one after a permission's end", r == ["xxxx", "real", "xxxx"], str(r))
+    # what is read is another file (a converted video), longer or shorter than the one the attributes are of
+    for x, y in ("film1", 9000), ("film2", 100): open(f"{LOWER}/0/Download/{x}", "wb").write(b"o" * 5000); open(f"{LOWER}/0/Download/{x}.out", "wb").write(b"c" * y)
+    r = app(["""for x in "film1", "film2":
+    for i in 1, 2: d = open("/s/0/Download/" + x, "rb").read(); print(len(d), len(d.strip(b"c")))"""])
+    chk("a file whose content MediaProvider takes from another, of another size: read whole", r.split() == ["9000", "0"] * 2 + ["100", "0"] * 2, r)
+    for x in "film1", "film2": os.unlink(f"{LOWER}/0/Download/{x}"); os.unlink(f"{LOWER}/0/Download/{x}.out")
     # MediaProvider tells of a name that is gone; another app removes, moves and writes
     for x in "g1", "g2", "g3", "g4": open(f"{LOWER}/0/Download/{x}", "w").write("first")
     q = app([f"""import os, sys

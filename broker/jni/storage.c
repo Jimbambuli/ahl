@@ -69,7 +69,7 @@ _Static_assert(sizeof(struct init_in) == 64 && sizeof(struct init_out) == 64, "F
 enum kind { PLAIN, ROOT, VOLUME, ANDROID, DATA, OBB, MEDIA };
 struct mount { int32_t dev, refs, alive, minor; uint32_t uid; char* names; size_t namelen; };
 // up: MediaProvider's number of the directory it is in; stale: its name is gone or another file's by now, which the kernel does not know
-struct node { struct node* next; uint64_t id, far, session, lookups, left, up; struct node *nextfar, *nextname; struct mount* m; enum kind kind; int32_t refs, dead, stale, nudge; char* name; };   // nudge: how often another mount changed the file
+struct node { struct node* next; uint64_t id, far, session, lookups, left, up; struct node *nextfar, *nextname; struct mount* m; enum kind kind; int32_t refs, dead, stale, nudge; uint64_t ino; char* name; };   // nudge: how often another mount changed the file; ino: the lower file its attributes are of
 struct handle { struct handle* next; uint64_t id, far, session; struct mount* m; struct node* n; uint32_t uid; int32_t fd, refs, dir; };
 struct call { uint64_t unique; uint32_t op, uid, tid; int32_t answered, interrupted, cuts; int64_t since; struct mount* m; struct node* n; struct handle* h; enum kind kind; int32_t pin; uint64_t id, up, up2; char *name, *name2; };   // up, name: the entry the call is about; up2, name2: a rename's new one
 struct out { struct out* next; size_t n; char b[]; };
@@ -304,10 +304,11 @@ static int32_t entry(struct call* c, struct fuse_entry_out* e) {
     if (e->nodeid == 0) return ENOENT;
     if (t != S_IFREG && t != S_IFDIR && t != S_IFLNK) { forget_far(e->nodeid, 1); return EIO; }
     if (c->pin) { pinned(c->pin, e->nodeid); e->nodeid = c->pin + 1; }
-    else { struct node* n = entered(c->m, e->nodeid, c->kind, c->up, c->name); e->nodeid = n->id; nudged(n, &e->attr); }
+    else { struct node* n = entered(c->m, e->nodeid, c->kind, c->up, c->name); e->nodeid = n->id; n->ino = e->attr.ino; nudged(n, &e->attr); }
     e->generation = 0; valid(&e->entry_valid, &e->entry_valid_nsec); valid(&e->attr_valid, &e->attr_valid_nsec); own_attr(&e->attr);
     return 0;
 }
+static int32_t is_lower(const struct handle* h) { struct stat s; return h->fd >= 0 && h->n && !fstat(h->fd, &s) && s.st_ino == h->n->ino; }
 static void opened(struct call* c, struct fuse_open_out* o, struct node* n, int32_t* fd) {
     struct handle* h = need(calloc(1, sizeof *h));
     *h = (struct handle){.id = ++ids, .far = o->fh, .session = cur->gen, .m = c->m, .n = n, .uid = c->uid, .fd = *fd, .refs = 1, .dir = c->op == FUSE_OPENDIR};
@@ -315,7 +316,8 @@ static void opened(struct call* c, struct fuse_open_out* o, struct node* n, int3
     *fd = -1; h->next = handles[h->id % BUCKETS]; handles[h->id % BUCKETS] = h;
     // without the lower file's descriptor MediaProvider changes what is read (location taken out, video converted): never into the page cache, which outlives the permission
     o->fh = h->id; o->open_flags &= ~(O_PASSTHROUGH | O_KEEP_CACHE); ((uint32_t*)o)[3] = 0;
-    if (!h->dir && h->fd < 0) o->open_flags |= O_DIRECT_IO;
+    // another file's (the converted video, once there is one): the kernel's size is the original's, by which the page cache would cut or fill it
+    if (!h->dir && (h->fd < 0 || !is_lower(h))) o->open_flags |= O_DIRECT_IO;
     else if (!h->dir && n) {   // its size may be another than the kernel remembers: asked for at the first read
         struct { struct fuse_out_header h; struct fuse_notify_inval_inode_out v; } q = {{sizeof q, FUSE_NOTIFY_INVAL_INODE, 0}, {n->id, -1, 0}}; (void)!write(c->m->dev, &q, sizeof q);
     }
@@ -395,7 +397,7 @@ static void answered(struct session* s, char* b, size_t n, int32_t fd) {
             break;
         case FUSE_OPEN: case FUSE_OPENDIR: if (len < sizeof(struct fuse_open_out)) err = EIO; else opened(c, (void*)o, c->n, &fd); break;
         case FUSE_GETATTR: case FUSE_SETATTR: if (len < sizeof(struct fuse_attr_out)) { err = EIO; break; }
-            struct fuse_attr_out* a = (void*)o; valid(&a->attr_valid, &a->attr_valid_nsec); own_attr(&a->attr); nudged(c->n, &a->attr); break;
+            struct fuse_attr_out* a = (void*)o; valid(&a->attr_valid, &a->attr_valid_nsec); own_attr(&a->attr); if (c->n) c->n->ino = a->attr.ino; nudged(c->n, &a->attr); break;
         case FUSE_READDIRPLUS: len = entries(c, o, len); break;
         default: break;
     }
