@@ -234,19 +234,19 @@ unpacks it, `squashfs-root/AppRun` starts it).
 
 ## A release
 
-From a clone of the released state, without uncommitted changes, `VERSION` and the metainfo's `<release>` (version, date) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
+From a clone of the released state, without uncommitted changes, `VERSION` (`1.0.0-beta.1`, `1.0.0-rc.1`, `1.0.0`) and the metainfo's `<release>` (date; type `development` for a beta or rc, else `stable`) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
 variable means: [docs/signing.md](docs/signing.md).
 
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_REPO_KEY=FILE AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo` and AHL Settings' key
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
 2. `runtime/make-ahl build`, and again with `--arch aarch64`
 3. `runtime/make-ahl package --format all`, and again with `--arch aarch64`: ends if the tree or AHL Settings is not of this version and commit, or if a key is not one of
-   `data/release-keys.txt` (with the first release: enter the lines it prints); asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
+   `data/release-keys.txt` (with the first release: enter the lines it prints, commit them and build again, since the tree has to be of that commit); asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
 5. `runtime/make-ahl pages`: the one update site of both architectures and of both formats. It ends if a part of the other architecture is missing (its installations would
-   lose their updates), or if the site is larger than 1 GB, the limit of GitHub Pages (both architectures together: 821 MB in December 2026)
+   lose their updates), or if the site is larger than 1 GB, the limit of GitHub Pages (both architectures together: 980 MB in December 2026)
 6. install `out/ahl-x86_64.flatpak` (and `ahl-aarch64.flatpak` on an ARM machine) and start it
 7. a release on GitHub with the state's tag and, from `out/`: for each architecture `ahl-ARCH.flatpak` and the AppImage with its `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
