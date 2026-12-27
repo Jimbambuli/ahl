@@ -40,6 +40,8 @@ final class DesktopKey {
     private final LockPatternUtils lpu;
     private final AtomicFile file = new AtomicFile(new File(android.os.Environment.getDataSystemDirectory(), "ahl_desktop_key"));
     private final AtomicFile recovery = new AtomicFile(new File(android.os.Environment.getDataSystemDirectory(), "ahl_desktop_key_recovery"));
+    // written before the lock is set, gone once the two above tell of it: "SALT CHECK", then the recovery file's line
+    private final AtomicFile next = new AtomicFile(new File(android.os.Environment.getDataSystemDirectory(), "ahl_desktop_key_next"));
     private static final String CODE_CHARS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private static final int KDF_ROUNDS = 200000;
     private volatile boolean recover;
@@ -174,12 +176,54 @@ final class DesktopKey {
     private static String hex(byte[] b) { return com.android.internal.util.HexDump.toHexString(b); }
     private static byte[] unhex(String s) { return com.android.internal.util.HexDump.hexStringToByteArray(s); }
 
-    private void writeRecovery(String code, String salt) throws java.security.GeneralSecurityException, IOException {
+    private String recoveryLine(String code, String salt) throws java.security.GeneralSecurityException {
         byte[] ks = random(16), iv = random(12), iv2 = random(12);
         byte[] cred = gcm(javax.crypto.Cipher.ENCRYPT_MODE, codeKey(code, ks, KDF_ROUNDS), iv,
                 hex(hmac("AHL screen lock " + salt)).getBytes(StandardCharsets.UTF_8));
         byte[] c = gcm(javax.crypto.Cipher.ENCRYPT_MODE, hmac("AHL recovery code " + salt), iv2, code.getBytes(StandardCharsets.UTF_8));
-        write(recovery, "v1 " + hex(ks) + " " + KDF_ROUNDS + " " + hex(iv) + " " + hex(cred) + " " + hex(iv2) + " " + hex(c));
+        return "v1 " + hex(ks) + " " + KDF_ROUNDS + " " + hex(iv) + " " + hex(cred) + " " + hex(iv2) + " " + hex(c);
+    }
+
+    /** Sets a new desktop key as the screen lock. An end at any point leaves what the next start needs (settle). */
+    private boolean set(LockscreenCredential old, String code) throws java.security.GeneralSecurityException, IOException {
+        String salt = hex(random(32));
+        write(next, salt + " " + check(salt) + "\n" + recoveryLine(code, salt));
+        try (LockscreenCredential c = credential(salt)) {
+            if (!lpu.setLockCredential(c, old, USER)) { next.delete(); return false; }
+        }
+        keep();
+        return true;
+    }
+    /** next is the screen lock: the files tell so */
+    private void keep() throws IOException {
+        String[] n = nextFile();
+        write(recovery, n[2]);
+        write(file, n[0] + " " + protector() + " " + n[1]);
+        next.delete();
+    }
+    /** salt, check, recovery line; null without one */
+    private String[] nextFile() {
+        try { String[] n = new String(next.readFully(), StandardCharsets.UTF_8).trim().split("[ \n]", 3); return n.length == 3 ? n : null; }
+        catch (IOException e) { return null; }
+    }
+    /** What an end while a key was set left. False: not told yet whether the lock is that key; nothing is deleted then */
+    private boolean settle(boolean secure) throws java.security.GeneralSecurityException, IOException {
+        String[] n = nextFile(), s = salt();
+        if (n != null && secure && (s == null || Long.parseLong(s[1]) != protector())) {
+            Boolean is = isLock(n[0], n[1]);
+            if (is == null) { D.warn("broker: desktop key: not told yet whether the screen lock is the desktop's key"); return false; }
+            if (is) { keep(); D.log("broker: desktop key: the screen lock set before the last end is the desktop's key"); return true; }
+        }
+        next.delete();   // not set, or the files tell of it
+        return true;
+    }
+    /** Whether the desktop's key of this salt is the screen lock; null: another secret than its own, or gatekeeper does not say */
+    private Boolean isLock(String salt, String check) throws java.security.GeneralSecurityException {
+        if (!check.equals(check(salt))) return null;
+        try (LockscreenCredential c = credential(salt)) {
+            VerifyCredentialResponse v = lpu.verifyCredential(c, USER, 0);
+            return v.isMatched() ? Boolean.TRUE : v.isCredCertainlyIncorrect() ? Boolean.FALSE : null;
+        }
     }
 
     private String[] recoveryFile() {
@@ -263,15 +307,12 @@ final class DesktopKey {
     }
 
     private void arrived() {
-        String[] s = salt();
         boolean secure = lpu.isSecure(USER);
         try {
+            if (!settle(secure)) return;
+            String[] s = salt();
             if (!secure) {
-                String salt = hex(random(32)), code = newCode();
-                LockscreenCredential c = credential(salt);
-                if (!lpu.setLockCredential(c, LockscreenCredential.createNone(), USER)) { D.warn("broker: desktop key: LockSettingsService did not set it"); return; }
-                write(file, salt + " " + protector() + " " + check(salt));
-                writeRecovery(code, salt);
+                if (!set(LockscreenCredential.createNone(), newCode())) { D.warn("broker: desktop key: LockSettingsService did not set it"); return; }
                 D.log("broker: desktop key: the screen lock of user 0 is the desktop's key now, with a recovery code");
                 tellKeyguard(TELL_KEY);
                 if (!ctx.getSystemService(android.os.UserManager.class).isUserUnlocked(UserHandle.of(USER))) unlock("the world's start");
@@ -279,6 +320,9 @@ final class DesktopKey {
             }
             if (s == null) { D.log("broker: desktop key: the user's own screen lock: Android's prompt"); return; }
             if (Long.parseLong(s[1]) != protector()) {
+                Boolean is = s.length == 3 ? isLock(s[0], s[2]) : null;
+                if (is == null) { D.log("broker: desktop key: another screen lock than the desktop's key was, its files stay: Android's prompt"); return; }
+                if (is) { write(file, s[0] + " " + protector() + " " + s[2]); unlock("the world's start"); return; }
                 file.delete();
                 recovery.delete();
                 D.log("broker: desktop key: the user's own screen lock since: Android's prompt");
@@ -291,7 +335,7 @@ final class DesktopKey {
                 return;
             }
             if (recoveryFile() == null) {
-                writeRecovery(newCode(), s[0]);
+                write(recovery, recoveryLine(newCode(), s[0]));
                 D.log("broker: desktop key: a recovery code made");
             }
             unlock("the world's start");
@@ -304,6 +348,11 @@ final class DesktopKey {
         FileOutputStream o = f.startWrite();
         try { o.write(s.getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); }
         catch (IOException e) { f.failWrite(o); throw e; }
+        // its name too is on the disk before what follows
+        java.io.FileDescriptor d = null;
+        try { d = android.system.Os.open(f.getBaseFile().getParent(), android.system.OsConstants.O_RDONLY, 0); android.system.Os.fsync(d); }
+        catch (android.system.ErrnoException e) { throw new IOException(e); }
+        finally { if (d != null) try { android.system.Os.close(d); } catch (android.system.ErrnoException e) { } }
     }
 
     private boolean unlock(String why) {
@@ -415,13 +464,10 @@ final class DesktopKey {
             r.arg1 = 1;
             D.log("broker: desktop key: recovery: Android unlocked with the recovery code");
             if (secret.isDone() && !secret.isCompletedExceptionally()) {
-                String salt = hex(random(32)), code = normalize(in.getString("code"));
+                String code = normalize(in.getString("code"));
                 StringBuilder b = new StringBuilder();
                 for (int i = 0; i < 24; i += 4) b.append(i > 0 ? "-" : "").append(code, i, i + 4);
-                LockscreenCredential n = credential(salt);
-                if (lpu.setLockCredential(n, c, USER)) {
-                    write(file, salt + " " + protector() + " " + check(salt));
-                    writeRecovery(b.toString(), salt);
+                if (set(c, b.toString())) {
                     D.log("broker: desktop key: recovery: the screen lock is a new desktop's key now (the same recovery code)");
                 } else D.warn("broker: desktop key: recovery: LockSettingsService did not set the new key");
             } else {

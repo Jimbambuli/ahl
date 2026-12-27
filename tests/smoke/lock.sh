@@ -158,6 +158,14 @@ WKEEP=1 world_stop
 cp $O/logcat.txt $O/e-logcat.txt; cp $O/broker.log $O/e-broker.log; mv $O/log $O/e-log
 HK=$H
 
+# the files as an end of the world right after the lock was set leaves them (the new key noted, not told of yet): world 5b takes it over
+KD=$(find $HK -name ahl_desktop_key -type f | head -1); KD=${KD%/*}; ls $KD > $O/e-files.txt
+read -r KS KP KC < $KD/ahl_desktop_key
+{ echo "$KS $KC"; cat $KD/ahl_desktop_key_recovery; } > $KD/ahl_desktop_key_next; rm $KD/ahl_desktop_key $KD/ahl_desktop_key_recovery
+WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}"
+await 60 eval "[ \"\$(ustate)\" = RUNNING_UNLOCKED ]"; ustate > $O/e2-ustate.txt; dk > $O/e2-key.txt; ls $KD > $O/e2-files.txt
+WKEEP=1 world_stop; cp $O/broker.log $O/e2-broker.log; rm -rf $O/log
+
 # world 6: its data; unlocked with the desktop's key; no fingerprint reader: the desktop's password through polkit
 c reader 0; c pkanswer unregistered
 WH=$HK WORLD_MAX_S=320 world_start "${KENV[@]}"
@@ -301,6 +309,8 @@ chk "world 5: the desktop unlocked: Android unlocked with the desktop's key, no 
   "stepped e-unlocked && grep -aq 'desktop key: the desktop is unlocked: Android unlocked with the desktop.s key' $E && grep -q 'key state secure true locked false' $O/e-keys-unlocked.txt && grep -q 'key use udr = ok 32' $O/e-keys-unlocked.txt && grep -q 'key use auth = ok 32' $O/e-keys-unlocked.txt && ! grep -q 'DesktopKeyguardPrompt' $O/e-activities-unlocked.txt"
 chk "world 5: BiometricPrompt with the device credential: the desktop's reader confirms the desktop's key, the key of each use works with its token (shot-key-prompt.png)" \
   "stepped e-dialog && stepped e-verify && grep -aq 'biometric prompt: the desktop.s key: fingerprint matched' $O/e-logcat.txt && grep -aq 'desktop key: the device credential confirmed' $E && grep -q 'key prompt succeeded 1' $O/e-keyprompt.txt && grep -q 'key prompt op = 32' $O/e-keyprompt.txt"
+chk "world 5b: an end right after the lock was set: the next start knows the desktop's key and its code, nothing is left over" \
+  "grep -aq 'the screen lock set before the last end is the desktop.s key' $O/e2-broker.log && grep -qx RUNNING_UNLOCKED $O/e2-ustate.txt && cmp -s $O/e-key.txt $O/e2-key.txt && ! grep -q 'key_next' $O/e-files.txt $O/e2-files.txt"
 chk "world 6: locked at the start, unlocked with the desktop's key without a prompt; the shell's start goes on, the keys work" \
   "grep -aq 'desktop key: .*Android unlocked with the desktop.s key' $O/f-broker.log && grep -qx RUNNING_UNLOCKED $O/f-ustate.txt && grep -q 'keyguard showing false' $O/f-kg.txt && grep -q 'Status: ok' $O/f-shellstart.txt && grep -q '^rc=0' $O/f-shellstart.txt && ! grep -q 'DesktopKeyguardPrompt' $O/f-activities.txt && grep -q 'key use auth = ok 32' $O/f-keys.txt"
 chk "world 6: no fingerprint reader, no AHL action of polkit: the desktop's password asked, the dialog says how to set it up" \
