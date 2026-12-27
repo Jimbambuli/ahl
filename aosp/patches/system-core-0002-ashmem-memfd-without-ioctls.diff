@@ -3,8 +3,8 @@ libcutils: ashmem on memfd without the ashmem ioctls
 With memfd, ashmem-dev.cpp still expects the kernel to answer ashmem's ioctls
 for it, which only Android's kernels do. If ro.ahl.memfd_without_ashmem is set
 and there is no /dev/ashmem, use memfd without them. Where a seccomp policy
-hides /proc/self/fd, take a descriptor that has seals as a memfd. Other
-devices are unchanged.
+hides /proc/self/fd, take a descriptor with the seals of ashmem's fixed
+size as a memfd. Other devices are unchanged.
 
 diff --git a/libcutils/ashmem-dev.cpp b/libcutils/ashmem-dev.cpp
 --- a/libcutils/ashmem-dev.cpp
@@ -24,14 +24,21 @@ diff --git a/libcutils/ashmem-dev.cpp b/libcutils/ashmem-dev.cpp
      }
  
      if (debug_log) {
-@@ -200,6 +202,10 @@ static bool is_memfd_fd(int fd) {
+@@ -200,11 +202,12 @@ static bool is_memfd_fd(int fd) {
      std::string fd_path = android::base::StringPrintf("/proc/self/fd/%d", fd);
      std::string result;
      if (!android::base::Readlink(fd_path, &result)) {
-+        // Unreadable in a sandboxed process (seccomp); without ashmem only a memfd has seals.
-+        if (access("/dev/ashmem", F_OK) != 0 && android::base::GetBoolProperty("ro.ahl.memfd_without_ashmem", false)) {
-+            return TEMP_FAILURE_RETRY(fcntl(fd, F_GET_SEALS)) != -1;
+-        ALOGE("readlink(%s) failed: %m", fd_path.c_str());
+-        return false;
+-    }
+-
+-    if (!result.starts_with("/memfd:")) {
++        // Unreadable in a sandboxed process (seccomp); without ashmem the seals below tell a memfd.
++        if (access("/dev/ashmem", F_OK) == 0 || !android::base::GetBoolProperty("ro.ahl.memfd_without_ashmem", false)) {
++            ALOGE("readlink(%s) failed: %m", fd_path.c_str());
++            return false;
 +        }
-         ALOGE("readlink(%s) failed: %m", fd_path.c_str());
++    } else if (!result.starts_with("/memfd:")) {
          return false;
      }
+ 
