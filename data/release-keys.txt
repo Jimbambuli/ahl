@@ -1,0 +1,3 @@
+# The keys AHL's releases are signed with, "SHA256 WHAT" a line: of a certificate or an APEX's AVB public key what tools/signatures.py prints, of
+# the Flatpak repository's OpenPGP key its fingerprint with the word repository. An installation takes no update with another key, so
+# make-ahl package ends a release (AHL_RELEASE=1) with a key that is not here. Public values only; entered once, with the first release.
