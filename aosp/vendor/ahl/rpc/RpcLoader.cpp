@@ -421,8 +421,9 @@ int32_t askReader(int32_t fd, const char* path, int32_t flags) {
             sockaddr_un a = {};
             a.sun_family = AF_UNIX;
             strlcpy(a.sun_path, sock, sizeof a.sun_path);
-            const timeval t = {2, 0};   // a reader that hangs costs a call no more
+            const timeval t = {2, 0};   // a reader that hangs costs a call no more (sending: also the connect)
             if (s < 0 || setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) != 0 ||
+                setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t) != 0 ||
                 connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) {
                 const int32_t e = errno;
                 if (s >= 0) close(s);
