@@ -1,0 +1,12 @@
+# smoke part install: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh). Needs AHL_APPIMAGE, the AppImage of this tree
+group=1
+order=434
+limit=700
+files="installtest.sh entriestest.sh notifyd.py pkg.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-install; local s r=0
+  [ -f "$AHL_APPIMAGE" ] || { echo "install  NOT RUN: AHL_APPIMAGE names no AppImage"; return; }
+  for s in install entries; do guard $O-$s env AHL_TEST_CLI=$AHL_APPIMAGE bash $TREE/broker/pkg.sh $TREE $O-$s $TREE/broker/${s}test.sh > $O-$s.txt 2>&1 || r=1; done
+  if [ $r = 0 ]; then echo "install  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "install  FAILED ($O-*/summary.txt)"; cat $O-*/summary.txt | grep FAIL; failed install; fi
+}
