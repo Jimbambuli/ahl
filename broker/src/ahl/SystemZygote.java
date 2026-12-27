@@ -373,6 +373,7 @@ final class SystemZygote {
         android.os.ParcelFileDescriptor dev;
         String isolated;
         String smaps;
+        String dns;
         String logdr;
         String jdwp;
         int sandbox;
@@ -440,6 +441,7 @@ final class SystemZygote {
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
                 ProcessMemory.stop(smaps);
+                if (dns != null) Rpc.stopDns(dns);
                 LogReaders.stop(logdr);
                 Jdwp.stop(jdwp);
                 for (Runnable r : childEnds.values()) r.run();
@@ -556,6 +558,8 @@ final class SystemZygote {
             if (shared == null && noData(packages)) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
+            z.dns = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".dns";
+            if (inet && Rpc.serveDns(z.dns)) pb.environment().put("AHL_APP_DNS", z.dns); else { pb.environment().remove("AHL_APP_DNS"); z.dns = null; }
             LogReaders.stop(z.logdr);
             z.logdr = LogReaders.serve(shared != null ? pkg : String.valueOf(uid), shared != null ? -1 : uid);
             if (z.logdr != null) pb.environment().put("AHL_APP_LOGDR", z.logdr); else pb.environment().remove("AHL_APP_LOGDR");

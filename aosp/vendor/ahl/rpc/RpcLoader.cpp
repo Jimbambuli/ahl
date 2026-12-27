@@ -369,6 +369,130 @@ void rpcStopSmaps(JNIEnv* env, jclass, jstring path) {
     unlink(p.c_str());
 }
 
+// An app sandbox's dnsproxyd. The resolver (ahl_resolv) has a pid namespace of its own and cannot tell who asks, so the
+// connections come here: one of a process forked for an isolated uid, or not by the system zygote, closes, the others are the
+// resolver's. A fork not recorded yet is waited for, as in forkedUid, but by none of the others.
+constexpr size_t kMaxDnsWaiting = 64;   // of a socket
+struct DnsConnection {
+    int32_t socket;   // it came on
+    android::base::unique_fd fd;
+    pid_t pid;
+    std::chrono::steady_clock::time_point until;
+};
+std::mutex gDnsMutex;
+std::map<std::string, android::base::unique_fd> gDnsSockets;   // with gDnsMutex: by path
+int32_t gDnsEpoll = -1;                                        // with gDnsMutex: set once
+
+void toResolver(int32_t fd, uid_t uid) {
+    static android::base::unique_fd resolver;   // the one thread's
+    for (int32_t tries = 0; tries < 2; tries++) {
+        if (!resolver.ok()) {
+            sockaddr_un a = {.sun_family = AF_UNIX, .sun_path = "/dev/socket/dnsrelay"};
+            resolver.reset(socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+            if (!resolver.ok() || connect(resolver.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) break;
+        }
+        uint32_t u = uid;
+        iovec v{&u, sizeof u};
+        alignas(cmsghdr) char c[CMSG_SPACE(sizeof(int32_t))] = {};
+        msghdr m = {};
+        m.msg_iov = &v;
+        m.msg_iovlen = 1;
+        m.msg_control = c;
+        m.msg_controllen = sizeof c;
+        cmsghdr* h = CMSG_FIRSTHDR(&m);
+        h->cmsg_level = SOL_SOCKET;
+        h->cmsg_type = SCM_RIGHTS;
+        h->cmsg_len = CMSG_LEN(sizeof(int32_t));
+        memcpy(CMSG_DATA(h), &fd, sizeof fd);
+        if (TEMP_FAILURE_RETRY(sendmsg(resolver.get(), &m, MSG_NOSIGNAL)) >= 0) return;
+        if (errno == EAGAIN) break;
+        resolver.reset();   // it was started again
+    }
+    PLOG(ERROR) << "dns: a connection of uid " << uid << " not handed on";
+    resolver.reset();
+}
+
+// false: its fork may not be recorded yet
+bool dnsDone(const DnsConnection& c) {
+    uid_t uid = 0;
+    {
+        std::lock_guard<std::mutex> l(gServersMutex);
+        if (!recordedUid(c.pid, &uid)) {
+            if (!gForking.empty() && std::chrono::steady_clock::now() < c.until) return false;
+            uid = AID_ISOLATED_START;
+        }
+    }
+    if (uid % AID_USER_OFFSET >= AID_ISOLATED_START) LOG(INFO) << "dns: pid " << c.pid << " refused: isolated, or not forked by the system zygote";
+    else toResolver(c.fd.get(), uid);
+    return true;
+}
+
+void dnsLoop() {
+    std::list<DnsConnection> waiting;
+    for (;;) {
+        epoll_event e[16];
+        const int32_t n = epoll_wait(gDnsEpoll, e, 16, waiting.empty() ? -1 : 10);
+        for (int32_t i = 0; i < n; i++) {
+            DnsConnection c{e[i].data.fd, {}, 0, std::chrono::steady_clock::now() + std::chrono::seconds(5)};
+            {
+                std::lock_guard<std::mutex> l(gDnsMutex);   // the socket is still served (stopDns)
+                if (std::none_of(gDnsSockets.begin(), gDnsSockets.end(), [&c](const auto& s) { return s.second.get() == c.socket; })) continue;
+                c.fd.reset(accept4(c.socket, nullptr, nullptr, SOCK_CLOEXEC));
+            }
+            if (!c.fd.ok()) {
+                if (errno == EMFILE || errno == ENFILE) usleep(10000);
+                continue;
+            }
+            ucred peer{};
+            socklen_t len = sizeof peer;
+            if (getsockopt(c.fd.get(), SOL_SOCKET, SO_PEERCRED, &peer, &len) != 0 || peer.pid <= 0) continue;
+            c.pid = peer.pid;
+            if (dnsDone(c)) continue;
+            const auto same = std::count_if(waiting.begin(), waiting.end(), [&c](const DnsConnection& w) { return w.socket == c.socket; });
+            if (static_cast<size_t>(same) < kMaxDnsWaiting) waiting.push_back(std::move(c));
+        }
+        waiting.remove_if(dnsDone);
+    }
+}
+
+void stopDns(const std::string& path) {   // with gDnsMutex
+    if (gDnsSockets.erase(path) != 0) unlink(path.c_str());   // closed, it leaves the epoll set
+}
+
+jboolean rpcServeDns(JNIEnv* env, jclass, jstring path) {
+    const char* c = env->GetStringUTFChars(path, nullptr);
+    const std::string p(c);
+    env->ReleaseStringUTFChars(path, c);
+    sockaddr_un a = {.sun_family = AF_UNIX};
+    if (p.size() >= sizeof a.sun_path) return JNI_FALSE;
+    strcpy(a.sun_path, p.c_str());
+    std::lock_guard<std::mutex> l(gDnsMutex);
+    if (gDnsEpoll < 0) {
+        gDnsEpoll = epoll_create1(EPOLL_CLOEXEC);
+        if (gDnsEpoll < 0) return JNI_FALSE;
+        std::thread(dnsLoop).detach();
+    }
+    stopDns(p);   // a sandbox started again under its name
+    unlink(a.sun_path);
+    android::base::unique_fd s(socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+    epoll_event e = {.events = EPOLLIN};
+    e.data.fd = s.get();
+    if (!s.ok() || bind(s.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(s.get(), 128) != 0 ||
+        epoll_ctl(gDnsEpoll, EPOLL_CTL_ADD, s.get(), &e) != 0) {
+        PLOG(ERROR) << "dns socket " << p;
+        return JNI_FALSE;
+    }
+    gDnsSockets[p] = std::move(s);
+    return JNI_TRUE;
+}
+
+void rpcStopDns(JNIEnv* env, jclass, jstring path) {
+    const char* c = env->GetStringUTFChars(path, nullptr);
+    std::lock_guard<std::mutex> l(gDnsMutex);
+    stopDns(c);
+    env->ReleaseStringUTFChars(path, c);
+}
+
 // a duplicate of the descriptor pid handed over while its fork record names the same process, else -1
 int handedOverSmaps(pid_t pid) {
     std::lock_guard<std::mutex> l(gServersMutex);
@@ -1304,6 +1428,8 @@ const JNINativeMethod gRpc[] = {
         {"readerView", "(ILjava/lang/String;)I", (void*)rpcReaderView},
         {"serveSmaps", "(Ljava/lang/String;)Z", (void*)rpcServeSmaps},
         {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
+        {"serveDns", "(Ljava/lang/String;)Z", (void*)rpcServeDns},
+        {"stopDns", "(Ljava/lang/String;)V", (void*)rpcStopDns},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
         {"mayAdd", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayAdd},
