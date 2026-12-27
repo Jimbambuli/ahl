@@ -12,13 +12,14 @@ from the desktop's switch; a state without it turns it on again) and "+nowifi" (
 without wlan0, its saved connection stays, as NetworkManager keeps one; with "ethernet" only), "+gone" (the first of the
 active connections it names ended meanwhile: no such object) and "+silent" (the manager's properties are not answered). An active connection has a DHCPv4 lease (DHCP4Config).
 usage: nmfake.py CONTROLFILE [host]"""
-import os, socket, subprocess, sys
+import ctypes, os, signal, socket, subprocess, sys
 from gi.repository import Gio, GLib
 
 ctl = sys.argv[1]
 open(ctl, 'w').write('ethernet\n')
 # AHL_FAKE_BUS: on that bus (the system bus of another fake), else on a bus of its own
 addr = os.environ.get('AHL_FAKE_BUS')
+ctypes.CDLL(None).prctl(1, signal.SIGTERM)   # PR_SET_PDEATHSIG: with the script that started it, whatever its end, and its bus with it (below)
 bus = None if addr else subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1', '--address=unix:path=' + ctl + '.bus'],
                                          stdout=subprocess.PIPE, text=True)
 addr = addr or bus.stdout.readline().strip()
