@@ -82,7 +82,6 @@
     <string name="limits">AHL fonctionne avec des limites : %1$s.</string>
     <string name="limit_sound">pas de son (pas de PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">pas d\'accélération graphique (pas de GPU)</string>
-    <string name="limit_portal">le portail du bureau ne répond pas</string>
     <string name="limit_isolated">protection réduite des processus isolés</string>
     <string name="report">Rapport d\'erreur</string>
     <string name="report_text">Un zip avec les versions d\'AHL et d\'Android, les fonctionnalités du système, les journaux et les plantages. Votre dossier personnel, votre nom d\'utilisateur, le nom de l\'ordinateur, les mots de passe, les adresses e-mail et réseau sont retirés dans la mesure où AHL les reconnaît ; le journal d\'une application peut encore contenir des données personnelles. Le rapport sur AHL nomme toutes les applications installées. Vérifiez-le avant de le partager :</string>
@@ -460,8 +459,7 @@
     <string name="app_language_hint">Choix propre d\'Android pour cette appli ; la langue du système est celle du bureau</string>
     <string name="updates_installed">Installé</string>
     <string name="updates_ahl">Mettre à jour AHL</string>
-    <string name="updates_ahl_text">AHL se met à jour en dehors d\'Android, comme il a été installé. S\'il est venu en Flatpak, exécutez cette commande dans un terminal ou mettez-le à jour dans le gestionnaire de logiciels du bureau :</string>
-    <string name="updates_flatpak">Commande</string>
+    <string name="updates_ahl_text">AHL est une AppImage et se met à jour en dehors d\'Android : téléchargez le nouveau fichier et lancez-le. Vos applis et vos données restent.</string>
     <string name="updates_releases">Versions publiées</string>
     <string name="updates_releases_none">Aucune adresse pour les versions n\'est encore publiée.</string>
     <string name="updates_restart">La nouvelle version démarre au prochain démarrage d\'AHL ; toutes les applis sont alors fermées.</string>

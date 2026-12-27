@@ -84,7 +84,6 @@
     <string name="limits">AHL działa z ograniczeniami: %1$s.</string>
     <string name="limit_sound">brak dźwięku (brak PipeWire ani PulseAudio)</string>
     <string name="limit_gpu">brak akceleracji grafiki (brak GPU)</string>
-    <string name="limit_portal">portal pulpitu nie odpowiada</string>
     <string name="limit_isolated">ograniczona ochrona procesów izolowanych</string>
     <string name="report">Raport błędów</string>
     <string name="report_text">Archiwum zip z wersjami AHL i Androida, funkcjami systemu, dziennikami i awariami. Twój katalog domowy, nazwa użytkownika, nazwa komputera, hasła, adresy e-mail i sieciowe są usunięte, o ile AHL je rozpozna; dziennik aplikacji może nadal zawierać dane osobowe. Raport o AHL wymienia wszystkie zainstalowane aplikacje. Sprawdź go, zanim go udostępnisz:</string>
@@ -462,8 +461,7 @@
     <string name="app_language_hint">Własny wybór Androida dla tej aplikacji; język systemu to język pulpitu</string>
     <string name="updates_installed">Zainstalowano</string>
     <string name="updates_ahl">Aktualizacja AHL</string>
-    <string name="updates_ahl_text">AHL aktualizuje się poza Androidem, tak jak został zainstalowany. Jeśli przyszedł jako Flatpak, uruchom to polecenie w terminalu albo zaktualizuj go w centrum oprogramowania pulpitu:</string>
-    <string name="updates_flatpak">Polecenie</string>
+    <string name="updates_ahl_text">AHL to AppImage i aktualizuje się poza Androidem: pobierz nowy plik i uruchom go. Aplikacje i dane pozostają.</string>
     <string name="updates_releases">Wydania</string>
     <string name="updates_releases_none">Adres wydań nie został jeszcze opublikowany.</string>
     <string name="updates_restart">Nowa wersja uruchomi się przy następnym starcie AHL; wtedy wszystkie aplikacje zostaną zamknięte.</string>

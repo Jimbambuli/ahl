@@ -8,7 +8,6 @@ import android.widget.LinearLayout;
 import androidx.core.widget.NestedScrollView;
 
 final class UpdatesPage extends Page {
-    static final String FLATPAK_ID = "io.github.Jimbambuli.AHL";
     private LinearLayout apps, microg;
     private View microgHeading;
 
@@ -39,7 +38,6 @@ final class UpdatesPage extends Page {
         Ui.heading(column, R.string.updates_ahl);
         LinearLayout how = Ui.card(column);
         Ui.note(how, a.getString(R.string.updates_ahl_text));
-        Ui.fact(how, a.getString(R.string.updates_flatpak), "flatpak update " + FLATPAK_ID).setId(R.id.update_command);
         Ui.fact(how, a.getString(R.string.updates_releases), a.getString(R.string.updates_releases_none));
         Ui.note(how, a.getString(R.string.updates_restart));
 

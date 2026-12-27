@@ -84,7 +84,6 @@
     <string name="limits">AHL працює з обмеженнями: %1$s.</string>
     <string name="limit_sound">немає звуку (немає ні PipeWire, ні PulseAudio)</string>
     <string name="limit_gpu">немає графічного прискорення (немає GPU)</string>
-    <string name="limit_portal">портал робочого столу не відповідає</string>
     <string name="limit_isolated">знижений захист ізольованих процесів</string>
     <string name="report">Звіт про помилку</string>
     <string name="report_text">Архів zip з версіями AHL та Android, можливостями системи, журналами та збоями. Домашню теку, ім’я користувача, назву комп’ютера, паролі, адреси електронної пошти та мережеві адреси вилучено, наскільки AHL їх розпізнає; журнал застосунку все одно може містити особисті дані. Звіт про AHL називає всі встановлені застосунки. Перевірте його, перш ніж ділитися:</string>
@@ -462,8 +461,7 @@
     <string name="app_language_hint">Власний вибір Android для цього застосунку; мова системи — мова робочого столу</string>
     <string name="updates_installed">Встановлено</string>
     <string name="updates_ahl">Оновлення AHL</string>
-    <string name="updates_ahl_text">AHL оновлюється поза Android так, як його встановлено. Якщо він прийшов як Flatpak, виконайте цю команду в терміналі або оновіть його в центрі програм робочого столу:</string>
-    <string name="updates_flatpak">Команда</string>
+    <string name="updates_ahl_text">AHL — це AppImage, він оновлюється поза Android: завантажте новий файл і запустіть його. Програми й дані залишаться.</string>
     <string name="updates_releases">Випуски</string>
     <string name="updates_releases_none">Адресу для випусків ще не опубліковано.</string>
     <string name="updates_restart">Нова версія запуститься під час наступного запуску AHL; усі застосунки тоді закриються.</string>

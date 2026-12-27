@@ -80,7 +80,6 @@
     <string name="limits">AHL läuft mit Einschränkungen: %1$s.</string>
     <string name="limit_sound">kein Ton (weder PipeWire noch PulseAudio)</string>
     <string name="limit_gpu">keine Grafikbeschleunigung (keine GPU)</string>
-    <string name="limit_portal">das Desktop-Portal antwortet nicht</string>
     <string name="limit_isolated">reduzierter Schutz isolierter Prozesse</string>
     <string name="report">Fehlerbericht</string>
     <string name="report_text">Er enthält die Versionen von AHL und Android, die Funktionen des Systems, die Protokolle und die Abstürze. Ihr Home-Ordner, Ihr Benutzername, der Computername, Passwörter, E-Mail- und Netzwerkadressen sind entfernt, soweit AHL sie erkennt; das Protokoll einer App kann trotzdem Persönliches enthalten. Der Bericht über AHL nennt alle installierten Apps. Prüfen Sie ihn, bevor Sie ihn teilen:</string>
@@ -458,8 +457,7 @@
     <string name="app_language_hint">Androids eigene Wahl für diese App; die Systemsprache ist die des Desktops</string>
     <string name="updates_installed">Installiert</string>
     <string name="updates_ahl">AHL aktualisieren</string>
-    <string name="updates_ahl_text">AHL wird ausserhalb von Android aktualisiert, so wie es installiert wurde. Kam es als Flatpak, diesen Befehl im Terminal ausführen oder es in der Software-Verwaltung des Desktops aktualisieren:</string>
-    <string name="updates_flatpak">Befehl</string>
+    <string name="updates_ahl_text">AHL ist ein AppImage und wird ausserhalb von Android aktualisiert: die neue Datei herunterladen und starten. Apps und Daten bleiben.</string>
     <string name="updates_releases">Veröffentlichungen</string>
     <string name="updates_releases_none">Eine Adresse für Veröffentlichungen gibt es noch nicht.</string>
     <string name="updates_restart">Die neue Version startet mit dem nächsten Start von AHL; dabei werden alle Apps beendet.</string>
