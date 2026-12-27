@@ -20,6 +20,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- starts Game anew in its own task (CLEAR_TASK), as Luanti's first activity does -->
+        <activity android:name=".Boot" android:exported="true" android:resizeableActivity="false" android:screenOrientation="sensorLandscape" />
         <!-- the shapes of the window rules (windowmode.sh): not resizable and upright only; not resizable and across with a
              maxAspectRatio; resizable and upright only -->
         <activity android:name=".Tall" android:exported="true" android:resizeableActivity="false"

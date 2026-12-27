@@ -921,10 +921,14 @@ final class DesktopTasks {
 
     /** runs on the starting thread under WindowManager's lock, before the activity paused: placed from TASKS it raced with the app's own size (size compatibility) */
     private static void placeFirst(com.android.server.wm.ActivityTaskManagerService atm, int id) {
-        if (told.containsKey(id) || !placed.add(id)) return;
+        boolean known = told.containsKey(id) || !placed.add(id);
         long token = Binder.clearCallingIdentity();
         try {
             ActivityManager.RunningTaskInfo me = info(atm, id);
+            if (known) {   // a start in its task that maximized it again (CLEAR_TASK): the window the desktop has stays
+                if (maximizedByStart(me)) window(atm, me, windowed.get(id));
+                return;
+            }
             ComponentName c = me != null ? (me.baseActivity != null ? me.baseActivity : me.topActivity) : null;
             if (c == null || kind(me) == WindowConfiguration.ACTIVITY_TYPE_HOME || kind(me) == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED) {
                 placed.remove(id);
@@ -937,22 +941,33 @@ final class DesktopTasks {
         } finally { Binder.restoreCallingIdentity(token); }
     }
 
+    /** an app not resizable in the display's orientation, which every start of its task maximizes (TaskLaunchParamsModifier); nothing else here makes a task fullscreen for WindowManager */
+    private static boolean maximizedByStart(ActivityManager.RunningTaskInfo me) {
+        return me != null && !me.isResizeable && kind(me) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+    }
+
+    /** AOSP 16's desktop windowing windows such an app and scales it (size compatibility); b null: its first window, its last size is its own from the start, so it is not scaled */
+    private static void window(com.android.server.wm.ActivityTaskManagerService atm, ActivityManager.RunningTaskInfo me, Rect b) {
+        if (b == null) {
+            Rect max = me.configuration.windowConfiguration.getMaxBounds();
+            b = new Rect(0, 0, max.width() * 3 / 4, max.height() * 3 / 4);
+            b.offset(max.left + (max.width() - b.width()) / 2, max.top + (max.height() - b.height()) / 2);
+            b = sized(me, b, max);
+        }
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_FREEFORM);
+        wct.setBounds(me.token, b);
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        D.log("desktop tasks: task " + me.taskId + " not resizable, launched maximized: a window of the desktop " + b.toShortString());
+    }
+
     /** a new freeform task goes to the first free place of the display; where none is free it stays where WMS put it */
     private static void place(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
-        if (me != null && !me.isResizeable && kind(me) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
-                && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
-            // an app not resizable in the display's orientation: AOSP 16's desktop windowing windows it and scales it (size compatibility); its last size is its own from the start, so it is not scaled
-            Rect max = me.configuration.windowConfiguration.getMaxBounds();
-            Rect b = new Rect(0, 0, max.width() * 3 / 4, max.height() * 3 / 4);
-            b.offset(max.left + (max.width() - b.width()) / 2, max.top + (max.height() - b.height()) / 2);
-            b = sized(me, b, max);
-            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
-            wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_FREEFORM);
-            wct.setBounds(me.token, b);
-            try { atm.getWindowOrganizerController().applyTransaction(wct); }
-            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-            D.log("desktop tasks: task " + id + " not resizable, launched maximized: a window of the desktop " + b.toShortString());
+        if (maximizedByStart(me)) {
+            window(atm, me, null);
             me = info(atm, id);
         }
         if (!freeform(me)) return;
