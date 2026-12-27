@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 /** How long the device-ART broker lives: while an app is open (a task, a foreground service, a transfer the user started) or an alarm of the user is set, then for as long as AHL Settings says (AppConfig.background). AOSP's services keep their own state, the broker only asks them through their own interfaces. */
 final class DeviceLife {
-    static final long POLL_MS = 5000;
+    static final long POLL_MS = 5000, HANDOVER_MS = 2000;   // an app may close before the one it opened is there
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "broker life");
         t.setDaemon(true);
@@ -70,8 +70,9 @@ final class DeviceLife {
         lastReason = said;
         long now = SystemClock.elapsedRealtime();
         if (!reason.isEmpty()) { quietSince = 0; return; }
-        quietSince = quietSince == 0 ? now : Math.max(quietSince, usedAt);
-        if (now - quietSince >= Long.parseLong(keep) * 1000) end(false);
+        long wait = Long.parseLong(keep) * 1000;
+        quietSince = quietSince == 0 && wait != 0 ? now : Math.max(quietSince, usedAt);   // (0: with the last app)
+        if (now - quietSince >= Math.max(wait, HANDOVER_MS)) end(false);
     }
 
     /** One thing that keeps the world: an app with a task ("open"), a foreground service ("service"), a running transfer ("transfer"), an alarm clock ("alarm") or another alarm of the clock app ("timer": a timer's, or its notice before an alarm), in ms from now */
