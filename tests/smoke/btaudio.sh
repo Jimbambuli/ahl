@@ -120,7 +120,7 @@ sink_off; rec_end
 run b-watch $P audiowatch 20; mark $P
 UM=$(pactl load-module module-null-sink $PW_NULL sink_name=plug rate=48000 channels=2 sink_properties="'device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug'")
 HM=$(pactl load-module module-null-sink $PW_NULL sink_name=hdmi-out rate=48000 channels=2 sink_properties="device.description=Monitor")
-step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; step hdmi-added "devcb added .*\[9 sink 'Monitor' addr 'hdmi-out'\]" 15
+step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; step hdmi-added "devcb added .*\[9 sink 'Monitor' addr 'hdmi=[0-9a-f]*'\]" 15
 recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; played b-usb; since > $O/b-usb.txt; recs_end
 recs b-hdmi plug hdmi-out out; run b-hdmi $P tone3000at9 30; played b-hdmi; since > $O/b-hdmi.txt; recs_end
 pactl unload-module $UM; pactl unload-module $HM
