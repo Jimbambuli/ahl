@@ -46,6 +46,17 @@ public class Starter extends Activity {
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); run(i); }
 
+    /** the kernel's answers at a file of the shared storage (storagelife.sh) */
+    static void storage(String path) {
+        String dir = path.substring(0, path.lastIndexOf('/'));
+        System.err.println("STORAGE open " + errno(() -> android.system.Os.close(android.system.Os.open(path, android.system.OsConstants.O_RDONLY, 0))));
+        System.err.println("STORAGE list " + errno(() -> android.system.Os.close(android.system.Os.open(dir.substring(0, dir.indexOf("/emulated/0") + 11), android.system.OsConstants.O_RDONLY, 0))));
+        System.err.println("STORAGE create " + errno(() -> android.system.Os.mkdir(dir.substring(0, dir.indexOf("/emulated/0") + 11) + "/AhlOther", 0700)));
+        System.err.println("STORAGE done");
+    }
+    interface Call { void run() throws android.system.ErrnoException; }
+    static String errno(Call c) { try { c.run(); return "ok"; } catch (android.system.ErrnoException e) { return "err " + e.errno; } }
+
     void run(Intent i) {
         if (i.getStringExtra("setup") != null) {
             log("setup " + i.getStringExtra("setup"));
@@ -63,6 +74,7 @@ public class Starter extends Activity {
             try (java.io.InputStream in = getContentResolver().openInputStream(i.getData())) { log("view " + i.getType() + " " + i.getData().getScheme() + " bytes " + in.readAllBytes().length); }
             catch (Exception e) { log("view " + e); }
         }).start();
+        if (i.getStringExtra("storage") != null) storage(i.getStringExtra("storage"));
         String c = i.getStringExtra("cmd");
         if (c == null) return;
         try {

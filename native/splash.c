@@ -19,7 +19,7 @@
 #include <unistd.h>
 #include "splash-logo.h"
 
-enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_REMOVED, T_REMOVED_FILE, T_COUNT };
+enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_COUNT };
 
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
     {"en", {"Starting AHL …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s",
@@ -30,6 +30,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "This system is too old for AHL or of another kind: AHL needs glibc %s or newer.",
         "There is no Vulkan graphics driver. Install the one for your graphics card (Mesa's package: mesa-vulkan-drivers) and start AHL again.",
         "User namespaces are switched off on this system; AHL needs them for its sandboxes. To switch them on, in a terminal: %s",
+        "FUSE is not available on this system; AHL needs it for the apps' shared storage. To switch it on, in a terminal: %s",
         "AHL is removed",
         "You can now delete the file: %s"}},
     {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s",
@@ -40,6 +41,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Tento systém je pro AHL příliš starý nebo jiného druhu: AHL potřebuje glibc %s nebo novější.",
         "Chybí grafický ovladač Vulkan. Nainstalujte ovladač své grafické karty (balíček Mesa: mesa-vulkan-drivers) a spusťte AHL znovu.",
         "Uživatelské jmenné prostory jsou v tomto systému vypnuté; AHL je potřebuje pro sandboxy. Zapnutí v terminálu: %s",
+        "FUSE v tomto systému není k dispozici; AHL ho potřebuje pro sdílené úložiště aplikací. Zapnutí v terminálu: %s",
         "AHL je odebráno",
         "Nyní můžete smazat soubor: %s"}},
     {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s",
@@ -50,6 +52,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Dieses System ist für AHL zu alt oder anderer Art: AHL braucht glibc %s oder neuer.",
         "Es fehlt ein Vulkan-Grafiktreiber. Den Treiber der Grafikkarte installieren (Mesa: Paket mesa-vulkan-drivers) und AHL neu starten.",
         "User Namespaces sind auf diesem System ausgeschaltet; AHL braucht sie für seine Sandboxes. Einschalten im Terminal: %s",
+        "FUSE ist auf diesem System nicht verfügbar; AHL braucht es für den gemeinsamen Speicher der Apps. Einschalten im Terminal: %s",
         "AHL ist entfernt",
         "Diese Datei kannst du jetzt löschen: %s"}},
     {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s",
@@ -60,6 +63,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Este sistema es demasiado antiguo para AHL o de otro tipo: AHL necesita glibc %s o posterior.",
         "Falta un controlador gráfico Vulkan. Instala el de tu tarjeta gráfica (paquete de Mesa: mesa-vulkan-drivers) y vuelve a iniciar AHL.",
         "Los espacios de nombres de usuario están desactivados; AHL los necesita para sus sandboxes. Para activarlos, en un terminal: %s",
+        "FUSE no está disponible en este sistema; AHL lo necesita para el almacenamiento compartido de las apps. Para activarlo, en un terminal: %s",
         "AHL se ha quitado",
         "Ya puedes borrar el archivo: %s"}},
     {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s",
@@ -70,6 +74,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Ce système est trop ancien pour AHL ou d'un autre type : AHL a besoin de glibc %s ou plus récent.",
         "Il manque un pilote graphique Vulkan. Installez celui de votre carte graphique (paquet de Mesa : mesa-vulkan-drivers) et relancez AHL.",
         "Les espaces de noms utilisateur sont désactivés ; AHL en a besoin pour ses sandbox. Pour les activer, dans un terminal : %s",
+        "FUSE n'est pas disponible sur ce système ; AHL en a besoin pour le stockage partagé des applis. Pour l'activer, dans un terminal : %s",
         "AHL est supprimé",
         "Vous pouvez maintenant supprimer le fichier : %s"}},
     {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s",
@@ -80,6 +85,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Questo sistema è troppo vecchio per AHL o di altro tipo: AHL richiede glibc %s o successiva.",
         "Manca un driver grafico Vulkan. Installa quello della tua scheda grafica (pacchetto Mesa: mesa-vulkan-drivers) e riavvia AHL.",
         "Gli spazi dei nomi utente sono disattivati; AHL ne ha bisogno per le sandbox. Per attivarli, in un terminale: %s",
+        "FUSE non è disponibile su questo sistema; AHL ne ha bisogno per la memoria condivisa delle app. Per attivarlo, in un terminale: %s",
         "AHL è stato rimosso",
         "Ora puoi eliminare il file: %s"}},
     {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s",
@@ -90,6 +96,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "このシステムは古いか、種類が異なります。AHL には glibc %s 以降が必要です。",
         "Vulkan グラフィックドライバーがありません。グラフィックカード用のドライバー (Mesa: mesa-vulkan-drivers) をインストールし、AHL をもう一度起動してください。",
         "ユーザー名前空間が無効です。AHL のサンドボックスに必要です。端末で有効にするには: %s",
+        "このシステムでは FUSE を利用できません。AHL のアプリの共有ストレージに必要です。端末で有効にするには: %s",
         "AHL を削除しました",
         "次のファイルを削除できます: %s"}},
     {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s",
@@ -100,6 +107,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Dit systeem is te oud voor AHL of van een andere soort: AHL heeft glibc %s of nieuwer nodig.",
         "Er is geen Vulkan-stuurprogramma. Installeer dat van je grafische kaart (Mesa-pakket: mesa-vulkan-drivers) en start AHL opnieuw.",
         "Gebruikersnaamruimten zijn uitgeschakeld; AHL heeft ze nodig voor zijn sandboxes. Inschakelen in een terminal: %s",
+        "FUSE is niet beschikbaar op dit systeem; AHL heeft het nodig voor de gedeelde opslag van de apps. Inschakelen in een terminal: %s",
         "AHL is verwijderd",
         "Je kunt dit bestand nu verwijderen: %s"}},
     {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s",
@@ -110,6 +118,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Ten system jest za stary dla AHL lub innego rodzaju: AHL wymaga glibc %s lub nowszego.",
         "Brakuje sterownika graficznego Vulkan. Zainstaluj sterownik swojej karty (pakiet Mesa: mesa-vulkan-drivers) i uruchom AHL ponownie.",
         "Przestrzenie nazw użytkownika są wyłączone; AHL potrzebuje ich do piaskownic. Aby je włączyć, w terminalu: %s",
+        "FUSE nie jest dostępny w tym systemie; AHL potrzebuje go do pamięci współdzielonej aplikacji. Aby go włączyć, w terminalu: %s",
         "AHL został usunięty",
         "Możesz teraz usunąć plik: %s"}},
     {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s",
@@ -120,6 +129,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Este sistema é antigo demais para o AHL ou de outro tipo: o AHL precisa da glibc %s ou mais nova.",
         "Falta um driver gráfico Vulkan. Instale o da sua placa de vídeo (pacote do Mesa: mesa-vulkan-drivers) e inicie o AHL novamente.",
         "Os namespaces de usuário estão desativados; o AHL precisa deles para suas sandboxes. Para ativá-los, em um terminal: %s",
+        "O FUSE não está disponível neste sistema; o AHL precisa dele para o armazenamento compartilhado dos apps. Para ativá-lo, em um terminal: %s",
         "O AHL foi removido",
         "Agora você pode excluir o arquivo: %s"}},
     {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s",
@@ -130,6 +140,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Эта система слишком старая для AHL или другого вида: AHL нужна glibc %s или новее.",
         "Нет графического драйвера Vulkan. Установите драйвер вашей видеокарты (пакет Mesa: mesa-vulkan-drivers) и запустите AHL снова.",
         "Пользовательские пространства имён отключены; они нужны AHL для песочниц. Включить в терминале: %s",
+        "FUSE недоступен в этой системе; он нужен AHL для общего хранилища приложений. Включить в терминале: %s",
         "AHL удалён",
         "Теперь можно удалить файл: %s"}},
     {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s",
@@ -140,6 +151,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Ця система застара для AHL або іншого виду: AHL потрібна glibc %s або новіша.",
         "Немає графічного драйвера Vulkan. Установіть драйвер вашої відеокарти (пакет Mesa: mesa-vulkan-drivers) і запустіть AHL знову.",
         "Простори імен користувача вимкнено; вони потрібні AHL для пісочниць. Увімкнути в терміналі: %s",
+        "FUSE недоступний у цій системі; він потрібен AHL для спільного сховища застосунків. Увімкнути в терміналі: %s",
         "AHL видалено",
         "Тепер можна видалити файл: %s"}},
     {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s",
@@ -150,6 +162,7 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "此系统过旧或类型不同:AHL 需要 glibc %s 或更新版本。",
         "没有 Vulkan 图形驱动。请安装显卡的驱动(Mesa 软件包:mesa-vulkan-drivers),然后重新启动 AHL。",
         "此系统已关闭用户命名空间;AHL 的沙盒需要它。在终端中开启:%s",
+        "此系统无法使用 FUSE;AHL 需要它来提供应用的共享存储。在终端中开启:%s",
         "AHL 已移除",
         "现在可以删除此文件:%s"}},
 };
@@ -177,7 +190,7 @@ static GtkWidget *phase, *step, *bar, *detail, *close_button;
 static GtkWidget* allow_button;
 enum { ALLOWED = 10 };
 static int result;
-static const struct { const char* key; int text; } needs[] = {{"allow", T_ALLOW}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}};
+static const struct { const char* key; int text; } needs[] = {{"allow", T_ALLOW}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}, {"fuse", T_FUSE}};
 static gint64 stays;         /* how long a message is left on the screen, in s */
 static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */

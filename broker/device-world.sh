@@ -297,7 +297,7 @@ grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
 log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)" &
 # the reader (box.sh reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
-mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
+mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies ${AHL_VIEW}fuse; export AHL_STORAGE=${AHL_VIEW}fuse/sock AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
 bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
 # a CTS test world (tests/cts): its adbd and test networks are the tree's test part, which the package does not have. TT: the broker's further preload, TC: its further classes
 TT= TC=; [ -z "$AHL_TEST_ADBD$AHL_TEST_TAPS" ] || [ ! -f $DV/test/adbd/world.sh ] || . $DV/test/adbd/world.sh

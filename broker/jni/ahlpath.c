@@ -6,11 +6,13 @@
  * readlink() of it is EINVAL. So does a link below a mount point to what has its own name (is_view_link). The same holds for an app's USER/Android/TYPE/PKG, a link to the hidden directory
  * USER/Android/.uid-UID/TYPE/PKG (box.sh appzygote), which a device has as a mount (BindMountStorageDirs). Everything else is the C library's; absolute paths only. */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -20,11 +22,19 @@
 #define MAXMAP 32   /* the broker: 13 service mount points and the desktop's five folders */
 static struct { char* android; size_t al; char* real; size_t rl; } map[MAXMAP];
 static int32_t nmap = 0;
+static struct dirent* (*next_readdir)(DIR*);
+static int (*next_readdir_r)(DIR*, struct dirent*, struct dirent**);
 static char* (*libc_realpath)(const char*, char*);   /* the C library's, resolved at load (no dlsym later: libahl_d_appzygote) */
+
+static void next_functions(void) {
+    next_readdir = (struct dirent* (*)(DIR*)) dlsym(RTLD_NEXT, "readdir");
+    next_readdir_r = (int (*)(DIR*, struct dirent*, struct dirent**)) dlsym(RTLD_NEXT, "readdir_r");
+}
 
 /* at load time, before any thread of the process (LD_PRELOAD): no locking needed later */
 __attribute__((constructor)) static void load(void) {
     libc_realpath = (char* (*)(const char*, char*)) dlsym(RTLD_NEXT, "realpath");
+    next_functions();
     int32_t n = 0;
     const char* e = getenv("AHL_PATHS");
     if (e != NULL) {
@@ -128,6 +138,23 @@ static int32_t is_uid_group_link(const char* p) {
     size_t nl = (size_t) (end - name);
     return *q == '/' && strncmp(q + 1, type, tl) == 0 && q[1 + tl] == '/' && strlen(q + 2 + tl) == nl && memcmp(q + 2 + tl, name, nl) == 0;
 }
+
+/* such a link in a directory's stream: MediaProvider lists the lower file system's directories by d_type */
+static void as_dir(DIR* d, struct dirent* e) {
+    if (nmap == 0 || e == NULL || e->d_type != DT_LNK) return;
+    char self[32], p[PATH_MAX];
+    snprintf(self, sizeof(self), "/proc/self/fd/%d", dirfd(d));
+    const ssize_t n = syscall(SYS_readlinkat, AT_FDCWD, self, p, sizeof(p) - 1);
+    if (n <= 0 || (size_t)n + 1 + strlen(e->d_name) >= sizeof(p)) return;
+    p[n] = '/'; strcpy(p + n + 1, e->d_name);
+    if (is_uid_group_link(p)) e->d_type = DT_DIR;
+}
+#ifdef __BIONIC__   /* (next: an earlier library's constructor may list before load) */
+struct dirent* readdir(DIR* d) { if (next_readdir == NULL) next_functions(); struct dirent* e = next_readdir(d); as_dir(d, e); return e; }
+struct dirent64* readdir64(DIR* d) { return (struct dirent64*)readdir(d); }
+int readdir_r(DIR* d, struct dirent* e, struct dirent** r) { if (next_readdir_r == NULL) next_functions(); const int v = next_readdir_r(d, e, r); if (v == 0) as_dir(d, *r); return v; }
+int readdir64_r(DIR* d, struct dirent64* e, struct dirent64** r) { return readdir_r(d, (struct dirent*)e, (struct dirent**)r); }
+#endif
 
 /* is the link p, below a mount point, what has that very name on a device (/product/X, a link to /system/product/X: device-world.sh)? */
 static int32_t is_view_link(const char* p) {

@@ -28,6 +28,7 @@
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/inotify.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -538,6 +539,9 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
 // there, as all processes of the world have one kernel uid and /proc/self/fd/N would reopen it writable. In this order:
 // unchanged (read-only mount or sealed memfd), the reader's descriptor (box.sh reader), a sealed private copy (memfd or file).
 constexpr off_t kCopyMax = 64 << 20;
+// broker/jni/storage.h: the ioctl of a file open at a shared storage mount: the lower file, zeros if MediaProvider changes what is read. No other file has it
+struct StorageFile { uint64_t dev, ino; };
+constexpr int32_t kStorageFile = _IOR('A', 0xf5, StorageFile);
 std::mutex gReaderMutex;
 int32_t gReader = -1;   // with gReaderMutex: the connection to the reader
 
@@ -596,12 +600,13 @@ int32_t askReader(int32_t fd, const char* path, int32_t flags) {
     return -EIO;
 }
 
-int32_t sameReadOnly(int32_t fd, int32_t got) {
+// got, if it is the file fd is (or of, for one at a storage mount) and can only be read
+int32_t sameReadOnly(int32_t fd, int32_t got, const StorageFile* of = nullptr) {
     if (got < 0) return got;
     struct stat a, b;
     struct statvfs v;
-    if (got >= 0 && fstat(fd, &a) == 0 && fstat(got, &b) == 0 && fstatvfs(got, &v) == 0 && a.st_dev == b.st_dev &&
-        a.st_ino == b.st_ino && (v.f_flag & ST_RDONLY) != 0) {
+    if (fstat(fd, &a) == 0 && fstat(got, &b) == 0 && fstatvfs(got, &v) == 0 && (of ? of->dev : a.st_dev) == b.st_dev &&
+        (of ? of->ino : a.st_ino) == b.st_ino && (v.f_flag & ST_RDONLY) != 0) {
         return got;
     }
     close(got);
@@ -749,7 +754,8 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     const int32_t flags = fcntl(fd, F_GETFL);
     struct stat st;
     struct statfs fs;
-    if (flags < 0 || fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return fd;   // not sent anyway
+    if (flags < 0) return fd;   // not sent anyway
+    if (fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return -errno;   // a file at a FUSE mount that does not answer: what it is remains unknown
     // a directory of another view would show what is above it (openat ".."), which no mount of the receiver's sandbox hides
     if (S_ISDIR(st.st_mode)) {
         LOG(INFO) << "rpc: a descriptor of a directory for pid " << receiverPid << ": not handed on";
@@ -766,23 +772,22 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     const ssize_t n = readlink(proc.c_str(), l, sizeof l - 1);
     l[n > 0 ? n : 0] = 0;
     int32_t r = -ENOENT;
+    // MediaProvider's openWithFuse: a file at the system's packages' mount, where the storage's program (broker/jni/storage.c) answers MediaProvider's process
+    // alone: the receiver opens it again only by its own right
+    if (fs.f_type == FUSE_SUPER_MAGIC && !path && strncmp(l, "/mnt/user/", 10) == 0) return fd;
+    StorageFile of = {};
+    const bool stored = fs.f_type == FUSE_SUPER_MAGIC && !path && ioctl(fd, kStorageFile, &of) == 0;
     if (l[0] == '/') {
-        r = sameReadOnly(fd, askReader(fd, l, path ? O_PATH : 0));
+        r = sameReadOnly(fd, askReader(fd, l, path ? O_PATH : 0), stored ? &of : nullptr);
     }
     if (r >= 0) return r;
+    // an app's file the reader does not have as the app reads it (changed by MediaProvider, removed): the storage's program lets no process outside the app's
+    // sandbox do more with it than read
+    if (stored) return fd;
     const int32_t c = path ? -EACCES : privateCopy(fd, st.st_size, from);
     LOG(INFO) << "rpc: a read-only descriptor of " << l << " for pid " << receiverPid << ": not the reader's ("
               << strerror(-r) << "), " << (c >= 0 ? std::string("a private copy") : std::string("not handed on: ") + strerror(-c));
     return c;
-}
-
-// ahl.Fuse's large copies: the reader's view of the file at path (fd)
-jint rpcReaderView(JNIEnv* env, jclass, jint fd, jstring path) {
-    const char* p = env->GetStringUTFChars(path, nullptr);
-    if (p == nullptr) return -ENOMEM;
-    const int32_t r = sameReadOnly(fd, askReader(fd, p, 0));
-    env->ReleaseStringUTFChars(path, p);
-    return r;
 }
 
 jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
@@ -1430,7 +1435,6 @@ const JNINativeMethod gRpc[] = {
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
-        {"readerView", "(ILjava/lang/String;)I", (void*)rpcReaderView},
         {"serveSmaps", "(Ljava/lang/String;)Z", (void*)rpcServeSmaps},
         {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
         {"serveDns", "(Ljava/lang/String;)Z", (void*)rpcServeDns},

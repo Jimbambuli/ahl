@@ -8,7 +8,7 @@
 // Isolated processes report their isolated uid, get their own broker socket /dev/socket/isolated/UID and are confined by
 // jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process.
 // Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable).
-// AHL_SYS/AHL_STORE_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
+// AHL_SYS/AHL_STORE_FD/AHL_HANDED_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
 // where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
 #define _GNU_SOURCE
@@ -708,10 +708,12 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         struct sigaction a, d = {.sa_handler = SIG_DFL};
         if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN) sigaction(i, &d, NULL);
     }
-    // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
+    // the sandbox's /sys view, single-threaded before any app code; the shared storage's descriptor (files MediaProvider hands over open again) is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
     const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    v = getenv("AHL_HANDED_FD");
+    const int32_t hfd = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1, handed = hfd >= 0 && fcntl(hfd, F_GETFD) >= 0 ? hfd : -1;
     // the registry by the kernel's /data/app name (readlink would give the device path), not to be listed
     char reg[PATH_MAX], fdp[40];
     const char* rp = NULL;
@@ -722,9 +724,10 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
         close(af);
     }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp, getenv("AHL_OWN"));
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, getenv("AHL_OWN"));
     if (store >= 0) close(store);
-    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_OWN");
+    if (handed >= 0) close(handed);
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_HANDED_FD"); unsetenv("AHL_OWN");
     if (view < 0) {
         fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
         _exit(1);

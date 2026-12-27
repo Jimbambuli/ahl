@@ -1,4 +1,4 @@
-# smoke part fuse: the shared storage by path, the broker's FUSE client on MediaProvider's daemon and the service ahl.storage
+# smoke part fuse: the shared storage by path, each sandbox's FUSE mount before MediaProvider's daemon,
 # with the apps' identities and their permissions (fuse.sh)
 group=2
 order=295
