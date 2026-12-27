@@ -63,8 +63,10 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation">
-            <!-- its pages stay usable at any size chosen -->
+            <!-- its pages stay usable at any size chosen; no gravity: the default (center) makes Android place and size the window
+                 anew at each start into its task -->
             <layout
+                android:gravity=""
                 android:minWidth="320dp"
                 android:minHeight="320dp" />
             <intent-filter>
