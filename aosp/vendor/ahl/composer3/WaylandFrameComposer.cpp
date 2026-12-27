@@ -1267,13 +1267,13 @@ void layerConfigure(void* data, zwlr_layer_surface_v1* l, uint32_t serial, uint3
         wl_display_flush(t->st->dpy);
     }
 }
-// the desktop took the layer away (its output went): the window goes until Android shows it anew
+// the desktop took the layer away (its output went): the window goes until there is an output again (layout)
 void layerClosed(void* data, zwlr_layer_surface_v1*) {
     auto* t = static_cast<State::Task*>(data);
     std::scoped_lock lock(t->st->mu);
     ALOGI("hwc3-wayland: task %d: the desktop closed its layer surface", t->id);
     t->st->destroyToplevel(t);
-    t->dismissed = t->system();
+    if (t->st->display != nullptr) t->st->display->refresh();
 }
 const zwlr_layer_surface_v1_listener kLayer = {.configure = layerConfigure, .closed = layerClosed};
 
@@ -3255,7 +3255,7 @@ void State::createSystemToplevel(Task* t) {
 // where the desktop does not decorate it, as a system dialog's (its app's name, a drag moves it). It is not activated:
 // whether it takes the focus is the compositor's policy (it shows over the app, as on a device)
 void State::placeAppWindow(Task* t) {
-    if (t->surface != nullptr || t->dismissed) return;
+    if (t->surface != nullptr || t->dismissed || outputs.empty()) return;
     Task* parent = nullptr;   // the topmost window of its app the desktop shows
     Task* any = nullptr;      // ... or any window of its app
     for (auto& [id, o] : tasks) {
@@ -3384,6 +3384,8 @@ void State::setIcon(Task* t) {
 // size ("display"). A new mode of the output (its pixels, its rate) is not followed: the display has the modes init found
 void State::outputDone(Output* o) {
     std::scoped_lock l(mu);
+    if (display != nullptr && std::any_of(tasks.begin(), tasks.end(), [](const auto& t) { return t.second->surface == nullptr; }))
+        display->refresh();   // a window waits for an output (layout), also when nothing draws
     if (!outputsKnown || outputs.empty() || outputs.front().get() != o || o->width <= 0) return;
     if (std::minmax(o->width, o->height) != std::minmax(displayWidth, displayHeight)) {
         ALOGW("hwc3-wayland: the first output's mode is %dx%d now, the display keeps %dx%d", o->width, o->height, displayWidth,
@@ -4252,6 +4254,10 @@ void State::layout(Display* display, int64_t now) {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, waiting for the broker to tell its app",
                       id, now / 1000000);
             }
+        }
+        if (auto named = told.find(id); !fresh && id > 0 && t->surface == nullptr && named != told.end() && !outputs.empty()) {
+            ALOGI("hwc3-wayland: task %d: its window again", id);   // (the desktop had taken its layer away)
+            makeWindow(t.get(), named->second.second, named->second.first);
         }
         if (id > 0 && b[4] > topZ) topZ = b[4], top = id;
     }
