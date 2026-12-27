@@ -36,6 +36,9 @@ for abi in $ABIS; do
   chk "$abi: uname is init's by libc and by a system call" "[ \$(grep -cE '^[CD] uname\\|Linux localhost .* localdomain\$' $N) = 2 ]"
   chk "$abi: AT_EXECFN is the zygote's program" "grep -qE '^C auxval 31\\|[0-9a-f]+ /system/bin/app_process64\$' $N"
   chk "$abi: SIGALRM has its default action and ends a process" "has native 'C sigaction 14|default flags 0 restorer no' && has native 'C child alarm|signal 14'"
+  # a device's app is not dumpable after the zygote's uid change, and is once it says so: then its child debugs it
+  chk "$abi: a child attaches to its parent once that made itself dumpable, by libc and by a system call, not before nor after" "has native 'C child attach parent|exit 1' && has native 'C dumpable libc|0 is 1' && has native 'C dumpable call|0 is 1' &&
+    has native 'C child attach dumpable parent libc|exit 0' && has native 'C child attach dumpable parent call|exit 0' && [ \$(grep -cx 'C dumpable word|78' $N) = 2 ] && [ \$(grep -cx 'C dumpable back|0' $N) = 2 ] && [ \$(grep -cx 'C child attach parent again|exit 1' $N) = 2 ]"
   chk "$abi: SIGINT and SIGQUIT have their default action" "[ \$(grep -cE '^C sigaction (2|3)\\|default ' $N) = 2 ]"
   chk "$abi: a hidden field is hidden" "has java 'J hidden field|denied'"
   chk "$abi: a library loaded by its place in the APK is there, no copy in the cache" "grep -qE '^J dlopen in APK\\|APK!/lib/$abi/libenv.so\$' $J && has java 'J loaded from|APK' && has java 'J cache|[]'"

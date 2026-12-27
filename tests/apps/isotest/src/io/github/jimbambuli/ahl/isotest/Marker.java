@@ -30,6 +30,9 @@ public class Marker extends ContentProvider {
     private static android.os.Bundle socket() throws java.io.IOException {
         ParcelFileDescriptor[] p = ParcelFileDescriptor.createSocketPair();
         kept = p[0];
+        // from here on it is as open as a process can make itself
+        try { android.system.Os.prctl(4 /* PR_SET_DUMPABLE */, 1, 0, 0, 0); } catch (android.system.ErrnoException e) { System.err.println("NSP FAILED " + e); }
+        System.loadLibrary("iso"); System.err.println("NSP provider dumpable " + Try.call(157, 3, 0, 0, 0, 0));
         android.os.Bundle b = new android.os.Bundle();
         b.putParcelable("socket", p[1]);
         return b;

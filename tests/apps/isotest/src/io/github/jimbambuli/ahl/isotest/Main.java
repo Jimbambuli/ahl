@@ -30,6 +30,10 @@ public class Main extends Activity {
         } catch (java.io.IOException e) { log("FAILED " + e); }
         try { log("protection " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.isolated_protection")); }
         catch (ReflectiveOperationException e) { log("protection ? " + e); }
+        // if asked, open to every process of its kernel uid unless a confinement refuses it
+        System.loadLibrary("iso");
+        if (getIntent().getBooleanExtra("dumpable", false)) try { android.system.Os.prctl(4 /* PR_SET_DUMPABLE */, 1, 0, 0, 0); } catch (android.system.ErrnoException e) { log("FAILED " + e); }
+        log("dumpable app " + Try.call(157, 3, 0, 0, 0, 0) + " zygote " + Try.stat("/proc/" + android.system.Os.getppid() + "/environ"));
         // Landlock layer of the sandbox' /sys view (seal.h seal_sys_view): under it / is not listed, as on a device
         log("root " + (new File("/").list() == null ? "refused" : "listed"));
         // two instances of one isolated service, then one with useAppZygote; the second and the app zygote's try every way, the first is their sibling
@@ -68,6 +72,9 @@ public class Main extends Activity {
                 d.putInt("app", Process.myPid()); d.putInt("uid", Process.myUid()); d.putInt("zygote", android.system.Os.getppid()); d.putInt("sibling", sibling);
                 d.putString("file", secret.getPath()); d.putString("apk", getPackageCodePath());
                 d.putString("run", System.getenv("AHL_RUN")); d.putString("apps", System.getenv("AHL_APPS")); d.putString("reg", System.getenv("AHL_REG")); d.putString("home", "" + System.getenv("HOME"));
+                long self = Try.call(434, Process.myPid(), 0);
+                try { if (self >= 0) d.putParcelable("pidfd", android.os.ParcelFileDescriptor.fromFd((int) self)); } catch (java.io.IOException e) { log("FAILED " + e); }
+                if (self >= 0) Try.call(3, self);
                 d.putStringArray("props_foreign", Props.foreign());
                 d.putString("xdg", "" + System.getenv("XDG_RUNTIME_DIR")); d.putString("wayland", "" + System.getenv("WAYLAND_DISPLAY"));
                 m.setData(d);

@@ -417,6 +417,7 @@ if [ "$mode" = check ]; then
   chk "isoshare does not reach isoapp's abstract socket (both with INTERNET: one network namespace), as on a device" "grep -q '^NSP t own listen @ahl-pidns-$A =OPEN\$' $O/app-a.txt && grep -q '^NSP t $A connect .* =e1\$' $L"
   chk "... from a socket isoapp hands it, it gets isoapp's pidfd" "grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
   chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
+  chk "... though isoapp had made itself dumpable" "grep -q '^NSP provider dumpable 1\$' $O/app-a.txt"
   chk "... and no signal (pidfd_send_signal refused)" "grep -qE '^NSP t $A pidfd_send_signal 0 =e(1|3|22)\$' $L"
   # what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app);
   # each name found in one of the app's probes at least (a native service that restarts meanwhile is not there for a moment)
