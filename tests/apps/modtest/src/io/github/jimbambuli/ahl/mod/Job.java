@@ -8,12 +8,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.os.PersistableBundle;
 
-/** A persisted job: in 30 s, with charging not needed and an extra. */
+/** A persisted job: after ms, with charging not needed and an extra. */
 public class Job extends JobService {
-    static void set(Context c) {
+    static void set(Context c, long ms) {
         PersistableBundle b = new PersistableBundle();
         b.putString("text", "ä");
-        int r = c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(7, new ComponentName(c, Job.class)).setPersisted(true).setMinimumLatency(30000).setOverrideDeadline(120000)
+        int r = c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(7, new ComponentName(c, Job.class)).setPersisted(true).setMinimumLatency(ms).setOverrideDeadline(ms + 90000)
                 .setRequiresBatteryNotLow(true).setBackoffCriteria(40000, JobInfo.BACKOFF_POLICY_LINEAR).setExtras(b).build());
         Main.log("job set " + r);
     }

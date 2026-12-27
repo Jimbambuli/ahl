@@ -34,6 +34,7 @@ shot() { views $X > $O/views-$1.txt; spectacle -b -n -f -o $O/shot-$1.png > /dev
 SKIP=android.intent.extra.alarm.SKIP_UI=true; MSG=android.intent.extra.alarm.MESSAGE; LEN=android.intent.extra.alarm.LENGTH
 
 up; install_apks $B/clocktest.apk
+timeout 60 bash $B/box.sh am config put io.github.jimbambuli.ahl.settings background 30 > /dev/null 2>&1   # the shortest time without an open app (ahl.DeviceLife)
 sh package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER > $O/launcher.txt 2>&1
 dumpsys package $X > $O/package.txt; pgrep -s $BW -f "^$X" | wc -l > $O/before.txt; ls $O/autostart > $O/entry-before.txt
 sh settings put system time_12_24 24 >> $O/drive.txt 2>&1; sh alarm set-timezone UTC >> $O/drive.txt 2>&1

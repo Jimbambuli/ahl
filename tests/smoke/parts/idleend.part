@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=316
-limit=480   # s, guard's bound (default 300): the world waits 30 s without work before it ends, two starts
+limit=480   # s, guard's bound (default 300): a transfer of 45 s, then the world waits 30 s before it ends, two starts
 files="idleend.sh world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-idleend   # the world that ends by itself with nothing to do shuts down as a device: its state is there at the next start

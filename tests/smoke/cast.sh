@@ -57,7 +57,7 @@ press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt)
   read -r BX BY <<< "$v"; read -r SX SY _ < <(grep -oE -- "hwc3-wayland: task $TK at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
   drive "tapxy:$((BX - ${SX:-0})),$((BY - ${SY:-0}))" >> $O/drive.txt 2>&1; }
 done_n() { grep -cE "casttest *: done" $L; }
-# 5. (first: the world ends after 30 s without an app's process) an app's own call of the broker's way to the desktop
+# 5. an app's own call of the broker's way to the desktop
 sh activity start-activity -W -n $P/.Main --ez direct true > $O/start-direct.txt 2>&1; waitfor 'casttest *: direct ' 20
 ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1 && waitfor "casttest *: done" 60 1 && iwait '^Session.Close ' 10
 NC2=$(grep -c '^CreateSession' $I); ask 2; press 2 button2 && waitfor "casttest *: done" 30 2; sleep 1; NC2B=$(grep -c '^CreateSession' $I)
