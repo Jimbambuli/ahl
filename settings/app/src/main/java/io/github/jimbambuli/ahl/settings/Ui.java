@@ -98,7 +98,7 @@ final class Ui {
         card.addView(d, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    /** A thin line that sets the list's last page apart. */
+    /** A thin line that sets the list's last rows apart. */
     static void line(LinearLayout nav) {
         Context c = nav.getContext();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -165,9 +165,9 @@ final class Ui {
         s.setChecked(on);
         s.setFocusable(false);
         s.setClickable(false);
-        LinearLayout r = row(card, title, summary, s, v -> s.setChecked(!s.isChecked()));
-        s.setOnCheckedChangeListener((x, v) -> {
-            if (changed != null) changed.accept(v);
+        row(card, title, summary, s, v -> {  // the user's: setChecked by itself changes no setting
+            s.setChecked(!s.isChecked());
+            if (changed != null) changed.accept(s.isChecked());
         });
         s.setContentDescription(title);
         return s;

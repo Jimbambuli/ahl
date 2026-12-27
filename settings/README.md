@@ -7,12 +7,17 @@ installed apps, adding an APK, the desktop settings of each app, the home screen
 
 The window shows the list of pages and the page chosen side by side from a width of 720 dp (as AOSP Settings' two panes),
 one after the other below it (Jetpack's SlidingPaneLayout; AOSP Settings' activity embedding needs the WindowManager
-extensions, which the device world does not ship). The pages: Apps (the installed apps; an app's details: Android's pages
-of it, its window, gestures and input, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
-(microG), Desktop integration, Performance, Troubleshooting, Storage and backup, Updates, About AHL. Where Android has its own page (dark theme, text
+extensions, which the device world does not ship). The pages, by subject and in the same order in every language: Apps (the
+installed apps; an app's details: Android's pages of it, its window, gestures and input, debugging), Google services (microG),
+Updates; Display, Input and gestures, Desktop integration; Devices, Location, Privacy; Performance, Storage and backup,
+Troubleshooting; at the end About AHL and Quit AHL, which ends AHL as `ahl stop` does (it asks first while other apps run) and
+says why AHL runs now. Where Android has its own page (dark theme, text
 and display size, privacy dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications,
 developer options, an app's languages), a row opens that page; AHL Settings itself shows only what exists only in AHL. A page can
 be opened from outside by its name (`am start -n io.github.jimbambuli.ahl.settings/.MainActivity --es page STORAGE`).
+
+The page First steps sets up Aurora Store and microG and opens an APK file. It comes by itself only at the first start in a
+world without apps, later from About AHL. `tools/ahl-check-first-steps.sh` checks its setups against a local source.
 
 Language and region are the desktop's: the runtime takes them from the desktop's LANG and LC_* (hour cycle, first day of the week
 and temperature unit from LC_TIME and LC_MEASUREMENT) when AHL starts, and the page Display only shows them. A number format of a
@@ -30,7 +35,7 @@ clears the caches of all apps or of one (the broker calls `PackageManager.delete
 signature permission; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop (a copy
 of that folder is the backup; AHL has no backup format of its own) and whether Android's own backup service is part of the world.
 Updates shows the installed version and how AHL is updated (outside Android, as it was installed; no release address is published,
-so none is shown) and opens Aurora Store for the apps' updates. There is no list of apps with an update: Android has no source of it.
+so none is shown) and opens Aurora Store for the apps' updates. While microG is installed, Updates and Google services have a row that asks the microG repository for newer versions of microG Services and the Companion, only when tapped; the update is downloaded and checked as the setup does (checksum, version, microG's signature) and installed over the present packages, so accounts and settings stay. `tools/update-test.sh` tests it against a local source, `tools/ahl-check-microg-update.sh` the pages. There is no list of apps with an update: Android has no source of it.
 
 ## Performance and Troubleshooting
 

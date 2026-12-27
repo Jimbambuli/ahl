@@ -4,6 +4,7 @@
     <dimen name="nav_head">64dp</dimen>
     <dimen name="nav_row">40dp</dimen>
     <dimen name="nav_line">8dp</dimen>
+    <dimen name="nav_gap">12dp</dimen>
     <dimen name="heading_top">8dp</dimen>
     <dimen name="heading_bottom">4dp</dimen>
     <dimen name="card_corner">16dp</dimen>
@@ -14,4 +15,6 @@
     <dimen name="row_pad">6dp</dimen>
     <dimen name="app_row">52dp</dimen>
     <dimen name="app_icon">36dp</dimen>
+    <!-- the page First steps is no wider: its lines stay short in a wide window -->
+    <dimen name="first_steps">600dp</dimen>
 </resources>

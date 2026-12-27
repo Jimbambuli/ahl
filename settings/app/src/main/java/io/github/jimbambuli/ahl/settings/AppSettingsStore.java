@@ -67,10 +67,10 @@ final class AppSettingsStore {
         }
     }
 
-    /** The Android services are kept ready, also with nothing to do (they start with the desktop session); null: not here. */
-    Boolean background(String starter) {
+    /** How long AHL goes on without an open app: seconds or BackgroundTime.ALWAYS; null: not here. */
+    String background(String starter) {
         Bundle b = call("get", starter, null);
-        return b == null ? null : (Boolean) (b.getString("background") != null);
+        return b == null ? null : b.getString("background");
     }
 
     /** AHL's desktop autostart entry: entry, refused, none; null: not known. */
@@ -125,8 +125,8 @@ final class AppSettingsStore {
         put(starter, "splash", on ? null : "off");
     }
 
-    void background(String starter, boolean on) {
-        put(starter, "background", on ? "1" : null);
+    void background(String starter, String time) {
+        put(starter, "background", time);
     }
 
     /** A shared folder of Android that can be the desktop's (Download, Documents, Pictures, Music, Movies). */
@@ -242,6 +242,31 @@ final class AppSettingsStore {
         } catch (IllegalArgumentException | SecurityException e) {
             return false;
         }
+    }
+
+    /** Why AHL runs now, a line each ("why"), and the names of the other running apps ("apps"); null: not known (an older runtime). */
+    Bundle life(String starter) {
+        return call("life", starter, null);
+    }
+
+    /** Ends AHL and its apps, as `ahl stop`; false: not here. */
+    boolean quit(String starter) {
+        try {
+            resolver.call(PROVIDER, "quit", starter, null);
+            return true;
+        } catch (IllegalArgumentException | SecurityException e) {
+            return false;
+        }
+    }
+
+    /** AHL's icon in the desktop's system tray; null: the desktop has none (or an older runtime). */
+    Boolean tray(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.getBoolean("tray_there") ? null : (Boolean) !"off".equals(b.getString("tray"));
+    }
+
+    void tray(String starter, boolean on) {
+        put(starter, "tray", on ? null : "off");
     }
 
     /** The place for the location (only this app may ask); null: not here. */

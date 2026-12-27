@@ -48,6 +48,8 @@ final class AboutPage extends Page {
         names.addView(Ui.secondary(a, a.getString(R.string.about_what)));
         head.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         column.addView(head);
+        Ui.next(Ui.card(column), R.id.about_first_steps, a.getString(R.string.first_steps), a.getString(R.string.first_steps_hint),
+                v -> a.push(new FirstStepsPage(a)));
 
         Ui.heading(column, R.string.about_versions_title);
         LinearLayout versions = Ui.card(column);
