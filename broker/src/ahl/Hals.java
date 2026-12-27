@@ -45,8 +45,7 @@ final class Hals {
         boolean restarting;
         boolean restart;
         boolean stopped;
-        boolean failed;
-        final ArrayDeque<Long> exits = new ArrayDeque<>();
+        long period;   // of its restarts; 0: none yet
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
     /** the device build's composer3 service (hwc3.rc): AHL's Wayland bridge */
@@ -112,8 +111,8 @@ final class Hals {
     static synchronized void start(String name) {
         if (!declared(name)) return;
         if (services == null) services = readRcFiles(new File("/vendor/etc/init"), null);
-        // one about to restart starts at its time (init's restart_period), one that failed not at all
-        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed && !undeclared.contains(s.aidl)
+        // one about to restart starts at its time (init's restart_period)
+        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !undeclared.contains(s.aidl)
                 && (!s.disabled || name.equals(s.aidl))) {   // init's "disabled": not with its class, only for its interface
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
@@ -147,7 +146,7 @@ final class Hals {
         declared(name);
         if (undeclared.contains(name)) return;
         Rc s = lazyRc(name);
-        if (s == null || (s.process != null && s.process.isAlive()) || s.restarting || s.failed) return;
+        if (s == null || (s.process != null && s.process.isAlive()) || s.restarting) return;
         try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
         catch (InterruptedException | java.util.concurrent.ExecutionException e) {
             D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -230,15 +229,12 @@ final class Hals {
         if (l != null) l.removeIf(x -> x.asBinder() == c.asBinder());
     }
 
-    private static final long RESTART_PERIOD_MS = 5000;
+    /** init's restart_period, from start to start; doubled up to the longest for a service that ends again and again (NAMED DEVIATION: init stays at 5 s; a HAL aborting at every start filled the desktop with crash reports), the first again after a quiet run. */
+    private static final long RESTART_PERIOD_MS = 5000, RESTART_PERIOD_MAX_MS = 60_000, QUIET_RUN_MS = 4 * 60_000;
     private static final Map<String, Rc> STARTED = new ConcurrentHashMap<>();
     private static final java.util.concurrent.ScheduledExecutorService RESTARTS = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "hals-restart"); t.setDaemon(true); return t;
     });
-
-    /** init's fatal crash window (4 minutes, more than 4 crashes): a service exiting more often unasked is not started again in this world (NAMED DEVIATION: on a device a non-critical service restarts for ever; the radio HAL aborting at every start filled the desktop with crash reports). ctl.start starts it again. */
-    private static final long FATAL_CRASH_WINDOW_MS = 4 * 60_000;
-    private static final int FATAL_CRASH_COUNT = 4;
 
     private static synchronized void reaped(Rc s, Process p) {
         if (s.process != p) return;
@@ -248,28 +244,28 @@ final class Hals {
         if (s.stopped) { status(s, "stopped"); D.log("hals: " + s.name + " stopped"); return; }
         if (s.oneshot && !commanded) { status(s, "stopped"); D.log("hals: " + s.name + " exited"); return; }
         if (!commanded) {
-            long now = android.os.SystemClock.uptimeMillis();
-            s.exits.addLast(now);
-            while (!s.exits.isEmpty() && s.exits.peekFirst() < now - FATAL_CRASH_WINDOW_MS) s.exits.removeFirst();
-            if (s.exits.size() > FATAL_CRASH_COUNT) {
-                s.failed = true; s.restarting = false; status(s, "stopped");
-                D.warn("hals: " + s.name + " exited " + s.exits.size() + " times within 4 minutes: not started again in this world");
-                return;
-            }
+            boolean quiet = s.period == 0 || android.os.SystemClock.uptimeMillis() - s.started >= QUIET_RUN_MS;
+            s.period = quiet ? RESTART_PERIOD_MS : Math.min(2 * s.period, RESTART_PERIOD_MAX_MS);
         }
         s.restarting = true;
         status(s, "restarting");
-        D.warn("hals: " + s.name + " exited, restarting");
+        long wait = Math.max(0, s.started + (commanded ? RESTART_PERIOD_MS : s.period) - android.os.SystemClock.uptimeMillis());
+        D.warn("hals: " + s.name + " exited, restarting in " + wait + " ms");
         for (String name : s.onrestart) restart(name);
+        restartIn(s, wait);
+    }
+
+    private static void restartIn(Rc s, long wait) {
         RESTARTS.schedule(() -> {
             synchronized (Hals.class) {
                 if (!s.restarting || s.stopped) return;
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.warn("hals: cannot restart " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                    if (SessionEnd.mayStart()) restartIn(s, RESTART_PERIOD_MAX_MS);
                 }
             }
-        }, Math.max(0, s.started + RESTART_PERIOD_MS - android.os.SystemClock.uptimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS);
+        }, wait, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     /** init's "restart NAME": a running service is killed and starts again (its sandbox ends with its launcher); one about to restart is left to that; a name not started here is none of this world. As init, it returns after the killed process group is reaped, so onrestart commands find the service about to restart, not its next process. */
@@ -337,7 +333,7 @@ final class Hals {
         switch (msg) {
             case "ctl.start":
                 if (p != null && p.isAlive()) return;
-                s.stopped = false; s.restarting = false; s.failed = false; s.exits.clear();
+                s.stopped = false; s.restarting = false; s.period = 0;
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
