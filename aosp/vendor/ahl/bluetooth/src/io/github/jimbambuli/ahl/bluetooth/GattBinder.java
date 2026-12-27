@@ -154,6 +154,9 @@ final class GattBinder extends IBluetoothGatt.Stub {
         return Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method);
     }
 
+    /** Arguments the call cannot do without: a NullPointerException for the caller */
+    private static void need(Object... arguments) { for (Object a : arguments) java.util.Objects.requireNonNull(a); }
+
     /** The caller's client of this callback; null: not registered */
     private Client client(IBluetoothGattCallback callback) {
         Client c = callback == null ? null : mClients.get(callback.asBinder());
@@ -182,6 +185,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     }
 
     @Override public void registerClient(ParcelUuid appId, IBluetoothGattCallback callback, boolean eattSupport, int transport, AttributionSource source) {
+        need(callback);
         if (!allowed(source, "registerClient")) return;
         int uid = Binder.getCallingUid(), count = 0;
         for (Client c : mClients.values()) if (c.uid == uid) count++;
@@ -203,7 +207,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         // out of the map at once: an app that disconnected unregisters and registers the same callback again with its next
         // connect(), and what is posted here must not take that registration away
         mClients.remove(callback.asBinder(), c);
-        mService.runOnMain(() -> unregister(c));
+        mService.runForApp(() -> unregister(c));
     }
 
     private void unregister(Client c) {
@@ -216,10 +220,11 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     @Override public void clientConnect(IBluetoothGattCallback callback, BluetoothDevice device, int addressType, boolean isDirect, int transport,
             boolean opportunistic, int phy, AttributionSource source) {
+        need(device);
         if (!allowed(source, "clientConnect")) return;
         Client c = client(callback);
         if (c == null) { Log.w(TAG, "clientConnect: not registered"); return; }
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             if (c.address != null && !c.address.equals(device.getAddress())) leave(c, false);
             c.address = device.getAddress(); c.device = device; c.want = true; c.direct = isDirect; c.opportunistic = opportunistic;
             mService.cancelOnMain(c.timeout);
@@ -348,7 +353,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     @Override public void clientDisconnect(IBluetoothGattCallback callback, BluetoothDevice device, AttributionSource source) {
         if (!allowed(source, "clientDisconnect")) return;
         Client c = client(callback);
-        if (c != null) mService.runOnMain(() -> leave(c, false));
+        if (c != null) mService.runForApp(() -> leave(c, false));
     }
 
     /** StackService: BlueZ has a new device, or one changed */
@@ -412,7 +417,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
     @Override public void disconnectAll(AttributionSource source) {
         if (!allowed(source, "disconnectAll")) return;
         mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
-        mService.runOnMain(this::leaveAll);
+        mService.runForApp(this::leaveAll);
     }
 
     // ---- the device's attributes
@@ -506,7 +511,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     private void discover(Client c, UUID only) {
         if (c == null) { Log.w(TAG, "discoverServices: not registered"); return; }
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Link link = link(c);
             if (link == null) return;
             withAttributes(link, a -> {
@@ -523,7 +528,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         if (!allowed(source, "configureMTU")) return;
         Client c = client(callback);
         if (c == null) { Log.w(TAG, "configureMTU: not registered"); return; }
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Link link = link(c);
             if (link == null) return;
             withAttributes(link, a -> { if (c.connected) tell(() -> c.callback.onConfigureMTU(c.device, a.mtu, BluetoothGatt.GATT_SUCCESS)); });
@@ -545,7 +550,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
      * caller's to use; any other is refused with the attribute protocol's status.
      */
     private void withHandle(Client c, int handle, int kind, boolean privileged, Use use, IntConsumer refused) {
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Link link = link(c);
             if (link == null) return;
             withAttributes(link, a -> {
@@ -602,7 +607,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             if (Utils.checkCallerTargetSdk(mService, source.getPackageName(), Build.VERSION_CODES.TIRAMISU)) throw e;
             return;
         }
-        mService.runOnMain(() -> { if (link(c) != null) tell(() -> c.callback.onCharacteristicRead(c.device, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, new byte[0])); });
+        mService.runForApp(() -> { if (link(c) != null) tell(() -> c.callback.onCharacteristicRead(c.device, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, new byte[0])); });
     }
 
     @Override public int writeCharacteristic(IBluetoothGattCallback callback, BluetoothDevice device, int handle, int writeType, int authReq, byte[] value,
@@ -720,9 +725,10 @@ final class GattBinder extends IBluetoothGatt.Stub {
     }
     /** Writes are queued for a reliable write from here on: each is refused (writeCharacteristic), and so is the execution */
     @Override public void beginReliableWrite(BluetoothDevice device, AttributionSource source) {
+        need(device);
         if (!allowed(source, "beginReliableWrite")) return;
         int uid = Binder.getCallingUid();
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Link link = mLinks.get(device.getAddress());
             if (link != null) for (Client c : link.users) if (c.uid == uid) link.reliable.add(c);
         });
@@ -731,7 +737,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
         if (!allowed(source, "endReliableWrite")) return;
         Client c = client(callback);
         if (c == null) return;
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Link link = link(c);
             if (link == null) return;
             link.reliable.remove(c);
@@ -763,16 +769,19 @@ final class GattBinder extends IBluetoothGatt.Stub {
     // ---- GATT servers (GattServers): the callers are checked here
 
     @Override public void registerServer(ParcelUuid appId, IBluetoothGattServerCallback callback, boolean eattSupport, int transport, AttributionSource source) {
-        if (allowed(source, "registerServer")) mService.runOnMain(() -> mServers.register(callback));
+        need(callback);
+        if (allowed(source, "registerServer")) mService.runForApp(() -> mServers.register(callback));
     }
     @Override public void unregisterServer(IBluetoothGattServerCallback callback, AttributionSource source) {
-        if (allowed(source, "unregisterServer")) mService.runOnMain(() -> mServers.unregister(callback));
+        need(callback);
+        if (allowed(source, "unregisterServer")) mService.runForApp(() -> mServers.unregister(callback));
     }
     /** The server asks for a link to a device BlueZ knows: BlueZ connects it unless it is connected (one link for all of the world
      *  that use the device). A direct connection that does not come up is given up as a client's; without isDirect the server waits. */
     @Override public void serverConnect(IBluetoothGattServerCallback callback, BluetoothDevice device, int addressType, boolean isDirect, int transport, AttributionSource source) {
+        need(callback, device);
         if (!allowed(source, "serverConnect") || !mServers.registered(callback)) return;
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             if (!mServers.registered(callback)) return;
             if (mService.device(device) == null) {   // BlueZ connects no device it has not seen
                 tell(() -> callback.onServerConnectionState(GATT_ERROR, false, device));
@@ -792,8 +801,9 @@ final class GattBinder extends IBluetoothGatt.Stub {
     }
     /** The server lets go of the link it asked for. A link the world did not make stays (the desktop's, or a device's own). */
     @Override public void serverDisconnect(IBluetoothGattServerCallback callback, BluetoothDevice device, AttributionSource source) {
+        need(callback, device);
         if (!allowed(source, "serverDisconnect")) return;
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Link link = mLinks.get(device.getAddress());
             ServerUse u = link == null ? null : link.servers.get(callback.asBinder());
             if (u != null) release(u);
@@ -808,20 +818,25 @@ final class GattBinder extends IBluetoothGatt.Stub {
         if (mServers.registered(callback)) tell(() -> callback.onPhyRead(device, BluetoothDevice.PHY_LE_1M, BluetoothDevice.PHY_LE_1M, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED));
     }
     @Override public void addService(IBluetoothGattServerCallback callback, BluetoothGattService service, AttributionSource source) {
-        if (allowed(source, "addService")) mService.runOnMain(() -> mServers.addService(callback, service));
+        need(callback, service);
+        if (allowed(source, "addService")) mService.runForApp(() -> mServers.addService(callback, service));
     }
     @Override public void removeService(IBluetoothGattServerCallback callback, int handle, AttributionSource source) {
-        if (allowed(source, "removeService")) mService.runOnMain(() -> mServers.removeService(callback, handle));
+        need(callback);
+        if (allowed(source, "removeService")) mService.runForApp(() -> mServers.removeService(callback, handle));
     }
     @Override public void clearServices(IBluetoothGattServerCallback callback, AttributionSource source) {
-        if (allowed(source, "clearServices")) mService.runOnMain(() -> mServers.clearServices(callback));
+        need(callback);
+        if (allowed(source, "clearServices")) mService.runForApp(() -> mServers.clearServices(callback));
     }
     @Override public void sendResponse(IBluetoothGattServerCallback callback, BluetoothDevice device, int requestId, int status, int offset, byte[] value,
             AttributionSource source) {
-        if (allowed(source, "sendResponse") && mServers.registered(callback)) mService.runOnMain(() -> mServers.sendResponse(callback, requestId, status, value));
+        need(callback);
+        if (allowed(source, "sendResponse") && mServers.registered(callback)) mService.runForApp(() -> mServers.sendResponse(callback, requestId, status, value));
     }
     @Override public int sendNotification(IBluetoothGattServerCallback callback, BluetoothDevice device, int handle, boolean confirm, byte[] value,
             AttributionSource source) {
+        need(device, value);
         if (!allowed(source, "sendNotification")) return BluetoothStatusCodes.ERROR_PROFILE_SERVICE_NOT_BOUND;
         if (!mServers.registered(callback)) return BluetoothStatusCodes.ERROR_CALLBACK_NOT_REGISTERED;
         return mServers.sendNotification(callback, device, handle, value);

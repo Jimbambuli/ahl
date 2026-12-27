@@ -212,7 +212,7 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
         ParcelFileDescriptor[] pair;
         try { pair = ParcelFileDescriptor.createSocketPair(); } catch (IOException e) { Log.e(TAG, "connectSocket: " + e); return null; }
         Connecting c = new Connecting(address, pair[0]);
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             Profile known = find(uuid, false);
             if (!mService.isOn() || known != null && known.authenticated != authenticated) {   // one profile of BlueZ cannot be both
                 if (known != null) Log.w(TAG, "connectSocket: " + uuid + " is in use with other security");
@@ -253,7 +253,7 @@ final class SocketBinder extends IBluetoothSocketManager.Stub {
             send(pair[0], channel(), null);
         } catch (ErrnoException | IOException e) { Log.e(TAG, "createSocketChannel: " + e); return null; }
         ParcelFileDescriptor ours = pair[0];
-        mService.runOnMain(() -> {
+        mService.runForApp(() -> {
             if (!mService.isOn() || find(uuid, true) != null) {   // BlueZ has one server of a UUID
                 Log.w(TAG, "createSocketChannel: " + (mService.isOn() ? uuid + " has a server socket in the world" : "Bluetooth is off"));
                 close(ours);

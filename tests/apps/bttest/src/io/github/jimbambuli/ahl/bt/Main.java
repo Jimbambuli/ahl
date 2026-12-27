@@ -458,6 +458,7 @@ public class Main extends Activity {
         BluetoothGattCharacteristic c = new BluetoothGattCharacteristic(OWN_CHAR, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 0);
         for (int id = 1; id <= 100; id++) o.sendResponse(d, id, 0, 0, "other".getBytes());
         for (int handle = 1; handle <= 20; handle++) { o.notifyCharacteristicChanged(d, forged(s, c, handle), false, new byte[] {66}); Thread.sleep(20); }
+        o.cancelConnection(null);
         o.close();
     }
     static BluetoothGattServer gs;

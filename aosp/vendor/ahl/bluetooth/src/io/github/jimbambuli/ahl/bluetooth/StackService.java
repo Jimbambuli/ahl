@@ -517,6 +517,10 @@ public class StackService extends Service implements Helper.Listener {
     void request(int type, Consumer<Protocol.Message> reply, byte... body) { mHelper.request(type, reply, body); }
     static int batteryLevel(Protocol.Device d) { return d == null || d.battery > 100 ? BluetoothDevice.BATTERY_LEVEL_UNKNOWN : d.battery; }
     void runOnMain(Runnable r) { mHandler.post(r); }
+    /** What an app asked for, on the main thread: arguments it cannot be done with are that app's failure, not the stack's */
+    void runForApp(Runnable r) {
+        mHandler.post(() -> { try { r.run(); } catch (RuntimeException e) { Log.w(TAG, "an app's request failed", e); } });
+    }
 
     /** A request to the helper from a binder thread: its status, -ETIMEDOUT without a reply in time */
     int requestAndWait(int type, byte... body) {
