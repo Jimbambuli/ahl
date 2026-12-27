@@ -12,7 +12,10 @@
 // ro.vendor.hwcomposer.mode=wayland): the tasks lie side by side on it, each shown as its own window.
 #pragma once
 
+#include <atomic>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include "DisplayFinder.h"
@@ -40,7 +43,14 @@ class WaylandFrameComposer : public FrameComposer {
     struct State;
 
    private:
-    std::unique_ptr<State> mState;
+    // The connection to the desktop's compositor, with everything that is on it. When it ends (the compositor crashed or was
+    // started again), a new one takes its place: the apps go on, the broker tells their windows anew
+    std::shared_ptr<State> state();
+    void run();
+    std::mutex mStateLock;   // before State's own
+    std::shared_ptr<State> mState;
+    std::atomic<bool> mRunning{true};
+    std::thread mThread;     // the event thread
 };
 
 // The display of the Wayland bridge: one, the logical size and the refresh rate of the desktop's (first) output as init()

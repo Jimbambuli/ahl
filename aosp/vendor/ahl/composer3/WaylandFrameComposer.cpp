@@ -127,6 +127,7 @@ constexpr uint32_t kNoOpHz = 30;
 // window of the desktop of its own, as on a device it lies over the apps for the user to answer (the crash and ANR dialogs,
 // BaseErrorDialog: TYPE_SYSTEM_ALERT, of a persistent process TYPE_SYSTEM_ERROR; TYPE_SYSTEM_DIALOG, TYPE_KEYGUARD_DIALOG)
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
+constexpr int64_t kReconnectNs = 500000000, kReconnectMostNs = 10000000000, kReconnectQuietNs = 60000000000;   // WaylandFrameComposer::run
 constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
@@ -681,7 +682,8 @@ struct WaylandFrameComposer::State {
     int32_t tasksFd = -1, inputFd = -1;
     int32_t wake[2] = {-1, -1};
     std::atomic<bool> running{true};
-    std::thread thread;
+    std::atomic<bool> connected{false};   // from connect to lost: SurfaceFlinger's frames are shown
+    bool validated = false;               // a frame was validated on this connection
     std::vector<WireEvent> pending;
     std::map<int32_t, int32_t> windowTold;   // on(): per device
 
@@ -1094,7 +1096,10 @@ struct WaylandFrameComposer::State {
     void activateWith(Task* t);
     void askToken(int32_t id, int32_t by, bool grace);
     void refuse(int32_t id);
+    bool connect();
     void loop();
+    void lost();
+    ~State();
 };
 
 namespace {
@@ -4726,24 +4731,25 @@ void State::loop() {
             }
             activateId = 0;
         }
-        bool broken = false;   // after a protocol error prepare_read fails for good: no endless loop
+        bool broken = wl_display_get_error(dpy) != 0;   // after a protocol error prepare_read fails for good: no endless loop
         while (!broken && wl_display_prepare_read(dpy) != 0) broken = wl_display_dispatch_pending(dpy) < 0;
         if (broken) {
-            ALOGE("hwc3-wayland: the compositor's connection broke (error %d)", wl_display_get_error(dpy));
+            const wl_interface* on = nullptr;
+            uint32_t id = 0;
+            const int32_t e = wl_display_get_error(dpy);
+            const uint32_t code = e == EPROTO ? wl_display_get_protocol_error(dpy, &on, &id) : 0;
+            ALOGE("hwc3-wayland: the compositor's connection broke (%s; %s error %u)", strerror(e), on ? on->name : "no protocol", code);
             return;
         }
         wl_display_flush(dpy);
         pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
         const int32_t r = poll(p, 4, static_cast<int32_t>(wheelTimeout(nowNs()) / 1000000));   // (a closed socket's -1 is not polled)
-        if (r > 0 && (p[0].revents & POLLIN)) {
+        if (r > 0 && (p[0].revents & (POLLIN | POLLERR | POLLHUP))) {
             wl_display_read_events(dpy);
         } else {
             wl_display_cancel_read(dpy);
         }
-        if (wl_display_dispatch_pending(dpy) < 0) {
-            ALOGE("hwc3-wayland: the compositor's connection broke");
-            return;
-        }
+        if (wl_display_dispatch_pending(dpy) < 0) continue;   // (told above)
         tellOutside();
         // touch events without their frame (Mutter 51 sends none after a point's up): the round's events are one report
         if (touchReport) touchFrame(this, touch);
@@ -4792,24 +4798,96 @@ void State::loop() {
     }
 }
 
-WaylandFrameComposer::WaylandFrameComposer() : mState(std::make_unique<State>()) {}
+// the broker and the EventHub source hear of the end: they let go of keys, buttons and the windows' states
+void State::lost() {
+    connected = false;
+    std::scoped_lock l(mu, seatMu);
+    for (int32_t* fd : {&tasksFd, &inputFd}) {
+        if (*fd >= 0) close(*fd);
+        *fd = -1;
+    }
+}
+
+State::~State() {
+    for (auto& [id, p] : planes)
+        if (p->pixel.at != nullptr) munmap(p->pixel.at, sizeof(uint32_t));
+    if (clear.at != nullptr) munmap(clear.at, sizeof(uint32_t));
+    for (ShadowSet& s : shadows)
+        if (s.at != nullptr) munmap(s.at, s.size);
+    for (int32_t fd : {tasksFd, inputFd, wake[0], wake[1]})
+        if (fd >= 0) close(fd);
+    if (dpy != nullptr) wl_display_disconnect(dpy);
+}
+
+WaylandFrameComposer::WaylandFrameComposer() : mState(std::make_shared<State>()) {}
 
 WaylandFrameComposer::~WaylandFrameComposer() {
-    State& s = *mState;
-    s.running = false;
-    if (s.wake[1] >= 0) (void)write(s.wake[1], "x", 1);
-    if (s.thread.joinable()) s.thread.join();
-    if (s.dpy) wl_display_disconnect(s.dpy);
+    mRunning = false;
+    const auto s = state();
+    s->running = false;
+    if (s->wake[1] >= 0) (void)write(s->wake[1], "x", 1);
+    if (mThread.joinable()) mThread.join();
+}
+
+std::shared_ptr<WaylandFrameComposer::State> WaylandFrameComposer::state() {
+    std::scoped_lock l(mStateLock);
+    return mState;
+}
+
+void WaylandFrameComposer::run() {
+    int64_t pause = kReconnectNs;
+    for (;;) {
+        std::shared_ptr<State> old = state();
+        const int64_t since = nowNs();
+        old->loop();
+        if (!mRunning) return;
+        old->lost();
+        // a connection that breaks again and again (what a window shows breaks it) is made ever less often
+        pause = nowNs() - since > kReconnectQuietNs ? kReconnectNs : std::min(2 * pause, kReconnectMostNs);
+        std::shared_ptr<State> next;
+        for (bool told = false;; told = true) {
+            std::this_thread::sleep_for(std::chrono::nanoseconds(pause));
+            if (!mRunning) return;
+            next = std::make_shared<State>();
+            if (next->connect()) break;
+            if (!told) ALOGW("hwc3-wayland: the desktop's compositor does not answer: no windows until it does");
+        }
+        Display* display = nullptr;
+        {
+            std::scoped_lock l(mStateLock, old->mu);
+            next->display = display = old->display;
+            next->displayPeriod = old->displayPeriod;
+            // the display stays as Android has it; the broker hears of another output ("display")
+            next->displayWidth = old->displayWidth, next->displayHeight = old->displayHeight;
+            next->turnedAt = old->turnedAt;
+            next->connected = true;
+            mState = next;
+        }
+        ALOGI("hwc3-wayland: connected again");
+        if (display != nullptr) display->refresh();
+    }
 }
 
 HWC3::Error WaylandFrameComposer::init() {
     State& s = *mState;
+    if (!s.connect()) {
+        ALOGW("hwc3-wayland: no Wayland connection (WAYLAND_DISPLAY %s): no windows", getenv("WAYLAND_DISPLAY") ?: "unset");
+        return HWC3::Error::None;
+    }
+    gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
+    gOutputPeriod = !s.outputs.empty() ? periodOfMhz(s.outputs.front()->mhz) : 0;
+    s.connected = true;
+    mThread = std::thread([this] { run(); });
+    return HWC3::Error::None;
+}
+
+bool State::connect() {
+    State& s = *this;
     // WAYLAND_DISPLAY: the desktop's socket (an absolute path in AHL's sandbox). Without a desktop the display works as one
     // that is not connected: SurfaceFlinger composes, nothing is shown (as the no-op frame composer)
     s.dpy = wl_display_connect(nullptr);
     if (s.dpy == nullptr) {
-        ALOGW("hwc3-wayland: no Wayland connection (WAYLAND_DISPLAY %s): no windows", getenv("WAYLAND_DISPLAY") ?: "unset");
-        return HWC3::Error::None;
+        return false;
     }
     wl_registry_add_listener(wl_display_get_registry(s.dpy), &kRegistry, &s);
     wl_display_roundtrip(s.dpy);
@@ -4819,13 +4897,13 @@ HWC3::Error WaylandFrameComposer::init() {
               " linux-dmabuf: no windows");
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
-        return HWC3::Error::None;
+        return false;
     }
     if (!s.makePixel(&s.clear)) {   // a window's base without a shadow
         ALOGE("hwc3-wayland: no wl_shm pixel: no windows");
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
-        return HWC3::Error::None;
+        return false;
     }
     if (s.dataDevices != nullptr && s.seat != nullptr) {   // the clipboard (State::selectionOffer)
         s.dataDevice = wl_data_device_manager_get_data_device(s.dataDevices, s.seat);
@@ -4849,8 +4927,6 @@ HWC3::Error WaylandFrameComposer::init() {
         s.scale = first->desktopScale();
         s.firstOutput = first->name;
     }
-    gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
-    gOutputPeriod = first != nullptr ? periodOfMhz(first->mhz) : 0;
     s.outputsKnown = true;
     s.touchWidth = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_width", kNoOpWidth);
     s.touchHeight = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_height", kNoOpHeight);
@@ -4862,9 +4938,7 @@ HWC3::Error WaylandFrameComposer::init() {
           first ? first->logicalHeight : 0, s.scale, s.textInput ? "yes" : "no (the compositor has no zwp_text_input_v3)");
     s.tasksPath = ::android::base::GetProperty("ro.vendor.hwcomposer.wayland.tasks", "/dev/socket/desktop/tasks");
     s.inputPath = ::android::base::GetProperty("ro.input.event_hub_socket", "/dev/socket/desktop/input");
-    if (pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) != 0) return HWC3::Error::NoResources;
-    s.thread = std::thread([&s] { s.loop(); });
-    return HWC3::Error::None;
+    return pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) == 0;
 }
 
 HWC3::Error findWaylandDisplays(std::vector<DisplayMultiConfigs>* outDisplays) {
@@ -4885,12 +4959,14 @@ HWC3::Error WaylandFrameComposer::onDisplayCreate(Display* display) {
     ALOGI("hwc3-wayland: display %" PRId64, display->getId());
     int32_t period = 0;
     (void)display->getDisplayVsyncPeriod(&period);
+    std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     mState->display = display;
     mState->displayPeriod = period;
     return HWC3::Error::None;
 }
 HWC3::Error WaylandFrameComposer::onDisplayDestroy(Display* display) {
+    std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     if (mState->display == display) mState->display = nullptr;
     return HWC3::Error::None;
@@ -4902,6 +4978,7 @@ HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
     if (auto e = display->getActiveConfig(&config); e != HWC3::Error::None) return e;
     if (auto e = display->getDisplayAttribute(config, DisplayAttribute::WIDTH, &w); e != HWC3::Error::None) return e;
     if (auto e = display->getDisplayAttribute(config, DisplayAttribute::HEIGHT, &h); e != HWC3::Error::None) return e;
+    std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     if (mState->display != display) return HWC3::Error::None;
     mState->displayPeriod = period;
@@ -4917,8 +4994,11 @@ HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
 // same way (windowOf). Other layers of no task and those of the home task belong to the display, not to a window: they
 // are left as SurfaceFlinger asked for them and shown in no window.
 HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChanges* outChanges) {
-    State& s = *mState;
+    const auto current = state();
+    State& s = *current;
+    if (!s.connected) return HWC3::Error::None;
     std::scoped_lock l(s.mu);
+    s.validated = true;
     s.deviceLayers.clear();
     s.clientTasks.clear();
     s.noteAppWindows(display);
@@ -4952,8 +5032,9 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
 HWC3::Error WaylandFrameComposer::presentDisplay(
     Display* display, ::android::base::unique_fd* outDisplayFence,
     std::unordered_map<int64_t, ::android::base::unique_fd>* outLayerFences) {
-    State& s = *mState;
-    if (s.dpy == nullptr) return HWC3::Error::None;
+    const auto current = state();
+    State& s = *current;
+    if (!s.connected) return HWC3::Error::None;
     // the compositor gets buffers finished (no explicit sync protocol here): the layers' and the client target's
     for (Layer* layer : display->getOrderedLayers()) {
         if (layer->getCompositionType() != Composition::DEVICE) continue;
@@ -4961,6 +5042,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         if (acquire.ok()) (void)sync_wait(acquire.get(), 1000);
     }
     std::unique_lock l(s.mu);
+    if (!s.validated) return HWC3::Error::None;   // (connected since the frame was validated: the refresh brings the next)
     s.frames++;
     State::Buffer* target = nullptr;   // the client target, if a task has layers in it
     buffer_handle_t handle = display->getClientTarget().getBuffer();
