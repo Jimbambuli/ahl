@@ -3,7 +3,7 @@
 # Covers app details, all pages (Apps, Input, Display, Devices, Privacy, Google services, Desktop integration, Location, Performance, Troubleshooting, Storage, Updates, About), persistence across restarts, and German/Japanese texts.
 # Needs AHL_SETTINGS_APK.  usage: settingsvals.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 WORLD_OUTPUT=2400x1800; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"   # (KWin places the window where its first size had it: all of it on the output)
-P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello PF=io.github.jimbambuli.ahl.perftest PV=io.github.jimbambuli.ahl.prov
+P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello PF=io.github.jimbambuli.ahl.perftest
 rm -f $O/steps.txt $O/shot-*.png $O/texts-*.txt
 if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" >> $O/summary.txt; ok=1; world_end; fi
 PAGES="apps location input devices display privacy google desktop performance troubleshooting storage updates about"
@@ -162,9 +162,9 @@ window back 1200x1300; page storage st-; page updates up-; page about ab-
 # --- the world anew on its data: the settings stay
 timeout 60 bash $B/box.sh am config put $H0 bar back >> $O/drive.txt 2>&1
 cp $H/broker/system/app-config $O/app-config-before.txt 2> /dev/null
-WKEEP=1 world_stop; printf '%s window phone\n%s window tablet-port\n%s window desktop\n' $PF $PV com.example.none >> $H/broker/system/app-config   # an older version's choice of a screen
+WKEEP=1 world_stop; cp $L $O/logcat-first.txt; printf '%s window phone\n%s window tablet-port\n%s window desktop\n' $PF $H0 com.example.none >> $H/broker/system/app-config   # an older version's choice of a screen
 world_pipewire; testbus; world_start "${SB_ARGS[@]}"
-note "old screens $(cfg $PF size) $(cfg $PV size) $(cfg $PF window)|"; cp $H/broker/system/app-config $O/app-config-after.txt
+note "old screens $(cfg $PF size) $(cfg $H0 size) $(cfg $PF window)|"; cp $H/broker/system/app-config $O/app-config-after.txt
 note "after restart bar $(cfg $H0 bar) remember $(cfg $H0 remember) gestures $(cfg $H0 gestures)"
 window anew 1200x1300; details hello; texts; note "anew: bar $(radioon 'With back button') remember $(switch 'Remember the size')"
 
