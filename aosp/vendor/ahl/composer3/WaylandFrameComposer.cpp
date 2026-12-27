@@ -130,6 +130,7 @@ constexpr uint32_t kNoOpHz = 30;
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
 constexpr int64_t kReconnectNs = 500000000, kReconnectMostNs = 10000000000, kReconnectQuietNs = 60000000000;   // WaylandFrameComposer::run
 constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not read: whether it does again
+constexpr uint64_t kUnusedFrames = 600;   // a buffer not used in so many frames goes (State::dropUnused)
 constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
@@ -365,6 +366,7 @@ struct WaylandFrameComposer::State {
         zwp_linux_buffer_params_v1* params = nullptr;
         wl_buffer* wl = nullptr;
         ::android::base::unique_fd fd;   // the dma-buf, for the present fence
+        uint64_t used = 0;               // the last frame that had it (State::frames)
         bool busy = false;               // attached and not yet released by the compositor
     };
     // one pixel of a colour (wl_shm, premultiplied ARGB8888), as large as its surface's viewport makes it
@@ -1088,6 +1090,7 @@ struct WaylandFrameComposer::State {
     void dropSurface(Plane* p);
     void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
+    void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
@@ -4345,9 +4348,13 @@ State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache
     BufferKey key;
     if (!keyOf(ch, opaque, &key)) return nullptr;
     auto& b = (*cache)[key];
-    if (b != nullptr) return b.get();
+    if (b != nullptr) {
+        b->used = frames;
+        return b.get();
+    }
     b = std::make_unique<Buffer>();
     b->key = key;
+    b->used = frames;
     b->layer = layer;
     b->fd.reset(dup(ch->fds[0]));   // keeps the inode, and gives the buffer's fences
     zwp_linux_buffer_params_v1* params = b->params = zwp_linux_dmabuf_v1_create_params(dmabuf);
@@ -4384,6 +4391,21 @@ void State::dropBuffers(Plane* p) {
     for (auto& [key, b] : p->buffers) dropBuffer(b.get());
     p->buffers.clear();
     p->current = p->attached = nullptr;
+}
+
+// The buffers no window shows and none will: of another size or format than the one in use (its queue made new ones), or not used
+// for long. Each keeps its memory, also after its queue let go of it
+void State::dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached) {
+    if (use == nullptr) return;
+    std::erase_if(*cache, [&](const auto& e) {
+        Buffer* b = e.second.get();
+        if (b == use || b == attached || b->busy) return false;
+        if (b->key.width == use->key.width && b->key.height == use->key.height && b->key.format == use->key.format &&
+            frames - b->used < kUnusedFrames)
+            return false;
+        dropBuffer(b);
+        return true;
+    });
 }
 
 // what SurfaceFlinger gave for a layer the desktop composes, into its plane (mu held); a buffer that another one replaced
@@ -5167,18 +5189,8 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
             s.presentFences++;
         }
     }
-    for (auto& [id, p] : s.planes) {   // a layer's queue changed its buffers (a new size): the ones no longer used go
-        if (p->buffers.size() <= 8) continue;
-        for (auto it = p->buffers.begin(); it != p->buffers.end();) {
-            State::Buffer* b = it->second.get();
-            if (b == p->current || b == p->attached || b->busy) {
-                ++it;
-                continue;
-            }
-            s.dropBuffer(b);
-            it = p->buffers.erase(it);
-        }
-    }
+    for (auto& [id, p] : s.planes) s.dropUnused(&p->buffers, p->current, p->attached);
+    s.dropUnused(&s.buffers, target, nullptr);
     if (s.frames % 300 == 1)
         ALOGI("hwc3-wayland: frames %" PRIu64 " (%" PRIu64 " with layers of a task in the client target), planes %zu, acquire"
               " fences %" PRIu64 " (signaled %" PRIu64 "), release fences %" PRIu64 ", previous buffers released in time %"
