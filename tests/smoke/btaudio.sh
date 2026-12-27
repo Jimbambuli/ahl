@@ -2,6 +2,7 @@
 # Smoke test "btaudio": a Bluetooth headset of the desktop as Android sees it (audio stays with the desktop's PipeWire), on world.sh without a desktop session.
 # Fake BlueZ (btfake.py) and a private PipeWire; "headset connected" = BlueZ device with an A2DP transport plus a default null sink "headset". Never the machine's bus, adapter or sound server.
 # World a: the device appears, tones arrive at its sink, phone-style switching changes nothing at the desktop, headset loss mid-tone; world b: no BlueZ, USB/HDMI sinks.
+# AHL_TEST_SOUND=pulse: a private PulseAudio in PipeWire's place (it names a headset by device.bus and device.string).
 # usage: btaudio.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 export WORLD_MAX_S=400
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
@@ -28,8 +29,10 @@ run() {   # NAME PACKAGE COMMANDS [S]: the app runs the commands (a new activity
   mark $2; start $1 $2/$P.Main --es url "$3"; step $1 "BT done ${3##*,}\$" ${4:-20}
 }
 # the desktop's side of a headset: a sink (as PipeWire makes it for A2DP) made default and recorded (RAW), and BlueZ's device with its transport; and their going
+BTP="device.api=bluez5 api.bluez5.address=00:00:00:00:00:02 api.bluez5.profile=a2dp-sink"
+[ "${AHL_TEST_SOUND:-}" = pulse ] && BTP="device.bus=bluetooth device.string=00:00:00:00:00:02"
 sink_on() {
-  HS=$(pactl load-module module-null-sink sink_name=headset rate=48000 channels=2 sink_properties="device.description=Kopfhörer device.api=bluez5 api.bluez5.address=00:00:00:00:00:02 api.bluez5.profile=a2dp-sink")
+  HS=$(pactl load-module module-null-sink sink_name=headset rate=48000 channels=2 sink_properties="'device.description=Kopfhörer $BTP'")
   pactl set-default-sink headset
   parec -d headset.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/$1 & HR=$!
 }
@@ -77,7 +80,7 @@ calls() { grep -cE '^[0-9]+ ' $FL; }   # the calls of BlueZ's clients so far
 
 fake fake-a.log
 world_pipewire
-world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
+world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus "${SOUND_ENV[@]}"
 INSTALL_ARGS=-g install_apks $B/bt.apk
 run a-before $P audiowatch,audio 40; since > $O/a-before.txt
 mark $P; sink_on a-headset.raw; c link $CL true
@@ -109,13 +112,13 @@ fake_end
 tones $O/a-headset.raw $O/a-ask-out.raw $O/a-long-out.raw $O/a-after-out.raw $O/a-pref-*.raw $O/a-plain-*.raw > $O/a-tones.txt 2>&1
 
 world_pipewire; sink_on b-headset.raw; rec b-out.raw out
-world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
+world_start "${SOUND_ENV[@]}"
 INSTALL_ARGS=-g install_apks $B/bt.apk
 run b-state $P audio,tone,3500 50; since > $O/b-state.txt; quiet
 grep -ac 'AudioTrack: restoreTrack_l' $O/logcat.txt > $O/b-first-restores.txt   # the world's first track: how often it was set up again
 sink_off; rec_end
 run b-watch $P audiowatch 20; mark $P
-UM=$(pactl load-module module-null-sink sink_name=plug rate=48000 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
+UM=$(pactl load-module module-null-sink sink_name=plug rate=48000 channels=2 sink_properties="'device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug'")
 HM=$(pactl load-module module-null-sink sink_name=hdmi-out rate=48000 channels=2 sink_properties="device.description=Monitor")
 step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; step hdmi-added "devcb added .*\[9 sink 'Monitor' addr 'hdmi-out'\]" 15
 recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; played b-usb; since > $O/b-usb.txt; recs_end

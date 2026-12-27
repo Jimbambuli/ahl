@@ -1,5 +1,6 @@
 #!/bin/bash
 # Smoke test "devaudio": sound on the device-ART path, the broker started as ahl starts it (broker/device-world.sh), with a private PipeWire whose default sink is a null sink "out" (AHL_PIPEWIRE).
+# AHL_TEST_SOUND=pulse: a private PulseAudio in PipeWire's place (AHL_PULSE); the app's node is its sink input then.
 # apprun plays 440 Hz through AAudio onto its own app bus of the audio HAL; checks the PipeWire node, desktop mute, level at the default media volume, audioserver restart.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
 PKG=io.github.jimbambuli.ahl.apprun
@@ -9,12 +10,11 @@ mkdir -p $O/xdg $O/home $O/cfg/wireplumber/wireplumber.conf.d; chmod 700 $O/xdg
 export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg XDG_CONFIG_HOME=$O/cfg PIPEWIRE_RUNTIME_DIR=$O/xdg PULSE_RUNTIME_PATH=$O/xdg/pulse
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
 unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN PIPEWIRE_REMOTE
-. $B/pwprivate.sh; pw_private $O pulse; PW1=$PW_D PW2=$PW_W PW3=$PW_U
-pw_null_sink out rate=48000 channels=2
+. $B/pwprivate.sh; server() { sound_private $O; PW1=$PW_D PW2=$PW_W PW3=$PW_U; pw_null_sink out rate=48000 channels=2; }; server; PA=$PW_PA
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
-  --setenv AHL_PIPEWIRE $O/xdg/pipewire-0 --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as part sysserv, with the PipeWire
+  "${SOUND_ENV[@]}" --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as part sysserv, with the sound server
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -28,7 +28,7 @@ stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
   # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
-  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -x ahl_audio) $(pgrep -x audioserver); do ours $p || continue
+  for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal') $(pgrep -f '/ahl_audio[a-z_]* 9$') $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
     { echo "== $(cat /proc/$p/comm) pid $p: $1"; for f in /proc/$p/task/*; do echo "${f##*/} $(cat $f/comm) $(cut -d' ' -f3 $f/stat) $(cat $f/wchan)"; done
       timeout 60 eu-stack -p $p 2>&1 | while read -r n a rest; do
@@ -49,7 +49,9 @@ U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | 
 for i in $(seq 300); do grep -q "app audio: uid $U on bus" $O/broker.log && break; sleep 0.1; done
 AF=$AHL_APPS/$PKG/ce/files; mkdir -p $AF   # the app's files directory (its /data/user/0/PKG/files)
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
-( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1; pw-dump > $O/dump.json 2>&1 ) & DUMP=$!
+inputs() { pactl -f json list sink-inputs; }   # PulseAudio's word for an app's node
+( sleep 3; if [ -n "$PA" ]; then inputs > $O/inputs.json; pactl -f json list clients > $O/clients.json; pactl list short sinks > $O/sinks.txt
+  else pw-cli ls Node > $O/nodes.txt; pw-link -l > $O/links.txt; pw-dump > $O/dump.json; fi 2>&1 ) & DUMP=$!
 apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
   # runs in a child of the app's main process, as an app runs a shipped executable; output and "rc N" in $O/NAME.txt (rc 124: not done in BOUND s)
   local n=$1 b=$2 p=$3 i; shift 3; rm -f $AF/$n.rc
@@ -64,12 +66,12 @@ for p in $(pgrep -x audioserver); do ours $p && kill -KILL $p; done
 for i in $(seq 300); do [ $(grep -c "IModule/default added by uid 1041" $O/broker.log) = 2 ] && break; sleep 0.1; done
 # AudioService gave the new audioserver its policies again, the app's bus among them
 for i in $(seq 60); do timeout 20 bash $B/box.sh am cmd dumpsys media.audio_policy 2> /dev/null | grep -q "RULE_MATCH_UID $U" && { echo again > $O/bus-again.txt; break; }; sleep 0.5; done
-( sleep 2; pw-cli ls Node > $O/nodes2.txt 2>&1 ) & DUMP=$!
+( sleep 2; if [ -n "$PA" ]; then inputs > $O/inputs2.json; else pw-cli ls Node > $O/nodes2.txt; fi 2>&1 ) & DUMP=$!
 apprun apptone2 60 ahl_apptone 4 440
 wait $DUMP
 parecord -d out.monitor --file-format=wav $O/mute.wav & REC=$!
 ( for i in $(seq 100); do pactl -f json list sink-inputs > $O/sink-inputs.json 2>&1
-    SI=$(python3 -I -c "import json, sys; print(next((str(i['index']) for i in json.load(open(sys.argv[1])) if i['properties'].get('node.name') == 'android.app.$U'), ''))" $O/sink-inputs.json 2>/dev/null)
+    SI=$(python3 -I -c "import json, sys; print(next((str(i['index']) for i in json.load(open(sys.argv[1])) if i['properties'].get('node.name') == 'android.app.$U' or '$PA' and i['properties'].get('android.uid') == '$U'), ''))" $O/sink-inputs.json 2>/dev/null)
     [ -n "$SI" ] && break; sleep 0.1; done
   echo "sink input $SI" > $O/mute.txt; [ -n "$SI" ] && pactl set-sink-input-mute $SI 1 >> $O/mute.txt 2>&1 ) & MUTE=$!
 apprun apptone3 60 ahl_apptone 5 440
@@ -80,6 +82,8 @@ l0=$(wc -l < $HL)
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null; sleep 1
 T4=$(date +%s%N); apprun apptone4 60 ahl_apptone 4 440; echo "ms $(( ($(date +%s%N) - T4) / 1000000 ))" >> $O/apptone4.txt
 sleep 2; { echo "refused $(grep -ac 'can not be handled in the state ERROR' $HL)"; echo "silent $(grep -ac 'no sound server: played to nothing' $HL)"; echo "lines $(($(wc -l < $HL) - l0))"; } > $O/nosound.txt
+# the sound server is back: the app's next tone is heard
+server; parecord -d out.monitor --file-format=wav $O/back.wav & REC=$!; apprun apptone5 60 ahl_apptone 5 440; sleep 0.5; kill $REC; wait $REC 2>/dev/null
 # the same program started at the app's socket (not by the system zygote nor as an app child): the broker refuses it a service manager, it fails as such a client on a device, without a crash
 V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date +%s%N)
 [ -n "$X" ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
@@ -88,7 +92,7 @@ V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date
   --bind-try $V/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder --tmpfs /data --ro-bind $X /data/local/tmp/apptone \
   --unshare-user --uid $U --gid $U --clearenv --setenv PATH /system/bin /data/local/tmp/apptone 1 440 > $O/outsider.txt 2>&1
 echo "rc $? after $(( ($(date +%s%N) - T0) / 1000000 )) ms" >> $O/outsider.txt
-for w in out mute; do python3 -I - $O/$w.wav > $O/freq-$w.txt <<'PY'
+for w in out mute back; do python3 -I - $O/$w.wav > $O/freq-$w.txt <<'PY'
 import sys, wave, struct, math, cmath
 w = wave.open(sys.argv[1]); r = w.getframerate(); ch = w.getnchannels(); d = w.readframes(w.getnframes())
 s = struct.unpack('<%dh' % (len(d) // 2), d)[0::ch]
@@ -111,8 +115,18 @@ chk "the effects HAL of the vendor APEX in hal_audio_default (the label its imag
 chk "the app is installed and started through PMS and AMS" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: $PKG uid $U seq [0-9]* forked' $O/broker.log"
 chk "the app's uid gets an app bus (dynamic audio policy)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log"
 chk "a process of the app plays through AudioTrack and audioserver, no underrun" "grep -q 'apptone: open' $O/apptone.txt && grep -q 'frames written, 0 underruns' $O/apptone.txt && grep -qx 'rc 0' $O/apptone.txt"
-chk "the app's own PipeWire node android.app.UID" "grep -q 'node.name = \"android.app.$U\"' $O/nodes.txt"
-python3 -I - $O/dump.json $U > $O/client.txt 2>&1 <<'PY'
+[ -n "$PA" ] || chk "the app's own PipeWire node android.app.UID" "grep -q 'node.name = \"android.app.$U\"' $O/nodes.txt"
+if [ -n "$PA" ]; then python3 -I - $O $U > $O/client.txt 2>&1 <<'PY'
+import json, sys
+o, u = sys.argv[1:]
+def of(f): return [i for i in json.load(open(o + '/' + f)) if i['properties'].get('android.uid') == u]
+sinks = {l.split()[0]: l.split()[1] for l in open(o + '/sinks.txt')}; clients = of('clients.json')
+for i in of('inputs.json'):
+    print('input on', sinks.get(str(i['sink'])), 'role', i['properties'].get('media.role'), 'in the app client', str(i['client']) in [str(c['index']) for c in clients])
+for c in clients: print('client', c['index'], '|'.join(str(c['properties'].get(k)) for k in ('application.name', 'application.id', 'application.icon_name', 'android.uid', 'android.package')))
+print('again', len(of('inputs2.json')))
+PY
+else python3 -I - $O/dump.json $U > $O/client.txt 2>&1 <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); props = lambda o: o.get('info', {}).get('props', {})
 node = next((o for o in d if o['type'].endswith(':Node') and props(o).get('node.name') == 'android.app.' + sys.argv[2]), None)
@@ -123,8 +137,10 @@ if client:
     print('client', client['id'], '|'.join(str(p.get(k)) for k in ('application.name', 'application.id', 'application.icon_name', 'android.uid', 'android.package')))
 print('node', '|'.join(str(props(node).get(k)) for k in ('application.name', 'application.id')) if node else 'none', 'other app clients', len(others))
 PY
-chk "... of a client of its own named as the app on the desktop: Apprun, its windows' app id, its icon ($(head -1 $O/client.txt))" "grep -qx 'client [0-9]* Apprun|$PKG|io.github.Jimbambuli.AHL.$PKG|$U|$PKG' $O/client.txt"
-chk "the app's node is linked to the sink while it plays" "grep -A1 '^android.app.$U:output_F[LR]' $O/links.txt | grep -q 'out:playback_F[LR]'"
+fi
+[ -z "$PA" ] || chk "one sink input for the app, at the default sink, of the app's own client, without a role (the server would keep one volume for all apps with it)" "[ \$(grep -c '^input ' $O/client.txt) = 1 ] && grep -qx 'input on out role None in the app client True' $O/client.txt"
+chk "... of a client of its own named as the app on the desktop: Apprun, its windows' app id, its icon ($(grep -m1 '^client' $O/client.txt))" "grep -qx 'client [0-9]* Apprun|$PKG|io.github.Jimbambuli.AHL.$PKG|$U|$PKG' $O/client.txt"
+[ -n "$PA" ] || chk "the app's node is linked to the sink while it plays" "grep -A1 '^android.app.$U:output_F[LR]' $O/links.txt | grep -q 'out:playback_F[LR]'"
 chk "the recording has the tone: 440 Hz in at least 5 seconds" "[ \$(grep -c 'peak frequency 440$' $O/freq.txt) -ge 5 ]"
 chk "at the default media volume (15 of 15) the level is unchanged, 0 dB (RMS 4200 to 5100)" "[ \$(awk '\$7 == 440 && \$4 >= 4200 && \$4 <= 5100' $O/freq.txt | wc -l) -ge 5 ]"
 chk "a process at the app's socket that the system zygote did not start: refused without waiting for a fork that is not on its way, it finds no audio service and ends with AAudio's error after its waits for the services (rc 1, no abort, under 40 s)" \
@@ -135,7 +151,8 @@ chk "the sound server ended: the app plays on to nothing in real time (4 s: 3.5 
 chk "audioserver killed: started again, with the audio HALs its rc file names" "grep -q 'hals: audioserver exited, restarting' $O/broker.log && started audioserver && started vendor.audio-hal-aidl && started vendor.audio-effect-hal-aidl"
 chk "... the app has its bus again" "grep -qx again $O/bus-again.txt"
 chk "... a process of the app plays again, no underrun" "grep -q 'apptone: open' $O/apptone2.txt && grep -q 'frames written, 0 underruns' $O/apptone2.txt && grep -qx 'rc 0' $O/apptone2.txt"
-chk "... on the app's own PipeWire node" "grep -q 'node.name = \"android.app.$U\"' $O/nodes2.txt"
+if [ -n "$PA" ]; then chk "... on the app's own sink input" "grep -qx 'again 1' $O/client.txt"; else chk "... on the app's own PipeWire node" "grep -q 'node.name = \"android.app.$U\"' $O/nodes2.txt"; fi
+chk "the sound server started again: the app's next tone is heard" "grep -qx 'rc 0' $O/apptone5.txt && [ \$(grep -c 'peak frequency 440$' $O/freq-back.txt) -ge 3 ]"
 chk "muted in the desktop's mixer (its sink input $(head -1 $O/mute.txt | cut -d' ' -f3)): silent while the app plays on, no underrun" "grep -q '^sink input [0-9]' $O/mute.txt && grep -q 'frames written, 0 underruns' $O/apptone3.txt && grep -qx 'rc 0' $O/apptone3.txt && [ \$(grep -c 'peak frequency 440' $O/freq-mute.txt) -le 1 ] && [ \$(grep -c '^second' $O/freq-mute.txt) -ge 3 ]"
 touch $O/done; wait $TC; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)

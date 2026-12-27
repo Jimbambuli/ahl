@@ -1,0 +1,11 @@
+# smoke part devaudiopulse: the part devaudio on a desktop with PulseAudio and no PipeWire (a private pulseaudio with a null sink; from the system or unpacked in AHL_PULSEAUDIO).
+# build sources it in its group in the order of `order`
+group=2
+order=282
+limit=300
+files="devaudio.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-devaudiopulse
+  if guard $O env AHL_TEST_SOUND=pulse bash $TREE/broker/devaudio.sh $TREE $O > $O.txt 2>&1; then echo "devaudiopulse ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "devaudiopulse FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt || tail -2 $O.txt; failed devaudiopulse; fi
+}
