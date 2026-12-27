@@ -50,6 +50,14 @@ public class Main extends Activity {
                         .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
                 case "mailfile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).putExtra(Intent.EXTRA_TEXT, "Picture").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
+                case "apk": case "zip": case "apkmain": case "apkopen": {   // an install offered by this app: for whom it is, or past the resolution
+                    i = new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, s.equals("zip") ? "application/zip" : "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    android.content.pm.ResolveInfo to = getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                    log("resolves " + s + " " + (to == null ? "none" : to.activityInfo.packageName + "/" + to.activityInfo.name));
+                    if (s.equals("apk") || s.equals("zip")) continue;
+                    String S = "io.github.jimbambuli.ahl.settings";
+                    i.setComponent(new ComponentName(S, S + (s.equals("apkopen") ? ".Open" : ".MainActivity"))); break;
+                }
                 case "chooser": i = Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello world"), "Share");
                     log("chooser resolves " + i.resolveActivity(getPackageManager())); break;
                 default: log("FAILED step " + s); continue;
