@@ -160,6 +160,10 @@ PRODUCT_VENDOR_PROPERTIES += \
 # transfer for its client target, which lifted the dark greys (16 -> 32, 32 -> 47; part media's bars)
 PRODUCT_VENDOR_PROPERTIES += \
     debug.sf.treat_170m_as_sRGB=1
+# A buffer is taken once its app's GPU work is done: the desktop gets finished buffers, so a frame would wait for its slowest
+# app (AOSP's default leaves that wait to a display's hardware, which has it per layer)
+PRODUCT_VENDOR_PROPERTIES += \
+    debug.sf.auto_latch_unsignaled=false
 # MediaCodec.setParameters reaches our codecs with the next input, as AOSP's own (CCodec::signalSetParameters): colours a client
 # names for the next pictures are not those of the pictures before
 PRODUCT_VENDOR_PROPERTIES += \
