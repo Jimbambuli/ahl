@@ -53,7 +53,6 @@
     <item name="storage_android_backup" type="id" />
     <item name="update_ahl" type="id" />
     <item name="update_runtime" type="id" />
-    <item name="update_command" type="id" />
     <item name="update_aurora" type="id" />
     <item name="language_region" type="id" />
     <!-- app details -->

@@ -84,7 +84,6 @@
     <string name="limits">AHL běží s omezeními: %1$s.</string>
     <string name="limit_sound">žádný zvuk (chybí PipeWire i PulseAudio)</string>
     <string name="limit_gpu">žádná grafická akcelerace (chybí GPU)</string>
-    <string name="limit_portal">portál pracovní plochy neodpovídá</string>
     <string name="limit_isolated">omezená ochrana izolovaných procesů</string>
     <string name="report">Hlášení o chybě</string>
     <string name="report_text">Archiv zip s verzemi AHL a Androidu, funkcemi systému, protokoly a pády. Domovská složka, uživatelské jméno, název počítače, hesla, e-mailové a síťové adresy jsou odstraněny, pokud je AHL rozpozná; protokol aplikace může přesto obsahovat osobní údaje. Hlášení o AHL uvádí všechny nainstalované aplikace. Před sdílením jej zkontrolujte:</string>
@@ -459,8 +458,7 @@
     <string name="app_language_hint">Vlastní volba Androidu pro tuto aplikaci; jazyk systému je jazyk plochy</string>
     <string name="updates_installed">Nainstalováno</string>
     <string name="updates_ahl">Aktualizace AHL</string>
-    <string name="updates_ahl_text">AHL se aktualizuje mimo Android tak, jak byl nainstalován. Pokud přišel jako Flatpak, spusťte tento příkaz v terminálu nebo jej aktualizujte ve správci softwaru plochy:</string>
-    <string name="updates_flatpak">Příkaz</string>
+    <string name="updates_ahl_text">AHL je AppImage a aktualizuje se mimo Android: stáhněte nový soubor a spusťte jej. Aplikace a data zůstanou.</string>
     <string name="updates_releases">Vydání</string>
     <string name="updates_releases_none">Adresa pro vydání zatím není zveřejněna.</string>
     <string name="updates_restart">Nová verze se spustí při dalším startu AHL; všechny aplikace se pak zavřou.</string>

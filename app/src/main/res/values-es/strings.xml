@@ -82,7 +82,6 @@
     <string name="limits">AHL funciona con limitaciones: %1$s.</string>
     <string name="limit_sound">sin sonido (sin PipeWire ni PulseAudio)</string>
     <string name="limit_gpu">sin aceleración gráfica (sin GPU)</string>
-    <string name="limit_portal">el portal del escritorio no responde</string>
     <string name="limit_isolated">protección reducida de los procesos aislados</string>
     <string name="report">Informe de errores</string>
     <string name="report_text">Un zip con las versiones de AHL y Android, las funciones del sistema, los registros y los cierres. Se quitan tu carpeta personal, tu nombre de usuario, el nombre del ordenador, las contraseñas y las direcciones de correo y de red en la medida en que AHL las reconoce; el registro de una app aún puede contener datos personales. El informe de AHL nombra todas las apps instaladas. Revísalo antes de compartirlo:</string>
@@ -457,8 +456,7 @@
     <string name="app_language_hint">Elección propia de Android para esta app; el idioma del sistema es el del escritorio</string>
     <string name="updates_installed">Instalado</string>
     <string name="updates_ahl">Actualizar AHL</string>
-    <string name="updates_ahl_text">AHL se actualiza fuera de Android, de la forma en que se instaló. Si llegó como Flatpak, ejecuta este comando en un terminal o actualízalo en el centro de software del escritorio:</string>
-    <string name="updates_flatpak">Comando</string>
+    <string name="updates_ahl_text">AHL es una AppImage y se actualiza fuera de Android: descarga el archivo nuevo e inícialo. Tus apps y datos se conservan.</string>
     <string name="updates_releases">Versiones publicadas</string>
     <string name="updates_releases_none">Todavía no se ha publicado una dirección para las versiones.</string>
     <string name="updates_restart">La nueva versión arranca con el próximo inicio de AHL; entonces se cierran todas las apps.</string>

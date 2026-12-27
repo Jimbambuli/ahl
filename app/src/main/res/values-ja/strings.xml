@@ -78,7 +78,6 @@
     <string name="limits">AHL は制限付きで動作しています: %1$s。</string>
     <string name="limit_sound">音声なし(PipeWire / PulseAudio なし)</string>
     <string name="limit_gpu">グラフィックアクセラレーションなし(GPU なし)</string>
-    <string name="limit_portal">デスクトップポータルが応答しません</string>
     <string name="limit_isolated">分離プロセスの保護が低下しています</string>
     <string name="report">エラーレポート</string>
     <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、パスワード、メールアドレス、ネットワークアドレスは、AHL が認識できる範囲で削除されています。アプリのログには個人情報が残っている場合があります。AHL のレポートにはインストール済みのすべてのアプリ名が含まれます。共有する前に確認してください:</string>
@@ -453,8 +452,7 @@
     <string name="app_language_hint">このアプリに対する Android 独自の選択です。システムの言語はデスクトップの言語です</string>
     <string name="updates_installed">インストール済み</string>
     <string name="updates_ahl">AHL の更新</string>
-    <string name="updates_ahl_text">AHL は Android の外で、インストールした方法で更新します。Flatpak で入れた場合は、端末で次のコマンドを実行するか、デスクトップのソフトウェアセンターで更新してください:</string>
-    <string name="updates_flatpak">コマンド</string>
+    <string name="updates_ahl_text">AHL は AppImage で、Android の外で更新します。新しいファイルをダウンロードして起動してください。アプリとデータは残ります。</string>
     <string name="updates_releases">リリース</string>
     <string name="updates_releases_none">リリースのアドレスはまだ公開されていません。</string>
     <string name="updates_restart">新しいバージョンは AHL の次回起動で始まります。その際、すべてのアプリが終了します。</string>

@@ -80,7 +80,6 @@
     <string name="limits">AHL runs with limits: %1$s.</string>
     <string name="limit_sound">no sound (no PipeWire or PulseAudio)</string>
     <string name="limit_gpu">no graphics acceleration (no GPU)</string>
-    <string name="limit_portal">the desktop portal does not answer</string>
     <string name="limit_isolated">reduced protection of isolated processes</string>
     <string name="report">Error report</string>
     <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, passwords, e-mail and network addresses are removed as far as AHL recognises them; an app\'s log can still hold personal data. The world\'s report names every installed app. Check it before you share it:</string>
@@ -461,8 +460,7 @@
     <string name="app_language_hint">Android\'s own choice for this app; the system\'s language is the desktop\'s</string>
     <string name="updates_installed">Installed</string>
     <string name="updates_ahl">Updating AHL</string>
-    <string name="updates_ahl_text">AHL is updated outside Android, the way it was installed. If it came as a Flatpak, run this command in a terminal or update it in the desktop\'s software centre:</string>
-    <string name="updates_flatpak">Command</string>
+    <string name="updates_ahl_text">AHL is an AppImage and is updated outside Android: download the new file and start it. Your apps and data stay.</string>
     <string name="updates_releases">Releases</string>
     <string name="updates_releases_none">No address for releases is published yet.</string>
     <string name="updates_restart">The new version starts with the next start of AHL; all apps are closed then.</string>
