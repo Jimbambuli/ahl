@@ -4,8 +4,8 @@
 #   $W/updates: for AHL Settings (ahl.AppConfig: updates), KEY VALUE a line: state idle|checking|current|found|loading|ready|failed, why net|signature|write|space|gnupg,
 #               checked (the last look that got an answer, in seconds), loaded and size (bytes of the differences), file (AHL's), old (the previous one), self (the file this is about)
 #   $AHL_RUN/update.fifo: a line per request: check, load, cancel, due (look if the time has come). It is there while updates are possible
-UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_TOOL=$T/update/bin/appimageupdatetool
-UPDATE_STILL=300   # seconds without progress until the tool is ended: a dead connection, or a file it does not come to an end with
+UPDATES=$W/updates UPDATE_FIFO=$AHL_RUN/update.fifo UPDATE_TOOL=$T/update/appimageupdatetool
+UPDATE_STILL=300   # seconds without progress until the tool is ended: a dead connection
 declare -A UP
 up_read() { local k v; UP=(); [ ! -f $UPDATES ] || while read -r k v; do UP[$k]=$v; done < $UPDATES; }
 up_state() {   # STATE [WHY]

@@ -82,7 +82,7 @@ fetch() {
 appimage() {
   local f n=ahl-$ARCH.AppImage D=$TL/appimage
   mkdir -p $D $O
-  for f in $AI_RUNTIME $AI_TOOL $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
+  for f in $AI_RUNTIME $AI_SOURCES; do [ -n "${AI_URL[$f]:-}" ] || die "no AppImage runtime for $ARCH"; fetch "${AI_URL[$f]}" $D/$f ${AI_SHA[$f]}; done
   [ -z "${AHL_UPDATE_URL:-}" ] || export AI_UPDATE="zsync|${AHL_UPDATE_URL%/}/$n.zsync" AI_FILE_URL=$RELEASES/$(release_tag)/$n
   run_group env AI_ARCH=$ARCH AI_STARTER=$O/ahl-settings.apk AI_SIGN_HOME=${AHL_UPDATE_KEY:+$GH} AI_SIGN_KEY=${AHL_UPDATE_KEY:+$KEY} AI_TRACES=$([ "${AHL_RELEASE:-}" = 1 ] && echo stop || echo warn) AI_TRACE_PATHS="$AHL_BASE $C $X $R $SET" \
     bash $R/appimage/build.sh $T $AIW $D || die "the AppImage was not built"
@@ -369,10 +369,8 @@ case $1 in
       --webview $R/data/webview-sources.txt --webview-apk $T/device/system/product/app/webview/webview.apk --cache $C/src/chromium \
       --version "$(cat $T/data/version)" --out $O/sources
     if [ -f $O/ahl-$ARCH.AppImage ]; then   # what the AppImage has beside the tree
-      printf '\nThe AppImage (runtime/appimage): the released archives, bubblewrap with runtime/appimage/bubblewrap-allow-new-privs.diff\n' >> $O/sources/SOURCES.txt
+      printf '\nThe AppImage (runtime/appimage): the released archives, bubblewrap and AppImageUpdate with the .diff there; its programs are built by sdk.sh and updatetool.sh\n' >> $O/sources/SOURCES.txt
       for f in $AI_SOURCES; do cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
-      echo "appimageupdatetool in it is the released one of AppImageUpdate; its sources, and those of the libraries beside it that ask for them:" >> $O/sources/SOURCES.txt
-      mkdir -p $TL/appimage; for f in $AI_TOOL_SOURCES; do fetch "${AI_URL[$f]}" $TL/appimage/$f ${AI_SHA[$f]}; cp $TL/appimage/$f $O/sources/; echo "$f  ${AI_URL[$f]}" >> $O/sources/SOURCES.txt; done
       (cd $O/sources && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS.new && mv ../SHA256SUMS.new SHA256SUMS)
     fi
     say "sources done in $(( $(date +%s) - t )) s: $O/sources";;

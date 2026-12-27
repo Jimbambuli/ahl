@@ -28,12 +28,12 @@ install -Dm644 $R/data/desktop/$ID.metainfo.xml $A/usr/share/metainfo/$ID.appdat
 sed -i "s|@VERSION@|$(cat $T/data/version)|" $A/usr/share/metainfo/$ID.appdata.xml
 install -m755 $H/AppRun $A/AppRun
 
-# in the SDK: bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, the VA-API helper with an FFmpeg of only what it uses, pcsc-lite's client library, zsyncmake
-key=$(cat $H/sdk.sh $H/sources.sh $H/bubblewrap-allow-new-privs.diff $R/native/vaapi* $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h | sha256sum | cut -c1-16)
+# in the SDK: bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, the VA-API helper with an FFmpeg of only what it uses, pcsc-lite's client library, zsyncmake, AppImageUpdate's tool
+key=$(cat $H/{sdk,sources,updatetool}.sh $H/*.diff $R/native/vaapi* $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h | sha256sum | cut -c1-16)
 S=$WK/sdk-$key
 if [ ! -f $S/done ]; then
   [ ! -e $S ] || rm -rf --one-file-system $S; flatpak build-init --arch=$ARCH $S $ID.Build org.freedesktop.Sdk org.freedesktop.Platform $AI_SDK
-  cp $H/sdk.sh $H/bubblewrap-allow-new-privs.diff $S/files/; cp -r $R/native $S/files/native; cp $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $S/files/native/; for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
+  cp $H/{sdk,updatetool}.sh $H/*.diff $S/files/; cp -r $R/native $S/files/native; cp $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $S/files/native/; for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
   flatpak build --unshare=network $S bash /app/sdk.sh > $S/build.log 2>&1 || { tail -20 $S/build.log >&2; exit 1; }
   touch $S/done
 fi
@@ -43,12 +43,8 @@ flatpak build --unshare=network $S bash /app/host/hostlibs.sh /app/host > $WK/ho
 cp $S/files/host/bin/* $S/files/bin/ahl_vaapi_codec $A/ahl/own/bin/
 cp $S/files/bin/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
 cp $S/files/lib/libjpeg.so.62 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
-# AppImageUpdate's tool (broker/update.sh): of its AppImage the program and the libraries it loads that a desktop may lack or has with another soname; update/key: updates are possible
-o=$(readelf -hW $SRC/$AI_TOOL | awk '/Start of section headers/ {a = $5} /Size of section headers/ {b = $5} /Number of section headers/ {c = $5} END {print a + b * c}')
-P=$WK/updatetool; [ ! -e $P ] || rm -rf --one-file-system $P
-unsquashfs -q -n -o $o -d $P $SRC/$AI_TOOL usr/bin/appimageupdatetool usr/lib/lib{appimageupdate.so,ssl.so.1.1,crypto.so.1.1,gcrypt.so.20,gpgme.so.11,assuan.so.0} usr/share/doc/lib{ssl1.1,gcrypt20,gpgme11,assuan0} > /dev/null
-mkdir $A/ahl/update; mv $P/usr/bin $P/usr/lib $A/ahl/update/
-UL=$A/share/licenses/$ID/appimageupdate; mkdir -p $UL; cp $H/licenses-appimageupdate $UL/LICENSE; for f in ssl1.1 gcrypt20 gpgme11 assuan0; do cp $P/usr/share/doc/lib$f/copyright $UL/lib$f; done
+# AppImageUpdate's tool (broker/update.sh); update/key: updates are possible
+mkdir $A/ahl/update; cp $S/files/bin/appimageupdatetool $A/ahl/update/
 [ -z "$AI_UPDATE" ] || [ -z "$AI_SIGN_KEY" ] || echo "$AI_SIGN_KEY" > $A/ahl/update/key
 flatpak build --unshare=network --filesystem=$WK $S bash -c 'find "$@" -type f -exec sh -c '\''[ "$(head -c4 "$1" | tail -c3)" != ELF ] || strip --strip-unneeded "$1"'\'' - {} \;' - $A/ahl/{broker,own,venus,update}
 
