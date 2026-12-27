@@ -7,8 +7,9 @@ With setForwardForeignBinders() such a binder is sent as a local forwarder
 that hands each call to its target. The receiver sees the binder as with the
 kernel's binder: the original caller's uid, pid and SELinux context (believed
 only from a peer marked by setTrustForwardedCaller), the target's stability,
-its extension, and its death, sent as a new command OBITUARY. A forwarder that
-comes back becomes the binder it stands for. Off by default.
+its extension, and its death, sent as a new command OBITUARY. One thread sends
+those of all dead forwarders, a session's together. A forwarder that comes
+back becomes the binder it stands for. Off by default.
 
 diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
 --- a/libs/binder/Parcel.cpp
@@ -60,7 +61,7 @@ diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
-@@ -402,6 +402,14 @@ void RpcSession::setCallerIdentity(pid_t pid, uid_t uid, const char* sid) {
+@@ -522,6 +522,14 @@ void RpcSession::setCallerIdentity(pid_t pid, uid_t uid, const char* sid) {
      mHasCaller.store(true);
  }
  
@@ -78,12 +79,14 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -30,9 +30,12 @@
+@@ -30,11 +30,14 @@
  #include "Utils.h"
  
  #include <atomic>
 +#include <chrono>
  #include <condition_variable>
+ #include <deque>
+ #include <functional>
 +#include <map>
  #include <mutex>
  #include <random>
@@ -91,7 +94,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  #include <string>
  #include <thread>
  #include "JvmUtils.h"
-@@ -193,6 +196,21 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
+@@ -195,6 +198,21 @@ static bool enableAncillaryFds(RpcSession::FileDescriptorTransportMode mode) {
  }
  
  namespace {
@@ -113,14 +116,19 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  // Attaches the thread to the Java VM while it lives, if it is not attached.
  class JavaVmThread {
  public:
-@@ -216,8 +234,203 @@ private:
-     bool mVmEnds = false;
- };
+@@ -252,6 +270,229 @@ void RpcState::postNotice(std::function<void()> notice) {
+     }
+ }
  
++namespace {
 +class RpcForwarder;
 +std::mutex& gForwardersMutex = *new std::mutex;
 +auto& gForwarders = *new std::map<const IBinder*, wp<RpcForwarder>>;       // remote binder -> its forwarder
 +auto& gForwarderTargets = *new std::map<const BBinder*, const IBinder*>;   // forwarder -> its remote binder
++// Dead forwarders and the sessions to tell; one notice (sendForwarderObituaries) tells of all there are.
++auto& gObituaries = *new std::map<sp<RpcSession>, std::set<sp<IBinder>>>;  // with gForwardersMutex
++bool gObituariesPosted = false;                                            // with gForwardersMutex
++void sendForwarderObituaries();
 +
 +// Local stand-in for a binder of another session: calls go on to the target with the caller's
 +// identity, the target's death to every session it was sent to.
@@ -150,14 +158,13 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +    }
 +    // Not on the thread that ends the target's session (a peer may be busy), not under a mutex.
 +    void obituary(const sp<RpcSession>& session) {
-+        const int error = rpcStartThread([s = session, self = sp<RpcForwarder>::fromExisting(this)]() mutable {
-+            // A broken session ends here: its death recipients may be Java's.
-+            JavaVmThread java;
-+            RpcState::sendObituary(s, self);
-+            s.clear();
-+            self.clear();
-+        });
-+        LOG_ALWAYS_FATAL_IF(error != 0, "No thread for an obituary: %s", strerror(error));
++        {
++            std::lock_guard<std::mutex> l(gForwardersMutex);
++            gObituaries[session].insert(sp<RpcForwarder>::fromExisting(this));
++            if (gObituariesPosted) return;
++            gObituariesPosted = true;
++        }
++        RpcState::postNotice(sendForwarderObituaries);
 +    }
 +    ~RpcForwarder() override {
 +        mTarget->unlinkToDeath(nullptr, this);
@@ -213,8 +220,34 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +    }
 +    return target->transact(code, data, reply, flags);
 +}
- } // namespace
- 
++
++void sendForwarderObituaries() {
++    // session -> its dead forwarders, with the tries to find each
++    std::map<sp<RpcSession>, std::map<sp<IBinder>, int>> pending;
++    while (true) {
++        {
++            std::lock_guard<std::mutex> l(gForwardersMutex);
++            for (const auto& [session, forwarders] : gObituaries) {
++                for (const auto& f : forwarders) pending[session].emplace(f, 0);
++            }
++            gObituaries.clear();
++            if (pending.empty()) {
++                gObituariesPosted = false;
++                return;
++            }
++        }
++        for (auto it = pending.begin(); it != pending.end();) {
++            auto& [session, forwarders] = *it;
++            RpcState::sendObituaries(session, &forwarders);
++            // The others may still be on their way into this session, or it does not hold them (any more).
++            std::erase_if(forwarders, [](auto& f) { return ++f.second > 20; });
++            it = forwarders.empty() ? pending.erase(it) : std::next(it);
++        }
++        if (!pending.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
++    }
++}
++} // namespace
++
 +void RpcSession::setForwardForeignBinders(bool enable) {
 +    gForwardForeignBinders.store(enable);
 +}
@@ -275,49 +308,45 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 +    return binder;
 +}
 +
-+void RpcState::sendObituary(const sp<RpcSession>& session, const sp<IBinder>& binder) {
-+    RpcDecStrong body = {};
-+    // The binder may still be on its way into this session.
-+    for (int tries = 0;; tries++) {
-+        bool found = false;
-+        {
-+            RpcState* state = session->state().get();
-+            RpcMutexLockGuard _l(state->mNodeMutex);
-+            if (state->mTerminated) return;
-+            for (const auto& [addr, node] : state->mNodeForAddress) {
-+                if (node.sentRef == binder) {
-+                    body.address = RpcWireAddress::fromRaw(addr);
-+                    found = true;
-+                }
-+            }
-+        }
-+        if (found) break;
-+        if (tries == 20) return; // not held (any more)
-+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-+    }
-+    RpcSession::ExclusiveConnection connection;
-+    if (status_t st = RpcSession::ExclusiveConnection::find(session, RpcSession::ConnectionUse::CLIENT_ASYNC,
-+                                                            &connection);
-+        st != OK) {
-+        ALOGW("Obituary of a forwarded binder not sent, no connection: %s", statusToString(st).c_str());
-+        return;
-+    }
-+    RpcWireHeader cmd = {
-+            .command = RPC_COMMAND_OBITUARY,
-+            .bodySize = sizeof(RpcDecStrong),
++void RpcState::sendObituaries(const sp<RpcSession>& session, std::map<sp<IBinder>, int>* dead) {
++    struct Obituary {
++        RpcWireHeader command;
++        RpcDecStrong body;
 +    };
-+    iovec iovs[]{{&cmd, sizeof(cmd)}, {&body, sizeof(body)}};
-+    if (status_t st = session->state()->rpcSend(connection.get(), session, "obituary", iovs,
-+                                                countof(iovs), std::nullopt);
-+        st != OK) {
-+        ALOGW("Obituary of a forwarded binder not sent: %s", statusToString(st).c_str());
++    static_assert(sizeof(Obituary) == sizeof(RpcWireHeader) + sizeof(RpcDecStrong));
++    std::vector<Obituary> obituaries;
++    {
++        RpcState* state = session->state().get();
++        RpcMutexLockGuard _l(state->mNodeMutex);
++        if (state->mTerminated) {
++            dead->clear();
++            return;
++        }
++        for (const auto& [addr, node] : state->mNodeForAddress) {
++            auto it = node.sentRef != nullptr ? dead->find(node.sentRef) : dead->end();
++            if (it == dead->end()) continue;
++            dead->erase(it); // the node holds it
++            obituaries.push_back({{.command = RPC_COMMAND_OBITUARY, .bodySize = sizeof(RpcDecStrong)},
++                                  {.address = RpcWireAddress::fromRaw(addr)}});
++        }
 +    }
++    if (obituaries.empty()) return;
++    RpcSession::ExclusiveConnection connection;
++    status_t st = RpcSession::ExclusiveConnection::find(session, RpcSession::ConnectionUse::CLIENT_ASYNC,
++                                                        &connection);
++    if (st == OK) {
++        iovec iov{obituaries.data(), obituaries.size() * sizeof(Obituary)};
++        st = session->state()->sendWithoutReply(connection.get(), session, "obituaries", &iov, 1,
++                                                connection.nested(), nullptr);
++    }
++    ALOGW_IF(st != OK, "%zu obituaries of forwarded binders not sent: %s", obituaries.size(),
++             statusToString(st).c_str());
 +}
 +
  RpcState::RpcState() {}
  RpcState::~RpcState() {}
  
-@@ -368,6 +581,8 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
+@@ -402,6 +643,8 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
      it->second.binder = *out = BpBinder::PrivateAccessor::create(session, it->first);
      it->second.timesRecd = 1;
      it->second.asyncNumber = mNextAsyncSeries++ << kAsyncSeriesShift;
@@ -326,7 +355,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      return OK;
  }
  
-@@ -829,11 +1044,16 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -855,11 +1098,16 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
      Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
                                                                  rpcFields->mObjectPositions.size()};
  
@@ -344,7 +373,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
                          "Too much data %zu", data.dataSize());
  
      if (bodySize >= binder::kRpcTransactionLimitBytes - sizeof(RpcWireHeader)) {
-@@ -861,12 +1081,19 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+@@ -916,12 +1164,19 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
              // bodySize didn't overflow => this cast is safe
              .parcelDataSize = static_cast<uint32_t>(data.dataSize()),
      };
@@ -364,7 +393,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
      };
      std::optional<SmallFunction<status_t()>> altPoll = std::nullopt;
      struct {
-@@ -1176,6 +1403,9 @@ status_t RpcState::processCommand(
+@@ -1231,6 +1486,9 @@ status_t RpcState::processCommand(
          case RPC_COMMAND_DEC_STRONG:
              result = processDecStrong(connection, session, command);
              break;
@@ -374,7 +403,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          default:
              // We should always know the version of the opposing side, and since the
              // RPC-binder-level wire protocol is not self synchronizing, we have no way
-@@ -1350,6 +1580,18 @@ processTransactInternalTailCall:
+@@ -1405,6 +1663,18 @@ processTransactInternalTailCall:
          Span<const uint8_t> parcelSpan = {transaction->data,
                                            transactionData.size() -
                                                    offsetof(RpcWireTransaction, data)};
@@ -393,7 +422,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          Span<const uint32_t> objectTableSpan;
          if (session->getProtocolVersion().value() >=
              RPC_WIRE_PROTOCOL_VERSION_RPC_HEADER_FEATURE_EXPLICIT_PARCEL_SIZE) {
-@@ -1393,13 +1635,19 @@ processTransactInternalTailCall:
+@@ -1448,13 +1718,19 @@ processTransactInternalTailCall:
                  connection->allowNested = !oneway;
  
  #ifdef BINDER_WITH_KERNEL_IPC
@@ -415,7 +444,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
                      setCaller = session->getCallerIdentity(&callingPid, &callingUid, &callingSid);
                  }
                  // As the kernel's binder: a oneway call has no sender to reply to, so its receiver gets no pid.
-@@ -1415,7 +1663,7 @@ processTransactInternalTailCall:
+@@ -1470,7 +1746,7 @@ processTransactInternalTailCall:
                  const int64_t origWorkSource = ipc->clearCallingWorkSource();
                  ipc->setLastTransactionBinderFlags(static_cast<int32_t>(transaction->flags));
  #endif // BINDER_WITH_KERNEL_IPC
@@ -424,7 +453,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  #ifdef BINDER_WITH_KERNEL_IPC
                  if (setCaller) IPCThreadState::self()->restoreRpcCallingIdentity(origIdentity, origSid);
                  ipc->setStrictModePolicy(origStrictModePolicy);
-@@ -1664,6 +1912,36 @@ status_t RpcState::processDecStrong(const sp<RpcSession::RpcConnection>& connect
+@@ -1719,6 +1995,36 @@ status_t RpcState::processDecStrong(const sp<RpcSession::RpcConnection>& connect
      return doDecStrong(session, RpcWireAddress::toRaw(body.address), body.amount);
  }
  
@@ -472,19 +501,19 @@ diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
  
  #include <sys/uio.h>
  
-@@ -124,6 +125,11 @@ public:
-                                                  const sp<RpcSession>& session, uint64_t address,
-                                                  size_t target, const IBinder* proxy = nullptr);
+@@ -126,6 +127,11 @@ public:
+                                                  size_t target, bool nested,
+                                                  const IBinder* proxy = nullptr);
  
 +    /**
-+     * Tells the peer that binder (a forwarder it may hold) is dead.
++     * Tells the peer that forwarders it holds are dead; those are taken out of dead.
 +     */
-+    static void sendObituary(const sp<RpcSession>& session, const sp<IBinder>& binder);
++    static void sendObituaries(const sp<RpcSession>& session, std::map<sp<IBinder>, int>* dead);
 +
      enum class CommandType {
          ANY,
          CONTROL_ONLY,
-@@ -135,6 +141,18 @@ public:
+@@ -137,6 +143,18 @@ public:
  
      [[nodiscard]] sp<IBinder> lookupAddress(uint64_t address);
  
@@ -503,7 +532,7 @@ diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
      /**
       * The Parcel to send on session for data: data itself if it was made for the session, else
       * crafted, data written again for the session.
-@@ -243,6 +261,9 @@ private:
+@@ -255,6 +273,9 @@ private:
      [[nodiscard]] status_t processDecStrong(const sp<RpcSession::RpcConnection>& connection,
                                              const sp<RpcSession>& session,
                                              const RpcWireHeader& command);
@@ -513,7 +542,7 @@ diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
      [[nodiscard]] status_t doDecStrong(const sp<RpcSession>& session, uint64_t address,
                                         uint32_t amount);
  
-@@ -335,6 +356,8 @@ private:
+@@ -347,6 +368,8 @@ private:
      uint64_t mNextAsyncSeries = 0;
      // binders known by both sides of a session
      std::map<uint64_t, BinderNode> mNodeForAddress;
@@ -539,7 +568,7 @@ diff --git a/libs/binder/RpcWireFormat.h b/libs/binder/RpcWireFormat.h
 diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
 --- a/libs/binder/include/binder/RpcSession.h
 +++ b/libs/binder/include/binder/RpcSession.h
-@@ -144,6 +144,20 @@ public:
+@@ -145,6 +145,20 @@ public:
      LIBBINDER_EXPORTED void setCallerIdentity(pid_t pid, uid_t uid, const char* sid = nullptr);
      LIBBINDER_EXPORTED bool getCallerIdentity(pid_t* pid, uid_t* uid, const char** sid = nullptr);
  
@@ -560,7 +589,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      LIBBINDER_EXPORTED FileDescriptorTransportMode getFileDescriptorTransportMode();
  
      /**
-@@ -446,6 +460,7 @@ private:
+@@ -470,6 +484,7 @@ private:
      std::atomic<uint64_t> mCaller = 0;
      std::atomic<const char*> mCallerSid = nullptr;
      std::atomic<bool> mHasCaller = false;

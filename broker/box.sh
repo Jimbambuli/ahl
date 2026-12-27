@@ -328,9 +328,10 @@ if [ "$role" = appzygote ]; then
       G=$d/pkg group "${PK[@]}"; ahl_expose $AHL_STORE; [ -S $DW/socket/property_service_apps ] && ln -L $DW/socket/property_service_apps $S/property_service
       folders; for f in "${DF[@]}"; do fs+=("--sandbox-expose-path=$f"); done; fi
     for n in logdw tombstoned_java_trace; do [ -S $DW/socket/$n ] && SL+=($DW/socket/$n); done
-    if [ "$AHL_APP_NET" = 1 ]; then for n in dnsproxyd fwmarkd; do [ -S $DW/socket/$n ] && SL+=($DW/socket/$n); done; else fs+=(--no-network); fi
+    if [ "$AHL_APP_NET" = 1 ]; then [ ! -S $DW/socket/fwmarkd ] || SL+=($DW/socket/fwmarkd); else fs+=(--no-network); fi
     [ ${#SL[@]} = 0 ] || ln -L -t $S "${SL[@]}"
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
+    [ -S "$AHL_APP_DNS" ] && ln $AHL_APP_DNS $S/dnsproxyd
     [ -S "$AHL_APP_LOGDR" ] && ln $AHL_APP_LOGDR $S/logdr
     [ -S "$AHL_APP_JDWP" ] && ln $AHL_APP_JDWP $S/jdwp-control
     ahl_expose -ro $AHL_REG
@@ -354,7 +355,7 @@ if [ "$role" = appzygote ]; then
     sm+=(--bind-try $DW/socket/property_service_apps /dev/socket/property_service)   # (below)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof
       data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done; fi
-  net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd --bind-try $DW/socket/fwmarkd /dev/socket/fwmarkd)
+  net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(${AHL_APP_DNS:+--bind-try $AHL_APP_DNS /dev/socket/dnsproxyd} --bind-try $DW/socket/fwmarkd /dev/socket/fwmarkd)
   code=(--ro-bind $AHL_REG /data/app)
   [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof

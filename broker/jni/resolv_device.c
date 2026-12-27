@@ -5,7 +5,9 @@
 //     network, whose netId the broker writes as NETDIR/networks first line "default NETID" (ahl.StandIns.Netd); sockets stay unmarked
 //   check_calling_permission: system uids (below the first app uid) hold NETWORK_STACK & co, apps do not
 //   tagSocket: no traffic accounting; evaluate_domain_name: a uid may use the network
-// and netd's fwmark server (netd.rc "socket fwmarkd"), to which bionic's netd client sends sockets bound to a network.
+// An app sandbox's dnsproxyd is the broker's (RpcLoader.cpp serveDns), which refuses isolated processes, unknown in this pid
+// namespace. It hands the others' connections on here (socket dnsrelay), each relayed to the module's own dnsproxyd.
+// And netd's fwmark server (netd.rc "socket fwmarkd"), to which bionic's netd client sends sockets bound to a network.
 // Without fwmarks a socket of a network is bound to its interface (SO_BINDTOIFINDEX; NETDIR/networks "NETID IFINDEX ..."), which an app may do
 // itself, so the server grants nothing more. A stream socket is bound when it connects (ON_CONNECT) and not to an address of this
 // machine (on Android those use the local table first); until then it may move to another network (choice kept by socket cookie).
@@ -22,6 +24,7 @@
 #include <errno.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -29,6 +32,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #define TAG "ahl_resolv"
@@ -214,6 +218,89 @@ static void* fwmark_server(void* arg) {
     }
 }
 
+// the app connections relayed to the module, by uid: as many for one uid as the module takes queries of it (MAX_QUERIES_PER_UID)
+#define RELAYS 2048
+#define RELAYS_PER_UID 256
+struct relay { bool used; uint32_t uid; int32_t app; };
+static struct relay relays[RELAYS];
+static pthread_mutex_t relays_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct sockaddr_un module_address;   // the module's dnsproxyd
+
+static struct relay* relay_of(uint32_t uid) {
+    struct relay* r = NULL;
+    uint32_t n = 0;
+    pthread_mutex_lock(&relays_lock);
+    for (uint32_t i = 0; i < RELAYS; i++) {
+        if (!relays[i].used) r = &relays[i];
+        else if (relays[i].uid == uid) n++;
+    }
+    if (n >= RELAYS_PER_UID) r = NULL;
+    if (r != NULL) { r->used = true; r->uid = uid; }
+    pthread_mutex_unlock(&relays_lock);
+    return r;
+}
+
+static void relay_free(struct relay* r) {
+    pthread_mutex_lock(&relays_lock);
+    r->used = false;
+    pthread_mutex_unlock(&relays_lock);
+}
+
+// what comes on one of the two goes to the other, until either closes
+static bool relay_some(int32_t from, int32_t to) {
+    char b[4096];
+    const ssize_t n = TEMP_FAILURE_RETRY(recv(from, b, sizeof(b), 0));
+    for (ssize_t at = 0; at < n; ) {
+        const ssize_t w = TEMP_FAILURE_RETRY(send(to, b + at, (size_t)(n - at), MSG_NOSIGNAL));
+        if (w <= 0) return false;
+        at += w;
+    }
+    return n > 0;
+}
+
+static void* dns_relay(void* arg) {
+    struct relay* r = arg;
+    const int32_t m = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (m >= 0 && connect(m, (const struct sockaddr*)&module_address, sizeof(module_address)) == 0) {
+        struct pollfd p[2] = {{.fd = r->app, .events = POLLIN}, {.fd = m, .events = POLLIN}};
+        while (TEMP_FAILURE_RETRY(poll(p, 2, -1)) > 0
+                && (p[0].revents == 0 || relay_some(r->app, m)) && (p[1].revents == 0 || relay_some(m, r->app))) { }
+    } else __android_log_print(ANDROID_LOG_ERROR, TAG, "dnsrelay: %s", strerror(errno));
+    if (m >= 0) close(m);
+    close(r->app);
+    relay_free(r);
+    return NULL;
+}
+
+// the broker's messages: a uid and its connection
+static void* dns_server(void* arg) {
+    const int32_t s = (int32_t)(intptr_t)arg;
+    if (listen(s, 4) != 0) { __android_log_print(ANDROID_LOG_ERROR, TAG, "dnsrelay: listen: %s", strerror(errno)); return NULL; }
+    for (;;) {
+        const int32_t broker = accept4(s, NULL, NULL, SOCK_CLOEXEC);
+        if (broker < 0) { usleep(10000); continue; }
+        for (;;) {
+            uint32_t uid;
+            struct iovec v = {&uid, sizeof(uid)};
+            union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(int32_t))]; } cm;
+            struct msghdr h = {.msg_iov = &v, .msg_iovlen = 1, .msg_control = cm.b, .msg_controllen = sizeof(cm.b)};
+            const ssize_t n = TEMP_FAILURE_RETRY(recvmsg(broker, &h, MSG_CMSG_CLOEXEC));
+            if (n <= 0) break;
+            const struct cmsghdr* c = CMSG_FIRSTHDR(&h);
+            if (n != sizeof(uid) || c == NULL || c->cmsg_type != SCM_RIGHTS) continue;   // no descriptor was free: the app's connection closes
+            int32_t app;
+            memcpy(&app, CMSG_DATA(c), sizeof(app));
+            struct relay* r = relay_of(uid);
+            pthread_t t;
+            if (r != NULL) r->app = app;
+            if (r != NULL && pthread_create(&t, NULL, dns_relay, r) == 0) { pthread_detach(t); continue; }
+            if (r != NULL) relay_free(r);
+            close(app);
+        }
+        close(broker);
+    }
+}
+
 static void get_network_context(uint32_t netid, uid_t uid, struct android_net_context* c) {
     const uint32_t id = netid != NETID_UNSET ? netid : default_netid();
     *c = (struct android_net_context){.app_netid = id, .app_mark = MARK_UNSET, .dns_netid = id, .dns_mark = MARK_UNSET,
@@ -257,6 +344,13 @@ int main(int argc, char** argv) {
     pthread_t ft;
     if (fs != NULL && pthread_create(&ft, NULL, fwmark_server, (void*)(intptr_t)atoi(fs)) == 0) pthread_detach(ft);
     else __android_log_write(ANDROID_LOG_ERROR, TAG, "no fwmarkd socket");
+    // the module's own socket, by the name it is bound to, and the broker's
+    const char* ds = getenv("ANDROID_SOCKET_dnsproxyd");
+    const char* rs = getenv("ANDROID_SOCKET_dnsrelay");
+    socklen_t length = sizeof(module_address);
+    if (ds != NULL && rs != NULL && getsockname(atoi(ds), (struct sockaddr*)&module_address, &length) == 0
+            && pthread_create(&ft, NULL, dns_server, (void*)(intptr_t)atoi(rs)) == 0) pthread_detach(ft);
+    else __android_log_write(ANDROID_LOG_ERROR, TAG, "no dnsrelay socket");
     __android_log_print(ANDROID_LOG_INFO, TAG, "DnsResolver up: dnsresolver, /dev/socket/dnsproxyd, /dev/socket/fwmarkd");
     // the module started the binder thread pool; this thread joins it as netd's main does (not in the NDK's stubs, so looked up)
     void (*join)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "ABinderProcess_joinThreadPool");

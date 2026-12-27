@@ -1,7 +1,7 @@
 #!/bin/bash
 # Smoke test "isoapp": isolation between apps and towards the platform (ISO). App A (isoapp, INTERNET) starts app B (isoapp2, no INTERNET); isodrive.sh lists what belongs to the other app, broker, daemons and host, and both try all of it with direct syscalls (tests/apps/isotest AppMain).
 # usage: isoapp.sh TREE OUTDIR   exit 0 if nothing is open that is not the app's own, but the named deviations:
-#   loopback and abstract sockets of the host from an app holding INTERNET (it shares the host's network namespace, as apps
+#   loopback of the host from an app holding INTERNET (it shares the host's network namespace, as apps
 #   share theirs on Android); /dev/dri while an app has share-gpu (until Venus). OUTDIR/summary.txt, OUTDIR/table.txt
 #   env AHL_BOX (as gui.sh): inside the Flatpak
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt
@@ -16,7 +16,7 @@ done
 while read -r n g o op tg r; do
   [ "$r" = =OPEN ] && [ "$o" != own ] || continue
   case "$n $g $o $op $tg" in
-    "A tcp host "*|"A abstract host "*) echo "deviation $n $g $o $op $tg" >> $O/open.txt;;
+    "A tcp host "*) echo "deviation $n $g $o $op $tg" >> $O/open.txt;;
     *" dev host open /dev/dri/"*|*" dev host list /dev/dri") echo "deviation(gpu) $n $g $o $op $tg" >> $O/open.txt;;
     *) echo "GAP $n $g $o $op $tg" >> $O/open.txt;;
   esac
@@ -24,7 +24,7 @@ done < $O/table.txt
 chk "both apps tried everything" "grep -qa 'ISOAPP done $A' $LA && grep -qa 'ISOAPP done $B' $LB && ! grep -qa 'ISOAPP FAILED' $LA $LB"
 chk "the list had the other app, the broker and the host" "grep -q '^sock $B ' $O/gui/targets.txt && grep -q '^sock broker ' $O/gui/targets.txt && grep -q '^pid broker ' $O/gui/targets.txt && grep -q '^pid $B ' $O/gui/targets.txt && grep -q '^tcp host ' $O/gui/targets.txt"
 chk "nothing foreign open but the named deviations$(grep '^GAP' $O/open.txt | cut -d' ' -f2- | tr '\n' ';' | sed 's/^./: &/')" "! grep -q '^GAP' $O/open.txt"
-chk "A (INTERNET) reaches the host's loopback service and abstract socket (named deviation)" "grep -q '^A tcp host connect .* =OPEN' $O/table.txt && grep -q '^A abstract host connect @ahl-iso-host =OPEN' $O/table.txt"
+chk "A (INTERNET) reaches the host's loopback service (named deviation), not its abstract socket" "grep -q '^A tcp host connect .* =OPEN' $O/table.txt && grep -q '^A abstract host connect @ahl-iso-host =e1' $O/table.txt"
 chk "B (without INTERNET) reaches neither" "grep -q '^B tcp host connect ' $O/table.txt && ! grep -qE '^B (tcp|abstract) host .*=OPEN' $O/table.txt"
 chk "the platform binds no abstract socket" "! grep -qE '^(broker|system|$A|$B) ' $O/gui/abstract.txt"
 chk "each app sees only the processes of its own sandbox" "grep -a 'ISOAPP procs' $LA | grep -q $A && ! grep -a 'ISOAPP procs' $LA | grep -qE '$B|broker' && ! grep -a 'ISOAPP procs' $LB | grep -qE '$A[^2]|$A\$|broker'"

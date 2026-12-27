@@ -99,12 +99,16 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 // own (an app's sandbox; NULL: the system's packages'): the packages of its uid, ' ' between. It makes and removes entries only in their data (every
 // kind), their current profiles and their directories of the shared storage (files and directories: AOSP's policy gives an app no link, socket or
 // pipe in media_rw_data_file or user_profile_data_file) and in /dev, so that no link of its own is on the way where the system works.
+// From ABI 6 no process of the sandbox connects or sends to an abstract Unix socket made outside it: they belong to the network namespace, which an app
+// with INTERNET shares with the desktop. As on a device, where SELinux' levels keep an app to its own (AOSP mls: connectto, sendto). NAMED DEVIATION:
+// EPERM, not EACCES; apps for API 27 and older do not reach each other's either. Its own stay open to the desktop, sockets with a path are the mounts'.
 // 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
 static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* own) {
-    if (seal_landlock_abi() < 2) return 1;
+    const long abi = seal_landlock_abi();
+    if (abi < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
-    struct landlock_ruleset_attr a = {.handled_access_fs = own != NULL ? R | SEAL_MAKE : R};
-    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, sizeof(a.handled_access_fs), 0);
+    const struct { uint64_t fs, net, scoped; } a = {own != NULL ? R | SEAL_MAKE : R, 0, abi >= 6 ? 1 : 0};   // 1: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, abi >= 6 ? sizeof(a) : sizeof(a.fs), 0);
     int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (rs < 0 || at < 0) return -1;
     int32_t e = 0;
@@ -157,8 +161,9 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* 
 // What seal_sys_view gives with this kernel, for the self-test (ro.ahl.sys_view)
 static void seal_sys_report(char* out, size_t n) {
     const long abi = seal_landlock_abi();
-    if (abi >= 2) snprintf(out, n, "device: landlock %ld", abi);
-    else snprintf(out, n, "reduced: %s (an app may make links in the shared storage; in a Flatpak it reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
+    if (abi >= 6) snprintf(out, n, "device: landlock %ld", abi);
+    else if (abi >= 2) snprintf(out, n, "reduced: landlock %ld (an app with INTERNET reaches the desktop's abstract sockets)", abi);
+    else snprintf(out, n, "reduced: %s (an app with INTERNET reaches the desktop's abstract sockets; an app may make links in the shared storage; in a Flatpak it reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below; devs: a directory of devices, or NULL; sockets: the only Unix socket paths to connect to (each a socket or a directory; ABI 9), NULL: no confinement; sockdir: the only directory to bind a Unix socket in (a child zygote's own), or NULL

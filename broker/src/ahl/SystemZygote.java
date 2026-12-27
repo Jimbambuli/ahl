@@ -71,7 +71,7 @@ final class SystemZygote {
     /** What confines an isolated process with this kernel: "full: ..." or "reduced: ..."; isolated processes start either way. */
     static native String nIsolatedProtection();
 
-    /** What an app's sandbox reads of /sys: "device: ..." or "reduced: ..." (no Landlock ABI 2); apps start either way. */
+    /** What the Landlock layer of an app's sandbox gives with this kernel (/sys, abstract sockets): "device: ..." or "reduced: ..." (below ABI 6); apps start either way. */
     static native String nSysView();
 
     /** Reports for the self-test: ro.ahl.isolated_protection and ro.ahl.sys_view, set once at boot. */
@@ -80,7 +80,7 @@ final class SystemZygote {
         android.os.SystemProperties.set("ro.ahl.isolated_protection", p);
         android.os.SystemProperties.set("ro.ahl.sys_view", v);
         D.log("system zygote: isolated processes: " + p);
-        D.log("system zygote: an app's /sys: " + v);
+        D.log("system zygote: an app's sandbox: " + v);
     }
 
     private static final java.util.concurrent.ExecutorService LAUNCHER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -373,6 +373,7 @@ final class SystemZygote {
         android.os.ParcelFileDescriptor dev;
         String isolated;
         String smaps;
+        String dns;
         String logdr;
         String jdwp;
         int sandbox;
@@ -440,6 +441,7 @@ final class SystemZygote {
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
                 ProcessMemory.stop(smaps);
+                if (dns != null) Rpc.stopDns(dns);
                 LogReaders.stop(logdr);
                 Jdwp.stop(jdwp);
                 for (Runnable r : childEnds.values()) r.run();
@@ -556,6 +558,8 @@ final class SystemZygote {
             if (shared == null && noData(packages)) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
+            z.dns = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".dns";
+            if (inet && Rpc.serveDns(z.dns)) pb.environment().put("AHL_APP_DNS", z.dns); else { pb.environment().remove("AHL_APP_DNS"); z.dns = null; }
             LogReaders.stop(z.logdr);
             z.logdr = LogReaders.serve(shared != null ? pkg : String.valueOf(uid), shared != null ? -1 : uid);
             if (z.logdr != null) pb.environment().put("AHL_APP_LOGDR", z.logdr); else pb.environment().remove("AHL_APP_LOGDR");

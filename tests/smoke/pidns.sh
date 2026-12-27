@@ -10,8 +10,8 @@
 # processes), an app process killed (its death seen, its outer pid then held by a process of no app: pid reuse, nspid.py),
 # the app started again, an app stopped (force-stop) and started again. Beyond the other app: the pids of a
 # native service (keystore2), of the system's packages' sandbox and of the host as the other app's; the host's, the system's
-# packages' and the native service's files by their paths; the host's loopback and abstract namespace (with INTERNET: the named
-# deviation, without: nothing), the other app's abstract socket; each app's whole file system walked (links followed) for a path
+# packages' and the native service's files by their paths; the host's loopback (with INTERNET: the named
+# deviation, without: nothing) and abstract sockets, the other app's too (nothing; those of its own sandbox: reached); each app's whole file system walked (links followed) for a path
 # of the other app or a marker not its own; the other way, the app's data in the roots of the system's
 # packages' and the native service's sandboxes as the broker sees them. An app's shell (popen, Runtime.exec): Android's
 # mksh by /bin and PATH as on a device, su not found.
@@ -172,6 +172,9 @@ if [ "$mode" = in ]; then
   echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" >> $O/ns.txt
   for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
   run $S1 --es step steal --es other $A; wait_done $S1 steal
+  # an abstract socket within one sandbox: isoshare2 connects to isoshare's
+  run $S1 --es step listen; wait_done $S1 listen
+  run $S2 --es step reach --es paths none=/none --ei port 9 --es abstract ahl-pidns-$S1; wait_done $S2 reach
   run $S2 --es step share --es other $S1; wait_done $S2 share
   run $S1 --es step share --es other $S2; wait_done $S1 share
   run $A --es step share --es other $S1; wait_done $A share
@@ -410,16 +413,19 @@ if [ "$mode" = check ]; then
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do
     chk "${L##*/}: the app's process is not dumpable" "grep -q '^NSP me .* dumpable 0\$' $L && ! grep '^NSP me ' $L | grep -qv ' dumpable 0\$'"; done
   L=$O/share-1.txt
-  # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback and abstract
-  # sockets), an app without it has a network namespace of its own: no way to the host or to other apps
-  chk "isoapp (INTERNET) reaches the host's loopback service and its abstract socket (the deliberate deviation from a device)" "grep -q '^NSP t net tcp-loopback .* =OPEN\$' $O/app-a.txt && grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =OPEN\$' $O/app-a.txt"
+  # an app with INTERNET shares the host's network namespace (NAMED DEVIATION: the host's loopback), an app without it has
+  # one of its own; abstract sockets outside its sandbox are closed to both (Landlock's scope, from ABI 6: below it as the report says)
+  chk "isoapp (INTERNET) reaches the host's loopback service (the deliberate deviation from a device)" "grep -q '^NSP t net tcp-loopback .* =OPEN\$' $O/app-a.txt"
+  chk "isoapp (INTERNET) does not reach the host's abstract socket (EPERM), which hears of nobody" "grep -q '^NSP t net abstract @ahl-pidns-host-[0-9]* =e1\$' $O/app-a.txt && ! grep -q 'accepted abstract' $O/host-net.txt"
+  chk "isoshare2 reaches isoshare's abstract socket (one sandbox)" "grep -q '^NSP t own listen @ahl-pidns-$S1 =OPEN\$' $O/share-1.txt && grep -q '^NSP t net abstract @ahl-pidns-$S1 =OPEN\$' $O/share-2.txt"
   chk "isoapp2 (without INTERNET) reaches neither the host's loopback service, nor its abstract socket, nor isoapp's" "[ \$(grep -c '^NSP t net ' $O/app-b.txt) = 3 ] && ! grep '^NSP t net ' $O/app-b.txt | grep -q '=OPEN'"
   # the other way: the app's private data are not in the sandbox of the system's packages nor in a native service's
   for w in sys native; do
     if grep -q "^reverse $w unseen" $O/ns.txt; then echo "note the $w sandbox's root is not seen by the broker here: $(grep "^reverse $w unseen" $O/ns.txt)" >> $O/summary.txt
     else chk "the $w sandbox has neither app's private data (its root as the broker sees it: ENOENT)" "[ \$(grep -c '^reverse $w ' $O/ns.txt) = 6 ] && ! grep '^reverse $w ' $O/ns.txt | grep -qv 'No_such_file_or_directory\$'"; fi
     grep "^reverse-storage $w " $O/ns.txt | sed 's/^/note /' >> $O/summary.txt; done
-  chk "isoshare reaches isoapp's socket (both with INTERNET: the host's network namespace) and gets its pidfd" "grep -q '^NSP t $A connect .* =OPEN' $L && grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
+  chk "isoshare does not reach isoapp's abstract socket (both with INTERNET: one network namespace), as on a device" "grep -q '^NSP t own listen @ahl-pidns-$A =OPEN\$' $O/app-a.txt && grep -q '^NSP t $A connect .* =e1\$' $L"
+  chk "... from a socket isoapp hands it, it gets isoapp's pidfd" "grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
   chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
   chk "... and no signal (pidfd_send_signal refused)" "grep -qE '^NSP t $A pidfd_send_signal 0 =e(1|3|22)\$' $L"
   # what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app);

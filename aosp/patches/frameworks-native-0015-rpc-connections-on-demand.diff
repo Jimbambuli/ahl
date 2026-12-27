@@ -13,9 +13,30 @@ demand.
 - As sessions now grow, a server takes further connections only from the
   process that made the session, while it lives (SO_PEERPIDFD where the kernel
   has it), and at most kConnections for its own calls.
+- A command without a reply (a oneway call, a released reference) never waits
+  for a peer that does not read: what its socket does not take waits in the
+  session and a thread of its own sends it on. As the kernel's binder with
+  its space for oneway calls full, a oneway call beyond half of BINDER_VM_SIZE
+  fails with FAILED_TRANSACTION. A call that fails before it is sent has no
+  number, for which the receiver would hold back all later ones.
 
 A session with a single connection, or over another socket, works as before.
 
+diff --git a/libs/binder/Constants.h b/libs/binder/Constants.h
+--- a/libs/binder/Constants.h
++++ b/libs/binder/Constants.h
+@@ -36,4 +36,11 @@ constexpr size_t kLogTransactionsOverBytes = 300 * 1024;
+  */
+ constexpr size_t kRpcTransactionLimitBytes = 600 * 1024;
+ 
++/**
++ * As kernel binder, which keeps half of a process's space (BINDER_VM_SIZE) for oneway calls: more
++ * than this does not wait for a peer that does not read. A descriptor counts as a page.
++ */
++constexpr size_t kOnewaySpaceBytes = (1024 * 1024 - 2 * 4096) / 2;
++constexpr size_t kOnewayBytesPerFd = 4096;
++
+ } // namespace android::binder
 diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 --- a/libs/binder/RpcServer.cpp
 +++ b/libs/binder/RpcServer.cpp
@@ -30,11 +51,12 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
  namespace android {
  
  constexpr size_t kSessionIdBytes = 32;
-@@ -541,6 +545,12 @@ void RpcServer::establishConnection(
+@@ -541,6 +545,13 @@ void RpcServer::establishConnection(
  #ifdef __linux__
          if (hasPeerCred) {
              session->setCallerIdentity(peerCred.pid, peerCred.uid);
 +            session->mPeerPid = peerCred.pid;
++            session->mQueuesCommands = kEnableRpcThreads && client->writeCanStop();
 +            int pidFd = -1;
 +            socklen_t pidFdLen = sizeof(pidFd);
 +            if (getsockopt(clientFdForLog, SOL_SOCKET, SO_PEERPIDFD, &pidFd, &pidFdLen) == 0) {
@@ -43,7 +65,7 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
          }
  #endif
  
-@@ -623,9 +633,40 @@ void RpcServer::establishConnection(
+@@ -623,9 +634,40 @@ void RpcServer::establishConnection(
                  return;
              }
              session = it->second;
@@ -87,16 +109,33 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
-@@ -25,6 +25,8 @@
+@@ -18,6 +18,7 @@
+ 
+ #include <binder/RpcSession.h>
+ 
++#include <fcntl.h>
+ #include <inttypes.h>
+ #include <netinet/tcp.h>
+ #include <poll.h>
+@@ -25,6 +26,9 @@
  #include <unistd.h>
  
  #include <atomic>
 +#include <chrono>
++#include <limits>
 +#include <memory>
  #include <mutex>
  #include <set>
  #include <string>
-@@ -159,7 +161,13 @@ RpcSession::FileDescriptorTransportMode RpcSession::getFileDescriptorTransportMo
+@@ -39,6 +43,7 @@
+ #include <utils/String8.h>
+ 
+ #include "BuildFlags.h"
++#include "Constants.h"
+ #include "FdTrigger.h"
+ #if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
+ #include "JvmUtils.h"
+@@ -159,7 +164,13 @@ RpcSession::FileDescriptorTransportMode RpcSession::getFileDescriptorTransportMo
  }
  
  status_t RpcSession::setupUnixDomainClient(const char* path) {
@@ -111,7 +150,42 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  }
  
  status_t RpcSession::setupUnixDomainSocketBootstrapClient(unique_fd bootstrapFd) {
-@@ -353,7 +361,9 @@ void RpcSession::WaitForShutdownListener::onSessionIncomingThreadEnded() {
+@@ -268,6 +279,7 @@ bool RpcSession::shutdownAndWait(bool wait) {
+     mShutdownTrigger->trigger();
+     // Now, not with the last proxy: the peer sees the end at once.
+     mConnections.mOutgoing.clear();
++    mConnections.mWaitingCommands.clear();
+     mAvailableConnectionCv.notify_all();
+ 
+     if (wait) {
+@@ -299,7 +311,7 @@ status_t RpcSession::transact(const sp<IBinder>& binder, uint32_t code, const Pa
+                                       &connection);
+     if (status != OK) return status;
+     return state()->transact(connection.get(), binder, code, data,
+-                             sp<RpcSession>::fromExisting(this), reply, flags);
++                             sp<RpcSession>::fromExisting(this), reply, flags, connection.nested());
+ }
+ 
+ status_t RpcSession::sendDecStrong(const BpBinder* binder) {
+@@ -311,7 +323,7 @@ status_t RpcSession::sendDecStrong(const BpBinder* binder) {
+     // Only while the address is still this proxy's (see RpcState::onBinderEntering).
+     return state()->sendDecStrongToTarget(connection.get(), sp<RpcSession>::fromExisting(this),
+                                           binder->getPrivateAccessor().rpcAddress(), 0 /*target*/,
+-                                          binder);
++                                          connection.nested(), binder);
+ }
+ 
+ status_t RpcSession::sendDecStrongToTarget(uint64_t address, size_t target) {
+@@ -320,7 +332,7 @@ status_t RpcSession::sendDecStrongToTarget(uint64_t address, size_t target) {
+                                                 ConnectionUse::CLIENT_REFCOUNT, &connection);
+     if (status != OK) return status;
+     return state()->sendDecStrongToTarget(connection.get(), sp<RpcSession>::fromExisting(this),
+-                                          address, target);
++                                          address, target, connection.nested());
+ }
+ 
+ status_t RpcSession::readId() {
+@@ -353,7 +365,9 @@ void RpcSession::WaitForShutdownListener::onSessionIncomingThreadEnded() {
  
  void RpcSession::WaitForShutdownListener::waitForShutdown(RpcMutexUniqueLock& lock,
                                                            const sp<RpcSession>& session) {
@@ -122,7 +196,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
          if (mCv.wait_for(lock, std::chrono::seconds(1)) == RpcCvStatus::timeout) {
              ALOGE("Waiting for RpcSession to shut down (1s w/o progress): %zu incoming connections "
                    "still %zu/%zu fully shutdown.",
-@@ -533,7 +543,10 @@ sp<RpcServer> RpcSession::server() {
+@@ -533,7 +547,10 @@ sp<RpcServer> RpcSession::server() {
  template <typename Fn,
            typename /* = std::enable_if_t<std::is_invocable_r_v<
                        status_t, Fn, const std::vector<uint8_t>&, bool>> */>
@@ -134,7 +208,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
      {
          RpcMutexLockGuard _l(mMutex);
          LOG_ALWAYS_FATAL_IF(mStartedSetup, "Must only setup session once");
-@@ -623,16 +636,28 @@ status_t RpcSession::setupClient(Fn&& connectAndInit) {
+@@ -623,16 +640,31 @@ status_t RpcSession::setupClient(Fn&& connectAndInit) {
      LOG_RPC_DETAIL("RpcSession::setupClient() instantiating %zu outgoing connections (server max: "
                     "%zu) and %zu incoming threads",
                     outgoingConnections, numThreadsAvailable, mMaxIncomingThreads);
@@ -159,13 +233,16 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 +    if (onDemand) {
 +        RpcMutexLockGuard _l(mMutex);
 +        mConnections.mOutgoingLimit = outgoingConnections;
++        // Without incoming ones the sender itself reads what the peer sends meanwhile (altPoll).
++        mQueuesCommands = mMaxIncomingThreads != 0 && !mConnections.mOutgoing.empty() &&
++                mConnections.mOutgoing[0]->rpcTransport->writeCanStop();
 +        mConnectAndInit = std::move(connectOnDemand);
 +    }
 +
      return OK;
  }
  
-@@ -925,6 +950,8 @@ sp<RpcSession::RpcConnection> RpcSession::assignIncomingConnectionToThisThread(
+@@ -927,6 +959,8 @@ sp<RpcSession::RpcConnection> RpcSession::assignIncomingConnectionToThisThread(
      sp<RpcConnection> session = sp<RpcConnection>::make();
      session->rpcTransport = std::move(rpcTransport);
      session->exclusiveTid = binder::os::GetThreadId();
@@ -174,19 +251,20 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  
      mConnections.mIncoming.push_back(session);
      mConnections.mMaxIncoming = mConnections.mIncoming.size();
-@@ -955,7 +982,7 @@ void RpcSession::clearConnectionTid(const sp<RpcConnection>& connection) {
+@@ -954,17 +988,230 @@ bool RpcSession::removeIncomingConnection(const sp<RpcConnection>& connection) {
+ 
+ void RpcSession::clearConnectionTid(const sp<RpcConnection>& connection) {
+     RpcMutexUniqueLock _l(mMutex);
++    if (connection->exclusiveTid != binder::os::GetThreadId()) return; // a writer has it, or had
      connection->exclusiveTid = std::nullopt;
++    writeWaitingLocked();
      if (mConnections.mWaitingThreads > 0) {
          _l.unlock();
 -        mAvailableConnectionCv.notify_one();
 +        mAvailableConnectionCv.notify_all();
-     }
- }
- 
-@@ -963,6 +990,109 @@ std::vector<uint8_t> RpcSession::getCertificate(RpcCertificateFormat format) {
-     return mCtx->getCertificate(format);
- }
- 
++    }
++}
++
 +// The far side reads a connection command after command: calls with a reply must not wait
 +// behind a oneway call's handler. Every kOnewayConnectionStride-th connection carries the oneway
 +// calls, by index so that it keeps its part while the far side still adds connections.
@@ -201,6 +279,118 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 +    return count == 1 || index % kOnewayConnectionStride != 0;
 +}
 +
++// exclusiveTid of a connection a writer has (writeOn): no thread's
++static constexpr uint64_t kWriterTid = std::numeric_limits<uint64_t>::max();
++
++size_t RpcSession::WaitingCommand::size() const {
++    return data.size() + fds.size() * binder::kOnewayBytesPerFd;
++}
++
++bool RpcSession::hasOnewaySpace(size_t size) const {
++    const size_t waiting = mWaitingBytes.load();
++    return waiting == 0 || waiting + size <= binder::kOnewaySpaceBytes;
++}
++
++status_t RpcSession::sendWithoutReply(const sp<RpcConnection>& connection, bool nested, iovec* iovs,
++                                      int niovs,
++                                      const std::vector<std::variant<unique_fd, borrowed_fd>>* fds) {
++    auto left = [&] {
++        size_t n = 0;
++        for (int i = 0; i < niovs; i++) n += iovs[i].iov_len;
++        return n;
++    };
++    const size_t size = left();
++    size_t rest = size;
++    if (connection != nullptr) {
++        const status_t status = connection->rpcTransport->interruptableWriteFully(
++                mShutdownTrigger.get(), iovs, niovs,
++                SmallFunction<status_t()>([]() -> status_t { return WOULD_BLOCK; }), fds);
++        if (status != WOULD_BLOCK) return status;
++        rest = left();
++        if (nested && rest != size) {
++            // The call up this stack goes on with this connection: the command has to end first.
++            return connection->rpcTransport->interruptableWriteFully(mShutdownTrigger.get(), iovs,
++                                                                     niovs, std::nullopt, nullptr);
++        }
++    }
++
++    WaitingCommand command;
++    command.data.reserve(rest);
++    for (int i = 0; i < niovs; i++) {
++        const auto* b = static_cast<const uint8_t*>(iovs[i].iov_base);
++        if (iovs[i].iov_len != 0) command.data.insert(command.data.end(), b, b + iovs[i].iov_len);
++    }
++    if (fds != nullptr && rest == size) { // else they went with its first byte
++        for (const auto& fd : *fds) {
++            const int raw = std::visit([](const auto& f) { return f.get(); }, fd);
++            unique_fd own(fcntl(raw, F_DUPFD_CLOEXEC, 0));
++            if (!own.ok()) return -errno;
++            command.fds.emplace_back(std::move(own));
++        }
++    }
++
++    RpcMutexLockGuard _l(mMutex);
++    if (mShutdownTrigger->isTriggered()) return DEAD_OBJECT;
++    mWaitingBytes += command.size();
++    if (rest != size) {
++        writeOnLocked(connection, std::move(command)); // its end comes next on this connection
++    } else {
++        mConnections.mWaitingCommands.push_back(std::move(command));
++    }
++    writeWaitingLocked();
++    return OK;
++}
++
++void RpcSession::writeWaitingLocked() {
++    auto& c = mConnections;
++    for (size_t i = 0; i < c.mOutgoing.size() && !c.mWaitingCommands.empty(); i++) {
++        if (!carriesOneway(i, c.mOutgoing.size()) || c.mOutgoing[i]->exclusiveTid.has_value()) continue;
++        writeOnLocked(c.mOutgoing[i], std::move(c.mWaitingCommands.front()));
++        c.mWaitingCommands.pop_front();
++    }
++}
++
++void RpcSession::writeOnLocked(const sp<RpcConnection>& connection, WaitingCommand&& first) {
++    connection->exclusiveTid = kWriterTid;
++    // On a thread of its own: a session has no more of them than connections.
++    RpcState::postNotice([session = sp<RpcSession>::fromExisting(this), connection,
++                          command = std::make_shared<WaitingCommand>(std::move(first))] {
++        do {
++            iovec iov{command->data.data(), command->data.size()};
++            if (session->mShutdownTrigger->isTriggered()) return;
++            if (connection->rpcTransport->interruptableWriteFully(session->mShutdownTrigger.get(),
++                                                                  &iov, 1, std::nullopt,
++                                                                  &command->fds) != OK) {
++                (void)session->shutdownAndWait(false);
++                return;
++            }
++        } while (session->nextWaiting(connection, command.get()));
++    });
++}
++
++bool RpcSession::nextWaiting(const sp<RpcConnection>& connection, WaitingCommand* command) {
++    RpcMutexUniqueLock _l(mMutex);
++    mWaitingBytes -= command->size();
++    auto& c = mConnections;
++    const auto it = std::find(c.mOutgoing.begin(), c.mOutgoing.end(), connection);
++    if (!c.mWaitingCommands.empty() && it != c.mOutgoing.end() &&
++        carriesOneway(static_cast<size_t>(it - c.mOutgoing.begin()), c.mOutgoing.size())) {
++        *command = std::move(c.mWaitingCommands.front());
++        c.mWaitingCommands.pop_front();
++        return true;
++    }
++    connection->exclusiveTid = std::nullopt;
++    if (c.mWaitingThreads > 0) {
++        _l.unlock();
++        mAvailableConnectionCv.notify_all();
+     }
++    return false;
+ }
+ 
+ std::vector<uint8_t> RpcSession::getCertificate(RpcCertificateFormat format) {
+     return mCtx->getCertificate(format);
+ }
+ 
 +// A step is a oneway connection and the ones for calls with a reply up to the next one.
 +static_assert(RpcSession::kConnectionStep == kOnewayConnectionStride);
 +
@@ -293,7 +483,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, ConnectionUse use,
                                                 ExclusiveConnection* connection) {
      connection->mSession = session;
-@@ -991,8 +1121,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -993,8 +1240,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
          // CHECK FOR DEDICATED CLIENT SOCKET
          //
          // A server/looper should always use a dedicated connection if available
@@ -305,7 +495,7 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  
          // WARNING: this assumes a server cannot request its client to send
          // a transaction, as mIncoming is excluded below.
-@@ -1004,9 +1136,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -1006,9 +1255,10 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
          // thread on the far side might be busy processing the asynchronous
          // command. So, we move to considering the second available thread
          // for subsequent calls.
@@ -319,15 +509,16 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
          }
  
          // USE SERVING SOCKET (e.g. nested transaction)
-@@ -1061,6 +1194,7 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -1063,6 +1313,8 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
          LOG_RPC_DETAIL("No available connections (have %zu clients and %zu servers). Waiting...",
                         session->mConnections.mOutgoing.size(),
                         session->mConnections.mIncoming.size());
 +        session->growLocked(false /*incoming*/);
++        if (use != ConnectionUse::CLIENT && session->queuesCommands()) break;
          session->mAvailableConnectionCv.wait(_l);
      }
      session->mConnections.mWaitingThreads--;
-@@ -1071,18 +1205,27 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -1073,18 +1325,27 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
  void RpcSession::ExclusiveConnection::findConnection(uint64_t tid, sp<RpcConnection>* exclusive,
                                                       sp<RpcConnection>* available,
                                                       std::vector<sp<RpcConnection>>& sockets,
@@ -357,10 +548,173 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
              continue;
          }
  
+@@ -1123,7 +1384,7 @@ bool RpcSession::hasActiveRequests() {
+     if (hasActiveConnection(mConnections.mOutgoing)) {
+         return true;
+     }
+-    return mConnections.mWaitingThreads != 0;
++    return mConnections.mWaitingThreads != 0 || !mConnections.mWaitingCommands.empty();
+ }
+ 
+ } // namespace android
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -1094,7 +1094,11 @@ status_t RpcState::getAndExecuteCommand(const sp<RpcSession::RpcConnection>& con
+@@ -637,6 +637,23 @@ status_t RpcState::rpcSend(const sp<RpcSession::RpcConnection>& connection,
+     return OK;
+ }
+ 
++// MUST ALWAYS SHUTDOWN ON ERROR, DUE TO CALLER CONSTRAITS
++status_t RpcState::sendWithoutReply(
++        const sp<RpcSession::RpcConnection>& connection, const sp<RpcSession>& session,
++        const char* what, iovec* iovs, int niovs, bool nested,
++        const std::vector<std::variant<unique_fd, borrowed_fd>>* fds) {
++    if (!session->queuesCommands()) {
++        return rpcSend(connection, session, what, iovs, niovs, std::nullopt, fds);
++    }
++    if (status_t status = session->sendWithoutReply(connection, nested, iovs, niovs, fds);
++        status != OK) {
++        [[clang::no_destroy]] static const std::unique_ptr<RpcTransport> kNone;
++        return handleRpcError(connection ? connection->rpcTransport : kNone, session, status,
++                              "write", what, niovs);
++    }
++    return OK;
++}
++
+ // MUST ALWAYS SHUTDOWN ON ERROR, DUE TO CALLER CONSTRAITS
+ status_t RpcState::rpcRec(const sp<RpcSession::RpcConnection>& connection,
+                           const sp<RpcSession>& session, const char* what, iovec* iovs, int niovs,
+@@ -778,11 +795,13 @@ status_t RpcState::getSessionId(const sp<RpcSession::RpcConnection>& connection,
+ 
+ status_t RpcState::transact(const sp<RpcSession::RpcConnection>& connection,
+                             const sp<IBinder>& binder, uint32_t code, const Parcel& data,
+-                            const sp<RpcSession>& session, Parcel* reply, uint32_t flags) {
++                            const sp<RpcSession>& session, Parcel* reply, uint32_t flags,
++                            bool nested) {
+     // only internal callers of transactInternal can use special transactions
+     LOG_ALWAYS_FATAL_IF(binder == nullptr, "Binder should not be null");
+ 
+-    if (status_t status = transactInternal(connection, binder, code, data, session, reply, flags);
++    if (status_t status =
++                transactInternal(connection, binder, code, data, session, reply, flags, nested);
+         status != OK) {
+         // TODO(b/414720799): this log is added to debug this bug, but it could be a bit noisy, and
+         // we may only want to log it from some cases moving forward.
+@@ -797,7 +816,7 @@ status_t RpcState::transact(const sp<RpcSession::RpcConnection>& connection,
+ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connection,
+                                     const sp<IBinder>& maybeBinder, uint32_t code,
+                                     const Parcel& data, const sp<RpcSession>& session,
+-                                    Parcel* reply, uint32_t flags) {
++                                    Parcel* reply, uint32_t flags, bool nested) {
+     std::string errorMsg;
+     if (status_t status = validateParcel(session, data, &errorMsg); status != OK) {
+         ALOGE("Refusing to send RPC on binder %p code %" PRIu32 ": Parcel %p failed validation: %s",
+@@ -830,25 +849,6 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+                             "Reply parcel must be used for synchronous transaction.");
+     }
+ 
+-    uint64_t asyncNumber = 0;
+-
+-    if (address != RPC_SPECIAL_TRANSACTION_ADDRESS) {
+-        RpcMutexUniqueLock _l(mNodeMutex);
+-        if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
+-        auto it = mNodeForAddress.find(address);
+-        LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
+-                            "Sending transact on unknown address %" PRIu64, address);
+-
+-        if (flags & IBinder::FLAG_ONEWAY) {
+-            asyncNumber = it->second.asyncNumber;
+-            if (!nodeProgressAsyncNumber(&it->second)) {
+-                _l.unlock();
+-                (void)session->shutdownAndWait(false);
+-                return DEAD_OBJECT;
+-            }
+-        }
+-    }
+-
+     auto* rpcFields = data.maybeRpcFields();
+     LOG_ALWAYS_FATAL_IF(rpcFields == nullptr);
+ 
+@@ -868,6 +868,35 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+         return FAILED_TRANSACTION;
+     }
+ 
++    const auto* fds = rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr;
++    if ((flags & IBinder::FLAG_ONEWAY) &&
++        !session->hasOnewaySpace(bodySize + (fds ? fds->size() * binder::kOnewayBytesPerFd : 0))) {
++        // as kernel binder when the receiver's space for oneway calls is full
++        ALOGE("Oneway call for code %" PRIu32 " of %" PRIu32 " bytes failed: too many wait",
++              code, bodySize);
++        return FAILED_TRANSACTION;
++    }
++
++    // Behind the checks: a number without its call holds back all later ones.
++    uint64_t asyncNumber = 0;
++
++    if (address != RPC_SPECIAL_TRANSACTION_ADDRESS) {
++        RpcMutexUniqueLock _l(mNodeMutex);
++        if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
++        auto it = mNodeForAddress.find(address);
++        LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
++                            "Sending transact on unknown address %" PRIu64, address);
++
++        if (flags & IBinder::FLAG_ONEWAY) {
++            asyncNumber = it->second.asyncNumber;
++            if (!nodeProgressAsyncNumber(&it->second)) {
++                _l.unlock();
++                (void)session->shutdownAndWait(false);
++                return DEAD_OBJECT;
++            }
++        }
++    }
++
+     // At this point, all errors imply a protocol break and the transaction must be shut
+     // down to avoid leaks. Any errors before this point while constructing this Parcel
+     // can be ignored.
+@@ -942,8 +971,10 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+             return drainCommands(tmpHeap.connection, tmpHeap.session, CommandType::CONTROL_ONLY);
+         };
+     }
+-    if (status_t status = rpcSend(connection, session, "transaction", iovs, countof(iovs), altPoll,
+-                                  rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr);
++    const bool oneway = flags & IBinder::FLAG_ONEWAY;
++    if (status_t status = oneway && session->queuesCommands()
++                ? sendWithoutReply(connection, session, "transaction", iovs, countof(iovs), nested, fds)
++                : rpcSend(connection, session, "transaction", iovs, countof(iovs), altPoll, fds);
+         status != OK) {
+         // rpcSend calls shutdownAndWait, so all refcounts should be reset. If we ever tolerate
+         // errors here, then we may need to undo the binder-sent counts for the transaction as
+@@ -951,10 +982,7 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+         return status;
+     }
+ 
+-    if (flags & IBinder::FLAG_ONEWAY) {
+-        LOG_RPC_DETAIL("Oneway command, so no longer waiting on RpcTransport %p",
+-                       connection->rpcTransport.get());
+-
++    if (oneway) {
+         // Do not wait on result.
+         return OK;
+     }
+@@ -1064,7 +1092,7 @@ status_t RpcState::waitForReply(const sp<RpcSession::RpcConnection>& connection,
+ 
+ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& connection,
+                                          const sp<RpcSession>& session, uint64_t addr,
+-                                         size_t target, const IBinder* proxy) {
++                                         size_t target, bool nested, const IBinder* proxy) {
+     RpcDecStrong body = {
+             .address = RpcWireAddress::fromRaw(addr),
+     };
+@@ -1101,7 +1129,7 @@ status_t RpcState::sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& co
+             .bodySize = sizeof(RpcDecStrong),
+     };
+     iovec iovs[]{{&cmd, sizeof(cmd)}, {&body, sizeof(body)}};
+-    return rpcSend(connection, session, "dec ref", iovs, countof(iovs), std::nullopt);
++    return sendWithoutReply(connection, session, "dec ref", iovs, countof(iovs), nested, nullptr);
+ }
+ 
+ status_t RpcState::getAndExecuteCommand(const sp<RpcSession::RpcConnection>& connection,
+@@ -1122,7 +1150,11 @@ status_t RpcState::getAndExecuteCommand(const sp<RpcSession::RpcConnection>& con
      // b/416734088
      // NOW THAT WE'VE READ HEADER WE MUST READ THE REST AND WRITE FULL RESPONSE, OR OTHERWISE
      // SHUTDOWN THE SERVICE
@@ -373,19 +727,87 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  }
  
  status_t RpcState::drainCommands(const sp<RpcSession::RpcConnection>& connection,
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -100,7 +100,8 @@ public:
+ 
+     [[nodiscard]] status_t transact(const sp<RpcSession::RpcConnection>& connection,
+                                     const sp<IBinder>& address, uint32_t code, const Parcel& data,
+-                                    const sp<RpcSession>& session, Parcel* reply, uint32_t flags);
++                                    const sp<RpcSession>& session, Parcel* reply, uint32_t flags,
++                                    bool nested);
+     /**
+      * The ownership model here carries an implicit strong refcount whenever a
+      * binder is sent across processes. Since we have a local strong count in
+@@ -122,7 +123,8 @@ public:
+      */
+     [[nodiscard]] status_t sendDecStrongToTarget(const sp<RpcSession::RpcConnection>& connection,
+                                                  const sp<RpcSession>& session, uint64_t address,
+-                                                 size_t target, const IBinder* proxy = nullptr);
++                                                 size_t target, bool nested,
++                                                 const IBinder* proxy = nullptr);
+ 
+     enum class CommandType {
+         ANY,
+@@ -218,6 +220,11 @@ private:
+             const std::optional<binder::impl::SmallFunction<status_t()>>& altPoll,
+             const std::vector<std::variant<binder::unique_fd, binder::borrowed_fd>>* ancillaryFds =
+                     nullptr);
++    // Without waiting for a peer that does not read, where the session can (see RpcSession).
++    [[nodiscard]] status_t sendWithoutReply(
++            const sp<RpcSession::RpcConnection>& connection, const sp<RpcSession>& session,
++            const char* what, iovec* iovs, int niovs, bool nested,
++            const std::vector<std::variant<binder::unique_fd, binder::borrowed_fd>>* fds);
+     [[nodiscard]] status_t rpcRec(const sp<RpcSession::RpcConnection>& connection,
+                                   const sp<RpcSession>& session, const char* what, iovec* iovs,
+                                   int niovs,
+@@ -254,7 +261,7 @@ private:
+     [[nodiscard]] status_t transactInternal(const sp<RpcSession::RpcConnection>& connection,
+                                             const sp<IBinder>& maybeBinder, uint32_t code,
+                                             const Parcel& data, const sp<RpcSession>& session,
+-                                            Parcel* reply, uint32_t flags);
++                                            Parcel* reply, uint32_t flags, bool nested = false);
+ 
+     struct BinderNode {
+         // Two cases:
+diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
+--- a/libs/binder/RpcTransportRaw.cpp
++++ b/libs/binder/RpcTransportRaw.cpp
+@@ -107,6 +107,8 @@ public:
+ 
+     bool isWaiting() override { return mSocket.isInPollingState(); }
+ 
++    bool writeCanStop() const override { return true; }
++
+ private:
+     // binder::os::receiveMessageFromSocket with the writer's credentials
+     ssize_t receiveFromPeer(iovec* iovs, int niovs,
+diff --git a/libs/binder/RpcTransportUtils.h b/libs/binder/RpcTransportUtils.h
+--- a/libs/binder/RpcTransportUtils.h
++++ b/libs/binder/RpcTransportUtils.h
+@@ -194,6 +194,7 @@ status_t interruptableReadOrWrite(
+ 
+                 // The current iovec was fully written
+                 processSize -= iov.iov_len;
++                iov.iov_len = 0; // nothing of it is left, for a caller whose altPoll stops here
+                 iovs++;
+                 niovs--;
+             }
 diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
 --- a/libs/binder/include/binder/RpcSession.h
 +++ b/libs/binder/include/binder/RpcSession.h
-@@ -24,6 +24,8 @@
+@@ -24,6 +24,9 @@
  #include <utils/RefBase.h>
  
  #include <atomic>
 +#include <chrono>
++#include <deque>
 +#include <functional>
  #include <map>
  #include <optional>
  #include <type_traits>
-@@ -83,6 +85,22 @@ public:
+@@ -83,6 +86,22 @@ public:
      LIBBINDER_EXPORTED void setMaxIncomingThreads(size_t threads);
      LIBBINDER_EXPORTED size_t getMaxIncomingThreads();
  
@@ -408,7 +830,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      /**
       * Set the maximum number of outgoing connections allowed to be made.
       * By default, this is |kDefaultMaxOutgoingConnections|. This must be called before setting up
-@@ -280,8 +298,18 @@ private:
+@@ -280,8 +299,40 @@ private:
          std::optional<uint64_t> exclusiveTid;
  
          bool allowNested = false;
@@ -420,6 +842,28 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
 +    // A client keeps an incoming connection of each kind ahead: the server cannot ask for one.
 +    void incomingCommandBegins(const sp<RpcConnection>& connection);
 +    void incomingCommandEnds(const sp<RpcConnection>& connection);
++
++    // A command without a reply that its peer's socket did not take.
++    struct WaitingCommand {
++        std::vector<uint8_t> data;
++        std::vector<std::variant<binder::unique_fd, binder::borrowed_fd>> fds; // all unique
++        size_t size() const;
++    };
++    // Whether a command without a reply waits here, not its sender, while the peer does not read.
++    bool queuesCommands() const { return mQueuesCommands.load(); }
++    // Whether a oneway call of size may wait too.
++    bool hasOnewaySpace(size_t size) const;
++    // Sends a command without a reply. connection: null if all are in use; nested: a call up this
++    // stack has it. An error breaks the protocol.
++    [[nodiscard]] status_t sendWithoutReply(
++            const sp<RpcConnection>& connection, bool nested, iovec* iovs, int niovs,
++            const std::vector<std::variant<binder::unique_fd, binder::borrowed_fd>>* fds);
++    // mMutex held: writes waiting commands on the free connections that carry them
++    void writeWaitingLocked();
++    // mMutex held: a thread writes first on connection, then others that wait
++    void writeOnLocked(const sp<RpcConnection>& connection, WaitingCommand&& first);
++    // command is written on connection: true with the next one for it, else the connection is free.
++    bool nextWaiting(const sp<RpcConnection>& connection, WaitingCommand* command);
 +    // mMutex held: starts a thread that adds a step of connections, if needed
 +    void growLocked(bool incoming);
 +    static void grow(sp<RpcSession> session, bool incoming);
@@ -427,7 +871,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      [[nodiscard]] status_t readId();
  
      // A thread joining a server must always call these functions in order, and
-@@ -310,7 +338,9 @@ private:
+@@ -310,7 +361,9 @@ private:
                // status_t
                typename = std::enable_if_t<
                        std::is_invocable_r_v<status_t, Fn, const std::vector<uint8_t>&, bool>>>
@@ -438,8 +882,11 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
      [[nodiscard]] status_t setupSocketClient(const RpcSocketAddress& address);
      [[nodiscard]] status_t setupOneSocketConnection(const RpcSocketAddress& address,
                                                      const std::vector<uint8_t>& sessionId,
-@@ -354,10 +384,14 @@ private:
+@@ -352,12 +405,17 @@ private:
+ 
+         ~ExclusiveConnection();
          const sp<RpcConnection>& get() { return mConnection; }
++        bool nested() const { return mReentrant; }
  
      private:
 +        // forOneway: what the connection is for (see carriesOneway); nullopt: any connection.
@@ -454,7 +901,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
  
          sp<RpcSession> mSession; // avoid deallocation
          sp<RpcConnection> mConnection;
-@@ -419,14 +453,28 @@ private:
+@@ -419,14 +477,33 @@ private:
  
      struct ThreadState {
          size_t mWaitingThreads = 0;
@@ -473,7 +920,12 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
 +        bool mGrowFailureLogged = false;
 +        // serving threads busy with a command: [0] calls with a reply, [1] oneway calls
 +        size_t mIncomingBusy[2] = {0, 0};
++        std::deque<WaitingCommand> mWaitingCommands;
      } mConnections;
++
++    std::atomic<bool> mQueuesCommands = false;
++    // of mWaitingCommands and of what is being written of them
++    std::atomic<size_t> mWaitingBytes = 0;
 +
 +    // makes one more connection, for a session that adds them on demand
 +    std::function<status_t(const std::vector<uint8_t>&, bool)> mConnectAndInit;
@@ -484,3 +936,18 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
  };
  
  } // namespace android
+diff --git a/libs/binder/include/binder/RpcTransport.h b/libs/binder/include/binder/RpcTransport.h
+--- a/libs/binder/include/binder/RpcTransport.h
++++ b/libs/binder/include/binder/RpcTransport.h
+@@ -104,6 +104,11 @@ public:
+      */
+     [[nodiscard]] virtual bool isWaiting() = 0;
+ 
++    /**
++     * Whether altPoll can stop a write, which leaves what is not written yet in iovs.
++     */
++    [[nodiscard]] virtual bool writeCanStop() const { return false; }
++
+ private:
+     // limit the classes which can implement RpcTransport. Being able to change this
+     // interface is important to allow development of RPC binder. In the past, we

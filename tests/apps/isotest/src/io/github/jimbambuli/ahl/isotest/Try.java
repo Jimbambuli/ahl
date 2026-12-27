@@ -83,6 +83,15 @@ final class Try {
         long rs = call(41, 1, 1, 0), rsc = rs < 0 ? rs : call(42, rs, un("/dev/socket/rpc_servicemanager"), 110);
         t("app-broker-session", rsc >= 0 ? call(1, rs, new byte[] {2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16) : rsc);
         if (rs >= 0) { try { Thread.sleep(300); } catch (InterruptedException e) { } call(3, rs); }
+        long ds = call(41, 1, 1, 0), dsc = ds < 0 ? ds : call(42, ds, un("/dev/socket/dnsproxyd"), 110);
+        if (dsc >= 0) { call(1, ds, "getdnsnetid 0\0".getBytes(), 14); dsc = call(0, ds, new byte[4], 4); if (dsc == 0) dsc = -104; }   // closed without an answer
+        t("dns-answer", dsc);
+        // memory that could shrink under its reader is no shared memory, also where /proc/self/fd is hidden
+        try {
+            java.io.FileDescriptor mf = android.system.Os.memfd_create("shrink", 2);
+            android.system.Os.ftruncate(mf, 4096);
+            t("shm-may-shrink", Bounds.shared(mf).equals("taken") ? 0 : -22);
+        } catch (Exception e) { out.append("shm-may-shrink=FAILED ").append(e).append('\n'); }
         // connect() on an unconnected Unix socket pair end: no new socket call needed
         t("connect-pair", call(42, call(53, 1, 2, 0, new byte[8]) >= 0 ? 0 : -1, un("/proc/self/fd/5"), 110));
         aosp("io_uring");

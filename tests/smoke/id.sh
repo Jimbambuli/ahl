@@ -6,8 +6,10 @@
 P=io.github.jimbambuli.ahl.idtest
 world_start
 install_apks $B/idtest.apk; U=$(uidof $P)
-HN=ahl-id-host-$$   # an abstract socket of a process outside the world (this user's, as the broker)
-timeout 200 python3 -I -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX); s.bind("\0" + sys.argv[1]); s.listen(8); time.sleep(190)' $HN & HP=$!
+HN=ahl-id-host-$$   # an abstract socket of the app, to which a process outside the world (this user's, as the broker) connects
+timeout 200 python3 -I -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX)
+while s.connect_ex("\0" + sys.argv[1]): time.sleep(0.1)
+time.sleep(190)' $HN & HP=$!
 start id $P/.Main --es host $HN
 waitfor 'System.err: ID inherit main afterwards' 150 || echo "no end in 150 s" >> $O/drive.txt
 kill $HP 2> /dev/null; world_stop
@@ -23,7 +25,7 @@ chk "uid in the app process: Android uid for Process.myUid, Os.getuid, getuid, g
 chk "uid in the isolated process: its own isolated uid likewise" "grep -qE '^ID iso: caller uid $U pid $MAIN, own pid [0-9]+ Process.myUid=(99[0-9]{3}) Os.getuid=\\1 getuid=\\1 geteuid=\\1 ' $O/id.txt"
 # SO_PEERCRED (LocalSocket.getPeerCredentials, ZygoteConnection): only the world is the system; a peer nobody knows is not (CTS CVE_2024_34720)
 chk "peer credentials: the broker reads as the system, a peer of the app as the app" "grep -qE '^ID peers .* own=$U pipe=e88 broker=1000\$' $O/id.txt"
-chk "peer credentials: a socket without a peer, a process outside the world at an abstract socket: not the system" "grep -qE '^ID peers unconnected=-1 outside=9999 ' $O/id.txt"
+chk "peer credentials: a socket without a peer, a process outside the world at the app's abstract socket: not the system" "grep -qE '^ID peers unconnected=-1 outside=9999 ' $O/id.txt"
 chk "setresuid: EPERM for another uid, as on a device, its own granted; in the app and in its isolated process" "grep -qE '^ID uid app pid .* set-root=-1 set-own=0' $O/id.txt && grep -qE '^ID iso: .* set-root=-1 set-own=0' $O/id.txt"
 chk "B2: the second process sees the app's uid and the caller's pid" "[ -n '$MAIN' ] && [ -n '$TWO' ] && [ $MAIN != $TWO ] && grep -qE '^ID b2 main pid $MAIN, two: caller uid $U pid $MAIN, own pid $TWO Process.myUid=$U ' $O/id.txt"
 chk "B2: callback from the second process with its pid" "grep -q '^ID b2 callback from uid $U pid $TWO\$' $O/id.txt && grep -q '^ID b2 two: callback answered by pid $MAIN\$' $O/id.txt"

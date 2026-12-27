@@ -49,15 +49,15 @@ diff --git a/libs/binder/FdUtils.h b/libs/binder/FdUtils.h
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
-@@ -42,6 +42,7 @@
- 
+@@ -48,6 +48,7 @@
  #include "BuildFlags.h"
+ #include "Constants.h"
  #include "FdTrigger.h"
 +#include "FdUtils.h"
  #if (defined(__ANDROID__) || defined(__linux__)) && !defined(__ANDROID_RECOVERY__)
  #include "JvmUtils.h"
  #endif
-@@ -712,6 +713,7 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+@@ -835,6 +836,7 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
                    strerror(savedErrno));
              return -savedErrno;
          }
