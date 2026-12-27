@@ -30,12 +30,14 @@ final class Broker {
             }
         } finally { Binder.restoreCallingIdentity(id); }
     }
-    static final Set<String> SEEN = ConcurrentHashMap.newKeySet();
+    /** What was logged once. Apps choose parts of it: at its bound nothing more is noted or logged. */
+    private static final Set<String> SEEN = ConcurrentHashMap.newKeySet();
+    private static boolean first(String what) { return SEEN.size() < 4096 && SEEN.add(what); }
     static void who(String what) {
         int uid = Binder.getCallingUid();
-        if (SEEN.add(what + "/" + uid)) D.log("broker: " + what + " from uid " + uid + " pid " + Binder.getCallingPid());
+        if (first(what + "/" + uid)) D.log("broker: " + what + " from uid " + uid + " pid " + Binder.getCallingPid());
         Thread t = Thread.currentThread();
-        if (SEEN.add("thread/" + t.getId())) D.log("broker: serving thread " + t.getId() + " " + t.getName() + " (first call " + what + " uid " + uid + ")");
+        if (first("thread/" + t.getId())) D.log("broker: serving thread " + t.getId() + " " + t.getName() + " (first call " + what + " uid " + uid + ")");
     }
 
     static RuntimeException unimplemented(Binder stub, int code) {
@@ -43,7 +45,7 @@ final class Broker {
         try { n = (String) stub.getClass().getMethod("getTransactionName", int.class).invoke(stub, code); }
         catch (ReflectiveOperationException e) { n = String.valueOf(code); }
         String what = stub.getClass().getSuperclass().getEnclosingClass().getSimpleName() + "." + n;
-        if (SEEN.add("unimpl/" + what)) D.log("broker: UNIMPLEMENTED " + what);
+        if (first("unimpl/" + what)) D.log("broker: UNIMPLEMENTED " + what);
         return new UnsupportedOperationException("ahl broker: " + what + " not implemented");
     }
 
@@ -62,8 +64,18 @@ final class Broker {
         static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false, Storage.NAME, false);
         /** AHL's service ahl.bluetooth, the way to the desktop's BlueZ: for the Bluetooth stack app alone (the Bluetooth uid); the service checks its callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
+        /** servicemanager's isValidServiceName: no service has another name */
+        private static boolean validName(String n) {
+            if (n == null || n.isEmpty() || n.length() > 127) return false;
+            for (int i = 0; i < n.length(); i++) {
+                char c = n.charAt(i);
+                if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == '/')) return false;
+            }
+            return true;
+        }
         /** servicemanager's Access::canFind for the caller. The system's uids find every service (a named deviation: no domain per native service); an app's process is checked by its SELinux context (appContext) against the service's in service_contexts. */
         static boolean canFind(String n) {
+            if (!validName(n)) return false;
             int uid = callerUid();
             if (n.equals(BLUETOOTH_HELPER)) return UserHandle.getAppId(uid) == Process.BLUETOOTH_UID;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
@@ -72,7 +84,7 @@ final class Broker {
             if (n.startsWith("ahl.")) return false;
             String ctx = appContext(uid);
             boolean r = Rpc.mayFind(ctx, n);
-            if (!r && SEEN.add("denied/" + n + "/" + uid)) D.warn("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
+            if (!r && first("denied/" + n + "/" + uid)) D.warn("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
             return r;
         }
         public IBinder getService(String n) { who("servicemanager.getService"); return canFind(n) ? serviceOrStart(n) : null; }
@@ -91,7 +103,7 @@ final class Broker {
         public android.os.Service getService2(String n) {
             who("servicemanager.getService2");
             IBinder b = canFind(n) ? serviceOrStart(n) : null;
-            if (b == null && SEEN.add("nosvc/" + n)) D.log("broker: no service " + n);
+            if (b == null && first("nosvc/" + n)) D.log("broker: no service " + n);
             android.os.ServiceWithMetadata w = new android.os.ServiceWithMetadata();
             w.service = b;
             return android.os.Service.serviceWithMetadata(w);
@@ -134,7 +146,9 @@ final class Broker {
         public String[] getUpdatableNames(String apex) { return new String[0]; }
         public android.os.ConnectionInfo getConnectionInfo(String n) { mayFind(n); return null; }
         public void registerForNotifications(String n, android.os.IServiceCallback c) {
-            mayFind(n); Objects.requireNonNull(c, "Null callback"); Hals.registerForNotifications(n, c);
+            mayFind(n);
+            if (Process.isIsolated(callerUid())) throw new SecurityException("isolated app");
+            Objects.requireNonNull(c, "Null callback"); Hals.registerForNotifications(n, c);
         }
         public void unregisterForNotifications(String n, android.os.IServiceCallback c) {
             mayFind(n); Objects.requireNonNull(c, "Null callback"); Hals.unregisterForNotifications(n, c);
