@@ -7,6 +7,9 @@ files="installtest.sh entriestest.sh notifyd.py pkg.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-install; local s r=0
   [ -f "$AHL_APPIMAGE" ] || { echo "install  NOT RUN: AHL_APPIMAGE names no AppImage"; return; }
-  for s in install entries; do guard $O-$s env AHL_TEST_CLI=$AHL_APPIMAGE bash $TREE/broker/pkg.sh $TREE $O-$s $TREE/broker/${s}test.sh > $O-$s.txt 2>&1 || r=1; done
+  # (in /tmp: the data directory is below the test's home, a path of at most 78 bytes)
+  for s in install entries; do local d; d=$(mktemp -d /tmp/ahl-in.XXXXXX); mkdir -p $O-$s
+    guard $O-$s env AHL_TEST_CLI=$AHL_APPIMAGE bash $TREE/broker/pkg.sh $TREE $d $TREE/broker/${s}test.sh > $O-$s.txt 2>&1 || r=1
+    cp $d/*.txt $d/*.png $O-$s/ 2> /dev/null; grep -q " $d" /proc/mounts || rmtree $d > /dev/null; done
   if [ $r = 0 ]; then echo "install  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "install  FAILED ($O-*/summary.txt)"; cat $O-*/summary.txt | grep FAIL; failed install; fi
 }
