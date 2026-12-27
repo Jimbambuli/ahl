@@ -1,7 +1,6 @@
 package ahl;
 
 import java.io.BufferedReader;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +35,7 @@ final class AppLogs {
         pb.redirectError(ProcessBuilder.Redirect.to(new java.io.File("/dev/null")));
         android.app.ActivityManager am = SystemServices.ctx.getSystemService(android.app.ActivityManager.class);
         Map<Integer, String> names = new HashMap<>();
-        Map<String, FileOutputStream> files = new HashMap<>();
-        Map<String, Long> checked = new HashMap<>();
+        Map<String, LogFile> files = new HashMap<>();
         long asked = 0;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(pb.start().getInputStream(), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null; ) {
@@ -57,27 +55,9 @@ final class AppLogs {
                     pkg = names.computeIfAbsent(pid, x -> "");
                 }
                 if (pkg.isEmpty() || pkg.equals("system") && !D.verbose && "VDI".contains(m.group(2))) continue;
-                FileOutputStream o = files.get(pkg);
-                if (o != null && now - checked.getOrDefault(pkg, 0L) > 1000) {
-                    checked.put(pkg, now);
-                    if (stale(pkg, o)) { try { o.close(); } catch (IOException e) { } o = null; }
-                }
-                try {
-                    if (o == null) files.put(pkg, o = new FileOutputStream(D.logFile(pkg), true));
-                    o.write((l + "\n").getBytes(StandardCharsets.UTF_8));
-                    o.flush();
-                } catch (IOException e) {
-                    D.warn("broker: log of " + pkg + ": " + e);
-                    files.remove(pkg);
-                }
+                files.computeIfAbsent(pkg, LogFile::new).line(l);
             }
         } catch (IOException e) { D.warn("broker: logcat: " + e); }
         D.log("broker: logcat ended: no app logs as files from now on");
-    }
-
-    private static boolean stale(String pkg, FileOutputStream o) {
-        java.io.File f = D.logPath(pkg);
-        try { return f.length() > D.logLimit() || android.system.Os.stat(f.getPath()).st_ino != android.system.Os.fstat(o.getFD()).st_ino; }
-        catch (android.system.ErrnoException | IOException e) { return true; }
     }
 }

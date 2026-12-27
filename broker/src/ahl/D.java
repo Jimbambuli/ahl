@@ -51,11 +51,11 @@ public final class D {
     static void follow(java.lang.Process p, String name) {
         Thread t = new Thread(() -> {
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
-                    java.io.FileOutputStream o = new java.io.FileOutputStream(logFile(name), true)) {
+                    LogFile o = new LogFile(name)) {
                 for (String l; (l = r.readLine()) != null; ) {
                     java.util.regex.Matcher m = verbose ? null : LEVEL.matcher(l);
                     if (m != null && m.matches() && "VDI".contains(m.group(1))) continue;
-                    o.write((l + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    o.line(l);
                 }
             } catch (java.io.IOException e) { warn("broker: log of " + name + ": " + e); }
         }, "log " + name);
