@@ -264,6 +264,7 @@ final class DesktopDrag {
         StringBuilder text = new StringBuilder(), uris = new StringBuilder();
         List<android.os.ParcelFileDescriptor> fds = new ArrayList<>();
         int files = 0;
+        final long end = android.os.SystemClock.uptimeMillis() + ProviderFiles.WAIT_MS;
         for (int i = 0; i < data.getItemCount(); i++) {
             ClipData.Item it = data.getItemAt(i);
             if (launcher) {   // as a launcher's drag of an app (AOSP's Session resolves its activity): the desktop gets a link to its menu entry
@@ -274,7 +275,8 @@ final class DesktopDrag {
             android.net.Uri u = it.getUri();
             if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) {
                 files++;
-                android.os.ParcelFileDescriptor f = (flags & View.DRAG_FLAG_GLOBAL_URI_READ) != 0 && "content".equals(u.getScheme()) ? open(u, uid) : null;
+                android.os.ParcelFileDescriptor f = files <= ProviderFiles.MAX && (flags & View.DRAG_FLAG_GLOBAL_URI_READ) != 0 && "content".equals(u.getScheme())
+                        ? ProviderFiles.by(end, u, "desktop drag: an app's drag (uid " + uid + ")", c -> open(c, u, uid)) : null;
                 if (f != null) fds.add(f);
                 continue;
             }
@@ -380,13 +382,13 @@ final class DesktopDrag {
     }
 
     /** an app's file granted with its drag, opened by the system as a drop's window opens it: a read grant to the system's package for as long as it opens it (DragAndDropPermissionsHandler's way); null: none, or no regular file */
-    static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
+    private static android.os.ParcelFileDescriptor open(android.content.ContentProviderClient c, android.net.Uri u, int uid) {
         com.android.server.uri.UriGrantsManagerInternal ugm = LocalServices.getService(com.android.server.uri.UriGrantsManagerInternal.class);
         IBinder owner = ugm.newUriPermissionOwner("desktop drag");
         int user = android.os.UserHandle.getUserId(uid), read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
         try {
             android.app.UriGrantsManager.getService().grantUriPermissionFromOwner(owner, uid, "android", u, read, user, android.os.UserHandle.USER_SYSTEM);
-            android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
+            android.os.ParcelFileDescriptor f = c.openFile(u, "r");
             if (f != null && OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) return f;
             D.log("desktop drag: an app's drag (uid " + uid + "): " + u + " is no regular file: it stays in the world");
             if (f != null) f.close();
