@@ -15,7 +15,16 @@ final class StorageProgram {
     private static final int ASK_MS = 2_000, STOPPED_MS = 10_000, DEAF_MS = 70_000;   // later than its own watcher's: this one is for when both are stopped
     private static final String SOCKET = System.getenv("AHL_STORAGE");
 
+    private static volatile Process now;
+    private static volatile Long ended;   // when the last one ended (nanoTime)
+
     private StorageProgram() { }
+
+    /** whether a mount made at t (nanoTime) has ended with its program */
+    static boolean endedAfter(long t) {
+        Process p = now; Long e = ended;
+        return p != null && !p.isAlive() || e != null && t - e < 0;
+    }
 
     static void start() { D.thread("storage program", StorageProgram::run); }
 
@@ -25,11 +34,13 @@ final class StorageProgram {
             try {
                 Process p = new ProcessBuilder(System.getenv("AHL_B") + "/storage", SOCKET).redirectErrorStream(true)
                         .redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile("storage"))).start();
+                now = p;
                 D.log("storage program: started, pid " + SystemZygote.pid(p));
                 watch(p);
                 if (!SessionEnd.mayStart()) return;
                 D.warn("storage program: ended (" + p.waitFor() + "): started anew, the sandboxes with its mounts end");
                 final long lost = System.nanoTime();
+                ended = lost;
                 D.thread("storage lost", () -> SystemZygote.storageLost(lost));
             } catch (IOException | ReflectiveOperationException e) {
                 D.warn("storage program: " + e);
@@ -45,7 +56,7 @@ final class StorageProgram {
         LocalSocket c = null;
         try {
             for (long last = System.nanoTime(); p.isAlive(); ) {
-                Thread.sleep(ASK_MS);
+                if (p.waitFor(ASK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) return;
                 try {
                     if (c == null) { c = connect(0); c.setSoTimeout(ASK_MS); }
                     send(c, STATE, 0, 0, null, null);
