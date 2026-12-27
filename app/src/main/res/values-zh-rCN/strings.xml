@@ -81,7 +81,7 @@
     <string name="limit_portal">桌面门户没有响应</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
     <string name="report">错误报告</string>
-    <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、电子邮件和网络地址已被移除。分享前请先检查：</string>
+    <string name="report_text">一个 zip，包含 AHL 和 Android 的版本、系统的功能、日志和崩溃。您的主文件夹、用户名、计算机名、密码、电子邮件地址和网络地址已在 AHL 能识别的范围内移除；应用的日志仍可能包含个人数据。AHL 的报告会列出所有已安装的应用。分享前请先检查：</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">错误报告已保存</string>
     <string name="report_not_saved">错误报告未保存（%1$s）</string>
@@ -507,6 +507,9 @@
     <string name="google_check">检查 microG 更新</string>
     <string name="google_check_hint">仅在你点按时才查询 microG 仓库（microg.org）</string>
     <string name="google_up_to_date">microG 已是最新</string>
+    <string name="google_daily">每天检查一次更新</string>
+    <string name="google_daily_text">打开 AHL Settings 时，24 小时内最多一次：查询 microg.org。不会自动安装任何内容。</string>
+    <string name="google_newer">microG 有新版本</string>
     <string name="first_steps">入门</string>
     <string name="first_steps_hint">设置 Aurora Store 和 microG，打开 APK 文件</string>
     <string name="first_welcome">欢迎使用 AHL</string>

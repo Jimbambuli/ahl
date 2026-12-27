@@ -81,7 +81,7 @@
     <string name="limit_portal">デスクトップポータルが応答しません</string>
     <string name="limit_isolated">分離プロセスの保護が低下しています</string>
     <string name="report">エラーレポート</string>
-    <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、メールアドレス、ネットワークアドレスは削除されています。共有する前に確認してください:</string>
+    <string name="report_text">AHL と Android のバージョン、システムの機能、ログ、クラッシュを含む zip です。ホームフォルダー、ユーザー名、コンピューター名、パスワード、メールアドレス、ネットワークアドレスは、AHL が認識できる範囲で削除されています。アプリのログには個人情報が残っている場合があります。AHL のレポートにはインストール済みのすべてのアプリ名が含まれます。共有する前に確認してください:</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">エラーレポートを保存しました</string>
     <string name="report_not_saved">エラーレポートを保存できません (%1$s)</string>
@@ -507,6 +507,9 @@
     <string name="google_check">microGの更新を確認</string>
     <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
     <string name="google_up_to_date">microGは最新です</string>
+    <string name="google_daily">1 日 1 回アップデートを確認</string>
+    <string name="google_daily_text">AHL Settings を開いたとき、24 時間に 1 回まで microg.org に問い合わせます。自動でインストールされることはありません。</string>
+    <string name="google_newer">microG の新しいバージョンがあります</string>
     <string name="first_steps">はじめに</string>
     <string name="first_steps_hint">Aurora Store と microG のセットアップ、APK ファイルを開く</string>
     <string name="first_welcome">AHL へようこそ</string>

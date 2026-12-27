@@ -1,20 +1,25 @@
 package io.github.jimbambuli.ahl.settings;
 
 import android.app.PendingIntent;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructPollfd;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -24,6 +29,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -37,11 +47,54 @@ final class Installer {
     private Installer() {
     }
 
-    static String displayName(ContentResolver cr, Uri uri) {
-        try (Cursor c = cr.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
-        } catch (RuntimeException ignored) {
-            // a provider without OpenableColumns: fall back to the last path segment
+    /** How long an app that gives a file may take for an answer or for the next bytes. */
+    static final int ANSWER_S = 30;
+    /** What stays free on the disk, and the most one install may take: the copies here and, once more, the session's. */
+    private static final long KEEP_FREE = 1L << 30, MAX_BYTES = 16L << 30;
+
+    /** What the app that has the file answers, asked in a thread of its own, which is left behind if it does not answer. */
+    static <T> T answer(Callable<T> ask, int seconds) throws IOException {
+        FutureTask<T> t = new FutureTask<>(ask);
+        Thread asking = new Thread(t, "provider");
+        asking.setDaemon(true);
+        asking.start();
+        try {
+            return t.get(seconds, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            t.cancel(true);
+            throw new IOException("the app that has the file does not answer");
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException i ? i : new IOException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+        }
+    }
+
+    /** Copies at most left[0] bytes and counts them off. */
+    static void copy(InputStream in, OutputStream out, long[] left) throws IOException {
+        byte[] buf = new byte[1 << 16];
+        for (int n; (n = in.read(buf)) > 0; ) {
+            if ((left[0] -= n) < 0) throw new IOException("the file is too large for the space on the disk");
+            out.write(buf, 0, n);
+        }
+    }
+
+    /** The bytes an install may take with so many free. */
+    static long room(long free) {
+        return Math.max(0, Math.min(MAX_BYTES, (free - KEEP_FREE) / 2));
+    }
+
+    static String displayName(Context context, Uri uri) {
+        try {
+            String name = answer(() -> {
+                try (Cursor c = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    return c != null && c.moveToFirst() ? c.getString(0) : null;
+                }
+            }, ANSWER_S);
+            if (name != null) return name;
+        } catch (IOException ignored) {
+            // no answer, or a provider without OpenableColumns: the last path segment
         }
         String last = uri.getLastPathSegment();
         return last == null ? "file" : last;
@@ -50,21 +103,43 @@ final class Installer {
     static List<File> prepare(Context c, List<Uri> uris, File dir) throws IOException {
         if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("cannot create " + dir);
         List<File> out = new ArrayList<>();
+        long[] left = {room(dir.getUsableSpace())};
         for (Uri uri : uris) {
-            File f = new File(dir, out.size() + "-" + displayName(c.getContentResolver(), uri).replace('/', '_'));
-            try (InputStream in = c.getContentResolver().openInputStream(uri);
-                 OutputStream o = new FileOutputStream(f)) {
-                if (in == null) throw new IOException("cannot open " + uri);
-                in.transferTo(o);
+            File f = new File(dir, out.size() + "-" + displayName(c, uri).replace('/', '_'));
+            AssetFileDescriptor fd = answer(() -> c.getContentResolver().openAssetFileDescriptor(uri, "r"), ANSWER_S);
+            if (fd == null) throw new IOException("cannot open " + uri);
+            try (InputStream in = new Awaited(fd); OutputStream o = new FileOutputStream(f)) {
+                copy(in, o, left);
             }
             if (isBundle(f)) {
-                out.addAll(unpack(f, dir));
+                out.addAll(unpack(f, dir, left));
                 f.delete();
             } else {
                 out.add(f);
             }
         }
         return select(out);
+    }
+
+    /** Reads what an app gives, perhaps through a pipe: not longer than ANSWER_S without a byte. */
+    private static final class Awaited extends FilterInputStream {
+        private final StructPollfd[] poll = {new StructPollfd()};
+
+        Awaited(AssetFileDescriptor fd) throws IOException {
+            super(fd.createInputStream());
+            poll[0].fd = fd.getFileDescriptor();
+            poll[0].events = (short) OsConstants.POLLIN;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            try {
+                if (Os.poll(poll, ANSWER_S * 1000) == 0) throw new IOException("the app that has the file does not answer");
+            } catch (ErrnoException e) {
+                throw new IOException(e);
+            }
+            return super.read(b, off, len);
+        }
     }
 
     /** A bundle by its name, or a ZIP without AndroidManifest.xml at the top (an APK always has one). */
@@ -77,7 +152,7 @@ final class Installer {
         }
     }
 
-    private static List<File> unpack(File bundle, File dir) throws IOException {
+    private static List<File> unpack(File bundle, File dir, long[] left) throws IOException {
         List<File> out = new ArrayList<>();
         try (ZipFile z = new ZipFile(bundle)) {
             for (Enumeration<? extends ZipEntry> e = z.entries(); e.hasMoreElements(); ) {
@@ -87,7 +162,7 @@ final class Installer {
                 String name = m.getName().substring(m.getName().lastIndexOf('/') + 1);
                 File f = new File(dir, bundle.getName() + "-" + out.size() + "-" + name);
                 try (InputStream in = z.getInputStream(m); OutputStream o = new FileOutputStream(f)) {
-                    in.transferTo(o);
+                    copy(in, o, left);
                 }
                 out.add(f);
             }

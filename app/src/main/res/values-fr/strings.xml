@@ -85,7 +85,7 @@
     <string name="limit_portal">le portail du bureau ne répond pas</string>
     <string name="limit_isolated">protection réduite des processus isolés</string>
     <string name="report">Rapport d\'erreur</string>
-    <string name="report_text">Un zip avec les versions d\'AHL et d\'Android, les fonctionnalités du système, les journaux et les plantages. Votre dossier personnel, votre nom d\'utilisateur, le nom de l\'ordinateur, l\'e-mail et les adresses réseau sont retirés. Vérifiez-le avant de le partager :</string>
+    <string name="report_text">Un zip avec les versions d\'AHL et d\'Android, les fonctionnalités du système, les journaux et les plantages. Votre dossier personnel, votre nom d\'utilisateur, le nom de l\'ordinateur, les mots de passe, les adresses e-mail et réseau sont retirés dans la mesure où AHL les reconnaît ; le journal d\'une application peut encore contenir des données personnelles. Le rapport sur AHL nomme toutes les applications installées. Vérifiez-le avant de le partager :</string>
     <string name="report_save">Enregistrer…</string>
     <string name="report_saved">Rapport d\'erreur enregistré</string>
     <string name="report_not_saved">Rapport d\'erreur non enregistré (%1$s)</string>
@@ -511,6 +511,9 @@
     <string name="google_check">Rechercher des mises à jour de microG</string>
     <string name="google_check_hint">Interroge le dépôt microG (microg.org) seulement quand vous touchez</string>
     <string name="google_up_to_date">microG est à jour</string>
+    <string name="google_daily">Rechercher des mises à jour une fois par jour</string>
+    <string name="google_daily_text">À l\'ouverture d\'AHL Settings, au plus une fois toutes les 24 heures : interroge microg.org. Rien n\'est installé automatiquement.</string>
+    <string name="google_newer">Une version plus récente de microG est disponible</string>
     <string name="first_steps">Premiers pas</string>
     <string name="first_steps_hint">Configurer Aurora Store et microG, ouvrir un fichier APK</string>
     <string name="first_welcome">Bienvenue dans AHL</string>

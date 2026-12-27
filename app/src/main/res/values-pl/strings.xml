@@ -87,7 +87,7 @@
     <string name="limit_portal">portal pulpitu nie odpowiada</string>
     <string name="limit_isolated">ograniczona ochrona procesów izolowanych</string>
     <string name="report">Raport błędów</string>
-    <string name="report_text">Archiwum zip z wersjami AHL i Androida, funkcjami systemu, dziennikami i awariami. Twój katalog domowy, nazwa użytkownika, nazwa komputera, adres e-mail i adresy sieciowe są usunięte. Sprawdź go, zanim go udostępnisz:</string>
+    <string name="report_text">Archiwum zip z wersjami AHL i Androida, funkcjami systemu, dziennikami i awariami. Twój katalog domowy, nazwa użytkownika, nazwa komputera, hasła, adresy e-mail i sieciowe są usunięte, o ile AHL je rozpozna; dziennik aplikacji może nadal zawierać dane osobowe. Raport o AHL wymienia wszystkie zainstalowane aplikacje. Sprawdź go, zanim go udostępnisz:</string>
     <string name="report_save">Zapisz…</string>
     <string name="report_saved">Raport błędów zapisany</string>
     <string name="report_not_saved">Raport błędów nie został zapisany (%1$s)</string>
@@ -513,6 +513,9 @@
     <string name="google_check">Sprawdź aktualizacje microG</string>
     <string name="google_check_hint">Pyta repozytorium microG (microg.org) dopiero po dotknięciu</string>
     <string name="google_up_to_date">microG jest aktualny</string>
+    <string name="google_daily">Szukaj aktualizacji raz dziennie</string>
+    <string name="google_daily_text">Przy otwarciu AHL Settings, najwyżej raz na 24 godziny: pyta microg.org. Nic nie jest instalowane samoczynnie.</string>
+    <string name="google_newer">Jest nowsza wersja microG</string>
     <string name="first_steps">Pierwsze kroki</string>
     <string name="first_steps_hint">Skonfiguruj Aurora Store i microG, otwórz plik APK</string>
     <string name="first_welcome">Witamy w AHL</string>

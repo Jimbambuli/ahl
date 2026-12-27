@@ -87,7 +87,7 @@
     <string name="limit_portal">портал робочого столу не відповідає</string>
     <string name="limit_isolated">знижений захист ізольованих процесів</string>
     <string name="report">Звіт про помилку</string>
-    <string name="report_text">Архів zip з версіями AHL та Android, можливостями системи, журналами та збоями. Домашню теку, ім’я користувача, назву комп’ютера, адресу електронної пошти та мережеві адреси вилучено. Перевірте його, перш ніж ділитися:</string>
+    <string name="report_text">Архів zip з версіями AHL та Android, можливостями системи, журналами та збоями. Домашню теку, ім’я користувача, назву комп’ютера, паролі, адреси електронної пошти та мережеві адреси вилучено, наскільки AHL їх розпізнає; журнал застосунку все одно може містити особисті дані. Звіт про AHL називає всі встановлені застосунки. Перевірте його, перш ніж ділитися:</string>
     <string name="report_save">Зберегти…</string>
     <string name="report_saved">Звіт про помилку збережено</string>
     <string name="report_not_saved">Звіт про помилку не збережено (%1$s)</string>
@@ -513,6 +513,9 @@
     <string name="google_check">Перевірити оновлення microG</string>
     <string name="google_check_hint">Звертається до сховища microG (microg.org) лише після дотику</string>
     <string name="google_up_to_date">microG оновлено</string>
+    <string name="google_daily">Шукати оновлення раз на день</string>
+    <string name="google_daily_text">Під час відкриття AHL Settings, не частіше ніж раз на 24 години: запитує microg.org. Само нічого не встановлюється.</string>
+    <string name="google_newer">Доступна новіша версія microG</string>
     <string name="first_steps">Перші кроки</string>
     <string name="first_steps_hint">Налаштувати Aurora Store і microG, відкрити файл APK</string>
     <string name="first_welcome">Ласкаво просимо до AHL</string>

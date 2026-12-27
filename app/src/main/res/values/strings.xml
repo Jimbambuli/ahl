@@ -83,7 +83,7 @@
     <string name="limit_portal">the desktop portal does not answer</string>
     <string name="limit_isolated">reduced protection of isolated processes</string>
     <string name="report">Error report</string>
-    <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, e-mail and network addresses are removed. Check it before you share it:</string>
+    <string name="report_text">A zip with the versions of AHL and Android, the system\'s features, the logs and the crashes. Your home folder, user name, computer name, passwords, e-mail and network addresses are removed as far as AHL recognises them; an app\'s log can still hold personal data. The world\'s report names every installed app. Check it before you share it:</string>
     <string name="report_save">Save…</string>
     <string name="report_saved">Error report saved</string>
     <string name="report_not_saved">Error report not saved (%1$s)</string>
@@ -515,6 +515,9 @@
     <string name="google_check">Check for microG updates</string>
     <string name="google_check_hint">Asks the microG repository (microg.org) when you tap</string>
     <string name="google_up_to_date">microG is up to date</string>
+    <string name="google_daily">Look for updates once a day</string>
+    <string name="google_daily_text">When AHL Settings is opened, at most once in 24 hours: asks microg.org. Nothing is installed by itself.</string>
+    <string name="google_newer">There is a newer version of microG</string>
     <string name="google_update_line" translatable="false">%1$s: %2$s → %3$s</string>
     <string name="first_steps">First steps</string>
     <string name="first_steps_hint">Set up Aurora Store and microG, open an APK file</string>
