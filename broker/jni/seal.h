@@ -230,6 +230,10 @@ static int32_t seal_seccomp(int32_t listen) {
 #define ONE(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x80000000u, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+// PR_SET_DUMPABLE other than 0: the app's processes have its kernel uid too and could read its memory
+#define NOT_DUMPABLE BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 6), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_DUMPABLE, 0, 3), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
     struct sock_filter f[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
 #if defined(__x86_64__)
@@ -255,7 +259,7 @@ static int32_t seal_seccomp(int32_t listen) {
         UNIXONLY(SYS_socket), NOT(bind_nr, EACCES), NOT(listen_nr, EACCES), NOT(SYS_io_uring_setup, EACCES),
         // other processes
         NOT(SYS_ptrace, EPERM), NOT(SYS_process_vm_readv, EPERM), NOT(SYS_process_vm_writev, EPERM), NOT(SYS_pidfd_open, EPERM),
-        NOT(SYS_pidfd_getfd, EPERM), NOT(SYS_pidfd_send_signal, EPERM), NOT(SYS_tkill, EPERM), NOT(SYS_rt_sigqueueinfo, EPERM), NOT(SYS_kcmp, EPERM), OWN0(SYS_prlimit64),
+        NOT(SYS_pidfd_getfd, EPERM), NOT(SYS_pidfd_send_signal, EPERM), NOT(SYS_tkill, EPERM), NOT(SYS_rt_sigqueueinfo, EPERM), NOT(SYS_kcmp, EPERM), OWN0(SYS_prlimit64), NOT_DUMPABLE,
         // namespaces, mounts
         NOT(SYS_unshare, EPERM), NOT(SYS_setns, EPERM), NOT(SYS_mount, EPERM), NOT(SYS_umount2, EPERM), NOT(SYS_pivot_root, EPERM), NOT(SYS_chroot, EPERM),
         NOT(SYS_move_mount, EPERM), NOT(SYS_open_tree, EPERM), NOT(SYS_fsopen, EPERM), NOT(SYS_fsmount, EPERM), NOT(SYS_mount_setattr, EPERM), NOT(SYS_clone3, ENOSYS),

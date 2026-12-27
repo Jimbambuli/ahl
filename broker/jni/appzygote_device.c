@@ -1,13 +1,14 @@
 // LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; box.sh appzygote): the app's sandbox
 // maps one uid and gives only the zygote two capabilities (box.sh; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
-// PR_SET_DUMPABLE 1 (stays not dumpable: a dumpable process is open to any peer holding a pidfd of it), capset, chown,
+// PR_SET_DUMPABLE 1 of an isolated process while it is specialized, capset, chown,
 // chmod on read-only mounts.
 // SO_PEERCRED of the world's processes (outside the sandbox's pid namespace, this user's, at a socket with a path) reads as the
 // system's uid 1000 (the user namespace maps one uid); any other peer outside is nobody, a socket without a peer has uid -1.
 // Isolated processes report their isolated uid, get their own broker socket /dev/socket/isolated/UID and are confined by
-// jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process.
-// Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable).
+// jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process. Both stay not dumpable; any other
+// process is so only until its own prctl, as on a device.
+// Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable at its start).
 // AHL_SYS/AHL_STORE_FD/AHL_HANDED_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
 // where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
@@ -114,8 +115,9 @@ static int32_t shared;          // AHL_UIDS: the sandbox of the system's package
 static int32_t own_uid = -1;    // there: the uid this process was specialized to, or -1 (the zygote)
 static int32_t own_gid = -1;
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
-static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
+static int32_t specialized;   // the uid change of the zygote's specialization was made
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS) or a process it forked
+static int32_t in_context;   // ... and is over: the app's code follows
 static pid_t smaps_handed_over;  // the process that handed over its smaps (a fork has another pid)
 
 // Properties read otherwise than the view has them: init.svc.adbd (JDWP) and odsign.verification.success (AndroidRuntime reads it before trusting the ART APEX data); name -> value plus a stand-in prop_info
@@ -262,6 +264,8 @@ int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo
     if (app_zygote) {
         const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket", "/dev/socket/tombstoned_java_trace", "/dev/socket/tombstoned_crash"};
         devnull = NEXT(open)("/dev/null", O_RDWR | O_CLOEXEC);
+        // a debuggable app's was made dumpable by its specialization
+        if (NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) { fprintf(stderr, "ahl-appzygote: app zygote: PR_SET_DUMPABLE 0 failed: ends\n"); _exit(127); }
         confine("app zygote", sockets, 6, CHILD_SOCKETS, PROPS);
         child_zygote = 1;
         char m[200], r[150];
@@ -269,6 +273,7 @@ int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo
         snprintf(m, sizeof(m), "app zygote of uid %u: confined as its isolated processes, %s", (uint32_t)uid, r);
         tell(17, m);
     }
+    in_context = 1;
     return NEXT(setcontext) != NULL ? next.setcontext(uid, system_server, seinfo, name) : 0;
 }
 
@@ -298,6 +303,7 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     }
     if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
+    in_context = 0;   // a child zygote's fork has the zygote's
     unsetenv("AHL_WEBVIEW_ADDRESS");   // the zygote's alone (frameworks/base webview-address-of-the-world)
     own_value[ODSIGN][0] = '\0';   // the zygote's alone (above)
     // the shared sandbox runs as the system's uid: a process specialized to it (Settings, KeyChain) still needs its uid's broker socket
@@ -430,8 +436,9 @@ int prctl(int op, ...) {
     unsigned long a2 = va_arg(ap, unsigned long), a3 = va_arg(ap, unsigned long), a4 = va_arg(ap, unsigned long), a5 = va_arg(ap, unsigned long);
     va_end(ap);
     int (*f)(int, ...) = NEXT(prctl);
-    if (op == PR_SET_DUMPABLE && a2 != 0 && specialized) {
-        tell(13, "prctl(PR_SET_DUMPABLE, 1) after the specialization: the process stays not dumpable, reported as done");
+    // seal.h's filter refuses it; AOSP's zygote ends a process it cannot make dumpable (profileable apps)
+    if (op == PR_SET_DUMPABLE && a2 != 0 && isolated >= 0 && !in_context) {
+        tell(13, "prctl(PR_SET_DUMPABLE, 1) in an isolated process' specialization: it stays not dumpable, reported as done");
         return 0;
     }
     int32_t rc = f(op, a2, a3, a4, a5);
