@@ -60,6 +60,7 @@ sleep 3; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-after.txt; step ti
 mark $P; start a-timeout2 $P/$P.Main --es url scan,6000,scanstop; step timeout2-started 'BT scan started$'
 sleep 4.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout2-after.txt; step timeout2-done 'BT done scanstop' 10
 run a-timeout-del ${P}4 timeoutdel,finish
+c slowstart 1; run a-quick $P scan,300,scanstop,finish; sleep 3; c state; grep '^state ' $FL | tail -1 > $O/a-quick-after.txt; c slowstart 0
 run a-legacy $P3 state 30; since > $O/a-legacy.txt
 # pairing: nothing an app answers is taken; an app removes only the world's own pairing, not the desktop's
 BONDS=$H/broker/misc/ahl_bluetooth/bonds
@@ -241,6 +242,7 @@ chk "a scan with a PendingIntent delivers to the app's receiver" "grep -q 'BT sc
 chk "when the scans are over the world discovers no more at BlueZ" "grep -q '^state discovery 0 ' $O/a-state-after-scans.txt"
 chk "the scan timeout (AOSP's, DeviceConfig scan_timeout_millis): a scan without a filter discovers at BlueZ, after the timeout it is opportunistic and the world's discovery ends while the scan is registered" "grep -q 'BT deviceconfig scan_timeout_millis 3000 true' $O/a-timeout-set.txt && stepped timeout-started && grep -q '^state discovery 1 ' $O/a-timeout-before.txt && grep -q '^state discovery 0 ' $O/a-timeout-after.txt && stepped timeout-done"
 chk "... a scan with a filter goes on past it (no scan modes at BlueZ for its downgrade)" "stepped timeout2-started && grep -q '^state discovery 1 ' $O/a-timeout2-after.txt && stepped timeout2-done"
+chk "a scan that ends before BlueZ has answered its start: the world discovers no more" "grep -q '^state discovery 0 ' $O/a-quick-after.txt"
 chk "an app of a target SDK before 31 with the permissions of then has the adapter, its name and bonded devices" "grep -q 'BT state 12 enabled true' $O/a-legacy.txt && grep -q 'BT try name = Neu' $O/a-legacy.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-legacy.txt"
 chk "an app reaches no system bus (no socket of it in its sandbox) and not the helper's service; neither does the shell" "[ $(grep -c 'BT reach /.* false' $O/a-reach.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/a-reach.txt && grep -q 'BT try reach service = null' $O/a-reach.txt && grep -q \"Can't find service: ahl.bluetooth\" $O/a-dumpsys-helper.txt"
 chk "an app opens no Bluetooth socket (AF_BLUETOOTH)" "[ $(grep -cE 'BT try socket [03] = ErrnoException' $O/a-perm.txt) = 2 ]"

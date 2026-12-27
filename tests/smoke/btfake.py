@@ -17,6 +17,7 @@ bus = subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address
 conn = Gio.DBusConnection.new_for_address_sync(bus.stdout.readline().strip(), Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
                                                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
 def out(*a): print(*a, flush=True)
+slow = [False]
 B, A, PROPS, OM = 'org.bluez', '/org/bluez/hci0', 'org.freedesktop.DBus.Properties', 'org.freedesktop.DBus.ObjectManager'
 LE, CL, NEW, BEACON = (A + '/dev_' + x for x in ('C0_00_00_00_00_01', '00_00_00_00_00_02', 'C0_00_00_00_00_03', 'C0_00_00_00_00_04'))
 EAR, AID, SET = A + '/dev_C0_00_00_00_00_05', A + '/dev_C0_00_00_00_00_06', A + '/set_1'   # an LE audio earbud of a set of two, a hearing aid (ASHA)
@@ -154,6 +155,7 @@ def call(c, sender, path, itf, meth, p, inv):
         if sender in discovery: return err(inv, 'InProgress')
         if not OBJ[A][itf]['Powered'].unpack(): return err(inv, 'NotReady')
         discovery.add(sender); upd()
+        if slow[0]: GLib.timeout_add(1500, lambda: inv.return_value(None) or False); return
     elif meth == 'StopDiscovery':
         if sender not in discovery: return err(inv, 'Failed', 'No discovery started')
         discovery.discard(sender); upd()
@@ -273,6 +275,7 @@ def cmd(fd, cond):
             discovery.clear(); upd()
             for p in [p for p in OBJ if OBJ[p].get(B + '.Device1', {}).get('Connected', b(False)).unpack()]: link(p, False)
         changed(a[1], a[2], {a[3]: V(' '.join(a[4:]))})
+    elif a[0] == 'slowstart': slow[0] = a[1] == '1'   # the answer to StartDiscovery after 1.5 s
     elif a[0] == 'link': link(a[1], a[2] == 'true')
     elif a[0] == 'reject': reject[0] = True
     elif a[0] == 'incoming':

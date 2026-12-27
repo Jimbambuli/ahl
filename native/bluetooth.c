@@ -46,6 +46,7 @@ static GDBusObjectManager* manager;   /* NULL: no system bus */
 static gchar* adapter_path;           /* the adapter of the last AHL_BT_ADAPTER, NULL: none */
 static bool session;                  /* AHL_BT_HELLO has come */
 static bool discovering;              /* the session's discovery runs */
+static bool searching;                /* the session wants one */
 static uint32_t generation;           /* counts the sessions: what BlueZ answers to an earlier one is not this one's */
 static GHashTable* connecting;        /* the devices (object paths) the session's Device1.Connect is under way for */
 static GHashTable* linked;            /* the devices the session connected: its links to disconnect */
@@ -407,8 +408,11 @@ static void on_done(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(GError) error = NULL;
     g_autoptr(GVariant) v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
     if (v == NULL) fprintf(stderr, "ahl_bluetooth: request %u: %s\n", r->type, error->message);
+    if (r->type == AHL_BT_DISCOVERY_START && v != NULL && g_strcmp0(r->path, adapter_path) == 0) {
+        discovering = searching;
+        if (!searching) call_quietly(adapter_path, ADAPTER, "StopDiscovery", NULL);   /* stopped, or the session ended, meanwhile */
+    }
     if (r->generation != generation) return;
-    if (r->type == AHL_BT_DISCOVERY_START && v != NULL) discovering = true;
     if (r->seq != 0) reply(r->type, r->seq, v != NULL ? 0 : status_of(error));
 }
 
@@ -418,6 +422,7 @@ static void on_filter(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(GVariant) v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
     if (r->generation != generation) return;
     if (v == NULL) { fprintf(stderr, "ahl_bluetooth: SetDiscoveryFilter: %s\n", error->message); reply(r->type, r->seq, status_of(error)); return; }
+    if (!searching) { reply(r->type, r->seq, -ECANCELED); return; }   /* stopped meanwhile */
     if (discovering || adapter_path == NULL) { reply(r->type, r->seq, adapter_path == NULL ? -ENETDOWN : 0); return; }
     call(adapter_path, ADAPTER, "StartDiscovery", NULL, on_done, r->type, r->seq);
 }
@@ -1317,6 +1322,7 @@ static void release(bool wait) {
 static void end_session(bool wait) {
     session = false;
     generation++;
+    searching = false;
     release(wait);
     if (!discovering || adapter_path == NULL || !owned()) { discovering = false; return; }
     discovering = false;
@@ -1438,10 +1444,12 @@ static gboolean on_request(gint fd, GIOCondition condition, gpointer data) {
             g_variant_builder_init(&filter, G_VARIANT_TYPE_VARDICT);
             g_variant_builder_add(&filter, "{sv}", "Transport", g_variant_new_string(transports[body[0]]));
             g_variant_builder_add(&filter, "{sv}", "DuplicateData", g_variant_new_boolean(body[1] != 0));
+            searching = true;
             call(adapter_path, ADAPTER, "SetDiscoveryFilter", g_variant_new("(a{sv})", &filter), on_filter, type, seq);
             break;
         }
         case AHL_BT_DISCOVERY_STOP:
+            searching = false;
             if (!discovering) { reply(type, seq, 0); break; }
             discovering = false;
             call(adapter_path, ADAPTER, "StopDiscovery", NULL, on_done, type, seq);

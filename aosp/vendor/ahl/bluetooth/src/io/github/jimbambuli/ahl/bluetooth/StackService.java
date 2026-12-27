@@ -110,6 +110,8 @@ public class StackService extends Service implements Helper.Listener {
     private volatile long mDiscoveryEnd;
     private int mSessionTransport = -1;   // the helper's discovery session: its transport, -1: none
     private boolean mSessionDuplicates;
+    private boolean mSessionAsked;   // a request for it is under way
+    private final List<Consumer<Boolean>> mSessionWaiting = new ArrayList<>();
 
     /** The pairings under way that an app of the world began (createBond): the device's address -> the app's package */
     private final Map<String, String> mBonding = new ConcurrentHashMap<>();
@@ -633,9 +635,24 @@ public class StackService extends Service implements Helper.Listener {
      * clients, whatever this session does. On the main thread; done hears whether BlueZ took it.
      */
     void updateSession(Consumer<Boolean> done) {
+        mSessionWaiting.add(done);
+        if (!mSessionAsked) session(true);
+    }
+
+    /** One request at a time; after its reply what is wanted by then. again: also what was refused */
+    private void session(boolean again) {
+        List<Consumer<Boolean>> waiting = new ArrayList<>(mSessionWaiting);
+        if (waiting.isEmpty() && !again) return;
+        mSessionWaiting.clear();
         boolean scanning = mScan.scanning() || mGatt.searching();
         int transport = mDiscovery ? Protocol.TRANSPORT_AUTO : scanning ? Protocol.TRANSPORT_LE : -1;
-        if (transport == mSessionTransport && (transport == -1 || scanning == mSessionDuplicates)) { done.accept(true); return; }
+        if (transport == mSessionTransport && (transport == -1 || scanning == mSessionDuplicates)) { for (Consumer<Boolean> w : waiting) w.accept(true); return; }
+        mSessionAsked = true;
+        Consumer<Boolean> done = ok -> {
+            mSessionAsked = false;
+            for (Consumer<Boolean> w : waiting) w.accept(ok);
+            if (!mSessionAsked) session(ok);
+        };
         if (transport == -1) {
             mSessionTransport = -1;
             mHelper.request(Protocol.DISCOVERY_STOP, reply -> done.accept(reply.status == 0));
