@@ -69,13 +69,27 @@ final class AppAudio {
         } catch (RuntimeException e) { APP.set(free, null); D.warn("app audio: uid " + uid + " on " + bus + ": " + e); }
     }
 
+    /** An app chooses its label's length; the HAL's message (ahl_audio.h: app) has room for the longest package name three times and this much. */
+    private static final int LABEL_BYTES = 200;
+
+    static String cut(String label) {
+        int n = 0, i = 0;
+        while (i < label.length()) {
+            int c = label.codePointAt(i);
+            n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+            if (n > LABEL_BYTES) return label.substring(0, i);
+            i += Character.charCount(c);
+        }
+        return label;
+    }
+
     private static String names(int uid) {
         String[] pkgs = ctx.getPackageManager().getPackagesForUid(uid);
         if (pkgs == null || pkgs.length == 0) return "";
         String pkg = pkgs[0];
         if (uid == android.os.Process.SYSTEM_UID) return pkg + "\nio.github.Jimbambuli.AHL\nAndroid\nio.github.Jimbambuli.AHL";
         String name = DesktopEntries.desktopName(ctx, pkg);
-        return name == null ? pkg : pkg + "\n" + DesktopTasks.appId(pkg) + "\n" + name.replace('\n', ' ') + "\n" + DesktopEntries.PREFIX + pkg;
+        return name == null ? pkg : pkg + "\n" + DesktopTasks.appId(pkg) + "\n" + cut(name.replace('\n', ' ')) + "\n" + DesktopEntries.PREFIX + pkg;
     }
 
     private static void release(int uid) {

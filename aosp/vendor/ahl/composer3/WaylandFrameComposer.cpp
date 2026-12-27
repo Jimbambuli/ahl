@@ -2202,11 +2202,15 @@ void State::showPointer(int32_t shape) {
 void State::showOwnBitmap(int32_t fd, const WirePointer& w) {
     struct stat st{};
     const int64_t size = int64_t{w.width} * w.height * 4;
+    // it lies over the whole desktop: no larger than browsers let a page's be, its hot spot on it
+    constexpr int32_t kLargest = 128;   // logical
+    const double s = viewporter != nullptr ? scale : 1.0;
+    const bool fits = w.width / s <= kLargest && w.height / s <= kLargest && w.hotX >= 0 && w.hotY >= 0 && w.hotX <= w.width && w.hotY <= w.height;
     // the compositor maps the pool writable: a memfd sealed against writing would end the connection (a protocol error)
     const int32_t seals = fd >= 0 ? fcntl(fd, F_GET_SEALS) : -1;
-    if (fd < 0 || w.width <= 0 || w.height <= 0 || w.width > 1024 || w.height > 1024 || fstat(fd, &st) != 0 || st.st_size < size ||
+    if (fd < 0 || w.width <= 0 || w.height <= 0 || !fits || fstat(fd, &st) != 0 || st.st_size < size ||
         (seals > 0 && (seals & F_SEAL_WRITE) != 0)) {
-        ALOGE("hwc3-wayland: an app's pointer %dx%d without its pixels: the default", w.width, w.height);
+        ALOGE("hwc3-wayland: an app's pointer %dx%d too large or without its pixels: the default", w.width, w.height);
         showPointer(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
         return;
     }
@@ -2221,7 +2225,6 @@ void State::showOwnBitmap(int32_t fd, const WirePointer& w) {
     if (cursorViewport != nullptr) wp_viewport_set_destination(cursorViewport, logical(w.width), logical(w.height));
     wl_surface_damage_buffer(cursorSurface, 0, 0, w.width, w.height);
     wl_surface_commit(cursorSurface);
-    const double s = cursorViewport != nullptr ? scale : 1.0;
     wl_pointer_set_cursor(pointer, enterSerial, cursorSurface, static_cast<int32_t>(std::lround(w.hotX / s)),
                           static_cast<int32_t>(std::lround(w.hotY / s)));
     if (cursorBuffer != nullptr) wl_buffer_destroy(cursorBuffer);

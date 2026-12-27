@@ -68,7 +68,7 @@ executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activati
 vaapi_deps = [dependency('libavcodec', required: false), dependency('libavutil', required: false), dependency('libva', required: false),
               dependency('threads')]
 if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
-  executable('ahl_vaapi', 'vaapi_helper.c', install: true)
+  executable('ahl_vaapi', 'vaapi_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'), install: true)
   executable('ahl_vaapi_codec', 'vaapi.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'),
              dependencies: vaapi_deps, install: true)
 endif

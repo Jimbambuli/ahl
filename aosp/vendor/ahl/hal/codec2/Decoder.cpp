@@ -71,12 +71,12 @@ public:
         const uint32_t step = kind.step;
         addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
                 .withDefault(new C2StreamPictureSizeInfo::output(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(step, 4096, step), C2F(mSize, height).inRange(step, 4096, step)})
+                .withFields({C2F(mSize, width).inRange(step, AHL_VAAPI_MAX_SIZE, step), C2F(mSize, height).inRange(step, AHL_VAAPI_MAX_SIZE, step)})
                 .withSetter(SizeSetter)
                 .build());
         addParameter(DefineParam(mMaxSize, C2_PARAMKEY_MAX_PICTURE_SIZE)
                 .withDefault(new C2StreamMaxPictureSizeTuning::output(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(step, 4096, step), C2F(mSize, height).inRange(step, 4096, step)})
+                .withFields({C2F(mSize, width).inRange(step, AHL_VAAPI_MAX_SIZE, step), C2F(mSize, height).inRange(step, AHL_VAAPI_MAX_SIZE, step)})
                 .withSetter(MaxPictureSizeSetter, mSize)
                 .build());
         addParameter(DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
@@ -208,8 +208,8 @@ public:
     }
     static C2R MaxPictureSizeSetter(bool, C2P<C2StreamMaxPictureSizeTuning::output>& me,
                                     const C2P<C2StreamPictureSizeInfo::output>& size) {
-        me.set().width = c2_min(c2_max(me.v.width, size.v.width), 4096u);
-        me.set().height = c2_min(c2_max(me.v.height, size.v.height), 4096u);
+        me.set().width = c2_min(c2_max(me.v.width, size.v.width), AHL_VAAPI_MAX_SIZE);
+        me.set().height = c2_min(c2_max(me.v.height, size.v.height), AHL_VAAPI_MAX_SIZE);
         return C2R::Ok();
     }
     static C2R MaxInputSizeSetter(bool, C2P<C2StreamMaxBufferSizeInfo::input>& me,

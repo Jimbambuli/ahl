@@ -101,8 +101,9 @@ dumpsys fingerprint > $O/b-dumpsys.txt 2>&1
 mark; run 1000,biofp; for i in 1 2 3 4 5; do fstep lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
 step fp-lockout 'DEV bio fp error 7 '; sleep 0.5; free free-lockout
 mark; run 1000,biofp; step fp-locked2 'DEV bio fp error 7 ' && ! fsince | grep -q '^fprint Claim' && echo "locked2-nofprintd ok" >> $O/steps.txt
+cp $O/broker.log $O/b-broker.log; helper_end ahl_fprint vendor.fingerprint-ahl; HE=$?
 world_stop
-cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
+cp $O/logcat.txt $O/b-logcat.txt; mv $O/log $O/b-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 fake fake3.log
@@ -133,6 +134,7 @@ chk "... Cancel without a negative button of the app; the lockout's message" "gr
 chk "world 1: Android verifies with the device claimed: Claim, VerifyStart any, VerifyStop, Release" \
   "awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint VerifyStop/ {s=1} s && /^fprint Release/ {r=1} END {exit !r}' $O/fake1.log"
 chk "world 1: nothing removed at fprintd (removal requests ignored), no enrolling" "! grep -qE '^fprint (Delete|Enroll)' $O/fake1.log"
+chk "world 2: the fingerprint helper ends: the HAL with it, both start again" "[ $HE = 0 ]"
 chk "the fingerprint HAL: no abort, one start in world 1 (fprintd gone and back, the device gone) and in world 3 (no fprintd)" \
   "! grep -aq 'F ahl_fingerprint\|>>> /vendor/bin/hw/android.hardware.biometrics.fingerprint-service.ahl <<<' $O/a-logcat.txt $O/b-logcat.txt $O/c-logcat.txt && [ \$(grep -c 'hals: started vendor.fingerprint-ahl ' $O/a-broker.log) = 1 ] && [ \$(grep -c 'hals: started vendor.fingerprint-ahl ' $O/c-broker.log) = 1 ] && ! grep -q 'hals: vendor.fingerprint-ahl exited' $O/a-broker.log $O/b-broker.log $O/c-broker.log"
 chk "world 2: the left thumb removed at the desktop: Android has one finger" "stepped enrolled2 && grep -q 'bio enrolled = true' $O/b-caps.txt"

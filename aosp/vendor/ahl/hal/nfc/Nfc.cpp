@@ -329,10 +329,8 @@ class Controller {
         const ssize_t n = recv(mHelper, &m, sizeof m, MSG_DONTWAIT);
         if (n < 0 && (errno == EAGAIN || errno == EINTR)) return;
         if (n < AHL_NFC_HDR) {
-            LOG(ERROR) << "the NFC helper ended: no reader";
-            mHelper = -1;
-            forget();
-            return;
+            LOG(ERROR) << "the NFC helper ended";
+            _exit(1);   // the broker starts both again
         }
         const size_t len = n - AHL_NFC_HDR;
         if (m.type == AHL_NFC_TAG && len == sizeof(ahl_nfc_tag) && mPolling) {
