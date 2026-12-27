@@ -68,6 +68,10 @@ frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-a
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-program-path-apart-from-argv0.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0003-no-dlopen-after-a-guest-fork.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0004-signal-handler-keeps-errno.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0025-libraries-load-from-the-apk-they-are-in-and-the-environment.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0026-sigalrm-keeps-its-default-action.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0027-hidden-api-enforcement-stays-as-activitymanagerservice-set.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0028-arm64-the-auxiliary-vector-as-the-kernel-gives-it.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-functions-of-egl-and-mediandk.diff
 frameworks/native frameworks-native-0001-rpc-append-fd-index.diff
 frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff

@@ -1,0 +1,39 @@
+arm64: the auxiliary vector as the kernel gives it
+
+AT_EXECFN of an app names the program its zygote was started by (/system/bin/app_process64), not the guest's copy;
+AT_PLATFORM is "aarch64", and AT_FLAGS and AT_HWCAP2 are there.
+
+diff --git a/guest_loader/arm64/guest_loader_arch.cc b/guest_loader/arm64/guest_loader_arch.cc
+index 82c22c4..b2d3684 100644
+--- a/guest_loader/arm64/guest_loader_arch.cc
++++ b/guest_loader/arm64/guest_loader_arch.cc
+@@ -59,5 +59,3 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+ 
+-  // Bionic linker_main passes AT_EXECFN's string to __libc_shared_globals's
+-  // init_progname; the riscv64 path also doesn't set it, but providing the
+-  // executable path here matches what the kernel would set on a real exec().
++  // The path the program was started by.
+   const char* execfn = (argc > 0 && argv[0] != nullptr) ? argv[0] : "<guest>";
+@@ -79,2 +77,5 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+       AT_EGID,       getegid(),
++      AT_FLAGS,      0,
++      AT_HWCAP2,     0,
++      AT_PLATFORM,   reinterpret_cast<uint64_t>("aarch64"),
+       AT_EXECFN,     reinterpret_cast<uint64_t>(execfn),
+diff --git a/guest_loader/guest_loader.cc b/guest_loader/guest_loader.cc
+index 9ed30a0..720cdc3 100644
+--- a/guest_loader/guest_loader.cc
++++ b/guest_loader/guest_loader.cc
+@@ -18,2 +18,3 @@
+ 
++#include <sys/auxv.h>
+ #include <algorithm>   // std::generate
+@@ -515,5 +516,7 @@ GuestLoader* GuestLoader::GetInstance() {
+ void GuestLoader::StartGuestMainThread() {
++  // The guest's app_process stands for the one the kernel started: its name is that one's.
++  static const char* argv[] = {reinterpret_cast<const char*>(getauxval(AT_EXECFN)), nullptr};
+   std::thread t(StartGuestExecutableImpl,
+                 1,
+-                GetMainExecutableRealPathPointer(),
++                argv[0] != nullptr ? argv : GetMainExecutableRealPathPointer(),
+                 environ,
