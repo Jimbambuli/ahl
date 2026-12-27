@@ -13,9 +13,9 @@
     <string name="setup_microg">Nastavit microG…</string>
     <string name="background">Běžet dál bez otevřené aplikace</string>
     <string name="background_always">Vždy</string>
-    <string name="background_hint">Tak dlouho po zavření poslední aplikace se AHL ukončí. Zprávy, připomenutí a naplánovaná stahování aplikací pak dorazí, až znovu otevřete nějakou aplikaci. AHL zůstane spuštěné, dokud hraje hudba, probíhá hovor, navigace nebo stahování nebo je nastavený budík.</string>
-    <string name="background_hint_none">AHL se ukončí s poslední aplikací. Další aplikace se pak spustí o něco pomaleji. Do té doby nepřicházejí zprávy, připomenutí ani naplánovaná stahování aplikací. AHL zůstane spuštěné, dokud hraje hudba, probíhá hovor, navigace nebo stahování nebo je nastaven budík.</string>
-    <string name="background_hint_always">AHL běží dál a spouští se s relací pracovní plochy. Jen tak zprávy spolehlivě dorazí i bez otevřené aplikace. Trvale to vyžaduje trochu paměti.</string>
+    <string name="background_hint">Tak dlouho po poslední aplikaci se AHL ukončí. Pak už zprávy aplikací nepřicházejí.</string>
+    <string name="background_hint_none">AHL se ukončí s poslední aplikací. Pak už zprávy aplikací nepřicházejí.</string>
+    <string name="background_hint_always">AHL běží dál a spouští se s relací pracovní plochy. Trvale to vyžaduje trochu paměti.</string>
     <string name="about">O aplikaci AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nebyly hlášeny žádné hodnoty</string>
@@ -267,9 +267,9 @@
     <string name="privacy_location_none">Pracovní plocha nemá službu určování polohy</string>
     <string name="privacy_not_asked">Zatím nezeptáno</string>
     <string name="privacy_autostart">Spustit s relací pracovní plochy</string>
-    <string name="privacy_autostart_entry">Povoleno: AHL se spustí s relací, protože je nastavený budík nebo běží vždy</string>
+    <string name="privacy_autostart_entry">Ano</string>
     <string name="privacy_autostart_refused">Odmítnuto pracovní plochou</string>
-    <string name="privacy_autostart_none">Teď není potřeba: není nastavený žádný budík a AHL neběží vždy</string>
+    <string name="privacy_autostart_none">Ne, není potřeba</string>
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
@@ -312,7 +312,7 @@
     <string name="splash_screen">Úvodní obrazovka</string>
     <string name="splash_screen_hint">Zobrazuje AHL a průběh spouštění od kliknutí až po otevření okna aplikace.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
-    <string name="desktop_autostart_text">Dokud je nastavený budík nebo pokud má běžet vždy, AHL se přidá do automatického spouštění pracovní plochy, aby po příštím přihlášení běželo.</string>
+    <string name="desktop_autostart_text">Jen s nastaveným budíkem nebo volbou „Vždy“.</string>
     <!-- About AHL -->
     <string name="about_what">Aplikace pro Android na linuxové pracovní ploše</string>
     <string name="about_versions_title">Verze</string>
@@ -495,7 +495,7 @@
     <string name="life_transfer">Přenáší soubory: %1$s</string>
     <string name="life_alarm">Budík nebo časovač: %1$s (%2$s)</string>
     <string name="life_always">Nastaveno: běží vždy</string>
-    <string name="life_none">Už není co dělat: AHL se ukončí samo</string>
+    <string name="life_none">Otevřené je jen Nastavení AHL</string>
     <string name="tray">Ikona v systémové liště</string>
     <string name="tray_hint">Zobrazuje se, dokud AHL běží. Nabídka obsahuje otevřené a naposledy použité aplikace a „Ukončit AHL“.</string>
     <string name="tray_starting">AHL se spouští</string>

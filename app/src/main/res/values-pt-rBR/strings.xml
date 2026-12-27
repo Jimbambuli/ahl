@@ -13,9 +13,9 @@
     <string name="setup_microg">Configurar o microG…</string>
     <string name="background">Continuar em execução sem apps abertos</string>
     <string name="background_always">Sempre</string>
-    <string name="background_hint">O AHL é encerrado depois desse tempo sem nenhum app aberto. A partir daí, mensagens, lembretes e downloads agendados dos apps só chegam quando você abrir um app novamente. O AHL continua enquanto houver música, uma chamada, navegação ou um download em andamento, ou um alarme definido.</string>
-    <string name="background_hint_none">O AHL termina com o último app. O próximo demora um pouco mais para iniciar. Até lá, mensagens, lembretes e downloads programados dos apps não chegam. O AHL continua enquanto houver música, chamada, navegação ou download em andamento, ou um alarme definido.</string>
-    <string name="background_hint_always">O AHL continua em execução e inicia com a sessão da área de trabalho. Só assim as mensagens chegam com segurança sem um app aberto. Usa sempre um pouco de memória.</string>
+    <string name="background_hint">O AHL se encerra esse tempo depois do último app. A partir daí, as mensagens dos apps não chegam mais.</string>
+    <string name="background_hint_none">O AHL se encerra com o último app. A partir daí, as mensagens dos apps não chegam mais.</string>
+    <string name="background_hint_always">O AHL continua em execução e inicia com a sessão da área de trabalho. Isso usa sempre um pouco de memória.</string>
     <string name="about">Sobre o AHL</string>
     <string name="self_test">Autoteste</string>
     <string name="self_test_none">nenhum valor informado</string>
@@ -265,9 +265,9 @@
     <string name="privacy_location_none">A área de trabalho não tem serviço de localização</string>
     <string name="privacy_not_asked">Ainda não perguntado</string>
     <string name="privacy_autostart">Iniciar com a sessão da área de trabalho</string>
-    <string name="privacy_autostart_entry">Permitido: o AHL inicia com a sessão porque há um alarme definido ou porque ele sempre continua em execução</string>
+    <string name="privacy_autostart_entry">Sim</string>
     <string name="privacy_autostart_refused">Recusado pela área de trabalho</string>
-    <string name="privacy_autostart_none">Desnecessário agora: não há alarme definido e o AHL não fica sempre em execução</string>
+    <string name="privacy_autostart_none">Não, desnecessário</string>
     <string name="privacy_desktop_text">A área de trabalho guarda essas decisões. Elas são alteradas nas configurações da área de trabalho para aplicativos e suas permissões.</string>
     <string name="privacy_android">Privacidade</string>
     <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
@@ -310,7 +310,7 @@
     <string name="splash_screen">Tela de abertura</string>
     <string name="splash_screen_hint">Mostra o AHL e o progresso da inicialização, do clique até a janela do app abrir.</string>
     <string name="desktop_start">Segundo plano e inicialização automática</string>
-    <string name="desktop_autostart_text">Enquanto houver um alarme definido, ou se ficar sempre em execução, o AHL se adiciona à inicialização automática da área de trabalho, para estar em execução após o próximo login.</string>
+    <string name="desktop_autostart_text">Só com um alarme definido ou com a opção “Sempre”.</string>
     <!-- About AHL -->
     <string name="about_what">Apps Android na área de trabalho do Linux</string>
     <string name="about_versions_title">Versões</string>
@@ -493,7 +493,7 @@
     <string name="life_transfer">Transferindo arquivos: %1$s</string>
     <string name="life_alarm">Alarme ou timer: %1$s (%2$s)</string>
     <string name="life_always">Configurado para continuar sempre em execução</string>
-    <string name="life_none">Nada mais a fazer: o AHL se encerra sozinho</string>
+    <string name="life_none">Só o AHL Settings está aberto</string>
     <string name="tray">Ícone na bandeja do sistema</string>
     <string name="tray_hint">Visível enquanto o AHL está em execução. O menu mostra os apps abertos, os usados recentemente e “Encerrar AHL”.</string>
     <string name="tray_starting">O AHL está iniciando</string>
