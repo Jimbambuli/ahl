@@ -2,7 +2,7 @@ package ahl;
 
 import android.os.PowerManager;
 
-/** AHL's app ID on the session bus (a Flatpak may own its own): Plasma's «Quit» of a background app asks here, and without an answer it kills every instance. The specification's call is ActivateAction("quit"), Plasma's (6.8) a method quit. */
+/** AHL's app ID on the session bus: Plasma's «Quit» of a background app asks here, and without an answer it kills every instance. The specification's call is ActivateAction("quit"), Plasma's (6.8) a method quit. */
 final class DesktopApp {
     static final String NAME = DesktopEntries.PRODUCT, PATH = "/" + NAME.replace('.', '/'), APP = "org.freedesktop.Application";
     private static final String XML = "<node><interface name='" + APP + "'>"

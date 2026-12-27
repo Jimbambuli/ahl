@@ -17,7 +17,6 @@ final class AppConfig {
         java.util.ArrayList<String> l = new java.util.ArrayList<>();
         if (!there(System.getenv("AHL_PIPEWIRE")) && !there(System.getenv("AHL_PULSE"))) l.add("sound");
         if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
-        if (DesktopEntries.portalSlow()) l.add("portal");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
         return l;
     }

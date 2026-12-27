@@ -178,7 +178,7 @@ final class DesktopMedia {
             try { label = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(pkg, 0)); }
             catch (Exception e) { }
             m.put("Identity", label.toString());
-            m.put("DesktopEntry", DesktopTasks.appId(pkg));
+            m.put("DesktopEntry", pkg);
             m.put("SupportedUriSchemes", new ArrayList<String>());
             m.put("SupportedMimeTypes", new ArrayList<String>());
             return m;

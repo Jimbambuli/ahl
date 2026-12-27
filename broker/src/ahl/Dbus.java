@@ -59,7 +59,6 @@ final class Dbus {
     }
     static Dbus system() throws Error { return open(true); }
     static Dbus session() throws Error { return open(false); }
-    static final boolean FLATPAK = new java.io.File("/.flatpak-info").exists();
 
     Object[] call(String dest, String path, String itf, String method, String sig, Object... args) throws Error {
         return (Object[]) nCall(c, dest, path, itf, method, sig, args, 10000);
