@@ -25,6 +25,9 @@ public class Marker extends ContentProvider {
             catch (Exception e) { throw new FileNotFoundException(e.toString()); }
         return ParcelFileDescriptor.open(new File(getContext().getFilesDir(), "ns-marker"), ParcelFileDescriptor.MODE_READ_ONLY);
     }
+    @Override public android.os.Bundle call(String method, String arg, android.os.Bundle extras) {
+        try { return "hold".equals(method) ? Bounds.hold(extras) : null; } catch (android.os.RemoteException e) { return null; }
+    }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
     @Override public String getType(Uri u) { return "text/plain"; }
     @Override public Uri insert(Uri u, ContentValues v) { return null; }
