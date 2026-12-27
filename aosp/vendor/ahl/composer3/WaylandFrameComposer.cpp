@@ -437,6 +437,7 @@ struct WaylandFrameComposer::State {
         std::string sessionName;   // its name there; empty: it is in none
         // away: the user sent the window away (minimized), a covered one is not (updateAway)
         bool away = false, suspended = false, entered = false;
+        bool leaving = false;      // the desktop was asked to minimize it and has not told yet that it did (KWin: 0.3 s later)
         bool attention = false;    // the desktop's attention is wanted once it is away (attention)
         int32_t onOutputs = 0;     // the outputs it is on (wl_surface.enter, leave)
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
@@ -1139,6 +1140,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
     }
     if (activated) t->attention = false;
+    const bool back = activated && !t->activated;
     if (activated != t->activated) {
         t->activated = activated;
         if (activated) t->st->activeTask = t->id;
@@ -1177,7 +1179,9 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
         if (!t->system()) {
             t->st->tellState(t);
+            if (suspended || back) t->leaving = false;
             t->st->updateAway(t);
+            t->st->keepPlace(t);   // (back before the desktop told that it was away)
             t->st->resize(t);
         }
     }
@@ -2870,6 +2874,8 @@ void State::request(Task* t, const char* what, int32_t a, int32_t b) {
                                           t->margin + static_cast<int32_t>(std::lround(b / scale)));
         }
     } else if (!strcmp(what, "minimize")) {
+        t->leaving = !t->suspended;
+        keepPlace(t);
         xdg_toplevel_set_minimized(t->toplevel);
     } else if (!strcmp(what, "maximize")) {
         xdg_toplevel_set_maximized(t->toplevel);
@@ -3040,6 +3046,8 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
             ALOGI("hwc3-wayland: task %d: fullscreen from the start", t->id);
         }
         if (minimized.erase(t->id) != 0) {
+            t->leaving = true;
+            keepPlace(t);
             xdg_toplevel_set_minimized(t->toplevel);
             ALOGI("hwc3-wayland: task %d: minimized from the start", t->id);
         }
@@ -3140,11 +3148,13 @@ void State::updateAway(Task* t) {
 }
 
 // KWin keeps with a window's place that it was minimized, and starts the app's next window minimized, whatever token opens
-// it: the session does not have the window while it is (mu held; at each change, as the world may end any time)
+// it: the session does not have the window while it is, from the request on, as the app may end before KWin tells of it
+// (mu held; at each change, as the world may end any time)
 void State::keepPlace(Task* t) {
     auto it = appSessions.find(t->appId);
-    if (!kwin || t->sessionName.empty() || t->away == (t->session == nullptr) || it == appSessions.end()) return;
-    if (t->away) {
+    const bool out = t->away || t->leaving;
+    if (!kwin || t->sessionName.empty() || out == (t->session == nullptr) || it == appSessions.end()) return;
+    if (out) {
         xdg_session_v1_remove_toplevel(it->second->session, t->sessionName.c_str());
         xdg_toplevel_session_v1_destroy(t->session);
         t->session = nullptr;
@@ -3272,7 +3282,7 @@ void State::destroyToplevel(Task* t) {
     t->layerX = INT32_MIN, t->framed = false;
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
-    t->suspended = false, t->entered = false, t->onOutputs = 0;
+    t->suspended = false, t->leaving = false, t->entered = false, t->onOutputs = 0;
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
     t->parent = 0, t->placedDx = INT32_MIN;
 }
