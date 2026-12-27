@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -61,5 +62,6 @@ int32_t main(int32_t argc, char** argv) {
     int32_t r = 0; if (sendmsg(s, &m, MSG_NOSIGNAL) < 0) return failed(1, "the storage's program");
     if (recv(s, &r, sizeof r, 0) != sizeof r) return failed(1, "the storage's program does not answer");
     if (r) { errno = r; return failed(1, "the storage's program refused the mount"); }
+    for (int32_t k = 0; prctl(PR_CAPBSET_READ, k) >= 0; k++) if (prctl(PR_CAPBSET_DROP, k)) return failed(1, "the bounding set");   // full again in a new user namespace; no program run here gets a capability of it
     execvp(argv[i], argv + i); return failed(127, argv[i]);
 }
