@@ -1,6 +1,6 @@
 # smoke part idlenow: the background time 0 (ahl.DeviceLife; idlenow.sh)
 group=3
-order=317
+order=319
 limit=300
 files="idlenow.sh world.sh serving.sh pwprivate.sh"
 part() {

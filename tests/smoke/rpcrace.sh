@@ -26,8 +26,7 @@ if [ "$mode" = in ]; then
     for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
   fi
   # a native service's process (gpuservice's uid) adds services: a new name, then those the broker serves itself (a system service, AHL's, a stand-in, one made when first asked for)
-  ls $AHL_RUN/sock > $O/socks.txt
-  timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/1072.sock 1 replace ahl.smoke activity ahl.audio_devices installd ahl.thread_priority > $O/replace.txt 2>&1
+  timeout 60 python3 -I $(dirname $0)/rpcrace.py /dev/socket/hal-gpu.sock 1 replace ahl.smoke activity ahl.audio_devices installd ahl.thread_priority > $O/replace.txt 2>&1
   sh package list packages android > $O/cmd-after.txt 2>&1
   echo "after $(broker)" >> $O/race.txt
   : > $O/in-done; exit 0

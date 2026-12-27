@@ -24,7 +24,7 @@ HL=$(sh package dump $P > /dev/null 2>&1; cfg get $P | sed -n 's/^label=//p') FL
 token $P; click "$HL"; await 20 focus $P && echo "hello in front" >> $O/steps.txt; kill $LP 2> /dev/null
 sh activity force-stop $F; sleep 1; menu recent
 token $F; click "$FL"; await 30 focus $F && echo "perftest started" >> $O/steps.txt; kill $LP 2> /dev/null
-sh activity force-stop $P; t=$(n '^title AHL ends at'); await 15 more '^title AHL ends at' $t; menu ends; date '+%H:%M' > $O/ends-now.txt
+sh activity force-stop $F; sh activity force-stop $P; t=$(n '^title AHL ends at'); await 15 more '^title AHL ends at' $t; menu ends; date '+%H:%M' > $O/ends-now.txt
 cfg put $S background always > /dev/null; await 15 more '^title AHL always keeps running' 0; menu always
 u=$(n '^layout updated'); t=$(n '^title AHL ends at'); cfg put $S background > /dev/null; await 15 more '^title AHL ends at' $t; sleep 11
 echo "quiet: layout updated $(( $(n '^layout updated') - u ))" >> $O/steps.txt

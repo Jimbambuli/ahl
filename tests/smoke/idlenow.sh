@@ -8,7 +8,6 @@ R=$O/steps.txt; : > $R
 ends() { grep -q 'broker: nothing to do for 0 s, ends' $O/broker.log; }
 now() { date +%s%N; }
 stays() { if ends; then echo "$1 ended"; else echo "$1 stays"; fi >> $R; }
-new() { pgrep -s $BW | sort | comm -13 $O/before.txt - | grep -q .; }
 window() { dumpsys window 2> /dev/null | grep -q "Window{.* $1/"; }
 WORLD_MAX_S=200 world_start
 install_apks $B/fix.apk $B/gamepad.apk
@@ -18,11 +17,12 @@ sleep 11; stays open
 sh activity broadcast -n $FX/.Cmd --es cmd open --es how finish > /dev/null 2>&1
 pgrep -s $BW | sort > $O/before.txt
 sh activity broadcast -n $FX/.Cmd --es cmd go > /dev/null 2>&1
-await 5 new; held=$(pgrep -s $BW | sort | comm -13 $O/before.txt -); ps -o pid,args -p "$(echo $held | tr ' ' ,)" > $O/held.txt 2>&1
-[ -n "$held" ] && kill -STOP $held; echo "held $(wc -w <<< "$held")" >> $R
+held=; for i in $(seq 60); do for p in $(pgrep -s $BW | sort | comm -13 $O/before.txt -); do   # all that comes up for it
+  case " $held " in *" $p "*) ;; *) kill -STOP $p 2> /dev/null && held+=" $p";; esac; done; sleep 0.05; done
+echo "held $(wc -w <<< "$held")" >> $R
 sleep 9; stays handover; echo "starting $(grep -c "app $E starts" $O/broker.log)" >> $R
 kill -CONT $held 2> /dev/null; await 20 window $E && echo "gamepad there" >> $R
-T=$(now); sh activity force-stop $E > /dev/null 2>&1; await 20 ends; echo "one $(( ($(now) - T) / 1000000 ))" >> $R
+T1=$(now); sh activity force-stop $E > /dev/null 2>&1; await 20 ends; echo "one $(( ($(now) - T1) / 1000000 ))" >> $R
 for i in $(seq 200); do kill -0 $BW 2> /dev/null || break; sleep 0.1; done
 WKEEP=1 world_stop; cp $O/broker.log $O/broker1.log
 # the next world, started for an app: ahl holds the command lock until it has told the start
@@ -31,7 +31,7 @@ WORLD_MAX_S=200 WH=$H world_start
 sleep 7; sh activity start-activity -n $E/.Main > /dev/null 2>&1; exec 9>&-
 sleep 11; stays menu
 A=$B/hello.apk; { head -c 5000 $A; sleep 13; tail -c +5001 $A; } | sh package install -S $(stat -c %s $A) > $O/install-slow.txt 2>&1 & IP=$!
-sleep 1; sh activity force-stop $E > /dev/null 2>&1; sleep 10; stays install; wait $IP; T=$(now); await 20 ends; echo "after $(( ($(now) - T) / 1000000 ))" >> $R
+sleep 1; sh activity force-stop $E > /dev/null 2>&1; sleep 10; stays install; wait $IP; T1=$(now); await 20 ends; echo "after $(( ($(now) - T1) / 1000000 ))" >> $R
 world_stop
 in_time() { awk -v w=$1 '$1 == w {ok = $2 >= 2000 && $2 <= 8000} END {exit !ok}' $R; }
 chk "an app open: the world stays" "grep -qx 'open stays' $R"
