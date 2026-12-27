@@ -56,6 +56,7 @@ public class Main extends Activity {
                     log("resolves " + s + " " + (to == null ? "none" : to.activityInfo.packageName + "/" + to.activityInfo.name));
                     if (s.equals("apk") || s.equals("zip")) continue;
                     String S = "io.github.jimbambuli.ahl.settings";
+                    if (s.equals("apkopen")) i.setDataAndType(Uri.parse("content://" + D + ".documents/document/f%3A1"), i.getType()).setFlags(0);   // as the desktop's: its filter alone matches
                     i.setComponent(new ComponentName(S, S + (s.equals("apkopen") ? ".Open" : ".MainActivity"))); break;
                 }
                 case "chooser": i = Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello world"), "Share");
