@@ -456,6 +456,7 @@ struct WaylandFrameComposer::State {
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
         std::string sessionName;   // its name there; empty: it is in none
+        std::string sessionApp;    // the app id it joined with (appSessions)
         // away: the user sent the window away (minimized), a covered one is not (updateAway)
         bool away = false, suspended = false, entered = false;
         bool leaving = false;      // the desktop was asked to minimize it and has not told yet that it did (KWin: 0.3 s later)
@@ -3221,6 +3222,7 @@ void State::joinSession(Task* t) {
     const std::string name = a->names.count("main") == 0 ? "main" : "task" + std::to_string(t->id);
     a->names.insert(name);
     t->sessionName = name;
+    t->sessionApp = t->appId;
     a->windows++;
     t->session = name == "main" ? xdg_session_v1_restore_toplevel(a->session, t->toplevel, name.c_str())
                                 : xdg_session_v1_add_toplevel(a->session, t->toplevel, name.c_str());
@@ -3233,7 +3235,7 @@ void State::leaveSession(Task* t) {
     t->sessionName.clear();
     if (t->session != nullptr) xdg_toplevel_session_v1_destroy(t->session);
     t->session = nullptr;
-    auto it = appSessions.find(t->appId);
+    auto it = appSessions.find(t->sessionApp);
     if (it == appSessions.end()) return;
     if (--it->second->windows > 0) return;   // (a name is not given twice in one session object: it stays taken)
     xdg_session_v1_destroy(it->second->session);   // the desktop keeps it for the app's next window
