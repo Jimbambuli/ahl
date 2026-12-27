@@ -91,7 +91,7 @@
     <string name="cannot_open_logs">ログフォルダーを開けません</string>
     <string name="crashed">%1$s が予期せず終了しました。</string>
     <string name="exit_10">終了コード 10: クラッシュ（アプリが捕捉しなかった例外）</string>
-    <string name="sig_segv">SIGSEGV: メモリエラー</string>
+    <string name="sig_segv">プログラムエラー (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: ランタイムまたはライブラリによる中止</string>
     <string name="sig_other">シグナル %1$d</string>
     <string name="crash_anr">応答なし: Android がアプリを終了しました (ANR)</string>

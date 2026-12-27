@@ -97,7 +97,7 @@
     <string name="cannot_open_logs">Не удалось открыть папку журналов</string>
     <string name="crashed">%1$s неожиданно завершилось.</string>
     <string name="exit_10">Код выхода 10: сбой (исключение, которое приложение не перехватило)</string>
-    <string name="sig_segv">SIGSEGV: ошибка памяти</string>
+    <string name="sig_segv">Ошибка программы (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: прервано средой выполнения или библиотекой</string>
     <string name="sig_other">Сигнал %1$d</string>
     <string name="crash_anr">Не отвечает: Android завершил приложение (ANR)</string>

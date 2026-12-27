@@ -93,7 +93,7 @@
     <string name="cannot_open_logs">Protokollordner kann nicht geöffnet werden</string>
     <string name="crashed">%1$s wurde unerwartet beendet.</string>
     <string name="exit_10">Exit-Code 10: Absturz (eine Ausnahme, die die App nicht abgefangen hat)</string>
-    <string name="sig_segv">SIGSEGV: Speicherfehler</string>
+    <string name="sig_segv">Programmfehler (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT: Abbruch durch die Laufzeit oder eine Bibliothek</string>
     <string name="sig_other">Signal %1$d</string>
     <string name="crash_anr">Reagiert nicht: Android hat die App beendet (ANR)</string>

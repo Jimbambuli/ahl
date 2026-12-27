@@ -91,7 +91,7 @@
     <string name="cannot_open_logs">无法打开日志文件夹</string>
     <string name="crashed">%1$s 意外退出。</string>
     <string name="exit_10">退出代码 10：崩溃（应用未捕获的异常）</string>
-    <string name="sig_segv">SIGSEGV：内存错误</string>
+    <string name="sig_segv">程序错误（SIGSEGV）</string>
     <string name="sig_abrt">SIGABRT：被运行时或库中止</string>
     <string name="sig_other">信号 %1$d</string>
     <string name="crash_anr">无响应：Android 已结束该应用 (ANR)</string>

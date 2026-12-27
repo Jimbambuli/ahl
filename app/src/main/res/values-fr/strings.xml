@@ -95,7 +95,7 @@
     <string name="cannot_open_logs">Impossible d’ouvrir le dossier des journaux</string>
     <string name="crashed">%1$s s’est arrêtée de façon inattendue.</string>
     <string name="exit_10">Code de sortie 10 : plantage (une exception que l’app n’a pas interceptée)</string>
-    <string name="sig_segv">SIGSEGV : erreur de mémoire</string>
+    <string name="sig_segv">Erreur du programme (SIGSEGV)</string>
     <string name="sig_abrt">SIGABRT : interrompue par l’environnement d’exécution ou une bibliothèque</string>
     <string name="sig_other">Signal %1$d</string>
     <string name="crash_anr">Ne répond pas : Android a fermé l\'application (ANR)</string>
