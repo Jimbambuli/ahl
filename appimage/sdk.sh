@@ -25,3 +25,4 @@ cd /app/src/zsync-*; CFLAGS="-O2 -std=gnu89 -w" ./configure --prefix=/app; for d
 # libraries that not every desktop has with this soname
 G=$(cc -print-multiarch); cp -L /usr/lib/$G/libjpeg.so.62 /usr/lib/$G/libepoxy.so.0 /app/lib/
 for p in jpeg libepoxy; do (cd /usr/share/licenses/freedesktop-sdk/$p && find . -type f -exec install -Dm644 {} $L/$p/{} \;); [ -d $L/$p ]; done
+bash /app/updatetool.sh

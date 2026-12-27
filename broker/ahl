@@ -359,6 +359,8 @@ uninstall() {
   [ ! -f $UDEV_RULE ] || ! grep -q udmabuf $UDEV_RULE || root+=($UDEV_RULE)
   [ ! -f $policy ] || root+=($policy)
   [ ${#root[@]} = 0 ] || as_root sh -c 'u=; for f; do case $f in */apparmor.d/*) apparmor_parser -R "$f";; */rules.d/*) u=1;; esac; rm -f "$f"; done; [ -z "$u" ] || { udevadm control --reload && udevadm trigger /dev/udmabuf; }' sh "${root[@]}" || echo "ahl: left, root rights are needed: ${root[*]}" >&2
+  f=$(. $AHL_B/update.sh; up_read; echo "${UP[old]}")   # the AppImage an update replaced, unless it is the one that runs
+  [[ $f != *-old.AppImage ]] || [ "$f" -ef "$CLI" ] || rm -f "$f" || true
   [ ! -L "$CLI" ] || rm -f "$CLI"
   if [ $1 = purge ]; then
     n=$(readlink -f $W)

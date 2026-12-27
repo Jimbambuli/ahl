@@ -1,6 +1,7 @@
 # updates-server.py DIR LOG [RATE]: (updatetest.sh, tests/updates.sh) the files of DIR on 127.0.0.1:8099, also ranges of them; RATE: bytes a second of an AppImage.
+# env UPDATES_CERT: https, with this certificate and its key.
 # LOG: a line per answer: METHOD FILE FIRST LAST SENT
-import ctypes, http.server, os, re, signal, sys, time
+import ctypes, http.server, os, re, signal, ssl, sys, time
 
 ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: with the script that started it, whatever its end
 
@@ -57,4 +58,9 @@ class Files(http.server.BaseHTTPRequestHandler):
         pass
 
 
-http.server.ThreadingHTTPServer(('127.0.0.1', 8099), Files).serve_forever()
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 8099), Files)
+if os.environ.get('UPDATES_CERT'):
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(os.environ['UPDATES_CERT'])
+    server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+server.serve_forever()
