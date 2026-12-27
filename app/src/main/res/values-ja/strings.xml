@@ -61,7 +61,6 @@
     <string name="status_stopped">停止中（インストールまたは強制停止以降、起動されていません）</string>
     <string name="java_only">Javaのみ</string>
     <string name="translated">%1$s（翻訳済み）</string>
-    <string name="also_contains">%1$s（%2$sも含む）</string>
     <string name="not_supported">非対応（%1$s）</string>
     <string name="microg_offer_q">このアプリは Google のサービスを使用します。microG をセットアップしますか？</string>
     <string name="microg_first_text">アプリ向けの Google サービス(プッシュ通知、サインイン)。アプリが microG の権限を得られるのは、microG がそのアプリより先にインストールされている場合だけです。先に設定してください。microG 公式リポジトリからダウンロードして検証済み。</string>

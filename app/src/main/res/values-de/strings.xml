@@ -61,7 +61,6 @@
     <string name="status_stopped">gestoppt (seit der Installation oder dem Beenden nicht gestartet)</string>
     <string name="java_only">Nur Java</string>
     <string name="translated">%1$s (übersetzt)</string>
-    <string name="also_contains">%1$s (enthält auch %2$s)</string>
     <string name="not_supported">Nicht unterstützt (%1$s)</string>
     <string name="microg_offer_q">Diese App nutzt Google-Dienste. microG einrichten?</string>
     <string name="microg_first_text">Google-Dienste für Apps (Push-Nachrichten, Anmeldung). Eine App erhält die Berechtigungen von microG nur, wenn microG vor ihr installiert wurde, darum zuerst einrichten. Aus dem offiziellen microG-Repository geladen und geprüft.</string>

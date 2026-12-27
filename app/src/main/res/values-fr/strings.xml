@@ -61,7 +61,6 @@
     <string name="status_stopped">arrêtée (non lancée depuis l\'installation ou l\'arrêt forcé)</string>
     <string name="java_only">Java uniquement</string>
     <string name="translated">%1$s (traduit)</string>
-    <string name="also_contains">%1$s (contient aussi %2$s)</string>
     <string name="not_supported">Non pris en charge (%1$s)</string>
     <string name="microg_offer_q">Cette application utilise les services Google. Configurer microG ?</string>
     <string name="microg_first_text">Services Google pour les applications (notifications push, connexion). Une application n\'obtient les autorisations de microG que si microG a été installé avant elle : configurez-le d\'abord. Téléchargé depuis le dépôt officiel de microG et vérifié.</string>

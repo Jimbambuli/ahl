@@ -61,7 +61,6 @@
     <string name="status_stopped">зупинено (не запускався від встановлення або примусового зупинення)</string>
     <string name="java_only">Лише Java</string>
     <string name="translated">%1$s (перекладено)</string>
-    <string name="also_contains">%1$s (також містить %2$s)</string>
     <string name="not_supported">Не підтримується (%1$s)</string>
     <string name="microg_offer_q">Цей застосунок використовує сервіси Google. Налаштувати microG?</string>
     <string name="microg_first_text">Сервіси Google для застосунків (push-сповіщення, вхід). Застосунок отримує дозволи microG, лише якщо microG було встановлено раніше за нього, тому спершу налаштуйте microG. Завантажено з офіційного репозиторію microG і перевірено.</string>

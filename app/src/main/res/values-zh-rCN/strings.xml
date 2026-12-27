@@ -61,7 +61,6 @@
     <string name="status_stopped">已停止（自安装或强制停止后未启动）</string>
     <string name="java_only">仅 Java</string>
     <string name="translated">%1$s（已翻译）</string>
-    <string name="also_contains">%1$s（还包含 %2$s）</string>
     <string name="not_supported">不支持（%1$s）</string>
     <string name="microg_offer_q">此应用使用 Google 服务。设置 microG？</string>
     <string name="microg_first_text">为应用提供的 Google 服务(推送消息、登录)。只有在 microG 先于应用安装时，应用才能获得 microG 的权限，因此请先设置 microG。从 microG 官方仓库下载并已校验。</string>

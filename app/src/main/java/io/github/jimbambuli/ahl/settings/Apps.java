@@ -166,13 +166,7 @@ final class Apps {
         String own = Build.SUPPORTED_ABIS[0];
         for (String abi : Build.SUPPORTED_ABIS) {
             if (!abis.contains(abi)) continue;
-            if (!abi.equals(own)) return c.getString(R.string.translated, name(abi));
-            for (String other : abis) {
-                if (!other.equals(abi) && List.of(Build.SUPPORTED_64_BIT_ABIS).contains(other)) {
-                    return c.getString(R.string.also_contains, name(abi), name(other));
-                }
-            }
-            return name(abi);
+            return abi.equals(own) ? name(abi) : c.getString(R.string.translated, name(abi));
         }
         return c.getString(R.string.not_supported, String.join(", ", abis));
     }

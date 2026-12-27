@@ -61,7 +61,6 @@
     <string name="status_stopped">zastavena (od instalace nebo vynuceného zastavení nebyla spuštěna)</string>
     <string name="java_only">Pouze Java</string>
     <string name="translated">%1$s (přeloženo)</string>
-    <string name="also_contains">%1$s (obsahuje také %2$s)</string>
     <string name="not_supported">Nepodporováno (%1$s)</string>
     <string name="microg_offer_q">Tato aplikace používá služby Google. Nastavit microG?</string>
     <string name="microg_first_text">Služby Google pro aplikace (push oznámení, přihlášení). Aplikace získá oprávnění microG jen tehdy, když byl microG nainstalován před ní, proto jej nejprve nastavte. Staženo z oficiálního repozitáře microG a ověřeno.</string>
