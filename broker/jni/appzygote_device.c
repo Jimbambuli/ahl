@@ -12,6 +12,7 @@
 // where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
 #define _GNU_SOURCE
+#include <signal.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -702,6 +703,11 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
+    // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored
+    for (int32_t i = 1; i < 32; i++) {
+        struct sigaction a, d = {.sa_handler = SIG_DFL};
+        if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN) sigaction(i, &d, NULL);
+    }
     // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
