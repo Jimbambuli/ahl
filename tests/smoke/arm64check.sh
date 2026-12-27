@@ -1,8 +1,8 @@
 # arm64check.sh (sourced by arm64.sh): nbtest (tests/apps/nbtest) as x86_64 and arm64 code on a running world, and the checks of its lines.
 # The caller has sh, B (broker dir), O (output dir), L (world logcat) and chk. lwait REGEX K S: the K-th matching logcat line within S seconds
 lwait() { for i in $(seq $(( $3 * 10 ))); do [ $(grep -acE "$1" $L) -ge $2 ] && return 0; sleep 0.1; done; return 1; }
-# sigsys ARCH: a process of nbtest with ARCH code was ended by the seccomp filter (crash dump cause: swapoff, x86_64's 168)
-sigsys() { grep -a 'System.err: NB abi \|DEBUG *: Cause: seccomp prevented call' $L | awk -v a="NB abi $1 " 'index($0, a) {p[$3] = 1} /disallowed x86_64 system call 168/ && p[$3] {f = 1} END {exit !f}'; }
+# sigsys ARCH: a process of nbtest with ARCH code was ended by the seccomp filter (cause in its crash dump: swapoff, x86_64's 168). crash_dump writes the dump: "pid: N" is the process as the app's own log lines name it (4th field)
+sigsys() { grep -aE 'System.err: NB abi |DEBUG *: (pid: |Cause: seccomp prevented call)' $L | awk -v a="NB abi $1 " '/NB abi / {p[$4] = index($0, a) > 0} /: pid: / {n = $0; sub(/.*: pid: /, "", n); d[$3] = p[n + 0]} /disallowed x86_64 system call 168/ && d[$3] {f = 1} END {exit !f}'; }
 # arm64_nb APKDIR: nbtest installed per ABI and started, then a new process that makes a syscall the app filter forbids; the world's exit record and the app stopped (AMS restarts a crashed top activity)
 arm64_nb() {
   local N=io.github.jimbambuli.ahl.nbtest abi c i
