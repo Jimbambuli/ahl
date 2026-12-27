@@ -22,8 +22,8 @@ c() { if grep -qE -- "$2" $3 2>/dev/null; then echo "ok   $1"; else echo "FAIL $
 no() { if grep -qE -- "$2" $3 2>/dev/null; then echo "FAIL $1   ($(grep -E -- "$2" $3 | head -1 | cut -c1-200))"; ok=1; else echo "ok   $1"; fi >> $O/summary.txt; }
 L=$O/api.log L2=$O/api2.log
 c "contacts: a local contact in one batch (raw contact, name, phone)" 'PIM cadd raw [0-9]+ results 3' $L
-c "... read: name, number, its lookup Uri, a phone lookup" 'PIM cread Anna Sample \+41790000001 lookup 1 phonelookup 1' $L
-c "... changed" 'PIM cupd rows 1' $L; c "... read again" 'PIM cupd read Anna Example \+41790000001' $L
+c "... read: name, number, its lookup Uri, a phone lookup" 'PIM cread Anna Sample \+447700900001 lookup 1 phonelookup 1' $L
+c "... changed" 'PIM cupd rows 1' $L; c "... read again" 'PIM cupd read Anna Example \+447700900001' $L
 c "... deleted" 'PIM cdel rows 1' $L; c "... gone" 'PIM cdel read rows 0' $L
 c "call log (ContactsProvider's CallLogProvider): empty" 'PIM calllog rows = 0' $L
 c "calendar: a local calendar (its sync adapter)" 'PIM calcal [0-9]+ calendars 1' $L

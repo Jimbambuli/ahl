@@ -4,8 +4,8 @@ P=io.github.jimbambuli.ahl.hello M=io.github.jimbambuli.ahl.mod
 change() {
   local u j=
   u=$(sh package list packages -U $P | sed -n "s/^package:$P uid:\([0-9]*\)$/\1/p")
-  if [ $1 = 1 ]; then set -- com.android.shell suspend grant ignore 1 priority + de-CH add
-  else set -- "" unsuspend revoke allow 2 off - fr-CH remove; fi
+  if [ $1 = 1 ]; then set -- com.android.shell suspend grant ignore 1 priority + de-DE add
+  else set -- "" unsuspend revoke allow 2 off - fr-FR remove; fi
   [ -z "$1" ] || sh package set-installer $P $1 & j="$j $!"
   sh package $2 --user 0 $P & j="$j $!"
   sh package $3 $P android.permission.CAMERA & j="$j $!"
@@ -33,8 +33,8 @@ state() {   # one line each
 }
 # expected 1|2: state's lines after change 1 (and 2: the shell may not set the installer to none again) (the job: set once by the caller, mod's persisted job 7)
 expected() {
-  if [ $1 = 1 ]; then printf '%s\n' "installer com.android.shell" suspended=true "camera true" "background ignore" "setting 1" "dnd 2" "power 1" "locale de-CH" "data 1"
-  else printf '%s\n' "installer com.android.shell" suspended=false "camera false" "background allow" "setting 2" "dnd 1" "power 0" "locale fr-CH" "data 0"; fi
+  if [ $1 = 1 ]; then printf '%s\n' "installer com.android.shell" suspended=true "camera true" "background ignore" "setting 1" "dnd 2" "power 1" "locale de-DE" "data 1"
+  else printf '%s\n' "installer com.android.shell" suspended=false "camera false" "background allow" "setting 2" "dnd 1" "power 0" "locale fr-FR" "data 0"; fi
 }
 # lost FILE 1|2: the lines of FILE that are not what was set
 lost() { grep -v '^job ' $1 | diff - <(expected $2) | sed -n 's/^< //p' | tr '\n' ';'; }

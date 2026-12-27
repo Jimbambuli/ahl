@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "textinput": the desktop's text input for an app's text field (text-input-v3), test session as clipboard.sh (KWin, or Mutter).
-# The only input method is AhlInputMethod; KWin's testim composes and commits, Mutter has none; keys type through the desktop keymap (Swiss German/US); password and TYPE_NULL fields change the enablement.
+# The only input method is AhlInputMethod; KWin's testim composes and commits, Mutter has none; keys type through the desktop keymap (German/US); password and TYPE_NULL fields change the enablement.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "textinput.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -16,7 +16,7 @@ H=$(mktemp -d /tmp/ahl-window.XXXXXX)   # short: its sockets' paths have at most
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 if [ $C = kwin ]; then   # the session's input method: KWin starts it and activates it for the focused text input
   printf '[Wayland]\nVirtualKeyboardEnabled=true\n' > $XDG_CONFIG_HOME/kwinrc
-  printf '[Layout]\nLayoutList=ch,us\nUse=true\n' > $XDG_CONFIG_HOME/kxkbrc   # the desktop's layouts: Swiss German, then US
+  printf '[Layout]\nLayoutList=de,us\nUse=true\n' > $XDG_CONFIG_HOME/kxkbrc   # the desktop's layouts: German, then US
   TESTIM_LOG=$O/testim.log KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 \
     --inputmethod $T/own/bin/testim > $O/kwin.log 2>&1 & KP=$!
 else
@@ -82,11 +82,11 @@ if [ $C = kwin ]; then mwait 'sent delete 2 before' 20; waitfor 'HELLO text "üb
 # 3. keys of the desktop's keyboard: space and x
 N0=$(grep -c 'HELLO text ' $L); type 57 45
 if [ $C = kwin ]; then waitfor 'HELLO text "überall x"' 5; else waitfor 'HELLO text " x"' 5; fi
-# 3b. the desktop's keymap: KWin's Swiss German (y/z swapped, space, ä, AltGr+2, dead ^ then e), then US after a layout switch; Mutter: US
+# 3b. the desktop's keymap: KWin's German (y/z swapped, space, ä, AltGr+Q, dead ^ then e), then US after a layout switch; Mutter: US
 mod() { input key $1 1 sleep 30 key $2 1 sleep 30 key $2 0 sleep 30 key $1 0 sleep 60; }
 if [ $C = kwin ]; then
   $F hold & FH=$!; sleep 0.5   # the seat keeps its keyboard meanwhile: the bridge hears the layout switch (wl_keyboard.modifiers)
-  mod 42 30; type 44 21 57 40; mod 100 3; type 13 18
+  mod 42 30; type 44 21 57 40; mod 100 16; type 41 18
   waitfor 'HELLO text "überall xAyz ä@ê"' 5
   NK=$(grep -c "event hub source: the desktop's keymap, layout" $L)
   dbus-send --session --print-reply --dest=org.kde.keyboard /Layouts org.kde.KeyboardLayouts.setLayout uint32:1 > $O/setlayout.txt 2>&1
@@ -136,8 +136,8 @@ chk "keys of the desktop's keyboard type into the field through the input method
   "grep -qE 'HELLO text \"(überall)? x\"' $L"
 grep -E "event hub source: (the desktop's keymap|the seat has no keyboard)|InputReader: Device (added|removed): .*AHL Wayland|hwc3-wayland: the keyboard's (keymap|layout)|KeyboardLayoutManager|SELECT_KEYBOARD_LAYOUT" $L | cut -c1-240 > $O/keymap.txt
 if [ $C = kwin ]; then
-  chk "the desktop's keymap: Swiss German types its characters (Ayz ä@ê: capital, y and z, space, ä, AltGr @, dead key ê)" \
-    "grep -q \"event hub source: the desktop's keymap, layout 0 \\\"German (Switzerland)\\\"\" $L && grep -q 'HELLO text \"überall xAyz ä@ê\"' $L"
+  chk "the desktop's keymap: German types its characters (Ayz ä@ê: capital, y and z, space, ä, AltGr @, dead key ê)" \
+    "grep -q \"event hub source: the desktop's keymap, layout 0 \\\"German\\\"\" $L && grep -q 'HELLO text \"überall xAyz ä@ê\"' $L"
   chk "... the layout switched on the desktop while the app runs: the same keys type US (zy)" \
     "grep -q \"event hub source: the desktop's keymap, layout 1 \\\"English (US)\\\"\" $L && grep -q 'HELLO text \"überall xAyz ä@êzy\"' $L"
   chk "... nothing else typed" "! grep -q 'HELLO text \"überall xAyz ä@êzy[^\"]' $L"

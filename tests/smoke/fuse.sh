@@ -94,13 +94,13 @@ c "MediaProvider's FUSE daemon runs on it, over the socket" 'FuseDaemon: FUSE se
 chk "... no error about it" "! grep -aqE 'FuseDaemon: ERROR|failed to stat source|source is not a directory|Failed to start FUSE|Failed to mount volume' $L && ! grep -q 'no FUSE session' $X"
 c "3ab: MediaProvider scans the volume once it is mounted" 'MediaServiceV2: Starting scan volume for external_primary' $L
 c "A's files through MediaStore (DCIM/AhlFuse: a.png, gps.jpg with GPS; Download/AhlFuse/a.txt; 65 MiB big.bin)" 'fuseown Download/AhlFuse/big.bin content://[^ ]+ size 68157440' $O/own.log
-A_JPG=$(sed -n 's/.*fuseown DCIM\/AhlFuse\/gps.jpg .* sha \([0-9a-f]*\) gps 47.377,8.542.*/\1/p' $O/own.log)
+A_JPG=$(sed -n 's/.*fuseown DCIM\/AhlFuse\/gps.jpg .* sha \([0-9a-f]*\) gps 55.676,12.568.*/\1/p' $O/own.log)
 A_PNG=$(sed -n 's/.*fuseown DCIM\/AhlFuse\/a.png .* sha \([0-9a-f]*\).*/\1/p' $O/own.log)
 echo "note A's gps.jpg ${A_JPG:-?}, a.png ${A_PNG:-?}" >> $O/summary.txt
 # A, the owner
 c "A by path (the mount): stat of its picture" "st stat $D/gps.jpg ok mode 100[0-7]+ size [1-9]" $O/own.log
 c "... its directory listed" "st list $D ok \[a.png del.png gps.jpg\]" $O/own.log
-c "... its picture opened: the daemon's descriptor (passthrough), unredacted (its own)" "st open $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $O/own.log
+c "... its picture opened: the daemon's descriptor (passthrough), unredacted (its own)" "st open $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 55.676,12.568" $O/own.log
 A_INO=$(sed -n "s|.*FILES st stat $D/gps.jpg ok .* ino \([0-9]*\).*|\1|p" $O/own.log)
 chk "... ... the file itself, not a copy (the inode of its stat, $A_INO)" "[ -n '$A_INO' ] && grep -q 'st open $D/gps.jpg ok .* ino $A_INO ' $O/own.log"
 c "... its text file" "st open $DL/a.txt ok size 9 sha [0-9a-f]+" $O/own.log
@@ -122,7 +122,7 @@ echo "note open of the 65 MiB file (passthrough): $(sed -n "s|.*FILES st open $D
 # A by Java, the NDK and programs
 P=$O/ownpath.log
 c "A by path: Java's File.list of its folder" "pa list $D ok \[a.png gps.jpg\]" $P
-c "... FileInputStream of its picture: its bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $P
+c "... FileInputStream of its picture: its bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 55.676,12.568" $P
 c "... the NDK's fopen by /sdcard: its bytes" "nd fopen /sdcard/DCIM/AhlFuse/a.png ok size [1-9][0-9]* sha $A_PNG " $P
 c "... File.exists, canRead, canWrite, length by /sdcard" "pa exists /sdcard/DCIM/AhlFuse/a.png exists true readable true writable true dir false length [1-9]" $P
 c "... getCanonicalPath of /sdcard: /storage/emulated/0 (realpath)" "pa canon /sdcard/DCIM/AhlFuse/a.png ok $V/DCIM/AhlFuse/a.png$" $P
@@ -199,9 +199,9 @@ echo "note open and read of gps.jpg: passthrough (A) $P_US us, redacted over REA
 c "... A's text file not opened (no picture)" "st open $DL/a.txt $E" $O/images.log
 c "... A's picture not removed, not renamed" "st rename $D/a.png $E" $O/images.log
 chk "... ... (unlink refused)" "grep -qE 'st unlink $D/a.png $E' $O/images.log"
-c "B with ACCESS_MEDIA_LOCATION as well: gps.jpg by path with its GPS, A's bytes, passthrough" "st open $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $O/location.log
-c "... through ContentResolver \"r\": A's bytes with GPS" "crgps gps.jpg size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $O/location.log
-c "... by path (FileInputStream): A's bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 47.377,8.542" $O/location.log
+c "B with ACCESS_MEDIA_LOCATION as well: gps.jpg by path with its GPS, A's bytes, passthrough" "st open $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 55.676,12.568" $O/location.log
+c "... through ContentResolver \"r\": A's bytes with GPS" "crgps gps.jpg size [1-9][0-9]* sha $A_JPG gps 55.676,12.568" $O/location.log
+c "... by path (FileInputStream): A's bytes with GPS" "pa read $D/gps.jpg ok size [1-9][0-9]* sha $A_JPG gps 55.676,12.568" $O/location.log
 c "revoked (READ_MEDIA_IMAGES, ACCESS_MEDIA_LOCATION) while MediaProvider runs: no picture in the list" "st list $D ok \[\]" $O/revoked.log
 c "... A's picture not opened" "st open $D/a.png $E" $O/revoked.log
 c "... by path: none listed, FileInputStream refused" "pa read $D/a.png refused" $O/revoked.log

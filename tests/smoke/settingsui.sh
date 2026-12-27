@@ -31,7 +31,7 @@ PF=io.github.jimbambuli.ahl.perftest
 for pk in $H0 $PF; do mkdir -p $H/apps/$pk/ce/cache; head -c 3000000 /dev/zero > $H/apps/$pk/ce/cache/blob; done
 blobs() { ls $H/apps/$H0/ce/cache/blob $H/apps/$PF/ce/cache/blob 2> /dev/null | wc -l; }
 # a place set by hand and the mode gps: the altitude's field and its lookup (when the machine has a network)
-for a in "latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
+for a in "latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
 
 link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   local t= b= i n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
