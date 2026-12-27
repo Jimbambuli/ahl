@@ -318,4 +318,8 @@ kill $(jobs -p) 2> /dev/null || true   # the reader and the render server have a
 # killed from here it cannot, and the one outside would wait for ever, an orphan of the user's session. At most 5 s
 ns=$(readlink /proc/self/ns/pid)
 for i in $(seq 50); do o=; for p in /proc/[0-9]*/ns/pid; do q=$(readlink $p 2> /dev/null) && [ "$q" != "$ns" ] && o=1 && break; done; [ -z "$o" ] && break; sleep 0.1; done
-kill -KILL -1 2> /dev/null || true   # every process of this sandbox's pid namespace, not this shell
+# every process of this sandbox's pid namespace, not this shell; before a restart in a Flatpak not `ahl` either, which waits above this shell for the next world
+if [ -e $AHL_RUN/restart ] && [ -f /.flatpak-info ]; then
+  up=" 1 "; p=$$; while [ "${p:-0}" -gt 1 ]; do up="$up$p "; p=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$p/status 2> /dev/null); done
+  for i in $(seq 50); do o=; for p in /proc/[0-9]*; do p=${p#/proc/}; [[ $up = *" $p "* ]] || { kill -KILL $p 2> /dev/null && o=1; }; done; [ -n "$o" ] || break; done
+else kill -KILL -1 2> /dev/null || true; fi

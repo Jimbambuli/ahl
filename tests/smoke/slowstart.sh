@@ -15,7 +15,7 @@ cat > $X/tree/broker/host.sh <<E
 host_ready() { :; }; host_scope() { :; }; session_env() { :; }
 world_sandbox() { python3 -I $SELF/slowstart.py $X/w; }
 E
-printf '#!/bin/bash\necho . >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
+printf '#!/bin/bash\necho "$1" >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
 printf '#!/bin/bash\necho $$ >> %s\nwhile /usr/bin/sleep 0.05; do grep -qE "^app" /dev/stdin && exit; grep -qE "^error" /dev/stdin && [ ! -e %s ] && exit; done\n' $X/splashes $X/unread > $X/tree/own/bin/ahl_splash
 chmod +x $X/bin/sleep $X/tree/own/bin/ahl_splash
 export PATH=$X/bin:$PATH XDG_RUNTIME_DIR=$X/run HOME=$X/home XDG_DATA_HOME=$X/home/.local/share AHL_HOME=$X/d WAYLAND_DISPLAY=none
@@ -67,6 +67,19 @@ touch $X/w/go; wait $C2; r2=$?
 chk "... the next command is answered, the message still stands ($r2)" "[ $r2 = 0 ] && grep -q '^start a.second' $O/meanwhile.txt && kill -0 $C1 && kill -0 \$(head -1 $X/splashes)"
 rm $X/unread; wait $C1; r1=$?
 chk "... closed, its command ends with the error ($r1)" "[ $r1 = 1 ] && ! grep -q '^start a.first' $O/message.txt && [ -z \"\$(find $X/d -name 'failed*')\" ]"
+end_world
+
+# worlds that end for a restart: SurfaceFlinger's end (zygote) brings the next one, ever later while they end soon
+$A start a.first > $O/restart.txt 2>&1 & C1=$!
+until_ 20 '[ $(worlds) = 1 ]'; touch $X/w/go; wait $C1; : > $X/polls
+for i in 2 3 4 5; do touch $X/w/zygote.restart; until_ 20 "[ \$(worlds) = $i ]"; until_ 20 "grep -q serving $X/d/log/broker.log"; done
+R=$(grep -xE '0|5|10|20|40|60' $X/polls | tr '\n' ' ')
+chk "a world whose SurfaceFlinger ends is followed by the next, ever later ($(worlds) worlds, pauses $R)" "[ \$(worlds) = 5 ] && [ '$R' = '0 5 10 20 ' ]"
+$A start a.second > $O/restarted.txt 2>&1; r2=$?
+chk "... which answers commands ($r2)" "[ $r2 = 0 ] && [ \$(worlds) = 5 ] && grep -q '^start a.second' $O/restarted.txt"
+B5=$(ps -o ppid= -p $(tail -1 $X/w/worlds) | tr -d ' ')
+kill -TERM $B5; touch $X/w/zygote.restart; until_ 10 "flock -n $X/d/broker.lock true"
+chk "one that ends with the session is not" "[ \$(worlds) = 5 ] && flock -n $X/d/broker.lock true"
 end_world
 
 # the limit, as 1 s

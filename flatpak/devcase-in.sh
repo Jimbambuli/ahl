@@ -13,6 +13,14 @@ if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # ahl's default; devcase.sh kil
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+if [ "$C" = sfend ]; then D=$2; unset AHL_HOME; L=$D/log/broker.log   # devcase.sh kills SurfaceFlinger; no command until the next world is there
+  timeout 120 ahl list > $O/list0.txt 2>&1; echo "list0 rc $?" > $O/sfend.txt; S0=$(stat -c %i $L)
+  touch $O/kill-want; for i in $(seq 100); do [ -e $O/kill-done ] && break; sleep 0.1; done
+  for i in $(seq 600); do [ "$(stat -c %i $L 2> /dev/null)" != "$S0" ] && grep -q 'broker: serving /' $L && { echo "next world after $i" >> $O/sfend.txt; break; }; sleep 0.1; done
+  timeout 120 ahl list > $O/list1.txt 2>&1; echo "list1 rc $?" >> $O/sfend.txt
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $L $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # splash: the starter as its desktop entry starts it while no world runs, then while it runs (devcase.sh watches the splash screens); quit: the world, then the desktop's «Quit»
 if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
   touch $O/start-want; for i in $(seq 1800); do [ -e $O/start-done ] && break; sleep 0.1; done

@@ -141,6 +141,7 @@ constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind t
 bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
 // a window's input flags (frameworks/native layer-metadata-to-composer, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
 constexpr uint32_t kNotTouchable = 1, kNotFocusable = 2;
+constexpr float kObscuringMost = 0.8f;   // InputSettings.DEFAULT_MAXIMUM_OBSCURING_OPACITY_FOR_TOUCH
 const char* inputText(uint32_t input) {
     switch (input & (kNotTouchable | kNotFocusable)) {
         case kNotTouchable: return " not touchable (no decoration, an empty input region)";
@@ -227,6 +228,9 @@ int64_t eventNs(uint32_t ms) {
     const uint32_t age = static_cast<uint32_t>(now / 1000000) - ms;
     return age <= 10000 ? now - int64_t{age} * 1000000 : now;
 }
+
+// alpha-modifier-v1's factor
+uint32_t multiplier(float alpha) { return static_cast<uint32_t>(std::lround(static_cast<double>(alpha) * UINT32_MAX)); }
 
 // the DRM format of the same pixels without their alpha (a layer with BlendMode NONE)
 uint32_t opaqueFormat(uint32_t format) {
@@ -371,6 +375,20 @@ struct WaylandFrameComposer::State {
         ::android::base::unique_fd fd;   // the dma-buf, for the present fence
         uint64_t used = 0;               // the last frame that had it (State::frames)
         bool busy = false;               // attached and not yet released by the compositor
+        const void* at = nullptr;        // the dma-buf mapped to read it (separate)
+        size_t mapped = 0;
+        ~Buffer() { if (at != nullptr) munmap(const_cast<void*>(at), mapped); }
+    };
+    // A window's part of the client target without what other windows' layers left in it (wl_shm, premultiplied ARGB8888, the
+    // window's pixels): as many as the compositor may hold at once and one to draw
+    struct Sheets {
+        static constexpr size_t kCount = 3;
+        Buffer buffers[kCount];
+        uint32_t* px = nullptr;   // one after the other
+        size_t size = 0;          // of one, in pixels
+        int32_t w = 0, h = 0;
+        size_t shown = 0;         // the one drawn last
+        ~Sheets() { if (px != nullptr) munmap(px, size * 4 * kCount); }
     };
     // one pixel of a colour (wl_shm, premultiplied ARGB8888), as large as its surface's viewport makes it
     struct Pixel {
@@ -522,6 +540,12 @@ struct WaylandFrameComposer::State {
         wl_surface* target = nullptr;
         wl_subsurface* targetSub = nullptr;
         wp_viewport* targetViewport = nullptr;
+        wp_alpha_modifier_surface_v1* targetAlpha = nullptr;   // while dim < 1
+        float dim = 1.0f;   // of a layer over the desktop: what Android's rule leaves of its opacity (dimOverlays)
+        // while another window's layers lie in its part of the client target: the part without them (separate)
+        std::unique_ptr<Sheets> sheets;
+        bool separated = false;
+        int32_t targetX = 0, targetY = 0, targetW = 0, targetH = 0;   // its place in the client target it shows directly
         // the decoration (xdg-decoration): the broker's wish ("decoration ID server|client", the user's window bar) and what
         // the compositor does; a window it leaves to the client (or a compositor without the protocol) decorates itself:
         // the bridge draws its shadow and the band to resize it from, the broker's side its bar
@@ -625,6 +649,12 @@ struct WaylandFrameComposer::State {
     // why a layer of a task is in the client target (logged when it changes)
     std::set<int64_t> deviceLayers;
     std::set<int32_t> clientTasks;
+    struct ClientLayer {
+        int32_t window;   // 0: of the display
+        common::Rect frame;
+        bool opaque;
+    };
+    std::vector<ClientLayer> clientLayers;   // what the client target is composed of, bottom to top
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
     // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
@@ -1115,6 +1145,10 @@ struct WaylandFrameComposer::State {
     void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
     void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
+    void separate(Task* t, Buffer* target, Buffer* before);
+    const uint32_t* readable(Buffer* b);
+    void dropSheets(Task* t);
+    void dimOverlays(Display* display);
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
@@ -3381,7 +3415,10 @@ void State::destroyToplevel(Task* t) {
     for (auto& [id, p] : planes)
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
+    dropSheets(t);
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
+    if (t->targetAlpha != nullptr) wp_alpha_modifier_surface_v1_destroy(t->targetAlpha);
+    t->targetAlpha = nullptr, t->dim = 1.0f;
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
     wl_surface_destroy(t->target);
@@ -4531,6 +4568,192 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
     }
 }
 
+// The client target's pixels for the CPU, nullptr if they are not 32 bits a pixel in rows (mu held)
+const uint32_t* State::readable(Buffer* b) {
+    switch (b->key.format) {
+        case DRM_FORMAT_ABGR8888: case DRM_FORMAT_XBGR8888: case DRM_FORMAT_ARGB8888: case DRM_FORMAT_XRGB8888: break;
+        default: return nullptr;
+    }
+    if (b->key.modifier != DRM_FORMAT_MOD_LINEAR) return nullptr;
+    if (b->at == nullptr) {
+        const off_t size = lseek(b->fd.get(), 0, SEEK_END);
+        if (size <= 0 || static_cast<uint64_t>(size) < b->key.offsets[0] + uint64_t{b->key.strides[0]} * b->key.height) return nullptr;
+        void* at = mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_SHARED, b->fd.get(), 0);
+        if (at == MAP_FAILED) return nullptr;
+        b->at = at, b->mapped = static_cast<size_t>(size);
+    }
+    return reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(b->at) + b->key.offsets[0]);
+}
+
+void State::dropSheets(Task* t) {
+    if (t->sheets == nullptr) return;
+    for (Buffer& b : t->sheets->buffers) dropBuffer(&b);
+    t->sheets = nullptr, t->separated = false;
+}
+
+// SurfaceFlinger has one client target for the display, where Android's tasks lie over each other while the desktop shows
+// their windows side by side. Where a layer of another window is in this window's part of it (mu held), the window gets a copy
+// without it: transparent where the window has no such layer itself, and the last pixels it had where the other one covers its
+// own layer (NAMED LIMIT: that part stands still until it is uncovered). before: the client target it showed until now
+void State::separate(Task* t, Buffer* target, Buffer* before) {
+    const bool was = t->separated;
+    t->separated = false;
+    if (t->surface == nullptr || t->w <= 0 || t->h <= 0) return;
+    const auto clip = [t](const common::Rect& f) {
+        return common::Rect{std::clamp(f.left - t->x, 0, t->w), std::clamp(f.top - t->y, 0, t->h),
+                            std::clamp(f.right - t->x, 0, t->w), std::clamp(f.bottom - t->y, 0, t->h)};
+    };
+    std::vector<ClientLayer> in;
+    std::vector<int32_t> xs{0, t->w}, ys{0, t->h};
+    bool others = false;
+    for (const ClientLayer& c : clientLayers) {
+        const common::Rect f = clip(c.frame);
+        if (f.left >= f.right || f.top >= f.bottom) continue;
+        in.push_back({c.window, f, c.opaque});
+        others |= c.window != t->id;
+        xs.insert(xs.end(), {f.left, f.right}), ys.insert(ys.end(), {f.top, f.bottom});
+    }
+    const uint32_t* from = others ? readable(target) : nullptr;
+    if (from == nullptr) {
+        if (t->sheets != nullptr && !was && std::none_of(std::begin(t->sheets->buffers), std::end(t->sheets->buffers), [](const Buffer& b) { return b.busy; }))
+            dropSheets(t);
+        return;
+    }
+    // whose each cell between the layers' edges is
+    enum Cell : uint8_t { kFree, kOwn, kCovered, kOther };
+    for (auto* v : {&xs, &ys}) std::sort(v->begin(), v->end()), v->erase(std::unique(v->begin(), v->end()), v->end());
+    const size_t columns = xs.size() - 1, rows = ys.size() - 1;
+    std::vector<Cell> cells(columns * rows, kFree);
+    const auto at = [](const std::vector<int32_t>& v, int32_t x) { return static_cast<size_t>(std::lower_bound(v.begin(), v.end(), x) - v.begin()); };
+    for (const ClientLayer& c : in)
+        for (size_t y = at(ys, c.frame.top), y1 = at(ys, c.frame.bottom); y < y1; y++)
+            for (size_t x = at(xs, c.frame.left), x1 = at(xs, c.frame.right); x < x1; x++) {
+                Cell& cell = cells[y * columns + x];
+                if (c.window != t->id) cell = cell == kOwn || cell == kCovered ? kCovered : kOther;
+                else if (cell != kCovered || c.opaque) cell = kOwn;
+            }
+    std::unique_ptr<Sheets> old;   // of another size: its pixels are the last ones still
+    if (t->sheets != nullptr && (t->sheets->w != t->w || t->sheets->h != t->h)) old = std::move(t->sheets);
+    if (t->sheets == nullptr) {
+        auto n = std::make_unique<Sheets>();
+        n->w = t->w, n->h = t->h, n->size = static_cast<size_t>(t->w) * static_cast<size_t>(t->h);
+        const size_t bytes = n->size * 4;
+        ::android::base::unique_fd fd(memfd_create("ahl-sheets", MFD_CLOEXEC));
+        void* px = !fd.ok() || bytes * Sheets::kCount > INT32_MAX || ftruncate(fd.get(), static_cast<off_t>(bytes * Sheets::kCount)) != 0
+                           ? MAP_FAILED
+                           : mmap(nullptr, bytes * Sheets::kCount, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0);
+        if (px != MAP_FAILED) {
+            n->px = static_cast<uint32_t*>(px);
+            wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), static_cast<int32_t>(bytes * Sheets::kCount));
+            for (size_t i = 0; i < Sheets::kCount; i++) {
+                Buffer& b = n->buffers[i];
+                b.wl = wl_shm_pool_create_buffer(pool, static_cast<int32_t>(bytes * i), t->w, t->h, t->w * 4, WL_SHM_FORMAT_ARGB8888);
+                byWl[b.wl] = &b;
+                wl_buffer_add_listener(b.wl, &kBuffer, this);
+            }
+            wl_shm_pool_destroy(pool);
+            t->sheets = std::move(n);
+        }
+        if (!was && t->sheets != nullptr)
+            ALOGI("hwc3-wayland: task %d: other windows' layers in its part of the client target, shown without them", t->id);
+    }
+    if (t->sheets != nullptr) {
+        Sheets& s = *t->sheets;
+        size_t next = 0;
+        while (next < Sheets::kCount && (s.buffers[next].busy || (was && old == nullptr && next == s.shown))) next++;
+        if (next == Sheets::kCount) {   // the compositor holds them all: the window keeps the last one for this frame
+            t->separated = was && old == nullptr;
+            return;
+        }
+        // the window's last pixels: the last sheet's, else those of the client target it showed directly
+        const Sheets* last = old != nullptr ? old.get() : was ? &s : nullptr;
+        const uint32_t* kept = nullptr;
+        size_t keptStride = 0;
+        int32_t keptW = 0, keptH = 0;
+        bool swap = false, direct = false;
+        const auto swapped = [](const Buffer* b) { return b->key.format == DRM_FORMAT_ABGR8888 || b->key.format == DRM_FORMAT_XBGR8888; };
+        if (was && last != nullptr) {
+            kept = last->px + last->shown * last->size, keptStride = static_cast<size_t>(last->w), keptW = last->w, keptH = last->h;
+        } else if (before != nullptr && before != target && t->targetX >= 0 && t->targetY >= 0 && (kept = readable(before)) != nullptr) {
+            keptStride = before->key.strides[0] / 4, swap = swapped(before), direct = true;
+            keptW = std::min(t->targetW, static_cast<int32_t>(before->key.width) - t->targetX);
+            keptH = std::min(t->targetH, static_cast<int32_t>(before->key.height) - t->targetY);
+            kept += static_cast<size_t>(t->targetY) * keptStride + static_cast<size_t>(t->targetX);
+        }
+        const auto copy = [](uint32_t* to, const uint32_t* px, int32_t n, bool rgba) {
+            if (!rgba) { memcpy(to, px, static_cast<size_t>(n) * 4); return; }
+            for (int32_t i = 0; i < n; i++) to[i] = (px[i] & 0xff00ff00) | ((px[i] & 0xff) << 16) | ((px[i] >> 16) & 0xff);
+        };
+        uint32_t* to = s.px + next * s.size;
+        for (Buffer* b : {target, direct ? before : nullptr}) {
+            const dma_buf_sync begin{.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
+            if (b != nullptr) (void)ioctl(b->fd.get(), DMA_BUF_IOCTL_SYNC, &begin);
+        }
+        for (size_t row = 0; row < rows; row++)
+            for (int32_t y = ys[row]; y < ys[row + 1]; y++)
+                for (size_t column = 0; column < columns; column++) {
+                    const int32_t x = xs[column], n = xs[column + 1] - x;
+                    uint32_t* px = to + static_cast<size_t>(y) * static_cast<size_t>(t->w) + x;
+                    const Cell cell = cells[row * columns + column];
+                    int32_t got = 0;
+                    if (cell == kFree || cell == kOwn) {   // (free: transparent there, or a shadow of the window's layers)
+                        const int32_t dx = t->x + x, dy = t->y + y;
+                        const int32_t skip = std::clamp(-dx, 0, n);
+                        if (skip > 0) memset(px, 0, static_cast<size_t>(skip) * 4);
+                        got = skip;
+                        if (dy >= 0 && dy < static_cast<int32_t>(target->key.height)) {
+                            const int32_t most = std::clamp(static_cast<int32_t>(target->key.width) - dx - skip, 0, n - skip);
+                            if (most > 0)
+                                copy(px + skip, from + static_cast<size_t>(dy) * (target->key.strides[0] / 4) + dx + skip, most, swapped(target));
+                            got += most;
+                        }
+                    } else if (cell == kCovered && kept != nullptr && y < keptH && x < keptW) {
+                        got = std::min(n, keptW - x);
+                        copy(px, kept + static_cast<size_t>(y) * keptStride + x, got, swap);
+                    }
+                    if (got < n) memset(px + got, 0, static_cast<size_t>(n - got) * 4);
+                }
+        for (Buffer* b : {target, direct ? before : nullptr}) {
+            const dma_buf_sync end{.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ};
+            if (b != nullptr) (void)ioctl(b->fd.get(), DMA_BUF_IOCTL_SYNC, &end);
+        }
+        s.shown = next, t->separated = true;
+    }
+    if (old != nullptr)
+        for (Buffer& b : old->buffers) dropBuffer(&b);
+}
+
+// Android gives no touch to a window under another app's untouchable ones when these together are more opaque than
+// kObscuringMost (InputDispatcher, computeTouchOcclusionInfo: 1 - (1 - a)(1 - b) for each uid). The desktop's programs under
+// such layers get every click, so an app's layers that lie over each other are shown no more opaque than that (mu held)
+void State::dimOverlays(Display* display) {
+    std::map<int32_t, float> alpha;   // of a window: its most opaque layer
+    std::vector<Task*> over;
+    for (auto& [id, t] : tasks)
+        if (t->layer != nullptr && t->uid != 0 && (t->input & kNotTouchable)) over.push_back(t.get()), alpha[id] = 0;
+    if (over.empty() || alphaModifier == nullptr) return;
+    for (Layer* layer : display->getOrderedLayers())
+        if (auto a = alpha.find(windowOf(layer)); a != alpha.end()) a->second = std::max(a->second, std::clamp(layer->getPlaneAlpha(), 0.0f, 1.0f));
+    std::sort(over.begin(), over.end(), [](const Task* a, const Task* b) { return a->z < b->z; });
+    for (size_t i = 0; i < over.size(); i++) {
+        Task* t = over[i];
+        float through = 1.0f;   // what the layers of its app under it let through
+        for (size_t j = 0; j < i; j++) {
+            const Task* o = over[j];
+            if (o->uid == t->uid && o->x < t->x + t->w && t->x < o->x + o->w && o->y < t->y + t->h && t->y < o->y + o->h)
+                through *= 1.0f - alpha[o->id] * o->dim;
+        }
+        const float most = std::clamp(1.0f - (1.0f - kObscuringMost) / std::max(through, 1e-3f), 0.0f, 1.0f);
+        const float dim = alpha[t->id] > most + 0.004f ? most / alpha[t->id] : 1.0f;
+        if (std::fabs(dim - t->dim) < 0.002f) continue;
+        ALOGI("hwc3-wayland: task %d: with its app's layers under it more opaque than Android allows over other apps: %.2f of its opacity",
+              t->id, static_cast<double>(dim));
+        t->dim = dim, t->dirty = true;
+        for (auto& [id, p] : planes)
+            if (p->task == t->id) p->dirty = true;
+    }
+}
+
 // a task's window as the last frame has it, in one commit of its toplevel (mu held; the window is configured): the
 // toplevel's own surface is its base (a transparent pixel, or the shadow and band of a window that decorates itself), over it
 // its planes and the target surface with the task's part of the client target while layers of the task are in it
@@ -4618,7 +4841,7 @@ void State::commit(Task* t) {
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
             wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
-            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, UINT32_MAX);
+            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, multiplier(t->dim));
             if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);   // RGB
             p->colorSurface = nullptr;
         } else {
@@ -4643,8 +4866,7 @@ void State::commit(Task* t) {
                 p->colorSurface = nullptr;
             }
             if (p->alphaSurface != nullptr)   // the plane alpha, as SurfaceFlinger's blending applies it (validateDisplay)
-                wp_alpha_modifier_surface_v1_set_multiplier(
-                        p->alphaSurface, static_cast<uint32_t>(std::lround(static_cast<double>(p->alpha) * UINT32_MAX)));
+                wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, multiplier(p->alpha * t->dim));
         }
         wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
         wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),
@@ -4671,11 +4893,16 @@ void State::commit(Task* t) {
         wl_subsurface_place_above(t->targetSub, below);
         t->order = ids;
     }
-    Buffer* target = t->client && last != nullptr && last->wl != nullptr ? last : nullptr;
+    if (t->dim < 1.0f && t->targetAlpha == nullptr && alphaModifier != nullptr) t->targetAlpha = wp_alpha_modifier_v1_get_surface(alphaModifier, t->target);
+    if (t->targetAlpha != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(t->targetAlpha, multiplier(t->dim));
+    const bool separated = t->client && t->separated && t->sheets != nullptr;
+    Buffer* target = separated ? &t->sheets->buffers[t->sheets->shown]
+                     : t->client && last != nullptr && last->wl != nullptr ? last : nullptr;
     if (target != nullptr) {
         wl_surface_attach(t->target, target->wl, 0, 0);
-        wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(t->x), wl_fixed_from_int(t->y), wl_fixed_from_int(t->w),
-                               wl_fixed_from_int(t->h));
+        wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(separated ? 0 : t->x), wl_fixed_from_int(separated ? 0 : t->y),
+                               wl_fixed_from_int(t->w), wl_fixed_from_int(t->h));
+        if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
         wp_viewport_set_destination(t->targetViewport, logical(t->w), logical(t->h));
         wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
         target->busy = true;
@@ -5121,6 +5348,7 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
     s.validated = true;
     s.deviceLayers.clear();
     s.clientTasks.clear();
+    s.clientLayers.clear();
     s.noteAppWindows(display);
     const auto bounds = s.bounds(display);
     std::map<int32_t, std::vector<common::Rect>> client;   // the frames of a task's layers in the client target so far
@@ -5129,7 +5357,13 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = s.windowOf(layer);
         const auto task = bounds.find(id);
-        if (task == bounds.end()) continue;
+        const auto drawn = [&s, layer](int32_t window) {
+            s.clientLayers.push_back({window, layer->getDisplayFrame(), layer->getBlendMode() == common::BlendMode::NONE && layer->getPlaneAlpha() >= 1.0f});
+        };
+        if (task == bounds.end()) {
+            if (layer->getCompositionType() == Composition::CLIENT) drawn(0);
+            continue;
+        }
         const char* reason = s.clientReason(layer, task->second, client[id]);
         if (reason == nullptr && ++subsurfaces[id] > kPlanesMost) reason = "more layers than a window has subsurfaces";
         const auto before = s.why.find(layer->getId());
@@ -5142,6 +5376,7 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
             continue;
         }
         client[id].push_back(layer->getDisplayFrame());
+        drawn(id);
         s.clientTasks.insert(id);
         if (layer->getCompositionType() != Composition::CLIENT)
             outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
@@ -5220,8 +5455,11 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     for (auto& [id, t] : s.tasks) {
         const bool client = s.clientTasks.count(id) != 0;
         if (client != t->client || client) t->dirty = true;   // the client target is new with every frame that has one
+        if (client && target != nullptr) s.separate(t.get(), target, t->client ? prev : nullptr);
+        else t->separated = false;
         t->client = client;
     }
+    s.dimOverlays(display);
     // the window whose frame tells the display's vsyncs: the one with the keyboard, else the first one shown, when this
     // frame has something for it
     State::Task* paced = nullptr;

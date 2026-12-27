@@ -1,5 +1,5 @@
 # slowstart.py WORLD: the stand-in of the world for slowstart.sh, in the place of device-world.sh: serves once WORLD/go is there and answers each command
-# with its words and status 0, or ends when WORLD/die is there. Its pid goes to WORLD/worlds.
+# with its words and status 0, or ends when WORLD/die is there; when WORLD/REASON.restart is there it ends for a restart (run/restart), as device-world.sh. Its pid goes to WORLD/worlds.
 import fcntl, os, socket, sys, time
 
 world, run, shell, log = sys.argv[1], os.environ["AHL_RUN"], os.environ["AHL_SHELL"], os.environ["AHL_LOG"]
@@ -13,6 +13,7 @@ while not os.path.exists(world + "/go"):
 os.makedirs(run + "/sock", exist_ok=True)
 os.makedirs(shell, exist_ok=True)
 def listen(path, kind):
+    if os.path.exists(path): os.unlink(path)
     s = socket.socket(socket.AF_UNIX, kind)
     s.bind(path)
     s.listen()
@@ -20,10 +21,19 @@ def listen(path, kind):
 commands = listen(run + "/sock/ahl.sock", socket.SOCK_SEQPACKET)
 others = [listen(run + "/sock/shell.sock", socket.SOCK_STREAM), listen(shell + "/broker.sock", socket.SOCK_STREAM)]
 with open(log + "/broker.log", "a") as f: f.write("broker: serving /\n")
-commands.settimeout(60)
+commands.settimeout(0.05)
+idle = time.monotonic() + 60
 while True:
+    for reason in ("zygote", "restart"):
+        if os.path.exists(f"{world}/{reason}.restart"):
+            os.unlink(f"{world}/{reason}.restart")
+            with open(run + "/restart", "w") as f: f.write(reason + "\n")
+            sys.exit(0)
     try: c, _ = commands.accept()
-    except TimeoutError: sys.exit(0)
+    except TimeoutError:
+        if time.monotonic() > idle: sys.exit(0)
+        continue
+    idle = time.monotonic() + 60
     words = c.recv(65536)
     c.send(b"o" + words.replace(b"\0", b" ") + b"\n")
     c.send(b"r0")

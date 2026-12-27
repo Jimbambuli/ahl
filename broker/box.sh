@@ -98,6 +98,8 @@ if [ "$role" = hal ]; then
   ie=(); mapfile -t ie < $WP/environ
   # its SELinux domain as init gives it (AHL_HAL_DOMAIN): its own checks (keystore2's) are AOSP's policy's decisions in it
   [ -n "$AHL_HAL_DOMAIN" ] && ie+=(AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=$AHL_HAL_DOMAIN)
+  # SurfaceFlinger draws the buffers of every app: minigbm asks its GPU driver before it takes one
+  [ -z "$AHL_HAL_COMPOSES" ] || ie+=(MINIGBM_IMPORT_CHECKS_GPU=1)
   # thread priorities without rights as in the broker; with "capabilities CHOWN" also a change of owner the sandbox cannot represent; system programs only (a vendor namespace does not reach /system/lib64)
   # In a Flatpak also its uid (jni/ids_device.c), which the portal does not map
   pl=; if [ "${1#/vendor/}" = "$1" ]; then pl=${FP:+/system/lib64/libahl_d_ids.so:}/system/lib64/libahl_d_prio.so${AHL_HAL_CHOWN:+:/system/lib64/libahl_d_owner.so}

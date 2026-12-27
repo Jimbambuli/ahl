@@ -1,11 +1,11 @@
 #!/bin/bash
 # Smoke test "composer": the desktop's windows whatever an app shows and whatever the desktop's compositor does, in a KWin test session behind wlfault.py.
-# Covers slow GPU work of one app, another app's task named on a layer, buffers the desktop cannot read or of one memory described twice, many layers, buffers let go of
+# Covers slow GPU work of one app, another app's task named on a layer, buffers the desktop or the GPU driver cannot read or of one memory described twice, many layers, buffers let go of
 # after resizes and turns, a layer closed by the desktop, a modifier held while the focus comes, a compositor that hangs and one that is started again.
 # usage: composer.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env COMPOSER_STEPS: only these steps (default: all, in this order)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.ndktest; F=$T/own/bin/fakein; X=$XDG_RUNTIME_DIR
-STEPS=" ${COMPOSER_STEPS:-slow task refused same many buffers layer held hang restart} "
+STEPS=" ${COMPOSER_STEPS:-slow task refused odd same many buffers layer stack held hang restart} "; STEPS=${STEPS//,/ }
 step() { [[ $STEPS = *" $1 "* ]]; }
 rm -f $O/fault.in; mkfifo $O/fault.in
 python3 -I $B/wlfault.py $X/ahlfault $X/ahlworld $O/fault.in > $O/fault.txt 2>&1 & FP=$!
@@ -18,8 +18,10 @@ layers() { sh activity force-stop $N > /dev/null 2>&1; NL=$(wc -l < $L)   # WHAT
   local n=$(cat $L $WL/*.log 2> /dev/null | grep -c 'NDKT layers '); sh activity start-activity -W -n $N/.Main --es url layers --es what "$@" > $O/start-$1.txt 2>&1
   waitfor 'NDKT layers ' 30 $((n + 1)); R=$(cat $L $WL/*.log 2> /dev/null | grep -a 'NDKT layers ' | tail -1 | sed 's/.*NDKT layers //'); sleep 1; }
 since() { tail -n +$((NL + 1)) $L; }
-composer() { local p q; for p in $(pgrep -f composer3-service.ranchu); do [ "$(cat /proc/$p/comm)" != bash ] && [ "$(cat /proc/$p/comm)" != bwrap ] || continue; q=$p   # the HAL's process of this world
+native() { local p q; for p in $(pgrep -f $1); do [ "$(cat /proc/$p/comm)" != bash ] && [ "$(cat /proc/$p/comm)" != bwrap ] || continue; q=$p   # PROGRAM: the native service's process of this world
   while [ "${q:-0}" -gt 1 ]; do [ "$q" = "$BW" ] && { echo $p; return; }; q=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$q/status 2> /dev/null); done; done; }
+composer() { native composer3-service.ranchu; }
+flinger() { native /system/bin/surfaceflinger; }
 held() { ls -l /proc/$(composer)/fd 2> /dev/null | grep -c dmabuf; }   # the graphic buffers the composer holds
 whole() { chk "... $1: hello's window is still there, on the same connection" "seen $2 2a7f62 && [ \$(lines 'compositor.s connection broke') = 0 ]"; }
 install_apks $B/hello.apk; sh package install --abi x86_64 -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk >> $O/install.txt 2>&1
@@ -35,6 +37,10 @@ if step task; then layers task --ei task $T1
 if step refused; then echo refuse 100 30 > $O/fault.in; await 5 grep -q '^refuse 100' $O/fault.txt; layers small; sleep 1
   chk "a buffer the desktop cannot read is shown all the same ($R; $(since | grep -oE 'the compositor refused a buffer.*' | head -1))" "grep -q '^refused' $O/fault.txt && seen refused-colour ee5500"
   whole "after it" refused; echo refuse 0 0 > $O/fault.in; await 5 grep -q '^refuse 0' $O/fault.txt; fi
+if step odd; then S0=$(flinger); layers odd; sleep 2
+  chk "a buffer whose rows the GPU driver does not take is refused, SurfaceFlinger goes on ($R; $(cat $L $WL/*.log | grep -oE 'AB24 100x30 with rows of.*' | head -1))" \
+    "grep -q '^odd 1' <<< '$R' && cat $L $WL/*.log | grep -q 'AB24 100x30 with rows of 404 bytes: no layout of' && [ -n '$S0' ] && [ \"\$(flinger)\" = '$S0' ]"
+  whole "after it" odd; layers small; chk "... and the next app's layer is shown" "seen odd-next ee5500"; fi
 if step same; then layers same; chk "one memory described as a small, then as a large buffer ($R)" "grep -q '^same 2;' <<< '$R'"; whole "after it" same
   chk "... the large one is shown, not the small one stretched" "seen same-colour aa8822"; fi
 if step many; then layers many; S=$(since | grep -oE 'task [0-9]+: [0-9]+ subsurfaces' | awk '{if ($3 > m) m = $3} END {print m + 0}')
@@ -56,6 +62,15 @@ if step layer; then
   echo closelayer > $O/fault.in; await 5 grep -q '^closed' $O/fault.txt; sleep 3
   chk "picture-in-picture whose layer the desktop closed comes back" "[ $PIP = 0 ] && grep -q '^closed' $O/fault.txt && seen pip-back d81b60"
   sh activity force-stop $N > /dev/null 2>&1
+fi
+if step stack; then
+  sh package install --abi x86_64 -S $(stat -c %s $B/prov.apk) < $B/prov.apk >> $O/install.txt 2>&1; V=io.github.jimbambuli.ahl.prov
+  sh appops set $V SYSTEM_ALERT_WINDOW allow >> $O/install.txt 2>&1
+  sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n $V/io.github.jimbambuli.ahl.hello.Rcv --es kind stack > $O/start-stack.txt 2>&1
+  waitfor "RCV $V overlay shown stack" 10; sleep 2; spectacle -b -n -f -o $O/shot-stack.png > /dev/null 2>&1
+  R=$(python3 -I -c "import sys; from PIL import Image; print(*Image.open(sys.argv[1]).convert('RGB').getpixel((1200, 1060)))" $O/shot-stack.png 2>&1)   # (over KWin's black background)
+  chk "three untouchable overlays of an app over each other, each of alpha 0.7: no more opaque than Android's 0.8 together (red on black: $R)" "awk '{exit !(\$1 >= 196 && \$1 <= 208 && \$2 < 8 && \$3 < 8)}' <<< '$R'"
+  sh activity force-stop $V > /dev/null 2>&1
 fi
 if step held; then
   $T/own/bin/testlaunch $P > $O/launch.txt 2>&1 & LP=$!   # a window of the desktop's own takes the focus

@@ -277,6 +277,7 @@ final class Hals {
 
     /** init's "restart NAME": a running service is killed and starts again (its sandbox ends with its launcher); one about to restart is left to that; a name not started here is none of this world. As init, it returns after the killed process group is reaped, so onrestart commands find the service about to restart, not its next process. */
     private static void restart(String name) {
+        if (name.equals("zygote")) { restartZygote(); return; }
         Rc s = STARTED.get(name);
         Process p = s == null ? null : s.process;
         if (p == null || !p.isAlive()) return;
@@ -284,6 +285,14 @@ final class Hals {
         p.destroyForcibly();
         try { p.waitFor(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         reaped(s, p);
+    }
+
+    /** init's "restart --only-if-running zygote" (surfaceflinger.rc): system_server and every app end with zygote and start anew. The broker is both, so the world does: init's reboot, which `ahl` answers with the next world. Not while Android shuts down or the session ends. */
+    private static void restartZygote() {
+        if (!SystemZygote.serves || !android.os.SystemProperties.get("sys.shutdown.requested").isEmpty() || !SessionEnd.mayStart()) return;
+        D.warn("hals: zygote restarts, and the world with it");
+        try { android.os.SystemProperties.set("sys.powerctl", "reboot,ahl-zygote"); }
+        catch (RuntimeException e) { D.warn("hals: sys.powerctl: " + e); }
     }
 
     /** init.svc.NAME (Service::NotifyStateChange), which AOSP reads (SystemService.isRunning: IdmapDaemon starts idmap2d only when it is not running) */
@@ -369,6 +378,7 @@ final class Hals {
         if (s.chown) pb.environment().put("AHL_HAL_CHOWN", "1");
         if (s.kill) pb.environment().put("AHL_HAL_PIDS", "1");
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");
+        if (s.name.equals("surfaceflinger")) pb.environment().put("AHL_HAL_COMPOSES", "1");
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");
