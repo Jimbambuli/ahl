@@ -137,11 +137,11 @@ final class DeviceLife {
         catch (Exception e) { D.warn("broker: why the world stays: " + e); return new java.util.ArrayList<>(); }
     }
 
-    /** The reasons as the user reads them, a line each, in AHL Settings' words; that AHL Settings itself is open says nothing. */
+    /** The reasons as the user reads them, a line each, in AHL Settings' words; that AHL Settings itself is open counts only where nothing else does. */
     static java.util.List<String> lines(java.util.List<Reason> reasons) {
         java.util.List<String> l = why(reasons);
         if (AppConfig.background().equals("always")) l.add(AppConfig.text("life_always", "Set to always keep running"));
-        if (l.isEmpty()) l.add(AppConfig.text("life_none", "Nothing left to do: AHL ends by itself"));
+        if (l.isEmpty()) l.add(AppConfig.text("life_none", "Only AHL Settings is open"));
         return l;
     }
     static java.util.List<String> why(java.util.List<Reason> reasons) {
