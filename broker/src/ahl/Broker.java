@@ -265,6 +265,7 @@ final class Broker {
         vm.getMethod("clearGrowthLimit").invoke(vm.getMethod("getRuntime").invoke(null));
         AppConfig.logs(true);
         sm = new Sm(); Broker.sockDir = sockDir;
+        DesktopTray.early();
         own("apexservice", new ApexService("/apex/apex-info-list.xml"));
         own("ahl.audio_devices", new AudioDevices());
         // an app thread's priority the kernel refuses (setpriority of libahl_d_rt asks here): libahl_d_prio's ahl_raise keeps it without effect; without the service HandlerThread.run throws in the app

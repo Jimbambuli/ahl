@@ -422,6 +422,23 @@ final class AppConfig {
         } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
         return String.format(english, args);
     }
+    /** AHL Settings' texts before the PackageManager runs, from its APK in the world's language: name and English text by turns. */
+    static String[] early(String... named) {
+        String[] r = new String[named.length / 2];
+        for (int i = 0; i < r.length; i++) r[i] = named[2 * i + 1];
+        try {
+            android.content.res.AssetManager m = android.content.res.AssetManager.class.getConstructor().newInstance();
+            if ((Integer) m.getClass().getMethod("addAssetPath", String.class).invoke(m, "/product/priv-app/AhlSettings/AhlSettings.apk") == 0) return r;
+            android.content.res.Configuration c = new android.content.res.Configuration();
+            c.setLocale(java.util.Locale.getDefault());
+            android.content.res.Resources x = new android.content.res.Resources(m, new android.util.DisplayMetrics(), c);
+            for (int i = 0; i < r.length; i++) {
+                int id = x.getIdentifier(named[2 * i], "string", STARTER);
+                if (id != 0) r[i] = x.getString(id);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) { D.warn("broker: AHL Settings' texts: " + e); }
+        return r;
+    }
     static String label(String pkg) {
         android.content.pm.PackageManager pm = SystemServices.ctx.getPackageManager();
         android.content.pm.ApplicationInfo i = info(pm, pkg);

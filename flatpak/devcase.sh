@@ -122,8 +122,8 @@
 #   quit   the desktop's «Quit» as Plasma's background apps call it: ActivateAction("quit") of org.freedesktop.Application at
 #          the app ID, which the broker owns without a further right; the world shuts down, every process ends; the instances
 #          xdg-desktop-portal's background monitor lists (KDE's backend, KWin of the session) (natively the part quit)
-#   tray   a system tray on the session bus (tests/smoke/trayhost.py) gets AHL's icon through the manifest's right, reads the menu;
-#          its «Quit AHL» ends the world (natively the parts tray and quit)
+#   tray   a system tray on the session bus (tests/smoke/trayhost.py) and KDE's portal with its list of background apps: AHL's icon is there before
+#          Plasma would show one of its own, without a window (ahl boot) and with one, and stays until the world is gone (devtray.sh; natively the parts tray and quit)
 #   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
@@ -398,10 +398,11 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
       echo phase1 > '$O'/phase; date +%s%3N > '$O'/t0
       timeout 150 flatpak run --user --branch='$BR' --env=AHL_LOGS=verbose --command=ahl '$ID' --uri io.github.jimbambuli.ahl.settings > '$O'/start1.txt 2>&1; echo "rc $?" >> '$O'/start1.txt
       date +%s%3N > '$O'/t1; touch '$O'/start-done ) & fi
-  if [ '$C' = quit ]; then   # xdg-desktop-portal with KDE'"'"'s backend (its background monitor); the desktop'"'"'s «Quit» once in.sh asks (OUTDIR/quit-want)
+  if [ '$C' = quit ] || [ '$C' = tray ]; then   # xdg-desktop-portal with KDE'"'"'s backend (its background monitor); the desktop'"'"'s «Quit» once in.sh asks (OUTDIR/quit-want)
     mkdir -p '$O'/cfg/xdg-desktop-portal; printf "[preferred]\ndefault=kde\n" > '$O'/cfg/xdg-desktop-portal/portals.conf
     dbus-update-activation-environment WAYLAND_DISPLAY XDG_CONFIG_HOME='$O'/cfg LANG=en_US.UTF-8 XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=wayland
     dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.StartServiceByName string:org.freedesktop.portal.Desktop uint32:0 > '$O'/xdp-start.txt 2>&1
+    [ '$C' = tray ] ||
     ( for i in $(seq 1200); do [ -e '$O'/quit-want ] && break; sleep 0.25; done
       owner() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner '$ID' 2>&1; }
       owner > '$O'/quit-owner.txt
@@ -410,11 +411,7 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
       flatpak ps --columns=instance,application,pid > '$O'/instances.txt 2>&1
       timeout 30 gdbus call --session --dest '$ID' --object-path /io/github/Jimbambuli/AHL --method org.freedesktop.Application.ActivateAction quit "[]" "{}" > '$O'/quit.txt 2>&1; echo "rc $?" >> '$O'/quit.txt
       for i in $(seq 300); do owner | grep -q false && break; sleep 0.1; done; owner > '$O'/quit-owner2.txt; : > '$O'/quit-done ) & fi
-  if [ '$C' = tray ]; then   # the desktop'"'"'s tray once the world runs, its click on «Quit AHL» (OUTDIR/quit-want)
-    ( for i in $(seq 1200); do [ -e '$O'/quit-want ] && break; sleep 0.25; done
-      mkfifo '$O'/tray.in; python3 -I '$S'/trayhost.py < '$O'/tray.in > '$O'/tray.txt 2>&1 & exec 5> '$O'/tray.in
-      line() { for i in $(seq 200); do grep -q "$1" '$O'/tray.txt && break; sleep 0.1; done; }
-      line "^icon"; echo menu >&5; line "^end"; echo "click Quit AHL" >&5; line "^gone"; exec 5>&-; : > '$O'/quit-done ) & fi
+  [ '$C' != tray ] || bash '$F'/devtray.sh '$O' '$S' '$ID' '$BR' > '$O'/devtray.log 2>&1 &
   if [ '$C' = arm64win ] || [ '$C' = microg ] || [ '$C' = gamepad ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -1137,7 +1134,10 @@ PY"
     grep -o "'instance': <'[^']*'>" $O/background.txt | sort -u | wc -l | sed 's/^/background apps of AHL (instances): /' >> $O/summary.txt;;
   tray)
     chk "the tray has AHL's icon (a name of the desktop's icon theme) and its menu" "grep -q '^item .* /StatusNotifierItem' $O/tray.txt && grep -q '^icon $ID-symbolic ' $O/tray.txt && grep -q 'enabled Quit AHL' $O/tray.txt"
-    chk "... Quit AHL: AOSP's shutdown, the world ends" "grep -q 'the user ends AHL (the tray)' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && grep -qx ended $O/quit-end.txt";;
+    chk "KDE's portal lists AHL among the background apps in both worlds" "[ \$(grep -c '^world.*: background' $O/steps.txt) = 2 ]"
+    chk "no icon of Plasma's own while a world starts, runs without a window and ends ($(awk '/^left/ {a = 1} /^phase world/ {a = 0} /^plasma .* shown/ && !a' $O/tray.txt | wc -l) times)" "! awk '/^left/ {a = 1} /^phase world/ {a = 0} /^plasma .* shown/ && !a {f = 1} END {exit !f}' $O/tray.txt"
+    chk "... Quit AHL: AOSP's shutdown, the world ends, its icon with it" "grep -q 'the user ends AHL (the tray)' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && [ \$(grep -c 'ended$' $O/steps.txt) = 2 ]"
+    sed -n 's/^after /after the end /p' $O/steps.txt >> $O/summary.txt;;
   crash)
     chk "ahl list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
     chk "the broker is killed (as a crash ends it); the next command, at once, starts the services anew by itself and is answered" \

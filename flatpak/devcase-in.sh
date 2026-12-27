@@ -28,7 +28,15 @@ if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2; touch $O/splash-stop
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; cp /app/ahl/broker/system-services.txt $O/; exit 0
 fi
-if [ "$C" = quit ] || [ "$C" = tray ]; then D=$2; unset AHL_HOME
+if [ "$C" = tray ]; then D=$2; unset AHL_HOME AHL_SPLASH   # devtray.sh starts and ends the worlds; here only what needs a sandbox of theirs
+  sed -n 's/^instance-id=//p' /.flatpak-info > $O/instance; touch $O/tray-want
+  for i in $(seq 1800); do [ -e $O/close-want ] && break; [ -e $O/quit-done ] && break; sleep 0.1; done
+  export AHL_HOME=$D AHL_B=$B; . $B/layout.sh; ahl_layout $D
+  timeout 60 bash $B/box.sh am cmd cmd activity force-stop io.github.jimbambuli.ahl.settings > $O/close.txt 2>&1; touch $O/close-done
+  for i in $(seq 1200); do [ -e $O/quit-done ] && break; sleep 0.1; done
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+if [ "$C" = quit ]; then D=$2; unset AHL_HOME
   t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
   touch $O/quit-want; for i in $(seq 600); do [ -e $O/quit-done ] && break; sleep 0.1; done
   for i in $(seq 300); do flock -n $D/broker.lock true && break; sleep 0.1; done
