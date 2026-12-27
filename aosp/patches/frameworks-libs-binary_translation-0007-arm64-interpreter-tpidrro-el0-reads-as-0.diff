@@ -1,0 +1,27 @@
+arm64 interpreter: TPIDRRO_EL0 reads as 0
+
+diff --git a/decoder/include/berberis/decoder/arm64/decoder.h b/decoder/include/berberis/decoder/arm64/decoder.h
+index 705f1fa..570cf60 100644
+--- a/decoder/include/berberis/decoder/arm64/decoder.h
++++ b/decoder/include/berberis/decoder/arm64/decoder.h
+@@ -486,6 +486,7 @@ class Decoder {
+     // Values are computed from the op-field decomposition via SysRegEncoding() so an
+     // encoding can never diverge from its (op0,op1,CRn,CRm,op2) tuple.
+     kTpidrEl0 = SysRegEncoding(3, 3, 13, 0, 2),  // TPIDR_EL0
++    kTpidrroEl0 = SysRegEncoding(3, 3, 13, 0, 3),  // TPIDRRO_EL0
+     kNzcv = SysRegEncoding(3, 3, 4, 2, 0),       // NZCV
+     kFpcr = SysRegEncoding(3, 3, 4, 4, 0),       // FPCR
+     kFpsr = SysRegEncoding(3, 3, 4, 4, 1),       // FPSR
+diff --git a/interpreter/arm64/interpreter.h b/interpreter/arm64/interpreter.h
+index 4bd3b63..87d1b4e 100644
+--- a/interpreter/arm64/interpreter.h
++++ b/interpreter/arm64/interpreter.h
+@@ -527,6 +527,8 @@ class Interpreter {
+     switch (sysreg) {
+       case Decoder::SystemReg::kTpidrEl0:
+         return state_->tls;
++      case Decoder::SystemReg::kTpidrroEl0:
++        return 0;  // Linux gives it to 32-bit processes only
+       case Decoder::SystemReg::kNzcv: {
+         // Convert internal flags to NZCV format: N[31] Z[30] C[29] V[28].
+         uint32_t nzcv = 0;

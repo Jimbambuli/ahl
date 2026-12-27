@@ -1,0 +1,704 @@
+arm64 interpreter: FP to integer raises IOC and IXC, and rounds as the instruction says
+
+FCVTN*, FCVTA* used the current rounding mode, and no conversion told that it was inexact or did not fit.
+
+diff --git a/heavy_optimizer/arm64/fp_vectors_to_int_test.cc b/heavy_optimizer/arm64/fp_vectors_to_int_test.cc
+new file mode 100644
+index 0000000..12a8634
+--- /dev/null
++++ b/heavy_optimizer/arm64/fp_vectors_to_int_test.cc
+@@ -0,0 +1,219 @@
++/*
++ * Copyright (C) 2026 utzcoz
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++// Results of Arm for floating point to integer: rounding, IOC and IXC.
++// The operands are those of a random comparison with qemu (Cortex-A76) that differed before.
++
++#include "fp_vectors_test.h"
++
++namespace berberis {
++
++namespace {
++
++constexpr FpVector kToInt[] = {
++    // fcvtns x9,s1; fmov d0,x9
++    {{0x9e200029, 0x9e670120, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7fffffffffffffff, 0x0},
++     0x1},
++    // fcvtnu v0.2s,v1.2s
++    {{0x2e21a820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcvtnu v0.2s,v1.2s
++    {{0x2e21a820, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcvtnu v0.2s,v1.2s
++    {{0x2e21a820, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcvtnu v0.2s,v1.2s
++    {{0x2e21a820, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0xffffffff, 0x0},
++     0x1},
++    // fcvtas w9,d1; fmov d0,x9
++    {{0x1e640029, 0x9e670120, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x80000000, 0x0},
++     0x1},
++    // fcvtau v0.2d,v1.2d
++    {{0x6e61c820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtau v0.2d,v1.2d
++    {{0x6e61c820, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtau v0.2d,v1.2d
++    {{0x6e61c820, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtau v0.2d,v1.2d
++    {{0x6e61c820, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtps x9,d1; fmov d0,x9
++    {{0x9e680029, 0x9e670120, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x8000000000000000, 0x0},
++     0x1},
++    // fcvtms v0.4s,v1.4s
++    {{0x4e21b820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x800000007fffffff, 0xffffffff00000000},
++     0x11},
++    // fcvtms v0.4s,v1.4s
++    {{0x4e21b820, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x800000007fffffff, 0xffffffff00000000},
++     0x11},
++    // fcvtms v0.4s,v1.4s
++    {{0x4e21b820, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x800000007fffffff, 0xffffffff00000000},
++     0x11},
++    // fcvtms v0.4s,v1.4s
++    {{0x4e21b820, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x800000007fffffff, 0xffffffff00000000},
++     0x11},
++    // fcvtzs w9,s1; fmov d0,x9
++    {{0x1e380029, 0x9e670120, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7fffffff, 0x0},
++     0x1},
++    // fcvtzu x9,d1; fmov d0,x9
++    {{0x9e790029, 0x9e670120, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x1},
++    // fcvtzs x9,s1,#13; fmov d0,x9
++    {{0x9e18cc29, 0x9e670120, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x7fffffffffffffff, 0x0},
++     0x1},
++    // fcvtzs v0.2d,v1.2d,#20
++    {{0x4f6cfc20, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x8000000000000000, 0x0},
++     0x11},
++    // fcvtzu v0.2d,v1.2d
++    {{0x6ee1b820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtzu v0.2d,v1.2d
++    {{0x6ee1b820, 0xd503201f, 0xd503201f},
++     0x00400000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtzu v0.2d,v1.2d
++    {{0x6ee1b820, 0xd503201f, 0xd503201f},
++     0x00800000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++    // fcvtzu v0.2d,v1.2d
++    {{0x6ee1b820, 0xd503201f, 0xd503201f},
++     0x00c00000,
++     {0xe79eb6f47f800000, 0xba2a4eefff812345},
++     {0x3f0548dc5e16851d, 0x180ccf2ec40ac4ac},
++     {0x3ab8f9dc943b8a08, 0x807fffff3a36cac5},
++     {0x0, 0x0},
++     0x11},
++};
++
++}  // namespace
++
++TEST_F(Arm64FpVectorTest, ToInt) {
++  for (const FpVector& v : kToInt) Check(v);
++}
++
++}  // namespace berberis
+diff --git a/interpreter/arm64/interpreter.h b/interpreter/arm64/interpreter.h
+index 2f1e1d6..9bc284d 100644
+--- a/interpreter/arm64/interpreter.h
++++ b/interpreter/arm64/interpreter.h
+@@ -3579,7 +3579,7 @@ class Interpreter {
+         }
+         // fp_val * 2^fbits is exact in double for every source format.
+         state_->cpu.x[args.rd] =
+-            FpToInt(std::ldexp(fp_val, args.fbits), args.sf ? 64 : 32, false, FpRound::kZero);
++            FpToInt(fp_val, args.sf ? 64 : 32, false, FpRound::kZero, args.fbits);
+         break;
+       }
+       case Op::kFcvtzu: {
+@@ -3596,7 +3596,7 @@ class Interpreter {
+           memcpy(&fp_val, &state_->cpu.v[args.rn], 8);
+         }
+         state_->cpu.x[args.rd] =
+-            FpToInt(std::ldexp(fp_val, args.fbits), args.sf ? 64 : 32, true, FpRound::kZero);
++            FpToInt(fp_val, args.sf ? 64 : 32, true, FpRound::kZero, args.fbits);
+         break;
+       }
+     }
+@@ -3835,31 +3835,6 @@ class Interpreter {
+     // defined and on x86 typically returns INT_MIN (the "indefinite" CVTTSD2SI
+     // result), which mis-saturates positive overflow.  Apply explicit ARM
+     // saturation instead.
+-    auto sat_to_int32 = [](double r) -> int32_t {
+-      if (std::isnan(r)) return 0;
+-      if (r >= 0x1p31) return INT32_MAX;   // r >= 2^31  (= INT32_MAX + 1)
+-      if (r < -0x1p31) return INT32_MIN;   // r < -2^31  (= INT32_MIN exact)
+-      return static_cast<int32_t>(r);
+-    };
+-    auto sat_to_int64 = [](double r) -> int64_t {
+-      if (std::isnan(r)) return 0;
+-      if (r >= 0x1p63) return INT64_MAX;   // r >= 2^63
+-      if (r < -0x1p63) return INT64_MIN;
+-      return static_cast<int64_t>(r);
+-    };
+-    auto sat_to_uint32 = [](double r) -> uint32_t {
+-      if (std::isnan(r)) return 0;
+-      if (r <= 0.0) return 0;              // ARM unsigned: FP <= 0 -> 0
+-      if (r >= 0x1p32) return UINT32_MAX;
+-      return static_cast<uint32_t>(r);
+-    };
+-    auto sat_to_uint64 = [](double r) -> uint64_t {
+-      if (std::isnan(r)) return 0;
+-      if (r <= 0.0) return 0;
+-      if (r >= 0x1p64) return UINT64_MAX;
+-      return static_cast<uint64_t>(r);
+-    };
+-
+     if ((rmode == 0b00 || rmode == 0b01 || rmode == 0b10) &&
+         (opcode == 0b000 || opcode == 0b001)) {
+       bool is_signed = (opcode == 0b000);
+@@ -3867,6 +3842,7 @@ class Interpreter {
+       double dval = 0;
+       if (args.ftype == 0b00) {
+         float f; memcpy(&f, &state_->cpu.v[args.rn], 4);
++        FpCheckFlushedInputs({f});
+         dval = f;
+       } else if (args.ftype == 0b01) {
+         memcpy(&dval, &state_->cpu.v[args.rn], 8);
+@@ -3875,17 +3851,10 @@ class Interpreter {
+         dval = static_cast<double>(FpHalfToSingle(h));  // fp16 widen is exact
+       } else { Undefined(); return; }
+       // Apply rounding
+-      double rounded;
+-      if (rmode == 0b00) rounded = rint(dval);        // nearest, ties to even
+-      else if (rmode == 0b01) rounded = ceil(dval);    // toward +inf
+-      else rounded = floor(dval);                       // toward -inf
+-      if (is_signed) {
+-        if (args.sf) result = static_cast<uint64_t>(sat_to_int64(rounded));
+-        else result = static_cast<uint64_t>(static_cast<uint32_t>(sat_to_int32(rounded)));
+-      } else {
+-        if (args.sf) result = sat_to_uint64(rounded);
+-        else result = sat_to_uint32(rounded);
+-      }
++      const FpRound mode = rmode == 0b00   ? FpRound::kNearest
++                           : rmode == 0b01 ? FpRound::kPlusInf
++                                           : FpRound::kMinusInf;
++      result = FpToInt(dval, args.sf ? 64 : 32, !is_signed, mode);
+       if (args.rd < 31) {
+         state_->cpu.x[args.rd] = args.sf ? result : (result & 0xFFFFFFFFULL);
+       }
+@@ -3900,6 +3869,7 @@ class Interpreter {
+       double dval = 0;
+       if (args.ftype == 0b00) {
+         float f; memcpy(&f, &state_->cpu.v[args.rn], 4);
++        FpCheckFlushedInputs({f});
+         dval = f;
+       } else if (args.ftype == 0b01) {
+         memcpy(&dval, &state_->cpu.v[args.rn], 8);
+@@ -3908,14 +3878,7 @@ class Interpreter {
+         dval = static_cast<double>(FpHalfToSingle(h));  // fp16 widen is exact
+       } else { Undefined(); return; }
+       // Round to nearest, ties away from zero
+-      double rounded = round(dval);
+-      if (is_signed) {
+-        if (args.sf) result = static_cast<uint64_t>(sat_to_int64(rounded));
+-        else result = static_cast<uint64_t>(static_cast<uint32_t>(sat_to_int32(rounded)));
+-      } else {
+-        if (args.sf) result = sat_to_uint64(rounded);
+-        else result = sat_to_uint32(rounded);
+-      }
++      result = FpToInt(dval, args.sf ? 64 : 32, !is_signed, FpRound::kTiesAway);
+       if (args.rd < 31) {
+         state_->cpu.x[args.rd] = args.sf ? result : (result & 0xFFFFFFFFULL);
+       }
+@@ -3978,16 +3941,16 @@ class Interpreter {
+       double rounded;
+       if (args.ftype == 0b00) {
+         float f; memcpy(&f, &state_->cpu.v[args.rn], 4);
+-        rounded = trunc(static_cast<double>(f));
++        FpCheckFlushedInputs({f});
++        rounded = static_cast<double>(f);
+       } else if (args.ftype == 0b01) {
+         double d; memcpy(&d, &state_->cpu.v[args.rn], 8);
+-        rounded = trunc(d);
++        rounded = d;
+       } else if (args.ftype == 0b11) {
+         uint16_t h; memcpy(&h, &state_->cpu.v[args.rn], 2);
+-        rounded = trunc(static_cast<double>(FpHalfToSingle(h)));
++        rounded = static_cast<double>(FpHalfToSingle(h));
+       } else { Undefined(); return; }
+-      if (args.sf) result = static_cast<uint64_t>(sat_to_int64(rounded));
+-      else result = static_cast<uint64_t>(static_cast<uint32_t>(sat_to_int32(rounded)));
++      result = FpToInt(rounded, args.sf ? 64 : 32, false, FpRound::kZero);
+       if (args.rd < 31) {
+         state_->cpu.x[args.rd] = args.sf ? result : (result & 0xFFFFFFFFULL);
+       }
+@@ -4000,16 +3963,16 @@ class Interpreter {
+       double rounded;
+       if (args.ftype == 0b00) {
+         float f; memcpy(&f, &state_->cpu.v[args.rn], 4);
+-        rounded = trunc(static_cast<double>(f));
++        FpCheckFlushedInputs({f});
++        rounded = static_cast<double>(f);
+       } else if (args.ftype == 0b01) {
+         double d; memcpy(&d, &state_->cpu.v[args.rn], 8);
+-        rounded = trunc(d);
++        rounded = d;
+       } else if (args.ftype == 0b11) {
+         uint16_t h; memcpy(&h, &state_->cpu.v[args.rn], 2);
+-        rounded = trunc(static_cast<double>(FpHalfToSingle(h)));
++        rounded = static_cast<double>(FpHalfToSingle(h));
+       } else { Undefined(); return; }
+-      if (args.sf) result = sat_to_uint64(rounded);
+-      else result = sat_to_uint32(rounded);
++      result = FpToInt(rounded, args.sf ? 64 : 32, true, FpRound::kZero);
+       if (args.rd < 31) {
+         state_->cpu.x[args.rd] = args.sf ? result : (result & 0xFFFFFFFFULL);
+       }
+@@ -7399,48 +7362,18 @@ class Interpreter {
+              args.opcode == Decoder::AdvSimdTwoRegMiscOpcode::kFcvtmuV ||
+              args.opcode == Decoder::AdvSimdTwoRegMiscOpcode::kFcvtpuV ||
+              args.opcode == Decoder::AdvSimdTwoRegMiscOpcode::kFcvtauV);
+-        auto apply_round = [&](double x) -> double {
+-          switch (args.opcode) {
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtnsV:
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtnuV:
+-              return rint(x);   // ties-to-even (assumes default FE_TONEAREST)
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtmsV:
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtmuV:
+-              return floor(x);
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtpsV:
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtpuV:
+-              return ceil(x);
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtasV:
+-            case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtauV:
+-              return round(x);  // ties-away-from-zero
+-            default:
+-              return 0.0;
+-          }
+-        };
+-        // FP16 form. Promote each half lane to
+-        // float, apply the same round-to-int, then narrow to int16/uint16.
++        using O = Decoder::AdvSimdTwoRegMiscOpcode;
++        const O o = args.opcode;
++        const FpRound mode = (o == O::kFcvtnsV || o == O::kFcvtnuV)   ? FpRound::kNearest
++                             : (o == O::kFcvtmsV || o == O::kFcvtmuV) ? FpRound::kMinusInf
++                             : (o == O::kFcvtpsV || o == O::kFcvtpuV) ? FpRound::kPlusInf
++                                                                      : FpRound::kTiesAway;
+         if (args.is_fp16) {
+           uint8_t fp_count = args.q ? 8 : 4;
+           for (uint8_t i = 0; i < fp_count; i++) {
+             uint16_t h;
+             memcpy(&h, reinterpret_cast<const uint8_t*>(&src) + i * 2, 2);
+-            float f = FpHalfToSingle(h);
+-            double r = (f != f) ? static_cast<double>(f) : apply_round(static_cast<double>(f));
+-            uint16_t out;
+-            if (is_unsigned) {
+-              uint16_t v;
+-              if (f != f || r < 0.0) v = 0u;
+-              else if (r >= 65536.0) v = 0xffffu;
+-              else v = static_cast<uint16_t>(r);
+-              out = v;
+-            } else {
+-              int16_t v;
+-              if (f != f) v = 0;
+-              else if (r >= 32768.0) v = 0x7fff;
+-              else if (r < -32768.0) v = static_cast<int16_t>(0x8000);
+-              else v = static_cast<int16_t>(r);
+-              memcpy(&out, &v, 2);
+-            }
++            const uint16_t out = static_cast<uint16_t>(FpToInt(FpHalfToSingle(h), 16, is_unsigned, mode));
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 2, &out, 2);
+           }
+           break;
+@@ -7451,43 +7384,12 @@ class Interpreter {
+           if (fp_esize == 4) {
+             float f;
+             memcpy(&f, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
+-            double r = (f != f) ? f : apply_round(static_cast<double>(f));
+-            uint32_t out;
+-            if (is_unsigned) {
+-              uint32_t v;
+-              if (f != f || r < 0.0) v = 0u;
+-              else if (r >= 4294967296.0) v = 0xffffffffu;
+-              else v = static_cast<uint32_t>(r);
+-              out = v;
+-            } else {
+-              int32_t v;
+-              if (f != f) v = 0;
+-              else if (r >= 2147483648.0) v = 0x7fffffff;
+-              else if (r < -2147483648.0) v = static_cast<int32_t>(0x80000000);
+-              else v = static_cast<int32_t>(r);
+-              memcpy(&out, &v, 4);
+-            }
++            const uint32_t out = static_cast<uint32_t>(FpToInt(f, 32, is_unsigned, mode));
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 4, &out, 4);
+           } else {
+             double d;
+             memcpy(&d, reinterpret_cast<const uint8_t*>(&src) + i * 8, 8);
+-            double r = (d != d) ? d : apply_round(d);
+-            uint64_t out;
+-            if (is_unsigned) {
+-              uint64_t v;
+-              if (d != d || r < 0.0) v = 0u;
+-              else if (r >= 18446744073709551616.0) v = 0xffffffffffffffffULL;
+-              else v = static_cast<uint64_t>(r);
+-              out = v;
+-            } else {
+-              int64_t v;
+-              if (d != d) v = 0;
+-              else if (r >= 9223372036854775808.0) v = 0x7fffffffffffffffLL;
+-              else if (r < -9223372036854775808.0)
+-                v = static_cast<int64_t>(0x8000000000000000ULL);
+-              else v = static_cast<int64_t>(r);
+-              memcpy(&out, &v, 8);
+-            }
++            const uint64_t out = FpToInt(d, 64, is_unsigned, mode);
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 8, &out, 8);
+           }
+         }
+@@ -7496,30 +7398,14 @@ class Interpreter {
+ 
+       case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtzsV:
+       case Decoder::AdvSimdTwoRegMiscOpcode::kFcvtzuV: {
+-        bool is_unsigned =
+-            (args.opcode == Decoder::AdvSimdTwoRegMiscOpcode::kFcvtzuV);
+-        // FP16 form (FCVTZS/ZU v.4h, v.4h).
++        const bool is_unsigned = args.opcode == Decoder::AdvSimdTwoRegMiscOpcode::kFcvtzuV;
++        const FpRound mode = FpRound::kZero;
+         if (args.is_fp16) {
+           uint8_t fp_count = args.q ? 8 : 4;
+           for (uint8_t i = 0; i < fp_count; i++) {
+             uint16_t h;
+             memcpy(&h, reinterpret_cast<const uint8_t*>(&src) + i * 2, 2);
+-            float f = FpHalfToSingle(h);
+-            uint16_t out;
+-            if (is_unsigned) {
+-              uint16_t v;
+-              if (f != f || f < 0.0f) v = 0u;
+-              else if (f >= 65536.0f) v = 0xffffu;
+-              else v = static_cast<uint16_t>(f);  // truncates toward zero
+-              out = v;
+-            } else {
+-              int16_t v;
+-              if (f != f) v = 0;
+-              else if (f >= 32768.0f) v = 0x7fff;
+-              else if (f < -32768.0f) v = static_cast<int16_t>(0x8000);
+-              else v = static_cast<int16_t>(f);
+-              memcpy(&out, &v, 2);
+-            }
++            const uint16_t out = static_cast<uint16_t>(FpToInt(FpHalfToSingle(h), 16, is_unsigned, mode));
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 2, &out, 2);
+           }
+           break;
+@@ -7530,53 +7416,18 @@ class Interpreter {
+           if (fp_esize == 4) {
+             float f;
+             memcpy(&f, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
+-            uint32_t out;
+-            if (is_unsigned) {
+-              uint32_t v;
+-              if (f != f /* NaN */ || f < 0.0f) v = 0u;
+-              else if (f >= 4294967296.0f) v = 0xffffffffu;
+-              else v = static_cast<uint32_t>(f);  // truncates toward zero
+-              out = v;
+-            } else {
+-              int32_t v;
+-              if (f != f) v = 0;
+-              else if (f >= 2147483648.0f) v = 0x7fffffff;
+-              else if (f < -2147483648.0f) v = static_cast<int32_t>(0x80000000);
+-              else v = static_cast<int32_t>(f);
+-              memcpy(&out, &v, 4);
+-            }
++            const uint32_t out = static_cast<uint32_t>(FpToInt(f, 32, is_unsigned, mode));
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 4, &out, 4);
+           } else {
+             double d;
+             memcpy(&d, reinterpret_cast<const uint8_t*>(&src) + i * 8, 8);
+-            uint64_t out;
+-            if (is_unsigned) {
+-              uint64_t v;
+-              if (d != d || d < 0.0) v = 0u;
+-              else if (d >= 18446744073709551616.0) v = 0xffffffffffffffffULL;
+-              else v = static_cast<uint64_t>(d);
+-              out = v;
+-            } else {
+-              int64_t v;
+-              if (d != d) v = 0;
+-              else if (d >= 9223372036854775808.0) v = 0x7fffffffffffffffLL;
+-              else if (d < -9223372036854775808.0)
+-                v = static_cast<int64_t>(0x8000000000000000ULL);
+-              else v = static_cast<int64_t>(d);
+-              memcpy(&out, &v, 8);
+-            }
++            const uint64_t out = FpToInt(d, 64, is_unsigned, mode);
+             memcpy(reinterpret_cast<uint8_t*>(&result) + i * 8, &out, 8);
+           }
+         }
+         break;
+       }
+ 
+-      // FRECPE / FRSQRTE (vector): per-lane reciprocal /
+-      // reciprocal-square-root estimate. The ARM spec only requires ~8 bits
+-      // of mantissa precision; computing 1/x and 1/sqrt(x) in full precision
+-      // is well within that bound, so callers that need the estimate as a
+-      // Newton-Raphson seed will converge identically.
+-      // FSQRT (vector): per-lane square root.
+       case Decoder::AdvSimdTwoRegMiscOpcode::kFsqrtV: {
+         // Armv8.2-FP16 vector FSQRT.
+         if (args.is_fp16) {
+@@ -9404,83 +9255,35 @@ class Interpreter {
+       }
+       case Decoder::AdvSimdShiftImmOpcode::kFcvtzsFixed: {
+         if (esize != 4 && esize != 8) { Undefined(); return; }
+-        // 2^rshift. ldexp avoids the UB of `1 << 64` for the .2D max-fbits
+-        // corner (rshift==64), where a host shift count == width silently
+-        // collapsed the scale to 1.0.
+-        double scale = std::ldexp(1.0, rshift);
+         for (uint8_t i = 0; i < num_elements; i++) {
++          uint64_t ival;
+           if (esize == 4) {
+             float fval;
+             memcpy(&fval, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
+-            double scaled = static_cast<double>(fval) * scale;
+-            int32_t ival;
+-            if (std::isnan(scaled)) {
+-              ival = 0;
+-            } else if (scaled >= static_cast<double>(INT32_MAX)) {
+-              ival = INT32_MAX;
+-            } else if (scaled <= static_cast<double>(INT32_MIN)) {
+-              ival = INT32_MIN;
+-            } else {
+-              ival = static_cast<int32_t>(trunc(scaled));
+-            }
+-            uint32_t uval;
+-            memcpy(&uval, &ival, sizeof(uval));
+-            memcpy(reinterpret_cast<uint8_t*>(&result) + i * 4, &uval, 4);
++            ival = FpToInt(fval, 32, false, FpRound::kZero, rshift);
+           } else {
+             double fval;
+             memcpy(&fval, reinterpret_cast<const uint8_t*>(&src) + i * 8, 8);
+-            double scaled = fval * scale;
+-            int64_t ival;
+-            if (std::isnan(scaled)) {
+-              ival = 0;
+-            } else if (scaled >= static_cast<double>(INT64_MAX)) {
+-              ival = INT64_MAX;
+-            } else if (scaled <= static_cast<double>(INT64_MIN)) {
+-              ival = INT64_MIN;
+-            } else {
+-              ival = static_cast<int64_t>(trunc(scaled));
+-            }
+-            uint64_t uval;
+-            memcpy(&uval, &ival, sizeof(uval));
+-            memcpy(reinterpret_cast<uint8_t*>(&result) + i * 8, &uval, 8);
++            ival = FpToInt(fval, 64, false, FpRound::kZero, rshift);
+           }
++          memcpy(reinterpret_cast<uint8_t*>(&result) + i * esize, &ival, esize);
+         }
+         break;
+       }
+       case Decoder::AdvSimdShiftImmOpcode::kFcvtzuFixed: {
+         if (esize != 4 && esize != 8) { Undefined(); return; }
+-        // 2^rshift. ldexp avoids the UB of `1 << 64` for the .2D max-fbits
+-        // corner (rshift==64), where a host shift count == width silently
+-        // collapsed the scale to 1.0.
+-        double scale = std::ldexp(1.0, rshift);
+         for (uint8_t i = 0; i < num_elements; i++) {
++          uint64_t ival;
+           if (esize == 4) {
+             float fval;
+             memcpy(&fval, reinterpret_cast<const uint8_t*>(&src) + i * 4, 4);
+-            double scaled = static_cast<double>(fval) * scale;
+-            uint32_t ival;
+-            if (std::isnan(scaled) || scaled < 0.0) {
+-              ival = 0;
+-            } else if (scaled >= static_cast<double>(UINT32_MAX)) {
+-              ival = UINT32_MAX;
+-            } else {
+-              ival = static_cast<uint32_t>(trunc(scaled));
+-            }
+-            memcpy(reinterpret_cast<uint8_t*>(&result) + i * 4, &ival, 4);
++            ival = FpToInt(fval, 32, true, FpRound::kZero, rshift);
+           } else {
+             double fval;
+             memcpy(&fval, reinterpret_cast<const uint8_t*>(&src) + i * 8, 8);
+-            double scaled = fval * scale;
+-            uint64_t ival;
+-            if (std::isnan(scaled) || scaled < 0.0) {
+-              ival = 0;
+-            } else if (scaled >= static_cast<double>(UINT64_MAX)) {
+-              ival = UINT64_MAX;
+-            } else {
+-              ival = static_cast<uint64_t>(trunc(scaled));
+-            }
+-            memcpy(reinterpret_cast<uint8_t*>(&result) + i * 8, &ival, 8);
++            ival = FpToInt(fval, 64, true, FpRound::kZero, rshift);
+           }
++          memcpy(reinterpret_cast<uint8_t*>(&result) + i * esize, &ival, esize);
+         }
+         break;
+       }
+@@ -9856,21 +9659,27 @@ class Interpreter {
+   }
+ 
+   // Arm ARM FPToFixed with fbits=0: round, then saturate to a `bits`-wide (un)signed
+-  // integer; NaN gives 0. Returns the integer's bits, zero-extended.
++  // integer; NaN gives 0. Returns the integer's bits, zero-extended. Raises IOC or IXC.
+   template <typename F>
+-  static uint64_t FpToInt(F v, unsigned bits, bool is_unsigned, FpRound r) {
+-    if (v != v) return 0;
++  uint64_t FpToInt(F v, unsigned bits, bool is_unsigned, FpRound r, unsigned fbits = 0) {
++    FpCheckFlushedInputs({v});
++    uint32_t& fpsr = state_->cpu.emulated_fpsr;
++    if (std::isnan(v)) {
++      fpsr |= 1u;  // IOC
++      return 0;
++    }
++    if (fbits && std::fabs(v) < static_cast<F>(0x1p64)) v = std::ldexp(v, static_cast<int>(fbits));
+     F x = FpRoundToIntegral(v, r);
+     F lim = std::ldexp(F{1}, static_cast<int>(bits) - (is_unsigned ? 0 : 1));  // 2^bits or 2^(bits-1)
+     uint64_t mask = bits == 64 ? ~uint64_t{0} : (uint64_t{1} << bits) - 1;
+-    if (is_unsigned) {
+-      if (x <= F{0}) return 0;
+-      if (x >= lim) return mask;
+-      return static_cast<uint64_t>(x);
+-    }
+-    if (x >= lim) return mask >> 1;
+-    if (x < -lim) return (mask >> 1) + 1;
+-    return static_cast<uint64_t>(static_cast<int64_t>(x)) & mask;
++    const F low = is_unsigned ? F{0} : -lim;
++    if (x < low || x >= lim) {
++      fpsr |= 1u;  // IOC, without IXC
++      const uint64_t max = is_unsigned ? mask : mask >> 1;
++      return x < low ? (is_unsigned ? 0 : max + 1) : max;
++    }
++    if (x != v) fpsr |= 1u << 4;  // IXC
++    return is_unsigned ? static_cast<uint64_t>(x) : static_cast<uint64_t>(static_cast<int64_t>(x)) & mask;
+   }
+ 
+   // Clamp a signed value to the inclusive [min, max] range.
