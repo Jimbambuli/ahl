@@ -126,7 +126,7 @@ static gboolean poll_status(gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
-/* The icon is drawn beside the window, not before it: gdk-pixbuf's loader (glycin) starts a sandbox for it, in a Flatpak through the portal (100 ms) */
+/* The icon is drawn beside the window, not before it: gdk-pixbuf's loader (glycin) starts a sandbox for it */
 static GtkWidget* image;
 static gboolean show_icon(gpointer pixbuf) {
     gtk_image_set_from_pixbuf(GTK_IMAGE(image), pixbuf);
