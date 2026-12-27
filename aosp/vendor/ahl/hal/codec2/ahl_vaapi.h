@@ -48,6 +48,9 @@ enum ahl_vaapi_type {
                               taken; the next one takes the messages that wait */
 };
 
+/* control: the answer has the tag of its request; the HAL passes over one of a request it gave up */
+#define AHL_VAAPI_MAX_SIZE 4096u          /* the largest width and height of a picture (media_codecs.xml) */
+
 #define AHL_VAAPI_MAX_DECODERS 32u        /* decoder sessions at once, of all kinds: the HAL opens no more */
 #define AHL_VAAPI_MAX_ENCODERS 8u         /* encoder sessions at once, of both kinds (media_codecs.xml: concurrent-instances) */
 #define AHL_VAAPI_10BIT 4                 /* PROBE: the shift of the 10-bit kinds in the mask */

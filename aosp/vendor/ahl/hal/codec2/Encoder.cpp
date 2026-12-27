@@ -40,7 +40,7 @@ namespace {
 // H.264 from 128x128, HEVC from 130x128), within 128x128 to 4096x4096; the list
 // (media_codecs.xml) has them in both orientations, 4096x2160 blocks at most
 constexpr uint32_t kMinSize = 128;
-constexpr uint32_t kMaxSize = 4096;
+constexpr uint32_t kMaxSize = AHL_VAAPI_MAX_SIZE;
 uint32_t even(uint32_t v) { return (v + 1u) & ~1u; }   // the sizes are even (4:2:0)
 VaapiControl::Limits sizes(const EncoderKind& kind) {
     VaapiControl::Limits l = {kMinSize, kMinSize, kMaxSize, kMaxSize}, gpu;

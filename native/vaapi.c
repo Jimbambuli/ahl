@@ -241,6 +241,7 @@ static int32_t open_decoder(session* s) {
     s->ctx->get_format = hw_format;
     s->ctx->extra_hw_frames = 8;   /* pictures the HAL has not taken yet */
     s->ctx->thread_count = 1;
+    s->ctx->max_pixels = (int64_t)AHL_VAAPI_MAX_SIZE * AHL_VAAPI_MAX_SIZE;   /* else the bitstream alone says how much GPU memory it takes */
     const char* vendor = vaQueryVendorString(display());
     s->keeps = s->kind == AHL_VAAPI_VP9 && vendor != NULL && strstr(vendor, "Mesa") != NULL;
     return avcodec_open2(s->ctx, c, NULL) < 0 ? -EINVAL : 0;
