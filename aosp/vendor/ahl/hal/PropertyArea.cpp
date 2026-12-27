@@ -49,6 +49,7 @@
 #include <sys/_system_properties.h>
 #include <selinux/selinux.h>
 
+#include <chrono>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -92,10 +93,17 @@ int selinuxLog(int type, const char* fmt, ...) {
     va_end(ap);
     return 0;
 }
-bool readFully(int32_t fd, void* buf, size_t n) {
+
+using Clock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds kRequestTimeout{2000};   // init's kDefaultSocketTimeout, for a whole request
+
+bool readFully(int32_t fd, void* buf, size_t n, Clock::time_point deadline) {
     char* p = static_cast<char*>(buf);
     while (n > 0) {
-        const ssize_t r = TEMP_FAILURE_RETRY(read(fd, p, n));
+        const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count();
+        pollfd in{fd, POLLIN, 0};
+        if (left <= 0 || TEMP_FAILURE_RETRY(poll(&in, 1, static_cast<int32_t>(left))) <= 0) return false;
+        const ssize_t r = TEMP_FAILURE_RETRY(recv(fd, p, n, MSG_DONTWAIT));
         if (r <= 0) return false;
         p += r;
         n -= static_cast<size_t>(r);
@@ -103,11 +111,11 @@ bool readFully(int32_t fd, void* buf, size_t n) {
     return true;
 }
 
-bool readString(int32_t fd, std::string* s) {
+bool readString(int32_t fd, std::string* s, Clock::time_point deadline) {
     uint32_t len = 0;
-    if (!readFully(fd, &len, sizeof(len)) || len > 64 * 1024) return false;
+    if (!readFully(fd, &len, sizeof(len), deadline) || len > 64 * 1024) return false;
     s->resize(len);
-    return readFully(fd, s->data(), len);
+    return readFully(fd, s->data(), len, deadline);
 }
 
 // init's control message (property_service.cpp HandleControlMessage, queued to init's main loop): to the broker, which
@@ -370,7 +378,9 @@ int32_t serve(const std::string& path, const std::string& trie) {
         if (c < 0) continue;
         uint32_t cmd = 0, result = PROP_ERROR_INVALID_CMD;
         std::string name, value;
-        if (readFully(c, &cmd, sizeof(cmd)) && cmd == PROP_MSG_SETPROP2 && readString(c, &name) && readString(c, &value)) {
+        const Clock::time_point deadline = Clock::now() + kRequestTimeout;
+        if (readFully(c, &cmd, sizeof(cmd), deadline) && cmd == PROP_MSG_SETPROP2 && readString(c, &name, deadline) &&
+                readString(c, &value, deadline)) {
             ucred cr{};
             bool own = false;
             int64_t uid = -1;
@@ -402,6 +412,7 @@ int32_t serve(const std::string& path, const std::string& trie) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    signal(SIGPIPE, SIG_IGN);   // as init: a sender may be gone before its answer
     selinux_set_callback(SELINUX_CB_LOG, selinux_callback{.func_log = selinuxLog});
     std::string trie, error;
     if (!android::properties::BuildTrie(propertyInfos(), kContext, "string", &trie, &error)) return fail("property info: " + error);
