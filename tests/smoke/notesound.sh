@@ -2,12 +2,13 @@
 # Smoke test "notesound": the sounds of notifications (ahl.DesktopSounds) with audtest's channels: the system's sound, a sound of the app (880 Hz), silent, low importance; an update, a group whose summary alerts, an insistent one.
 # A desktop that plays them (capability "sound") gets the sound as a file with the notification and Android plays nothing; for one that does not Android plays, unless its Do Not Disturb is on or not known, as a stream of the
 # desktop's notification sounds (media.role Notification), which KDE's Do Not Disturb mutes (route-settings). A private PipeWire's null sink, no real audio device.
+# AHL_TEST_SOUND=pulse: a private PulseAudio in PipeWire's place, without the muted notification sounds (module-stream-restore's, which pactl cannot set).
 # usage: notesound.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.audtest
 world_bus; python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!
 world_pipewire
-world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
+world_start "${SOUND_ENV[@]}"
 install_apks $B/audtest.apk; sh package grant $P android.permission.POST_NOTIFICATIONS > $O/grant.txt 2>&1
 start aud $P/.Main --ez notes true; waitfor "Displayed $P|TestNotify" 10; sleep 1
 td() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method io.github.jimbambuli.ahl.TestNotify."$@" >> $O/drive.txt 2>&1; }
@@ -23,12 +24,12 @@ UP=$(grep -acE 'Posting BOOT_COMPLETED user #0' $L); sh settings put system noti
 note d-own own; note d-once once; note d-again again; note d-silent silent; note d-low low; note d-group group
 cp -r $AHL_RUN/sounds $O/sounds 2>/dev/null; note x1 end 1
 td Mode false false
-note a-own own; note a-silent silent; { sleep 1.2; pw-dump > $O/pw.json; } & note a-again again; note a-group group
+note a-own own; note a-silent silent; { sleep 1.2; if [ -n "$PW_PA" ]; then pactl -f json list sink-inputs; else pw-dump; fi > $O/pw.json; } & note a-again again; note a-group group
 note a-loop loop 6; note x2 end 4; note a-after silent
 td Mode false true
 note i-own own; td Mode false false; note x3 end 1
-pw-metadata -n route-settings 0 'restore.stream.Output/Audio.media.role:Notification' '{"mute":true,"volumes":[1.0],"channels":["MONO"]}' Spa:String:JSON > $O/mute.txt 2>&1; sleep 0.5
-note m-own own
+[ -n "$PW_PA" ] || { pw-metadata -n route-settings 0 'restore.stream.Output/Audio.media.role:Notification' '{"mute":true,"volumes":[1.0],"channels":["MONO"]}' Spa:String:JSON > $O/mute.txt 2>&1; sleep 0.5
+note m-own own; }
 sleep 0.5; kill $REC; wait $REC 2>/dev/null
 world_stop; kill $NP 2>/dev/null
 python3 -I - $O <<'PY' > $O/tones.txt
@@ -62,11 +63,11 @@ chk "... a group that alerts with its summary: the child, which is shown, has th
 Q=; for n in d-default d-own d-again d-group; do quiet $n || Q="$Q $n $(lvl $n)"; done
 chk "... Android plays none of them itself${Q:+:$Q}" "[ -z '$Q' ]"
 chk "a desktop without sounds, not in Do Not Disturb: Android plays the channel's sound ($(hz a-own) s), again for an update ($(hz a-again) s), a group's ($(hz a-group) s), none of a silent channel" "rings a-own && rings a-again && rings a-group && quiet a-silent"
-chk "... as a stream of the desktop's notification sounds (media.role Notification, named Android)" "python3 -I -c '
+chk "... as a stream of the desktop's notification sounds (media.role Notification, PulseAudio's event, named Android)" "python3 -I -c '
 import json, sys
-p = [o[\"info\"][\"props\"] for o in json.load(open(\"$O/pw.json\")) if o[\"type\"] == \"PipeWire:Interface:Node\"]
-sys.exit(not any(q.get(\"media.role\") == \"Notification\" and q.get(\"application.name\") == \"Android\" for q in p))'"
+p = [o[\"properties\"] if \"properties\" in o else o[\"info\"][\"props\"] for o in json.load(open(\"$O/pw.json\")) if o.get(\"type\", \"PipeWire:Interface:Node\") == \"PipeWire:Interface:Node\"]
+sys.exit(not any(q.get(\"media.role\") in (\"Notification\", \"event\") and q.get(\"application.name\") == \"Android\" for q in p))'"
 chk "... an insistent one ($(hz a-loop) s) until it is cancelled" "rings a-loop && quiet a-after"
 chk "... in Do Not Disturb (Inhibited): shown, no sound" "grep -q '^NOTIFY' $O/n-i-own.txt && quiet i-own && ! rings i-own"
-chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl m-own))" "grep -q '^NOTIFY' $O/n-m-own.txt && quiet m-own"
+[ -n "$PW_PA" ] || chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl m-own))" "grep -q '^NOTIFY' $O/n-m-own.txt && quiet m-own"
 world_end

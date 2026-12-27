@@ -29,7 +29,7 @@ endif
 # the audio helper of the audio HAL (aosp/vendor/ahl/hal/audio, protocol ahl_audio.h): its streams on the desktop's PipeWire; not
 # built without it
 if pipewire.found()
-  executable('ahl_audio', 'audio.c', 'audio_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
+  executable('ahl_audio_pipewire', 'audio_pipewire.c', 'audio_common.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
              dependencies: [pipewire, dependency('threads')], install: true)
 endif
 
@@ -39,7 +39,7 @@ if not pulse.found() and get_option('pw_include') != '' and cc.has_header('pulse
   pulse = declare_dependency(compile_args: ['-idirafter', get_option('pw_include')], link_args: ['-l:libpulse.so.0'])
 endif
 if pulse.found()
-  executable('ahl_audio_pulse', 'audio_pulse.c', 'audio_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
+  executable('ahl_audio_pulse', 'audio_pulse.c', 'audio_common.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
              dependencies: pulse, install: true)
 endif
 

@@ -1,6 +1,6 @@
 /*
- * ahl_audio_pulse: the audio helper of AHL's audio HAL where the desktop has PulseAudio and no PipeWire (audio_helper.h). As
- * audio.c, with libpulse: one client of the sound server per process, one more per app whose stream is on an app bus.
+ * ahl_audio_pulse: the audio helper of AHL's audio HAL where the desktop has PulseAudio and no PipeWire (audio_common.h). As
+ * audio_pipewire.c, with libpulse: one client of the sound server per process, one more per app whose stream is on an app bus.
  *
  * libpulse's thread moves a stream's ring to the server when that asks for more, or from it when it has something, and wakes the
  * HAL. Only the server PULSE_SERVER names is used (the launcher's AHL_PULSE, never guessed) and none is started.
@@ -13,7 +13,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "audio_helper.h"
+#include "audio_common.h"
 
 #define APP_ID "io.github.Jimbambuli.AHL"
 

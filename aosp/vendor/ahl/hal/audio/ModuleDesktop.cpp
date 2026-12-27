@@ -1,4 +1,4 @@
-#define LOG_TAG "AHAL_ModulePipeWire"
+#define LOG_TAG "AHAL_ModuleDesktop"
 #include <android-base/logging.h>
 #include <cutils/ashmem.h>
 #include <Utils.h>
@@ -6,8 +6,8 @@
 #include <aidl/android/media/audio/common/AudioDeviceAddress.h>
 
 #include "AppBuses.h"
-#include "ModulePipeWire.h"
-#include "StreamPipeWire.h"
+#include "ModuleDesktop.h"
+#include "StreamDesktop.h"
 #include "core-impl/StreamMmapStub.h"
 #include "core-impl/StreamOffloadStub.h"
 #include "core-impl/Telephony.h"
@@ -33,7 +33,7 @@ using aidl::android::media::audio::common::MicrophoneInfo;
 namespace aidl::android::hardware::audio::core {
 
 // as ModulePrimary
-ndk::ScopedAStatus ModulePipeWire::getTelephony(std::shared_ptr<ITelephony>* _aidl_return) {
+ndk::ScopedAStatus ModuleDesktop::getTelephony(std::shared_ptr<ITelephony>* _aidl_return) {
     if (!mTelephony) mTelephony = ndk::SharedRefBase::make<Telephony>();
     *_aidl_return = mTelephony.getInstance();
     return ndk::ScopedAStatus::ok();
@@ -41,13 +41,13 @@ ndk::ScopedAStatus ModulePipeWire::getTelephony(std::shared_ptr<ITelephony>* _ai
 
 // the reference HAL keeps the state only; the input streams record silence while it is set (on a device the codec's
 // capture switch does that, default/alsa/Mixer's setMicMute)
-ndk::ScopedAStatus ModulePipeWire::setMicMute(bool in_mute) {
+ndk::ScopedAStatus ModuleDesktop::setMicMute(bool in_mute) {
     setInputMuted(in_mute);
     return Module::setMicMute(in_mute);
 }
 
 // as ModulePrimary
-ndk::ScopedAStatus ModulePipeWire::calculateBufferSizeFrames(const AudioFormatDescription& format, int32_t latencyMs,
+ndk::ScopedAStatus ModuleDesktop::calculateBufferSizeFrames(const AudioFormatDescription& format, int32_t latencyMs,
                                                              int32_t sampleRateHz, int32_t* bufferSizeFrames) {
     if (format.type != AudioFormatType::PCM && StreamOffloadStub::getSupportedEncodings().count(format.encoding)) {
         *bufferSizeFrames = sampleRateHz / 2;   // 1/2 of a second
@@ -61,16 +61,16 @@ ndk::ScopedAStatus ModulePipeWire::calculateBufferSizeFrames(const AudioFormatDe
     return Module::calculateBufferSizeFrames(format, latencyMs, sampleRateHz, bufferSizeFrames);
 }
 
-ndk::ScopedAStatus ModulePipeWire::createInputStream(StreamContext&& context, const SinkMetadata& sinkMetadata,
+ndk::ScopedAStatus ModuleDesktop::createInputStream(StreamContext&& context, const SinkMetadata& sinkMetadata,
                                                      const std::vector<MicrophoneInfo>& microphones,
                                                      std::shared_ptr<StreamIn>* result) {
     if (context.isMmap()) {
         return createStreamInstance<StreamInMmapStub>(result, std::move(context), sinkMetadata, microphones);
     }
-    return createStreamInstance<StreamInPipeWire>(result, std::move(context), sinkMetadata, microphones);
+    return createStreamInstance<StreamInDesktop>(result, std::move(context), sinkMetadata, microphones);
 }
 
-ndk::ScopedAStatus ModulePipeWire::createOutputStream(StreamContext&& context, const SourceMetadata& sourceMetadata,
+ndk::ScopedAStatus ModuleDesktop::createOutputStream(StreamContext&& context, const SourceMetadata& sourceMetadata,
                                                       const std::optional<AudioOffloadInfo>& offloadInfo,
                                                       std::shared_ptr<StreamOut>* result) {
     if (context.isMmap()) {
@@ -79,11 +79,11 @@ ndk::ScopedAStatus ModulePipeWire::createOutputStream(StreamContext&& context, c
                                          {AudioOutputFlags::COMPRESS_OFFLOAD, AudioOutputFlags::NON_BLOCKING})) {
         return createStreamInstance<StreamOutOffloadStub>(result, std::move(context), sourceMetadata, offloadInfo);
     }
-    return createStreamInstance<StreamOutPipeWire>(result, std::move(context), sourceMetadata, offloadInfo);
+    return createStreamInstance<StreamOutDesktop>(result, std::move(context), sourceMetadata, offloadInfo);
 }
 
 // as ModulePrimary: the MMAP streams are the reference HAL's stubs
-ndk::ScopedAStatus ModulePipeWire::createMmapBuffer(const AudioPortConfig& portConfig, int32_t bufferSizeFrames,
+ndk::ScopedAStatus ModuleDesktop::createMmapBuffer(const AudioPortConfig& portConfig, int32_t bufferSizeFrames,
                                                     int32_t frameSizeBytes, MmapBufferDescriptor* desc) {
     const size_t bufferSizeBytes = static_cast<size_t>(bufferSizeFrames) * frameSizeBytes;
     const std::string regionName =
@@ -104,7 +104,7 @@ ndk::ScopedAStatus ModulePipeWire::createMmapBuffer(const AudioPortConfig& portC
 // sound server's: its graph's quantum at the stream's rate, as a sound card's period. ModulePrimary's 85 ms are for a
 // virtual device without a clock; with them an app's audio clock advanced in steps of 170 to 210 ms. Without the sound
 // server (no stream starts then) the reference HAL's values.
-int32_t ModulePipeWire::getNominalLatencyMs(const AudioPortConfig& portConfig) {
+int32_t ModuleDesktop::getNominalLatencyMs(const AudioPortConfig& portConfig) {
     static constexpr int32_t kLowLatencyMs = 10;
     if (hasMmapFlag(portConfig.flags.value())) return kLowLatencyMs;
     const int32_t rate = portConfig.sampleRate.has_value() ? portConfig.sampleRate.value().value : 0;
@@ -115,7 +115,7 @@ int32_t ModulePipeWire::getNominalLatencyMs(const AudioPortConfig& portConfig) {
 // A desktop's device that came (Broker.h: a USB headset, an HDMI sink) plays and records through the primary mix
 // ports, whose profiles are fixed: its port keeps the configuration's dynamic profiles, as an analog wired headset's
 // (Module::connectExternalDevice, case 2). The sound server converts to the device's own format.
-ndk::ScopedAStatus ModulePipeWire::populateConnectedDevicePort(AudioPort* audioPort, int32_t) {
+ndk::ScopedAStatus ModuleDesktop::populateConnectedDevicePort(AudioPort* audioPort, int32_t) {
     if (audioPort->ext.getTag() != AudioPortExt::device) {
         return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
     }
@@ -132,7 +132,7 @@ ndk::ScopedAStatus ModulePipeWire::populateConnectedDevicePort(AudioPort* audioP
 // Then the app buses as Automotive's configurations declare theirs: per bus a mix port with the primary output's PCM
 // profiles, an attached OUT_BUS device (no connection: attached, AudioPolicyConfig::loadFromAidl) with the address
 // "bus<i>" and the same profiles, and the route between them. Audio policy opens one output per bus at its start.
-std::unique_ptr<Module::Configuration> ModulePipeWire::withAppBuses(std::unique_ptr<Configuration>&& config) {
+std::unique_ptr<Module::Configuration> ModuleDesktop::withAppBuses(std::unique_ptr<Configuration>&& config) {
     if (config == nullptr) return std::move(config);
     Configuration& c = *config;
     if (const int32_t rate = soundServerRate(); rate > 0) {

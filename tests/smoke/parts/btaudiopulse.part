@@ -1,0 +1,11 @@
+# smoke part btaudiopulse: the part btaudio on a desktop with PulseAudio and no PipeWire (a private pulseaudio with a null sink; from the system or unpacked in AHL_PULSEAUDIO).
+# build sources it in its group in the order of `order`
+group=3
+order=212
+limit=600
+files="btaudio.sh btfake.py viewdump.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-btaudiopulse
+  if guard $O env AHL_TEST_SOUND=pulse bash $TREE/broker/btaudio.sh $TREE $O > $O.txt 2>&1; then echo "btaudiopulse ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "btaudiopulse FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt || tail -2 $O.txt; failed btaudiopulse; fi
+}

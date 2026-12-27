@@ -1,0 +1,10 @@
+# smoke part startnote: what the world runs without, said at the start until the user's OK (startnote.sh, KWin test session). Needs AHL_SETTINGS_APK. build sources it in its
+# group in the order of `order`
+group=2
+order=428
+files="settingsdrive.sh startnote.sh viewdump.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-startnote
+  if guard $O env bash $TREE/broker/startnote.sh $TREE $O > $O.txt 2>&1; then echo "startnote ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "startnote FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed startnote; fi
+}

@@ -41,11 +41,12 @@ world_prio() {
 
 world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime directory (no device monitors), its default sink a
   # null sink "out"; for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. Ends in world_stop.
+  # A part that also runs with PulseAudio (AHL_TEST_SOUND=pulse, sound_private): world_start "${SOUND_ENV[@]}"
   # libcamera DIR: also WirePlumber's libcamera monitor on the virtual pipeline handler (config DIR/virtual.yaml), never a real camera
   export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; unset PIPEWIRE_REMOTE; world_prio
   local PW_PREFIX=("${WP[@]}") PW_WP_PREFIX=
   [ "$1" != libcamera ] || PW_WP_PREFIX="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $2 /usr/share/libcamera/pipeline/virtual --die-with-parent --"
-  pw_private $O pulse $1; PWS=$PW_PIDS
+  if [ $# = 0 ]; then sound_private $O; else pw_private $O pulse $1; fi; PWS=$PW_PIDS
   pw_null_sink out rate=48000 channels=2
 }
 

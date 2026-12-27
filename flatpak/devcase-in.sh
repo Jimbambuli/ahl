@@ -103,6 +103,8 @@ if [ "$C" = setup ] || [ "$C" = setupneg ]; then
 fi
 world() {   # world [N]: the broker as ahl starts it, its log and the world's log (N: their suffix), until it serves
   local t0=$(date +%s%N)
+  # as ahl's run_broker: the sound server Flatpak shares, which it names in PULSE_SERVER
+  [ $C != pulse ] || { v=${PULSE_SERVER#unix:}; { [ -S "$v" ] && echo "socket yes $v" || echo "socket no $v"; echo "sound devices $(ls /dev/snd 2> /dev/null | wc -l)"; } > $O/pulse-in.txt; unset AHL_PIPEWIRE; export AHL_PULSE=$v; }
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
@@ -396,7 +398,7 @@ case $C in
         : > $O/reset-want; for i in $(seq 100); do [ -e $O/reset-done ] && break; sleep 0.1; done
         camrun allowed; camrun on; fi
     fi;;
-  audio)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
+  audio|pulse)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SYS audio track state' $O/logcat.txt && break; sleep 0.1; done; sleep 0.5; : > $O/audio-now
