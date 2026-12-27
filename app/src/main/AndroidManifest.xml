@@ -24,6 +24,8 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REAL_GET_TASKS"
         tools:ignore="ProtectedPermissions" />
+    <!-- no app's overlay over the questions to install -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Devices page: Wi-Fi and network state -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -72,27 +74,29 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- open APK files and split bundles from the file manager -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:mimeType="application/vnd.android.package-archive" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="application/zip" />
-                <data android:mimeType="application/x-zip-compressed" />
-            </intent-filter>
         </activity>
         <activity-alias
             android:name=".Setup"
             android:targetActivity=".MainActivity"
             android:permission="android.permission.INSTALL_PACKAGES"
             android:exported="true" />
+        <!-- APK files and split bundles opened on the desktop: only the shell (the command line) may start it and only for the desktop's
+             documents, so that no app offers an install here; Android's PackageInstaller takes those of apps, with its check of unknown sources -->
+        <activity-alias
+            android:name=".Open"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.INSTALL_PACKAGES"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="io.github.jimbambuli.ahl.desktopfiles.documents" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+        </activity-alias>
         <!-- one task per widget -->
         <activity
             android:name=".WidgetActivity"

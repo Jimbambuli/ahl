@@ -27,6 +27,8 @@ import java.util.function.Function;
 /** What AHL Settings installs: Aurora Store and microG (setup) and APK files. It belongs to the process and goes on without a window; a window only shows it. All on the main thread but the work itself. */
 final class Installs {
     static final String AURORA_NAME = "Aurora Store", MICROG_NAME = "microG";
+    /** The provider of the desktop's files: opened there, or dropped from there. */
+    static final String DESKTOP_FILES = "io.github.jimbambuli.ahl.desktopfiles.documents";
     private static final Handler ui = new Handler(Looper.getMainLooper());
     private static Context app;
 
@@ -36,7 +38,7 @@ final class Installs {
     private static String setupFailure;  // English, for the log
     private static boolean setupUpdate;  // the setup under way updates the installed microG instead of installing it
     private static Runnable afterSetup;  // install waiting for microG's setup
-    private static String openAfter;  // VIEW install: Open is offered afterwards
+    private static String openAfter;  // asked about by confirm: Open is offered afterwards
     /** What the last check for microG updates found (null: not asked yet); the page lists those still newer than what is installed. */
     static List<Setup.Update> microgUpdates;
     private static boolean microgChecking;
@@ -84,7 +86,9 @@ final class Installs {
             dialog = make.apply(w).setOnDismissListener(d -> {
                 open.remove(this);
                 if (closed != null) closed.run();
-            }).show();
+            }).create();
+            dialog.getWindow().setHideOverlayWindows(true);
+            dialog.show();
         }
     }
 
@@ -349,13 +353,14 @@ final class Installs {
         });
     }
 
-    /** An APK opened from outside: asks first (Install or Update), afterwards Open, like Android's PackageInstaller. */
-    static void confirmView(Uri uri) {
-        String name = Installer.displayName(app.getContentResolver(), uri);
+    /** An APK from outside: asks first (Install or Update), afterwards Open, like Android's PackageInstaller. */
+    static void confirm(List<Uri> uris) {
+        if (uris.isEmpty()) return;
+        String name = Installer.displayName(app.getContentResolver(), uris.get(0));
         MainActivity.work.execute(() -> {
             File dir = new File(app.getCacheDir(), "install-" + System.nanoTime());
             try {
-                List<File> apks = Installer.prepare(app, List.of(uri), dir);
+                List<File> apks = Installer.prepare(app, uris, dir);
                 PackageManager pm = app.getPackageManager();
                 PackageInfo info = Installer.base(pm, apks);
                 if (info == null) throw new IOException("not an APK");

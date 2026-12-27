@@ -322,12 +322,17 @@ public class MainActivity extends AppCompatActivity {
 
     /** Started as an app, not for a file, a page or a setup. */
     private static boolean plain(Intent i) {
-        return i.getData() == null && !i.hasExtra("page") && (i.getComponent() == null || !i.getComponent().getClassName().endsWith(".Setup"));
+        return i.getData() == null && !i.hasExtra("page") && !by(i, ".Setup");
     }
 
-    /** Opened from the file manager, or by the Setup alias (INSTALL_PACKAGES holders only) to set up Aurora Store or microG. */
+    /** Started by this alias, which only holders of INSTALL_PACKAGES may start: the shell. */
+    private static boolean by(Intent i, String alias) {
+        return i.getComponent() != null && i.getComponent().getClassName().endsWith(alias);
+    }
+
+    /** A file opened on the desktop (alias Open), or Aurora Store or microG to set up (alias Setup). */
     private void handleView(Intent intent) {
-        if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith(".Setup")) {
+        if (by(intent, ".Setup")) {
             boolean microg = "microg".equals(intent.getStringExtra("setup"));
             Installs.setup(microg ? Installs.MICROG_NAME : Installs.AURORA_NAME, microg, false);
             intent.setComponent(getComponentName());
@@ -338,9 +343,9 @@ public class MainActivity extends AppCompatActivity {
             for (Section s : Section.values()) if (!s.planned && s.name().equalsIgnoreCase(page)) open(s, true);
             intent.removeExtra("page");
         }
-        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            Installs.confirmView(intent.getData());
-            intent.setAction(Intent.ACTION_MAIN);
+        if (by(intent, ".Open") && intent.getData() != null) {
+            Installs.confirm(List.of(intent.getData()));
+            intent.setComponent(getComponentName());
         }
     }
 
@@ -594,7 +599,8 @@ public class MainActivity extends AppCompatActivity {
                 for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
                     if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
                 }
-                Installs.install(uris);
+                if (uris.stream().allMatch(u -> Installs.DESKTOP_FILES.equals(u.getAuthority()))) Installs.install(uris);
+                else Installs.confirm(uris);   // out of an app's window: it chose what to give
                 return !uris.isEmpty();
             default:
                 return true;
