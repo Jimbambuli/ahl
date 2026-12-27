@@ -116,7 +116,7 @@ if [ "$role" = hal ]; then
     [ -n "${ad[*]}" ] && { hb+=(--bind ${ad[0]} /data --dir /mnt/expand); for a in "${ad[@]:1}"; do hb+=(--bind $a $a); done; }   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
     # /dev/hwbinder as on a device without HIDL services: libhidl only checks it is there (keystore2 dereferences a null manager without it)
     hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
-    hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --uid $uid --gid $uid)
+    hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --disable-userns --uid $uid --gid $uid)
     [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
     hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
     [ -n "$AHL_HAL_PIDS" ] && [ -n "$AHL_TEST_MEMINFO" ] && hb+=(--ro-bind $AHL_TEST_MEMINFO /proc/meminfo)   # a test's meminfo for lmkd (tests/smoke/lmkdswap.sh), never set otherwise
@@ -244,6 +244,7 @@ if [ "$role" = appzygote ]; then
     until [ -S $S/venus ]; do [ ! -e $S/venus.none ] || exit 1; sleep 0.01; done   # its render server, started beside this sandbox (below)
     $B/spawn - - env -i PATH=$DP "${ENV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD ${AHL_WEBVIEW_ADDRESS:+AHL_WEBVIEW_ADDRESS=$AHL_WEBVIEW_ADDRESS} ${AHL_BOOT_IMAGE:+AHL_BOOT_IMAGE=$AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
+    exec {AHL_STORE_FD}>&-   # the zygote's alone: this shell stays beside the app's processes
     read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox alive (also when --watch-bus signals this shell alone)
     trap 'cd /data; chmod 0700 $PASS 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
@@ -378,7 +379,8 @@ if [ "$role" = appzygote ]; then
   dbg=(); [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/app.sh ] || . $DV/test/adbd/app.sh
   own=(); [ ${#PK[@]} -gt 0 ] || own=(--setenv AHL_OWN "$OWN")
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
-  exec bwrap --die-with-parent --new-session --unshare-all --hostname localhost --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
+  # no user namespaces below it, as Flatpak refuses them (the native services' and the reader's sandboxes too)
+  exec bwrap --die-with-parent --new-session --unshare-all --hostname localhost --cap-drop ALL --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
@@ -408,7 +410,7 @@ if [ "$role" = reader ]; then
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh reader-in "${ARGS[@]}"
   fi
   rb=(); for d in "${RO[@]}" "${FD[@]}" $DV; do rb+=(--ro-bind "$d" "$d"); done
-  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib \
+  exec bwrap --die-with-parent --new-session --unshare-all --unshare-user --disable-userns --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib \
     --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --ro-bind $B $B "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
     $B/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}"
 fi

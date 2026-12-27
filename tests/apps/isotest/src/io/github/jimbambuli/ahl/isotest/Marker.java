@@ -8,7 +8,7 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** The app's private marker file as a read only descriptor for another app: content://PKG.marker/ns-marker (NsProbe step reopen: as a FileProvider hands one out); ns-gone: a file removed meanwhile. */
+/** The app's private marker file as a read only descriptor for another app: content://PKG.marker/ns-marker (NsProbe step reopen: as a FileProvider hands one out); ns-gone: a file removed meanwhile; others: Bounds. */
 public class Marker extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
@@ -21,6 +21,8 @@ public class Marker extends ContentProvider {
             f.delete();
             return p;
         }
+        if (!uri.getPath().equals("/ns-marker")) try { System.loadLibrary("iso"); return Bounds.provide(getContext().getFilesDir(), uri.getPath().substring(1)); }
+            catch (Exception e) { throw new FileNotFoundException(e.toString()); }
         return ParcelFileDescriptor.open(new File(getContext().getFilesDir(), "ns-marker"), ParcelFileDescriptor.MODE_READ_ONLY);
     }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
