@@ -62,7 +62,7 @@ final class WindowSize extends ViewGroup {
     /** What the next start is by now; while the user changes it, the user's stays. */
     void show(AppSettings.Window next) {
         now = next;
-        if (waiting || touched) return;
+        if (waiting || touched || width.edited() || height.edited()) return;
         w = next.start()[0];
         h = next.start()[1];
         if (ratio != 0) ratio = w / (double) h;
@@ -205,9 +205,22 @@ final class WindowSize extends ViewGroup {
         /** A number typed in, on the nearest limit if it is beyond; no number: the size as it was. */
         private void typed() {
             String s = String.valueOf(field.getText()).trim();
-            if (now == null || s.equals(String.valueOf(side == 0 ? w : h))) return;
-            if (s.isEmpty()) update();
-            else set(side, Integer.parseInt(s));
+            if (now == null) return;
+            if (!s.isEmpty() && other()) {
+                set(side, Integer.parseInt(s));
+                return;
+            }
+            update();
+            WindowSize.this.show(now);  // (a change meanwhile waited)
+        }
+
+        private boolean other() {
+            return !String.valueOf(side == 0 ? w : h).contentEquals(String.valueOf(field.getText()).trim());
+        }
+
+        /** The user is typing a number here. */
+        boolean edited() {
+            return field.hasFocus() && other();
         }
 
         void show(int v) {
