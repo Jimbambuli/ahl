@@ -114,7 +114,7 @@ final class HostWifi {
             } else {
                 for (java.io.File n : listNet()) if (wireless(n)) { any = true; if (up(n)) state = WifiManager.WIFI_STATE_ENABLED; }
             }
-        } catch (Dbus.Error e) { D.warn("broker: wifi: " + e); return; }
+        } catch (Dbus.Error | RuntimeException e) { D.warn("broker: wifi: " + e); return; }
         if (any != device) {
             device = any;
             D.log("broker: wifi: device " + any);
@@ -134,7 +134,7 @@ final class HostWifi {
                 D.log("broker: wifi: scan results " + scan.size());
                 sentScan = sk;
             } else if (state != WifiManager.WIFI_STATE_ENABLED) sentScan = "";
-        } catch (android.os.RemoteException e) { D.warn("broker: wifi: " + e); }
+        } catch (android.os.RemoteException | RuntimeException e) { D.warn("broker: wifi: " + e); }
     }
 
     /** NetworkManager's NMDeviceWifiCapabilities as WifiScanner's bands; 60 GHz it does not know. A driver that tells no frequencies (FREQ_VALID, 0x100): none */
@@ -278,7 +278,7 @@ final class HostWifi {
         return d;
     }
     private static int v4(String a) {
-        InetAddress x = android.net.InetAddresses.parseNumericAddress(a);
+        InetAddress x = NetworkAgents.address(a);
         if (!(x instanceof Inet4Address)) return 0;
         byte[] b = x.getAddress();
         return (b[0] & 0xff) | (b[1] & 0xff) << 8 | (b[2] & 0xff) << 16 | (b[3] & 0xff) << 24;
