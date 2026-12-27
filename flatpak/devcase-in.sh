@@ -20,7 +20,7 @@ if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2; touch $O/splash-stop
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; cp /app/ahl/broker/system-services.txt $O/; exit 0
 fi
-if [ "$C" = quit ]; then D=$2; unset AHL_HOME
+if [ "$C" = quit ] || [ "$C" = tray ]; then D=$2; unset AHL_HOME
   t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
   touch $O/quit-want; for i in $(seq 600); do [ -e $O/quit-done ] && break; sleep 0.1; done
   for i in $(seq 300); do flock -n $D/broker.lock true && break; sleep 0.1; done

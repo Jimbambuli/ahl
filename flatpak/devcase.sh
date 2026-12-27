@@ -120,6 +120,8 @@
 #   quit   the desktop's «Quit» as Plasma's background apps call it: ActivateAction("quit") of org.freedesktop.Application at
 #          the app ID, which the broker owns without a further right; the world shuts down, every process ends; the instances
 #          xdg-desktop-portal's background monitor lists (KDE's backend, KWin of the session) (natively the part quit)
+#   tray   a system tray on the session bus (tests/smoke/trayhost.py) gets AHL's icon through the manifest's right, reads the menu;
+#          its «Quit AHL» ends the world (natively the parts tray and quit)
 #   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
@@ -271,7 +273,7 @@ REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
 mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest clocktest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ] || [ $C = tray ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/persistlib.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/anr.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
@@ -368,7 +370,7 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( while :; do if [ -s '$O'/shot-want ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-$(cat '$O'/shot-want).png > /dev/null 2>&1; rm -f '$O'/shot-want; fi; sleep 0.2; done ) & fi
-  if [ '$C' = splash ] || [ '$C' = quit ] || [ '$C' = print ]; then   # the desktop: KWin of this session
+  if [ '$C' = splash ] || [ '$C' = quit ] || [ '$C' = tray ] || [ '$C' = print ]; then   # the desktop: KWin of this session
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin; fi
   if [ '$C' = splash ]; then   # the splash screens as the desktop has them (until in.sh ends): first seen and gone (ms, pid), their status, a screenshot
@@ -396,6 +398,11 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
       flatpak ps --columns=instance,application,pid > '$O'/instances.txt 2>&1
       timeout 30 gdbus call --session --dest '$ID' --object-path /io/github/Jimbambuli/AHL --method org.freedesktop.Application.ActivateAction quit "[]" "{}" > '$O'/quit.txt 2>&1; echo "rc $?" >> '$O'/quit.txt
       for i in $(seq 300); do owner | grep -q false && break; sleep 0.1; done; owner > '$O'/quit-owner2.txt; : > '$O'/quit-done ) & fi
+  if [ '$C' = tray ]; then   # the desktop'"'"'s tray once the world runs, its click on «Quit AHL» (OUTDIR/quit-want)
+    ( for i in $(seq 1200); do [ -e '$O'/quit-want ] && break; sleep 0.25; done
+      mkfifo '$O'/tray.in; python3 -I '$S'/trayhost.py < '$O'/tray.in > '$O'/tray.txt 2>&1 & exec 5> '$O'/tray.in
+      line() { for i in $(seq 200); do grep -q "$1" '$O'/tray.txt && break; sleep 0.1; done; }
+      line "^icon"; echo menu >&5; line "^end"; echo "click Quit AHL" >&5; line "^gone"; exec 5>&-; : > '$O'/quit-done ) & fi
   if [ '$C' = arm64win ] || [ '$C' = microg ] || [ '$C' = gamepad ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -1089,6 +1096,9 @@ PY
     chk "ahl boot: the broker serves and owns $ID on the session bus (no further right)" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q true $O/quit-owner.txt && grep -q 'broker: $ID owned on the session bus' $O/broker.log"
     chk "the desktop's Quit (ActivateAction quit): answered, AOSP's shutdown, the world ends, the name with it" "grep -qx '()' $O/quit.txt && grep -q '^rc 0' $O/quit.txt && grep -q 'the desktop asks AHL to quit' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && grep -q false $O/quit-owner2.txt && grep -q '^ended' $O/quit-end.txt"
     grep -o "'instance': <'[^']*'>" $O/background.txt | sort -u | wc -l | sed 's/^/background apps of AHL (instances): /' >> $O/summary.txt;;
+  tray)
+    chk "the tray has AHL's icon (a name of the desktop's icon theme) and its menu" "grep -q '^item .* /StatusNotifierItem' $O/tray.txt && grep -q '^icon $ID-symbolic ' $O/tray.txt && grep -q 'enabled Quit AHL' $O/tray.txt"
+    chk "... Quit AHL: AOSP's shutdown, the world ends" "grep -q 'the user ends AHL (the tray)' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && grep -qx ended $O/quit-end.txt";;
   crash)
     chk "ahl list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
     chk "the broker is killed (as a crash ends it); the next command, at once, starts the services anew by itself and is answered" \

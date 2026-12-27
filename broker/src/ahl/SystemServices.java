@@ -553,6 +553,7 @@ final class SystemServices {
         // the world ends with the desktop session (logind's PrepareForShutdown, the end of the portal's session): AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
         steps.put("desktopapp", () -> DesktopApp.start(ctx));
+        steps.put("desktoptray", () -> DesktopTray.start(ctx));
         return steps;
     }
 

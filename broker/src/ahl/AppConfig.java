@@ -129,6 +129,7 @@ final class AppConfig {
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -274,11 +275,12 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());
+                    if (pkg.equals(STARTER)) r.putBoolean("tray_there", DesktopTray.there());
                     if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));
                     if (pkg.equals(STARTER)) {
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
@@ -299,6 +301,7 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (x.containsKey("logs")) { logs(false); return null; }
+                    if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
@@ -378,6 +381,18 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
+                case "life": {   // why the world runs, and the other apps that would end with it
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("life " + pkg);
+                    java.util.List<DeviceLife.Reason> reasons = DeviceLife.reasons();
+                    Bundle r = new Bundle();
+                    r.putString("why", String.join("\n", DeviceLife.lines(reasons)));
+                    r.putString("apps", DeviceLife.names(reasons, null));
+                    return r;
+                }
+                case "quit":
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("quit " + pkg);
+                    new Thread(() -> DeviceLife.quit("AHL Settings"), "quit").start();   // (after the answer: its sockets close)
+                    return null;
                 case "activation":
                     DesktopTasks.launcherToken(pkg, x == null ? null : x.getString("token"));
                     return null;
@@ -398,6 +413,20 @@ final class AppConfig {
                 default: return null;
             }
         } finally { Binder.restoreCallingIdentity(id); }
+    }
+    /** AHL Settings' text of that name in the system's language, formatted with args; english where the starter app has none. */
+    static String text(String name, String english, Object... args) {
+        try {
+            android.content.res.Resources r = SystemServices.ctx.createPackageContext(STARTER, 0).createConfigurationContext(SystemServices.ctx.getResources().getConfiguration()).getResources();
+            int id = r.getIdentifier(name, "string", STARTER);
+            if (id != 0) return r.getString(id, args);
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
+        return String.format(english, args);
+    }
+    static String label(String pkg) {
+        android.content.pm.PackageManager pm = SystemServices.ctx.getPackageManager();
+        android.content.pm.ApplicationInfo i = info(pm, pkg);
+        return i == null ? pkg : i.loadLabel(pm).toString();
     }
     /** Whether UID is AHL Settings, the world's privileged app of that name. */
     static boolean starter(int uid) {

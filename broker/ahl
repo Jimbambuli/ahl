@@ -164,6 +164,7 @@ run_broker() {
   fi
   if [ -f /.flatpak-info ]; then v=portal; else v=$D; fi
   export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$v} AHL_CLI=${CLI:-$T/broker/ahl}   # the tree's path (its store dir changes with each build)
+  [ -f /.flatpak-info ] || export AHL_ICONS=$T/broker/icons   # the tray's icon, where the desktop finds it (ahl.DesktopTray)
   # the session's autostart (ahl.Autostart): XDG autostart natively, the Background portal in a Flatpak
   if [ -f /.flatpak-info ]; then v=portal; else v=${XDG_CONFIG_HOME:-$HOME/.config}/autostart; fi
   export AHL_AUTOSTART=${AHL_AUTOSTART-$v}

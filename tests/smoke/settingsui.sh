@@ -184,9 +184,9 @@ for p in $PAGES; do
   sleep 0.5; shot narrow-$p
   key 4; sleep 1; if ! covered && seen page_$p; then echo "narrow back $p ok" >> $O/steps.txt; else echo "narrow back $p missing" >> $O/steps.txt; fi
 done
-# the keyboard alone: in the list (shown), the arrow down twice (Apps, then Location) and Enter
+# the keyboard alone: in the list (shown), the arrow down twice (Apps, then Google services) and Enter
 key 20; key 20; key 66
-if waitview shown_location 10 || waitview shown_input 2; then echo "keyboard ok" >> $O/steps.txt; else echo "keyboard missing" >> $O/steps.txt; fi
+if waitview shown_google 10 || waitview shown_updates 2; then echo "keyboard ok" >> $O/steps.txt; else echo "keyboard missing" >> $O/steps.txt; fi
 shot narrow-keyboard
 
 applog $P | grep -a -A3 'FATAL EXCEPTION' > $O/fatal.txt

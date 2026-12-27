@@ -53,6 +53,18 @@ final class DesktopTasks {
 
     static void clickToken(String token) { if (token == null || token.isEmpty()) clickToken.remove(); else clickToken.set(token); }
 
+    /** The user wants the window of a task (the tray's menu): activated with the desktop's token, which brings its task to Android's front; without one the desktop marks it. */
+    static void bring(int id, String token) {
+        TASKS.execute(() -> {
+            if (!told.containsKey(id)) return;
+            D.log("desktop tasks: task " + id + " wanted from the tray" + (token == null ? " (no activation token)" : ""));
+            if (token == null) { send("attention " + id); return; }
+            send("activate " + id + " " + token);
+            homeFirst.remove(id);
+            wanted = id;
+        });
+    }
+
     static void launcherToken(String pkg, String token) {
         if (token == null || token.isEmpty()) launcherTokens.remove(pkg); else launcherTokens.put(pkg, token);
     }
