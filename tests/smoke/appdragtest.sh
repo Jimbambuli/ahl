@@ -42,7 +42,7 @@ out $S id/label; got 0
 U=$(sed -n 's/.*received file .*(file:\/\/\(.*\))$/\1/p' $D | tail -1); mkdir -p $O/desk; rm -f $O/desk/*; cp -P "$U" $O/desk/
 chk "the list, mouse: the desktop gets one file as text/uri-list, a link to the app's menu entry" '[ "$U" = $AHL_HOME/links/$E ] && [ "$(readlink $U)" = $DATA/applications/$E ] && [ $(n $D received) = 1 ]'
 chk "... no other type of the drag (text would be a second meaning)" 'grep -q "may leave its window: 0 bytes of text" $BL'
-chk "... its icon the app's, 40 dp" 'grep -qE "desktop drag: an app.s drag.s shadow 40x40 touched at 20,20, [1-9][0-9]* pixels drawn" $BL'
+chk "... its icon the app's, as large as in the list (36 dp)" 'grep -qE "desktop drag: an app.s drag.s shadow 36x36 touched at 18,18, [1-9][0-9]* pixels drawn" $BL'
 chk "... AHL Settings stays on its list" 'seen shown_apps && ! seen shown_app'
 C=$O/desk/$E
 eval "$(sed -n 's/^Exec=//p' $C | sed 's/ %u / /')" > $O/start.txt 2>&1
