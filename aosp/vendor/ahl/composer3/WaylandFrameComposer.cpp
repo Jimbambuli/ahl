@@ -883,7 +883,7 @@ struct WaylandFrameComposer::State {
     // stays in the world. "clip clear" takes the bridge's selection back. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
     // Drag and drop (the same protocol's enter, motion and drop) through the broker's
     // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
-    // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
+    // Y" (display pixels), "drag leave N", "drag drop N X Y"; TYPES is "own" for an app's drag that comes back; the broker answers "drag accept N 1|0" (a window there takes
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
     // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
     // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
@@ -912,6 +912,7 @@ struct WaylandFrameComposer::State {
         size_t text = 0, uris = 0, key = 0;
         int32_t task = 0;   // the window the press is on
         int32_t touch = -1;   // the touch point it began with (wl_touch id; -1: the pointer)
+        std::string mark{};   // offered with it as a type: the drag is this app's when it comes back (dataEnter)
     };
     wl_surface* dragIcon = nullptr;            // the drag icon of the app's drag that went to the desktop: its shadow
     wp_viewport* dragIconViewport = nullptr;
@@ -1767,6 +1768,8 @@ constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING",
 constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
 // the files of a drag as a FileTransfer of the document portal: its key (what a sandboxed program offers and takes)
 constexpr const char* kFileTransfer = "application/vnd.portal.filetransfer";
+// with a random number the type that marks an app's drag on the desktop: the compositor's offer names no source
+constexpr const char* kOwnDrag = "application/x-ahl-drag-";
 // offered beside a password with the content "secret": a clipboard history leaves the selection out (Klipper and others)
 constexpr const char* kPasswordHint = "x-kde-passwordManagerHint";
 
@@ -1802,10 +1805,13 @@ void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_f
     st->dragNo = 0;
     if (o == nullptr) return;   // a drag without data
     State::Task* t = st->taskOf(s);
-    std::string types;
+    std::string types, own;
     const std::vector<std::string>& offered = st->offers[o];
-    for (const char* k : kDragTypes)
-        if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
+    for (const auto& [source, d] : st->dragSources)
+        if (std::find(offered.begin(), offered.end(), d.mark) != offered.end()) own = d.mark, types = " own";
+    if (own.empty())
+        for (const char* k : kDragTypes)
+            if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
     wl_data_offer_accept(o, serial, nullptr);
     if (t == nullptr || t->covered() || types.empty()) {
         ALOGI("hwc3-wayland: a drag of the desktop over task %d: not taken (%s)", t ? t->id : 0,
@@ -1815,7 +1821,7 @@ void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_f
     wl_data_offer_set_actions(o, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     st->dragNo = ++st->selectionNo;   // (one count with the selections': a number names one offer)
     st->dragSerial = serial;
-    st->dragType = types.substr(1, types.find(' ', 1) == std::string::npos ? std::string::npos : types.find(' ', 1) - 1);
+    st->dragType = !own.empty() ? own : types.substr(1, types.find(' ', 1) == std::string::npos ? std::string::npos : types.find(' ', 1) - 1);
     st->dragTask = t->id;
     st->dragX = wl_fixed_to_double(x);
     st->dragY = wl_fixed_to_double(y);
@@ -1943,6 +1949,7 @@ void dragSourceSend(void* data, wl_data_source* s, const char* type, int32_t fd)
     ::android::base::unique_fd out(fd);
     auto it = st->dragSources.find(s);
     if (it == st->dragSources.end()) return;
+    if (it->second.mark == type) return;   // (it carries no data)
     const bool uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer);
     const State::DragOut d = it->second;
     const off_t from = key ? static_cast<off_t>(d.text + d.uris) : uris ? static_cast<off_t>(d.text) : 0;
@@ -3854,7 +3861,7 @@ void State::dragLine(const std::string& line) {
 // the pointer with the button held, or the finger, leaves the window of the app's drag (dragOut): the desktop's drag from the
 // press, with the app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
 void State::dragOutOf(Task* t) {
-    const DragOut d = *dragOut;
+    DragOut d = *dragOut;
     dragOut.reset();
     if (t == nullptr || t->id != d.task || t->pressSerial == 0) return;
     wl_data_source* s = wl_data_device_manager_create_data_source(dataDevices);
@@ -3863,6 +3870,8 @@ void State::dragOutOf(Task* t) {
         for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
     if (d.uris > 0) wl_data_source_offer(s, "text/uri-list");
     if (d.key > 0) wl_data_source_offer(s, kFileTransfer);
+    d.mark = kOwnDrag + std::to_string(arc4random()) + std::to_string(arc4random());
+    wl_data_source_offer(s, d.mark.c_str());
     wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     dragSources[s] = d;
     // its icon: a surface of the drag's role for the app's shadow, which the broker sends as Android shows it now ("drag icon")
