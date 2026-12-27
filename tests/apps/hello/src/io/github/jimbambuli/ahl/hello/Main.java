@@ -187,6 +187,7 @@ public class Main extends Activity {
                 log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\" html " + d.getItemAt(0).getHtmlText()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CLIP"), RECEIVER_EXPORTED);
+        registerReceiver(new Limits(this), new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LIMITS"), RECEIVER_EXPORTED);
         // bar insets on every change (windowbar.sh)
         final String[] insets = {null};
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
