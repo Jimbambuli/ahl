@@ -269,9 +269,6 @@
     <string name="privacy_autostart_refused">Refusé par le bureau</string>
     <string name="privacy_autostart_none">Non, inutile</string>
     <string name="privacy_desktop_text">Le bureau conserve ces décisions. Elles se modifient dans les paramètres du bureau pour les applications et leurs autorisations.</string>
-    <string name="internet">Internet</string>
-    <string name="certificate_list">Vérifier davantage les certificats</string>
-    <string name="certificate_list_hint">Télécharge chaque jour une liste de Google (gstatic.com)</string>
     <string name="privacy_android">Confidentialité</string>
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
     <string name="screen_lock">Verrouillage de l\'écran</string>

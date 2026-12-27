@@ -265,9 +265,6 @@
     <string name="privacy_autostart_refused">デスクトップが拒否しました</string>
     <string name="privacy_autostart_none">いいえ（不要）</string>
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
-    <string name="internet">インターネット</string>
-    <string name="certificate_list">証明書を追加で確認</string>
-    <string name="certificate_list_hint">Google のリストを毎日ダウンロードします (gstatic.com)</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
     <string name="screen_lock">画面ロック</string>

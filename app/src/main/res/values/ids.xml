@@ -101,7 +101,6 @@
     <item name="running_why" type="id" />
     <item name="tray" type="id" />
     <item name="splash_screen" type="id" />
-    <item name="certificate_list" type="id" />
     <item name="folder_downloads" type="id" />
     <item name="folder_documents" type="id" />
     <item name="folder_pictures" type="id" />

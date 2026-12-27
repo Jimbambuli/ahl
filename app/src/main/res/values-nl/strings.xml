@@ -267,9 +267,6 @@
     <string name="privacy_autostart_refused">Geweigerd door het bureaublad</string>
     <string name="privacy_autostart_none">Nee, niet nodig</string>
     <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
-    <string name="internet">Internet</string>
-    <string name="certificate_list">Certificaten extra controleren</string>
-    <string name="certificate_list_hint">Downloadt elke dag een lijst van Google (gstatic.com)</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
     <string name="screen_lock">Schermvergrendeling</string>
