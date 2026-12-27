@@ -131,5 +131,5 @@ endif
 # the splash screen while the world starts (broker/ahl): GTK 3; not built without it
 gtk3 = dependency('gtk+-3.0', required: false)
 if gtk3.found()
-  executable('ahl_splash', 'splash.c', dependencies: gtk3, install: true)
+  executable('ahl_splash', 'splash.c', dependencies: [gtk3, meson.get_compiler('c').find_library('m')], install: true)
 endif
