@@ -238,6 +238,9 @@ final class Broker {
 
     /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket. */
     static void run(String sockDir, long t0) throws Throwable {
+        // as SystemServer.run: the system's services have dalvik.vm.heapsize, not an app's dalvik.vm.heapgrowthlimit
+        Class<?> vm = Class.forName("dalvik.system.VMRuntime");
+        vm.getMethod("clearGrowthLimit").invoke(vm.getMethod("getRuntime").invoke(null));
         AppConfig.logs(true);
         sm = new Sm(); Broker.sockDir = sockDir;
         SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
@@ -268,7 +271,7 @@ final class Broker {
         SERVES.countDown();
         Commands.serve();
         D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
-                + " ready " + D.ms(t0) + " ms");
+                + " heap_mb=" + (Runtime.getRuntime().maxMemory() >> 20) + " ready " + D.ms(t0) + " ms");
         AppLogs.start();
         PackageEvents.start(SystemServices.ctx);
         DesktopOpen.clean();
