@@ -625,13 +625,21 @@ static const struct format* format_of(const char* path) {
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
 #define PRELOAD "LD_PRELOAD="
+// A vfork child of arm64 code runs here on the bridge's 16 KB stack: no buffer of PATH_MAX, only what the caller's LD_PRELOAD needs.
+static int32_t ours_in_front(const char* theirs) {
+    const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
+    return strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
+}
 int execve(const char* path, char* const argv[], char* const envp[]) {
-    char both[sizeof(preload) + PATH_MAX];   // this library in front of the caller's LD_PRELOAD
     size_t ne = 0;
-    while (envp != NULL && envp[ne] != NULL) ne++;
+    const char* other = NULL;   // the caller's own LD_PRELOAD, which gets this library in front
+    for (; envp != NULL && envp[ne] != NULL; ne++)
+        if (other == NULL && strncmp(envp[ne], PRELOAD, sizeof(PRELOAD) - 1) == 0) other = envp[ne] + sizeof(PRELOAD) - 1;
+    if (other != NULL && (preload[0] == '\0' || ours_in_front(other))) other = NULL;
+    char both[other != NULL ? strlen(preload) + 1 + strlen(other) + 1 : 1];
+    if (other != NULL) stpcpy(stpcpy(stpcpy(both, preload), ":"), other);
     char* env[ne + 2];
     if (preload[0] != '\0') {
-        const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
         size_t k = 0;
         int32_t host = 0;   // the host's LD_PRELOAD is in env
         for (size_t i = 0; i < ne; i++) {
@@ -641,10 +649,8 @@ int execve(const char* path, char* const argv[], char* const envp[]) {
                 e = preload;
                 host = 1;
             } else if (strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
-                const char* theirs = e + sizeof(PRELOAD) - 1;
-                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
                 if (host) continue;
-                if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
+                if (e + sizeof(PRELOAD) - 1 == other) e = both;
                 host = 1;
             }
             env[k++] = e;
