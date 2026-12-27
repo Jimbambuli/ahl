@@ -524,4 +524,9 @@
     <string name="retry">重试</string>
     <string name="first_state_done">已完成</string>
     <string name="first_state_open">未完成</string>
+    <string name="uninstall">移除 AHL</string>
+    <string name="uninstall_hint">从桌面移除 AHL 的菜单项和自动启动</string>
+    <string name="uninstall_text">AHL 和所有应用的菜单项将消失,AHL 会结束。用密码设置的内容也会移除,届时桌面会要求输入密码。</string>
+    <string name="uninstall_data">同时删除所有应用及其数据。此操作无法撤销。</string>
+    <string name="uninstall_do">移除</string>
 </resources>

@@ -528,4 +528,9 @@
     <string name="retry">Réessayer</string>
     <string name="first_state_done">Terminé</string>
     <string name="first_state_open">Pas encore fait</string>
+    <string name="uninstall">Supprimer AHL</string>
+    <string name="uninstall_hint">Retire AHL du bureau : ses entrées de menu et son démarrage automatique</string>
+    <string name="uninstall_text">Les entrées de menu d\'AHL et de toutes les applis disparaissent et AHL se ferme. Ce qui a été configuré avec votre mot de passe est aussi retiré ; le bureau le demandera.</string>
+    <string name="uninstall_data">Supprimer aussi toutes les applis et leurs données. Cette action est irréversible.</string>
+    <string name="uninstall_do">Supprimer</string>
 </resources>

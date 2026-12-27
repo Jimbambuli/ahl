@@ -524,4 +524,9 @@
     <string name="retry">再試行</string>
     <string name="first_state_done">完了</string>
     <string name="first_state_open">未完了</string>
+    <string name="uninstall">AHL を削除</string>
+    <string name="uninstall_hint">AHL のメニュー項目と自動起動をデスクトップから取り除きます</string>
+    <string name="uninstall_text">AHL とすべてのアプリのメニュー項目がなくなり、AHL は終了します。パスワードで設定した項目も削除され、その際にパスワードが求められます。</string>
+    <string name="uninstall_data">すべてのアプリとそのデータも削除します。元に戻せません。</string>
+    <string name="uninstall_do">削除</string>
 </resources>
