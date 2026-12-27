@@ -1,0 +1,10 @@
+# smoke part soundserver: the desktop's sound server, PulseAudio beside a PipeWire without sound, and the PulseAudio helper at its edges (soundserver.sh; PulseAudio from the system or AHL_PULSEAUDIO)
+group=2
+order=283
+limit=300
+files="pkg.sh notifyd.py soundserver.sh soundhelper.py pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-soundserver
+  if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/soundserver.sh > $O.txt 2>&1
+  then echo "soundserver  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "soundserver  FAILED ($O.txt)"; grep FAIL $O/summary.txt || tail -3 $O.txt; failed soundserver; fi
+}

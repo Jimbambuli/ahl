@@ -51,6 +51,7 @@ extern struct stream* streams[AHL_AUDIO_MAX_STREAMS];   // by the number the HAL
 extern const char* const server_env[];                  // the variables that name the server, the helper's alone; ends with NULL
 void server_lock(void);
 void server_unlock(void);
+uint8_t server_name(void);                                 // its name to stdout (audio_pulse.c alone); false: no answer
 int32_t server_clock(uint32_t* quantum, uint32_t* rate);   // 0, or < 0 (-errno)
 struct stream* open_stream(const struct ahl_audio_msg* m, const struct ring** ring);   // NULL: no sound server
 // with the server's lock held:

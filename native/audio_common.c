@@ -2,6 +2,7 @@
  * The HAL's side of the audio helpers (audio_common.h): the socket, the rings and the start of the HAL.
  *
  *   ahl_audio_pipewire|ahl_audio_pulse FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_audio_pulse --server                               what the sound server calls itself (broker/ahl)
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -222,6 +223,7 @@ static int32_t serve(struct ahl_audio_msg* m) {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 2 && strcmp(argv[1], "--server") == 0) return !server_name();
     if (argc < 3) { fprintf(stderr, "usage: ahl_audio FD PROGRAM ARG...\n"); return 2; }
     const int32_t fd = atoi(argv[1]);
     int32_t sv[2];

@@ -468,6 +468,34 @@ static struct app_client* app_ref(const char* app, const struct app_names* n) {
     return NULL;
 }
 
+// `ahl_audio_pulse --server`: what the server PULSE_SERVER names calls itself, for the launcher; false: no answer within a second
+static void on_name(pa_context* c, const pa_server_info* i, void* d) {
+    (void)c;
+    if (i != NULL && i->server_name != NULL) printf("%s\n", i->server_name);
+    *(uint8_t*)d = 1;
+    pa_threaded_mainloop_signal(pulse.loop, 0);
+}
+static void on_change(pa_context* c, void* d) {
+    (void)c; (void)d;
+    pa_threaded_mainloop_signal(pulse.loop, 0);
+}
+uint8_t server_name(void) {
+    static uint8_t answered, late;
+    if (!client()) return 0;
+    server_lock();
+    pa_proplist* p = pa_proplist_new();
+    pa_proplist_sets(p, PA_PROP_APPLICATION_NAME, "Android");
+    pa_context* c = context_new(p, on_change, NULL);
+    if (c != NULL && wait_for(c) == 0) {
+        pa_context_rttime_new(c, pa_rtclock_now() + PA_USEC_PER_SEC, on_late, &late);
+        started(pa_context_get_server_info(c, on_name, &answered));
+        while (!answered && !late && PA_CONTEXT_IS_GOOD(pa_context_get_state(c))) pa_threaded_mainloop_wait(pulse.loop);
+    }
+    server_unlock();
+    fflush(stdout);
+    return answered;
+}
+
 // ---- the HAL's requests
 void close_stream(struct stream* s) {
     stream_end(s);

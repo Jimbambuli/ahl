@@ -411,6 +411,8 @@ void close_stream(struct stream* s) {
     free(s);
 }
 
+uint8_t server_name(void) { return 0; }   // (only PulseAudio's socket may be another server's)
+
 int32_t server_clock(uint32_t* quantum, uint32_t* rate) {
     if (!client()) return -ECONNREFUSED;
     pw_thread_loop_lock(pw.loop);
