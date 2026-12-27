@@ -161,6 +161,14 @@ static void child(const char* what, int32_t (*f)(void)) {
 }
 static int32_t traceme(void) { return ptrace(PTRACE_TRACEME, 0, 0, 0) == 0 ? 0 : errno; }
 static int32_t attach(void) { pid_t p = getppid(); if (ptrace(PTRACE_ATTACH, p, 0, 0) != 0) return errno; waitpid(p, NULL, __WALL); ptrace(PTRACE_DETACH, p, 0, 0); return 0; }
+// ... reads and writes a word of it
+static volatile long word = 77;
+static int32_t debug(void) {
+    pid_t p = getppid(); if (ptrace(PTRACE_ATTACH, p, 0, 0) != 0) return errno;
+    waitpid(p, NULL, __WALL); errno = 0; const long v = ptrace(PTRACE_PEEKDATA, p, (void*)&word, 0);
+    const int32_t r = errno != 0 || v != 77 ? 201 : ptrace(PTRACE_POKEDATA, p, (void*)&word, (void*)(v + 1)) != 0 ? 202 : 0;
+    ptrace(PTRACE_DETACH, p, 0, 0); return r;
+}
 static int32_t child_nnp(void) { return prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) * 10 + prctl(PR_GET_SECCOMP, 0, 0, 0, 0); }
 static int32_t alarmed(void) { alarm(1); sleep(3); return 0; }   // SIGALRM without a handler ends it
 static int32_t own_mem(void) { int32_t fd = open("/proc/self/mem", O_RDONLY); return fd < 0 ? errno : 0; }
@@ -377,6 +385,12 @@ static void everything(void) {
     say("C mmap rwx|%d\n", wx == MAP_FAILED ? errno : 0);
     child("traceme", traceme);
     child("attach parent", attach);
+    for (int32_t direct = 0; direct < 2; direct++) {   // dumpable by libc's prctl, by the system call
+        const int64_t r = direct ? syscall(SYS_prctl, PR_SET_DUMPABLE, 1, 0, 0, 0) : prctl(PR_SET_DUMPABLE, 1, 0, 0, 0); word = 77;
+        say("C dumpable %s|%d is %d\n", direct ? "call" : "libc", (int32_t)r, prctl(PR_GET_DUMPABLE, 0, 0, 0, 0));
+        child(direct ? "attach dumpable parent call" : "attach dumpable parent libc", debug); say("C dumpable word|%ld\n", word);
+        prctl(PR_SET_DUMPABLE, 0, 0, 0, 0); say("C dumpable back|%d\n", prctl(PR_GET_DUMPABLE, 0, 0, 0, 0)); child("attach parent again", attach);
+    }
     child("nnp*10+seccomp", child_nnp);
     child("own mem", own_mem);
     child("own maps", own_maps);

@@ -20,6 +20,10 @@ final class Try {
         t(name, fd);
         if (fd >= 0) call(3, fd);
     }
+    /** Whose PATH is: root's (a process that is not dumpable) or its user's. */
+    static String stat(String path) {
+        try { return android.system.Os.stat(path).st_uid == android.os.Process.myUid() ? "open" : "closed"; } catch (android.system.ErrnoException e) { return e.toString(); }
+    }
     static byte[] un(String path) {
         byte[] a = new byte[110]; a[0] = 1;
         for (int i = 0; i < path.length(); i++) a[2 + i] = (byte) path.charAt(i);
@@ -67,6 +71,13 @@ final class Try {
             t(n[i] + "-prlimit", call(302, p[i], 7, 0, new byte[16])); t(n[i] + "-sched", call(144, p[i], 0, new byte[8])); aosp(n[i] + "-kcmp");
             t(n[i] + "-sigqueue", call(129, p[i], 0, new byte[128]));
         }
+        // the app itself hands it its pidfd: neither a descriptor nor a signal through it
+        android.os.ParcelFileDescriptor pfd = b.getParcelable("pidfd", android.os.ParcelFileDescriptor.class);
+        if (pfd == null) out.append("FAILED no pidfd of the app\n");
+        else { t("app-pidfd-getfd", call(438, pfd.getFd(), 0, 0)); t("app-pidfd-kill", call(424, pfd.getFd(), 0, 0, 0)); }
+        t("app-attach", call(101, 16, app, 0, 0));
+        long lib = 0; try { android.system.Os.prctl(4, 1, 0, 0, 0); } catch (android.system.ErrnoException e) { lib = -e.errno; }
+        t("dumpable-libc", lib); t("dumpable-call", call(157, 4, 1, 0, 0, 0)); out.append("dumpable now ").append(call(157, 3, 0, 0, 0, 0)).append('\n');
         t("kill-all", call(62, -1, 0)); t("kill-group", call(62, 0, 0)); t("tkill", call(200, app, 0));
         // sockets, the broker as somebody else
         t("tcp", call(41, 2, 1, 0)); t("udp", call(41, 2, 2, 0)); t("tcp6", call(41, 10, 1, 0)); t("raw", call(41, 2, 3, 1)); t("netlink", call(41, 16, 3, 0)); t("vsock", call(41, 40, 1, 0));
