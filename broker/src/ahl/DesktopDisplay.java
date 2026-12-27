@@ -16,6 +16,7 @@ final class DesktopDisplay {
 
     private static final long TURN_MS = 1000;
     private static final Rect last = new Rect();   // the display's bounds the windows are fitted to
+    private static volatile long turnedAt = -TURN_MS;   // the output's last turn (uptime, ms)
     private static int[] turning;   // the size (W, H) the display takes, until WindowManager has it (under last)
 
     /** Before the bridge connects: the windows follow once WindowManager has the display's new size */
@@ -56,12 +57,17 @@ final class DesktopDisplay {
         for (Display.Mode m : d.getSupportedModes())
             if (is(m, w, h)) {
                 D.log("desktop display: the output is " + w + "x" + h + ": mode " + m.getModeId() + " (was " + now.getPhysicalWidth() + "x" + now.getPhysicalHeight() + ")");
+                turnedAt = android.os.SystemClock.uptimeMillis();
+                DesktopTasks.turns();
                 synchronized (last) { turning = last.width() == w && last.height() == h ? null : new int[] {w, h}; }
                 DisplayManagerGlobal.getInstance().setUserPreferredDisplayMode(Display.DEFAULT_DISPLAY, m, false);
                 return;
             }
         D.warn("desktop display: no mode of " + w + "x" + h + ": the display stays " + now.getPhysicalWidth() + "x" + now.getPhysicalHeight());
     }
+
+    /** What the desktop asks for now comes from the output's turn, not from the user */
+    static boolean justTurned() { return android.os.SystemClock.uptimeMillis() - turnedAt < TURN_MS; }
 
     /** A size the desktop asks for with the turn fits the turned display only: cut to the old one it would answer the desktop with a wrong size */
     static void awaitTurned() {
