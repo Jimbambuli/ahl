@@ -20,6 +20,8 @@ state() {   # N: what the world has of it, OUTDIR/stateN.txt
     echo "setting $(sh settings get global ahl_idleend)"; sh appops get $P VIBRATE
     echo "usage $(dumpsys usagestats | grep -c "package=$P ")"; } > $O/state$1.txt 2>&1; }
 state 1
+# used again for a moment 20 s later, shorter than the broker's look every 5 s: the 30 s begin anew
+sleep 20; start again $P/.Main; sh activity force-stop $P >> $O/set.txt 2>&1; sleep 17; echo "ended $(grep -c 'broker: nothing to do for' $O/broker.log)" > $O/moment.txt
 start mod $M/.Main --es url later,transfer,finish; waitfor 'MOD transfer runs' 30
 jobs() { dumpsys jobscheduler $M | grep -c "JOB .*/7: .*$M/.Job"; }   # its planned job
 echo "jobs $(jobs) alarms $(dumpsys alarm | grep -c "tag=.*$M/.Alarm")" > $O/planned.txt
@@ -39,6 +41,7 @@ chk "the world was told: hello's CAMERA granted, RUN_ANY_IN_BACKGROUND ignore, a
 chk "it ended by itself with nothing to do" "grep -q 'broker: nothing to do for [0-9]* s, ends' $O/broker1.log && ! kill -0 $BW 2>/dev/null"
 chk "the setting: 300 s without a choice, the choices only, only of AHL Settings ($(tr '\n' ' ' < $O/config.txt))" \
   "[ \"\$(head -5 $O/config.txt | tr '\n' ,)\" = 'default 300,put 30: 30,put 45: 30,put always: always,last 30,' ]"
+chk "an app open for a moment between two looks: the 30 s begin anew ($(grep -h 'again:' $O/times.txt); $(cat $O/moment.txt))" "grep -q 'again: first frame' $O/times.txt && grep -qx 'ended 0' $O/moment.txt"
 chk "an app's job and alarms in an hour did not keep it ($(head -1 $O/planned.txt)), nor put it into the autostart" \
   "grep -q '^jobs 1 alarms [1-9]' $O/planned.txt && ! grep -q 'broker: stays, \(job\|alarm\)' $O/broker1.log && [ ! -s $O/entry1.txt ]"
 chk "... the job is there at the next start" "[ \"\$(sed -n 2p $O/planned.txt)\" = 'jobs 1' ]"

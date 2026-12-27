@@ -30,8 +30,24 @@ final class DeviceLife {
     private static final long WRITE_MS = 3500, REST_MS = 1000;
     private static final java.util.concurrent.atomic.AtomicBoolean HALTS = new java.util.concurrent.atomic.AtomicBoolean();
 
-    static void start() {
+    private static volatile long usedAt;   // when an app last came to be used or no more, also between two polls
+    private static final class Uses extends android.app.IProcessObserver.Stub {
+        private final java.util.Map<Integer, Integer> using = new java.util.HashMap<>();   // by pid, bit 1: activities in front, bit 2: a foreground service
+        private synchronized void set(int pid, int bit, boolean on) {
+            int old = using.getOrDefault(pid, 0), now = on ? old | bit : old & ~bit;
+            if (now == old) return;
+            if (now == 0) using.remove(pid); else using.put(pid, now);
+            usedAt = SystemClock.elapsedRealtime();
+        }
+        @Override public void onProcessStarted(int pid, int uid, int packageUid, String pkg, String process) { }   // (for a job or an alarm, too: no open app)
+        @Override public void onForegroundActivitiesChanged(int pid, int uid, boolean shown) { set(pid, 1, shown); }
+        @Override public void onForegroundServicesChanged(int pid, int uid, int types) { set(pid, 2, types != 0); }
+        @Override public void onProcessDied(int pid, int uid) { set(pid, 3, false); }
+    }
+
+    static void start() throws android.os.RemoteException {
         TIMER.scheduleWithFixedDelay(DeviceLife::check, POLL_MS, POLL_MS, TimeUnit.MILLISECONDS);
+        ActivityManager.getService().registerProcessObserver(new Uses());
     }
 
     private static void check() {
@@ -54,7 +70,7 @@ final class DeviceLife {
         lastReason = said;
         long now = SystemClock.elapsedRealtime();
         if (!reason.isEmpty()) { quietSince = 0; return; }
-        if (quietSince == 0) quietSince = now;
+        quietSince = quietSince == 0 ? now : Math.max(quietSince, usedAt);
         if (now - quietSince >= Long.parseLong(keep) * 1000) end(false);
     }
 
