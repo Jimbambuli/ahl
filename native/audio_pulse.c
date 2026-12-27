@@ -78,7 +78,7 @@ static void tell_state(struct stream* s) {
 
 // ---- the streams (the loop's thread, or its lock held)
 struct app_client {
-    char app[512];          // ahl_audio_msg.app
+    char app[1024];         // ahl_audio_msg.app
     pa_context* context;
     uint32_t refs;
     uint8_t broken;

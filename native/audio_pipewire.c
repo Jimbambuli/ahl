@@ -362,7 +362,7 @@ static int32_t client_connect(void) {
 // An app's own client of the sound server for its streams, so the desktop's mixer and Plasma's task manager match streams to the window by application.name (the desktop entry's Name; portal app id and pid do not tell the world's apps apart). Created with the app's first stream, ended with its last (loop's lock held).
 #define AHL_PW_APPS 64
 static struct app_client {
-    char app[512];          // "UID:PACKAGE\nAPPID\nNAME\nICON" as the HAL gave it
+    char app[1024];         // "UID:PACKAGE\nAPPID\nNAME\nICON" as the HAL gave it
     struct pw_core* core;
     struct spa_hook listener;
     uint32_t refs;

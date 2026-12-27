@@ -45,7 +45,7 @@ struct ahl_audio_msg {
     uint32_t size;
     /* the app the stream is for (an app bus): "UID:PACKAGE", with "\nAPPID\nNAME\nICON" after it where its names on the desktop
      * are known (the stream is then a client of the sound server of its own, named as the app); "" for the shared streams */
-    char app[512];
+    char app[1024];
     /* Android's address of the device Android routes the stream to (as DEVICES has it, or a Bluetooth device's
      * "XX:XX:XX:XX:XX:XX"), whose node the stream then targets; "" (the attached speaker and microphone, an app bus): where the
      * desktop says */
