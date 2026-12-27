@@ -12,7 +12,11 @@
 // Nothing may wait for ever: a process in a FUSE call does not even die before the call is answered. A killed one's calls are answered at once, any
 // other's after 30 s, whatever MediaProvider does. A second process ends this one if it does not answer (stopped, deadlocked):
 // the kernel then ends the mounts and every call at them.
+//
+// The kernel cannot freeze a process that waits in a FUSE call, and freezes this program in no particular order: with one app calling, the
+// machine does not go to sleep. So the broker has the apps stopped first (STORAGE_HOLD).
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fuse.h>
@@ -54,6 +58,7 @@
 #define SESSION_MS 5000        // a call waits so long for a session (a session for its INIT, while MediaProvider starts: CALL_MS)
 #define STOPPED_MS 5000
 #define DEAF_MS 60000
+#define HOLD_READY_MS 2000     // of the 5 s logind waits
 #define KERNEL_S 120           // the kernel's own limit, where it has one: behind all of the above
 
 // newer than some systems' linux/fuse.h
@@ -739,13 +744,77 @@ out:
     if (fd >= 0) close(fd);
     tell(client, err, err ? strerror(err) : ""); return 1;
 }
+// --- the apps stopped for the machine's sleep: the main thread's alone, without the lock but for the mounts
+static struct { int32_t client, told, still; int64_t since; } hold = {.client = -1};
+static struct { int32_t pid, fd; } held[4096]; static int32_t nheld;
+static int32_t read_stat(const char* path, int32_t* parent) {   // the state's letter; 0: gone
+    char b[512]; const int32_t fd = open(path, O_RDONLY | O_CLOEXEC); if (fd < 0) return 0;
+    const ssize_t n = read(fd, b, sizeof b - 1); close(fd); if (n <= 0) return 0;
+    b[n] = 0; const char* e = strrchr(b, ')'); if (!e || !e[1] || !e[2]) return 0;
+    if (parent) *parent = atoi(e + 3);
+    return e[2];
+}
+static int32_t rests(int32_t state) { return state == 0 || strchr("TtZX", state) != NULL; }
+static int32_t threads_rest(int32_t pid) {
+    char p[64]; snprintf(p, sizeof p, "/proc/%d/task", pid); DIR* d = opendir(p); int32_t r = 1; if (!d) return 1;
+    for (struct dirent* e; r && (e = readdir(d)); ) if (e->d_name[0] != '.') { snprintf(p, sizeof p, "/proc/%d/task/%.16s/stat", pid, e->d_name); r = rests(read_stat(p, NULL)); }
+    closedir(d); return r;
+}
+static int32_t by_pid(const void* a, const void* b) { return *(const int32_t*)a - *(const int32_t*)b; }
+// Stops what runs below the sandboxes' bwraps, which themselves go on: they end with the broker. What was stopped before (a debugger's) is not ours
+// to continue. 1: nothing was left to stop, and no thread is on its way
+static int32_t stop_apps(void) {
+    static struct seen { int32_t pid, parent, state, app; } all[32768]; static int32_t roots[MOUNTS]; int32_t n = 0, nroots = 0, rest = 1; char p[64];
+    pthread_mutex_lock(&lock);
+    for (int32_t i = 0; i < MOUNTS; i++) if (mounts[i] && mounts[i]->alive && mounts[i]->uid != STORAGE_BY_PROCESS && mounts[i]->pidfd >= 0 && !gone(mounts[i]->pidfd)) roots[nroots++] = mounts[i]->pid;
+    pthread_mutex_unlock(&lock);
+    DIR* d = opendir("/proc"); if (!d) return 0;
+    for (struct dirent* e; n < (int32_t)(sizeof all / sizeof all[0]) && (e = readdir(d)); ) if (e->d_name[0] >= '1' && e->d_name[0] <= '9') {
+        snprintf(p, sizeof p, "/proc/%.16s/stat", e->d_name); all[n] = (struct seen){.pid = atoi(e->d_name)}; if ((all[n].state = read_stat(p, &all[n].parent))) n++;
+    }
+    closedir(d); qsort(all, (size_t)n, sizeof all[0], by_pid);
+    for (int32_t i = 0; i < n; i++) {
+        const struct seen* s = &all[i];
+        for (int32_t k = 0; s && !all[i].app && k < 64; k++) {
+            for (int32_t r = 0; r < nroots; r++) all[i].app |= s->parent == roots[r];
+            s = bsearch(&s->parent, all, (size_t)n, sizeof all[0], by_pid);
+        }
+        if (!all[i].app) continue;
+        if (rests(all[i].state)) { rest &= threads_rest(all[i].pid); continue; }
+        rest = 0; int32_t h = 0, up; while (h < nheld && held[h].pid != all[i].pid) h++;
+        if (h < nheld && !gone(held[h].fd)) continue;   // on its way, or continued by its own kind: not again
+        if (h == (int32_t)(sizeof held / sizeof held[0])) continue;
+        const int32_t fd = (int32_t)syscall(SYS_pidfd_open, all[i].pid, 0); if (fd < 0) continue;
+        snprintf(p, sizeof p, "/proc/%d/stat", all[i].pid);   // the number may be another process' by now
+        if (!read_stat(p, &up) || up != all[i].parent || syscall(SYS_pidfd_send_signal, fd, SIGSTOP, NULL, 0)) { close(fd); continue; }
+        if (h < nheld) close(held[h].fd); else nheld++;
+        held[h].pid = all[i].pid; held[h].fd = fd;
+    }
+    return rest;
+}
+static void continue_apps(const char* why) {
+    if (hold.client < 0) return;
+    for (int32_t i = 0; i < nheld; i++) { syscall(SYS_pidfd_send_signal, held[i].fd, SIGCONT, NULL, 0); close(held[i].fd); }
+    say("storage: %d processes of apps go on after %lld ms: %s", nheld, (long long)(now() - hold.since), why); nheld = 0; hold.client = -1;
+}
+static void hold_apps(void) {   // each round of the main thread: also what starts meanwhile
+    if (hold.client < 0) return;
+    const int64_t t = now() - hold.since; if (t > STORAGE_HOLD_MS) { continue_apps("the time is up"); return; }
+    hold.still = stop_apps() ? hold.still + 1 : 0;   // twice: a process may have been forked behind the first look
+    if (hold.told || (hold.still < 2 && t < HOLD_READY_MS)) return;
+    int32_t calls_left = 0; pthread_mutex_lock(&lock); calls_left = nwaits; pthread_mutex_unlock(&lock);   // MediaProvider's own at its mount, then
+    if (calls_left && t < HOLD_READY_MS) return;
+    char x[128]; snprintf(x, sizeof x, "%d processes stopped, %d calls left, %lld ms", nheld, calls_left, (long long)(now() - hold.since));
+    hold.told = 1; tell(hold.client, hold.still < 2 || calls_left ? EBUSY : 0, x);
+}
+
 static void serve(int32_t l, int32_t ping) {   // the main thread: the socket, the time, the watcher's question
     static struct pollfd f[66]; int32_t n = 2; int64_t second = 0; char* b = need(malloc(65536)); pthread_t t;
     f[0] = (struct pollfd){l, POLLIN, 0}; f[1] = (struct pollfd){ping, POLLIN, 0};
     for (int32_t i = 0; i < WORKERS; i++) if (pthread_create(&t, NULL, worker, NULL)) need(NULL);
     for (;;) {
         f[0].events = n < 66 ? POLLIN : 0;
-        poll(f, (nfds_t)n, waiting ? 20 : 250);
+        poll(f, (nfds_t)n, hold.client >= 0 && !hold.told ? 5 : waiting ? 20 : 250);
         pthread_mutex_lock(&lock);
         if (waiting) killed_calls();
         if (now() - second >= 1000) { second = now(); late_calls(); }
@@ -755,13 +824,19 @@ static void serve(int32_t l, int32_t ping) {   // the main thread: the socket, t
             struct msghdr m = {.msg_iov = &v, .msg_iovlen = 1, .msg_control = ctl, .msg_controllen = sizeof ctl};
             const ssize_t k = recvmsg(f[i].fd, &m, MSG_CMSG_CLOEXEC | MSG_DONTWAIT); struct cmsghdr* h;
             if (k > 0 && (h = CMSG_FIRSTHDR(&m)) && h->cmsg_type == SCM_RIGHTS) memcpy(&fd, CMSG_DATA(h), sizeof fd);
+            if (k == sizeof(struct storage_message) && ((struct storage_message*)b)->what == STORAGE_HOLD && fd < 0) {
+                if (hold.client >= 0) tell(f[i].fd, EALREADY, "held"); else { hold.client = f[i].fd; hold.told = hold.still = 0; hold.since = now(); }
+                continue;
+            }
             if (k >= (ssize_t)sizeof(struct storage_message) && !(m.msg_flags & MSG_TRUNC)) keep = message(f[i].fd, b, (size_t)k, fd); else if (fd >= 0) close(fd);
             if (keep) continue;
             if (cur && cur->client == f[i].fd) { shutdown(cur->fd, SHUT_RDWR); cur->client = -1; }   // the broker unmounts: its session ends
+            if (hold.client == f[i].fd) continue_apps("the machine is awake, or the broker has ended");
             close(f[i].fd); f[i--] = f[--n];
         }
         if (f[0].revents) { const int32_t c = accept4(l, NULL, NULL, SOCK_CLOEXEC); if (c >= 0) f[n++] = (struct pollfd){c, POLLIN, 0}; }
         pthread_mutex_unlock(&lock);
+        hold_apps();
     }
 }
 
