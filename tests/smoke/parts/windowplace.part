@@ -1,0 +1,11 @@
+# smoke part windowplace: apps' windows open where they were and as large as they were, start after start, whoever sized them (windowplace.sh, KWin at
+# scale 1.5), AHL Settings' and another app's. Needs AHL_SETTINGS_APK.
+group=3
+order=275
+limit=1500
+files="windowplace.sh windowplace.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-windowplace
+  if guard $O env bash $TREE/broker/windowplace.sh $TREE $O "$AHL_SETTINGS_APK" > $O.txt 2>&1; then echo "windowplace ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "windowplace FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowplace; fi
+}
