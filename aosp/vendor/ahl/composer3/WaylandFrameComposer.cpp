@@ -131,6 +131,7 @@ constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeygua
 constexpr int64_t kReconnectNs = 500000000, kReconnectMostNs = 10000000000, kReconnectQuietNs = 60000000000;   // WaylandFrameComposer::run
 constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not read: whether it does again
 constexpr uint64_t kUnusedFrames = 600;   // a buffer not used in so many frames goes (State::dropUnused)
+constexpr size_t kPlanesMost = 16;   // a window's layers the desktop composes, as a display's hardware has few planes: SurfaceFlinger the others
 constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
@@ -5058,12 +5059,14 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
     s.noteAppWindows(display);
     const auto bounds = s.bounds(display);
     std::map<int32_t, std::vector<common::Rect>> client;   // the frames of a task's layers in the client target so far
+    std::map<int32_t, size_t> subsurfaces;   // of a window
     std::map<int64_t, const char*> why;
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = s.windowOf(layer);
         const auto task = bounds.find(id);
         if (task == bounds.end()) continue;
         const char* reason = s.clientReason(layer, task->second, client[id]);
+        if (reason == nullptr && ++subsurfaces[id] > kPlanesMost) reason = "more layers than a window has subsurfaces";
         const auto before = s.why.find(layer->getId());
         if (before == s.why.end() || before->second != reason)
             ALOGI("hwc3-wayland: layer %" PRId64 " of task %d: %s%s", layer->getId(), id,
