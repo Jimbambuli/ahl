@@ -215,6 +215,8 @@ unpacks it, `squashfs-root/AppRun` starts it).
   mounted before anything of AHL runs, so there is only the message of the AppImage runtime at a terminal.
 - Ubuntu lets only programs with an AppArmor profile make sandboxes: AHL asks for it in a window at the first start and makes the profile with the desktop's password
   dialog, again after moving the file. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
+- Android's graphics buffers come from `/dev/udmabuf`. systemd opens it to the user at the screen since some version after 255; Ubuntu 24.04 (255) does not: there a udev rule is needed,
+  `KERNEL=="udmabuf", TAG+="uaccess"` in `/etc/udev/rules.d/70-ahl.rules`, and a restart. AHL says so when it starts.
 - Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile and polkit's
   action go; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: `AppImageUpdate` or `appimageupdatetool` on the file. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync`), which names
