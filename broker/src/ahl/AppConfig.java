@@ -126,6 +126,7 @@ final class AppConfig {
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -271,7 +272,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -299,6 +300,7 @@ final class AppConfig {
                     if (method.equals("put") && x.containsKey("size")) DesktopTasks.sizeSet(pkg);
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
+                    if (x.containsKey("updates")) { update("due"); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
@@ -379,6 +381,22 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
+                case "updates": {   // AHL's own updates (broker/update.sh); x: "do" check, load or cancel
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("updates " + pkg);
+                    String what = x == null ? null : x.getString("do");
+                    if (what != null && !what.matches("check|load|cancel")) throw new IllegalArgumentException("updates " + what);
+                    if (what != null && !update(what)) throw new IllegalStateException("updates: not possible");
+                    Bundle r = new Bundle();
+                    r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_RUN"), "update.fifo")));
+                    r.putString("often", get(STARTER, "updates"));
+                    try {
+                        for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_HOME"), "updates"))) {
+                            int i = l.indexOf(' ');
+                            if (i > 0) r.putString(l.substring(0, i), l.substring(i + 1));
+                        }
+                    } catch (java.io.IOException e) { }   // none yet
+                    return r;
+                }
                 case "life": {   // why the world runs, and the other apps that would end with it
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("life " + pkg);
                     java.util.List<DeviceLife.Reason> reasons = DeviceLife.reasons();
@@ -417,6 +435,17 @@ final class AppConfig {
                 default: return null;
             }
         } finally { Binder.restoreCallingIdentity(id); }
+    }
+    /** A request to broker/update.sh; false: nobody takes it, as this AHL has no updates. */
+    private static boolean update(String request) {
+        java.io.FileDescriptor f = null;
+        try {
+            f = android.system.Os.open(System.getenv("AHL_RUN") + "/update.fifo", android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
+            byte[] b = (request + "\n").getBytes();
+            return android.system.Os.write(f, b, 0, b.length) == b.length;
+        } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {
+            return false;
+        } finally { if (f != null) try { android.system.Os.close(f); } catch (android.system.ErrnoException e) { } }
     }
     /** AHL Settings' text of that name in the system's language, formatted with args; english where the starter app has none. */
     static String text(String name, String english, Object... args) {

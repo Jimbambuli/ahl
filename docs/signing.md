@@ -72,7 +72,8 @@ AHL Settings is signed by Gradle with its own key (README, "AHL Settings and its
 
 ## The key of the updates
 
-The AppImage is signed with an OpenPGP key of its own. Make it once, without a password (keep the file as the other keys):
+The AppImage is signed with an OpenPGP key of its own: in itself (`appimage/sign.sh`, the sections `.sha256_sig` and `.sig_key`), which every update is checked by, and in
+a file beside it for people. An installation takes no update signed with another key, or with none. The key must not expire. Make it once, without a password (keep the file as the other keys):
 
 ```
 export GNUPGHOME=$(mktemp -d)

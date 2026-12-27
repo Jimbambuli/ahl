@@ -211,9 +211,10 @@ run_broker() {
   world_sandbox || true   # the broker in the device world (host.sh)
 }
 
-# the broker, and the next one as long as a world restarts (sys.powerctl "reboot,ahl-REASON")
+# the broker, and the next one as long as a world restarts (sys.powerctl "reboot,ahl-REASON"); beside them AHL's updates (update.sh)
 run_worlds() {
-  local r t=$SECONDS pause=0
+  local r t=$SECONDS pause=0 up
+  . $AHL_B/update.sh; updates_serve > $AHL_LOG/update.log 2>&1 < /dev/null 7>&- & up=$!
   run_broker
   while [ -z "$ENDED" ] && r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
     if [ "$r" = zygote ]; then   # SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
@@ -227,6 +228,7 @@ run_worlds() {
     [ "$r" = zygote ] || ( exec 7>&-; await_serving && start_cmd start $STARTER ) > /dev/null 2>&1 &   # (without this one's lock: it sees the broker's end)
     run_broker
   done
+  kill $up 2> /dev/null || true
 }
 
 # AHL Settings' «Remove AHL» (ahl.AppConfig: quit), once the world has ended
