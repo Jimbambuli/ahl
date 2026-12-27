@@ -55,7 +55,7 @@ already there and current is kept (a build after a change rebuilds only what the
 | Source | Pinned in | Version |
 | --- | --- | --- |
 | AOSP 16 (1011 projects) | `aosp/manifest.xml` (a repo manifest) | android16-qpr2-release, BUILD_ID BP4A.251205.006, every project at its commit |
-| Arm64 translation for apps' arm64 code (Berberis with an arm64 guest, DigitalisX64) | `aosp/local_manifests/ahl.xml` | commit a9749e0a of the branch android16 |
+| Arm64 translation for apps' arm64 code (Berberis with an arm64 guest, DigitalisX64) | `aosp/local_manifests/ahl.xml` | commit f0b31d1e of the branch android16 |
 | JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
