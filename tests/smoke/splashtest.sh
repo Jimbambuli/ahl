@@ -67,7 +67,7 @@ chk "the world does not start: the splash screen shows ahl's message, the comman
 SP=$T/own/bin/ahl_splash; SS=$O/logo.status
 logo_shots() {   # NAME [ARGS]: the splash screen NAME seen twice 0.7 s apart; the pixels that differ
   printf 'start\nservices 1 4 a\n' > $SS
-  $SP $SS 1.0.0 "${@:2}" > /dev/null 2>&1 & local P=$!
+  $SP $SS 1.0.0 "${@:2}" < $SS > /dev/null 2>&1 & local P=$!   # the status is its input, as ahl starts it
   sleep 1.5; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1
   if [ "$1" = failed-logo ]; then echo 'error no' >> $SS; sleep 1; spectacle -b -n -f -o $O/shot-$1-a.png > /dev/null 2>&1; sleep 0.7; spectacle -b -n -f -o $O/shot-$1-b.png > /dev/null 2>&1; fi
   kill $P 2> /dev/null; wait $P 2> /dev/null; differs $O/shot-$1-a.png $O/shot-$1-b.png > $O/diff-$1.txt
