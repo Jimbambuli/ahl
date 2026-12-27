@@ -794,11 +794,11 @@ struct WaylandFrameComposer::State {
     // desktop's selection while a window of Android's has the keyboard (as AOSP lets only the focused app read the clip) and
     // tells the broker its types ("clip offer N TYPES"); the broker reads what it takes through a pipe it gives with "clip
     // receive N TYPE" (wl_data_offer.receive): text, HTML, links and files (text/uri-list, the document portal's FileTransfer)
-    // and images. An app's clip comes from the broker as "clip set T H U K I TYPE" with a memfd of its text (T bytes, UTF-8),
+    // and images. An app's clip comes from the broker as "clip set T H U K I S TYPE" with a memfd of its text (T bytes, UTF-8),
     // its HTML (H bytes after it), its links (U bytes of text/uri-list), its files' FileTransfer key (K bytes) and an image
-    // (I bytes of TYPE): a selection of the bridge's (wl_data_source) with the serial of the
+    // (I bytes of TYPE), S 1 for one the app marked as sensitive: a selection of the bridge's (wl_data_source) with the serial of the
     // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
-    // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
+    // stays in the world. "clip clear" takes the bridge's selection back. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
     // Drag and drop (the same protocol's enter, motion and drop) through the broker's
     // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
     // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
@@ -853,9 +853,10 @@ struct WaylandFrameComposer::State {
         std::shared_ptr<::android::base::unique_fd> fd;
         size_t text = 0, html = 0, uris = 0, key = 0, image = 0;
         std::string imageType;
+        bool secret = false;
         bool sameTypes(const ClipOut& o) const {
             return (text > 0) == (o.text > 0) && (html > 0) == (o.html > 0) && (uris > 0) == (o.uris > 0) &&
-                   (key > 0) == (o.key > 0) && (image > 0 ? imageType : "") == (o.image > 0 ? o.imageType : "");
+                   (key > 0) == (o.key > 0) && secret == o.secret && (image > 0 ? imageType : "") == (o.image > 0 ? o.imageType : "");
         }
     };
     std::map<wl_data_source*, ClipOut> clipSources;   // made by "clip set", until cancelled
@@ -1597,6 +1598,8 @@ constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING",
 constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
 // the files of a drag as a FileTransfer of the document portal: its key (what a sandboxed program offers and takes)
 constexpr const char* kFileTransfer = "application/vnd.portal.filetransfer";
+// offered beside a password with the content "secret": a clipboard history leaves the selection out (Klipper and others)
+constexpr const char* kPasswordHint = "x-kde-passwordManagerHint";
 
 void offerType(void* data, wl_data_offer* o, const char* type) {
     auto* st = static_cast<State*>(data);
@@ -1715,6 +1718,10 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     auto it = st->clipSources.find(s);
     if (it == st->clipSources.end()) return;
     const State::ClipOut c = it->second;
+    if (c.secret && !strcmp(type, kPasswordHint)) {
+        (void)write(out.get(), "secret", 6);   // (an empty pipe takes it at once)
+        return;
+    }
     const bool html = !strcmp(type, "text/html"), uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer),
                image = c.image > 0 && c.imageType == type;
     const size_t at[] = {0, c.text, c.text + c.html, c.text + c.html + c.uris, c.text + c.html + c.uris + c.key};
@@ -3452,9 +3459,9 @@ void State::refuse(int32_t id) {
 
 // the broker's lines of the clipboard (ahl.DesktopClipboard; State::selectionOffer): "clip receive N TYPE" with the write end
 // of a pipe: the desktop's selection N in that type into it (wl_data_offer.receive; a selection replaced since: the pipe is
-// closed, the broker reads nothing); "clip set T H U K I TYPE" with a memfd: the world's clip as the desktop's selection, in
+// closed, the broker reads nothing); "clip set T H U K I S TYPE" with a memfd: the world's clip as the desktop's selection, in
 // this order text (T bytes), HTML (H), text/uri-list (U), its files' FileTransfer key (K) and an image of TYPE (I); a type
-// with 0 bytes is not offered
+// with 0 bytes is not offered; S 1: a sensitive one. "clip clear": the world has no clip any more
 void State::clipLine(const std::string& line) {
     uint32_t no = 0;
     char type[64];
@@ -3475,7 +3482,16 @@ void State::clipLine(const std::string& line) {
         ALOGI("hwc3-wayland: the broker reads the desktop's selection %u as %s", no, type);
         return;
     }
-    if (sscanf(line.c_str(), "clip set %zu %zu %zu %zu %zu %63s", &text, &html, &uris, &key, &image, imageType) >= 2) {
+    if (line == "clip clear") {
+        if (clipSource == nullptr) return;   // the desktop's selection is its own
+        clipSources.erase(clipSource);
+        wl_data_source_destroy(clipSource);   // the compositor's selection ends with it, whoever has the keyboard
+        clipSource = nullptr;
+        ALOGI("hwc3-wayland: the world's clip was cleared: the desktop's selection of it too");
+        return;
+    }
+    int32_t secret = 0;
+    if (sscanf(line.c_str(), "clip set %zu %zu %zu %zu %zu %d %63s", &text, &html, &uris, &key, &image, &secret, imageType) >= 6) {
         if (image > 0 && strncmp(imageType, "image/", 6) != 0) {
             ALOGE("hwc3-wayland: %s: no image type", line.c_str());
             return;
@@ -3487,7 +3503,7 @@ void State::clipLine(const std::string& line) {
         auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
         received.pop_front();
         struct stat sb;
-        const ClipOut out{fd, text, html, uris, key, image, image > 0 ? imageType : ""};
+        const ClipOut out{fd, text, html, uris, key, image, image > 0 ? imageType : "", secret != 0};
         if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html + uris + key + image) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
@@ -3514,6 +3530,7 @@ void State::clipLine(const std::string& line) {
         if (uris > 0) wl_data_source_offer(s, "text/uri-list");
         if (key > 0) wl_data_source_offer(s, kFileTransfer);
         if (image > 0) wl_data_source_offer(s, imageType);
+        if (secret != 0) wl_data_source_offer(s, kPasswordHint);
         clipSources[s] = out;
         wl_data_device_set_selection(dataDevice, s, seatSerial);   // (the one before: cancelled by the compositor)
         clipSource = s;

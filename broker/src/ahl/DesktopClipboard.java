@@ -234,7 +234,10 @@ final class DesktopClipboard {
         try { clip = clipboard.getPrimaryClip(PKG, null, 0, Context.DEVICE_ID_DEFAULT); }
         catch (android.os.RemoteException | RuntimeException e) { D.warn("desktop clipboard: the clip: " + e); return; }
         if (clip == null) {
-            D.warn("desktop clipboard: the clip is empty or not readable: the desktop keeps its selection");
+            // cleared by an app, or by ClipboardService an hour after its last use: the desktop's copy of it goes too
+            D.log("desktop clipboard: the clip was cleared: a selection the desktop has of it goes");
+            out = null;
+            DesktopTasks.clip("clip clear", null);
             return;
         }
         if (clip == out) return;
@@ -242,6 +245,7 @@ final class DesktopClipboard {
         PersistableBundle x = clip.getDescription().getExtras();
         if (x != null && x.getBoolean(MARK)) return;
         if (outBus != null) { outBus.close(); outBus = null; }
+        final boolean secret = x != null && x.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE);
         StringBuilder text = new StringBuilder();
         String html = null, imageType = null;
         byte[] image = null;
@@ -293,9 +297,9 @@ final class DesktopClipboard {
             D.log("desktop clipboard: the clip to the desktop: " + t.length + " bytes of text" + (h.length > 0 ? ", " + h.length + " of HTML" : "")
                     + (exported > 0 ? ", " + exported + " files through the document portal" : "")
                     + (im.length > 0 ? ", an image " + imageType + " of " + im.length + " bytes" : "")
-                    + (files > exported ? " (" + (files - exported) + " files stay in the world)" : ""));
+                    + (files > exported ? " (" + (files - exported) + " files stay in the world)" : "") + (secret ? ", sensitive" : ""));
             DesktopTasks.clip("clip set " + t.length + " " + h.length + " " + ul.length + " " + k.length + " " + im.length
-                    + (im.length > 0 ? " " + imageType : ""), fd);
+                    + (secret ? " 1" : " 0") + (im.length > 0 ? " " + imageType : ""), fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
             D.warn("desktop clipboard: the clip to the desktop: " + e);
         } finally {
