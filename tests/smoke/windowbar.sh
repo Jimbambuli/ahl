@@ -25,7 +25,7 @@ export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
-  --setenv LANG de_CH.UTF-8   # the world's language German (the bars' texts)
+  --setenv LANG de_DE.UTF-8   # the world's language German (the bars' texts)
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
@@ -277,8 +277,8 @@ else
   chk "the bar system on Mutter (no xdg-decoration): the world's caption without Back; back: with Back again" "grep -qE 'window bar: task $T1 \\(bar system, decoration client\\): caption $CAP px without Back' $O/broker.log && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
 fi
 chk "the bar nav: a navigation bar of $NAV px over the window's bottom" "[ -n '$NAV' ]"
-chk "the bars' texts in the starter's language (the world German, the stand-in starter's texts): the caption's buttons «Hello minimieren», «Hello maximieren», «Hello schliessen», maximized «Hello wiederherstellen»; the navigation bar's Home «Startbildschirm», Overview «Übersicht»" \
-  "grep -qF 'window bar: task $T1: caption texts back «' $O/broker.log && grep -qF 'minimize «Hello minimieren», maximize «Hello maximieren», close «Hello schliessen»' $O/broker.log && grep -qF 'maximize «Hello wiederherstellen»' $O/broker.log && grep -qF 'window bar: task $T1: navigation bar texts back «' $O/broker.log && grep -qF 'home «Startbildschirm», overview «Übersicht»' $O/broker.log"
+chk "the bars' texts in the starter's language (the world German, the stand-in starter's texts): the caption's buttons «Hello minimieren», «Hello maximieren», «Hello schließen», maximized «Hello wiederherstellen»; the navigation bar's Home «Startbildschirm», Overview «Übersicht»" \
+  "grep -qF 'window bar: task $T1: caption texts back «' $O/broker.log && grep -qF 'minimize «Hello minimieren», maximize «Hello maximieren», close «Hello schließen»' $O/broker.log && grep -qF 'maximize «Hello wiederherstellen»' $O/broker.log && grep -qF 'window bar: task $T1: navigation bar texts back «' $O/broker.log && grep -qF 'home «Startbildschirm», overview «Übersicht»' $O/broker.log"
 # the task's nav bar is the floating window's as its caption; the bars back and system have none
 NB=$(sed -n "$((NL + 1)),\$p" $L | grep -oE "HELLO insets .* navigationBars Insets\{left=0, top=0, right=0, bottom=[0-9]+\} task $T1" | grep -oE 'bottom=[0-9]+' | cut -d= -f2 | sort -n | tail -1)
 chk "... hello's insets: navigationBars ${NB:-?} at the bottom; with the bars back and system 0" "[ -n '$NB' ] && [ '$NB' -gt 0 ] && head -n $NL $L | grep -q 'HELLO insets .* task $T1' && ! head -n $NL $L | grep 'HELLO insets .* task $T1' | grep -qv 'navigationBars Insets{left=0, top=0, right=0, bottom=0}'"
