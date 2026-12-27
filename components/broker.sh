@@ -29,6 +29,8 @@ build() {
   cc -O2 -Wall -o $OUT/ask $R/broker/jni/ask.c   # a command of the running broker (ahl)
   cc -O2 -Wall -o $OUT/links $R/broker/jni/links.c   # the sandboxes' symbolic links (device-world.sh, box.sh)
   cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)
+  cc -O2 -Wall -pthread -o $OUT/storage $R/broker/jni/storage.c   # the shared storage's FUSE mounts, in front of MediaProvider's session
+  cc -O2 -Wall -o $OUT/storagemount $R/broker/jni/storagemount.c   # one of them, for the sandbox it then starts
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/hcls $(find $R/tests/apps/hello/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/hdex $(find $W/hcls -name '*.class')
   $AAPT2 compile -o $W/hres.zip --dir $R/tests/apps/hello/res   # its resource, which its overlay replaces (below)
