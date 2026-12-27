@@ -3001,12 +3001,21 @@ void State::inputRegion(Task* t) {
     }
 }
 
+// A request has at most 4096 bytes (libwayland's buffer): a longer one ends the connection, and with it every window. So a
+// title is cut, at the start of a UTF-8 character.
+void setTitle(xdg_toplevel* toplevel, const std::string& title) {
+    constexpr size_t kMax = 1024;
+    size_t n = std::min(title.size(), kMax);
+    while (n > 0 && n < title.size() && (static_cast<uint8_t>(title[n]) & 0xc0) == 0x80) n--;
+    xdg_toplevel_set_title(toplevel, title.substr(0, n).c_str());
+}
+
 void State::createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf) {
     makeSurfaces(t);
     t->toplevel = xdg_surface_get_toplevel(t->xsurface);
     t->appId = appId;
     xdg_toplevel_add_listener(t->toplevel, &kToplevel, t);
-    xdg_toplevel_set_title(t->toplevel, title.c_str());
+    setTitle(t->toplevel, title);
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
     t->restored = false, t->child = parentOf != nullptr;
     if (parentOf != nullptr) xdg_toplevel_set_parent(t->toplevel, parentOf);
@@ -4068,7 +4077,7 @@ void State::taskLine(const std::string& line) {
         } else if (t->toplevel != nullptr) {   // a new title (its task description)
             xdg_toplevel_set_app_id(t->toplevel, appId);
             t->appId = appId;
-            xdg_toplevel_set_title(t->toplevel, title.c_str());
+            setTitle(t->toplevel, title);
         }
     }
 }
