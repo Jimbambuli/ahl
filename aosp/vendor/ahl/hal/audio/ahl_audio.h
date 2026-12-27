@@ -61,7 +61,7 @@ struct ahl_audio_device {
     char name[128];          /* its node's */
     char description[128];   /* what the desktop shows */
     char address[64];        /* a USB device's ALSA card and PCM device ("card=C;device=D", as UsbAlsaManager names it; a USB
-                                node without its ALSA card is not reported), an HDMI sink's node name */
+                                node without its ALSA card is not reported), "hdmi=" and a hash of an HDMI sink's node name */
 };
 struct ahl_audio_devices {
     uint32_t type;
