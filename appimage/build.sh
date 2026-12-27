@@ -18,7 +18,7 @@ for e in broker own data device venus starter; do [ ! -d $T/$e ] || { mkdir $A/a
 [ -z "$AI_STARTER" ] || { mkdir -p $A/ahl/starter; cp $AI_STARTER $A/ahl/starter/ahl-settings.apk; }
 chmod -R u+w $A/ahl/own $A/ahl/broker $A/ahl/venus
 # not part of the product: the test apps, the world's test part, the test tools, the build's own records
-rm -r $A/ahl/device/test $A/ahl/broker/test $A/ahl/broker/*.apk $A/ahl/own/bin/{fakein,testim,testdnd,testlaunch,testmidi}
+rm -r $A/ahl/own/bwrap $A/ahl/device/test $A/ahl/broker/test $A/ahl/broker/*.apk $A/ahl/own/bin/{fakein,testim,testdnd,testlaunch,testmidi}
 find $A/ahl -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
 mkdir -p $A/ahl/own/lib
 ID=io.github.Jimbambuli.AHL

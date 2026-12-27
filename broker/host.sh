@@ -8,7 +8,7 @@ host_ready() {
   running && return 0
   for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
   [ -z "$m" ] || { HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
-  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_MISSING="AHL needs its own bubblewrap (appimage/bubblewrap-allow-new-privs.diff)"; return 1; }   # (box.sh)
+  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh)
   # Ubuntu lets only programs with an AppArmor profile make user namespaces; asked only there: a sandbox in a sandbox, as the world's
   [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" = 0 ] && return 0
   p=$(command -v bwrap); "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null && return 0
