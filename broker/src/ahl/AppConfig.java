@@ -101,7 +101,7 @@ final class AppConfig {
         return v == null || v.startsWith("BUTTON_") ? null : v;
     }
 
-    private static final java.util.List<String> BACKGROUND = java.util.List.of("30", "60", "120", "300", "600", "1800", "3600", "7200", "14400", "28800", "always");
+    private static final java.util.List<String> BACKGROUND = java.util.List.of("0", "30", "60", "120", "300", "600", "1800", "3600", "7200", "14400", "28800", "always");
     /** How long AHL goes on without an open app (ahl.DeviceLife): seconds, or always. */
     static String background() { String v = get(STARTER, "background"); return v == null ? "300" : v; }
     /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs); at the world's start also AHL_LOGS=verbose, until the setting changes. */
