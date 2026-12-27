@@ -533,9 +533,9 @@
     <string name="retry">Try again</string>
     <string name="first_state_done">Done</string>
     <string name="first_state_open">Not done yet</string>
-    <string name="uninstall">Remove AHL</string>
-    <string name="uninstall_hint">Takes AHL off the desktop: its menu entries and its autostart</string>
-    <string name="uninstall_text">The menu entries of AHL and of all apps go, and AHL ends. What was set up with your password goes too; the desktop then asks for it.</string>
-    <string name="uninstall_data">Also delete all apps and their data. This cannot be undone.</string>
-    <string name="uninstall_do">Remove</string>
+    <string name="remove_ahl">Remove AHL</string>
+    <string name="remove_ahl_hint">Takes AHL off the desktop: its menu entries and its autostart</string>
+    <string name="remove_ahl_text">The menu entries of AHL and of all apps go, and AHL ends. What was set up with your password goes too; the desktop then asks for it.</string>
+    <string name="remove_ahl_data">Also delete all apps and their data. This cannot be undone.</string>
+    <string name="remove_ahl_do">Remove</string>
 </resources>

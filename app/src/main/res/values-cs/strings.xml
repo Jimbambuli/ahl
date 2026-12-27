@@ -530,9 +530,9 @@
     <string name="retry">Zkusit znovu</string>
     <string name="first_state_done">Hotovo</string>
     <string name="first_state_open">Zatím ne</string>
-    <string name="uninstall">Odebrat AHL</string>
-    <string name="uninstall_hint">Odebere AHL z plochy: položky nabídky a automatické spuštění</string>
-    <string name="uninstall_text">Zmizí položky nabídky AHL a všech aplikací a AHL se ukončí. Odebere se i to, co bylo nastaveno s vaším heslem; systém se na něj zeptá.</string>
-    <string name="uninstall_data">Smazat také všechny aplikace a jejich data. Nelze vrátit zpět.</string>
-    <string name="uninstall_do">Odebrat</string>
+    <string name="remove_ahl">Odebrat AHL</string>
+    <string name="remove_ahl_hint">Odebere AHL z plochy: položky nabídky a automatické spuštění</string>
+    <string name="remove_ahl_text">Zmizí položky nabídky AHL a všech aplikací a AHL se ukončí. Odebere se i to, co bylo nastaveno s vaším heslem; systém se na něj zeptá.</string>
+    <string name="remove_ahl_data">Smazat také všechny aplikace a jejich data. Nelze vrátit zpět.</string>
+    <string name="remove_ahl_do">Odebrat</string>
 </resources>

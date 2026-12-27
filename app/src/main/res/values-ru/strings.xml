@@ -530,9 +530,9 @@
     <string name="retry">Повторить</string>
     <string name="first_state_done">Выполнено</string>
     <string name="first_state_open">Ещё не выполнено</string>
-    <string name="uninstall">Удалить AHL</string>
-    <string name="uninstall_hint">Убирает AHL с рабочего стола: пункты меню и автозапуск</string>
-    <string name="uninstall_text">Пункты меню AHL и всех приложений исчезнут, AHL завершится. Настроенное с вашим паролем тоже удалится; система спросит пароль.</string>
-    <string name="uninstall_data">Удалить также все приложения и их данные. Это нельзя отменить.</string>
-    <string name="uninstall_do">Удалить</string>
+    <string name="remove_ahl">Удалить AHL</string>
+    <string name="remove_ahl_hint">Убирает AHL с рабочего стола: пункты меню и автозапуск</string>
+    <string name="remove_ahl_text">Пункты меню AHL и всех приложений исчезнут, AHL завершится. Настроенное с вашим паролем тоже удалится; система спросит пароль.</string>
+    <string name="remove_ahl_data">Удалить также все приложения и их данные. Это нельзя отменить.</string>
+    <string name="remove_ahl_do">Удалить</string>
 </resources>

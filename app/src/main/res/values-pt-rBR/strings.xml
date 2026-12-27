@@ -528,9 +528,9 @@
     <string name="retry">Tentar novamente</string>
     <string name="first_state_done">Concluído</string>
     <string name="first_state_open">Pendente</string>
-    <string name="uninstall">Remover o AHL</string>
-    <string name="uninstall_hint">Tira o AHL da área de trabalho: itens de menu e início automático</string>
-    <string name="uninstall_text">Os itens de menu do AHL e de todos os apps somem e o AHL é encerrado. O que foi configurado com sua senha também sai; a área de trabalho vai pedi-la.</string>
-    <string name="uninstall_data">Excluir também todos os apps e seus dados. Não é possível desfazer.</string>
-    <string name="uninstall_do">Remover</string>
+    <string name="remove_ahl">Remover o AHL</string>
+    <string name="remove_ahl_hint">Tira o AHL da área de trabalho: itens de menu e início automático</string>
+    <string name="remove_ahl_text">Os itens de menu do AHL e de todos os apps somem e o AHL é encerrado. O que foi configurado com sua senha também sai; a área de trabalho vai pedi-la.</string>
+    <string name="remove_ahl_data">Excluir também todos os apps e seus dados. Não é possível desfazer.</string>
+    <string name="remove_ahl_do">Remover</string>
 </resources>

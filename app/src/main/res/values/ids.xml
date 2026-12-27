@@ -144,6 +144,6 @@
     <item name="aosp_licences" type="id" />
     <item name="world_restart" type="id" />
     <item name="world_clear_cache" type="id" />
-    <item name="uninstall" type="id" />
-    <item name="uninstall_data" type="id" />
+    <item name="remove_ahl" type="id" />
+    <item name="remove_ahl_data" type="id" />
 </resources>

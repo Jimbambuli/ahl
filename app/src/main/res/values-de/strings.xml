@@ -526,9 +526,9 @@
     <string name="retry">Erneut versuchen</string>
     <string name="first_state_done">Erledigt</string>
     <string name="first_state_open">Noch offen</string>
-    <string name="uninstall">AHL entfernen</string>
-    <string name="uninstall_hint">Nimmt AHL vom Desktop: Menüeinträge und Autostart</string>
-    <string name="uninstall_text">Die Menüeinträge von AHL und allen Apps verschwinden, und AHL wird beendet. Was mit deinem Passwort eingerichtet wurde, geht ebenfalls; der Desktop fragt dann danach.</string>
-    <string name="uninstall_data">Auch alle Apps und ihre Daten löschen. Das lässt sich nicht rückgängig machen.</string>
-    <string name="uninstall_do">Entfernen</string>
+    <string name="remove_ahl">AHL entfernen</string>
+    <string name="remove_ahl_hint">Nimmt AHL vom Desktop: Menüeinträge und Autostart</string>
+    <string name="remove_ahl_text">Die Menüeinträge von AHL und allen Apps verschwinden, und AHL wird beendet. Was mit deinem Passwort eingerichtet wurde, geht ebenfalls; der Desktop fragt dann danach.</string>
+    <string name="remove_ahl_data">Auch alle Apps und ihre Daten löschen. Das lässt sich nicht rückgängig machen.</string>
+    <string name="remove_ahl_do">Entfernen</string>
 </resources>

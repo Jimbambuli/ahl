@@ -528,9 +528,9 @@
     <string name="retry">Reintentar</string>
     <string name="first_state_done">Hecho</string>
     <string name="first_state_open">Pendiente</string>
-    <string name="uninstall">Quitar AHL</string>
-    <string name="uninstall_hint">Quita AHL del escritorio: sus entradas de menú y su inicio automático</string>
-    <string name="uninstall_text">Desaparecen las entradas de menú de AHL y de todas las apps, y AHL se cierra. También se quita lo configurado con tu contraseña; el escritorio la pedirá.</string>
-    <string name="uninstall_data">Borrar también todas las apps y sus datos. No se puede deshacer.</string>
-    <string name="uninstall_do">Quitar</string>
+    <string name="remove_ahl">Quitar AHL</string>
+    <string name="remove_ahl_hint">Quita AHL del escritorio: sus entradas de menú y su inicio automático</string>
+    <string name="remove_ahl_text">Desaparecen las entradas de menú de AHL y de todas las apps, y AHL se cierra. También se quita lo configurado con tu contraseña; el escritorio la pedirá.</string>
+    <string name="remove_ahl_data">Borrar también todas las apps y sus datos. No se puede deshacer.</string>
+    <string name="remove_ahl_do">Quitar</string>
 </resources>
