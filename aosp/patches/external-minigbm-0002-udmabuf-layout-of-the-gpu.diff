@@ -6,7 +6,9 @@ linear image of that format and size (VK_EXT_image_drm_format_modifier), and
 refuse a format for the GPU of which the driver has no linear image: decoders
 then give 8 instead of 10 bits, where SurfaceFlinger ended before. BLOB and Y8
 are refused for the GPU too. Without a Vulkan device the layout follows from
-the format alone.
+the format alone. A handle of another process may name rows the driver takes no
+texture of, which ends SurfaceFlinger: a process started with
+MINIGBM_IMPORT_CHECKS_GPU=1 asks its driver at the import and refuses them.
 
 diff --git a/Android.bp b/Android.bp
 --- a/Android.bp
@@ -55,15 +57,17 @@ diff --git a/cros_gralloc/cros_gralloc_driver.cc b/cros_gralloc/cros_gralloc_dri
 diff --git a/udmabuf.c b/udmabuf.c
 --- a/udmabuf.c
 +++ b/udmabuf.c
-@@ -14,6 +14,7 @@
+@@ -14,7 +14,9 @@
  #include <linux/dma-buf.h>
  #include <linux/magic.h>
  #include <linux/udmabuf.h>
 +#include <pthread.h>
  #include <stdint.h>
++#include <stdlib.h>
  #include <string.h>
  #include <sys/ioctl.h>
-@@ -24,10 +25,23 @@
+ #include <sys/mman.h>
+@@ -24,10 +26,30 @@
  
  #include "drv_helpers.h"
  #include "drv_priv.h"
@@ -84,10 +88,17 @@ diff --git a/udmabuf.c b/udmabuf.c
 +	uint32_t next;
 +} udmabuf_cache = { .lock = PTHREAD_MUTEX_INITIALIZER };
 +
++/* The layouts of other processes' buffers the driver took last, with the memory it needs. */
++static struct {
++	pthread_mutex_t lock;
++	struct udmabuf_layout layouts[64];
++	uint32_t next;
++} udmabuf_taken = { .lock = PTHREAD_MUTEX_INITIALIZER };
++
  static const uint32_t render_formats[] = { DRM_FORMAT_ARGB8888,	   DRM_FORMAT_XRGB8888,
  					   DRM_FORMAT_ABGR8888,	   DRM_FORMAT_XBGR8888,
  					   DRM_FORMAT_RGB565,	   DRM_FORMAT_ABGR2101010,
-@@ -79,12 +93,118 @@ static int udmabuf_init(struct driver *drv)
+@@ -79,12 +101,118 @@ static int udmabuf_init(struct driver *drv)
  	return drv_modify_linear_combinations(drv);
  }
  
@@ -206,7 +217,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  static int udmabuf_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
  			     uint64_t use_flags)
  {
-@@ -94,7 +214,9 @@ static int udmabuf_bo_create(struct bo *bo, uint32_t width, uint32_t height, uin
+@@ -94,7 +222,9 @@ static int udmabuf_bo_create(struct bo *bo, uint32_t width, uint32_t height, uin
  	if (bo->drv->fd < 0)
  		return -ENODEV;
  
@@ -217,7 +228,88 @@ diff --git a/udmabuf.c b/udmabuf.c
  	bo->meta.format_modifier = DRM_FORMAT_MOD_LINEAR;
  	bo->meta.total_size = ALIGN(bo->meta.total_size, (uint64_t)getpagesize());
  
-@@ -251,6 +373,16 @@ static int udmabuf_bo_flush(struct bo *bo, struct mapping *mapping)
+@@ -171,6 +301,66 @@ static int udmabuf_check_planes(const struct bo *bo, const struct drv_import_fd_
+ 	return 0;
+ }
+ 
++/*
++ * Whether the process's driver takes the layout a handle names, in the memory it has: a compositor
++ * that draws every app's buffers may not survive one it cannot make a texture of. Such a process is
++ * started with MINIGBM_IMPORT_CHECKS_GPU=1; the others do not open a Vulkan device for an import.
++ */
++static int udmabuf_check_gpu(const struct drv_import_fd_data *data)
++{
++	const char *check = getenv("MINIGBM_IMPORT_CHECKS_GPU");
++	struct udmabuf_layout wanted = { .format = data->format,
++					 .width = data->width,
++					 .height = data->height };
++	struct udmabuf_vk_layout driver;
++	uint64_t needed = 0;
++	off_t size;
++	int ret;
++
++	if (!check || strcmp(check, "1"))
++		return 0;
++	/* Android's BLOB buffers are bytes, no image. */
++	if (data->format == DRM_FORMAT_R8 && data->height == 1)
++		return 0;
++	size = lseek(data->fds[0], 0, SEEK_END);
++	if (size < 0)
++		return -errno;
++	for (size_t plane = 0; plane < drv_num_planes_from_format(data->format); plane++) {
++		wanted.planes.strides[plane] = data->strides[plane];
++		wanted.planes.offsets[plane] = data->offsets[plane];
++	}
++
++	pthread_mutex_lock(&udmabuf_taken.lock);
++	for (uint32_t i = 0; i < ARRAY_SIZE(udmabuf_taken.layouts) && !needed; i++) {
++		const struct udmabuf_layout *taken = &udmabuf_taken.layouts[i];
++
++		if (taken->format == wanted.format && taken->width == wanted.width &&
++		    taken->height == wanted.height &&
++		    !memcmp(taken->planes.strides, wanted.planes.strides,
++			    sizeof(wanted.planes.strides)) &&
++		    !memcmp(taken->planes.offsets, wanted.planes.offsets,
++			    sizeof(wanted.planes.offsets)))
++			needed = taken->planes.total_size;
++	}
++	pthread_mutex_unlock(&udmabuf_taken.lock);
++
++	if (!needed) {
++		ret = udmabuf_vk_layout(data->format, data->width, data->height, &wanted.planes,
++					&driver);
++		/* No GPU, or none of its images: no texture is made of the buffer. */
++		if (ret == -ENODEV || ret == -ENOTSUP)
++			return 0;
++		if (ret)
++			return ret;
++		needed = wanted.planes.total_size = driver.total_size;
++		pthread_mutex_lock(&udmabuf_taken.lock);
++		udmabuf_taken.layouts[udmabuf_taken.next++ % ARRAY_SIZE(udmabuf_taken.layouts)] =
++		    wanted;
++		pthread_mutex_unlock(&udmabuf_taken.lock);
++	}
++	return needed > (uint64_t)size ? -EINVAL : 0;
++}
++
+ static int udmabuf_bo_import(struct bo *bo, struct drv_import_fd_data *data)
+ {
+ 	struct stat st;
+@@ -182,6 +372,13 @@ static int udmabuf_bo_import(struct bo *bo, struct drv_import_fd_data *data)
+ 			 data->width, data->height);
+ 		return ret;
+ 	}
++	ret = udmabuf_check_gpu(data);
++	if (ret) {
++		drv_loge("%.4s %ux%u with rows of %u bytes: no layout of %s\n",
++			 (const char *)&data->format, data->width, data->height, data->strides[0],
++			 udmabuf_vk_device_name());
++		return ret;
++	}
+ 
+ 	/* All planes are in one dma-buf. */
+ 	if (fstat(data->fds[0], &st))
+@@ -251,6 +448,16 @@ static int udmabuf_bo_flush(struct bo *bo, struct mapping *mapping)
  	return udmabuf_bo_sync(bo, mapping, DMA_BUF_SYNC_END);
  }
  
@@ -234,7 +326,7 @@ diff --git a/udmabuf.c b/udmabuf.c
  const struct backend backend_udmabuf = {
  	.name = "udmabuf",
  	.init = udmabuf_init,
-@@ -264,7 +396,7 @@ const struct backend backend_udmabuf = {
+@@ -264,7 +471,7 @@ const struct backend backend_udmabuf = {
  	.bo_unmap = drv_bo_munmap,
  	.bo_invalidate = udmabuf_bo_invalidate,
  	.bo_flush = udmabuf_bo_flush,

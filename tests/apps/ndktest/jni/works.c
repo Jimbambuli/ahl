@@ -398,7 +398,8 @@ static const char *buffers(void)
 
 /* A window's layers as the desktop's composer gets them: WHAT small (part of a buffer described as one of 100x30), same
    (then the whole of it as well), slow (frames whose GPU work takes 200 ms each, as fences; 3 s), quick (10 ms each;
-   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers) */
+   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers), odd (as
+   small, with rows of 404 bytes, which no GPU driver may take) */
 struct rect { int32_t left, top, right, bottom; };
 static int forge(int (*recvHandle)(int, void **), const int *ints, int n, const int *fds, int nfds, void **b)
 {
@@ -491,6 +492,7 @@ static const char *layers(JNIEnv *e, const char *what, jobject surface)
 		msg[H_ID] = 0x41000000 + (int)(getpid() & 0xffff);
 		msg[8] ^= 0x10000;   /* GraphicBuffer's id: another buffer for SurfaceFlinger's caches */
 		msg[G_WIDTH] = msg[H_WIDTH] = 100; msg[G_HEIGHT] = msg[H_HEIGHT] = 30;
+		if (!strcmp(what, "odd")) msg[H_STRIDE0] = 404, msg[G_STRIDE] = msg[H_PIXEL_STRIDE] = 101;
 		if (forge(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, fds, nfds, &made) || !made) return "not taken by gralloc";
 		ASurfaceTransaction_setBuffer(t, c, made, -1);
 		ASurfaceTransaction_setGeometry(t, c, &small, &at, 0);
