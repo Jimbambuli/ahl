@@ -236,6 +236,7 @@ final class WindowBar {
                 fitted = k;
                 if (ab != null) D.log("window bar: task " + task + ": " + what);
             }
+            OverlayArea.follow(task);
         }
         void drop(ActivityManager.RunningTaskInfo i) {
             if (caption != null) caption.remove(i);

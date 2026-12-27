@@ -39,6 +39,8 @@ libaaudio libamidi libcamera2ndk libOpenMAXAL libOpenSLES libRS libstdc++
 webview sysconfig_ahl_webview android.software.webview.prebuilt.xml
 # the starter's settings of an app: the provider of the system process that hands its calls to the broker (aosp/vendor/ahl/appconfig)
 AhlAppConfig
+# the display area of the apps' overlays, a jar on the system server's class path (aosp/vendor/ahl/overlayarea)
+ahl-overlayarea
 # files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
 AhlDesktopFiles privapp_permissions_ahl_desktopfiles default_permissions_ahl_desktopfiles
 # the print spooler: AOSP's, with the desktop's print dialog in place of its own (aosp/vendor/ahl/printspooler, ahl.DesktopPrint)

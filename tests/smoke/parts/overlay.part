@@ -1,0 +1,9 @@
+# smoke part overlay: the apps' overlays lie on the active window (overlay.sh)
+group=2
+order=267
+limit=420
+files="overlay.sh appdrive.py windowshot.py mutterseat.py serving.sh world.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-overlay
+  if guard $O env AHL_TEST_COMPOSITOR=kwin bash $TREE/broker/overlay.sh $TREE $O > $O.txt 2>&1; then echo "overlay ok $(( $(date +%s)-T0 )) s ($O)"; else echo "overlay FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed overlay; fi
+}

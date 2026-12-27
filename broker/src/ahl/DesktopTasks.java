@@ -293,6 +293,7 @@ final class DesktopTasks {
                         atm.setFocusedTask(id);
                         raised.remove(id);
                         hostFocus(com.android.server.wm.WindowManagerInternal.HOST_FOCUS_TASK);
+                        OverlayArea.follow(id);
                     } else if (w[0].equals("owner") && id >= 0) {
                         final int uid = id;
                         TASKS.execute(() -> owner(ctx, uid));
@@ -619,6 +620,7 @@ final class DesktopTasks {
                 try { atm.getWindowOrganizerController().applyTransaction(wct); }
                 catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
             }
+            OverlayArea.follow(id);
         } catch (RuntimeException e) {
             D.warn("desktop tasks: task " + id + " grow: " + e);
         } finally { Binder.restoreCallingIdentity(token); }
@@ -754,6 +756,9 @@ final class DesktopTasks {
     }
 
     /** Android's focus is where the desktop's is: with a task's window, a window of no task (the layer id of its surface) or none (frameworks/base display-focus-of-the-host) */
+    /** the task whose window the desktop shows active; 0: none */
+    static int active() { return active; }
+
     private static void hostFocus(int focus) {
         hostFocus = focus;
         com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class)
@@ -1007,6 +1012,7 @@ final class DesktopTasks {
         wct.setBounds(me.token, b);
         try { atm.getWindowOrganizerController().applyTransaction(wct); }
         catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        OverlayArea.follow(me.taskId);
     }
 
     /** the bounds of a new task: WMS's, or the app's start size, within the display */
@@ -1233,6 +1239,7 @@ final class DesktopTasks {
             try { atm.getWindowOrganizerController().applyTransaction(wct); }
             catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
         }
+        OverlayArea.follow(id);
         // the bridge may tell the desktop's next size while the app draws this one: the task follows each frame of a drag
         if (answer) send("applied " + id);
     }

@@ -1,0 +1,16 @@
+package {
+    default_applicable_licenses: ["vendor_ahl_license"],
+}
+
+// WindowManager's display area policy (config_deviceSpecificDisplayAreaPolicyProvider), on the system server's class path beside services
+java_library {
+    name: "ahl-overlayarea",
+    srcs: ["src/**/*.java"],
+    libs: ["services.core.unboosted"],
+    platform_apis: true,
+    installable: true,
+    system_ext_specific: true,
+    optimize: {
+        enabled: false,
+    },
+}
