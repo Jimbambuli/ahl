@@ -182,7 +182,7 @@ st() { grep -qxF -- "$1" $O/steps.txt; }   # LINE: noted
 fv() { grep -vE '^(page_[a-z]+|list_pane|head_version|page_title) ' $O/texts-$2.txt > $O/fv.txt; fact "$1" $O/fv.txt; }   # NAME PAGE: a fact's value on a page (not the list of pages)
 stperf() { fact Perftest $O/texts-st-storage.txt | sed 's/App //; s/Data //; s/Cache //'; }   # Perftest's row on the page Storage as Performance writes it
 SV=$(cat $O/settings-version.txt); RT=$(prop ro.ahl.build.runtime); RT=${RT:-unknown}
-chk "the head: AHL's version ($SV)" "grep -qx 'head_version MaterialTextView Version $SV' $O/texts-head.txt"
+AV=$(cat $T/data/version); chk "the head: AHL's version ($AV)" "grep -qxF 'head_version MaterialTextView Version $AV' $O/texts-head.txt"
 chk "Apps: the search finds by name, emptied it lists all again" "st 'search hello: Hello,' && st 'search none: AHL Settings,Hello,Not Aurora Store,Perftest,'"
 chk "Apps: sorted by size (the largest first), then by name" "grep '^sort size: ' $O/steps.txt | sed 's/AHL Settings,//' | grep -qx 'sort size: Hello,Perftest,Not Aurora Store,' && st 'sort name: AHL Settings,Hello,Not Aurora Store,Perftest,'"
 chk "Apps: «Install APK» opens Android's file picker (DocumentsUI)" "st 'install apk: com.android.documentsui'"
@@ -209,7 +209,8 @@ chk "Input: an app's mouse shortcuts off and on (AppConfig gestures)" "st 'input
 chk "Input: Back with a swipe on and off (the starter's backswipe)" "st 'back swipe on' && st 'back swipe off'"
 chk "Input: Back's shortcut: a key pressed in the question is the shortcut, shown on the row; Remove: none" "st 'back key F9' && st 'back key shown Keyboard shortcut for Back|F9|' && st 'back key removed'"
 chk "Display: the dark theme as the world has it ($(head -c 40 $O/night.txt))" "grep -q 'Night mode: no' $O/night.txt && [ \"\$(fv 'Dark theme' display)\" = Light ]"
-chk "Display: the density as the world has it ($(grep -o 'Override density: [0-9]*' $O/density.txt))" "fv 'Text and display size' display | grep -q \"^\$(grep -o 'Override density: [0-9]*' $O/density.txt | cut -d' ' -f3) dpi, from the desktop\""
+DPI=$(sed -n 's/^Override density: //p; s/^Physical density: //p' $O/density.txt | tail -1)   # (none but the physical one at the desktop's scale 1)
+chk "Display: the density as the world has it ($DPI)" "[ -n '$DPI' ] && fv 'Text and display size' display | grep -q '^$DPI dpi, from the desktop'"
 chk "Display: the language and region (C.UTF-8: English, United States)" "grep -q '^language_region TextView From the desktop (English, United States)' $O/texts-display.txt"
 chk "Display: the window bar of all apps (the starter's bar)" "st 'bar all back' && st 'bar all system'"
 chk "Devices: Wi-Fi, the connection and Bluetooth as the world has them" "grep -q 'Wifi is enabled' $O/wifi.txt && [ \"\$(fv Wi‑Fi devices)\" = On ] && grep -q 'ni{ETHERNET CONNECTED' $O/connectivity.txt && [ \"\$(fv Connection devices)\" = \"Ethernet (the desktop's connection)\" ] && grep -q 'enabled: false' $O/bluetooth.txt && grep -qx 'shown_devices TextView Off (no adapter, or switched off)' $O/texts-devices.txt"
