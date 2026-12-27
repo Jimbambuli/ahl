@@ -1604,13 +1604,23 @@ void keyboardKeymap(void* data, wl_keyboard*, uint32_t format, int32_t fd, uint3
     ALOGI("hwc3-wayland: the keyboard's keymap: format %u, %u bytes", format, size);
     st->seatKeymap();
 }
-void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_array*) {
+void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_array* keys) {
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskOf(s);
     st->keyboardTask = t ? t->id : 0;
     st->keyboardFocus = true;
     st->seatSerial = serial;
     st->seatFocus();
+    // the modifiers held already: the next key or click is with them. Not Meta: its release alone is Android's Home
+    const auto* held = static_cast<const uint32_t*>(keys->data);
+    for (size_t i = 0; i < keys->size / sizeof(uint32_t); i++) {
+        for (int32_t k : {KEY_LEFTCTRL, KEY_RIGHTCTRL, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_LEFTALT, KEY_RIGHTALT}) {
+            if (held[i] != static_cast<uint32_t>(k)) continue;
+            st->input(kKeyboard, EV_KEY, k, 1);
+            st->sync(kKeyboard);
+            ALOGI("hwc3-wayland: key %d held at the focus", k);
+        }
+    }
     ALOGI("hwc3-wayland: keyboard focus on task %d", t ? t->id : -1);
 }
 void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
