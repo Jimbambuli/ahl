@@ -8,7 +8,7 @@
 // there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks/native absolute-mouse). A third
 // device is a touch screen of two fingers (multi-touch with slots, AOSP's MultiTouchInputMapper): the bridge puts them around
 // the pointer for the desktop's touch gestures, a touchpad's pinch and the mouse's shortcuts (Ctrl + wheel), so an app sees
-// two fingers on a touch screen. The desktop's own touch screen (the seat's wl_touch) is a fourth device, a multi-touch screen
+// two fingers on a touch screen; its first finger is also the mouse's left button where the app takes that as a finger. The desktop's own touch screen (the seat's wl_touch) is a fourth device, a multi-touch screen
 // of kTouchSlots slots that exists while the seat has touch (as a touch screen plugged in and out): its points are where the
 // desktop's fingers are on Android's windows, at the compositor's times, a sequence the compositor takes for itself a palm
 // (MT_TOOL_PALM: the reader cancels those pointers, ACTION_CANCEL). A fifth device is the seat's mouse as a relative mouse
@@ -254,7 +254,7 @@ public:
                 return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = (id == kGestures ? kGestureSlots : kTouchSlots) - 1};
             if (axis == ABS_MT_TRACKING_ID) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = 0xffff};
             // (a finger, or a palm: the compositor took the sequence)
-            if (axis == ABS_MT_TOOL_TYPE && id == kTouchScreen) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = MT_TOOL_PALM};
+            if (axis == ABS_MT_TOOL_TYPE) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = MT_TOOL_PALM};
             return std::nullopt;
         }
         if (id != kTouch) return std::nullopt;
