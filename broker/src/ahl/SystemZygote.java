@@ -150,9 +150,9 @@ final class SystemZygote {
             Rpc.forkEnded(forking);
         }
         z.forked.put(inner, new int[] {pid, uid});
+        LogReaders.forked(pid, uid, inner);
         AppLogs.forked(pid, pkg);
         if (child == null) Splash.appStep(pkg, 3, "app process");
-        LogReaders.forked(pid, uid, inner);
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
                 + " seq " + seq + " forked by AOSP's " + (child != null && child.real != null ? "child zygote of the app" : "zygote") + " as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
         return pid;
@@ -235,8 +235,8 @@ final class SystemZygote {
                 child.real = z.sockets + CHILD_DIR.substring("/dev/socket/".length())
                         + child.name.substring(CHILD_DIR.length());
                 z.forked.put(inner, new int[] {pid, uid});
-                AppLogs.forked(pid, pkg);
                 LogReaders.forked(pid, uid, inner);
+                AppLogs.forked(pid, pkg);
                 serveChild(child, inner);
                 D.log("system zygote: child zygote " + child.name + " of " + pkg + " uid " + uid + " forked by AOSP's zygote as pid " + inner + ", here " + pid);
                 return pid;

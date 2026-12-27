@@ -2,13 +2,13 @@ package ahl;
 
 /** An app reads the log with its own logcat as on a device: its own lines, never another app's or the system's. logd filters a reader without log credentials by uid, here by the owner of the entry's process, found among its ancestors. */
 final class LogReaders {
-    /** a process' owner from a time on (ms of the epoch): its uid and its pid in its sandbox; forked: by its zygote */
+    /** a process' owner from a time on until its end (ms of the epoch): its uid (-1: no app's) and its pid in its sandbox; forked: by its zygote; born: when the kernel started it (/proc/PID/stat) */
     private static final class Owner {
-        final long since; final int uid, inner; final boolean forked;
-        Owner(long since, int uid, int inner, boolean forked) { this.since = since; this.uid = uid; this.inner = inner; this.forked = forked; }
+        final long since, born; final int uid, inner; final boolean forked;
+        volatile long until = Long.MAX_VALUE, looked = android.os.SystemClock.uptimeMillis();
+        Owner(long since, long born, int uid, int inner, boolean forked) { this.since = since; this.born = born; this.uid = uid; this.inner = inner; this.forked = forked; }
     }
     private static final java.util.Map<Integer, java.util.List<Owner>> OWNERS = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<Integer, Boolean> NONE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<Long, Integer> TIDS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, Server> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int MAX = 5 * 1024;   // LOGGER_ENTRY_MAX_LEN
@@ -17,9 +17,50 @@ final class LogReaders {
 
     static void forked(int pid, int uid, int inner) {
         java.util.List<Owner> l = OWNERS.computeIfAbsent(pid, p -> new java.util.concurrent.CopyOnWriteArrayList<>());
-        l.add(new Owner(l.isEmpty() ? Long.MIN_VALUE : System.currentTimeMillis() - 2000, uid, inner, true));
-        NONE.remove(pid);
+        long born = born(pid);
+        l.removeIf(o -> o.born == born);   // seen before this told whose it is
+        for (Owner o : l) o.until = Math.min(o.until, System.currentTimeMillis() - 2000);
+        l.add(new Owner(l.isEmpty() ? Long.MIN_VALUE : System.currentTimeMillis() - 2000, born, uid, inner, true));
+        if (OWNERS.size() > MOST_OWNERS) forget();
     }
+
+    private static final int MOST_OWNERS = 8192;
+    /** the processes that ended longest ago, half of all: their lines are no longer in logd's buffers */
+    private static void forget() {
+        java.util.TreeMap<Long, java.util.List<Integer>> ended = new java.util.TreeMap<>();
+        for (int pid : OWNERS.keySet()) {
+            Owner o = last(pid);
+            if (o != null && o.until != Long.MAX_VALUE) ended.computeIfAbsent(o.until, t -> new java.util.ArrayList<>()).add(pid);
+        }
+        int most = MOST_OWNERS / 2;
+        for (java.util.List<Integer> l : ended.values()) for (int pid : l) if (most-- > 0) { OWNERS.remove(pid); AppLogs.forget(pid); }
+    }
+
+    /** when the kernel started the process, in its clock ticks since the machine's start; -1: there is none */
+    private static long born(int pid) {
+        try {
+            String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/" + pid + "/stat")), java.nio.charset.StandardCharsets.ISO_8859_1);
+            return Long.parseLong(s.substring(s.lastIndexOf(')') + 2).split(" ")[19]);   // field 22; the name before it may have anything
+        } catch (java.io.IOException | RuntimeException e) { return -1; }
+    }
+
+    /** the last known owner of the number pid; its end is noted here (looked at once a second): the kernel gives the number to another process later */
+    private static Owner last(int pid) {
+        java.util.List<Owner> l = OWNERS.get(pid);
+        Owner o = l == null || l.isEmpty() ? null : l.get(l.size() - 1);
+        long now = android.os.SystemClock.uptimeMillis();
+        if (o == null || o.until != Long.MAX_VALUE || now - o.looked < 1000) return o;
+        o.looked = now;
+        long born = born(pid);
+        if (born == o.born) return o;
+        o.until = System.currentTimeMillis();
+        if (born >= 0) {   // another process has it since then
+            o.until -= Math.max(0, android.os.SystemClock.elapsedRealtime() - born * 1000 / HZ);
+            AppLogs.forget(pid);
+        }
+        return o;
+    }
+    private static final long HZ = android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
 
     static void seen(int pid, int tid) {
         Owner o = owner(pid, System.currentTimeMillis());
@@ -28,22 +69,20 @@ final class LogReaders {
     }
 
     private static Owner owner(int pid, long ms) {
-        java.util.List<Owner> l = OWNERS.get(pid);
-        if (l != null) {
-            Owner best = null;
-            for (Owner o : l) if (o.since <= ms && (best == null || o.since >= best.since)) best = o;
-            if (best != null) return best;
-        }
-        if (NONE.containsKey(pid)) return null;
+        Owner last = last(pid);
+        if (last != null) for (Owner o : OWNERS.getOrDefault(pid, java.util.List.of())) if (o.since <= ms && ms <= o.until) return o.uid < 0 ? null : o;
+        long born = born(pid);
+        if (born < 0 || last != null && (last.until == Long.MAX_VALUE || ms <= last.until)) return null;   // it has ended, or the line is of none known
+        long since = last == null ? Long.MIN_VALUE : last.until + 1;
         for (long p = parent(pid); p > 1; p = parent(p)) {
             java.util.List<Owner> a = OWNERS.get((int) p);
-            if (a == null || a.isEmpty()) continue;
+            if (a == null || a.isEmpty() || a.get(a.size() - 1).uid < 0) continue;
             int in = inner(String.valueOf(pid));
-            Owner o = new Owner(Long.MIN_VALUE, a.get(a.size() - 1).uid, in > 0 ? in : pid, false);
+            Owner o = new Owner(since, born, a.get(a.size() - 1).uid, in > 0 ? in : pid, false);
             OWNERS.computeIfAbsent(pid, x -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(o);
             return o;
         }
-        if (new java.io.File("/proc/" + pid).exists()) NONE.put(pid, true);
+        OWNERS.computeIfAbsent(pid, x -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(new Owner(since, born, -1, -1, false));
         return null;
     }
 
