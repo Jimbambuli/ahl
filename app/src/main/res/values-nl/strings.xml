@@ -11,8 +11,10 @@
     <string name="sort_started">Laatst gestart</string>
     <string name="get_apps">Apps ophalen (Aurora Store)</string>
     <string name="setup_microg">microG instellen…</string>
-    <string name="background">Android-diensten op de achtergrond gereedhouden</string>
-    <string name="background_hint">Apps starten sneller; gebruikt voortdurend wat meer geheugen.</string>
+    <string name="background">Actief blijven zonder open app</string>
+    <string name="background_always">Altijd</string>
+    <string name="background_hint">Zo lang na het sluiten van de laatste app stopt AHL. Daarna komen berichten, herinneringen en geplande downloads van apps pas aan als je weer een app opent. AHL blijft actief zolang er muziek, een gesprek, navigatie of een download loopt of er een wekker is gezet.</string>
+    <string name="background_hint_always">AHL blijft actief en start met de sessie van het bureaublad. Alleen zo komen berichten betrouwbaar aan zonder open app. Gebruikt voortdurend wat geheugen.</string>
     <string name="about">Over AHL</string>
     <string name="self_test">Zelftest</string>
     <string name="self_test_none">geen waarden gemeld</string>
@@ -263,9 +265,9 @@
     <string name="privacy_location_none">Het bureaublad heeft geen locatieservice</string>
     <string name="privacy_not_asked">Nog niet gevraagd</string>
     <string name="privacy_autostart">Starten met de sessie van het bureaublad</string>
-    <string name="privacy_autostart_entry">Toegestaan: AHL start met de sessie zolang alarmen of taken van apps wachten</string>
+    <string name="privacy_autostart_entry">Toegestaan: AHL start met de sessie, omdat er een wekker is gezet of omdat het altijd actief blijft</string>
     <string name="privacy_autostart_refused">Geweigerd door het bureaublad</string>
-    <string name="privacy_autostart_none">Nu niet nodig: geen alarmen of taken in de wachtrij</string>
+    <string name="privacy_autostart_none">Nu niet nodig: er is geen wekker gezet en AHL blijft niet altijd actief</string>
     <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
@@ -308,7 +310,7 @@
     <string name="splash_screen">Opstartscherm</string>
     <string name="splash_screen_hint">Toont AHL en de voortgang van het starten vanaf de klik tot het venster van de app opent.</string>
     <string name="desktop_start">Achtergrond en automatisch starten</string>
-    <string name="desktop_autostart_text">Zolang alarmen of taken van apps wachten, zet AHL zichzelf in het automatisch starten van het bureaublad, zodat ze na de volgende aanmelding draaien.</string>
+    <string name="desktop_autostart_text">Zolang er een wekker is gezet, of als het altijd actief blijft, zet AHL zichzelf in het automatisch starten van het bureaublad, zodat het na de volgende aanmelding actief is.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Elke widget in een eigen venster op het bureaublad</string>
     <!-- About AHL -->

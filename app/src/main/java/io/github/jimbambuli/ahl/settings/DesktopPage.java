@@ -1,10 +1,12 @@
 package io.github.jimbambuli.ahl.settings;
 
 import android.content.Intent;
+import android.database.ContentObserver;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
@@ -16,9 +18,22 @@ import java.util.List;
 
 final class DesktopPage extends Page {
     private LinearLayout menu, folders, splash, start;
+    private TextView autostartNow;
+    private final ContentObserver changes;
 
     DesktopPage(MainActivity activity) {
         super(activity);
+        changes = new ContentObserver(activity.ui) {
+            @Override
+            public void onChange(boolean self) {   // the broker changes the entry some seconds after the setting
+                MainActivity.config.execute(() -> {
+                    String autostart = a.settings.autostart(a.getPackageName());
+                    a.ui.post(() -> {
+                        if (autostartNow != null) autostartNow.setText(PrivacyPage.autostart(autostart));
+                    });
+                });
+            }
+        };
     }
 
     @Override
@@ -67,7 +82,14 @@ final class DesktopPage extends Page {
         Ui.next(Ui.card(column), R.id.add_widget, a.getString(R.string.widget_add), a.getString(R.string.desktop_widgets_hint),
                 v -> a.startActivity(new Intent(a, AddWidgetActivity.class)));
         load();
+        a.settings.unwatch(changes);  // (shown again: once)
+        a.settings.watch(changes);
         return page;
+    }
+
+    @Override
+    void gone() {
+        a.settings.unwatch(changes);
     }
 
     @Override
@@ -82,7 +104,7 @@ final class DesktopPage extends Page {
             apps.sort((x, y) -> byName.compare(x.label(), y.label()));
             List<AppSettings> each = new ArrayList<>();
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
-            Boolean background = a.settings.background(a.getPackageName());
+            String background = a.settings.background(a.getPackageName());
             Boolean splashOn = a.settings.splash(a.getPackageName());
             String autostart = a.settings.autostart(a.getPackageName());
             AppSettingsStore.Folder[] shared = a.settings.folders(a.getPackageName());
@@ -122,11 +144,9 @@ final class DesktopPage extends Page {
 
                 start.removeAllViews();
                 if (background != null) {
-                    ((View) Ui.toggle(start, a.getString(R.string.background), a.getString(R.string.background_hint), background,
-                            on -> MainActivity.config.execute(() -> a.settings.background(a.getPackageName(), on)))
-                            .getParent()).setId(R.id.background_services);
+                    BackgroundTime.add(start, background, v -> MainActivity.config.execute(() -> a.settings.background(a.getPackageName(), v)));
                 }
-                Ui.fact(start, a.getString(R.string.privacy_autostart), a.getString(PrivacyPage.autostart(autostart)));
+                autostartNow = Ui.fact(start, a.getString(R.string.privacy_autostart), a.getString(PrivacyPage.autostart(autostart)));
                 Ui.note(start, a.getString(R.string.desktop_autostart_text));
             });
         });

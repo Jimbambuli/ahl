@@ -11,8 +11,10 @@
     <string name="sort_started">Last started</string>
     <string name="get_apps">Get apps (Aurora Store)</string>
     <string name="setup_microg">Set up microG…</string>
-    <string name="background">Keep Android services ready in the background</string>
-    <string name="background_hint">Apps start faster; needs somewhat more memory all the time.</string>
+    <string name="background">Keep running without an open app</string>
+    <string name="background_always">Always</string>
+    <string name="background_hint">This long after the last app is closed, AHL ends. From then on, messages, reminders and planned downloads of apps do not arrive until you open an app again. AHL stays while music, a call, navigation or a download runs, or an alarm is set.</string>
+    <string name="background_hint_always">AHL keeps running and starts with the desktop session. Only then do messages reliably arrive without an open app. This always needs some memory.</string>
     <string name="about">About AHL</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>
@@ -266,9 +268,9 @@
     <string name="privacy_location_none">The desktop has no location service</string>
     <string name="privacy_not_asked">Not asked yet</string>
     <string name="privacy_autostart">Start with the desktop session</string>
-    <string name="privacy_autostart_entry">Allowed: AHL starts with the session while alarms or jobs of apps wait</string>
+    <string name="privacy_autostart_entry">Allowed: AHL starts with the session, because an alarm is set or it always keeps running</string>
     <string name="privacy_autostart_refused">Refused by the desktop</string>
-    <string name="privacy_autostart_none">Not needed now: no alarms or jobs wait</string>
+    <string name="privacy_autostart_none">Not needed now: no alarm is set, and AHL does not always keep running</string>
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
@@ -312,7 +314,7 @@
     <string name="splash_screen">Splash screen</string>
     <string name="splash_screen_hint">Shows AHL and the progress of the start from the click until the app\'s window opens.</string>
     <string name="desktop_start">Background and autostart</string>
-    <string name="desktop_autostart_text">While alarms or jobs of apps wait, AHL puts itself into the desktop\'s autostart, so that they run after the next login.</string>
+    <string name="desktop_autostart_text">While an alarm is set, or if it always keeps running, AHL puts itself into the desktop\'s autostart, so that it runs after the next login.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Each widget in a window of its own on the desktop</string>
     <!-- About AHL -->

@@ -11,8 +11,10 @@
     <string name="sort_started">Ostatnio uruchomione</string>
     <string name="get_apps">Pobierz aplikacje (Aurora Store)</string>
     <string name="setup_microg">Skonfiguruj microG…</string>
-    <string name="background">Utrzymuj usługi Androida gotowe w tle</string>
-    <string name="background_hint">Aplikacje uruchamiają się szybciej; stale potrzeba nieco więcej pamięci.</string>
+    <string name="background">Działanie bez otwartej aplikacji</string>
+    <string name="background_always">Zawsze</string>
+    <string name="background_hint">Po takim czasie od zamknięcia ostatniej aplikacji AHL kończy działanie. Od tej chwili wiadomości, przypomnienia i zaplanowane pobierania aplikacji dotrą dopiero po ponownym otwarciu jakiejś aplikacji. AHL działa dalej, dopóki trwa muzyka, połączenie, nawigacja lub pobieranie albo jest ustawiony budzik.</string>
+    <string name="background_hint_always">AHL działa dalej i uruchamia się z sesją pulpitu. Tylko wtedy wiadomości niezawodnie docierają bez otwartej aplikacji. Stale potrzeba na to trochę pamięci.</string>
     <string name="about">O programie AHL</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">brak zgłoszonych wartości</string>
@@ -267,9 +269,9 @@
     <string name="privacy_location_none">Pulpit nie ma usługi lokalizacji</string>
     <string name="privacy_not_asked">Jeszcze nie pytano</string>
     <string name="privacy_autostart">Uruchamiaj z sesją pulpitu</string>
-    <string name="privacy_autostart_entry">Dozwolone: AHL uruchamia się z sesją, dopóki czekają alarmy lub zadania aplikacji</string>
+    <string name="privacy_autostart_entry">Dozwolone: AHL uruchamia się z sesją, ponieważ jest ustawiony budzik lub działa zawsze</string>
     <string name="privacy_autostart_refused">Odmówiono przez pulpit</string>
-    <string name="privacy_autostart_none">Teraz niepotrzebne: żadne alarmy ani zadania nie czekają</string>
+    <string name="privacy_autostart_none">Teraz niepotrzebne: żaden budzik nie jest ustawiony, a AHL nie działa zawsze</string>
     <string name="privacy_desktop_text">Te decyzje przechowuje pulpit. Zmienia się je w ustawieniach pulpitu dla aplikacji i ich uprawnień.</string>
     <string name="privacy_android">Prywatność</string>
     <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
@@ -312,7 +314,7 @@
     <string name="splash_screen">Ekran powitalny</string>
     <string name="splash_screen_hint">Pokazuje AHL i postęp uruchamiania od kliknięcia aż do otwarcia okna aplikacji.</string>
     <string name="desktop_start">Tło i autostart</string>
-    <string name="desktop_autostart_text">Dopóki czekają alarmy lub zadania aplikacji, AHL dodaje się do autostartu pulpitu, aby wykonały się po następnym zalogowaniu.</string>
+    <string name="desktop_autostart_text">Dopóki jest ustawiony budzik lub jeśli ma działać zawsze, AHL dodaje się do autostartu pulpitu, aby działać po następnym zalogowaniu.</string>
     <string name="desktop_widgets">Widżety</string>
     <string name="desktop_widgets_hint">Każdy widżet w osobnym oknie na pulpicie</string>
     <!-- About AHL -->

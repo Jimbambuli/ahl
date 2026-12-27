@@ -11,8 +11,10 @@
     <string name="sort_started">Последний запуск</string>
     <string name="get_apps">Получить приложения (Aurora Store)</string>
     <string name="setup_microg">Настроить microG…</string>
-    <string name="background">Держать службы Android наготове в фоне</string>
-    <string name="background_hint">Приложения запускаются быстрее; постоянно требуется немного больше памяти.</string>
+    <string name="background">Работать без открытых приложений</string>
+    <string name="background_always">Всегда</string>
+    <string name="background_hint">Через это время после закрытия последнего приложения AHL завершает работу. После этого сообщения, напоминания и запланированные загрузки приложений придут, только когда вы снова откроете приложение. AHL продолжает работать, пока идёт музыка, звонок, навигация или загрузка либо установлен будильник.</string>
+    <string name="background_hint_always">AHL продолжает работать и запускается вместе с сеансом рабочего стола. Только так сообщения надёжно приходят без открытых приложений. Постоянно требуется немного памяти.</string>
     <string name="about">О приложении AHL</string>
     <string name="self_test">Самопроверка</string>
     <string name="self_test_none">значения не сообщены</string>
@@ -267,9 +269,9 @@
     <string name="privacy_location_none">У рабочего стола нет службы определения местоположения</string>
     <string name="privacy_not_asked">Ещё не запрашивалось</string>
     <string name="privacy_autostart">Запускать вместе с сеансом рабочего стола</string>
-    <string name="privacy_autostart_entry">Разрешено: AHL запускается с сеансом, пока ждут будильники или задания приложений</string>
+    <string name="privacy_autostart_entry">Разрешено: AHL запускается с сеансом, так как установлен будильник или он работает всегда</string>
     <string name="privacy_autostart_refused">Отклонено рабочим столом</string>
-    <string name="privacy_autostart_none">Сейчас не нужно: нет ожидающих будильников или заданий</string>
+    <string name="privacy_autostart_none">Сейчас не нужно: будильник не установлен, и AHL не работает постоянно</string>
     <string name="privacy_desktop_text">Эти решения хранит рабочий стол. Их можно изменить в настройках рабочего стола для приложений и их разрешений.</string>
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
@@ -312,7 +314,7 @@
     <string name="splash_screen">Заставка</string>
     <string name="splash_screen_hint">Показывает AHL и ход запуска от щелчка до открытия окна приложения.</string>
     <string name="desktop_start">Фоновый режим и автозапуск</string>
-    <string name="desktop_autostart_text">Пока ждут будильники или задания приложений, AHL добавляет себя в автозапуск рабочего стола, чтобы они выполнились после следующего входа.</string>
+    <string name="desktop_autostart_text">Пока установлен будильник или если он должен работать всегда, AHL добавляет себя в автозапуск рабочего стола, чтобы работать после следующего входа.</string>
     <string name="desktop_widgets">Виджеты</string>
     <string name="desktop_widgets_hint">Каждый виджет в отдельном окне на рабочем столе</string>
     <!-- About AHL -->
