@@ -407,6 +407,7 @@ final class Shell {
             log("Status: waiting for a debugger");
             return 0;
         }
+        long since = System.currentTimeMillis();
         android.app.WaitResult w;
         try {
             w = android.app.ActivityTaskManager.getService().startActivityAndWait(null, "com.android.shell", null, launch,
@@ -422,15 +423,32 @@ final class Shell {
         if (w.who != null) log("Activity: " + w.who.flattenToShortString());
         if (w.totalTime >= 0) log("TotalTime: " + w.totalTime);
         log("Complete");
-        // the process ended before its activity was shown, or an intent was delivered to a running activity or brought a task to the front: no launch state either (ActivityStarter waitResultIfNeeded)
+        // no launch state: the process ended before its activity was shown, or no window was launched: the intent went to a running activity, also through one that only hands it on (a player's second file)
         boolean other = w.who != null && !w.who.getPackageName().equals(pkg);
         if (other) log("Warning: " + w.who.flattenToShortString() + " is shown first");
         if (!w.timeout && !other && w.launchState == android.app.WaitResult.LAUNCH_STATE_UNKNOWN && w.result != android.app.ActivityManager.START_DELIVERED_TO_TOP
-                && w.result != android.app.ActivityManager.START_TASK_TO_FRONT) {
+                && w.result != android.app.ActivityManager.START_TASK_TO_FRONT && stopped(pkg, since)) {
             log("Error: " + pkg + " stopped before its window was shown (crash: see ahl debug " + pkg + ")");
             return 1;
         }
         return 0;
+    }
+
+    /** whether pkg crashed or its process ended since the start; unless a window of it is there, its exit is waited for (AppExitInfoTracker has it once the zygote told) */
+    private static boolean stopped(String pkg, long since) throws Exception {
+        android.app.IActivityManager am = android.app.ActivityManager.getService();
+        int uid = android.app.AppGlobals.getPackageManager().getPackageUid(pkg, 0, 0);
+        for (int i = 0; i < 20; i++) {
+            java.util.List<android.app.ApplicationExitInfo> ends = am.getHistoricalProcessExitReasons(pkg, 0, 1, 0).getList();
+            if (!ends.isEmpty() && ends.get(0).getTimestamp() >= since) return true;
+            java.util.List<android.app.ActivityManager.ProcessErrorStateInfo> errors = am.getProcessesInErrorState();   // at its crash dialog: no exit yet
+            if (errors != null) for (android.app.ActivityManager.ProcessErrorStateInfo e : errors)
+                if (e.uid == uid && e.condition == android.app.ActivityManager.ProcessErrorStateInfo.CRASHED) return true;
+            for (android.app.ActivityManager.RunningTaskInfo t : android.app.ActivityTaskManager.getInstance().getTasks(Integer.MAX_VALUE))
+                if (t.isVisible && t.topActivity != null && t.topActivity.getPackageName().equals(pkg)) return false;
+            Thread.sleep(100);
+        }
+        return false;
     }
 
     static int input(android.hardware.input.IInputManager im, String[] a) throws Exception {
