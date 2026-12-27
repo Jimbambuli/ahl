@@ -11,7 +11,7 @@ build() {
   # every method of a stand-in is answered or refused with a reason (data/system-services.txt)
   python3 -I $R/tools/standin-list.py $JDK/bin/javap $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar $R/broker/src/ahl/StandIns.java $R/data/system-services.txt || return 1
   # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
-  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/ahl-storage.jar:$S/android.jar -d $W/cls \
+  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/android.jar -d $W/cls \
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java') $X/frameworks/base/packages/SystemUI/src/com/android/systemui/media/NotificationPlayer.java   # (ahl.DesktopSounds)
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
@@ -19,7 +19,7 @@ build() {
   mkdir -p $OUT/licenses; cp $X/external/libmonet/LICENSE $OUT/licenses/libmonet
   mkdir -p $W/monet; unzip -qo $S/services-classes.jar 'com/android/systemui/monet/*' 'com/google/ux/material/libmonet/*' -x '*/Shades.class' '*/libmonet/quantize/*' '*/libmonet/score/*' '*/libmonet/blend/*' -d $W/monet
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
-    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class') $S/ahl-storage.jar
+    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class')
   mv $W/classes.dex $OUT/broker.dex
   # a CTS test world's part of the broker (tests/cts/broker), a dex of its own, which the package leaves out
   mkdir -p $OUT/test $W/tcts $W/tctsdex

@@ -46,6 +46,7 @@ mine; echo other > $M/ahl/layout.x; chk "--uninstall --purge: the data too, also
 need() { ( . $R/broker/host.sh; T=$R; running() { return 1; }; command() { :; }; bwrap() { echo "--disable-userns --allow-new-privs"; }; eval "$1"; host_ready; r=$?; echo "$HOST_NEED|$HOST_MISSING"; return $r ); }
 chk "a glibc too old, another C library" '! need "AHL_CLI=x; getconf() { echo glibc 2.35; }" && grep -q "^glibc 2.39|.*has 2.35" $W/out && ! need "AHL_CLI=x; getconf() { return 1; }" && grep -q "another C library" $W/out'
 chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulkan|" $W/out'
+chk "no /dev/fuse: what to do, status 71" 'need "fuse_closed() { :; }"; [ $? = 71 ] && grep -q "^fuse sudo modprobe fuse|" $W/out'
 chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
 chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why" '! need "vulkan_driver() { :; }; udmabuf_closed() { :; }" && grep -q "^allow|.*udmabuf is closed to you" $W/out'
 

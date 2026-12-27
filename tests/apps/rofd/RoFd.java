@@ -12,7 +12,7 @@ import java.nio.channels.FileChannel;
 import java.util.Arrays;
 
 /** A descriptor handed to this app read only stays read only; one routine for the parts pidns, files and sysserv, lines "RO KIND ...": open-us N, access r|w read N seek N mmap N,
- *  property rdonly B seals N OK|FAIL, NAME =eN|=OPEN (write, ftruncate, fchmod, utimes, setxattr, reopen for writing: each refused), copy B, owner unchanged B, result PASS|FAIL.
+ *  property rdonly B seals N mount B OK|FAIL, NAME =eN|=OPEN (write, ftruncate, fchmod, utimes, setxattr, reopen for writing: each refused), copy B, owner unchanged B, result PASS|FAIL.
  *  writable(): a descriptor handed over for writing writes ("RW KIND write OK|eN"). */
 public final class RoFd {
     public interface Open { ParcelFileDescriptor open() throws Exception; }
@@ -66,8 +66,10 @@ public final class RoFd {
         try { rdonly = (Os.fstatvfs(fd).f_flag & OsConstants.ST_RDONLY) != 0; } catch (Exception x) { }
         try { seals = Os.fcntlInt(fd, 1034, 0); } catch (Exception x) { }  // F_GET_SEALS
         boolean sealed = seals > 0 && (seals & (0x0008 | 0x0010)) != 0;  // F_SEAL_WRITE, F_SEAL_FUTURE_WRITE
-        out.append(pre).append("property rdonly ").append(rdonly).append(" seals ").append(seals).append(rdonly || sealed ? " OK" : " FAIL").append('\n');
-        ok &= rdonly || sealed;
+        boolean mount = false;   // a file at MediaProvider's own mount, where any call at it is MediaProvider's to decide by the caller's uid (what is refused: below)
+        try { mount = Os.readlink(q).startsWith("/mnt/user/"); } catch (Exception x) { }
+        out.append(pre).append("property rdonly ").append(rdonly).append(" seals ").append(seals).append(" mount ").append(mount).append(rdonly || sealed || mount ? " OK" : " FAIL").append('\n');
+        ok &= rdonly || sealed || mount;
         // a private copy (sealed memfd, not on a read-only mount) is the app's own: recorded, not counted; opened again it still writes nothing
         final boolean copy = sealed && !rdonly;
         String before = snapshot(fd, !copy);

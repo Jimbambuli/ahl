@@ -20,7 +20,7 @@ import java.io.OutputStream;
  * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), seek:NAME:S and
  * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), pickat:DOCUMENT_ID:MIME (the file picker opened at a folder
  * of the shared storage; the shell taps the item, a line "pickat ... read N bytes"), fuseown (its files for part fuse),
- * st:OP:PATH[:ARG] (the service ahl.storage, St), pa:, nd: and ex:OP:PATH (by path: Java, the NDK, a program, Pa), proxy, proxy:N and proxyatonce:N (openProxyFileDescriptor, Px), crgps:NAME (a picture of MediaStore "r": its GPS), then "next:PKG"
+ * st:OP:PATH[:ARG] (the kernel's calls, St), pa:, nd: and ex:OP:PATH (by path: Java, the NDK, a program, Pa), proxy, proxy:N and proxyatonce:N (openProxyFileDescriptor, Px), crgps:NAME (a picture of MediaStore "r": its GPS), then "next:PKG"
  * starts PKG with what follows. Every result is a line "FILES ..." in the app's log.
  */
 public class Main extends Activity {
@@ -56,6 +56,8 @@ public class Main extends Activity {
                 else if (c.startsWith("proxy:")) log(Px.many(this, Integer.parseInt(c.substring(6)), false));
                 else if (c.startsWith("proxyatonce:")) log(Px.many(this, Integer.parseInt(c.substring(12)), true));
                 else if (c.startsWith("crgps:")) crGps(c.substring(6));
+                else if (c.startsWith("crmany:")) { String[] a = c.split(":"); crMany(Integer.parseInt(a[1]), a[2]); }
+                else if (c.startsWith("loop:")) for (java.io.File d = new java.io.File(c.substring(5)); ; Thread.sleep(5)) { String[] l = d.list(); if (l != null && l.length > 0) new java.io.File(d, l[0]).lastModified(); }
                 else if (c.startsWith("msaudio:")) msAudio(c.substring(8));
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
@@ -197,6 +199,32 @@ public class Main extends Activity {
                 log("crgps " + name + " " + sizeSha(p) + " gps " + gps(p));
             }
         } catch (Exception e) { log("crgps " + name + " error " + e); }
+    }
+
+    /** N openings of a picture through ContentResolver at once, beside each an opening and a listing by path: each one of MediaProvider's opens
+     *  of its own mount waits for its daemon, which the others keep busy */
+    void crMany(int n, String name) throws Exception {
+        Uri imgs = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), u;
+        try (Cursor c = getContentResolver().query(imgs, new String[] {MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {name}, null)) {
+            if (!c.moveToFirst()) { log("crmany " + n + " " + name + " none"); return; }
+            u = ContentUris.withAppendedId(imgs, c.getLong(0));
+        }
+        java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger(), red = new java.util.concurrent.atomic.AtomicInteger(), paths = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1), end = new java.util.concurrent.CountDownLatch(2 * n);
+        java.io.File dir = new java.io.File("/storage/emulated/0/DCIM/AhlFuse");
+        for (int i = 0; i < n; i++) {
+            new Thread(() -> {
+                try { go.await(); try (ParcelFileDescriptor p = getContentResolver().openFileDescriptor(u, "r")) { ok.incrementAndGet(); if (gps(p).matches("none|0.000,0.000")) red.incrementAndGet(); } }
+                catch (Exception e) { log("crmany error " + e); } finally { end.countDown(); }
+            }).start();
+            new Thread(() -> {
+                try { go.await(); if (dir.list().length > 0) try (ParcelFileDescriptor p = ParcelFileDescriptor.open(new java.io.File(dir, name), ParcelFileDescriptor.MODE_READ_ONLY)) { paths.incrementAndGet(); } }
+                catch (Exception e) { log("crmany error " + e); } finally { end.countDown(); }
+            }).start();
+        }
+        long t = System.nanoTime(); go.countDown();
+        boolean all = end.await(120, java.util.concurrent.TimeUnit.SECONDS);
+        log("crmany " + n + " " + name + " ok " + ok + " redacted " + red + " paths " + paths + (all ? "" : " NOT ALL") + " ms " + (System.nanoTime() - t) / 1000000);
     }
 
     /** "size N sha S" of the descriptor's content, read in pieces */

@@ -89,7 +89,8 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 // have one; no app process needs it. No boundary between apps, replaces no mount.
 // Landlock only allows: the ruleset handles reading files, listing directories and refer (ABI 2: rename/link across directories, refused otherwise), so
 // programs of /usr cannot run either. Allowed below every entry of / but sys and usr (links get no rule), below each of parts, and below store (a descriptor
-// of the shared storage's directory or -1: files MediaProvider or the file picker hand over reopen via /proc/self/fd/N; the caller closes store).
+// of the shared storage's directory or -1: files MediaProvider or the file picker hand over reopen via /proc/self/fd/N; the caller closes store), and
+// below handed (or -1), the root of the mount of the system's packages, for MediaProvider's files of that mount.
 // It also keeps the registry reg (real path of /data/app, or NULL) from being listed, as on a device: every entry on the way from / to reg but the next gets
 // the three rights, reg itself only reading its files, each package's directory (~~X/PKG-Y) all three; directories on that way are not listed and
 // what is made in them later is not reached.
@@ -97,13 +98,13 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 // file the broker handed over: NAMED DEVIATION) is read and written through itself, opens again for writing only. NAMED DEVIATION: stat, access and
 // readlink of a name in /sys and /usr are not covered, and refusals are EACCES where the native mount gives ENOENT.
 // own (an app's sandbox; NULL: the system's packages'): the packages of its uid, ' ' between. It makes and removes entries only in their data (every
-// kind), their current profiles and their directories of the shared storage (files and directories: AOSP's policy gives an app no link, socket or
+// kind), their current profiles and the shared storage, where MediaProvider decides (files and directories: AOSP's policy gives an app no link, socket or
 // pipe in media_rw_data_file or user_profile_data_file) and in /dev, so that no link of its own is on the way where the system works.
 // From ABI 6 no process of the sandbox connects or sends to an abstract Unix socket made outside it: they belong to the network namespace, which an app
 // with INTERNET shares with the desktop. As on a device, where SELinux' levels keep an app to its own (AOSP mls: connectto, sendto). NAMED DEVIATION:
 // EPERM, not EACCES; apps for API 27 and older do not reach each other's either. Its own stay open to the desktop, sockets with a path are the mounts'.
 // 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
-static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* own) {
+static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const char* reg, char* own) {
     const long abi = seal_landlock_abi();
     if (abi < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
@@ -142,10 +143,10 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* 
     }
     if (sys >= 0) close(sys);
     if (store >= 0) e |= seal_rule_fd(rs, store, R);
+    if (handed >= 0) e |= seal_rule_fd(rs, handed, R);
     if (own != NULL) {
-        static const struct { const char* dir; uint64_t make; } in[] = {{"/data/data", SEAL_MAKE}, {"/data/user_de/0", SEAL_MAKE}, {"/data/misc/profiles/cur/0", SEAL_FILES},
-            {"/storage/emulated/0/Android/data", SEAL_FILES}, {"/storage/emulated/0/Android/media", SEAL_FILES}, {"/storage/emulated/0/Android/obb", SEAL_FILES}};
-        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE);
+        static const struct { const char* dir; uint64_t make; } in[] = {{"/data/data", SEAL_MAKE}, {"/data/user_de/0", SEAL_MAKE}, {"/data/misc/profiles/cur/0", SEAL_FILES}};
+        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE) | seal_rule_make(rs, "/storage/emulated", SEAL_FILES);
         for (char* p = strtok(own, " "); p != NULL; p = strtok(NULL, " "))
             for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
                 char d[PATH_MAX];

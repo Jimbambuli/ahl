@@ -148,6 +148,8 @@ final class SystemZygote {
             // the zygote reports the pid in the app's pid namespace; AMS needs the one Binder.getCallingPid gives here
             pid = outerPid(z.pid, inner);
             Rpc.forked(pid, uid);
+            // before it can ask for anything (its connection waits)
+            StorageProgram.process(pid, inner, uid, z.uids != null && StorageProgram.isMediaProvider(uid, nice));
         } finally {
             Rpc.forkEnded(forking);
         }
@@ -314,10 +316,17 @@ final class SystemZygote {
     }
 
     /** Android's UNIXProcess has no Process.pid() */
-    private static int pid(Process p) throws ReflectiveOperationException {
+    static int pid(Process p) throws ReflectiveOperationException {
         java.lang.reflect.Field f = p.getClass().getDeclaredField("pid");
         f.setAccessible(true);
         return f.getInt(p);
+    }
+
+    /** The shared storage's program ended at lost (nanoTime): the sandboxes started before have dead mounts. Their windows go to the back first, so that every
+     *  activity is paused and stopped and has its state kept, as when the user leaves it; then the processes end, and an app comes back as after any end of its process. */
+    static void storageLost(long lost) {
+        try { DesktopTasks.allToBack("the shared storage starts anew", 3_000); } catch (Throwable e) { D.warn("storage lost: " + android.util.Log.getStackTraceString(e)); }
+        AppZygote.endBefore(lost, "the shared storage's mounts ended");
     }
 
     /** The zygote of one app, in the app's sandbox (box.sh appzygote), started with its first process. It ends after a grace period without a process or start (no keeping without use); every later start of any kind restarts it. */
@@ -394,6 +403,10 @@ final class SystemZygote {
         private static synchronized void end(int uid) {
             AppZygote z = BY_UID.get(uid);
             if (z != null) z.end("its package was removed");
+        }
+
+        static synchronized void endBefore(long t, String why) {
+            for (AppZygote z : new ArrayList<>(BY_UID.values())) if (z.since - t < 0) z.end(why);
         }
 
         private void end(String why) {
@@ -544,13 +557,17 @@ final class SystemZygote {
             // the SELinux domain of the app (Broker.appDomain): its view of the property area (box.sh)
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
+            // the mount of the system's packages, whose files MediaProvider hands out (storagemount.c); this one ends with that one's program
+            AppZygote sys = shared != null ? null : BY_UID.get(SYSTEM);
+            if (sys != null) pb.environment().put("AHL_STORAGE_SYSTEM", "/proc/" + sys.pid + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM));
+            else pb.environment().remove("AHL_STORAGE_SYSTEM");
             pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(pkg)));
-            z.launched = System.nanoTime();
+            z.launched = z.since = System.nanoTime();
             z.name = shared != null ? "the system's packages" : pkg + " uid " + uid;
             z.process = pb.start();
             z.pid = pid(z.process);
         }
-        private long launched;
+        private long launched, since;
         private String name;
 
         private static final int START_S = 60;   // a slow machine takes more than 15 s

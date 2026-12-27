@@ -146,8 +146,8 @@ window() {
 tell_window() { { [ "${AHL_SPLASH:-1}" != 0 ] && { kdialog --title AHL --error "$1" || zenity --error --title AHL --text "$1"; }; } 2> /dev/null || tell_desktop "$1"; }
 # the system lacks something (host_ready): said at the terminal, or in a window to who started AHL from the desktop, there with the way to allow the sandboxes
 missing() {
-  local r=0
-  { [ -n "$TELL" ] && [ ! -t 2 ]; } || failed 1 "$HOST_MISSING"
+  local rc=$? r=0; [ $rc = 71 ] || rc=1   # 71: no FUSE mount on this system, as box.sh's storagemount
+  { [ -n "$TELL" ] && [ ! -t 2 ]; } || failed $rc "$HOST_MISSING"
   window "need $HOST_NEED" || r=$?
   if [ $r = 10 ] && [ "$HOST_NEED" = allow ]; then
     setup_sandbox >&2
@@ -156,7 +156,7 @@ missing() {
   fi
   echo "ahl: $HOST_MISSING" >&2
   [ $r = 0 ] || tell_window "$HOST_MISSING"   # (a system too old for that window)
-  exit 1
+  exit $rc
 }
 # launch [broker-next]: bp: the process whose end is the broker's end
 launch() {

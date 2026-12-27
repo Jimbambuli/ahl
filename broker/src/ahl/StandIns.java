@@ -66,8 +66,8 @@ final class StandIns {
 
     /** vold as far as the services need it. As vold after a boot it knows of no unlocked CE storage: LockSettingsService unlocks it
      *  as on a device without file-based encryption. The shared storage is vold's emulated volume of /data/media, told to the
-     *  listener as vold tells it. A sandbox has no /dev/fuse: mount hands the callback one end of a socket pair as the FUSE device
-     *  for MediaProvider's daemon (packages/providers/MediaProvider fuse-over-a-socket), the other end is the kernel's. Every other call as a stand-in */
+     *  listener as vold tells it. The FUSE mounts are the sandboxes' (jni/storage.c): mount hands the callback one end of a socket pair as the FUSE device
+     *  for MediaProvider's daemon (packages/providers/MediaProvider fuse-over-a-socket), the program behind the mounts has the other. Every other call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
         private volatile android.os.IVoldListener listener;
@@ -76,7 +76,7 @@ final class StandIns {
             final int user;
             final String id;
             int state = android.os.IVold.VOLUME_STATE_UNMOUNTED;
-            Fuse session;   // its FUSE session, the kernel's end
+            StorageProgram.Session session;   // its FUSE session, the mounts' end
             Volume(int user) { this.user = user; id = "emulated;" + user; }
         }
         private final java.util.Map<Integer, Volume> volumes = new java.util.HashMap<>();   // guarded by lock
@@ -200,19 +200,21 @@ final class StandIns {
 
         private boolean session(Volume v, android.os.IVoldMountCallback cb) {
             final java.io.FileDescriptor k = new java.io.FileDescriptor(), d = new java.io.FileDescriptor();
-            Fuse f = null;
+            StorageProgram.Session f = null;
             try {
                 android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET | android.system.OsConstants.SOCK_CLOEXEC, 0, k, d);
-                f = new Fuse(v.id, v.user, k, () -> recover(v));   // its INIT first, as the mount sends it
+                f = new StorageProgram.Session(v.user, k);   // its INIT first, as the mount sends it
                 if (!cb.onVolumeChecking(d, "/storage/emulated", "/data/media")) throw new java.io.IOException("StorageManagerService started no session");
-                D.log("stand-in: vold " + v.id + ": FUSE session, " + f.awaitInit());
+                f.ready(v.user, () -> recover(v));
+                D.log("stand-in: vold " + v.id + ": FUSE session, MediaProvider's daemon serves the mounts");
                 v.session = f;
                 return true;
             } catch (Exception e) {
                 D.warn("stand-in: vold " + v.id + ": no FUSE session: " + e);
-                if (f != null) f.close(); else close(k);
+                close(f);
                 return false;
             } finally {
+                close(k);
                 close(d);
             }
         }
@@ -247,7 +249,7 @@ final class StandIns {
             tell(l -> l.onVolumeDestroyed(v.id));
         }
 
-        private static void close(Fuse f) { if (f != null) f.close(); }
+        private static void close(StorageProgram.Session f) { if (f != null) f.close(); }
 
         private static void close(java.io.FileDescriptor f) {
             if (f != null && f.valid()) try { android.system.Os.close(f); } catch (android.system.ErrnoException e) { }

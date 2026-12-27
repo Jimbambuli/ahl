@@ -749,7 +749,8 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     const int32_t flags = fcntl(fd, F_GETFL);
     struct stat st;
     struct statfs fs;
-    if (flags < 0 || fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return fd;   // not sent anyway
+    if (flags < 0) return fd;   // not sent anyway
+    if (fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return -errno;   // a file at a FUSE mount that does not answer: what it is remains unknown
     // a directory of another view would show what is above it (openat ".."), which no mount of the receiver's sandbox hides
     if (S_ISDIR(st.st_mode)) {
         LOG(INFO) << "rpc: a descriptor of a directory for pid " << receiverPid << ": not handed on";
@@ -766,6 +767,9 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     const ssize_t n = readlink(proc.c_str(), l, sizeof l - 1);
     l[n > 0 ? n : 0] = 0;
     int32_t r = -ENOENT;
+    // MediaProvider's openWithFuse: a file at the system's packages' mount, where the storage's program (broker/jni/storage.c) answers MediaProvider's process
+    // alone, so that the receiver can neither open it again nor change it. A file at an app's own mount is not: any call at it has that app's rights
+    if (fs.f_type == FUSE_SUPER_MAGIC && !path && strncmp(l, "/mnt/user/", 10) == 0) return fd;
     if (l[0] == '/') {
         r = sameReadOnly(fd, askReader(fd, l, path ? O_PATH : 0));
     }
@@ -774,15 +778,6 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     LOG(INFO) << "rpc: a read-only descriptor of " << l << " for pid " << receiverPid << ": not the reader's ("
               << strerror(-r) << "), " << (c >= 0 ? std::string("a private copy") : std::string("not handed on: ") + strerror(-c));
     return c;
-}
-
-// ahl.Fuse's large copies: the reader's view of the file at path (fd)
-jint rpcReaderView(JNIEnv* env, jclass, jint fd, jstring path) {
-    const char* p = env->GetStringUTFChars(path, nullptr);
-    if (p == nullptr) return -ENOMEM;
-    const int32_t r = sameReadOnly(fd, askReader(fd, p, 0));
-    env->ReleaseStringUTFChars(path, p);
-    return r;
 }
 
 jint rpcConnectTo(JNIEnv* env, jclass, jstring path, jint peer, jint ms) {
@@ -1425,7 +1420,6 @@ const JNINativeMethod gRpc[] = {
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
-        {"readerView", "(ILjava/lang/String;)I", (void*)rpcReaderView},
         {"serveSmaps", "(Ljava/lang/String;)Z", (void*)rpcServeSmaps},
         {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
         {"serveDns", "(Ljava/lang/String;)Z", (void*)rpcServeDns},

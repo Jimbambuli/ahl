@@ -17,6 +17,8 @@ host_ready() {
     [ $p = kernel.unprivileged_userns_clone ] && v=1 || v=10000
     HOST_NEED="userns sudo sysctl -w $p=$v" HOST_MISSING="user namespaces are switched off, AHL needs them for its sandboxes: sudo sysctl -w $p=$v (for good: in a file in /etc/sysctl.d)"; return 1
   done
+  # Android's shared storage is a FUSE mount in each app's sandbox
+  ! fuse_closed || { HOST_NEED="fuse sudo modprobe fuse" HOST_MISSING="AHL needs FUSE for the apps' shared storage, /dev/fuse is missing or closed to you: sudo modprobe fuse"; return 71; }
   vulkan_driver || { HOST_NEED=vulkan HOST_MISSING="there is no Vulkan driver (Mesa's package: mesa-vulkan-drivers)"; return 1; }
   # Two one-time setups that ask for the password together in the one window (setup_sandbox): an AppArmor profile where the system lets only
   # programs it knows make user namespaces (a sandbox in a sandbox, as the world's), and a udev rule where /dev/udmabuf, which Android's
@@ -38,6 +40,7 @@ as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
 UDEV_RULE=/etc/udev/rules.d/70-ahl.rules
 # /dev/udmabuf (Android's graphics buffers come from it) is there but closed to us: a udev rule (uaccess) would open it to the session at the screen
+fuse_closed() { ! { : <> /dev/fuse; } 2> /dev/null; }
 udmabuf_closed() { [ -e /dev/udmabuf ] && ! { [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ]; }; }
 # setup_sandbox: in one password prompt, what this system still needs so the sandboxes run and a window shows -- an AppArmor profile that lets
 # the AppImage's file make user namespaces (and nothing to anyone else, its own bwrap has no profile and keeps this one), and a udev rule that
@@ -161,7 +164,8 @@ world_sandbox() {
     "${ETC[@]}" --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group --dir /tmp --dir /var --symlink ../run /var/run)
   # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
   for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do sb+=(--ro-bind-try /sys/$d /sys/$d); done
-  for d in /dev/dri /dev/input /dev/udmabuf; do sb+=(--dev-bind-try $d $d); done
+  # (/dev/fuse: box.sh's storagemount alone opens it; no sandbox of an app has it)
+  for d in /dev/dri /dev/input /dev/udmabuf /dev/fuse; do sb+=(--dev-bind-try $d $d); done
   # the resolver's file where /etc/resolv.conf links to it (its directory: the file is replaced)
   r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
   # the desktop's sockets
