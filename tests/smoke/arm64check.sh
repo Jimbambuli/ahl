@@ -19,7 +19,7 @@ arm64_nb() {
 }
 
 arm64_nb_check() {
-  local abi rec="grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-"
+  local abi rec="grep -q 'reason=5 (APP CRASH(NATIVE)) .*status=31' $O/exit-"   # crash_dump tells ActivityManagerService, as on a device
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
     grep -vE "^NB (abi|ids|node|done)" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
