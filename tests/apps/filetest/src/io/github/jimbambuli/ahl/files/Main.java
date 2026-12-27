@@ -59,6 +59,7 @@ public class Main extends Activity {
                 else if (c.startsWith("crmany:")) { String[] a = c.split(":"); crMany(Integer.parseInt(a[1]), a[2]); }
                 else if (c.startsWith("loop:")) for (java.io.File d = new java.io.File(c.substring(5)); ; Thread.sleep(5)) { String[] l = d.list(); if (l != null && l.length > 0) new java.io.File(d, l[0]).lastModified(); }
                 else if (c.equals("keep")) keep();
+                else if (c.equals("busy")) busy();
                 else if (c.startsWith("take:")) { String[] a = c.split(":"); log(Give.take(this, a[1], a[2])); }
                 else if (c.startsWith("big:")) { String[] a = c.split(":"); try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(a[1], "rw")) { f.write(line(1).getBytes()); f.seek(Long.parseLong(a[2]) - 4); f.write("last".getBytes()); } log("big " + a[1] + " " + new File(a[1]).length()); }
                 else if (c.equals("kept")) kept();
@@ -207,6 +208,17 @@ public class Main extends Activity {
     static String line(int i) { return String.format("%08d kept\n", i); }
     /** writes into the shared storage until its process ends: line after line into one file, every 20th time a file through MediaStore. How much of it was
      *  answered it notes in its own data; kept() reads both back */
+    /** four threads call the shared storage without a pause; how many calls so far, twice a second */
+    void busy() throws Exception {
+        final File f = new File("/storage/emulated/0/Download/busy-" + getPackageName() + ".txt");
+        try (OutputStream o = new java.io.FileOutputStream(f)) { o.write(PNG); }
+        final java.util.concurrent.atomic.AtomicLong n = new java.util.concurrent.atomic.AtomicLong(), bad = new java.util.concurrent.atomic.AtomicLong();
+        for (int i = 0; i < 4; i++) new Thread(() -> {
+            for (;;) try (java.io.FileInputStream r = new java.io.FileInputStream(f)) { if (r.read() != (PNG[0] & 0xff)) bad.incrementAndGet(); n.incrementAndGet(); }
+                catch (java.io.IOException e) { bad.incrementAndGet(); }
+        }, "busy").start();
+        for (;; Thread.sleep(500)) log("busy " + n + " bad " + bad);
+    }
     void keep() throws Exception {
         java.io.RandomAccessFile n = new java.io.RandomAccessFile(new File(getFilesDir(), "kept"), "rw");
         try (OutputStream o = new java.io.FileOutputStream("/storage/emulated/0/Download/kept.txt")) {
