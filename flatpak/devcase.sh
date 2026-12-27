@@ -127,6 +127,7 @@
 #   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
+#   sfend  SurfaceFlinger killed, as if it crashed: the world ends and the next one comes by itself, without a command (natively the part sfend)
 #   home   AHL_HOME naming a data directory outside the sandbox directory, or one below it: ahl refuses it at once
 #          with the reason (any other directory than the sandbox directory itself would be given to sub-sandboxes by descriptors,
 #          more than a portal call takes), nothing is made there; the sandbox directory named through a link is its own
@@ -310,6 +311,11 @@ HS=; if [ $C = download ] || [ $C = folders ]; then   # outside the Flatpak: the
 # crash: outside the Flatpak, the broker of this run (its data directory is below RH) killed when in.sh asks (OUTDIR/kill-want)
 [ $C = crash ] && { rm -f $O/kill-want $O/kill-done; ( for i in $(seq 3000); do [ -e $O/kill-want ] && break; sleep 0.1; done; [ -e $O/kill-want ] || exit 0
   p=$(pgrep -f "ahl.D broker $RH/" | head -1); [ -n "$p" ] && kill -KILL $p; echo "killed ${p:-none}" > $O/kill-done ) & }
+# sfend: SurfaceFlinger of this run (a process above it has a path below RH in its environment)
+[ $C = sfend ] && { rm -f $O/kill-want $O/kill-done; ( for i in $(seq 3000); do [ -e $O/kill-want ] && break; sleep 0.1; done; [ -e $O/kill-want ] || exit 0
+  k=; for p in $(pgrep -x surfaceflinger); do q=$p; while [ "${q:-0}" -gt 1 ]; do tr '\0' '\n' < /proc/$q/environ 2> /dev/null | grep -qF "$RH/" && { k=$p; break 2; }
+    q=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$q/status 2> /dev/null); done; done
+  [ -n "$k" ] && kill -KILL $k; echo "killed ${k:-none}" > $O/kill-done ) & }
 [ $C = devall ] && flatpak override --user --device=all $ID
 export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native   # the manifest shares the sound server: never the machine's
 t0=$(date +%s)
@@ -1137,13 +1143,17 @@ PY"
       "grep -q '^killed [0-9]' $O/kill-done && grep -q '^list1 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list1.txt && ! grep -q 'ended unexpectedly' $O/list1.txt"
     chk "... by a new broker; the log of the one that crashed is kept (broker.log.1)" "grep -q '^brokers [0-9][0-9]* [0-9][0-9]* different' $O/crash.txt && grep -q 'broker: serving /' $O/log/broker.log.1"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+  sfend)
+    chk "SurfaceFlinger ended: the world with it, as zygote restarts on a device" "grep -q '^list0 rc 0' $O/sfend.txt && grep -q '^killed [0-9]' $O/kill-done && grep -q 'zygote restarts, and the world with it' $O/log/broker.log.1"
+    chk "the next world comes by itself and answers" "grep -q '^next world' $O/sfend.txt && grep -q '^list1 rc 0' $O/sfend.txt && grep -q ' uid [0-9]* system' $O/list1.txt"
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   devall)
     chk "with the host's /dev (override devices=all) the start fails within 30 s" "grep -qE '^boot rc [1-9][0-9]* ([0-9]|[12][0-9]|30) s' $O/boot.txt"
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
-case $C in session|devall|docfile|open|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
-case $C in session|devall|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|devall|sfend|docfile|open|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|devall|sfend|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 sed 's/^/time   /' $O/world-times.txt >> $O/summary.txt 2> /dev/null

@@ -184,6 +184,30 @@ run_broker() {
   else world_sandbox || true; fi
 }
 
+# the broker, and the next one as long as a world restarts (sys.powerctl "reboot,ahl-REASON")
+run_worlds() {
+  local r i bp t=$SECONDS pause=${AHL_RESTART_PAUSE:-0}; unset AHL_RESTART_PAUSE
+  run_broker
+  while [ -z "$ENDED" ] && r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
+    if [ "$r" = zygote ]; then   # SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
+      [ $((SECONDS - t)) -lt 240 ] || pause=0
+      sleep $pause || true; pause=$((pause ? pause < 30 ? 2 * pause : 60 : 5))
+      [ -z "$ENDED" ] || break
+    fi
+    newlog; exec 2>> $AHL_LOG/broker.log; t=$SECONDS   # (its output went on into the moved one)
+    [ "$r" != clear-cache ] || ahl_clear_caches
+    if [ -f /.flatpak-info ]; then   # an instance's root is one world's: the next one gets an instance of its own, as from a command
+      export AHL_RESTART_PAUSE=$pause; exec 7>&-; launch
+      for i in $(seq 300); do ! running || break; sleep 0.1; done
+      [ "$r" = zygote ] || { await_serving && start_cmd start $STARTER; } > /dev/null 2>&1 || true
+      return 0
+    fi
+    # from AHL Settings: with the starter app shown
+    [ "$r" = zygote ] || ( exec 7>&-; await_serving && start_cmd start $STARTER ) > /dev/null 2>&1 &   # (without this one's lock: it sees the broker's end)
+    run_broker
+  done
+}
+
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox; in a Flatpak they are in another pid namespace (flatpak kill)
 kill_broker() {
   local p=$(find /proc/[0-9]*/fd/7 -lname "$(readlink -f $W)/broker.lock" 2> /dev/null | cut -d/ -f3)
@@ -351,25 +375,19 @@ options() {
 case $1 in
   broker)   # internal
     exec 7> $W/broker.lock; flock -n 7 || exit 1
-    trap : TERM   # systemd ends a session's or an app's scope with SIGTERM to all: the broker writes first, this one ends with it
+    ENDED=; trap ENDED=1 TERM   # systemd ends a session's or an app's scope with SIGTERM to all: the broker writes first, this one ends with it
     rm -f $AHL_RUN/restart
     [ -f /.flatpak-info ] || host_scope
-    run_broker
-    # the world restarted (AHL Settings): anew, with the starter app shown
-    while r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
-      newlog; [ "$r" != clear-cache ] || ahl_clear_caches
-      ( exec 7>&-; await_serving && start_cmd start $STARTER ) > /dev/null 2>&1 &   # (without this one's lock: it sees the broker's end)
-      run_broker
-    done
+    run_worlds
     # whatever the broker left (lost sub-sandboxes) ends with it: everything in this pid namespace
     if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
   broker-next)   # internal: the broker of an update, once the previous one has ended (current); one waits
     exec 6> $W/run/next.lock; flock -n 6 || exit 0
     exec 7> $W/broker.lock; flock 7; exec 6>&-
-    trap : TERM   # as broker
+    ENDED=; trap ENDED=1 TERM   # as broker
     [ "$(cat $W/run/update 2>/dev/null)" = "$(version)" ] || exit 0   # stopped meanwhile, or another version is newer
-    newlog; [ -f /.flatpak-info ] || host_scope
-    run_broker
+    rm -f $AHL_RUN/restart; newlog; exec 2>> $AHL_LOG/broker.log; [ -f /.flatpak-info ] || host_scope
+    run_worlds
     # whatever the broker left (lost sub-sandboxes) ends with it: everything in this pid namespace
     if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
   boot) AHL_BOOT=1 start_broker; started;;

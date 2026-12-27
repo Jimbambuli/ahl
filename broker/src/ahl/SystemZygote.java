@@ -5,8 +5,10 @@ import java.util.List;
 
 /** The sockets AOSP's ActivityManagerService talks to, served by the device-ART broker: /dev/socket/zygote (process starts handed to the app's own zygote in its sandbox) and the WebView zygote's socket. */
 final class SystemZygote {
+    static volatile boolean serves;
     static void serveZygote() throws java.io.IOException {
         new Server("/dev/socket/zygote", android.net.LocalSocket.SOCKET_STREAM).serve("zygote", Integer.MAX_VALUE, c -> zygoteConnection(c, null));
+        serves = true;
     }
 
     private static final String EXEMPTIONS = "--set-api-denylist-exemptions";
