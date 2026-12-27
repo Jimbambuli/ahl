@@ -65,6 +65,7 @@
 #          path, the space to allocate), for an app of its own uid, a shared user id and the system's packages; no path of
 #          an app of another uid (tests/smoke/datapath.sh, natively the part datapath)
 #   anr    an app that hangs: its report in /data/anr, which it reads as its exit's trace (tests/smoke/anr.sh, natively the part anr)
+#   nativecrash native crashes of an app: am_crash, the exit's reason and tombstone (tests/smoke/nativecrash.sh, natively the part nativecrash); nativecrasharm64: of arm64 code
 #   lazyend a lazy native service lives as long as it has clients: artd (its portal sub-sandbox) started by the boot dexopt and
 #          by an install ends each time after its last use and starts again when asked for, is not ended while in use; an app
 #          may not use the service manager's calls of a lazy service (tests/smoke/lazyend.sh, natively the part lazyend)
@@ -272,12 +273,12 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest clocktest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev contract audtest musictest call printtest clocktest crash; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ] || [ $C = tray ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/persistlib.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/anr.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/persistlib.sh $S/pidns.sh $S/links.sh $S/datapath.sh $S/anr.sh $S/nativecrash.sh $S/tombuid.py $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
@@ -863,6 +864,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
   links) bash $O/links.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
   anr) bash $O/anr.sh check $O || ok=1;;
+  nativecrash|nativecrasharm64) bash $O/nativecrash.sh check $O || ok=1;;
   lazyend) bash $O/lazyend.sh check $O || ok=1;;
   lmkd) bash $O/lmkd.sh check $O || ok=1;;
   rpcrace) bash $O/rpcrace.sh check $O || ok=1;;

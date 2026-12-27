@@ -565,6 +565,8 @@ case $C in
   links) LINKS_APKS=$A bash $O/links.sh in $O;;
   datapath) DATAPATH_APKS=$A bash $O/datapath.sh in $O;;
   anr) ANR_APKS=$A bash $O/anr.sh in $O;;
+  nativecrash) CRASH_APKS=$A bash $O/nativecrash.sh in $O;;
+  nativecrasharm64) CRASH_ABI=arm64-v8a CRASH_APKS=$A bash $O/nativecrash.sh in $O;;
   lazyend) LAZYEND_APKS=$A bash $O/lazyend.sh in $O;;
   lmkd) LMKD_APKS=$A bash $O/lmkd.sh in $O;;
   rpcrace) bash $O/rpcrace.sh in $O;;
