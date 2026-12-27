@@ -1,4 +1,4 @@
-# Publishes the update repository of a release on GitHub Pages: the archive of make-ahl pages, which hangs at the release.
+# Publishes the update site of a release on GitHub Pages: the archive of make-ahl pages, which hangs at the release.
 # It belongs into .github/workflows/ of the repository on GitHub (Settings, Pages, Source: GitHub Actions). Started by hand.
 name: Publish updates
 on:
@@ -32,14 +32,13 @@ jobs:
           mkdir site
           tar -C site -xf ahl-*-pages.tar
           rm ahl-*-pages.tar
-          test -s site/repo/summary.sig
-          test "$(find site -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')" -le 1000000000
+          test -s site/index.html
       - name: Nobody loses the updates
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           url=${SITE_URL:-$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)}
-          for f in repo/refs/heads/app/io.github.Jimbambuli.AHL/{x86_64,aarch64}/stable ahl-{x86_64,aarch64}.AppImage.zsync; do
+          for f in ahl-{x86_64,aarch64}.AppImage.zsync; do
             code=$(curl -sSL --retry 3 -o /dev/null -w '%{http_code}' "${url%/}/$f")
             case $code in
               200) test -s "site/$f" || { echo "published now and missing in the new site: $f"; exit 1; };;

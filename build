@@ -35,7 +35,7 @@ COMPONENTS="aosp device venus ${AHL_SIGN_KEYS:+sign }native broker"
 # the release's keys (docs/signing.md); without them everything has AOSP's public test keys, for development and CI
 if [ -n "${AHL_SIGN_KEYS:-}" ]; then bash $R/tools/signing-keys.sh check $AHL_SIGN_KEYS || exit 1
 elif [ "${AHL_RELEASE:-}" = 1 ]; then echo "build: a release (AHL_RELEASE=1) needs its signing keys: AHL_SIGN_KEYS=DIR (docs/signing.md)"; exit 1; fi
-# the desktop side's code (components/native.sh, venus.sh, broker.sh): this machine's compiler and libraries, or clang against the Flatpak SDK of the
+# the desktop side's code (components/native.sh, venus.sh, broker.sh): this machine's compiler and libraries, or clang against org.freedesktop.Sdk of the
 # other architecture (CROSS: Meson's arguments)
 A_CC=cc CROSS=
 if [ $ARCH != $(uname -m) ]; then

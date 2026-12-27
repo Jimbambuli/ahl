@@ -170,7 +170,6 @@ figcaption { color: var(--soft); font-size: .95rem; padding-top: .7rem }
 summary { cursor: pointer; font-weight: 700 }
 .way details p code, .ask code { overflow-wrap: anywhere }
 .way details > * + * { margin-top: .8rem }
-.direct { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; max-width: 46rem; padding-top: 2.2rem }
 .need { padding-top: 1.4rem; max-width: 46rem }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 2.4rem; padding-top: 3rem; counter-reset: s }
 .steps li { counter-increment: s; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .9rem }
@@ -334,38 +333,23 @@ footer :focus-visible { outline-color: var(--on-green) }
   <section class="install" id="install">
     <div class="wrap">
       <h2>Install AHL</h2>
-      <p class="lead">Download the Flatpak for your computer, then double-click it in most software centres or run the command.</p>
+      <p class="lead">Download the AppImage for your computer, allow it to run, and start it. Nothing else is installed.</p>
       <p class="lead prerelease"><strong>This is a beta.</strong> Expect bugs, and keep a copy of data you cannot lose.</p>
       <div class="ways">
         <div class="way">
           <h3>PC <small>x86_64</small></h3>
-          <a class="btn" href="@RELEASE@/ahl-x86_64.flatpak">Download for PC</a>
-          <div class="cmd"><pre tabindex="0"><code>flatpak install --user ahl-x86_64.flatpak</code></pre></div>
-          <details><summary>Use the AppImage</summary>
-            <p><a href="@RELEASE@/ahl-x86_64.AppImage">Download ahl-x86_64.AppImage</a>, then:</p>
-            <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-x86_64.AppImage
+          <a class="btn" href="@RELEASE@/ahl-x86_64.AppImage">Download for PC</a>
+          <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-x86_64.AppImage
 ./ahl-x86_64.AppImage</code></pre></div>
-            <p>It needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later) and FUSE 3. On Ubuntu, run <code>./ahl-x86_64.AppImage --setup-sandbox</code> once before.</p>
-          </details>
         </div>
         <div class="way">
           <h3>ARM <small>arm64, newer and much less tested</small></h3>
-          <a class="btn" href="@RELEASE@/ahl-aarch64.flatpak">Download for ARM</a>
-          <div class="cmd"><pre tabindex="0"><code>flatpak install --user ahl-aarch64.flatpak</code></pre></div>
-          <details><summary>Use the AppImage</summary>
-            <p><a href="@RELEASE@/ahl-aarch64.AppImage">Download ahl-aarch64.AppImage</a>, then:</p>
-            <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-aarch64.AppImage
+          <a class="btn" href="@RELEASE@/ahl-aarch64.AppImage">Download for ARM</a>
+          <div class="cmd"><pre tabindex="0"><code>chmod +x ahl-aarch64.AppImage
 ./ahl-aarch64.AppImage</code></pre></div>
-            <p>It needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later) and FUSE 3. On Ubuntu, run <code>./ahl-aarch64.AppImage --setup-sandbox</code> once before.</p>
-          </details>
         </div>
       </div>
-      <div class="direct">
-        <h3>Without a download</h3>
-        <div class="cmd"><pre tabindex="0"><code>flatpak install --user @SITE@/ahl.flatpakref</code></pre></div>
-        <p>For PC and ARM alike. All files and their checksums are at the <a href="https://github.com/Jimbambuli/ahl/releases">releases</a>.</p>
-      </div>
-      <p class="need">You need a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. The Flatpak gets its base from <a href="https://flathub.org/setup">Flathub</a> and later updates with <code>flatpak update</code>.</p>
+      <p class="need">You need a Wayland desktop (tested with KDE Plasma and GNOME) and a graphics card with a Vulkan driver. It runs on Ubuntu 24.04, Debian 13, Fedora 40 or later and other systems with glibc 2.39 or newer and FUSE 3. On Ubuntu, start it once with <code>--setup-sandbox</code> before. All files and their checksums are at the <a href="https://github.com/Jimbambuli/ahl/releases">releases</a>.</p>
       <ol class="steps">
         <li><p>Start <strong>AHL</strong> from the menu. AHL Settings opens.</p></li>
         <li><p>Under <strong>First steps</strong>, set up <strong>Aurora Store</strong>, or open an APK file with AHL.</p></li>
@@ -398,9 +382,9 @@ footer :focus-visible { outline-color: var(--on-green) }
     <div>
       <details><summary>Can I use apps I paid for?</summary><p>Sign in to Aurora Store with the Google account that bought them to download them. An app that checks its licence asks microG, where answering such requests is a switch. Whether an app accepts the answer is up to the app.</p></details>
       <details><summary>Do banking apps work?</summary><p>Those that ask for Play Integrity do not, and AHL does not try to get around it. Others may. Try them.</p></details>
-      <details><summary>Does it run on the Steam Deck?</summary><p>It is meant to run in Desktop Mode, with the Flatpak. This has not been tested on a real Steam Deck yet.</p></details>
+      <details><summary>Does it run on the Steam Deck?</summary><p>It is meant to run in Desktop Mode. This has not been tested on a real Steam Deck yet.</p></details>
       <details><summary>What does AHL send?</summary><p>AHL has no account, no telemetry and no advertising. Apps talk to their own servers, as on a phone. The <a href="https://github.com/Jimbambuli/ahl#privacy">list of addresses AHL itself connects to</a> is in the README.</p></details>
-      <details><summary>Where is my data?</summary><p>In <code>~/.var/app/io.github.Jimbambuli.AHL</code> with the Flatpak, in <code>~/.local/share/ahl</code> with the AppImage.</p></details>
+      <details><summary>Where is my data?</summary><p>In <code>~/.local/share/ahl</code>.</p></details>
     </div>
   </section>
 </main>

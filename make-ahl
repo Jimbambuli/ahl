@@ -268,7 +268,7 @@ pages() {
   done
   rm -rf $S; mkdir -p $S; cp $O/ahl-{x86_64,aarch64}.AppImage.zsync $S/; : > $S/.nojekyll
   cp -r $R/tools/pages/. $S/
-  sed "/pending/d; s|@NAME@|$(version_name $V)|g; s|@RELEASE@|$RELEASES/$tag|g" $R/tools/pages/index.html > $S/index.html
+  sed "/pending/d; s|@NAME@|$(version_name $V)|g; s|@SITE@|${AHL_UPDATE_URL%/}|g; s|@RELEASE@|$RELEASES/$tag|g" $R/tools/pages/index.html > $S/index.html
   [[ $V == *-* ]] || sed -i '/class="lead prerelease"/d' $S/index.html   # the word about the beta
   n=$(find $S -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
   say "pages: $(find $S -type f | wc -l) files, $((n / 1000000)) MB"

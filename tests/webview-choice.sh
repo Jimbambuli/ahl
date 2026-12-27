@@ -6,8 +6,8 @@ RT=$(cd "$(dirname "$0")/.." && pwd -P)
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 FAILS=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; FAILS=$((FAILS + 1)); fi; }
-R=$T/runtime C=$T/base/work X=$T/aosp; mkdir -p $R/components/webview $R/data $R/flatpak $C/src/webview $X/vendor/ahl/webview
-cp $RT/make-ahl $R/; cp $RT/components/arch.sh $R/components/; cp $RT/data/webview-sources.txt $R/data/; cp $RT/flatpak/*.yml $R/flatpak/
+R=$T/runtime C=$T/base/work X=$T/aosp; mkdir -p $R/components/webview $R/data $R/appimage $C/src/webview $X/vendor/ahl/webview
+cp $RT/make-ahl $R/; cp $RT/components/arch.sh $R/components/; cp $RT/data/webview-sources.txt $R/data/; cp $RT/appimage/sources.sh $R/appimage/
 echo finished > $T/finished.apk; F=$(sha256sum < $T/finished.apk | cut -d' ' -f1)
 sed "s/^WV_SHA256_x86_64=.*/WV_SHA256_x86_64=$F/" $RT/components/webview.sh > $R/components/webview.sh
 V=$(awk '$1 == "version" {print $2}' $R/data/webview-sources.txt); cp $T/finished.apk $C/src/webview/ahl-webview-$V-x86_64.apk
