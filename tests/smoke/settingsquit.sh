@@ -30,9 +30,9 @@ v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/quit); sh input tap $v & s
 cp $O/broker.log $O/broker2.log; WKEEP=1 world_stop
 # «Remove AHL»: asked, with the data; the command that started a world does it once this one has ended (ahl removal), here nobody
 testbus; WH=$H world; start remove $P/.MainActivity; waitview page_apps 30; sleep 2; open_page storage; waitview storage_total 20; sleep 1
-taprow uninstall; waitany uninstall_data 10 && echo "remove asks" >> $O/steps.txt; shot remove
+taprow remove_ahl; waitany remove_ahl_data 10 && echo "remove asks" >> $O/steps.txt; shot remove
 tap android:id/button2 || tap id/button2; sleep 2; [ ! -e $H/run/uninstall ] && kill -0 $BW && echo "remove cancelled" >> $O/steps.txt
-taprow uninstall; waitany uninstall_data 10; tap id/uninstall_data; sleep 1; tap android:id/button1 || tap id/button1; ended && echo "removal $(cat $H/run/uninstall)" >> $O/steps.txt
+taprow remove_ahl; waitany remove_ahl_data 10; tap id/remove_ahl_data; sleep 1; tap android:id/button1 || tap id/button1; ended && echo "removal $(cat $H/run/uninstall)" >> $O/steps.txt
 exec 5>&-; world_stop
 for w in wide narrow; do chk "$w: the pages by subject, «Quit AHL» last" "grep -qx '$w $ORDER quit' $O/steps.txt"; done
 chk "why AHL runs, below Quit AHL and on the page Desktop integration ($(grep '^why' $O/steps.txt))" "grep -q '^why Open: .*[Hh]ello' $O/steps.txt && grep -q '^running_why .*Open: ' $O/texts-desktop.txt"
