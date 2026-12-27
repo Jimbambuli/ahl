@@ -23,6 +23,17 @@ zs() { printf 'zsync: 0.6.2\nFilename: ahl-%s.AppImage\nURL: %s\n\nbinary' $1 "h
 # a package's files as repo_files writes them
 sed -n '/^repo_files() {/,/^}/p' $RT/make-ahl > $W/rf.sh
 files() { ( FB_GPG_PUBLIC=$W/pub; gpg --export a > $FB_GPG_PUBLIC; FB_REPO_URL=https://example.net/ahl/repo BR=stable FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo; . $W/rf.sh; repo_files ); }
+sed -n '/^version_name() /p' $RT/make-ahl > $W/vn.sh
+page_files() { python3 -I - $O/pages <<'PY'
+import os, re, sys
+d = sys.argv[1]; s = open(d + '/index.html').read()
+used = re.findall(r'(?:src|srcset|poster)="([^"]+)"|url\("([^"]+)"\)|<link rel="icon" href="([^"]+)"', s); used = {x for t in used for x in t if x}
+bad = [x for x in used if ':' in x or not os.path.isfile(d + '/' + x)]
+bad += [f for f in os.listdir(d + '/img') if 'img/' + f not in used and f != 'social.jpg'] + [x for x in ('img/social.jpg', 'fonts/OFL-NationalPark.txt', 'fonts/OFL-RedHat.txt') if not os.path.isfile(d + '/' + x)]
+size = sum(os.path.getsize(d + '/img/' + f) for f in os.listdir(d + '/img'))
+sys.exit('missing, unused or from elsewhere: %s' % bad if bad else 'pictures: %d bytes, more than 6 MB' % size if size > 6e6 else 0)
+PY
+}
 app x86_64 1; files; zs x86_64 v$V; zs aarch64 v$V
 P="bash $RT/make-ahl pages"; site() { tar -tf $O/ahl-$V-pages.tar | sort; }
 
@@ -32,7 +43,10 @@ zs aarch64 v0.1; refuses "pages with the AppImage of another release" "not of th
 zs aarch64 v$V; echo $V-dev+1 > $T/data/version; refuses "pages of a development build" "no release" $P; echo $V > $T/data/version
 passes "pages of both" $P
 passes "... the site has both architectures and both AppImages" eval '[ $(site | grep -cE "^\./(repo/refs/heads/app/'$ID'/(x86_64|aarch64)/stable|ahl-(x86_64|aarch64)\.AppImage\.zsync)$") = 4 ]'
-passes "... and names both to a reader" eval 'grep -q ahl-aarch64.flatpak $O/pages/index.html && ! grep -q @ $O/pages/index.html'
+passes "... and names both to a reader" eval 'grep -q ahl-aarch64.flatpak $O/pages/index.html && ! grep -qE "@[A-Z]+@|pending" $O/pages/index.html'
+passes "... with the version's name and the release's files" eval 'grep -q ">1.0 Beta 1, " <(sed "s/$(. $W/vn.sh; version_name $V), /1.0 Beta 1, /" $O/pages/index.html) && for a in x86_64 aarch64; do for f in flatpak AppImage; do grep -q "href=\"https://github.com/Jimbambuli/ahl/releases/download/v$V/ahl-$a.$f\"" $O/pages/index.html || exit 1; done; done'
+passes "... every file the page names is there, and it loads nothing from elsewhere" page_files
+passes "names of versions" eval '. $W/vn.sh; [ "$(for v in 1.0.0-beta.1 1.0.0-rc.2 1.0.0 1.0.1 1.10.0; do version_name $v; done | paste -sd,)" = "1.0 Beta 1,1.0 RC 2,1.0,1.0.1,1.10" ]'
 old=$(cat $O/repo/refs/heads/app/$ID/aarch64/stable); app x86_64 2; passes "a second release of x86_64 alone" $P
 passes "... leaves arm64 as it was" eval '[ "$(cat $O/pages/repo/refs/heads/app/$ID/aarch64/stable)" = '$old' ] && ostree --repo=$O/pages/repo fsck -q'
 

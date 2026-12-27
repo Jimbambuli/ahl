@@ -68,6 +68,8 @@ ID=io.github.Jimbambuli.AHL BR=${AHL_BRANCH:-$([ "${AHL_RELEASE:-}" = 1 ] && ech
 
 RELEASES=https://github.com/Jimbambuli/ahl/releases/download
 release_tag() { echo ${AHL_TAG:-v$(cat $T/data/version)}; }   # the release's tag, by which its files have their address
+# version_name VERSION: as people read it, 1.0.0-beta.1 is 1.0 Beta 1
+version_name() { local n=${1%%-*}; n=${n%.0}; case $1 in *-beta.*) n+=" Beta ${1#*-beta.}";; *-rc.*) n+=" RC ${1#*-rc.}";; esac; echo "$n"; }
 say() { echo "make-ahl: $*"; }
 die() { echo "make-ahl: $*" >&2; exit 1; }
 # fetch URL FILE SHA256: downloaded once, checked
@@ -294,7 +296,9 @@ pages() {
   run_group flatpak build-update-repo --title=AHL --default-branch=$BR --prune --prune-depth=0 --gpg-sign=$FB_GPG_KEY --gpg-homedir=$FB_GPG_HOME $S/repo
   rm -f $S/repo/.lock
   cp $O/$F $O/ahl.flatpakrepo $O/ahl-{x86_64,aarch64}.AppImage.zsync $S/; : > $S/.nojekyll
-  sed "s|@VERSION@|$V|; s|@SITE@|${U%/repo}|g" $R/tools/github-pages.html > $S/index.html
+  cp -r $R/tools/pages/. $S/
+  sed "/pending/d; s|@NAME@|$(version_name $V)|g; s|@SITE@|${U%/repo}|g; s|@RELEASE@|$RELEASES/$tag|g" $R/tools/pages/index.html > $S/index.html
+  [[ $V == *-* ]] || sed -i '/class="lead prerelease"/d' $S/index.html   # the word about the beta
   n=$(find $S -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')
   say "pages: $(find $S -type f | wc -l) files, $((n / 1000000)) MB"
   [ $n -le 1000000000 ] || die "the site is larger than 1 GB, the limit of GitHub Pages"
