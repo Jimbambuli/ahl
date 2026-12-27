@@ -49,6 +49,12 @@ public final class SetupUpdateTest {
         List<Setup.Update> one = Setup.microgUpdates(index, p -> GMS.equals(p) ? 252432036L : -1);
         check("only what is installed: GmsCore", one.size() == 1 && one.get(0).pkg().equals(GMS));
 
+        // an old release, however well signed
+        byte[] past = index(252432035L, 84022640L, sha(gmsApk), sha(venApk)).getBytes(StandardCharsets.UTF_8);
+        File old = new File(dir, GMS + ".apk"); old.delete();
+        check("older than known: refused, not downloaded", fails(() -> Setup.microg(accept, src, GMS, past, dir), "older than 252432036") && !old.exists());
+        check("versions", Setup.older("4.8.3", "4.8.4") && Setup.older("4.7.10", "4.8") && !Setup.older("4.8.4", "4.8.4") && !Setup.older("4.10.0", "4.8.4") && !Setup.older("4.8", "4.8.0"));
+
         // once a day
         long day = 24 * 3600_000L, now = 1_800_000_000_000L;
         check("the daily look: due the first time, after a day, after the clock was set back", Setup.due(now, 0) && Setup.due(now, now - day) && Setup.due(now, now + 5));

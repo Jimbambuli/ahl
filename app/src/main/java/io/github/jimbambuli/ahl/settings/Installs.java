@@ -306,7 +306,7 @@ final class Installs {
         // broken off on the way
         if (e instanceof java.net.ProtocolException || e instanceof java.net.SocketException || e instanceof java.io.EOFException) return R.string.setup_reason_download;
         String m = String.valueOf(e.getMessage());
-        if (m.contains("checksum") || m.contains("not signed") || m.contains("is not ")) return R.string.setup_reason_check;
+        if (m.contains("checksum") || m.contains("not signed") || m.contains("is not ") || m.contains("older than")) return R.string.setup_reason_check;
         if (m.contains("incompletely") || m.contains("ended early") || m.contains("larger than expected") || m.contains("HTTP")) return R.string.setup_reason_download;
         return R.string.setup_reason_other;
     }

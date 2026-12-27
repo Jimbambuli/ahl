@@ -42,6 +42,9 @@ final class Setup {
     // GmsCore and Companion: signed by the NOGAPPS Project
     static final String MICROG_SIGNER = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165";
     static final Map<String, Long> MAX_SIZE = Map.of(GMS, 200L << 20, VENDING, 32L << 20, AURORA, 100L << 20);
+    /** Known when this AHL Settings was made: a source that offers an older one is refused, since the index says nothing that could be checked about its age. Raise with a release. */
+    static final Map<String, Long> MIN_CODE = Map.of(GMS, 252432036L, VENDING, 84022636L);
+    static final String AURORA_MIN = "4.8.4";
     private static final Pattern APK_NAME = Pattern.compile("[A-Za-z0-9._-]+\\.apk");
     private static final int TIMEOUT_MS = 60_000;
 
@@ -69,6 +72,7 @@ final class Setup {
             throw new IOException("GitLab gave no release of Aurora Store");
         }
         if (path == null) throw new IOException("GitLab lists no release of Aurora Store with its APK");
+        if (older(version, AURORA_MIN)) throw new IOException("GitLab offers Aurora Store " + version + ", older than " + AURORA_MIN + "; it was not installed");
         File apk = new File(dir, AURORA + ".apk");
         download(AURORA_UPLOADS + path, apk, MAX_SIZE.get(AURORA));
         check(c, apk, AURORA, -1, version, AURORA_SIGNER);
@@ -132,6 +136,16 @@ final class Setup {
         return updates;
     }
 
+    /** Version numbers of the form 4.8.4. */
+    static boolean older(String version, String than) {
+        String[] a = version.split("\\."), b = than.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int c = Long.compare(i < a.length ? Long.parseLong(a[i]) : 0, i < b.length ? Long.parseLong(b[i]) : 0);
+            if (c != 0) return c < 0;
+        }
+        return false;
+    }
+
     /** The daily look for updates is due; last: when it was made, by a clock that may have been set back since. */
     static boolean due(long now, long last) {
         return now - last >= 24 * 3600_000L || now < last;
@@ -139,6 +153,7 @@ final class Setup {
 
     static File microg(Verifier verify, Source source, String pkg, byte[] index, File dir) throws IOException {
         Release r = newest(index, pkg);
+        if (r.code() < MIN_CODE.get(pkg)) throw new IOException("the microG repository offers " + pkg + " " + r.code() + ", older than " + MIN_CODE.get(pkg) + "; it was not installed");
         File apk = new File(dir, pkg + ".apk");
         String digest = download(source.apkBase() + r.apk(), apk, MAX_SIZE.get(pkg));
         if (!digest.equals(r.hash())) {
