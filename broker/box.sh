@@ -238,7 +238,8 @@ if [ "$role" = appzygote ]; then
     if [ ${#SH[@]} -gt 0 ]; then L+=($AHL_STORE /storage/emulated $AHL_STORE $AHL_REAL/media)   # /data/media: below (natively)
       AP=(AHL_MNT_USER=1 "AHL_PATHS=$WL:/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
     else a=/storage/emulated/0/Android; mkdir -p /storage/self $a/{data,media,obb}; RO=($a/* $a ${a%/*} /storage/emulated "${RO[@]}")
-      for t in data media obb; do for p in $EP "${UP[@]}"; do L+=($SG/$t/$p $a/$t/$p); done; done; fi
+      # (those links too are mount points for AHL_PATHS: natively they are)
+      s=$(readlink -f $SG); for t in data media obb; do for p in $EP "${UP[@]}"; do L+=($SG/$t/$p $a/$t/$p); AP=("$AP:$a/$t/$p=$s/$t/$p"); done; done; fi
     $B/links "${L[@]}" /storage/emulated/0 /storage/self/primary /storage/self/primary /sdcard; chmod 0555 "${RO[@]}"; cd /
     [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ $n != "$AHL_STORE_FD" ] && [ -e $f ] && exec {n}>&-; done   # nothing else inherited reaches the zygote
@@ -333,6 +334,7 @@ if [ "$role" = appzygote ]; then
     for n in logdw tombstoned_java_trace; do [ -S $DW/socket/$n ] && SL+=($DW/socket/$n); done
     if [ "$AHL_APP_NET" = 1 ]; then [ ! -S $DW/socket/fwmarkd ] || SL+=($DW/socket/fwmarkd); else fs+=(--no-network); fi
     [ ${#SL[@]} = 0 ] || ln -L -t $S "${SL[@]}"
+    [ ! -S $DW/socket/tombstoned_crash_apps ] || ln -L $DW/socket/tombstoned_crash_apps $S/tombstoned_crash   # ahl.Crashes
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
     [ -S "$AHL_APP_DNS" ] && ln $AHL_APP_DNS $S/dnsproxyd
     [ -S "$AHL_APP_LOGDR" ] && ln $AHL_APP_LOGDR $S/logdr
@@ -388,7 +390,7 @@ if [ "$role" = appzygote ]; then
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
-    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
+    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi

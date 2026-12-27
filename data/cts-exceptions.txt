@@ -1127,8 +1127,10 @@ android.os.cts.ProcfsHostTests#testProcTidStat
 android.os.cts.EnvironmentTest#testHidePid2
 android.os.cts.EnvironmentTest#testHidePid2_direct
 
-[a native crash is known by its signal alone: crash_dump reports to system_server's socket /data/system/ndebugsocket, which an app's sandbox has not (data/system-services.txt, startObservingNativeCrashes), so no drop box entry and REASON_SIGNALED instead of REASON_CRASH_NATIVE]
+[a tombstone names its process by the system's pid, as the exit record it belongs to does; the app, in a pid namespace of its own, knows another number (the exit record is translated for it, the tombstone's content is not)]
 android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
+
+[the test's process does not end by GWP-ASan's report; the reason is not known]
 android.cts.gwp_asan.NonRecoverableTest#testAppExitInfo
 android.cts.gwp_asan.NonRecoverableTest#testCrashToDropbox
 android.cts.gwp_asan.RecoverableDefaultTest#testAppExitInfo

@@ -308,6 +308,14 @@ RT=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task $RS: xdg_toplevel .* 
 RG=; [ $C = kwin ] && RG=$(hdrive geo 2> /dev/null | grep '^GEO' | tail -1)
 echo "${RT:-?}|$RG" > $O/remembered.txt   # (the steps run in a shell of their own: the checks read it)
 gone $RS
+# 12. a first activity that starts the game anew in its task (CLEAR_TASK), which WindowManager maximizes again: still the desktop's window, and it follows its size
+config put $FX session > /dev/null 2>&1; n=$(wc -l < $L); sh activity start-activity -W -n $FX/.Boot > $O/start-boot.txt 2>&1
+TB=$(newtask $n); [ -n "$TB" ] && waitfor "FIX +: game create task $TB config" 20; waitfor "hwc3-wayland: -> broker: shown $TB( |\$)" 20; sleep 2
+dump boot; read -r _ _ BW1 BH1 < <(at $TB); nr=$(grep -c "hwc3-wayland: -> broker: resize $TB " $L)
+if [ $C = kwin ]; then drive "resize:700,700" > $O/drive-boot.txt 2>&1
+else shot boot; bands boot; read -r PL PT PR PB < <(pic boot); [ -n "$PB" ] && mdrag $((PR + 5)) $((PB + 5)) -200 -150; fi > /dev/null 2>&1
+waitfor "hwc3-wayland: -> broker: resize $TB " 10 $((nr + 1)); sleep 3; read -r _ _ BW2 BH2 < <(at $TB)
+echo "BW1=$BW1 BH1=$BH1 BW2=$BW2 BH2=$BH2 TB=$TB" > $O/boot.txt; gone $TB
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
@@ -397,6 +405,8 @@ RT=$(cut -d'|' -f1 $O/remembered.txt); RG=$(cut -d'|' -f2 $O/remembered.txt)
 read -r GX GY GW GH < <(echo "$RG" | awk '{print $(NF-6), $(NF-5), $(NF-4), $(NF-3)}')
 chk "a window with a remembered size (1100x800 dp, $(( 1100 * DPI / 160 )) px wide) is made at it from the start (its toplevel ${RT:-?}), not at WindowManager's first size" "[ \$(( ${RT%x*} - 1100 * $DPI / 160 )) -le 1 ] && [ \$(( ${RT%x*} - 1100 * $DPI / 160 )) -ge -1 ] && [ '${RT#*x}' -ge $(( 800 * DPI / 160 )) ]"
 [ $C = kwin ] && chk "the desktop places it within the screen (client ${GW:-?}x${GH:-?} at ${GX:-?},${GY:-?} of 1600x1000)" "[ -n '$GX' ] && [ $((${GX:-0} + ${GW:-9999})) -le 1600 ] && [ $((${GY:-0} + ${GH:-9999})) -le 1000 ] && [ ${GX:-0} -ge 0 ] && [ ${GY:-0} -ge 0 ]"
+chk "a game its first activity starts anew in the task (CLEAR_TASK) stays a window of the desktop (${BW1}x$BH1 of 1600x1000)" "[ -n '$TB' ] && grep -qE '#$TB .*mode=freeform' $O/activities-boot.txt && [ -n '$BW1' ] && [ '$BW1' -lt 1600 ]"
+chk "... and takes the size the desktop gives it (${BW2}x$BH2)" "[ -n '$BW2' ] && [ '$BW2' != '$BW1' ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt

@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * The paths an app has of its own data (datapath.sh, NsProbe step paths), one stderr line each:
- *   "NSP path PKG NAME dir=D canon=C real=R fd=F uuid=U alloc=A fdalloc=B volume=V" (context path, canonical, realpath, kernel name of a descriptor, volume uuid, allocatable, volume state)
+ *   "NSP path PKG NAME dir=D canon=C real=R fd=F cwd=W node=T uuid=U alloc=A fdalloc=B volume=V" (context path, canonical, realpath, kernel name of a descriptor, working directory of a program that goes there, dir|link by lstat and whether it opens with O_NOFOLLOW, volume uuid, allocatable, volume state)
  *   "NSP volume PKG free=true total=true sizes=true uid=U" (StorageStatsManager of the cache directory's volume)
  *   "NSP legacy PKG link=L same=S canon=C list=N,... program-list=M,... program-fd=R kept=K" (/data/user/0 is a link to /data/data in an app's mount namespace)
  *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for another uid's paths (extras other, host): none but Android/media resolves or lists
@@ -47,7 +47,12 @@ class Paths {
             android.os.storage.StorageVolume v = sm.getStorageVolume(d);
             volume = v == null ? "-" : v.getState() + (Environment.isExternalStorageEmulated(d) ? ",emulated" : "");
         } catch (Exception e) { volume = ex(e); }
-        NsProbe.log("path " + c.getPackageName() + " " + name + " dir=" + d + " canon=" + canon(d) + " real=" + real(d.getPath()) + " fd=" + fd
+        String[] w = program("/system/bin/sh", "-c", "cd \"$0\" && exec /system/bin/toybox pwd -P", d.getPath());
+        String cwd = w == null || w.length != 1 ? "-" : w[0], node;   // node: what lstat has there, an open with O_NOFOLLOW
+        try { node = android.system.OsConstants.S_ISDIR(Os.lstat(d.getPath()).st_mode) ? "dir" : "link"; } catch (Exception e) { node = ex(e); }
+        try { Os.close(Os.open(d.getPath(), android.system.OsConstants.O_RDONLY | android.system.OsConstants.O_NOFOLLOW, 0)); node += ",opens"; }
+        catch (android.system.ErrnoException e) { node += ",e" + e.errno; }
+        NsProbe.log("path " + c.getPackageName() + " " + name + " dir=" + d + " canon=" + canon(d) + " real=" + real(d.getPath()) + " fd=" + fd + " cwd=" + cwd + " node=" + node
             + " uuid=" + uuid + " alloc=" + alloc + " fdalloc=" + fdalloc + " volume=" + volume);
     }
 
