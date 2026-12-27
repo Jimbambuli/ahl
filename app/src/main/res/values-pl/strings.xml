@@ -498,6 +498,8 @@
     <string name="life_none">Nie ma nic do zrobienia: AHL zakończy się samo</string>
     <string name="tray">Ikona w zasobniku systemowym</string>
     <string name="tray_hint">Widoczna, gdy AHL działa. Menu pokazuje otwarte i ostatnio używane aplikacje oraz „Zakończ AHL”.</string>
+    <string name="tray_starting">AHL się uruchamia</string>
+    <string name="tray_ending">AHL kończy działanie</string>
     <string name="tray_running">AHL działa</string>
     <string name="tray_always">AHL działa zawsze</string>
     <string name="tray_why">AHL działa: %1$s</string>

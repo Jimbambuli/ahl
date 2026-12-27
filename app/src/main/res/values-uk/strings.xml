@@ -498,6 +498,8 @@
     <string name="life_none">Більше нічого робити: AHL завершиться сам</string>
     <string name="tray">Значок у системному лотку</string>
     <string name="tray_hint">Видно, поки AHL працює. У меню: відкриті та нещодавні застосунки й «Завершити AHL».</string>
+    <string name="tray_starting">AHL запускається</string>
+    <string name="tray_ending">AHL завершується</string>
     <string name="tray_running">AHL працює</string>
     <string name="tray_always">AHL працює завжди</string>
     <string name="tray_why">AHL працює: %1$s</string>

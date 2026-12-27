@@ -496,6 +496,8 @@
     <string name="life_none">Plus rien à faire : AHL s’arrête tout seul</string>
     <string name="tray">Icône dans la zone de notification</string>
     <string name="tray_hint">Visible tant qu’AHL est actif. Son menu montre les applis ouvertes, celles utilisées récemment et « Quitter AHL ».</string>
+    <string name="tray_starting">AHL démarre</string>
+    <string name="tray_ending">AHL s’arrête</string>
     <string name="tray_running">AHL est actif</string>
     <string name="tray_always">AHL reste toujours actif</string>
     <string name="tray_why">AHL est actif : %1$s</string>

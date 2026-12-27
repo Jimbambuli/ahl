@@ -498,6 +498,8 @@
     <string name="life_none">Už není co dělat: AHL se ukončí samo</string>
     <string name="tray">Ikona v systémové liště</string>
     <string name="tray_hint">Zobrazuje se, dokud AHL běží. Nabídka obsahuje otevřené a naposledy použité aplikace a „Ukončit AHL“.</string>
+    <string name="tray_starting">AHL se spouští</string>
+    <string name="tray_ending">AHL se ukončuje</string>
     <string name="tray_running">AHL běží</string>
     <string name="tray_always">AHL běží stále</string>
     <string name="tray_why">AHL běží: %1$s</string>

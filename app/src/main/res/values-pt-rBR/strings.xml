@@ -496,6 +496,8 @@
     <string name="life_none">Nada mais a fazer: o AHL se encerra sozinho</string>
     <string name="tray">Ícone na bandeja do sistema</string>
     <string name="tray_hint">Visível enquanto o AHL está em execução. O menu mostra os apps abertos, os usados recentemente e “Encerrar AHL”.</string>
+    <string name="tray_starting">O AHL está iniciando</string>
+    <string name="tray_ending">O AHL está sendo encerrado</string>
     <string name="tray_running">O AHL está em execução</string>
     <string name="tray_always">O AHL está sempre em execução</string>
     <string name="tray_why">O AHL está em execução: %1$s</string>

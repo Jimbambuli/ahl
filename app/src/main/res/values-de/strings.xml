@@ -494,6 +494,8 @@
     <string name="life_none">Nichts mehr zu tun: AHL beendet sich von selbst</string>
     <string name="tray">Symbol im Systemabschnitt</string>
     <string name="tray_hint">Sichtbar, solange AHL läuft. Das Menü zeigt offene und zuletzt benutzte Apps und «AHL beenden».</string>
+    <string name="tray_starting">AHL startet</string>
+    <string name="tray_ending">AHL wird beendet</string>
     <string name="tray_running">AHL läuft</string>
     <string name="tray_always">AHL läuft immer</string>
     <string name="tray_why">AHL läuft: %1$s</string>

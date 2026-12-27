@@ -500,6 +500,8 @@
     <string name="life_none">Nothing left to do: AHL ends by itself</string>
     <string name="tray">Icon in the system tray</string>
     <string name="tray_hint">Shown while AHL is running. Its menu has the open apps, the ones used recently and «Quit AHL».</string>
+    <string name="tray_starting">AHL is starting</string>
+    <string name="tray_ending">AHL is ending</string>
     <string name="tray_running">AHL is running</string>
     <string name="tray_always">AHL always keeps running</string>
     <string name="tray_why">AHL is running: %1$s</string>

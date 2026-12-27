@@ -492,6 +492,8 @@
     <string name="life_none">することがないため、AHL は自動的に終了します</string>
     <string name="tray">システムトレイのアイコン</string>
     <string name="tray_hint">AHL の動作中に表示されます。メニューには、開いているアプリ、最近使ったアプリ、「AHL を終了」があります。</string>
+    <string name="tray_starting">AHL を起動しています</string>
+    <string name="tray_ending">AHL を終了しています</string>
     <string name="tray_running">AHL は動作中です</string>
     <string name="tray_always">AHL は常に動作します</string>
     <string name="tray_why">AHL は動作中です：%1$s</string>

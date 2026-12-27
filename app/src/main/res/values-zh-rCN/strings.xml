@@ -492,6 +492,8 @@
     <string name="life_none">没有其他任务：AHL 将自动退出</string>
     <string name="tray">系统托盘图标</string>
     <string name="tray_hint">AHL 运行时显示。菜单中有已打开的应用、最近使用的应用和“退出 AHL”。</string>
+    <string name="tray_starting">AHL 正在启动</string>
+    <string name="tray_ending">AHL 正在退出</string>
     <string name="tray_running">AHL 正在运行</string>
     <string name="tray_always">AHL 始终运行</string>
     <string name="tray_why">AHL 正在运行：%1$s</string>
