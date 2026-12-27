@@ -592,6 +592,22 @@ final class SystemServices {
         android.os.SystemProperties.set("sys.system_server.start_count", "1");
     }
 
+    /** WindowManager's display is on, at the latest after its boot timeout of 30 s. A task's surface made before has no bounds (Task.updateSurfaceSize): its window would be as large as the display. */
+    private static volatile boolean displayOn;
+    static void awaitDisplay() throws ReflectiveOperationException, InterruptedException {
+        if (displayOn) return;
+        java.lang.reflect.Method m = atm.getClass().getDeclaredMethod("getTransitionController");
+        m.setAccessible(true);
+        Object transitions = m.invoke(atm);
+        java.lang.reflect.Field waiting = transitions.getClass().getDeclaredField("mIsWaitingForDisplayEnabled");
+        waiting.setAccessible(true);
+        long t0 = System.nanoTime();
+        int i = 0;
+        for (; i < 7000 && waiting.getBoolean(transitions); i++) Thread.sleep(5);
+        if (!displayOn) D.log("system services: " + (i < 7000 ? "the display is on" : "the display is not on") + " after " + D.ms(t0) + " ms");
+        displayOn = true;
+    }
+
     /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */
     static void packagesReady() { pms.waitForAppDataPrepared(); }
 
