@@ -26,6 +26,8 @@
 #   audio  audioserver, AudioService and the audio HAL on a private PipeWire (through the manifest right xdg-run/pipewire-0, named to the
 #          broker as AHL_PIPEWIRE), an app's bus, its AudioTrack plays (systest's step audio) through its own node of the
 #          PipeWire graph; the session's Realtime portal never answers (tests/smoke/portalhung.py) and the HAL does not wait for it
+#   pulse  the sound of audio on a desktop with PulseAudio and no PipeWire (a private pulseaudio, AHL_PULSEAUDIO; the manifest right pulseaudio): the app's
+#          AudioTrack is a sink input of its own at the default sink (natively the part devaudiopulse)
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
 #          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
@@ -307,6 +309,7 @@ HS=; if [ $C = download ] || [ $C = folders ]; then   # outside the Flatpak: the
 [ $C = crash ] && { rm -f $O/kill-want $O/kill-done; ( for i in $(seq 3000); do [ -e $O/kill-want ] && break; sleep 0.1; done; [ -e $O/kill-want ] || exit 0
   p=$(pgrep -f "ahl.D broker $RH/" | head -1); [ -n "$p" ] && kill -KILL $p; echo "killed ${p:-none}" > $O/kill-done ) & }
 [ $C = devall ] && flatpak override --user --device=all $ID
+export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native   # the manifest shares the sound server: never the machine's
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = net ] || [ '$C' = download ] || [ '$C' = folders ] || [ '$C' = setup ] || [ '$C' = setupneg ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
@@ -338,6 +341,9 @@ while True: f.write(b); f.flush(); time.sleep(0.1)" '$O'/mic.fifo 2> /dev/null &
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
     ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi; fi   # while the app runs (in.sh)
+  if [ '$C' = pulse ]; then export PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse AHL_PIPEWIRE=; AHL_TEST_SOUND=pulse
+    . '$S'/pwprivate.sh; sound_private '$O'; pw_null_sink out rate=48000 channels=2
+    ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; for k in sinks sink-inputs clients; do pactl -f json list $k > '$O'/pulse-$k.json 2>/dev/null; done ) & fi
   if [ '$C' = camera ] || [ '$C' = camdialog ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one (camdialog: the desktop'"'"'s, below)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     . '$S'/pwprivate.sh; pw_private '$O'
@@ -661,6 +667,19 @@ case $C in
     chk "an alarm with the default sound (RingtoneManager) plays to its end" "grep -q 'AUD case alarm none .* ok ' $O/logcat.txt"
     chk "canonical paths of the partitions' files are below their mount points in an app's sub-sandbox" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/logcat.txt | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
     chk "StorageStatsManager counts an app's files (natively the part contract)" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/logcat.txt";;
+  pulse)
+    chk "the Flatpak has the sound server's socket by its right pulseaudio" "grep -q '^socket yes' $O/pulse-in.txt"
+    chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
+    python3 -I - $O > $O/pulse-app.txt 2>&1 <<'PY'
+import json, sys
+l = lambda k: json.load(open(sys.argv[1] + '/pulse-' + k + '.json')); q = 'io.github.jimbambuli.ahl.systest'; s = {i['index']: i['name'] for i in l('sinks')}
+p = [i for i in l('sink-inputs') if i['properties'].get('android.package') == q]; c = {str(i['index']): i['properties'] for i in l('clients')}
+for i in p: print('input', s.get(i['sink']), '|'.join(str(c.get(str(i['client']), {}).get(k)) for k in ('application.name', 'application.id', 'android.package')))
+print('sinks', *sorted(s.values()))
+PY
+    chk "... as one sink input at the default sink, of a client named as the app ($(head -1 $O/pulse-app.txt)); no device of the machine" "[ \$(grep -c '^input ' $O/pulse-app.txt) = 1 ] && grep -qE '^input out [^|]+\|io.github.jimbambuli.ahl.systest\|io.github.jimbambuli.ahl.systest\$' $O/pulse-app.txt && grep -qx 'sinks out' $O/pulse-app.txt"
+    chk "an alarm with the default sound (RingtoneManager) plays to its end" "grep -q 'AUD case alarm none .* ok ' $O/logcat.txt"
+    sed 's/^/info   /' $O/pulse-in.txt >> $O/summary.txt;;
   mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
            # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
     N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
