@@ -1770,6 +1770,7 @@ void dataDrop(void* data, wl_data_device*) {
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskById(st->dragTask);
     if (st->dragNo == 0 || t == nullptr) {
+        if (st->dragNo != 0) st->tell("drag leave %u", st->dragNo);   // its window went meanwhile
         forgetOffer(st, st->dragOffer);
     } else {
         ALOGI("hwc3-wayland: a drag of the desktop dropped on task %d", t->id);
