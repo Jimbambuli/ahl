@@ -72,8 +72,8 @@ static uint8_t has_source(void) {
 
 // what the HAL's worker does with the stream now. A capture stream the server has nothing for records silence
 static void tell_state(struct stream* s) {
-    ring_state(&s->ring, s->ring.input && !pulse.broken && (s->failed || s->stream == NULL) ? AHL_AUDIO_QUIET
-                       : s->failed ? AHL_AUDIO_BROKEN : AHL_AUDIO_OK);
+    const uint8_t none = s->failed || s->stream == NULL;
+    ring_state(&s->ring, !none ? AHL_AUDIO_OK : s->ring.input && !pulse.broken ? AHL_AUDIO_QUIET : AHL_AUDIO_BROKEN);
 }
 
 // ---- the streams (the loop's thread, or its lock held)
