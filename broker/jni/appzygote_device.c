@@ -223,9 +223,9 @@ static void isolate(uid_t u) {
         fprintf(stderr, "ahl-appzygote: isolated uid %u: no list of isolated_app's property areas (%s): ends\n", (uint32_t)u, ISOLATED_PROPS);
         _exit(127);
     }
-    const char* sockets[] = {sock, "/dev/socket/logdw", "/dev/socket/tombstoned_java_trace"};
+    const char* sockets[] = {sock, "/dev/socket/logdw", "/dev/socket/tombstoned_java_trace", "/dev/socket/tombstoned_crash"};
     if (devnull >= 0) { close(devnull); devnull = -1; }   // forked from an app's child zygote (above)
-    confine(what, sockets, 3, NULL, NULL);
+    confine(what, sockets, 4, NULL, NULL);
     isolated = (int32_t)u;
     // the areas isolated_app does not read are unmapped, as after setcon
     if (NEXT(properties_init) == NULL || next.properties_init() != 0) {
@@ -256,9 +256,9 @@ int __open_2(const char* p, int flags) {
 }
 int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo, const char* name) {
     if (zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, "app_zygote", 10) == 0 && (seinfo[10] == '\0' || seinfo[10] == ':')) {
-        const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket", "/dev/socket/tombstoned_java_trace"};
+        const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket", "/dev/socket/tombstoned_java_trace", "/dev/socket/tombstoned_crash"};
         devnull = NEXT(open)("/dev/null", O_RDWR | O_CLOEXEC);
-        confine("app zygote", sockets, 5, CHILD_SOCKETS, PROPS);
+        confine("app zygote", sockets, 6, CHILD_SOCKETS, PROPS);
         child_zygote = 1;
         char m[200], r[150];
         seal_report(r, sizeof(r));

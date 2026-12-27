@@ -183,7 +183,10 @@ final class SystemServices {
                 webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
         });
         steps.put("rollback", () -> ssm.startService(com.android.server.rollback.RollbackManagerService.class));
-        steps.put("tombstones", () -> ssm.startService(com.android.server.os.NativeTombstoneManagerService.class));
+        steps.put("tombstones", () -> {
+            ssm.startService(com.android.server.os.NativeTombstoneManagerService.class);
+            Crashes.serve();
+        });
         steps.put("gpu", () -> ssm.startService("com.android.server.gpu.GpuService"));
         steps.put("keyattestation", () -> {
             ssm.updateOtherServicesStartIndex();   // startOtherServices begins: from here on a further user's start runs in parallel
@@ -479,6 +482,7 @@ final class SystemServices {
                 try { hardwarePackages(); }
                 catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
+                ams.startObservingNativeCrashes();
                 try { ams.setAppOpsPolicy(new com.android.server.policy.AppOpsPolicy(ctx)); }
                 catch (Throwable e) { D.warn("system services: app ops policy: " + android.util.Log.getStackTraceString(e)); }
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
