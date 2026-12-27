@@ -597,7 +597,10 @@ the file picker (DocumentsUI), its answer handed to the app as MediaStore's audi
 - Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
   opaque layers of its own task only (frameworks/native layers-covered-by-their-own-task). A window under another one
   keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
-  that lies behind larger windows on the display gets its window at once. Only a task Android itself hides (moved to the
+  that lies behind larger windows on the display gets its window at once. Layers the desktop cannot compose are in
+  SurfaceFlinger's one client target, where tasks lie over each other: a window's part of it is shown without the other
+  windows' layers. **Named limit:** where such a layer covers one of its own, the window keeps its last pixels until it is uncovered,
+  and through a translucent layer of the front window the one behind shows. Only a task Android itself hides (moved to the
   back, the home screen) keeps its last frame.
 - An app that is not resizable scales up into a larger window too (frameworks/base size-compat-fills-a-freeform-window: AOSP does it in desktop mode only;
   AOSP's desktop mode itself changed the windows' first sizes and focus).

@@ -398,7 +398,7 @@ static const char *buffers(void)
 
 /* A window's layers as the desktop's composer gets them: WHAT small (part of a buffer described as one of 100x30), same
    (then the whole of it as well), slow (frames whose GPU work takes 200 ms each, as fences; 3 s), quick (10 ms each;
-   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers), odd (as
+   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers), manyblue (in another colour), odd (as
    small, with rows of 404 bytes, which no GPU driver may take) */
 struct rect { int32_t left, top, right, bottom; };
 static int forge(int (*recvHandle)(int, void **), const int *ints, int n, const int *fds, int nfds, void **b)
@@ -443,14 +443,14 @@ static const char *layers(JNIEnv *e, const char *what, jobject surface)
 	for (int k = 0; k < 2; k++) {
 		if (AHardwareBuffer_allocate(&d, &buf[k]) || AHardwareBuffer_lock(buf[k], 3 << 4, -1, NULL, &px)) return "no buffer";
 		AHardwareBuffer_describe(buf[k], &d);
-		for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = i % d.stride < 128 ? 0xff0055ee : 0xff2288aa;
+		for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = !strcmp(what, "manyblue") ? 0xffee5500 : i % d.stride < 128 ? 0xff0055ee : 0xff2288aa;
 		AHardwareBuffer_unlock(buf[k], NULL);
 	}
 	void *w = ANativeWindow_fromSurface(e, surface);
 	const struct rect small = {0, 0, 100, 30}, all = {0, 0, 256, 64}, at = {0, 0, 256, 64};
 	void *t = ASurfaceTransaction_create();
 	int shown = 0;
-	if (!strcmp(what, "many")) {
+	if (!strncmp(what, "many", 4)) {
 		for (int k = 0; k < 40; k++) {
 			void *c = ASurfaceControl_createFromWindow(w, "many");
 			const struct rect to = {(k % 8) * 32, k / 8 * 32, (k % 8) * 32 + 32, k / 8 * 32 + 32};

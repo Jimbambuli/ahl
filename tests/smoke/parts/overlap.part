@@ -1,0 +1,11 @@
+# smoke part overlap: windows whose tasks lie over each other on Android's display show none of each other's layers (overlap.sh), at the scales 1.5 and 1.25
+group=2
+order=267
+limit=300
+files="overlap.sh appdrive.py serving.sh world.sh pwprivate.sh"
+part() {
+  local s; for s in 1.5 1.25; do
+    T0=$(date +%s); O=$LOGD/smoke-overlap-$s
+    if guard $O env WORLD_SCALE=$s bash $TREE/broker/overlap.sh $TREE $O > $O.txt 2>&1; then echo "overlap ok $(( $(date +%s)-T0 )) s, scale $s ($O)"; else echo "overlap FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed overlap; fi
+  done
+}
