@@ -1,6 +1,5 @@
 #!/usr/bin/python3 -I
-"""A fake SensorFW (sensord: com.nokia.SensorService) with a magnetometer for the smoke test "magnet" (mag.sh) and the Flatpak
-case magnet, on a bus of its own (dbus-daemon, never the machine's system bus) or one given, and a data socket of its own (never
+"""A fake SensorFW (sensord: com.nokia.SensorService) with a magnetometer for the smoke test "magnet" (mag.sh), on a bus of its own (dbus-daemon, never the machine's system bus) or one given, and a data socket of its own (never
 /run/sensord.sock). As sensord does (sailfishos/sensorfw: core/sensormanager_a.h, core/abstractsensor_a.h, core/sockethandler.cpp):
   /SensorManager local.SensorManager: loadPlugin(s) -> b, requestSensor(s id, x pid) -> i session (-1: refused),
       releaseSensor(s id, i session, x pid) -> b; the sensor's object exists once a session asked for it

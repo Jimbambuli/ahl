@@ -17,8 +17,6 @@ import java.util.Locale;
 final class DesktopEntries {
     static final String PRODUCT = "io.github.Jimbambuli.AHL", PREFIX = PRODUCT + ".";
 
-    static final boolean PORTAL = "portal".equals(System.getenv("AHL_DESKTOP_DATA"));
-    static final String ITF = "org.freedesktop.portal.DynamicLauncher";
     static File data() { String d = System.getenv("AHL_DESKTOP_DATA"); return d == null || !d.startsWith("/") ? null : new File(d); }
     static File entry(File data, String pkg) { return new File(data, "applications/" + PREFIX + pkg + ".desktop"); }
     static File icon(File data, String pkg) { return new File(data, "icons/hicolor/256x256/apps/" + PREFIX + pkg + ".png"); }
@@ -50,14 +48,13 @@ final class DesktopEntries {
     }
     private static void installed(String pkg, Context sys, java.util.List<android.content.IntentFilter> filters, boolean asked) {
         File data = data();
-        if (data == null && !PORTAL || AppConfig.get(pkg, "menu") != null) return;
+        if (data == null || AppConfig.get(pkg, "menu") != null) return;
         if (!launchable(pkg, sys)) {
             D.log("broker: " + pkg + " has no launcher activity: no desktop entry");
             if (offered(pkg) && Boolean.TRUE.equals(has(pkg))) removed(pkg);
             return;
         }
         Boolean has = has(pkg);
-        boolean update = !asked && PORTAL && Boolean.TRUE.equals(has);
         if (!asked && offered(pkg) && !Boolean.TRUE.equals(has)) return;
         try {
             Context ctx = sys.createPackageContext(pkg, 0);
@@ -72,12 +69,10 @@ final class DesktopEntries {
             Bitmap d = Icons.bitmap(ai, ctx.getPackageManager(), 256);
             // the desktop gives a link or a file (Shell.startFile) with %u
             String links = links(filters) + ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? "" : fileTypes(filters));
-            if (update && !newTypes(pkg, links)) return;
-            write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links, update);
+            write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links);
             AppConfig.put(pkg, "offered", "1");
         } catch (Throwable e) {
             D.warn("broker: desktop entry of " + pkg + " not written: " + (e.getCause() != null ? e.getCause() : e));
-            if (e instanceof Dbus.Error && slow((Dbus.Error) e)) AppConfig.put(pkg, "offered", "1");   // it reached the portal, which hung on it
         }
     }
 
@@ -88,19 +83,13 @@ final class DesktopEntries {
         try {
             Files.createDirectories(l.getParent());
             Files.deleteIfExists(l);
-            Files.createSymbolicLink(l, entry(PORTAL ? hostData() : data(), pkg).toPath());
+            Files.createSymbolicLink(l, entry(data(), pkg).toPath());
             return android.net.Uri.fromFile(l.toFile()).toString();
         } catch (java.io.IOException e) {
             D.warn("broker: link to the desktop entry of " + pkg + ": " + e);
             return null;
         }
     }
-    /** The desktop's own data directory, where its portal writes the entries (Flatpak names it to the sandbox). */
-    private static File hostData() {
-        String d = System.getenv("HOST_XDG_DATA_HOME");
-        return new File(d != null && d.startsWith("/") ? d : System.getenv("AHL_DESKTOP_HOME") + "/.local/share");
-    }
-
     static boolean offered(String pkg) { return AppConfig.get(pkg, "offered") != null; }
 
     static boolean launchable(String pkg, Context sys) {
@@ -108,19 +97,18 @@ final class DesktopEntries {
                 .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).isEmpty();
     }
 
-    private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Bitmap icon, String args, String mime, boolean update)
-            throws java.io.IOException, Dbus.Error {
+    private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Bitmap icon, String args, String mime)
+            throws java.io.IOException {
         java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
         if (icon != null) icon.compress(Bitmap.CompressFormat.PNG, 100, png);
         String cli = System.getenv("AHL_CLI");
         List<String> e = new ArrayList<>(List.of("Type=Application", "Name=" + value(name)));
         if (local != null && !local.toString().equals(name.toString())) e.add("Name[" + desk.getLanguage() + "]=" + value(local));
-        e.add("Exec=" + quote(PORTAL || cli == null || cli.isEmpty() ? "ahl" : cli) + " " + args);
+        e.add("Exec=" + quote(cli == null || cli.isEmpty() ? "ahl" : cli) + " " + args);
         if (!mime.isEmpty()) e.add("MimeType=" + mime);
-        if (icon != null && !PORTAL) e.add("Icon=" + PREFIX + key);
-        e.addAll(List.of("Terminal=false", "StartupNotify=true", "Categories=Utility;", "StartupWMClass=" + (PORTAL ? PREFIX + pkg : pkg), "X-AHL-Package=" + pkg));
+        if (icon != null) e.add("Icon=" + PREFIX + key);
+        e.addAll(List.of("Terminal=false", "StartupNotify=true", "Categories=Utility;", "StartupWMClass=" + pkg, "X-AHL-Package=" + pkg));
         String text = text(e);
-        if (PORTAL) { portal(key, name(local, name), png.toByteArray(), text, update); return; }
         File ic = icon(data, key);
         ic.getParentFile().mkdirs();
         if (icon != null) {
@@ -179,7 +167,7 @@ final class DesktopEntries {
     private static synchronized void renewShortcuts() {
         java.util.Set<String> stale = new java.util.LinkedHashSet<>(), pkgs = new java.util.LinkedHashSet<>();
         try {
-            if (data() == null && !PORTAL || !Files.exists(SHORTCUTS)) return;
+            if (data() == null || !Files.exists(SHORTCUTS)) return;
             List<String> keys = Files.readAllLines(SHORTCUTS);
             for (String k : keys) {
                 int i = k.lastIndexOf(".shortcut.");
@@ -196,26 +184,20 @@ final class DesktopEntries {
         D.log("broker: desktop entries of shortcuts written again: " + stale);
         for (String p : pkgs) shortcutsOf(p);
     }
-    /** Whether the entry has one command, the start of shortcut arg of pkg (before it the portal puts its own). */
+    /** Whether the entry has one command, the start of shortcut arg of pkg. */
     static boolean starts(String text, String pkg, String arg) {
         List<String> exec = text.lines().filter(l -> l.strip().startsWith("Exec")).collect(java.util.stream.Collectors.toList());
         return exec.size() == 1 && exec.get(0).endsWith(" shortcut " + pkg + " " + arg);
     }
-    /** The entry as the desktop has it, null: none, or it cannot be told. */
+    /** The entry as the desktop has it, null: none. */
     private static String text(String key) throws java.io.IOException {
-        if (!PORTAL) { File f = entry(data(), key); return f.exists() ? Files.readString(f.toPath()) : null; }
-        String[] t = new String[1];
-        try {
-            Dbus bus = bus();
-            try { call("GetDesktopEntry", () -> t[0] = String.valueOf(bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + key + ".desktop")[0])); }
-            catch (Dbus.Error e) { closed(e); return null; }
-        } catch (Dbus.Error e) { return null; }
-        return t[0];
+        File f = entry(data(), key);
+        return f.exists() ? Files.readString(f.toPath()) : null;
     }
 
     private static synchronized void shortcutsOf(String pkg) {
         File data = data();
-        if (data == null && !PORTAL) return;
+        if (data == null) return;
         android.content.pm.ShortcutServiceInternal s = com.android.server.LocalServices.getService(android.content.pm.ShortcutServiceInternal.class);
         android.content.ComponentName home = com.android.server.LocalServices.getService(android.content.pm.PackageManagerInternal.class)
                 .getDefaultHomeActivity(0);
@@ -247,7 +229,7 @@ final class DesktopEntries {
     private static boolean shortcut(String pkg, String id, CharSequence label, Bitmap icon) {
         try {
             Bitmap d = icon != null ? icon : Icons.bitmap(pkg, SystemServices.ctx, 256);
-            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + pkg + " " + shortcutArg(id), "", false);
+            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + pkg + " " + shortcutArg(id), "");
             return true;
         } catch (Throwable e) {
             D.warn("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));
@@ -330,115 +312,13 @@ final class DesktopEntries {
         }
     }
 
-    /** An update's types the portal's entry does not have yet (a type that fell away stays); false where the portal cannot tell: no dialog then. */
-    private static boolean newTypes(String pkg, String mime) {
-        String[] had = new String[1];
-        try {
-            Dbus bus = bus();
-            try { call("GetDesktopEntry", () -> had[0] = String.valueOf(bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")[0])); }
-            catch (Dbus.Error e) { closed(e); return false; }
-        } catch (Dbus.Error e) { return false; }
-        java.util.Set<String> old = new java.util.HashSet<>();
-        for (String l : had[0].split("\n"))
-            if (l.startsWith("MimeType=")) old.addAll(java.util.Arrays.asList(l.substring(9).split(";")));
-        for (String t : mime.split(";"))
-            if (!t.isEmpty() && !old.contains(t)) { D.log("broker: desktop entry of " + pkg + ": new type " + t + ", offered again"); return true; }
-        D.log("broker: desktop entry of " + pkg + ": an update without new types, the entry stays");
-        return false;
-    }
-
-    private static void portal(String pkg, String name, byte[] png, String entry, boolean update) throws Dbus.Error {
-        Dbus bus = bus();
-        java.util.Map<String, Object> o = new java.util.HashMap<>();
-        o.put("launcher_type", new Dbus.Var("u", 1L)); o.put("editable_name", true); o.put("editable_icon", false);
-        try {
-            call("PrepareInstall", () -> Portal.request(bus, ITF, "PrepareInstall", "ssva{sv}", new Object[] {"", name, new Dbus.Var("(sv)", new Object[] {"bytes", new Dbus.Var("ay", png)})}, o, (r, m) -> {
-                if (r == 0 && m.get("token") != null) {
-                    call("Install", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()));
-                    ENTRIES.put(pkg, true); DesktopTasks.retell(pkg);
-                }
-                else if (r == 1 && !update) AppConfig.put(pkg, "menu", "off");
-                D.log("broker: desktop entry of " + pkg + ": portal response " + r);
-            }));
-        } catch (Dbus.Error e) { closed(e); throw e; }
-    }
-
-    private static Dbus bus;
-    /** The connection of all DynamicLauncher calls, kept open: xdg-desktop-portal up to 1.22.1 deadlocks when a peer of the session bus disconnects while it checks a PrepareInstall's icon (upstream issue 2133). */
-    private static synchronized Dbus bus() throws Dbus.Error {
-        if (bus == null) bus = Dbus.session();
-        return bus;
-    }
-    private static synchronized void closed(Dbus.Error e) {
-        if (bus != null && (e.name.contains("Disconnected") || String.valueOf(e.getMessage()).contains("is closed"))) { bus.close(); bus = null; }
-    }
-
-    interface Call { void run() throws Dbus.Error; }
-    private static final Object CALLS = new Object();
-    /** A DynamicLauncher call: one at a time; not made while the portal is known not to answer; one that runs into its timeout marks it so. */
-    private static void call(String method, Call c) throws Dbus.Error {
-        synchronized (CALLS) {
-            if (portalSlow && !method.equals("GetDesktopEntry"))
-                throw new Dbus.Error("org.freedesktop.DBus.Error.NoServer", method + " not called: the desktop portal does not answer");
-            try { c.run(); answers(); }
-            catch (Dbus.Error e) {
-                if (slow(e)) {
-                    if (!portalSlow) D.warn("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
-                    portalSlow = true;
-                } else answers();
-                throw e;
-            }
-        }
-    }
-    /** under CALLS: a call that waited for this one must find the portal answering */
-    private static void answers() {
-        if (portalSlow) D.log("broker: desktop portal answers again");
-        portalSlow = false;
-    }
-    static boolean slow(Dbus.Error e) {
-        return e.name.contains("NoReply") || e.name.contains("Timeout") || String.valueOf(e.getMessage()).contains("Timeout was reached");
-    }
-
-    /** The portal's answers on the entries, kept: the settings provider asks at each "get", and a silent portal backend costs the D-Bus timeout (10 s) per call. */
-    private static final java.util.Map<String, Boolean> ENTRIES = new java.util.concurrent.ConcurrentHashMap<>();
-    private static volatile boolean portalSlow;
-    static boolean portalSlow() { return portalSlow; }
-    private static final java.util.Map<String, java.util.concurrent.CompletableFuture<Boolean>> ASKING = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService ASK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "desktop-entries"); t.setDaemon(true); return t;
     });
-    static final long WAIT_MS = 1000;
-
-    /** Whether there is one; null: cannot be told (or not yet). Through the portal: what it said last, asked again in the background; without an answer so far waited for at most WAIT_MS, and not at all while it is known not to answer. */
+    /** Whether there is one; null: cannot be told. */
     static Boolean has(String pkg) {
         File data = data();
-        if (data != null) return entry(data, pkg).exists();
-        if (!PORTAL) return null;
-        java.util.concurrent.CompletableFuture<Boolean> f = ASKING.computeIfAbsent(pkg, p -> {
-            java.util.concurrent.CompletableFuture<Boolean> n = new java.util.concurrent.CompletableFuture<>();
-            ASK.execute(() -> { ASKING.remove(p); n.complete(ask(p)); });
-            return n;
-        });
-        Boolean known = ENTRIES.get(pkg);
-        if (known != null || portalSlow) return known;
-        try { return f.get(WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS); }
-        catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException | InterruptedException e) { return ENTRIES.get(pkg); }
-    }
-
-    private static Boolean ask(String pkg) {
-        try {
-            Dbus bus = bus();
-            try { call("GetDesktopEntry", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")); return known(pkg, true); }
-            catch (Dbus.Error e) {
-                closed(e);
-                if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) return null;
-                if (slow(e)) return ENTRIES.get(pkg);
-                return known(pkg, false);
-            }
-        } catch (Dbus.Error e) { return null; }
-    }
-    private static Boolean known(String pkg, boolean b) {
-        ENTRIES.put(pkg, b); return b;
+        return data == null ? null : entry(data, pkg).exists();
     }
 
     static CharSequence label(Context res, ApplicationInfo ai, String pkg) {
@@ -464,11 +344,6 @@ final class DesktopEntries {
 
     static void removed(String pkg) {
         File data = data();
-        if (PORTAL) try {
-            Dbus bus = bus();
-            call("Uninstall", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>()));
-            ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed");
-        } catch (Dbus.Error e) { closed(e); D.warn("broker: desktop entry of " + pkg + " not removed: " + e); }
         if (data == null) return;
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");

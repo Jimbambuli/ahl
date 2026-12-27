@@ -1,4 +1,4 @@
-# persistlib.sh: sourced by the smoke part persist and the Flatpak case session: changes of the services' persisted state and what the world has of them. The caller has sh (cmd SERVICE ARGS) and dumpsys.
+# persistlib.sh: sourced by the smoke part persist: changes of the services' persisted state and what the world has of them. The caller has sh (cmd SERVICE ARGS) and dumpsys.
 P=io.github.jimbambuli.ahl.hello M=io.github.jimbambuli.ahl.mod
 # change 1|2: two sets of values, all at once, so that each is a moment old when it returns
 change() {

@@ -6,7 +6,7 @@
  *
  * fprintd's default device is the world's, its fingers the desktop user's. Fingers are enrolled at the desktop: the helper never enrolls or deletes a print.
  * While Android verifies the device is claimed (Device.Claim): the desktop cannot use it meanwhile, and a device another program holds is busy for Android.
- * fprintd is started by the bus if not running; without it, a device, or the right to talk to it in a Flatpak there is no reader. The helper never ends before the HAL: a missing bus or fprintd is an answer, not an exit.
+ * fprintd is started by the bus if not running; without it, a device, or the right to talk to it there is no reader. The helper never ends before the HAL: a missing bus or fprintd is an answer, not an exit.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -62,7 +62,7 @@ static uint32_t status_of(const GError* error) {
     if (strcmp(name, FP ".Error.NoSuchDevice") == 0 || strcmp(name, "org.freedesktop.DBus.Error.ServiceUnknown") == 0 ||
         strcmp(name, "org.freedesktop.DBus.Error.NameHasNoOwner") == 0 || strcmp(name, "org.freedesktop.DBus.Error.UnknownObject") == 0 ||
         strcmp(name, "org.freedesktop.DBus.Error.UnknownMethod") == 0 || strcmp(name, "org.freedesktop.DBus.Error.AccessDenied") == 0)
-        return AHL_FPRINT_NO_DEVICE;   /* AccessDenied: a Flatpak without the right (its bus proxy) */
+        return AHL_FPRINT_NO_DEVICE;   /* AccessDenied: the bus filter without the right */
     return AHL_FPRINT_FAILED;
 }
 

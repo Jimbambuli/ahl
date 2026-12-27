@@ -1,6 +1,6 @@
 /* The Android uid of a process where no user namespace maps it (libahl_d_ids, components/device.sh): LD_PRELOADed in the processes of the
- * device world that run under the desktop user's own uid: the broker and what device-world.sh starts, in a Flatpak also the native services
- * (natively bwrap maps theirs). AHL_UID is the uid. As in a user namespace with that one uid, it stands for the kernel's: in getuid() and
+ * device world that run under the desktop user's own uid: the broker and what device-world.sh starts
+ * (bwrap maps the native services'). AHL_UID is the uid. As in a user namespace with that one uid, it stands for the kernel's: in getuid() and
  * its like, in the owner of a file by its path, in a socket peer's credentials, and in a change of owner back to the kernel's. Only the
  * kernel's own uid and gid are translated, others stay. The desktop user's uid may be any, also one that Android gives an app.
  * Not translated: fstat, by which the C library compares the property area's owner with the kernel's uid. A compatibility view, no

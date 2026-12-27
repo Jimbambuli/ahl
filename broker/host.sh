@@ -1,5 +1,5 @@
-# host.sh: the native world's sandbox as the Flatpak's (sourced by ahl; not used in a Flatpak): a scope of its own, the desktop's buses through
-# xdg-dbus-proxy with the names of the Flatpak's manifest, and of the user's files only AHL's own and the folders switched on in AHL Settings.
+# host.sh: the world's sandbox, as Flatpak makes one (sourced by ahl): a scope of its own, the desktop's buses through
+# xdg-dbus-proxy with the names of data/dbus-names.txt, and of the user's files only AHL's own and the folders switched on in AHL Settings.
 AHL_ID=io.github.Jimbambuli.AHL
 
 # host_ready: can the world start here? HOST_MISSING says what is missing
@@ -17,7 +17,7 @@ host_ready() {
 # setup_sandbox: an AppArmor profile that allows user namespaces for the AppImage's file, and nothing else to anyone else (its own bwrap has no profile and keeps this one)
 setup_sandbox() {
   local f=/etc/apparmor.d/ahl t
-  [ -n "$AHL_CLI" ] && [ ! -f /.flatpak-info ] || failed 1 "--setup-sandbox is for the AppImage"
+  [ -n "$AHL_CLI" ] || failed 1 "--setup-sandbox is for the AppImage"
   [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] || { echo "ahl: not needed on this system"; return; }
   [[ $AHL_CLI != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "rename the AppImage: its path has characters AppArmor reads as a pattern"
   t=$(mktemp); printf 'abi <abi/4.0>,\nprofile ahl "%s" flags=(unconfined) {\n  userns,\n}\n' "$AHL_CLI" > $t
@@ -25,11 +25,11 @@ setup_sandbox() {
   rm -f $t; echo "ahl: AppArmor's profile of AHL is set up ($f) for $AHL_CLI; run this again after moving the file"
 }
 
-# session_env NAME: does a variable of the desktop's session reach the world? What the session, Flatpak and graphics drivers need, nothing else (tokens, agents' sockets)
+# session_env NAME: does a variable of the desktop's session reach the world? What the session and graphics drivers need, nothing else (tokens, agents' sockets)
 session_env() {
   case $1 in
     XDG_ACTIVATION_TOKEN) return 1;;   # the command's that started the world
-    AHL_*|HOME|PATH|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_*|TZ|WAYLAND_DISPLAY|XDG_*|HOST_XDG_*|FLATPAK_*|DBUS_*|PULSE_SERVER|LD_LIBRARY_PATH|container) ;;
+    AHL_*|HOME|PATH|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_*|TZ|WAYLAND_DISPLAY|XDG_*|DBUS_*|PULSE_SERVER|LD_LIBRARY_PATH) ;;
     ALSA_*|GST_*|GI_*|PYTHONUSERBASE|MESA_*|LIBGL_*|GALLIUM_*|LIBVA_*|VK_*|DRI_PRIME|__EGL_*|__GL*|__NV*|__VK_*) ;;
     *) return 1;;
   esac
@@ -73,15 +73,15 @@ host_scope() {
 }
 
 # host_buses DIR: the session and the system bus at DIR/session and DIR/system, each through a filter with the rights of a Flatpak (its own names, the
-# desktop's and the document portal) and the names of the manifest (dbus-names), and the desktop's notifications, which the world natively shows itself. The proxy's root has
-# Flatpak's /.flatpak-info, by which the portals treat the world as the Flatpak: files the user picks come through the document portal, and
+# desktop's and the document portal) and the names of data/dbus-names.txt. The proxy's root has
+# Flatpak's /.flatpak-info, by which the portals treat the world as a Flatpak: files the user picks come through the document portal, and
 # thread numbers (Realtime: the audio helper's) are translated from the world's pid namespace, which bwrapinfo.json names (world_sandbox).
 host_buses() {
   local d=$1 k n s a i up=() run=$XDG_RUNTIME_DIR
   s=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus} a=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
   mkdir -p $d; rm -f $d/session $d/system
   local ses=(--filter --own=$AHL_ID --own="$AHL_ID.*" --own=org.mpris.MediaPlayer2.$AHL_ID --own="org.mpris.MediaPlayer2.$AHL_ID.*"
-    "--call=org.freedesktop.portal.Desktop=*" "--call=org.freedesktop.portal.Documents=*" "--broadcast=org.freedesktop.portal.Desktop=@/org/freedesktop/portal/*" --talk=org.freedesktop.Notifications) sys=(--filter)
+    "--call=org.freedesktop.portal.Desktop=*" "--call=org.freedesktop.portal.Documents=*" "--broadcast=org.freedesktop.portal.Desktop=@/org/freedesktop/portal/*") sys=(--filter)
   while read -r k n; do case $k in session) ses+=(--talk=$n);; system) sys+=(--talk=$n);; esac; done < $T/broker/dbus-names
   # what the proxy sees: the buses' sockets and DIR
   for i in "$s" "$a"; do [[ $i =~ path=([^,;]+) ]] && [ -S "${BASH_REMATCH[1]}" ] && up+=(--bind "$(readlink -f "${BASH_REMATCH[1]}")" "${BASH_REMATCH[1]}"); done
@@ -95,7 +95,7 @@ host_buses() {
 }
 
 # host_etc: bwrap's options in ETC for what the world has of /etc, as a Flatpak: of the machine its names, time and network, and the settings of the
-# libraries of /usr (a Flatpak has its runtime's); no accounts but the user's, no services' files. A link stays one (the time zone is /etc/localtime's target).
+# libraries of /usr; no accounts but the user's, no services' files. A link stays one (the time zone is /etc/localtime's target).
 host_etc() {
   local f
   ETC=(--dir /etc)
@@ -108,7 +108,7 @@ host_etc() {
 # the lines of the user alone, as Flatpak's
 host_user() { getent $1 $(id -$2); echo "${3}:x:65534:${4}"; }
 
-# world_sandbox: the device world in a sandbox as the Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker
+# world_sandbox: the device world in a sandbox as Flatpak's: tmpfs root and /dev, host /usr and /etc read only, the tree at /app/ahl with real directories (the linker
 # checks namespaces by realpath), a pid namespace of its own, ends with the broker. Of the desktop: AHL's data, its folders (XDG) switched on in AHL
 # Settings, the directories of the menu entries and of the autostart, and the sockets of Wayland, PipeWire or PulseAudio, pcscd, sensord and the filtered buses.
 world_sandbox() {

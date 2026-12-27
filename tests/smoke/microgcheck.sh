@@ -1,4 +1,4 @@
-# microgcheck.sh: microG on the device world, shared by microg.sh and flatpak/devcase.sh's case microg. Sourced; the caller gives
+# microgcheck.sh: microG on the device world, the checks of microg.sh. Sourced; the caller gives
 #   sh SERVICE ARGS... (the shell's cmd), chk TEXT TEST, O (OUTDIR), A (test apps dir: gmstest.apk, fakegms.apk), MG (microG's two APKs), VD (viewdump.py), mglog, mgshot NAME
 # microg_apks: the APKs are the repository's;  microg_steps: in the running world;  microg_checks LOGCAT: after it
 P=io.github.jimbambuli.ahl.gmstest GMS=com.google.android.gms VEN=com.android.vending FAKE=android.permission.FAKE_PACKAGE_SIGNATURE

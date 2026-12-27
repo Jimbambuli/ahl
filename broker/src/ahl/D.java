@@ -62,7 +62,6 @@ public final class D {
 
     static long ms(long t0) { return (System.nanoTime() - t0) / 1000000; }
 
-    static final boolean FP = new java.io.File("/.flatpak-info").exists();
 
     /** A log of the desktop's side, for a writer: in verbose logs kept under 4 MB as logcat keeps its buffers (a larger one becomes NAME.log.1, then .2); otherwise under 2 MB by keeping its newer half. */
     static java.io.File logFile(String name) {

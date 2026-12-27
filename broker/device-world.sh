@@ -2,7 +2,7 @@
 # device-world.sh: the Android world and its broker, as ahl starts it, in a sandbox whose root and /dev are a writable tmpfs;
 # AHL has init's role there. The device world (components/device.sh) is read only at $AHL_TREE/device, its fixed paths
 # become symlinks in this sandbox's root and /dev. Then init's steps: property service, logd, derive_classpath, and the broker
-# in the device build's ART. The sandbox ends with the broker: a Flatpak sandbox lives while any of its processes does.
+# in the device build's ART. The sandbox ends with the broker.
 set -e
 T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
 # init.rc's nofile limit, which every process inherits: a desktop session's soft limit of 1024 makes the bionic linker answer
@@ -11,7 +11,7 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # no core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-export AHL_REAL=$(readlink -f $AHL_HOME); [ ! -f /.flatpak-info ] || export AHL_NAMES=$(readlink -f "$(ahl_home)")   # for every box.sh of this world
+export AHL_REAL=$(readlink -f $AHL_HOME)   # for every box.sh of this world
 # the WebView library's reservation in every zygote (frameworks/base webview-address-of-the-world): one address for all as on a device, below the libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of earlier versions (box.sh appzygote), which keep removed versions' files
@@ -24,10 +24,9 @@ $B/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/deskt
 log() { echo "device-world: $*" >&2; }
 # each is a mount point on a device: the broker's AHL_PATHS (jni/ahlpath.c) names them all
 PATHS=
-# world_link TARGET PATH...: the world needs a root and /dev of its own sandbox: with a Flatpak override devices=all it gets the host's, then a clear error
-world_link() { local e l r=() n=("$@"); e=$($B/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}; e="the root or /dev of this sandbox is not writable"
-  [ "${l#/dev/}" != "$l" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && e="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
-  log "cannot make $l: $e"; exit 2; }
+# world_link TARGET PATH...: links in the root and /dev of this sandbox
+world_link() { local e l r=() n=("$@"); e=$($B/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}
+  log "cannot make $l: the root or /dev of this sandbox is not writable"; exit 2; }
   for ((l = 1; l < ${#n[@]}; l += 2)); do r+=("${n[l]}"); done; mapfile -t e < <(readlink -f "${r[@]}")
   for l in "${!r[@]}"; do PATHS+=${PATHS:+:}${r[l]}=${e[l]}; done; }
 world_link $DV/system /system $DV/vendor /vendor $DV/apex /apex $WP/product /product $DV/system/system_ext /system_ext \
@@ -52,7 +51,7 @@ for n in sensors bluetooth fprint nfc modem seat; do if [ -x $N/bin/ahl_$n ]; th
 if [ -x $N/bin/ahl_camera ]; then ask camera 15 env -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $N/bin/ahl_camera --probe; else : > $V/camera; fi
 ask usb 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}"
 ask print 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Print version
-# the linker configuration, plus the real paths of /data and /data/app: where /data/app is a symlink (a portal sub-sandbox) the
+# the linker configuration, plus the real paths of /data and /data/app: where they are symlinks (beside the broker) the
 # linker checks an app's files by their real path (ART's dlopen of its oat/x86_64/base.odex)
 linker_config() {
 cp -r --no-preserve=mode $DV/linkerconfig/. $WP/linkerconfig/
@@ -60,7 +59,7 @@ local LC=($WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt)
 sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f $AHL_SYS)'\2#' ${LC[@]}
 sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data$#&\n\1 += '$(readlink -f $AHL_HOME)'#' -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
   -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' ${LC[@]}
-# an APEX's program finds its ld.config.txt by its path under /apex taken from /proc/self/exe, which in a portal sub-sandbox is the
+# an APEX's program finds its ld.config.txt by its path under /apex taken from /proc/self/exe, which beside the broker is the
 # real path: so the general file has every APEX's section too
 { grep -h '^dir\.' ${LC[@]:1}; cat ${LC[0]}; grep -hv '^dir\.' ${LC[@]:1}; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all ${LC[0]}
 }
@@ -106,7 +105,7 @@ for k in ro.vendor.build.security_patch ro.vendor.boot_security_patch; do [ -n "
   [ -z "$f" ] || prop ro.vendor.api_level $f; }
 # adbd: none in the world, so stopped; running in a debuggable app's sandbox, where the broker serves its JDWP role (ART's adbconnection waits for it)
 prop init.svc.adbd stopped
-# a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the Flatpak does not have
+# a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the package does not have
 [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || while IFS= read -r l; do [[ $l != [^#]*=* ]] || prop "${l%%=*}" "${l#*=}"; done < $DV/test/adbd/build.prop
 # the starter's «Verbose logs» for the property service until the broker sets ahl.logs
 LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
@@ -123,10 +122,10 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 # meanwhile, what nothing before the broker reads
 # the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
 . $B/render-server.sh; render_server_start $V/venus; ln -s $V/venus/vtest /dev/socket/venus
-# The socket families of an app's sandbox, natively as the Flatpak's seccomp filter has them (only AF_UNSPEC, AF_UNIX, AF_INET,
+# The socket families of an app's sandbox, as Flatpak's seccomp filter has them (only AF_UNSPEC, AF_UNIX, AF_INET,
 # AF_INET6, AF_NETLINK: a device keeps the others from an app by SELinux, which the world has not). The BPF program as bwrap takes
 # it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
-if [ ! -f /.flatpak-info ]; then
+{
   ins() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)))"; }
   LD=0x20 JEQ=0x15 JGE=0x35 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, BPF_JMP|BPF_JGE|BPF_K, BPF_RET|BPF_K; SECCOMP_RET_*
   { ins $LD 0 0 4                       #  0 the architecture (seccomp_data.arch)
@@ -143,7 +142,7 @@ if [ ! -f /.flatpak-info ]; then
     ins $RET 0 0 $((ERRNO | 38))        # 15 ENOSYS
     ins $RET 0 0 $ALLOW                 # 16
   } > $V/app-seccomp.bpf
-fi
+}
 # init.rc's /data directories the services expect, and /data/local/tmp, where a test's shell command writes for a service's to read:
 # anr (the reports of apps that do not respond; ActivityManager keeps 64 of a day), misc/profman (`pm snapshot-profile`),
 # misc/connectivityblobdb (WifiKeystore), app-metadata (an updated system app's safety label), cache (Environment.getDownloadCacheDirectory)
@@ -296,7 +295,7 @@ log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/get
 # the reader (box.sh reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
 mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
 bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
-# a CTS test world (tests/cts): its adbd and test networks are the tree's test part, which the Flatpak does not have. TT: the broker's further preload, TC: its further classes
+# a CTS test world (tests/cts): its adbd and test networks are the tree's test part, which the package does not have. TT: the broker's further preload, TC: its further classes
 TT= TC=; [ -z "$AHL_TEST_ADBD$AHL_TEST_TAPS" ] || [ ! -f $DV/test/adbd/world.sh ] || . $DV/test/adbd/world.sh
 # from here on the property area is what AOSP's policy lets system_server read, and odsign's result, which AndroidRuntime reads as zygote before trusting the boot image
 PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:odsign_prop:s0 $PV/; ln -sfn $PV /dev/__properties__
@@ -314,12 +313,9 @@ case $("${E0[@]}" /system/bin/getprop sys.powerctl) in reboot,ahl-*) p=$("${E0[@
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
 log "the broker ended, ending the sandbox"
 kill $(jobs -p) 2> /dev/null || true   # the reader and the render server have a pid namespace of their own and no reason to end by themselves
-# a portal sub-sandbox with its own pid namespace inside this one ends by itself now, and its bwrap reports that to the bwrap outside;
+# a sandbox with its own pid namespace inside this one ends by itself now, and its bwrap reports that to the bwrap outside;
 # killed from here it cannot, and the one outside would wait for ever, an orphan of the user's session. At most 5 s
 ns=$(readlink /proc/self/ns/pid)
 for i in $(seq 50); do o=; for p in /proc/[0-9]*/ns/pid; do q=$(readlink $p 2> /dev/null) && [ "$q" != "$ns" ] && o=1 && break; done; [ -z "$o" ] && break; sleep 0.1; done
-# every process of this sandbox's pid namespace, not this shell; before a restart in a Flatpak not `ahl` either, which waits above this shell for the next world
-if [ -e $AHL_RUN/restart ] && [ -f /.flatpak-info ]; then
-  up=" 1 "; p=$$; while [ "${p:-0}" -gt 1 ]; do up="$up$p "; p=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$p/status 2> /dev/null); done
-  for i in $(seq 50); do o=; for p in /proc/[0-9]*; do p=${p#/proc/}; [[ $up = *" $p "* ]] || { kill -KILL $p 2> /dev/null && o=1; }; done; [ -n "$o" ] || break; done
-else kill -KILL -1 2> /dev/null || true; fi
+# every process of this sandbox's pid namespace, not this shell
+kill -KILL -1 2> /dev/null || true

@@ -345,7 +345,7 @@ final class DesktopTasks {
             D.log("desktop tasks: owner " + uid + ": no package of the uid, its window has no name: none");
             return;
         }
-        send("owner " + uid + " " + appId(pkgs[0]) + " " + label(ctx, uid));
+        send("owner " + uid + " " + pkgs[0] + " " + label(ctx, uid));
     }
 
     private static void tellUntold(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx) {
@@ -1263,14 +1263,14 @@ final class DesktopTasks {
         });
     }
 
-    /** "APPID TITLE" of the windows of the system's dialogs of no task (crash or ANR): the package android shows them; in a Flatpak with the Flatpak's entry */
+    /** "APPID TITLE" of the windows of the system's dialogs of no task (crash or ANR): the package android shows them */
     private static String system(android.content.Context ctx) {
         CharSequence label = "android";
         try {
             label = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo("android", 0));
         } catch (android.content.pm.PackageManager.NameNotFoundException e) { }
         systemLabel = label.toString().replace('\n', ' ');
-        return (DesktopEntries.PORTAL ? DesktopEntries.PRODUCT : "android") + " " + systemLabel;
+        return "android "  + systemLabel;
     }
 
     private static String app(android.content.Context ctx, ActivityManager.RunningTaskInfo i) {
@@ -1284,17 +1284,11 @@ final class DesktopTasks {
                 label = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(pkg, 0));
             } catch (android.content.pm.PackageManager.NameNotFoundException e) { }
         }
-        return appId(pkg) + " " + title(label);
+        return pkg + " " + title(label);   // the windows' app id is the package: its entry's StartupWMClass, by which the desktop has the icon
     }
 
     /** An app's text as a window's title: one line, of a length a title bar can show (an app may give any) */
     private static String title(CharSequence label) {
         return android.text.TextUtils.trimToSize(label, 1000).toString().replace('\n', ' ');
-    }
-
-    /** The xdg_toplevel app id of pkg's windows: the desktop entry's id, so the desktop shows its icon and groups windows. In a Flatpak the portal's PREFIX + package (the starter's id would show the starter's icon); natively the package or the entry's StartupWMClass. */
-    static String appId(String pkg) {
-        if (!DesktopEntries.PORTAL) return pkg;
-        return pkg.equals(AppConfig.STARTER) ? DesktopEntries.PRODUCT : DesktopEntries.PREFIX + pkg;
     }
 }

@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** A file of the starter saved where the user picks it in the desktop's file dialog (FileChooser.SaveFile; AHL Settings' error report, AppConfig "save"): the portal names the file (file:// URI; in a Flatpak the document portal's) and this writes it. */
+/** A file of the starter saved where the user picks it in the desktop's file dialog (FileChooser.SaveFile; AHL Settings' error report, AppConfig "save"): the portal names the file (file:// URI, the document portal's) and this writes it. */
 final class DesktopSave {
     static final String FILE_CHOOSER = "org.freedesktop.portal.FileChooser";
 
@@ -47,11 +47,7 @@ final class DesktopSave {
         Object u = uris instanceof List ? ((List<?>) uris).get(0) : uris instanceof Object[] ? ((Object[]) uris)[0] : null;
         if (!(u instanceof String) || !((String) u).startsWith("file://")) return 2;
         String path = android.net.Uri.parse((String) u).getPath();
-        java.io.File f = new java.io.File(path);
-        // the document portal's mount on the host is /run/flatpak/doc in a Flatpak (as ahl maps --file-forwarding's paths)
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/doc/([^/]+/[^/]+)$").matcher(path);
-        if (!f.getParentFile().exists() && m.find()) f = new java.io.File("/run/flatpak/doc/" + m.group(1));
-        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(data); return 0; }
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(path)) { o.write(data); return 0; }
         catch (java.io.IOException e) { D.warn("broker: desktop save: " + e); return 2; }
     }
 

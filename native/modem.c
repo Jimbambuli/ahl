@@ -8,7 +8,7 @@
  * The first modem is the world's (one SIM slot). The helper never switches the modem, enters a PIN or changes ModemManager's
  * settings; it sends the SMS Android sends (Messaging Create, Sms.Send; deleted when sent or once the status report is final)
  * and hands the HAL those received while it runs (signal Added), which stay ModemManager's. ModemManager asks polkit for
- * org.freedesktop.ModemManager1.Messaging. It is not started for this: without it (or the right to talk to it in a Flatpak)
+ * org.freedesktop.ModemManager1.Messaging. It is not started for this: without it (or the right to talk to it)
  * there is no modem. No number, name, text or SIM identity in a log.
  */
 #define _GNU_SOURCE

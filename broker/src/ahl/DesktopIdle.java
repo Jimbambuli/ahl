@@ -158,7 +158,7 @@ final class DesktopIdle {
         if (on == (inhibitor != null)) return;
         try {
             if (on) {
-                if (!Dbus.FLATPAK && (Boolean) sessionBus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", SAVER)[0]) {
+                if ((Boolean) sessionBus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", SAVER)[0]) {
                     inhibitorOf = SAVER;
                     inhibitor = ((Number) sessionBus.call(SAVER, SAVER_PATH, SAVER, "Inhibit", "ss", NAME, REASON)[0]).longValue();
                 } else {

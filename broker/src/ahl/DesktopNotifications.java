@@ -15,7 +15,6 @@ import android.service.notification.NotificationStats;
 import android.service.notification.StatusBarNotification;
 import com.android.internal.statusbar.IStatusBarService;
 import com.android.internal.statusbar.NotificationVisibility;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,8 +24,6 @@ import java.util.Map;
 /** SystemUI's notification side with the desktop's notification service as its surface: a NotificationListenerService registered as the system's, as SystemUI's NotificationListener, with no Android status bar. */
 final class DesktopNotifications extends NotificationListenerService {
     static final String SERVICE = "org.freedesktop.Notifications", PATH = "/org/freedesktop/Notifications";
-    static final String PORTAL_ITF = "org.freedesktop.portal.Notification";
-    static final boolean PORTAL = Dbus.FLATPAK;
     static final int LOW = 0, NORMAL = 1, HIGH = 2, URGENT = 3;
     static final int ICON_PX = 128;
 
@@ -47,7 +44,6 @@ final class DesktopNotifications extends NotificationListenerService {
     private static IStatusBarService bar;
     private static final Map<String, Shown> BY_ID = new HashMap<>(), BY_KEY = new HashMap<>();
     private static Dbus bus;
-    private static int portalIds;
     private static boolean noService;
 
     static void start(Context sys) throws Exception {
@@ -191,7 +187,7 @@ final class DesktopNotifications extends NotificationListenerService {
                 android.graphics.drawable.Icon large = sbn.getNotification().getLargeIcon();
                 Context pc = packageContext(pkg, sbn.getUser());
                 l.image = large != null ? Icons.bitmap(large, pc, ICON_PX) : Icons.bitmap(pkg, pc, ICON_PX);
-                if (sound != null && !PORTAL) l.wav = DesktopSounds.forDesktop(sound);
+                if (sound != null) l.wav = DesktopSounds.forDesktop(sound);
             } catch (Throwable e) { D.warn("broker: image or sound for " + key + ": " + e); }
             l.done = true;
             post(key, then);
@@ -265,13 +261,6 @@ final class DesktopNotifications extends NotificationListenerService {
 
     private static final Map<String, String> TOKENS = new HashMap<>();   // (handler) by notification: the desktop's activation token of the click under way
 
-    /** the activation token among an action's parameters of the portal (version 2: the target, then the platform's data) */
-    private static String token(Object params) {
-        if (params instanceof List) for (Object p : (List<?>) params)
-            if (p instanceof Map && ((Map<?, ?>) p).get("activation-token") instanceof String) return (String) ((Map<?, ?>) p).get("activation-token");
-        return null;
-    }
-
     private static void invoked(String id, String action, String token) {
         Shown s = BY_ID.get(id);
         if (s == null) { D.warn("broker: desktop notification " + id + ": action " + action + " of none shown here, ignored"); return; }
@@ -318,25 +307,6 @@ final class DesktopNotifications extends NotificationListenerService {
             boolean click, List<String[]> buttons, boolean transientHint, boolean persistent, boolean resident, String sound) {
         try {
             Dbus b = bus();
-            if (PORTAL) {
-                String id = replace != null ? replace : "ahl" + (++portalIds);
-                Map<String, Object> o = new HashMap<>();
-                o.put("title", str(title));
-                if (!empty(body)) o.put("body", str(body));
-                if (image != null) o.put("icon", new Dbus.Var("(sv)", new Object[] {"bytes", new Dbus.Var("ay", png(image))}));
-                o.put("priority", urgency == LOW ? "low" : urgency == NORMAL ? "normal" : urgency == HIGH ? "high" : "urgent");
-                if (click) o.put("default-action", "default");
-                List<Object> bl = new ArrayList<>();
-                for (String[] a : buttons) { Map<String, Object> m = new HashMap<>(); m.put("label", a[1]); m.put("action", a[0]); bl.add(m); }
-                if (!bl.isEmpty()) o.put("buttons", new Dbus.Var("aa{sv}", bl));
-                List<String> hints = new ArrayList<>();
-                if (transientHint) hints.add("transient");
-                if (persistent) hints.add("persistent");
-                o.put("sound", "silent");   // no desktop's portal plays one yet (KDE 6.8, GNOME 50: version 1): DesktopSounds.play
-                if (!hints.isEmpty()) o.put("display-hint", new Dbus.Var("as", hints));
-                b.call(Portal.NAME, Portal.PATH, PORTAL_ITF, "AddNotification", "sa{sv}", id, o);
-                return id;
-            }
             List<String> actions = new ArrayList<>();
             if (click) { actions.add("default"); actions.add(str(app)); }
             for (String[] a : buttons) { actions.add(a[0]); actions.add(a[1]); }
@@ -365,8 +335,7 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     static synchronized void close(String id) {
         try {
-            if (PORTAL) bus().call(Portal.NAME, Portal.PATH, PORTAL_ITF, "RemoveNotification", "s", id);
-            else bus().call(SERVICE, PATH, SERVICE, "CloseNotification", "u", Long.parseLong(id));
+            bus().call(SERVICE, PATH, SERVICE, "CloseNotification", "u", Long.parseLong(id));
         } catch (Dbus.Error e) { closed(e); D.warn("broker: desktop notification " + id + " not closed: " + e.getMessage()); }
     }
     static void endAll() {
@@ -388,13 +357,11 @@ final class DesktopNotifications extends NotificationListenerService {
 
     /** The notification service plays the sound of a notification (capability "sound"), under its own Do Not Disturb. */
     static synchronized boolean desktopPlays() {
-        if (PORTAL) return false;
         try { return ((List<?>) bus().call(SERVICE, PATH, SERVICE, "GetCapabilities", "")[0]).contains("sound"); }
         catch (Dbus.Error e) { closed(e); return false; }
     }
     /** Whether Android may play the sound itself: only where the desktop's Do Not Disturb holds for it. */
     static synchronized boolean mayPlay() {
-        if (PORTAL) return DesktopTasks.KDE;   // no portal tells it; KDE mutes the streams of notifications (media.role, native/audio_pipewire.c)
         try { return Boolean.FALSE.equals(bus().get(SERVICE, PATH, SERVICE, "Inhibited")); }
         catch (Dbus.Error e) { closed(e); return false; }
     }
@@ -402,27 +369,20 @@ final class DesktopNotifications extends NotificationListenerService {
     private static synchronized Dbus bus() throws Dbus.Error {
         if (bus != null) return bus;
         Dbus b = Dbus.session();
-        if (PORTAL) {
-            b.subscribe(Portal.NAME, Portal.PATH, PORTAL_ITF, "ActionInvoked", (p, i, m, a) -> {
-                String id = (String) a[0], action = (String) a[1], token = token(a[2]);
-                handler.post(() -> invoked(id, action, token));
-            });
-        } else {
-            b.subscribe(SERVICE, PATH, SERVICE, "ActionInvoked", (p, i, m, a) -> {
-                String id = String.valueOf(((Number) a[0]).longValue()), action = (String) a[1];
-                handler.post(() -> { String token = TOKENS.remove(id); invoked(id, action, token); });
-            });
-            // before the action (Desktop Notifications 1.2)
-            b.subscribe(SERVICE, PATH, SERVICE, "ActivationToken", (p, i, m, a) -> {
-                String id = String.valueOf(((Number) a[0]).longValue()), token = (String) a[1];
-                handler.post(() -> { if (BY_ID.containsKey(id)) TOKENS.put(id, token); });
-            });
-            b.subscribe(SERVICE, PATH, SERVICE, "NotificationClosed", (p, i, m, a) -> {
-                String id = String.valueOf(((Number) a[0]).longValue());
-                long reason = ((Number) a[1]).longValue();
-                if (reason == 2) handler.post(() -> dismissed(id));
-            });
-        }
+        b.subscribe(SERVICE, PATH, SERVICE, "ActionInvoked", (p, i, m, a) -> {
+            String id = String.valueOf(((Number) a[0]).longValue()), action = (String) a[1];
+            handler.post(() -> { String token = TOKENS.remove(id); invoked(id, action, token); });
+        });
+        // before the action (Desktop Notifications 1.2)
+        b.subscribe(SERVICE, PATH, SERVICE, "ActivationToken", (p, i, m, a) -> {
+            String id = String.valueOf(((Number) a[0]).longValue()), token = (String) a[1];
+            handler.post(() -> { if (BY_ID.containsKey(id)) TOKENS.put(id, token); });
+        });
+        b.subscribe(SERVICE, PATH, SERVICE, "NotificationClosed", (p, i, m, a) -> {
+            String id = String.valueOf(((Number) a[0]).longValue());
+            long reason = ((Number) a[1]).longValue();
+            if (reason == 2) handler.post(() -> dismissed(id));
+        });
         bus = b;
         return b;
     }
@@ -458,9 +418,4 @@ final class DesktopNotifications extends NotificationListenerService {
     }
     private static boolean empty(CharSequence s) { return s == null || s.length() == 0; }
     private static String str(CharSequence s) { return s == null ? "" : s.toString(); }
-    private static byte[] png(Bitmap b) {
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        b.compress(Bitmap.CompressFormat.PNG, 100, o);
-        return o.toByteArray();
-    }
 }

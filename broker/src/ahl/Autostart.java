@@ -5,15 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 /** The broker's entry in the desktop session's autostart: while an alarm of the user is set, or AHL always goes on, the session starts the broker (ahl boot). */
 final class Autostart {
-    static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.AHL.desktop";
+    static final String NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");
     private static final Path ENTRY = Paths.get("/data/system/autostart-entry"), REFUSED = Paths.get("/data/system/autostart-refused");
     private static Boolean done;       // what was brought about last; null: nothing, or it failed
@@ -53,7 +49,6 @@ final class Autostart {
 
     private static boolean write(boolean on) {
         try {
-            if ("portal".equals(MODE)) return portal(on);
             Path f = Paths.get(MODE, NAME);
             if (on) {
                 Files.createDirectories(f.getParent());
@@ -63,30 +58,7 @@ final class Autostart {
             mark(ENTRY, on);
             D.log("broker: autostart " + (on ? "entry " + f : "entry removed"));
             return true;
-        } catch (IOException | IllegalArgumentException | Dbus.Error e) { D.warn("broker: autostart: " + e); return false; }
-    }
-
-    /** whether the portal answered: the entry is as wanted, or the user refused it */
-    private static boolean portal(boolean on) throws Dbus.Error {
-        if (on ? Files.exists(REFUSED) || Files.exists(ENTRY) : !Files.exists(ENTRY)) return true;
-        Dbus bus = Dbus.session();
-        CountDownLatch l = new CountDownLatch(1);
-        boolean[] answered = {false};
-        Map<String, Object> o = new HashMap<>();
-        o.put("reason", "Your alarms in Android apps, and the apps in the background if AHL always goes on");
-        o.put("autostart", on);
-        o.put("commandline", new Dbus.Var("as", List.of("ahl", "boot")));
-        o.put("dbus-activatable", false);
-        Portal.request(bus, ITF, "RequestBackground", "sa{sv}", new Object[] {""}, o, (r, m) -> {
-            D.log("broker: autostart " + on + ": portal response " + r + ", " + m);
-            boolean set = Boolean.TRUE.equals(m.get("autostart"));
-            if (on ? set : r == 0) mark(ENTRY, on);
-            if (on && !set && r != 2) mark(REFUSED, true);
-            answered[0] = on ? r != 2 : r == 0;
-            l.countDown();
-        });
-        try { return l.await(on ? 120 : 5, TimeUnit.SECONDS) && answered[0]; } catch (InterruptedException e) { return false; }
-        finally { bus.close(); }
+        } catch (IOException | IllegalArgumentException e) { D.warn("broker: autostart: " + e); return false; }
     }
 
     private static void mark(Path p, boolean v) {

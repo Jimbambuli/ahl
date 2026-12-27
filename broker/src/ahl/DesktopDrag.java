@@ -189,13 +189,7 @@ final class DesktopDrag {
                 List<Object> paths = new ArrayList<>();
                 if (v instanceof Object[]) paths.addAll(java.util.Arrays.asList((Object[]) v));
                 else if (v instanceof java.util.Collection) paths.addAll((java.util.Collection<?>) v);
-                // the portal names its documents by its mount on the host; a Flatpak sandbox has them at /run/flatpak/doc (and its runtime directory's doc/, the host's only where that is /run/user/UID)
-                String mount = Dbus.FLATPAK ? mountPoint(b) : null;
-                for (Object o : paths) {
-                    String f = o.toString();
-                    if (mount != null && f.startsWith(mount + "/")) f = "/run/flatpak/doc" + f.substring(mount.length());
-                    uris.add(android.net.Uri.fromFile(new java.io.File(f)).toString());
-                }
+                for (Object o : paths) uris.add(android.net.Uri.fromFile(new java.io.File(o.toString())).toString());
                 return uris.isEmpty() ? null : uris;
             } finally { b.close(); }
         } catch (Dbus.Error | RuntimeException e) {

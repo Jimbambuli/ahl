@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** AHL in the desktop's system tray while the world runs: a StatusNotifierItem whose menu (com.canonical.dbusmenu) is read when the desktop opens it. A desktop without a tray (no org.kde.StatusNotifierWatcher) gets nothing; one that comes later gets it then. The icon is there from the broker's first moments to its last, its menu without function while AHL starts and ends: Plasma shows an icon of its own for a Flatpak that has neither a window nor an item. The icon is no reason to stay (DeviceLife). */
+/** AHL in the desktop's system tray while the world runs: a StatusNotifierItem whose menu (com.canonical.dbusmenu) is read when the desktop opens it. A desktop without a tray (no org.kde.StatusNotifierWatcher) gets nothing; one that comes later gets it then. The icon is there from the broker's first moments to its last, its menu without function while AHL starts and ends. The icon is no reason to stay (DeviceLife). */
 final class DesktopTray {
     private static final String WATCHER = "org.kde.StatusNotifierWatcher", WATCHER_PATH = "/StatusNotifierWatcher",
             ITEM = "org.kde.StatusNotifierItem", ITEM_PATH = "/StatusNotifierItem", MENU = "com.canonical.dbusmenu", MENU_PATH = "/MenuBar";
@@ -172,7 +172,7 @@ final class DesktopTray {
             p.put("Status", "Active");
             p.put("WindowId", new Dbus.Var("i", 0));
             p.put("IconName", DesktopEntries.PRODUCT + "-symbolic");
-            String icons = System.getenv("AHL_ICONS");   // (a Flatpak's are the desktop's own)
+            String icons = System.getenv("AHL_ICONS");
             p.put("IconThemePath", icons == null ? "" : icons);
             p.put("ItemIsMenu", true);
             p.put("Menu", new Dbus.Var("o", MENU_PATH));

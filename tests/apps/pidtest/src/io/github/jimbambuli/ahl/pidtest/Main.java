@@ -47,7 +47,7 @@ public class Main extends Activity {
             for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) listed |= p.pid == Process.myPid();
             log("own process: in getRunningAppProcesses " + listed + ", getMyMemoryState pid " + mine.pid);
             log("control rc " + spawnAt(0, a, e) + " granted " + granted());
-            if (new File("/proc/" + broker).exists()) {  // a process of this sandbox has it (in a Flatpak the zygote: both are 2)
+            if (new File("/proc/" + broker).exists()) {  // a process of this sandbox has it
                 log("same pid taken by " + new String(Files.readAllBytes(new File("/proc/" + broker + "/comm").toPath()), StandardCharsets.UTF_8).trim());
                 log("done");
                 return;

@@ -42,8 +42,8 @@ to sign, and the check below looks for private keys in the tree.
 
 ```
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
-AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=FILE ./make-ahl package   # "The Flatpak repository"
-AHL_REPO_KEY=FILE ./make-ahl pages   # the update repository for GitHub Pages
+AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_UPDATE_KEY=FILE ./make-ahl package   # "The key of the updates"
+AHL_UPDATE_URL=ADDRESS ./make-ahl pages   # the update site for GitHub Pages
 ./make-ahl sources   # the source archives beside the release; all steps in order: README.md, "A release"
 ```
 
@@ -65,51 +65,33 @@ This is a deviation from Android, and it decides who checks what:
 
 - **Payload signature:** checked once, in the build, before the image is taken out. In what is delivered there is none any more.
 - **Content of `/apex`:** Android checks it with dm-verity against the payload signature. AHL never could: also with the image in
-  the package nothing compared the unpacked files with it. They are protected as every other file of AHL is, by the OSTree
-  commit of the Flatpak: signed with the repository's OpenPGP key and checked, file by file, when it is downloaded. `flatpak repair`
-  checks the installed files again. Nothing checks them while AHL runs.
-- **Without a repository key** (a bundle or a repository built without `AHL_REPO_KEY`) only the checksums protect against damage,
-  nothing against a changed copy.
+  the package nothing compared the unpacked files with it. They are protected as every other file of AHL is, by the
+  signature of the AppImage. Nothing checks them while AHL runs.
 
 AHL Settings is signed by Gradle with its own key (README, "AHL Settings and its key").
 
-## The Flatpak repository
+## The key of the updates
 
-The repository has an OpenPGP key of its own: Flatpak takes an installation or update only if its commit and the
-repository's summary are signed with the key the remote was added with. Make it once, without a password (keep the file as the other keys):
+The AppImage is signed with an OpenPGP key of its own. Make it once, without a password (keep the file as the other keys):
 
 ```
 export GNUPGHOME=$(mktemp -d)
-gpg --batch --passphrase '' --quick-generate-key "AHL Flatpak repository" rsa4096 sign never
-(umask 077; gpg --armor --export-secret-keys > ~/ahl-signing-keys/ahl-repo-private.asc)
+gpg --batch --passphrase '' --quick-generate-key "AHL updates" rsa4096 sign never
+(umask 077; gpg --armor --export-secret-keys > ~/ahl-signing-keys/ahl-update-private.asc)
 ```
 
-`AHL_REPO_KEY=FILE` (needed with `AHL_RELEASE=1`) signs with it; `AHL_REPO_URL` is the address the repository will have:
+`AHL_UPDATE_KEY=FILE` (needed with `AHL_RELEASE=1`) signs with it; `AHL_UPDATE_URL` is the address of the update site, which the AppImage names:
 
 ```
-AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_REPO_KEY=~/ahl-signing-keys/ahl-repo-private.asc \
-  AHL_REPO_URL=https://jimbambuli.github.io/ahl/repo ./make-ahl package
+AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_UPDATE_KEY=~/ahl-signing-keys/ahl-update-private.asc \
+  AHL_UPDATE_URL=https://jimbambuli.github.io/ahl ./make-ahl package
 ```
 
-A release is the branch `stable` of the repository, any other build `master` (`AHL_BRANCH`): an installation gets the updates of its
-branch only. The key is imported into a GnuPG home in `$TMPDIR` that ends with the command, also when it is interrupted (not with
-`SIGKILL`: then remove `tmp.*` there by hand). The results in `out/`:
+The key is imported into a GnuPG home in `$TMPDIR` that ends with the command, also when it is interrupted (not with
+`SIGKILL`: then remove `tmp.*` there by hand). The results in `out/`: `ahl-ARCH.AppImage`, its signature `.asc` and its `.zsync`.
 
-| File | For |
-|---|---|
-| `repo/` | the signed OSTree repository, to be served as it is at `AHL_REPO_URL` |
-| `ahl.flatpakref` | installs AHL and adds its repository: `flatpak install --user ahl.flatpakref` |
-| `ahl.flatpakrepo` | adds the repository only: `flatpak remote-add --user ahl ahl.flatpakrepo` |
-| `ahl-repo.gpg` | the public key, which the two files and the bundle contain |
-| `ahl-x86_64.flatpak` | the bundle; updates come from `AHL_REPO_URL` |
-
-`make-ahl pages` makes the site for GitHub Pages of it, `pages/` and as one file `ahl-VERSION-pages.tar`: the repository with the last commit of each architecture alone (the
-one in the bundle; both have to be there) and without the debug symbols, its summary signed again, `ahl.flatpakref`, `ahl.flatpakrepo`, the AppImages' `.zsync` and the project's page (`tools/pages/`). It hangs at the
-release; the workflow `tools/github-pages.yml` unpacks and publishes it, so no object of the repository is ever pushed with git (GitHub takes no file
-above 100 MB there). It does not take a key other than the one `package` had, nor the placeholder address.
-
-Without `AHL_REPO_URL` the files name the placeholder `https://example.org/ahl/repo`. A lost or changed key means that every
-user has to add the repository again.
+`make-ahl pages` makes the site for GitHub Pages, `pages/` and as one file `ahl-VERSION-pages.tar`: the project's page (`tools/pages/`) and the `.zsync` of
+both architectures, which name the files of the release. It hangs at the release; the workflow `tools/github-pages.yml` unpacks and publishes it.
 
 ## Checking a tree
 
@@ -123,7 +105,7 @@ reported with another certificate (microG). An APEX must have no image and be th
 `apex_manifest.pb`). A line is `RED` if the signature does not verify, if it is a public test key, or if it is not
 one of the keys in the directory. A build with `AHL_SIGN_KEYS` runs the check and fails on a red line, `make-ahl package`
 runs it again with AHL Settings if `AHL_RELEASE=1`, and then each key has to be named in `data/release-keys.txt` too (`--known`): an installation takes no update with another one. The public test keys are listed in `data/aosp-test-keys.txt`. The test
-apps in `broker/` stay signed with test keys; the Flatpak does not contain them.
+apps in `broker/` stay signed with test keys; the package does not contain them.
 
 ## Changing the keys of a world that exists
 

@@ -18,7 +18,7 @@ foreach p : [['xdg-shell', wlp / 'stable/xdg-shell/xdg-shell.xml'],
     custom_target(p[0] + '-c', input: p[1], output: p[0] + '-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])]}
 endforeach
 
-# PipeWire's headers from pkg-config, else those of option pw_include (the Flatpak SDK's) with the machine's libpipewire-0.3.so.0
+# PipeWire's headers from pkg-config, else those of option pw_include (org.freedesktop.Sdk's) with the machine's libpipewire-0.3.so.0
 pipewire = dependency('libpipewire-0.3', required: false)
 if not pipewire.found() and get_option('pw_include') != '' and cc.has_header('pipewire/pipewire.h',
     args: ['-I' + get_option('pw_include') / 'pipewire-0.3', '-I' + get_option('pw_include') / 'spa-0.2'])
@@ -80,40 +80,39 @@ if pipewire.found()
 endif
 
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,
-# the user's consent from the camera portal (GIO), raw frames as JPEG (libjpeg-turbo); not built without them
-camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency('libjpeg', required: false),
-               dependency('threads')]
-if camera_deps[0].found() and camera_deps[1].found() and camera_deps[2].found()
+# raw frames as JPEG (libjpeg-turbo); not built without them
+camera_deps = [pipewire, dependency('libjpeg', required: false), dependency('threads')]
+if pipewire.found() and camera_deps[1].found()
   executable('ahl_camera', 'camera.c', include_directories: include_directories('../aosp/vendor/ahl/hal/camera'),
              dependencies: camera_deps, install: true)
 endif
 
 # the sensors helper of the sensors HAL (aosp/vendor/ahl/hal/sensors, protocol ahl_sensors.h): the desktop's sensors from
 # iio-sensor-proxy on the system bus (GIO); not built without it
-if camera_deps[1].found()
+if gio.found()
   executable('ahl_sensors', 'sensors.c', include_directories: include_directories('../aosp/vendor/ahl/hal/sensors'),
-             dependencies: camera_deps[1], install: true)
+             dependencies: gio, install: true)
 endif
 
 # the location helper of the GNSS HAL (aosp/vendor/ahl/hal/gnss, protocol ahl_location.h): the desktop's location from
 # GeoClue through the location portal on the session bus (GIO); not built without it
-if camera_deps[1].found()
+if gio.found()
   executable('ahl_location', 'location.c', include_directories: include_directories('../aosp/vendor/ahl/hal/gnss'),
-             dependencies: camera_deps[1], install: true)
+             dependencies: gio, install: true)
 endif
 
 # the modem helper of the radio HAL (aosp/vendor/ahl/hal/radio, protocol ahl_modem.h): the desktop's modem from ModemManager
 # on the system bus (GIO); not built without it
-if camera_deps[1].found()
+if gio.found()
   executable('ahl_modem', 'modem.c', include_directories: include_directories('../aosp/vendor/ahl/hal/radio'),
-             dependencies: camera_deps[1], install: true)
+             dependencies: gio, install: true)
 endif
 
 # the fingerprint helper of the fingerprint HAL (aosp/vendor/ahl/hal/fingerprint, protocol ahl_fprint.h): the desktop's reader
 # from fprintd on the system bus (GIO); not built without it
-if camera_deps[1].found()
+if gio.found()
   executable('ahl_fprint', 'fprint.c', include_directories: include_directories('../aosp/vendor/ahl/hal/fingerprint'),
-             dependencies: camera_deps[1], install: true)
+             dependencies: gio, install: true)
 endif
 
 # the NFC helper of the NFC HAL (aosp/vendor/ahl/hal/nfc, protocol ahl_nfc.h): the desktop's contactless reader from pcscd; it loads
@@ -123,9 +122,9 @@ executable('ahl_nfc', 'nfc.c', include_directories: include_directories('../aosp
 
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
-if camera_deps[1].found()
+if gio.found()
   executable('ahl_bluetooth', 'bluetooth.c', include_directories: include_directories('../aosp/vendor/ahl/hal/bluetooth'),
-             dependencies: camera_deps[1], install: true)
+             dependencies: gio, install: true)
 endif
 
 # the splash screen while the world starts (broker/ahl): GTK 3; not built without it

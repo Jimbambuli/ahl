@@ -5,7 +5,7 @@ licenses.py world --aosp X --soong OUT --product PRODUCT --out DEVICE --map data
   static dependencies of every installed file) and the meta_lic of each APEX. Writes DEVICE/system/etc/NOTICE.xml.gz, which Android's
   Settings show, and DEVICE/licenses: NOTICE.txt, files.tsv, sources.tsv, the credits of the WebView.
 licenses.py app APP --map licenses.txt --license GPL --readme README
-  (flatpak/io.github.Jimbambuli.AHL.yml) the finished /app: APP/share/licenses/io.github.Jimbambuli.AHL, and /product/etc/NOTICE.xml.gz
+  (appimage/build.sh) the finished AppDir: APP/share/licenses/io.github.Jimbambuli.AHL, and /product/etc/NOTICE.xml.gz
   of the world for AHL Settings and the desktop side.
 data/licenses.txt has what the metadata do not know.
 """

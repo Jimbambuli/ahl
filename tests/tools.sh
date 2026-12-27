@@ -20,7 +20,7 @@ chk "a bulletin is read" '[ "$(page good)" = 1 ]'
 chk "a month without a CVE" '[ "$(page empty)" = 0 ]'
 for p in cells list other; do chk "a page of another form ends it ($p)" '! page '$p' 2> $W/e && grep -q "is not read" $W/e'; done
 
-# ahl: paths with a space are refused before anything is made; no session bus, no Flatpak
+# ahl: paths with a space are refused before anything is made; no session bus
 ahl() { env -i PATH=$W/bin:$PATH HOME=$W/home DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent AHL_TREE=$R "$@"; }
 mkdir -p $W/bin $W/home "$W/a b"; ln -s $R "$W/a b/tree"
 chk "a data directory with a space" '! ahl XDG_DATA_HOME="$W/a b/data" bash $R/broker/ahl list 2> $W/e && grep -q "path with a space" $W/e && [ ! -e "$W/a b/data" ] && [ ! -e $W/a ]'

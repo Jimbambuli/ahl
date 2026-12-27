@@ -2,11 +2,11 @@
 # Smoke test "nativecrash": what Android and the user learn of an app's native crash (crashtest): ActivityManagerService's am_crash, the exit's reason and tombstone, the event for AHL Settings.
 # env CRASH_ABI: the ABI crashtest is installed with (part nativecrasharm64: arm64-v8a, through the native bridge).
 # usage: nativecrash.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        nativecrash.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case nativecrash; env CRASH_APKS: the test apps' directory)
+#        nativecrash.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        nativecrash.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 P=io.github.jimbambuli.ahl.crash
 if [ "$1" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${CRASH_APKS:-$B}
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 60 bash $B/box.sh am cmd cmd "$@"; }

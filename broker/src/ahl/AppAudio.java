@@ -89,7 +89,7 @@ final class AppAudio {
         String pkg = pkgs[0];
         if (uid == android.os.Process.SYSTEM_UID) return pkg + "\nio.github.Jimbambuli.AHL\nAndroid\nio.github.Jimbambuli.AHL";
         String name = DesktopEntries.desktopName(ctx, pkg);
-        return name == null ? pkg : pkg + "\n" + DesktopTasks.appId(pkg) + "\n" + cut(name.replace('\n', ' ')) + "\n" + DesktopEntries.PREFIX + pkg;
+        return name == null ? pkg : pkg + "\n" + pkg + "\n" + cut(name.replace('\n', ' ')) + "\n" + DesktopEntries.PREFIX + pkg;
     }
 
     private static void release(int uid) {

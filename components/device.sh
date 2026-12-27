@@ -3,10 +3,10 @@
 # configuration with the world's real paths, as the linker checks namespaces at the realpath), composer3, the broker's natives.
 DEPS="aosp"
 LUNCH=$(source $R/components/aosp.sh; echo $LUNCH)   # the product of the tree $X: every m in the tree has the same environment (aosp_env)
-FLATPAK_ROOT=/app/ahl/device   # where the Flatpak has this world (flatpak/io.github.Jimbambuli.AHL.yml)
+WORLD_ROOT=/app/ahl/device   # where the world's sandbox has this (broker/host.sh)
 HWC3=$A_OUT/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_$A_VARIANT/android.hardware.graphics.composer3-service.ranchu
 keytext() {
-  echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
+  echo "lunch $LUNCH"; echo "root $WORLD_ROOT"
   ( source $R/components/webview.sh; webview_pick $A_ISA && echo "webview $WV_SUM" ) || return 1   # the finished APK or the user's own
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
   hashfiles components/webview.sh data/webview-sources.txt tools/licenses.py tools/apex.sh tools/device-files.py data/aosp-test-keys.txt data/licenses.txt data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/uinput_device.c broker/jni/ahlpath.c broker/jni/storage_device.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc broker/jni/hostname_device.c \
@@ -58,7 +58,7 @@ build() {
   cp $PO/root/init.environ.rc $OUT/init.environ.rc; mkdir -p $OUT/vendor/etc
   mkdir -p $OUT/odm $OUT/oem
   mkdir -p $OUT/test/bin; cp $PO/data/nativetest64/ahl_rpcbinder/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
-  # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no Flatpak has
+  # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no package has
   mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{world.sh,box.sh,app.sh,init.sh,build.prop} $OUT/test/adbd/
   # AOSP's uinput command, which CTS starts in the shell, with /dev/uinput as the world has it (broker/jni/uinput_device.c). No hid: /dev/uhid would make devices of the machine
   mkdir -p $OUT/test/framework; cp $PO/system/framework/uinput.jar $OUT/test/framework/ && cp $PO/system/lib64/libuinputcommand_jni.so $OUT/test/lib64/ || return 1
@@ -141,7 +141,6 @@ for l in sys.stdin:
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/$ARCH-linux-android/35/crtbegin_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_so/android_$A_VARIANT/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/$ARCH-linux-android/35 -lc -ldl $([ ${n%%:*} = storage ] && echo -lbinder_ndk) $(ls $S/usr/lib/$ARCH-linux-android/35/crtend_so.o $X/$A_OUT/soong/.intermediates/bionic/libc/crtend_so/android_$A_VARIANT/crtend_so.o 2>/dev/null | head -1) || return 1
   done
-  cp $OUT/system/lib64/libahl_d_ids.so $OUT/vendor/lib64/   # for the vendor's HALs, whose namespace has no /system/lib64
   mkdir -p $OUT/system/system_ext/bin $OUT/system/system_ext/etc/init
   $CL --target=$ARCH-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
     $R/broker/jni/resolv_device.c $X/$A_OUT/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_$A_VARIANT/crtbegin_dynamic.o -L$S/usr/lib/$ARCH-linux-android/35 \
@@ -167,9 +166,9 @@ for l in sys.stdin:
   mkdir -p $OUT/linkerconfig
   $HX/bin/linkerconfig --root $OUT --treblelize --target $OUT/linkerconfig > $OUT/.linkerconfig.log 2>&1 || { tail -5 $OUT/.linkerconfig.log; return 1; }
   for f in $OUT/linkerconfig/ld.config.txt $OUT/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
-    sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= *(/(system|vendor|apex|product|system_ext|odm)(/.*)?)$#&\n\1 += '$FLATPAK_ROOT'\2#' $f; done
+    sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= *(/(system|vendor|apex|product|system_ext|odm)(/.*)?)$#&\n\1 += '$WORLD_ROOT'\2#' $f; done
   rm -f $OUT/.inputs; mv $OUT/.files $OUT/files.txt
-  # the licence texts of all of it: /system/etc/NOTICE.xml.gz (Settings' page) and licenses/ for the Flatpak
+  # the licence texts of all of it: /system/etc/NOTICE.xml.gz (Settings' page) and licenses/ for the package
   python3 -I $R/tools/licenses.py world --aosp $X --soong $A_OUT --product $A_PRODUCT --out $OUT --map $R/data/licenses.txt --brotli $HX/bin/brotli \
     --manifest $R/aosp/manifest.xml --manifest $R/aosp/local_manifests/ahl.xml || return 1
   # what of the product's files is not there has a reason in data/device-modules.txt

@@ -1,6 +1,6 @@
 package ahl;
 
-/** The broker's part of run-as in a CTS test world (test/adbd.dex, not in the Flatpak): who may be run as is decided here with AOSP's rules and messages (system/core/run-as). The command's process is forked by the app's own zygote in the app's sandbox, as any process of the app; the shell's connection goes on to it (tests/cts/adbd/run_as.c). */
+/** The broker's part of run-as in a CTS test world (test/adbd.dex, not in the package): who may be run as is decided here with AOSP's rules and messages (system/core/run-as). The command's process is forked by the app's own zygote in the app's sandbox, as any process of the app; the shell's connection goes on to it (tests/cts/adbd/run_as.c). */
 final class RunAs {
     private static final java.util.concurrent.atomic.AtomicInteger COUNT = new java.util.concurrent.atomic.AtomicInteger();
     // kept: a collected LocalSocket closes its descriptor

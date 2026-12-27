@@ -1,5 +1,5 @@
 # Sourced by broker/box.sh (role adbd): what a CTS test world's adbd has beyond the shell client's sandbox. Part of the tree's test
-# part (device/test), which the Flatpak leaves out: without this file there is no adbd.
+# part (device/test), which the package leaves out: without this file there is no adbd.
 # AOSP's adbd, unchanged, in the shell's own sandbox (uid 2000, no capability, no network). It listens at the shell's /data/adbd.sock
 # alone (build.prop here), its key check is AOSP's (/data/misc/adb/adb_keys). Beyond the shell: logd's reader and command sockets, as a device's
 # shell has them (group log), the resolver's (native DNS tests), the debuggable apps' JDWP (jdwp_relay), /dev/uinput (the world's own, broker/jni/uinput_device.c; CTS's uinput command), run-as (run_as.c), and the world's processes: it is started in the

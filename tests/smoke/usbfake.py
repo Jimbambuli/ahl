@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""A fake USB portal for the smoke test "usb" (usb.sh) and the Flatpak's case usb, on the session bus of the test
+"""A fake USB portal for the smoke test "usb" (usb.sh), on the session bus of the test
 (DBUS_SESSION_BUS_ADDRESS), never the desktop's:
   portal  org.freedesktop.portal.Desktop with org.freedesktop.portal.Usb as xdg-desktop-portal 1.22 has it (src/usb.c): a
           session (CreateSession) gets the devices there now and every one that comes or goes (DeviceEvents add/remove),

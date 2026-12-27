@@ -2,11 +2,11 @@
 # Smoke test "links": the system (installd's stand-in, a sandbox' start, artd, DownloadProvider, the cleared caches) works in directories an
 # app can change; no symbolic link the app puts there, before or while the system works, leads it to files of another app (isoapp2) or
 # of the desktop (OUTDIR/desk, which the broker's sandbox reaches). The app is isoapp (tests/apps/isotest Links); every file is a test's own.
-# usage: links.sh TREE OUTDIR | in OUTDIR (inside the world's sandbox; Flatpak: devcase.sh links, env LINKS_APKS) | check OUTDIR
+# usage: links.sh TREE OUTDIR | in OUTDIR (inside the world's sandbox) | check OUTDIR
 A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
 mode=$1
 if [ "$mode" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${LINKS_APKS:-$B}
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }

@@ -1,4 +1,4 @@
-# setupcheck.sh: «Get apps (Aurora Store)» and «Set up microG» of the real starter app on the device world (as tests/probes/setup/setup.sh and flatpak/devcase.sh's cases setup, setupneg). A probe, no smoke part: the starter downloads from gitlab.com, microg.org and Google Play.
+# setupcheck.sh: «Get apps (Aurora Store)» and «Set up microG» of the real starter app on the device world (as tests/probes/setup/setup.sh). A probe, no smoke part: the starter downloads from gitlab.com, microg.org and Google Play.
 # Sourced; the caller gives
 #   sh SERVICE ARGS...  the shell's cmd in the world;  dsys ARGS...  its dumpsys;  cli ARGS...  ahl
 #   chk TEXT TEST  a check into OUTDIR/summary.txt;  O  OUTDIR;  VD  viewdump.py;  A  the directory of gmstest.apk

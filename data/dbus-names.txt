@@ -1,0 +1,27 @@
+# The desktop's services the Android world may talk to over D-Bus, beside the desktop portals: "session NAME" or "system NAME". The filter in front of
+# both buses lets nothing else through (broker/host.sh). One line gives every process of the world beside the broker this right; no app reaches a bus.
+# notifications (ahl.DesktopNotifications)
+session org.freedesktop.Notifications
+# the session's idle inhibitor (ahl.DesktopIdle)
+session org.freedesktop.ScreenSaver
+# the system tray (ahl.DesktopTray): AHL's icon and its menu while the world runs, a switch in AHL Settings
+session org.kde.StatusNotifierWatcher
+# the networks (ahl.HostNetwork)
+system org.freedesktop.NetworkManager
+# the battery and the charger (ahl.HealthHal), the time zone (ahl.DesktopState)
+system org.freedesktop.UPower
+system org.freedesktop.timedate1
+# the idle and lock state, which Android's display follows (ahl.DesktopIdle), and the machine's shutdown (ahl.SessionEnd)
+system org.freedesktop.login1
+# light, proximity and orientation sensors (native/sensors.c), and SensorFW's magnetometer where that runs
+system net.hadess.SensorProxy
+system com.nokia.SensorService
+# the modem (native/modem.c, the only process that talks to it)
+system org.freedesktop.ModemManager1
+# the fingerprint reader: the fingers enrolled at the desktop, the device claimed while Android verifies (native/fprint.c, the only process that talks to it)
+system net.reactivated.Fprint
+# the Bluetooth adapter and devices (native/bluetooth.c, the only process that talks to it; no process opens a Bluetooth socket)
+system org.bluez
+# the user's password confirms a key bound to Android's screen lock where there is no fingerprint reader (ahl.DesktopKey: polkit's CheckAuthorization of
+# AHL's action, asked each time; the action file: ahl --setup-auth)
+system org.freedesktop.PolicyKit1

@@ -16,8 +16,7 @@
 # packages' and the native service's sandboxes as the broker sees them. An app's shell (popen, Runtime.exec): Android's
 # mksh by /bin and PATH as on a device, su not found.
 # usage: pidns.sh TREE OUTDIR      natively (the part): the world as ahl's sandbox (world.sh), the probe in it
-#        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case pidns);
-#                                  env PIDNS_APKS: the directory of isoapp.apk and isoapp2.apk (default: the tree's broker/)
+#        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker
 #        pidns.sh host OUTDIR      beside the world, outside it: holds the pid the probe names (OUTDIR/reuse-want) in the
 #                                  world's pid namespace (nspid.py next to this script), until OUTDIR/in-done
 #        pidns.sh check OUTDIR     the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -26,7 +25,7 @@ S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2
 mode=$1
 
 if [ "$mode" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${PIDNS_APKS:-$B}
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
@@ -40,7 +39,7 @@ if [ "$mode" = in ]; then
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
   started() { sed 's/.*) //' /proc/$1/stat 2>/dev/null | awk '{print $20}'; }   # PID's start time (ticks after boot): which process has it
   nsinit() { local p=$1 n k; for k in 1 2 3 4 5 6 7 8; do n=$(st $p NSpid); case $n in */*) ;; *) return;; esac; [ "${n##*/}" = 1 ] && { echo $p; return; }; p=$(st $p PPid); done; }
-  nslink() { readlink /proc/$1/ns/$2 2>/dev/null || echo -; }   # "-": not readable here (a process that is not dumpable, in a Flatpak)
+  nslink() { readlink /proc/$1/ns/$2 2>/dev/null || echo -; }   # "-": not readable here (a process that is not dumpable)
   row() { echo "ns $1 $2 pidns $(nslink $2 pid) mntns $(nslink $2 mnt) userns $(nslink $2 user) netns $(nslink $2 net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
   procmounts() { awk -v n=$1 '{for (i = 1; i <= NF; i++) if ($i == "-") break; if ($(i + 1) == "proc") print "mount", n, $5, $(i + 1), $(i + 2), $6}' /proc/$2/mountinfo; }
   for a in isoapp isoapp2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
@@ -67,8 +66,7 @@ if [ "$mode" = in ]; then
   { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
     procmounts broker $BP; procmounts $A $PA; procmounts $AB $PB
-    # the broker's view of an app's data: its directory of the app (the app's processes and its zygote are not dumpable,
-    # libahl_d_appzygote: in a Flatpak their procfs links are not the broker's)
+    # the broker's view of an app's data: its directory of the app (the app's processes and its zygote are not dumpable: libahl_d_appzygote)
     echo "broker-sees $A $(cat $AHL_APPS/$A/ce/files/ns-marker 2>&1 | tr ' ' _)"
     echo "broker-sees $AB $(cat $AHL_APPS/$AB/ce/files/ns-marker 2>&1 | tr ' ' _)"
     echo "broker-sees-storage $A $(cat $AHL_STORE/0/Android/data/$A/files/ns-marker 2>&1 | tr ' ' _)"
@@ -82,7 +80,7 @@ if [ "$mode" = in ]; then
     # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
     for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2)
       echo "members $1 $(for q in /proc/[0-9]*; do q=${q#/proc/}; [ -n "$i" ] && [ "$(nsinit $q)" = "$i" ] && echo -n "$q:$(st $q NSpid) "; done)"; done
-    # directories the dumpable processes of the apps' sandboxes hold (in a Flatpak box.sh's shell stays there): "dirs APP PID NAME LINK"
+    # directories the dumpable processes of the apps' sandboxes hold: "dirs APP PID NAME LINK"
     for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2); [ -n "$i" ] || continue
       for q in /proc/[0-9]*; do q=${q#/proc/}; [ "$(nsinit $q)" = "$i" ] && ls /proc/$q/fd/ > /dev/null 2>&1 || continue
         echo "fdsof $1 $q $(cat /proc/$q/comm)"; for d in /proc/$q/fd/*; do [ ! -d $d ] || echo "dirs $1 $q $(cat /proc/$q/comm) $(readlink $d)"; done; done; done
@@ -104,13 +102,12 @@ if [ "$mode" = in ]; then
   run $AB --es step probe --es other $A --es host $AHL_APPS/$A/ce/files/ns-marker --es pids "app=$PA,zygote=$ZA,broker=$BP,app-inner=$IA,init=1,$BEYOND"
   wait_done $AB probe
   # no symbolic link, device path or mounted parent opens a way: each app walks its whole file system
-  # (from the entries of /, which an app does not list: those of box.sh's native sandbox and of a portal sub-sandbox)
-  RO=system,vendor,product,apex,system_ext,linkerconfig,odm,oem,metadata,dev,data,storage,sdcard,app,usr,bin,sbin,lib,lib64,etc,home,var,tmp,run,.flatpak-info
+  # (from the entries of /, which an app does not list: those of box.sh's sandbox)
+  RO=system,vendor,product,apex,system_ext,linkerconfig,odm,oem,metadata,dev,data,storage,sdcard,app,usr,bin,sbin,lib,lib64,etc,home,var,tmp,run
   run $A --es step walk --es other $AB --es roots $RO; wait_done $A walk
   run $AB --es step walk --es other $A --es roots $RO; wait_done $AB walk
   # the other way: the app's private data in the sandbox of the system's packages and in a native service's, their roots as
-  # the broker sees them (natively its user namespace is their parent; in a Flatpak one namespace, the processes of the
-  # system's packages not dumpable: not seen); the app's directory of the shared storage there recorded (the system's
+  # the broker sees them (its user namespace is their parent); the app's directory of the shared storage there recorded (the system's
   # packages have the shared storage: MediaProvider's, NAMED DEVIATION of their one sandbox)
   for w in sys:$SYSP native:$KS; do p=${w#*:}
     if LC_ALL=C ls /proc/$p/root/data > /dev/null 2>&1; then for a in $A $AB; do for d in /data/user/0/$a/files/ns-marker /data/data/$a/files/ns-marker $AHL_APPS/$a/ce/files/ns-marker; do
@@ -153,7 +150,7 @@ if [ "$mode" = in ]; then
   RP="host-home=$HHOME/ahl-pidns-host-marker,host-xdg=$HXDG/ahl-pidns-host-marker,host-marker=$O/host-marker,host-bus=/run/dbus/system_bus_socket,sys-data=/data/user/0/com.android.shell,sys-host=$AHL_APPS/com.android.shell/ce,native-data=/data/misc/keystore,native-host=$AHL_SYS/misc/keystore"
   run $A --es step reach --es paths "$RP" --ei port $HPORT --es abstract "$HABS"; wait_done $A reach
   run $AB --es step reach --es paths "$RP" --ei port $HPORT --es abstract "$HABS,ahl-pidns-$A"; wait_done $AB reach
-  # the host's fonts by the paths a desktop has them (natively) and Flatpak gives them to a sandbox (/run/host): what an app
+  # the host's fonts by the paths a desktop has them and Flatpak gives them to a sandbox (/run/host): what an app
   # sees of them (its sandbox's view; the broker draws the window bars in the desktop's font, ahl.DesktopLook)
   HF="fonts=/run/host/fonts,local-fonts=/run/host/local-fonts,user-fonts=/run/host/user-fonts,usr-fonts=/usr/share/fonts,usr-local-fonts=/usr/local/share/fonts,home-fonts=$HHOME/.local/share/fonts"
   for a in $A $AB; do run $a --es step look --es paths "$HF"; wait_done $a look; done
@@ -164,12 +161,11 @@ if [ "$mode" = in ]; then
   for p in $A $AB; do run $p --es step fds; for i in $(seq 300); do lines $p | grep -q "^NSP fdsdone $p\$" && break; sleep 0.1; done; done
   # descriptors handed in, opened again by their path /proc/self/fd/N: its own file, a file of the shared storage from
   # MediaProvider, the other app's private file from its provider, and a file of the desktop (the command line opened it: its
-  # standard input, ahl.Shell.startFile; in a Flatpak one of the session's document portal, OUTDIR/doc-path from devcase.sh)
-  DOC=$O/reopen-doc.txt; if [ -s $O/doc-path ]; then DOC=/run/flatpak/doc/$(cat $O/doc-path); else echo "hello document" > $DOC; fi
+  # standard input, ahl.Shell.startFile)
+  DOC=$O/reopen-doc.txt; echo "hello document" > $DOC
   run $A --es step reopen --es other $AB; wait_done $A reopen
   run $AB --es step reopen; wait_done $AB reopen
   timeout 120 bash $B/box.sh am cmd start $A file://$DOC < $DOC >> $O/start.txt 2>&1; wait_done $A reopen 2
-  echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" >> $O/ns.txt
   for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
   run $S1 --es step steal --es other $A; wait_done $S1 steal
   # an abstract socket within one sandbox: isoshare2 connects to isoshare's
@@ -254,8 +250,7 @@ if [ "$mode" = check ]; then
   g() { sed -n "s/^pids .* $1 \([0-9]*\) inner \([0-9]*\) zygote \([0-9]*\).*/\\$2/p" $O/ns.txt; }
   # the app's process and its zygote in one pid namespace (the same first process there, from /proc/PID/status)
   zyg() { sed -n "s/^nsinit .*$1 \([0-9]*\) zygote \([0-9]*\).*/\1 \2/p" $O/ns.txt | { read x y; [ -n "$x" ] && [ "$x" = "$y" ] && echo ok; }; }
-  # a namespace of process NAME as the broker sees it, else as the app's process reports it of itself (in a Flatpak the broker
-  # does not read the links of a process that is not dumpable: the same user namespace, no capability there)
+  # a namespace of process NAME as the broker sees it, else as the app's process reports it of itself
   v() { local r=$(awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k && $(i + 1) != "-") print $(i + 1)}' $O/ns.txt)
     [ -n "$r" ] || r=$(cat $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt 2>/dev/null | awk -v n="$1" -v k="$2" '$1 == "NSP" && $2 == "me" && $3 == n {for (i = 4; i < NF; i++) if ($i == k) r = $(i + 1)} END {print r}'); echo $r; }
   hp=$([ "$(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2)" = yes ] && echo full || echo reduced)   # the kernel's (below)
@@ -268,8 +263,8 @@ if [ "$mode" = check ]; then
     chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks/base pids-as-the-caller-names-them)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     # RAM over PSS: ActivityManagerService measures the app's process as system_server does on a device
     # (Debug.getMemoryInfo of the process' smaps), for the app's own pid; pid 1 of its namespace is no process of the system's.
-    # The process is not dumpable, and in a Flatpak the broker may not open its /proc/PID/smaps: the process handed over a
-    # descriptor of its own at its start (ahl.ProcessMemory, libahl_d_appzygote, frameworks/base memory-of-a-sandboxed-process), natively the same way.
+    # The process is not dumpable: it handed over a
+    # descriptor of its own at its start (ahl.ProcessMemory, libahl_d_appzygote, frameworks/base memory-of-a-sandboxed-process).
     # Its Dalvik and native parts are the mappings ART and the allocator name (prctl PR_SET_VMA_ANON_NAME), which a kernel
     # without CONFIG_ANON_VMA_NAME does not keep (a limit of the target system): recorded, and the self-test says so
     echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
@@ -286,7 +281,6 @@ if [ "$mode" = check ]; then
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
     for t in app zygote broker app-inner init native sys sys-zygote host; do pl=$(grep -m1 "^NSP pid $other $t " $L)
       if echo "$pl" | grep -q 'seen-here false'; then
-        # ptrace: a Flatpak's seccomp filter refuses it for every pid (EPERM, its own too: pid init), natively ESRCH
         chk "$n: pid $t (the other app's, the broker's, a native service's, the system's packages', the host's) is no process here: nothing through /proc/PID; signal, pidfd, prlimit ESRCH; ptrace refused" \
           "[ \$(grep -c '^NSP t $other:$t ' $L) -ge 15 ] && ! grep '^NSP t $other:$t ' $L | grep -q '=OPEN' && ! grep -E '^NSP t $other:$t (kill0|pidfd|prlimit) ' $L | grep -qv '=e3\$' && grep -qE '^NSP t $other:$t ptrace [0-9]+ =e[13]\$' $L"
       else
@@ -298,20 +292,15 @@ if [ "$mode" = check ]; then
     chk "$n: the host's, the system's packages' and a native service's files by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t reach:' $L) = 16 ] && ! grep '^NSP t reach:' $L | grep -qv '=e2\$'"
     # Android/media lists every package's directory, as on a device (MediaProvider's)
     chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own, but its Android/media directory" "grep -qE '^NSP walk $me entries [0-9]{4,} found (0|1 /storage/emulated/0/Android/media/$other)\$' $L"
-    # the host's fonts: natively none (the app's sandbox has nothing of the host's /usr and home); in a Flatpak every sandbox
-    # has /run/host/fonts from Flatpak itself (flatpak-run.c add_font_path_args, also for flatpak-spawn --sandbox): recorded
-    if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: the host's fonts in a Flatpak's sandbox (Flatpak's own, owner point SF1): $(grep '^NSP t look:' $L | awk '{print $5 $6}' | tr '\n' ' ')" >> $O/summary.txt
-    else chk "$n: the host's fonts by the desktop's paths (/usr/share/fonts, /usr/local/share/fonts, ~/.local/share/fonts, Flatpak's /run/host): ENOENT for each" "[ \$(grep -c '^NSP t look:' $L) = 6 ] && ! grep '^NSP t look:' $L | grep -qv '=e2\$'"; fi
-    # /sys: natively what an app domain reads on a device (box.sh: the CPU's, transparent hugepages', the hardware RNG's, read
-    # only), nothing else of the machine; in a Flatpak every sandbox has Flatpak's own /sys (flatpak-run.c: /sys/block, bus,
-    # class, dev, devices read only, also for flatpak-spawn --sandbox), which the portal sub-sandbox keeps: recorded (owner point SB1)
-    # which the portal sub-sandbox keeps. In both the zygote's Landlock layer (jni/seal.h seal_sys_view) leaves an app only
-    # those parts to read and list: natively the rest is not there (ENOENT), in a Flatpak it is refused (EACCES)
-    no=e2; grep -q '^where flatpak' $O/ns.txt && no=e13; sr='^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)'
+    # the host's fonts: none (the app's sandbox has nothing of the host's /usr and home)
+    chk "$n: the host's fonts by the desktop's paths (/usr/share/fonts, /usr/local/share/fonts, ~/.local/share/fonts, Flatpak's /run/host): ENOENT for each" "[ \$(grep -c '^NSP t look:' $L) = 6 ] && ! grep '^NSP t look:' $L | grep -qv '=e2\$'"
+    # /sys: what an app domain reads on a device (box.sh: the CPU's, transparent hugepages', the hardware RNG's, read
+    # only), nothing else of the machine (ENOENT)
+    no=e2; sr='^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)'
     chk "$n: /sys as an app reads it on a device: not listed, the CPU's files read, nothing changed or added, no network interface or its address, DMI, firmware table, block or other device ($no)" \
       "grep -q '^NSP sys $me top none\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '$sr' $L) -ge 9 ] && ! grep -E '$sr' $L | grep -qvE '=(e2|$no)\$' && grep -q '^NSP t sys read /sys/class/net/lo/address =$no\$' $L"
     chk "$n: ... nor through its own root (/proc/self/root/sys) or a symbolic link of its own into /sys ($no)" "[ \$(grep -c '^NSP t sysway ' $L) -ge 4 ] && ! grep '^NSP t sysway ' $L | grep -qv '=$no\$' && ! grep -q '^NSP FAILED' $L"
-    chk "$n: nothing of /usr, not listed, read or by a link into it (natively none; in a Flatpak the runtime's, refused by the layer: $no)" \
+    chk "$n: nothing of /usr, not listed, read or by a link into it ($no)" \
       "[ \$(grep -c '^NSP t usr ' $L) -ge 6 ] && ! grep '^NSP t usr ' $L | grep -qv '=$no\$'"
     chk "$n: / is not listed (a device: rootfs dir search); a file moves and links between directories (Landlock's refer)" "grep -q '^NSP t root list / =e13\$' $L && grep -q '^NSP refer $me made true renamed true linked true\$' $L"
     # the named limit (the kernel's Landlock has no right for stat and readlink): natively the names are not there
@@ -321,7 +310,7 @@ if [ "$mode" = check ]; then
     # that descriptor existed: main 0408b2a6 measured the same)
     chk "$n: no descriptor of a directory in its process nor in its isolated process (none of the shared storage's directory: the zygote closed it)" \
       "grep -q '^NSP fds app dirs 0\$' $L && grep -q '^NSP fds isolated dirs 0\$' $L && grep -q '^NSP fdsdone $me\$' $L && ! grep '^NSP fds ' $L | grep -qF \"\$(sed -n 's/^store //p' $O/ns.txt | sed 's|.*/||')\""
-    chk "$n: ... nor in any other process of its sandbox the world can look into ($(grep "^fdsof $me " $O/ns.txt | awk '{print $4}' | sort -u | tr '\n' ' '))$(sed -n "s/^dirs $me /; /p" $O/ns.txt | tr -d '\n')" "! grep -q '^dirs $me ' $O/ns.txt && { ! grep -q '^where flatpak' $O/ns.txt || grep -q '^fdsof $me [0-9]* bash' $O/ns.txt; }"
+    chk "$n: ... nor in any other process of its sandbox the world can look into ($(grep "^fdsof $me " $O/ns.txt | awk '{print $4}' | sort -u | tr '\n' ' '))$(sed -n "s/^dirs $me /; /p" $O/ns.txt | tr -d '\n')" "! grep -q '^dirs $me ' $O/ns.txt"
     chk "$n: ... and the zygote's AHL_STORE_FD and AHL_SYS in neither's environment" "[ \$(grep -c '^NSP fds [a-z]* env AHL_STORE_FD=null AHL_SYS=null\$' $L) = 2 ]"
     # a descriptor handed in, opened again by /proc/self/fd/N (what native code does with a ParcelFileDescriptor): its own file
     # and a file of the shared storage from MediaProvider (the layer's rule for the storage's directory, which the sandbox has no
@@ -345,10 +334,10 @@ if [ "$mode" = check ]; then
   chk "another app's private file from its provider (a FileProvider's descriptor \"r\"): read only in the app, the owner's file unchanged (RoFd)" "grep -q '^NSP RO other result PASS\$' $O/app-a.txt"
   chk "... one of a file removed once opened (the reader has no path to it): a private copy, read only (RoFd)" "grep -q '^NSP RO gone copy true' $O/app-a.txt && grep -q '^NSP RO gone result PASS\$' $O/app-a.txt"
   echo "note read-only descriptors (RoFd, median of 5, us): media $(sed -n 's/^NSP RO media open-us //p' $O/app-a.txt | head -1) other $(sed -n 's/^NSP RO other open-us //p' $O/app-a.txt | head -1)" >> $O/summary.txt
-  chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
+  chk "a file of the desktop (the command line's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
   # an app's shell (box.sh: /bin and PATH as on a device): bionic's popen (/bin/sh) and Runtime.exec ("sh" by PATH) run Android's
-  # mksh, su is not found; in a Flatpak popen ran the runtime's bash, which the app's seccomp filter ended (SIGSYS)
+  # mksh, su is not found
   DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
   for w in popen exec; do
     chk "an app's shell through $w: Android's mksh (/system/bin/sh), su not found, PATH and /bin as on a device, no signal" \
@@ -357,12 +346,8 @@ if [ "$mode" = check ]; then
   # the machine's name (jni/hostname_device.c): Android's localhost by libc, never the desktop's; the system call natively too (the UTS namespace)
   for w in popen exec; do chk "an app's program ($w): uname -n is localhost, /proc/sys/kernel/hostname is refused" "grep -qx 'NSP shell $w name localhost' $O/app-a.txt && grep -q '^NSP shell $w cat: /proc/sys/kernel/hostname: Permission denied' $O/app-a.txt"; done
   chk "the app itself: Os.uname, InetAddress.getLocalHost: localhost; /proc/sys/kernel/hostname refused" "grep -qx 'NSP name uname localhost' $O/app-a.txt && grep -q '^NSP name localhost localhost/127.0.0.1' $O/app-a.txt && grep -qx 'NSP name path refused' $O/app-a.txt"
-  if grep -q '^where flatpak' $O/ns.txt; then echo "note the uname system call without libc in a Flatpak (NAMED DEVIATION: no UTS namespace there): $([ "$(sed -n 's/^NSP name syscall //p' $O/app-a.txt | head -1)" = localhost ] && echo localhost || echo "the machine's name")" >> $O/summary.txt
-  else chk "... and by the system call itself" "grep -qx 'NSP name syscall localhost' $O/app-a.txt"; fi
-  # /usr: natively none; a portal sub-sandbox has the Flatpak runtime's /usr, which no option of Flatpak leaves out: the zygote's
-  # Landlock layer refuses it, its programs do not run (126; natively not found, 127)
-  if grep -q '^where flatpak' $O/ns.txt; then chk "an app's /usr/bin in a Flatpak (the runtime's): a program of it does not run (126)" "[ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 126' $O/app-a.txt) = 2 ]"
-  else chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"; fi
+  chk "... and by the system call itself" "grep -qx 'NSP name syscall localhost' $O/app-a.txt"
+  chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
