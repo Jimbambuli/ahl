@@ -49,6 +49,11 @@ if [ "$C" = open ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl
   for i in $(seq 200); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done
   touch $O/open-want; for i in $(seq 2400); do [ -e $O/open-done ] && break; sleep 0.1; done
   for i in $(seq 100); do grep -qs 'OT edit written\|OT edit error' $L && break; sleep 0.1; done
+  # a shortcut pinned by an app, its id and label of several lines (the stand-in of the starter confirms it), then started by its entry's argument
+  P=io.github.jimbambuli.ahl.st; timeout 120 ahl install $A/st.apk > $O/install-st.txt 2>&1; ID=$'two "$HOME"\nExec=/usr/bin/false\nX-Rest=ü'; HEX=x$(printf %s "$ID" | od -An -v -tx1 | tr -d ' \n'); echo $HEX > $O/pin-hex
+  timeout 60 ahl $P -- --es cmd pin --es id "$ID" > $O/pin.txt 2>&1
+  for i in $(seq 200); do grep -qs "^Install .*shortcut\.$HEX" $O/launcher.log && break; sleep 0.1; done
+  timeout 60 ahl shortcut $P $HEX > $O/shortcut.txt 2>&1; for i in $(seq 100); do grep -qs 'ST intent android.intent.action.VIEW data ahlst://pinned' $D/log/$P.log && break; sleep 0.1; done
   timeout 60 ahl uninstall io.github.jimbambuli.ahl.open > $O/uninstall.txt 2>&1
   for i in $(seq 100); do grep -qs '^Uninstall ' $O/launcher.log && break; sleep 0.1; done
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
@@ -546,6 +551,10 @@ case $C in
       for i in $(seq 300); do grep -qs "FILES pa write $D/data/$F/$m.obb" $O/logcat.txt && break; sleep 0.1; done; done
     sh activity start-activity -W -S -n $F/.Main --es url "pa:list:$D/obb/$F" >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs "FILES pa list $D/obb/$F" $O/logcat.txt && break; sleep 0.1; done
+    # with MANAGE_EXTERNAL_STORAGE: the directories whose names tell the apps' own, moved, replaced or removed by nobody (tests/smoke/fuse.sh)
+    sh appops set ${F}2 MANAGE_EXTERNAL_STORAGE allow >> $O/start.txt 2>&1; V=/storage/emulated/0
+    sh activity start-activity -W -S -n ${F}2/$F.Main --es url "st:rename:$D/data:$V/Download/moved,st:rename:$V/Android/./media:$V/Download/moved,st:rename:$V/Download/../Android/obb:$V/Download/moved,st:mkdir:$V/Download/new,st:rename:$V/Download/new:$D/obb,st:rmdir:$D/data,st:rename:$D:$V/Moved,pa:rename:$D:$V/Moved,st:mkdir:$D/other,st:rename:$D/other:$V/Download/other,st:rmdir:$V/Download/other,st:rmdir:$V/Download/new" >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs "FILES st rmdir $V/Download/new" $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
     rm $HOME/Docs/desk-live.png;;   # the case's own file
   iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)
