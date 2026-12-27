@@ -141,6 +141,7 @@ constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind t
 bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
 // a window's input flags (frameworks/native layer-metadata-to-composer, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
 constexpr uint32_t kNotTouchable = 1, kNotFocusable = 2;
+constexpr float kObscuringMost = 0.8f;   // InputSettings.DEFAULT_MAXIMUM_OBSCURING_OPACITY_FOR_TOUCH
 const char* inputText(uint32_t input) {
     switch (input & (kNotTouchable | kNotFocusable)) {
         case kNotTouchable: return " not touchable (no decoration, an empty input region)";
@@ -227,6 +228,9 @@ int64_t eventNs(uint32_t ms) {
     const uint32_t age = static_cast<uint32_t>(now / 1000000) - ms;
     return age <= 10000 ? now - int64_t{age} * 1000000 : now;
 }
+
+// alpha-modifier-v1's factor
+uint32_t multiplier(float alpha) { return static_cast<uint32_t>(std::lround(static_cast<double>(alpha) * UINT32_MAX)); }
 
 // the DRM format of the same pixels without their alpha (a layer with BlendMode NONE)
 uint32_t opaqueFormat(uint32_t format) {
@@ -536,6 +540,8 @@ struct WaylandFrameComposer::State {
         wl_surface* target = nullptr;
         wl_subsurface* targetSub = nullptr;
         wp_viewport* targetViewport = nullptr;
+        wp_alpha_modifier_surface_v1* targetAlpha = nullptr;   // while dim < 1
+        float dim = 1.0f;   // of a layer over the desktop: what Android's rule leaves of its opacity (dimOverlays)
         // while another window's layers lie in its part of the client target: the part without them (separate)
         std::unique_ptr<Sheets> sheets;
         bool separated = false;
@@ -1142,6 +1148,7 @@ struct WaylandFrameComposer::State {
     void separate(Task* t, Buffer* target, Buffer* before);
     const uint32_t* readable(Buffer* b);
     void dropSheets(Task* t);
+    void dimOverlays(Display* display);
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
@@ -3410,6 +3417,8 @@ void State::destroyToplevel(Task* t) {
     t->order.clear();
     dropSheets(t);
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
+    if (t->targetAlpha != nullptr) wp_alpha_modifier_surface_v1_destroy(t->targetAlpha);
+    t->targetAlpha = nullptr, t->dim = 1.0f;
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
     wl_surface_destroy(t->target);
@@ -4714,6 +4723,37 @@ void State::separate(Task* t, Buffer* target, Buffer* before) {
         for (Buffer& b : old->buffers) dropBuffer(&b);
 }
 
+// Android gives no touch to a window under another app's untouchable ones when these together are more opaque than
+// kObscuringMost (InputDispatcher, computeTouchOcclusionInfo: 1 - (1 - a)(1 - b) for each uid). The desktop's programs under
+// such layers get every click, so an app's layers that lie over each other are shown no more opaque than that (mu held)
+void State::dimOverlays(Display* display) {
+    std::map<int32_t, float> alpha;   // of a window: its most opaque layer
+    std::vector<Task*> over;
+    for (auto& [id, t] : tasks)
+        if (t->layer != nullptr && t->uid != 0 && (t->input & kNotTouchable)) over.push_back(t.get()), alpha[id] = 0;
+    if (over.empty() || alphaModifier == nullptr) return;
+    for (Layer* layer : display->getOrderedLayers())
+        if (auto a = alpha.find(windowOf(layer)); a != alpha.end()) a->second = std::max(a->second, std::clamp(layer->getPlaneAlpha(), 0.0f, 1.0f));
+    std::sort(over.begin(), over.end(), [](const Task* a, const Task* b) { return a->z < b->z; });
+    for (size_t i = 0; i < over.size(); i++) {
+        Task* t = over[i];
+        float through = 1.0f;   // what the layers of its app under it let through
+        for (size_t j = 0; j < i; j++) {
+            const Task* o = over[j];
+            if (o->uid == t->uid && o->x < t->x + t->w && t->x < o->x + o->w && o->y < t->y + t->h && t->y < o->y + o->h)
+                through *= 1.0f - alpha[o->id] * o->dim;
+        }
+        const float most = std::clamp(1.0f - (1.0f - kObscuringMost) / std::max(through, 1e-3f), 0.0f, 1.0f);
+        const float dim = alpha[t->id] > most + 0.004f ? most / alpha[t->id] : 1.0f;
+        if (std::fabs(dim - t->dim) < 0.002f) continue;
+        ALOGI("hwc3-wayland: task %d: with its app's layers under it more opaque than Android allows over other apps: %.2f of its opacity",
+              t->id, static_cast<double>(dim));
+        t->dim = dim, t->dirty = true;
+        for (auto& [id, p] : planes)
+            if (p->task == t->id) p->dirty = true;
+    }
+}
+
 // a task's window as the last frame has it, in one commit of its toplevel (mu held; the window is configured): the
 // toplevel's own surface is its base (a transparent pixel, or the shadow and band of a window that decorates itself), over it
 // its planes and the target surface with the task's part of the client target while layers of the task are in it
@@ -4801,7 +4841,7 @@ void State::commit(Task* t) {
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
             wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
-            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, UINT32_MAX);
+            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, multiplier(t->dim));
             if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);   // RGB
             p->colorSurface = nullptr;
         } else {
@@ -4826,8 +4866,7 @@ void State::commit(Task* t) {
                 p->colorSurface = nullptr;
             }
             if (p->alphaSurface != nullptr)   // the plane alpha, as SurfaceFlinger's blending applies it (validateDisplay)
-                wp_alpha_modifier_surface_v1_set_multiplier(
-                        p->alphaSurface, static_cast<uint32_t>(std::lround(static_cast<double>(p->alpha) * UINT32_MAX)));
+                wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, multiplier(p->alpha * t->dim));
         }
         wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
         wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),
@@ -4854,6 +4893,8 @@ void State::commit(Task* t) {
         wl_subsurface_place_above(t->targetSub, below);
         t->order = ids;
     }
+    if (t->dim < 1.0f && t->targetAlpha == nullptr && alphaModifier != nullptr) t->targetAlpha = wp_alpha_modifier_v1_get_surface(alphaModifier, t->target);
+    if (t->targetAlpha != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(t->targetAlpha, multiplier(t->dim));
     const bool separated = t->client && t->separated && t->sheets != nullptr;
     Buffer* target = separated ? &t->sheets->buffers[t->sheets->shown]
                      : t->client && last != nullptr && last->wl != nullptr ? last : nullptr;
@@ -5418,6 +5459,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         else t->separated = false;
         t->client = client;
     }
+    s.dimOverlays(display);
     // the window whose frame tells the display's vsyncs: the one with the keyboard, else the first one shown, when this
     // frame has something for it
     State::Task* paced = nullptr;

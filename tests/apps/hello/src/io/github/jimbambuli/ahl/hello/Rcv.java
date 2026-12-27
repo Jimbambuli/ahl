@@ -23,8 +23,9 @@ public class Rcv extends BroadcastReceiver {
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
-    /** OVERLAY (window.sh): an overlay without an app window (TYPE_APPLICATION_OVERLAY), teal 200x120 at 300,200; extra remove: it goes. Extra kind: an invisible one taking no focus or touches (Waydroid #2426): clear, alpha0, zero; filter: a visible translucent red screen filter. */
+    /** OVERLAY (window.sh): an overlay without an app window (TYPE_APPLICATION_OVERLAY), teal 200x120 at 300,200; extra remove: it goes. Extra kind: an invisible one taking no focus or touches (Waydroid #2426): clear, alpha0, zero; filter: a visible translucent red screen filter; stack (composer.sh): three red ones of alpha 0.7 over each other, 200x120 at 1100,1000. */
     private static android.view.View overlay;
+    private static final java.util.List<android.view.View> stack = new java.util.ArrayList<>();
     private static void overlay(Context c, boolean remove, String kind) {
         try {
             // a window context of the overlay's type, as AOSP asks of a non-visual context that adds windows
@@ -33,7 +34,21 @@ public class Rcv extends BroadcastReceiver {
             android.view.WindowManager wm = w.getSystemService(android.view.WindowManager.class);
             if (overlay != null) wm.removeView(overlay);
             overlay = null;
-            if (!remove) {
+            for (android.view.View v : stack) wm.removeView(v);
+            stack.clear();
+            for (int i = 0; i < 3 && "stack".equals(kind) && !remove; i++) {
+                android.view.View v = new android.view.View(w);
+                v.setBackgroundColor(0xffff0000);
+                android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(200, 120, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
+                lp.alpha = 0.7f;
+                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+                lp.x = 1100;
+                lp.y = 1000;
+                wm.addView(v, lp);
+                stack.add(v);
+            }
+            if (!remove && !"stack".equals(kind)) {
                 android.view.View v = new android.view.View(w);
                 boolean whole = "clear".equals(kind) || "filter".equals(kind);
                 v.setBackgroundColor("clear".equals(kind) ? 0 : "filter".equals(kind) ? 0x60ff0000 : 0xff00838f);

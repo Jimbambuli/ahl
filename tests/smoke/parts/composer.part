@@ -1,5 +1,5 @@
 # smoke part composer: the desktop's windows whatever an app shows and whatever the desktop's compositor does (composer.sh, a KWin test
-# session behind wlfault.py): buffers it cannot read, slow GPU work, many layers, another app's task named, a layer closed by the
+# session behind wlfault.py): buffers it cannot read, slow GPU work, many layers, another app's task named, several overlays of an app over each other, a layer closed by the
 # desktop, a compositor that hangs or is started again, a modifier held while the focus comes.
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
