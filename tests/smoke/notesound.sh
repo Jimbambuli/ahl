@@ -27,6 +27,7 @@ note a-own own; note a-silent silent; { sleep 1.2; pw-dump > $O/pw.json; } & not
 note a-loop loop 6; note x2 end 4; note a-after silent
 td Mode false true
 note i-own own; td Mode false false; note x3 end 1
+sh notification post -t Markup markup '1 < 2 & <b>x</b>' >> $O/drive.txt 2>&1; sleep 1   # a text that is no markup
 # what an app gives does not come: its provider does not answer, its image is of 30000 x 30000 pixels. Another app (the shell) notifies meanwhile
 other() { local n=$(grep -c . $O/notify.log) s=$(date +%s%3N); sh notification post -t Other$1 $1 text >> $O/drive.txt 2>&1; sleep 3
   echo "$1 $((s - T0)) $(( $(date +%s%3N) - T0 ))" >> $O/times-note.txt; tail -n +$((n + 1)) $O/notify.log > $O/n-$1.txt; }
@@ -80,4 +81,5 @@ chk "an image of 30000 x 30000 pixels: the notification comes with it, smaller, 
 chk "an app whose image does not come: shown without it after 5 s, another app's notification at once" "grep -q '|Othero-late|' $O/n-o-late.txt && ! grep -q '|Note late|' $O/n-o-late.txt && grep '|Note late|' $O/n-late.txt | grep -vq image-data"
 chk "... whose sound does not come: silent after 5 s, another app's at once with its sound" "grep '|Othero-latesound|' $O/n-o-latesound.txt | grep -q sound-file && grep '|Note latesound|' $O/n-latesound.txt | grep -q suppress-sound=True"
 chk "... where Android plays: another app's sound is heard ($(lvl o-play))" "awk -v v='$(lvl o-play)' 'BEGIN {exit !(v > 0.001)}'"
+chk "a text with < and & reaches a desktop that reads markup as the same text" "grep '|Markup|' $O/notify.log | grep -qF '|1 &lt; 2 &amp; &lt;b&gt;x&lt;/b&gt;|'"
 world_end

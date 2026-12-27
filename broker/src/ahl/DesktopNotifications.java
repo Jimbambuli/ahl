@@ -354,7 +354,7 @@ final class DesktopNotifications extends NotificationListenerService {
                         (long) image.getRowBytes(), true, 8L, 4L, px.array()}));
             }
             Object[] r = b.call(SERVICE, PATH, SERVICE, "Notify", "susssasa{sv}i", str(app), replace != null ? Long.parseLong(replace) : 0L, "",
-                    str(title), str(body), actions, hints, -1L);
+                    str(title), plain(b, str(body)), actions, hints, -1L);
             return String.valueOf(((Number) r[0]).longValue());
         } catch (Dbus.Error e) {
             closed(e);
@@ -378,6 +378,12 @@ final class DesktopNotifications extends NotificationListenerService {
             done.countDown();
         });
         try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { }
+    }
+
+    /** Android's text for a service that reads the body as markup (capability "body-markup"): the same characters, no markup. */
+    private static String plain(Dbus b, String body) throws Dbus.Error {
+        if (!body.matches("(?s).*[&<>].*") || !((List<?>) b.call(SERVICE, PATH, SERVICE, "GetCapabilities", "")[0]).contains("body-markup")) return body;
+        return body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** The notification service plays the sound of a notification (capability "sound"), under its own Do Not Disturb. */
