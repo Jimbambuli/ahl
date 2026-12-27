@@ -367,11 +367,28 @@ static int32_t decode(session* s, const ahl_vaapi_msg* m) {
     return r;
 }
 
+#define DRM_R8 0x20203852u
+#define DRM_GR88 0x38385247u
+#define DRM_R16 0x20363152u
+#define DRM_GR1616 0x32335247u
+
+/* whether plane i of a picture (layers[i]: its format, chroma of 4:2:0 after the first) lies within size bytes */
+static bool plane_fits(off_t size, uint32_t i, uint32_t layer, uint32_t width, uint32_t height, uint32_t offset, uint32_t pitch) {
+    const uint32_t bytes = layer == DRM_R8 ? 1 : layer == DRM_GR88 || layer == DRM_R16 ? 2 : 4;
+    const uint64_t w = i == 0 ? width : (width + 1ull) / 2, h = i == 0 ? height : (height + 1ull) / 2;
+    return w > 0 && h > 0 && w * bytes <= pitch && offset + (h - 1) * pitch + w * bytes <= (uint64_t)size;
+}
+
 /* a VA surface on the linear dma-buf fd, one layer per plane (DRM PRIME 2: layers[i] format, offset[i], pitch[i]); 0 or -errno */
 static int32_t import_surface(int32_t fd, uint32_t va_fourcc, uint32_t rt_format, uint32_t width, uint32_t height,
                               uint32_t n, const uint32_t layers[], const uint32_t offset[], const uint32_t pitch[], VASurfaceID* out) {
     const off_t size = lseek(fd, 0, SEEK_END);
     if (size <= 0) return -EINVAL;
+    for (uint32_t i = 0; i < n; i++) {
+        if (plane_fits(size, i, layers[i], width, height, offset[i], pitch[i])) continue;
+        LOG("a buffer of %lld bytes has no plane %u of %ux%u at %u with %u bytes a row\n", (long long)size, i, width, height, offset[i], pitch[i]);
+        return -EINVAL;
+    }
     VADRMPRIMESurfaceDescriptor d = {0};
     d.fourcc = va_fourcc; d.width = width; d.height = height; d.num_objects = 1;
     d.objects[0].fd = fd; d.objects[0].size = (uint32_t)size; d.objects[0].drm_format_modifier = 0;   /* DRM_FORMAT_MOD_LINEAR */
@@ -409,11 +426,6 @@ static int32_t vpp_copy(session* s, VASurfaceID src, VASurfaceID dst, uint32_t w
     vaDestroyBuffer(display(), b);
     return r;
 }
-
-#define DRM_R8 0x20203852u
-#define DRM_GR88 0x38385247u
-#define DRM_R16 0x20363152u
-#define DRM_GR1616 0x32335247u
 
 static int32_t output(session* s, const ahl_vaapi_msg* m, int32_t fd) {
     AVFrame* f = m->id < MAX_PICTURES ? s->pictures[m->id] : NULL;
@@ -560,6 +572,8 @@ static int32_t encode(session* s, const ahl_vaapi_msg* m, int32_t fd) {
             if ((r = open_encoder(s, m)) != 0) { close_encoder(s); return r; }
             if ((r = send_packet(s, s->ctx->extradata, (uint32_t)s->ctx->extradata_size, m->tag, AHL_VAAPI_FLAG_PACKET_CONFIG)) != 0) return r;
         }
+        /* its surfaces have the first picture's size */
+        if ((int64_t)m->width != s->ctx->width || (int64_t)m->height != s->ctx->height) return -EINVAL;
         AVFrame* f = av_frame_alloc();
         if (f == NULL || av_hwframe_get_buffer(s->frames, f, 0) < 0) { av_frame_free(&f); return -ENOMEM; }
         VASurfaceID src;
