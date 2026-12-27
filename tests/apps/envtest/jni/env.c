@@ -168,11 +168,25 @@ static int32_t own_maps(void) { int32_t fd = open("/proc/self/maps", O_RDONLY); 
 #if defined(__aarch64__)
 #define REG(n) {uint64_t v = 0; got = 0; if (sigsetjmp(back, 1) == 0) __asm__ volatile("mrs %0, " #n : "=r"(v)); \
     if (got) say("C reg " #n "|signal %d code %d\n", got, got_code); else say("C reg " #n "|%llx\n", (unsigned long long)v);}
+// an instruction of each optional feature with its bit of AT_HWCAP: it runs, or raises SIGILL
+#define RUNS(name, bit, ext, insn) {got = 0; if (sigsetjmp(back, 1) == 0) __asm__ volatile(".arch armv8.5-a\n.arch_extension " ext "\n" insn "\n" \
+    ::"r"(line) : "x9", "x10", "x11", "x12", "x13", "v0", "v1", "v2", "v3", "cc", "memory"); \
+    say("C feature " name "|%s %s\n", (getauxval(AT_HWCAP) >> (bit)) & 1 ? "told" : "not told", got == 0 ? "runs" : got == SIGILL ? "SIGILL" : "other signal");}
+static void features(void) {
+    static uint64_t line[16] __attribute__((aligned(64)));
+    RUNS("aes", 3, "crypto", "aese v0.16b, v1.16b") RUNS("pmull", 4, "crypto", "pmull v0.1q, v1.1d, v2.1d") RUNS("sha1", 5, "crypto", "sha1h s0, s1") RUNS("sha2", 6, "crypto", "sha256su0 v0.4s, v1.4s")
+    RUNS("crc32", 7, "crc", "crc32x w9, w10, x11") RUNS("atomics", 8, "lse", "ldadd x9, x10, [%0]") RUNS("fphp", 9, "fp16", "fadd h0, h1, h2") RUNS("asimdhp", 10, "fp16", "fadd v0.8h, v1.8h, v2.8h")
+    RUNS("asimdrdm", 12, "rdm", "sqrdmlah v0.4s, v1.4s, v2.4s") RUNS("jscvt", 13, "fp", "fjcvtzs w9, d0") RUNS("fcma", 14, "simd", "fcadd v0.4s, v1.4s, v2.4s, #90") RUNS("lrcpc", 15, "rcpc", "ldapr x9, [%0]")
+    RUNS("dcpop", 16, "fp", "dc cvap, %0") RUNS("sha3", 17, "sha3", "eor3 v0.16b, v1.16b, v2.16b, v3.16b") RUNS("sm3", 18, "sm4", "sm3partw1 v0.4s, v1.4s, v2.4s") RUNS("sm4", 19, "sm4", "sm4e v0.4s, v1.4s")
+    RUNS("asimddp", 20, "dotprod", "sdot v0.4s, v1.16b, v2.16b") RUNS("sha512", 21, "sha3", "sha512su0 v0.2d, v1.2d") RUNS("sve", 22, "sve", "cntb x9") RUNS("asimdfhm", 23, "fp16fml", "fmlal v0.4s, v1.4h, v2.4h")
+    RUNS("uscat", 25, "lse", "mov x9, %0\nadd x9, x9, #4\nldadd x10, x11, [x9]") RUNS("ilrcpc", 26, "rcpc", "ldapur x9, [%0]") RUNS("flagm", 27, "fp", "cfinv") RUNS("sb", 29, "sb", "sb")
+}
 static void registers(void) {
     struct sigaction a = {.sa_sigaction = caught, .sa_flags = SA_SIGINFO | SA_ONSTACK}, o;
     sigaction(SIGILL, &a, &o);
     REG(ctr_el0) REG(dczid_el0) REG(cntfrq_el0) REG(fpcr) REG(fpsr)
     if (getauxval(AT_HWCAP) & (1 << 11)) { REG(midr_el1) REG(id_aa64isar0_el1) REG(id_aa64isar1_el1) REG(id_aa64pfr0_el1) REG(id_aa64pfr1_el1) REG(id_aa64mmfr0_el1) }
+    features();
     sigaction(SIGILL, &o, NULL);
     uint64_t c0, c1, f;
     struct timespec t0, t1;

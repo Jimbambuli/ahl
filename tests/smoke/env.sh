@@ -24,10 +24,14 @@ for abi in $ABIS; do
   chk "$abi: nothing of the translator's in the environment" "[ -s $N ] && ! grep -qE '^C env\\|(QT_|BERBERIS)' $N"
   chk "$abi: AT_EXECFN is the zygote's program" "grep -qE '^C auxval 31\\|[0-9a-f]+ /system/bin/app_process64\$' $N"
   chk "$abi: SIGALRM has its default action and ends a process" "has native 'C sigaction 14|default flags 0 restorer no' && has native 'C child alarm|signal 14'"
+  chk "$abi: SIGINT and SIGQUIT have their default action" "[ \$(grep -cE '^C sigaction (2|3)\\|default ' $N) = 2 ]"
   chk "$abi: a hidden field is hidden" "has java 'J hidden field|denied'"
   chk "$abi: a library loaded by its place in the APK is there, no copy in the cache" "grep -qE '^J dlopen in APK\\|APK!/lib/$abi/libenv.so\$' $J && has java 'J loaded from|APK' && has java 'J cache|[]'"
   chk "$abi: programs run after fork and vfork, 25 times each: $(grep -aE '^C v?fork exec' $N | cut -d'|' -f2 | tr '\n' ' ')" "has native 'C fork exec|25 of 25' && has native 'C vfork exec|25 of 25'"
   chk "$abi: popen's output and status" "grep -q '^C shell|uid=' $N && has native 'C popen|status 0' && has native 'C system|status 300'"
 done
+f=$O/arm64-v8a/native.txt; r=$(sed -n 's/^C reg midr_el1|//p' $f); hex() { printf '0x%x' $(( (0x${r:-0} >> $1) & $2 )); }
+chk "arm64-v8a: MIDR_EL1 ($r) names the core of /proc/cpuinfo" "grep -q '^C /proc/cpuinfo|CPU part.*: '$(hex 4 0xfff)'\$' $f && grep -q '^C /proc/cpuinfo|CPU variant.*: '$(hex 20 0xf)'\$' $f && grep -q '^C /proc/cpuinfo|CPU implementer.*: '$(hex 24 0xff)'\$' $f"
+chk "arm64-v8a: a feature AT_HWCAP tells of runs: $(grep -c '^C feature .*|told' $f)" "grep -q '^C feature .*|told runs' $f && ! grep '^C feature .*|told' $f | grep -qv 'told runs\$'"
 chk "arm64-v8a: AT_PLATFORM is aarch64" "grep -qE '^C auxval 15\\|[0-9a-f]+ aarch64\$' $O/arm64-v8a/native.txt"
 world_end
