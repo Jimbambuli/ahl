@@ -34,7 +34,7 @@ WENV="--setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus"
 fake fake1.log fprint
 WORLD_MAX_S=360 world_start $WENV
 install_apks $B/dev.apk $B/dev2.apk
-caps caps0 a-caps0.txt   # an app's process: the world does not end after 30 s without one (ahl.DeviceLife)
+caps caps0 a-caps0.txt   # an app's process: the world does not end after 5 min without one (ahl.DeviceLife)
 count 2 && echo "enrolled ok" >> $O/steps.txt
 caps caps a-caps.txt
 caps caps-noperm a-noperm.txt $P"2"

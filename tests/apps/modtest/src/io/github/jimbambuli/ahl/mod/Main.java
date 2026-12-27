@@ -83,7 +83,9 @@ public class Main extends Activity {
             case "net": net(); break;
             case "svc": startService(new Intent().setComponent(new ComponentName(pkg, "io.github.jimbambuli.ahl.mod.Svc"))); break;
             case "alarm": alarm(40000); break;
-            case "job": Job.set(this); break;
+            case "job": Job.set(this, 30000); break;
+            case "later": Job.set(this, 3600000); alarm(3600000); break;
+            case "transfer": Transfer.set(this); break;
             case "finish": new Handler().postDelayed(this::finish, 500); break;
             case "prio": case "prio100": new Thread(() -> prio(c.equals("prio") ? 10 : 100), "prio").start(); break;
             case "shell": shell(); break;

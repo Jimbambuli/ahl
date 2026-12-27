@@ -36,7 +36,7 @@ final class AppConfig {
         try {
             if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
         } catch (IOException e) { D.warn("broker: " + FILE + ": " + e); }
-        if (all.keySet().removeIf(k -> k.endsWith(" sdk")) | sizes(all)) save();
+        if (all.keySet().removeIf(k -> k.endsWith(" sdk")) | sizes(all) | all.replace(STARTER + " background", "1", "always")) save();   // ("1": an older version's switch)
         return all;
     }
     /** A phone's or tablet's screen of an older version (key window) becomes the window's size. */
@@ -104,7 +104,9 @@ final class AppConfig {
         return v == null || v.startsWith("BUTTON_") ? null : v;
     }
 
-    static boolean background() { return get(STARTER, "background") != null; }
+    private static final java.util.List<String> BACKGROUND = java.util.List.of("30", "60", "120", "300", "600", "1800", "3600", "7200", "14400", "28800", "always");
+    /** How long AHL goes on without an open app (ahl.DeviceLife): seconds, or always. */
+    static String background() { String v = get(STARTER, "background"); return v == null ? "300" : v; }
     /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs); at the world's start also AHL_LOGS=verbose, until the setting changes. */
     static void logs(boolean start) {
         D.verbose = "verbose".equals(get(STARTER, "logs")) || start && "verbose".equals(System.getenv("AHL_LOGS"));
@@ -125,7 +127,7 @@ final class AppConfig {
             case "backswipe": ok = v.equals("1") && pkg.equals(STARTER); break;
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
-            case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
+            case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
@@ -272,7 +274,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());

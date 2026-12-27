@@ -119,7 +119,12 @@ page desktop dk-; note "downloads before $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" off 20 && note "downloads off"; sleep 1; note "downloads after $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" null 20 && note "downloads on"
 note "documents $(txt folder_documents | tr '\n' '|')"
-taprow background_services; awaitv "cfg $P background" 1 20 && note "background on"; taprow background_services; awaitv "cfg $P background" null 20 && note "background off"
+note "background at first $(cfg $P background) $(txt background_value)"
+taprow background_time; awaitv "cfg $P background" 1800 20; sleep 1; note "background middle $(txt background_value)|$(txt background_hint)"; shot background   # its middle: the sixth of eleven choices
+slide() { local v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/background_time)) l=$(xof background_time); sh input tap $(( ${v[0]} + $1 * (${v[0]} - l - $(( (${v[0]} - l) / 20 )) ) )) ${v[1]} >> $O/drive.txt 2>&1; }   # -1 | 1: a tap at its left, right end
+slide 1; awaitv "cfg $P background" always 20; sleep 1; note "background right $(txt background_value)|$(txt background_hint)"; shot background-always
+slide -1; awaitv "cfg $P background" 30 20; sleep 1; note "background left $(txt background_value)"
+timeout 60 bash $B/box.sh am config put $P background 300 >> $O/drive.txt 2>&1
 taprow add_widget; sleep 2; note "add widget $(dumpsys activity activities 2> /dev/null | grep -m1 -oE 'ResumedActivity.*' | grep -oE '[a-z.]+/[A-Za-z.]+')"; shot widget; key 4; awaitv top $P 20
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
@@ -207,7 +212,8 @@ chk "Privacy: the location's answer (not asked: no desktop's location service in
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
-chk "Desktop: the background on and off (the starter's background)" "st 'background on' && st 'background off'"
+chk "Desktop: how long AHL goes on without an open app: 5 minutes, then the slider's middle, right and left, and what it says" \
+  "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*do not arrive until' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && st 'background left 30 seconds'"
 chk "Desktop: «Add widget…» opens Android's widget picker" "st 'add widget com.android.settings/.AppWidgetPickActivity'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"

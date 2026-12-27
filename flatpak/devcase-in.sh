@@ -357,6 +357,7 @@ case $C in
       sh package install -S $(stat -c %s $A/hello.apk) < $A/hello.apk > $O/install.txt 2>&1
       { sh package grant $P android.permission.CAMERA; sh appops set $P RUN_ANY_IN_BACKGROUND ignore; sh settings put global ahl_idleend 7
         sh appops note $P VIBRATE; } > $O/set.txt 2>&1
+      timeout 60 bash $B/box.sh am config put io.github.jimbambuli.ahl.settings background 30 > /dev/null 2>&1   # the shortest time without an open app
       sh activity start-activity -W -n $P/.Main > $O/start.txt 2>&1
       for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
       sh activity force-stop $P >> $O/set.txt 2>&1; fi   # its use (UsageStatsService)

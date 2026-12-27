@@ -2,7 +2,6 @@ package ahl;
 
 import android.app.ActivityManager;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.IBinder;
 import android.os.ServiceManager;
@@ -10,17 +9,15 @@ import android.os.SystemClock;
 import com.android.server.LocalServices;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** How long the device-ART broker lives: AOSP's services keep their own state, the broker only asks them through their own interfaces whether anything is left to do, for as long as a device would stay on for it (an app process, scheduled alarms and jobs, BOOT_COMPLETED receivers). */
+/** How long the device-ART broker lives: while an app is open (a task, a foreground service, a transfer the user started) or an alarm of the user is set, then for as long as AHL Settings says (AppConfig.background). AOSP's services keep their own state, the broker only asks them through their own interfaces. */
 final class DeviceLife {
-    static final long IDLE_MS = 30000, POLL_MS = 5000;
+    static final long POLL_MS = 5000;
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "broker life");
         t.setDaemon(true);
@@ -28,8 +25,8 @@ final class DeviceLife {
     });
     private static long quietSince;
     private static String lastReason;
-    // the last survey (check, on TIMER): why the broker stays for the user ("" none), for scheduled work, the autostart entry
-    private static String user, scheduled;
+    // the last survey (check, on TIMER): the open app ("" none), the user's alarm ("" none), the autostart entry
+    private static String user, alarm;
     private static boolean boot;
     private static volatile boolean ending;
     // init waits 5 s for the broker (device-world.sh)
@@ -42,54 +39,42 @@ final class DeviceLife {
 
     private static void check() {
         if (ending) return;
-        String reason;
-        boolean update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
+        String reason, keep = AppConfig.background();
+        boolean always = keep.equals("always"), update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
         try {
-            survey();
-            reason = !user.isEmpty() || update ? user : scheduled;
-            Autostart.set(boot, AppConfig.background(), false);
+            survey(always);
+            reason = !user.isEmpty() || update ? user : always ? "always (AHL Settings)" : alarm;
+            Autostart.set(boot, always, false);
         } catch (Throwable e) {
             reason = "no answer: " + e;   // stays: better a broker too many than an app's work lost
         }
         if (update && reason.isEmpty()) reason = end(true);
-        String said = (reason.isEmpty() ? "nothing to do" : "stays, " + reason) + (boot ? "; with the session" : "");
+        String said = (reason.isEmpty() ? "nothing to do, ends after " + keep + " s" : "stays, " + reason) + (boot ? "; with the session" : "");
         if (!said.equals(lastReason)) D.warn("broker: " + said);   // (always logged: why the world stays)
         lastReason = said;
         long now = SystemClock.elapsedRealtime();
         if (!reason.isEmpty()) { quietSince = 0; return; }
         if (quietSince == 0) quietSince = now;
-        if (now - quietSince >= IDLE_MS) end(false);
+        if (now - quietSince >= Long.parseLong(keep) * 1000) end(false);
     }
 
-    /** Why the broker stays: user, scheduled; boot: the autostart entry stands. An app process is work while AMS ranks it above cached or while the app has a task (also in the background); a cached process without a task is no work. */
-    private static void survey() throws Exception {
-        user = ""; scheduled = ""; boot = AppConfig.background();
-        if (boot) scheduled = "background";
+    /** Why the broker stays: user, alarm; boot: the autostart entry stands. An app is open while it has a task (also a minimized one) or a foreground service (music, a call, navigation; Telecom's delegate too); a process alone, a planned job or alarm is no open app. */
+    private static void survey(boolean always) throws Exception {
+        user = ""; alarm = ""; boot = always;
         com.android.server.am.ActivityManagerService ams = SystemServices.ams;
-        android.content.pm.ResolveInfo h = SystemServices.ctx.getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
-        String home = h == null || h.activityInfo == null ? null : h.activityInfo.packageName;
         java.util.Set<String> tasks = new java.util.HashSet<>();
         for (ActivityManager.RunningTaskInfo t : ams.getTasks(Integer.MAX_VALUE))
             if (t.baseActivity != null && t.configuration.windowConfiguration.getActivityType() != android.app.WindowConfiguration.ACTIVITY_TYPE_HOME) tasks.add(t.baseActivity.getPackageName());
-        Map<String, Boolean> system = new HashMap<>();
         for (ActivityManager.RunningAppProcessInfo p : ams.getRunningAppProcesses()) {
             if ((p.flags & android.app.RunningAppProcessInfo.FLAG_PERSISTENT) != 0 || p.pkgList == null) continue;
-            java.util.List<String> pkgs = java.util.Arrays.asList(p.pkgList);
-            boolean task = false, own = true;
-            for (String n : pkgs) { task |= tasks.contains(n); own &= system(n, system); }
-            if (!task && (own || pkgs.contains(home) || p.importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED)) continue;
-            user = "app process " + p.processName + " pid " + p.pid + (task ? " (a task)" : " (importance " + p.importance + ")");
+            if (java.util.Collections.disjoint(tasks, java.util.Arrays.asList(p.pkgList))) continue;
+            user = "app process " + p.processName + " pid " + p.pid + " (a task)";
             break;
         }
         if (user.isEmpty()) for (ActivityManager.RunningServiceInfo s : ams.getServices(Integer.MAX_VALUE, 0))
             if (s.foreground && (s.flags & ActivityManager.RunningServiceInfo.FLAG_PERSISTENT_PROCESS) == 0) { user = "foreground service " + s.service.flattenToShortString(); break; }
-        alarms(dumpBytes("alarm", "--proto"), system);
-        jobs(dumpBytes("jobscheduler", "--proto"), system);
-    }
-
-    private static void scheduled(String what, String pkg, boolean back) {
-        if (scheduled.isEmpty()) scheduled = what;
-        if (back || pkg != null && receivesBoot(pkg)) boot = true;
+        if (user.isEmpty()) { String job = userJob(dumpBytes("jobscheduler", "--proto")); if (job != null) user = "a transfer of " + job; }
+        alarms(dumpBytes("alarm", "--proto"));
     }
 
     private static boolean receivesBoot(String pkg) {
@@ -98,24 +83,13 @@ final class DeviceLife {
                 && !pm.queryBroadcastReceivers(new Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(pkg), PackageManager.MATCH_DIRECT_BOOT_AWARE | PackageManager.MATCH_DIRECT_BOOT_UNAWARE).isEmpty();
     }
 
-    /** the system itself: "android", a package of the system uid or one whose code is on the system partitions (not an update under /data/app); they run as long as the system does, their alarms and jobs are the device's own */
-    private static boolean system(String pkg, Map<String, Boolean> known) {
-        return known.computeIfAbsent(pkg, p -> {
-            try {
-                ApplicationInfo a = SystemServices.ctx.getPackageManager().getApplicationInfo(p, PackageManager.MATCH_ANY_USER);
-                return (a.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == ApplicationInfo.FLAG_SYSTEM
-                        || a.uid == android.os.Process.SYSTEM_UID;
-            } catch (PackageManager.NameNotFoundException e) { return true; }
-        });
-    }
-
     /** the system's clock app (android.provider.AlarmClock): its alarms are the user's, a running timer's is no alarm clock (AlarmClockInfo) */
     private static boolean clock(String pkg) {
         return !SystemServices.ctx.getPackageManager().queryIntentActivities(new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).setPackage(pkg), 0).isEmpty();
     }
 
-    /** The pending alarms of apps and of the user (AlarmManagerServiceDumpProto.pending_alarms): their package from the PendingIntent's record. An alarm with a listener ends with its process (AlarmManagerService removes it when the listener dies), so it is no work. */
-    private static void alarms(byte[] b, Map<String, Boolean> system) {
+    /** The user's alarms among the pending ones (AlarmManagerServiceDumpProto.pending_alarms): alarm clocks of any app (AlarmClockInfo) and the clock app's timers; their package from the PendingIntent's record. An app that sets its alarms again at BOOT_COMPLETED gets the autostart entry. */
+    private static void alarms(byte[] b) {
         Proto top = new Proto(b, 0, b.length);
         while (top.next()) {
             if (top.field != 42 || top.wire != 2) { top.skip(); continue; }
@@ -132,33 +106,38 @@ final class DeviceLife {
             if (target == null) continue;
             Matcher m = RECORD.matcher(target);
             String pkg = m.find() ? m.group(1) : null;
-            if (pkg == null || alarmClock || !system(pkg, system) || clock(pkg)) scheduled("alarm of " + (pkg == null ? target : pkg) + " in " + in / 1000 + " s", pkg, false);
+            if (!alarmClock && (pkg == null || !clock(pkg))) continue;
+            if (alarm.isEmpty()) alarm = "alarm of " + (pkg == null ? target : pkg) + " in " + in / 1000 + " s";
+            if (pkg != null && receivesBoot(pkg)) boot = true;
         }
     }
     private static final Pattern RECORD = Pattern.compile("^PendingIntentRecord\\{[0-9a-f]+ ([^ /}]+)");
 
-    /** The registered jobs of apps (JobSchedulerServiceDumpProto.registered_jobs): their package; a persisted one comes back from JobStore after the world's end. */
-    private static void jobs(byte[] b, Map<String, Boolean> system) {
+    /** The package of a running job that is a foreground service in effect, with its notification (JobSchedulerServiceDumpProto.registered_jobs): a transfer the user started (JobInfo.setUserInitiated), DownloadManager's; or null. Other jobs wait for the next start. */
+    private static String userJob(byte[] b) {
         Proto top = new Proto(b, 0, b.length);
         while (top.next()) {
             if (top.field != 3 || top.wire != 2) { top.skip(); continue; }
             Proto job = top.message();
-            String pkg = null; boolean persisted = false;
+            String pkg = null; long flags = 0; boolean active = false;
             while (job.next()) {
-                if (job.field == 2 && job.wire == 2) {
+                if (job.field == 6 && job.wire == 0) active = job.varint() != 0;
+                else if (job.field == 2 && job.wire == 2) {
                     Proto d = job.message();
                     while (d.next()) {
                         if (d.field == 5 && d.wire == 2) pkg = d.string();
                         else if (d.field == 6 && d.wire == 2) {
                             Proto i = d.message();
-                            while (i.next()) if (i.field == 5 && i.wire == 0) persisted = i.varint() != 0; else i.skip();
+                            while (i.next()) if (i.field == 7 && i.wire == 0) flags = i.varint(); else i.skip();
                         } else d.skip();
                     }
                 } else job.skip();
             }
-            if (pkg != null && !system(pkg, system)) scheduled("job of " + pkg + (persisted ? " (persisted)" : ""), pkg, persisted);
+            if (active && (flags & FOREGROUND_JOB) != 0) return pkg;
         }
+        return null;
     }
+    private static final long FOREGROUND_JOB = 1 << 5 | 1 << 0;   // JobInfo.FLAG_USER_INITIATED, FLAG_WILL_BE_FOREGROUND (hidden)
 
     private static byte[] dumpBytes(String name, String... args) throws Exception {
         IBinder b = ServiceManager.getService(name);
@@ -175,7 +154,7 @@ final class DeviceLife {
     private static String end(boolean update) {
         int l = nLock(System.getenv("AHL_RUN") + "/cmd.lock");
         if (l < 0) return update ? "a command runs, the new version waits" : "";
-        D.log("broker: " + (update ? "a new version takes over, ends" : "nothing to do for " + IDLE_MS / 1000 + " s, ends"));
+        D.log("broker: " + (update ? "a new version takes over, ends" : "nothing to do for " + AppConfig.background() + " s, ends"));
         if (!update) Autostart.set(false, false, true);
         ending = true;
         // notifications and command sockets go first: a command meanwhile waits for the end (cmd.lock stays held) and starts the next world. The desktop bridge stays for the shutdown, as at `ahl stop`; the next broker replaces its socket
