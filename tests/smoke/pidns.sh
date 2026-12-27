@@ -196,12 +196,17 @@ if [ "$mode" = in ]; then
   sh package clear $A >> $O/start.txt 2>&1; left clear
   sh package uninstall $A >> $O/start.txt 2>&1; left uninstall
   # a process of the system's packages dies (killed, as above): its record of the end (dumpsys activity exit-info)
-  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-4.txt 2>&1
-  read -r SK SKN SKU < <(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-4.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | grep -v '/1000$' | sed 's/^\([0-9]*\):\([^/]*\)\/u0a\([0-9]*\)$/\1 \2 \3/' | awk 'NF == 3' | head -1)
-  if [ -n "$SK" ]; then kill -KILL $SK
-    for i in $(seq 100); do grep -aqE "Process $SKN \\(pid $SK\\) has died" $O/logcat.txt && break; sleep 0.1; done
+  # (one that ActivityManagerService ends itself at that moment, as an empty process too many, is none: another one)
+  for i in 1 2 3; do
+    timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-4.txt 2>&1
+    read -r SK SKN SKU < <(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-4.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | grep -v '/1000$' | sed 's/^\([0-9]*\):\([^/]*\)\/u0a\([0-9]*\)$/\1 \2 \3/' | awk 'NF == 3' | head -1)
+    [ -n "$SK" ] || break
+    kill -KILL $SK
+    for j in $(seq 100); do grep -aqE "Process $SKN \\(pid $SK\\) has died|Killing $SK:$SKN/" $O/logcat.txt && break; sleep 0.1; done
+    grep -aqF "Killing $SK:$SKN/" $O/logcat.txt && continue
     sleep 1   # the zygote's report is joined to the record (AppExitInfoTracker's handler)
-    echo "syskill $SK $SKN uid $((10000 + SKU)) died $(grep -aqE "Process $SKN \\(pid $SK\\) has died" $O/logcat.txt && echo yes || echo no)" >> $O/ns.txt; fi
+    echo "syskill $SK $SKN uid $((10000 + SKU)) died $(grep -aqE "Process $SKN \\(pid $SK\\) has died" $O/logcat.txt && echo yes || echo no)" >> $O/ns.txt; break
+  done
   timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info > $O/exit-sys.txt 2>&1
   lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt; lines $S1 > $O/share-1.txt; lines $S2 > $O/share-2.txt
   : > $O/in-done; exit 0
