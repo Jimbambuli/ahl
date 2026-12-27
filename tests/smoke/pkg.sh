@@ -15,6 +15,7 @@ rm -f $O/*.log $O/shot-*.png $O/drive-*.txt
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config
 export XDG_CACHE_HOME=$RUN/home/.cache QT_QPA_PLATFORM=wayland LANG=${LANG:-C.UTF-8}
 export AHL_HOME=$RUN/ahl AHL_OUT=$O/hooks AHL_INPUT=${AHL_INPUT-} AHL_PIPEWIRE=${AHL_PIPEWIRE-}
+export AHL_LOGS=${AHL_LOGS-verbose}   # as build sets it: a part started alone reads the same lines
 export AHL_SPLASH=${AHL_SPLASH-0}   # ahl's splash screen only where a test asks for it (part splash)
 cat > $RUN/inner.sh <<IN
 if [ "${AHL_TEST_COMPOSITOR:-kwin}" = mutter ]; then mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahl --virtual-monitor ${W}x${H}@60 > $O/kwin.log 2>&1 &

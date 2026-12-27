@@ -24,6 +24,7 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
     unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
     unset XDG_DOWNLOAD_DIR XDG_DOCUMENTS_DIR XDG_PICTURES_DIR XDG_MUSIC_DIR XDG_VIDEOS_DIR; export XDG_CONFIG_HOME=$O/home/.config   # never the user's folders
   fi
+  export AHL_LOGS=${AHL_LOGS-verbose}   # as build sets it: a part started alone reads the same lines
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
   trap world_reap EXIT
 }
