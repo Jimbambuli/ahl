@@ -172,6 +172,14 @@ print(open("/s/0/Download/a.txt").read(), flush=True)"""], wait=False)
     r = [p.stdout.readline().strip()]; open(LOWER + "/0/Download/a.txt", "w").write("other"); time.sleep(1.2); p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip())
     open(LOWER + "/0/Download/a.txt", "w").write("much longer"); time.sleep(1.2); p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip()); p.communicate(timeout=20)
     chk("what the desktop writes the app reads 1.2 s later, of the same length too", r == ["hello", "other", "much longer"], str(r))
+    p = app(["""import os, time
+f = "/s/0/Download/a.txt"; n = os.stat(f).st_size; print("x", flush=True)
+for i in range(5):
+    while os.stat(f).st_size == n: time.sleep(0.005)
+    n = os.stat(f).st_size; print(time.time(), flush=True)"""], wait=False); p.stdout.readline(); r = []
+    for i in range(5): time.sleep(0.13 * i); t = time.time(); open(LOWER + "/0/Download/a.txt", "a").write("!"); r.append(float(p.stdout.readline()) - t)
+    p.communicate(timeout=20); open(LOWER + "/0/Download/a.txt", "w").write("much longer")
+    chk("... an app that looks at it all the while sees the desktop's change within a second", max(r) < 1.05, " ".join(f"{x:.2f}" for x in r)); time.sleep(1.2)
     # two apps have one file open: 200 times one writes and the other, whose page cache has it, reads at once
     open(LOWER + "/0/Download/both", "w").write("0" * 10)
     w = app(["""import os, sys
