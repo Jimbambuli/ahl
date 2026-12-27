@@ -358,12 +358,12 @@ final class Shell {
     /** AHL Settings downloads and installs it and tells how it ended, 15 minutes at most. */
     private static int setup(String name) throws Exception {
         java.util.concurrent.LinkedBlockingQueue<String> outcome = new java.util.concurrent.LinkedBlockingQueue<>();
-        android.os.HandlerThread t = new android.os.HandlerThread("setup");
-        t.start();
-        android.os.Messenger answer = new android.os.Messenger(new android.os.Handler(t.getLooper(), m -> outcome.add(String.valueOf(m.getData().getString("outcome")))));
+        // on the binder thread: a HandlerThread sets its priority, which ends this process where it runs with a raised niceness
+        android.os.Messenger answer = new android.os.Messenger(new android.os.IMessenger.Stub() {
+            @Override public void send(android.os.Message m) { outcome.add(String.valueOf(m.getData().getString("outcome"))); }
+        });
         int r = launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", name).putExtra("answer", answer), AppConfig.STARTER);
         String end = r != 0 ? null : outcome.poll(15, java.util.concurrent.TimeUnit.MINUTES);
-        t.quit();
         if (r != 0) return r;
         log(end == null ? "setup " + name + ": no outcome within 15 minutes (see AHL Settings)" : end);
         return end != null && end.endsWith(": done") ? 0 : 1;
