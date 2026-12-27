@@ -796,7 +796,7 @@ struct WaylandFrameComposer::State {
         double slant = 0, start = 0, scaleOf = 1, r = 0;   // r: the radius now; slant: the angle at the gesture's begin; start: the stroke's radius there
         bool pending = false;      // to is not shown yet
         int64_t next = 0;          // no step before this
-        int64_t settle = 0;        // the last place once more then (0: done): the app's resampling ran ahead of it
+        int64_t settle = 0;        // the last place again then (0: done): the app's resampling ran ahead of it
         const char* ending = nullptr;   // the gesture ended; the fingers lift once they are there
         int32_t trackingId = 0;
     } two;
@@ -806,7 +806,7 @@ struct WaylandFrameComposer::State {
     void fingersTick(int64_t now);
     bool fingersBusy(int64_t now) const { return two.on && (!two.started || two.pending || now < two.next); }
     void fingersEnd(const char* why);
-    void fingersPut(double r);
+    void fingersPut(double r, int32_t aside = 0);
     void fingersLift();
     double fingersRoom(double cx, double cy, double a);
     double fingersLow();
@@ -2498,8 +2498,8 @@ double State::fingersLow() {
     const bool large = it != tasks.end() && std::min(it->second->w, it->second->h) / pixelsPerDp(two.task) >= kLargeSwDp;
     return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * kNoOpDpi / 2 + 1;
 }
-// both fingers r from the centre of two.at: down (new tracking ids) or moved there
-void State::fingersPut(double r) {
+// both fingers r from the centre of two.at: down (new tracking ids) or moved there; aside: both this many units to the right
+void State::fingersPut(double r, int32_t aside) {
     const bool fresh = !two.down;
     on(kGestures, two.task);
     if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
@@ -2508,7 +2508,7 @@ void State::fingersPut(double r) {
         const double x = two.at.cx + sign * r * std::cos(two.at.a), y = two.at.cy + sign * r * std::sin(two.at.a);
         input(kGestures, EV_ABS, ABS_MT_SLOT, i);
         if (fresh) input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId + i);
-        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
+        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)) + aside);
         input(kGestures, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
     }
     sync(kGestures);
@@ -2586,7 +2586,8 @@ void State::fingersTick(int64_t now) {
     if (!two.started || two.pending) {
         fingersStep(now);
     } else if (two.settle != 0 && now >= two.settle) {
-        fingersPut(two.r);
+        // one unit towards the middle, as far apart: AOSP's InputConsumer keeps its resampled place while a finger's stays the same
+        fingersPut(two.r, two.at.cx < displayWidth / 2.0 ? 1 : -1);
         two.settle = 0;
     } else if (two.settle == 0 && two.ending != nullptr) {
         fingersEnd(two.ending);
