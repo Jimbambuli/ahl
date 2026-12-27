@@ -83,7 +83,7 @@ if [ -n "$Hh" ]; then
   input abs $CX $CY sleep 300
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click                 # the reference: the mouse there
   mark; input tdown 0 $CX $CY tframe sleep 80 tup 0 tframe sleep 300; keep tap                            # a tap there
-  # two fingers apart, from more than AOSP's minimum scaling span on (32 mm from sw600dp on: 403 px)
+  # two fingers apart, from more than AOSP's minimum scaling span on (32 mm from sw600dp on: 202 px)
   mark; a=(tdown 0 $((CX - 220)) $CY tframe sleep 60 tdown 1 $((CX + 220)) $CY tframe sleep 60)
   for i in 1 2 3 4 5 6 7 8 9 10; do a+=(tmove 0 $((CX - 220 - 16 * i)) $CY tmove 1 $((CX + 220 + 16 * i)) $CY tframe sleep 20); done
   input "${a[@]}" sleep 60 tup 1 tframe sleep 60 tup 0 tframe sleep 300; keep two
@@ -96,11 +96,12 @@ if [ -n "$Hh" ]; then
   shell config put $P mouse 1 > $O/config-mouse.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1; shell start $P > $O/start2.txt 2>&1
   waitfor "hwc3-wayland: task [0-9]+: app $P " 20 2; T2=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
   waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 20; sleep 2; shot finger; read -r X2 Y2 W2 H2 < <(area finger)
-  [ -n "$H2" ] && { mark; input abs $((X2 + W2 / 2)) $((Y2 + H2 / 2)) sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 200 \
+  [ -n "$H2" ] && { mark; input abs $((X2 + W2 / 2)) $((Y2 + H2 / 2 + 9)) abs $((X2 + W2 / 2)) $((Y2 + H2 / 2)) sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 200 \
     tdown 0 $((X2 + W2 / 2)) $((Y2 + H2 / 2)) tframe sleep 60 tup 0 tframe sleep 300; keep finger; }
   if [ -n "$H2" ]; then
     FX=$((X2 + W2 / 2)); FY=$((Y2 + H2 / 2)); FO=$((X2 - 60)); [ $FO -gt 0 ] || FO=$((X2 + W2 + 60))
     mark; input abs $FX $FY sleep 200 btn 273 1 sleep 60 btn 273 0 sleep 300; keep fright
+    mark; input btn 272 1 sleep 40 abs $((FX + 2)) $FY sleep 20 abs $((FX + 3)) $((FY + 2)) sleep 40 btn 272 0 sleep 300 abs $FX $FY sleep 200; keep ftap
     mark; input btn 274 1 sleep 60 btn 274 0 sleep 300; keep fmiddle
     mark; input btn 276 1 sleep 60 btn 276 0 sleep 300; keep fforward
     mark; input wheel 1 sleep 300; keep fwheel
@@ -162,7 +163,7 @@ chk "... apart as the desktop's fingers: ratio $(ratio two) (440 -> 760 px)" "ne
 chk "... AOSP's ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/two.txt), $(grep 'scale end' $O/two.txt | tail -1)" \
   "grep -q 'scale begin' $O/two.txt && grep 'scale end' $O/two.txt | awk '{exit !(\$4 > 1.3)}'"
 chk "the app's window has its kept size from the start: AOSP's minimum scaling span of a window from sw600dp on, 32 mm ($(grep -m1 -o 'window sw.*' $L))" \
-  "grep -qE 'GEST *: window sw [6-9][0-9][0-9] minimum scaling span 403\$' $L"
+  "grep -qE 'GEST *: window sw [6-9][0-9][0-9] minimum scaling span 202\$' $L"
 if [ $C = kwin ]; then
   chk "the compositor cancels the points: ACTION_CANCEL with FLAG_CANCELED ($(grep -m1 ACTION_CANCEL $O/cancel.txt | grep -oE 'flags 0x[0-9a-f]+')), no UP" \
     "grep -q 'touch ACTION_CANCEL n 1 touchscreen.* flags 0x20 ' $O/cancel.txt && ! grep -q 'touch ACTION_UP' $O/cancel.txt && grep -q 'touch cancelled by the compositor: 1 points' $O/cancel.bridge"
@@ -174,22 +175,29 @@ chk "the mouse beside it: a click after the touches is the mouse's ($(down click
 chk "the gestures beside it: Ctrl + wheel is one stroke of the gesture touch screen ($(grep -c 'two fingers turn' $O/zoom.txt))" \
   "[ \$(grep -c 'two fingers turn' $O/zoom.txt) = 1 ] && grep 'touch ACTION_POINTER_DOWN' $O/zoom.txt | grep -q 'dev AHL_Wayland_gestures '"
 chk "the app's setting \"mouse as touch\": a click a finger of the gesture touch screen, a touch the touch screen's" \
-  "grep -q '^touch ACTION_DOWN n 1 touchscreen .* tool 1 buttons 0 dev AHL_Wayland_gestures ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* tool 1 buttons 0 dev AHL_Wayland_gestures ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
+  "grep -q '^touch ACTION_DOWN n 1 touchscreen .* tool 1 buttons 0 .* dev AHL_Wayland_gestures ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* tool 1 buttons 0 .* dev AHL_Wayland_gestures ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
 # the events of STEP in short, without moves: h+ h- (hover enter, exit), D U C (touch down, up, cancel), each with m (mouse) or f (finger, tool 1 without buttons)
 seq_() { awk '{k = ""} /^hover ACTION_HOVER_ENTER/ {k = "h+"} /^hover ACTION_HOVER_EXIT/ {k = "h-"} /^touch ACTION_DOWN/ {k = "D"} /^touch ACTION_UP/ {k = "U"} /^touch ACTION_CANCEL/ {k = "C"}
     k != "" {w = "?"; if (/ mouse .* tool 3 /) w = "m"; if (/ touchscreen .* tool 1 buttons 0 /) w = "f"; printf "%s%s%s", s, k, w; s = " "}' $O/$1.txt 2>/dev/null; }
 chk "... the mouse's hover ends before the finger and comes back after it ($(seq_ finger))" "seq_ finger | grep -qE 'h-m Df Uf h\\+m'"
+chk "... a click with three pixels of motion stays a tap, no scroll (AOSP's slop: $(grep -m1 -oE 'slop [0-9]+' $L))" \
+  "grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/ftap.txt && grep -qx 'onSingleTapUp touchscreen' $O/ftap.txt && ! grep -q onScroll $O/ftap.txt"
+# a contact of 7 mm of at most 30 at the display's 160 dpi
+touching="major 44.0 minor 44.0 size 0.233 pressure 1.00"
+chk "a finger has a contact: 7 mm, by the mouse and on the touch screen ($(grep -m1 -oE 'major.*pressure [0-9.]+' $O/finger.txt))" \
+  "[ \$(grep '^touch ACTION_DOWN n 1 touchscreen' $O/finger.txt | grep -c '$touching') = 2 ] && grep '^touch ACTION_POINTER_DOWN' $O/fzoom.txt | grep -q '$touching'"
+chk "the display's xdpi and ydpi are its density ($(grep -m1 -oE 'display density.*' $L))" "grep -qE 'GEST *: display density 160 xdpi 160.0 ydpi 160.0 slop 8\$' $L"
 chk "... the right button is the mouse's ($(seq_ fright), $(grep -m1 -oE 'tool 3 buttons 2' $O/fright.txt))" "seq_ fright | grep -qE 'Dm Um h\\+m\$' && grep -q '^touch ACTION_DOWN n 1 mouse .* tool 3 buttons 2 ' $O/fright.txt && ! grep -q touchscreen $O/fright.txt"
 chk "... so is the middle one ($(seq_ fmiddle))" "seq_ fmiddle | grep -qE 'Dm Um h\\+m\$' && grep -q '^touch ACTION_DOWN n 1 mouse .* tool 3 buttons 4 ' $O/fmiddle.txt"
 chk "... the forward button is Android's key, no touch ($(grep -m1 '^key' $O/fforward.txt))" "grep -qx 'key down 125' $O/fforward.txt && grep -qx 'key up 125' $O/fforward.txt && ! grep -q '^touch' $O/fforward.txt"
 chk "... the wheel is the mouse's ($(grep -m1 '^wheel' $O/fwheel.txt))" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* tool 3 buttons 0 meta 0x0\$' $O/fwheel.txt && ! grep -q '^touch' $O/fwheel.txt"
 chk "... Ctrl + wheel stays one stroke of two fingers, no wheel ($(grep -c 'two fingers turn' $O/fzoom.txt))" "[ \$(grep -c 'two fingers turn' $O/fzoom.txt) = 1 ] && ! grep -q '^wheel' $O/fzoom.txt"
-chk "... a drag with the wheel and the forward button in it: one touch, not cancelled, the key arrives ($(seq_ fdrag))" "seq_ fdrag | grep -qE 'h-m Df Uf h\\+m' && [ \$(grep -c ACTION_DOWN $O/fdrag.txt) = 1 ] && grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/fdrag.txt && ! grep -q ACTION_CANCEL $O/fdrag.txt && grep -qx 'key down 125' $O/fdrag.txt"
+chk "... the wheel and the forward button during a drag: neither ends the touch, no key comes late ($(seq_ fdrag))" "seq_ fdrag | grep -qE 'h-m Df Uf h\\+m' && [ \$(grep -c ACTION_DOWN $O/fdrag.txt) = 1 ] && grep -q '^touch ACTION_MOVE n 1 touchscreen' $O/fdrag.txt && ! grep -q ACTION_CANCEL $O/fdrag.txt && ! grep -qE '^(key|wheel)' $O/fdrag.txt"
 chk "... the right button during the touch: Android cancels the touch, the mouse's click goes on, the finger does not come back ($(seq_ fsecond))" "seq_ fsecond | grep -qE 'Df Cf (h\\+m h-m )?Dm Um' && ! seq_ fsecond | grep -q Uf"
 chk "... the left button during a right click: Android cancels the click, the touch goes on to its end ($(seq_ fafter))" "seq_ fafter | grep -qE 'Dm Cm Df Uf' && ! seq_ fafter | grep -qE 'Um|Cf'"
 chk "... dragged out of the window and let go there: one touch with its end, hover again once back ($(seq_ fout))" "seq_ fout | grep -qE 'Df Uf' && [ \$(seq_ fout | grep -o Df | wc -l) = 1 ] && seq_ fout | grep -qE 'h\\+m\$'"
 chk "... another app takes the focus meanwhile: the touch has one end ($(seq_ ffocus))" "[ \$(seq_ ffocus | grep -o 'Df' | wc -l) = 1 ] && [ \$(seq_ ffocus | grep -oE '[UC]f' | wc -l) = 1 ]"
-chk "the default: off for an app, on for a game (its category), as the settings page gets it" "grep -qx 'mouse_touch=false' $O/config-default.txt && grep -qx 'mouse_touch=true' $O/config-game.txt && ! grep -q '^mouse=' $O/config-game.txt"
+chk "the default: off for an app, on for a game (its category), as the settings page gets it" "grep -qx 'mouse_touch=false' $O/config-default.txt && grep -qx 'mouse_touch=true' $O/config-game.txt && grep -qx 'mouse=null' $O/config-game.txt"
 chk "... the game's left button is a finger from the start ($(seq_ game))" "seq_ game | grep -q 'Df Uf' && ! seq_ game | grep -q Dm"
 chk "... the user's choice goes before it: off, the mouse ($(seq_ game0))" "grep -qx 'mouse_touch=false' $O/config-game0.txt && grep -qx 'mouse=0' $O/config-game0.txt && seq_ game0 | grep -q 'Dm Um' && ! seq_ game0 | grep -q Df"
 chk "the world's features at a start without touch on the seat: faketouch, no touchscreen (the seat helper: '$(cat $O/seat-before.txt)')" \

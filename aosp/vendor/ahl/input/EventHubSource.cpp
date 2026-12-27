@@ -88,6 +88,7 @@ struct WireEvent {
 
 constexpr int32_t kTouch = 1, kKeyboard = 2, kGestures = 3, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
 constexpr int32_t kTouchScreen = 4, kRelative = 5;   // the desktop's touch screen (while the seat has one), the relative mouse
+constexpr double kContactMostMm = 30;  // the largest contact of a finger on the touch screens: MotionEvent.getSize's 1
 constexpr int32_t kGestureSlots = 2;   // the gesture touch screen's fingers
 constexpr int32_t kTouchSlots = 10;    // the desktop's touch screen's (Android's MAX_POINTERS is 16)
 // the seat itself: its keyboard focus is on a window of Android's (type kSeatFocus, value 1) or elsewhere (0)
@@ -192,6 +193,8 @@ public:
         mVirtualId.descriptor = "ahl-virtual-keyboard";
         if (mVirtualMap.load(mVirtualId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Virtual.kcm)";
         mTouchConfig.addProperty("touch.deviceType", "touchScreen");
+        // the contact's two axes come in display pixels, not in units of the position axes
+        for (PropertyMap* c : {&mGesturesConfig, &mTouchScreenConfig}) c->addProperty("touch.size.calibration", "box");
         mGesturesConfig.addProperty("touch.deviceType", "touchScreen");
         mTouchScreenConfig.addProperty("touch.deviceType", "touchScreen");
         LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight
@@ -252,6 +255,9 @@ public:
             if (axis == ABS_MT_POSITION_Y) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mHeight - 1};
             if (axis == ABS_MT_SLOT)
                 return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = (id == kGestures ? kGestureSlots : kTouchSlots) - 1};
+            if (axis == ABS_MT_TOUCH_MAJOR || axis == ABS_MT_TOUCH_MINOR)
+                return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = static_cast<int32_t>(std::lround(kContactMostMm / 25.4 * mDpi)),
+                                           .resolution = static_cast<int32_t>(std::lround(mDpi / 25.4))};
             if (axis == ABS_MT_TRACKING_ID) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = 0xffff};
             // (a finger, or a palm: the compositor took the sequence)
             if (axis == ABS_MT_TOOL_TYPE) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = MT_TOOL_PALM};
@@ -851,6 +857,7 @@ private:
     }
 
     int32_t mWidth, mHeight;
+    const int32_t mDpi = base::GetIntProperty<int32_t>("ro.sf.lcd_density", 160, 1);   // the display's (as the bridge's displayDpi)
     base::unique_fd mWake, mListen;
     std::mutex mClientLock;   // the connection (the reader's thread accepts, the pointer controller sends)
     base::unique_fd mClient;
