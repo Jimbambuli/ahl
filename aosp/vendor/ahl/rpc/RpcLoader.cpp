@@ -4,6 +4,7 @@
 // seen here plus that uid; the pid is never the app's own, every sandbox counts from 1.
 // innerPid: a pid's value in its own pid namespace; raise: jni/prio_device.c's ahl_raise; mayFind/mayAdd: servicemanager's Access.
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 #include <android-base/unique_fd.h>
 #include <android/os/BnServiceManager.h>
 #include <android/os/IServiceManager.h>
@@ -26,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/inotify.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -34,6 +36,7 @@
 #include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <map>
@@ -478,43 +481,127 @@ int32_t sameReadOnly(int32_t fd, int32_t got) {
     return -EXDEV;
 }
 
-int32_t privateCopy(int32_t fd, off_t size) {
-    char buf[65536];
-    if (size <= kCopyMax) {
-        int32_t m = memfd_create("ahl-copy", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-        if (m < 0) return -errno;
-        for (off_t at = 0;;) {
-            const ssize_t n = pread(fd, buf, sizeof buf, at);   // pread: the sender's offset stays
-            if (n < 0 && errno == EINTR) continue;
-            if (n < 0 || (n > 0 && write(m, buf, n) != n)) { const int32_t e = errno; close(m); return -e; }
-            if (n == 0) break;
-            at += n;
+// The private copies alive, by the app sandbox their files came from. A copy has no name, so its inode ends with its last
+// descriptor in any process: inotify says so (IN_IGNORED).
+std::mutex gCopiesMutex;
+struct Copy { int32_t sandbox; uint64_t bytes; bool memory; };
+std::map<int32_t, Copy> gCopies;   // with gCopiesMutex: inotify watch -> the copy
+int32_t gCopiesWatch = -1;         // with gCopiesMutex: set once
+
+void copiesLoop() {
+    alignas(inotify_event) char b[4096];
+    for (;;) {
+        const ssize_t n = TEMP_FAILURE_RETRY(read(gCopiesWatch, b, sizeof b));
+        if (n <= 0) { PLOG(ERROR) << "rpc: the copies' inotify"; return; }
+        std::lock_guard<std::mutex> l(gCopiesMutex);
+        for (ssize_t at = 0; at < n;) {
+            const auto* e = reinterpret_cast<const inotify_event*>(b + at);
+            if ((e->mask & IN_IGNORED) != 0) gCopies.erase(e->wd);
+            at += sizeof *e + e->len;
         }
-        int32_t r = -EIO;
-        if (fcntl(m, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) == 0) {
-            const std::string p = "/proc/self/fd/" + std::to_string(m);
-            r = open(p.c_str(), O_RDONLY | O_CLOEXEC);
-            if (r < 0) r = -errno;
-        } else {
-            r = -errno;
-        }
-        close(m);
-        return r;
     }
-    const char* dir = getenv("AHL_READER_COPIES");
-    if (dir == nullptr) return -ENOENT;
-    char p[PATH_MAX];
-    snprintf(p, sizeof p, "%s/copy-%d-XXXXXX", dir, getpid());
-    int32_t c = mkostemp(p, O_CLOEXEC);
-    if (c < 0) return -errno;
-    int32_t r = 0;
+}
+
+// counts the copy c of bytes for sandbox: false if that sandbox' copies alive would be more than the product allows
+bool countCopy(int32_t c, int32_t sandbox, uint64_t bytes, bool memory) {
+    if (sandbox <= 1) return true;   // the system's, as in fdFilter
+    static const uint64_t memoryMax = android::base::GetUintProperty<uint64_t>("ro.ahl.copies.memory_mb", 256) << 20;
+    static const uint64_t max = android::base::GetUintProperty<uint64_t>("ro.ahl.copies.total_mb", 4096) << 20;
+    std::lock_guard<std::mutex> l(gCopiesMutex);
+    if (gCopiesWatch < 0) {
+        gCopiesWatch = inotify_init1(IN_CLOEXEC);
+        if (gCopiesWatch < 0) return false;
+        std::thread(copiesLoop).detach();
+    }
+    uint64_t all = bytes, inMemory = memory ? bytes : 0;
+    for (const auto& [wd, o] : gCopies) {
+        if (o.sandbox != sandbox) continue;
+        all += o.bytes;
+        if (o.memory) inMemory += o.bytes;
+    }
+    if (all > max || inMemory > memoryMax) return false;
+    const int32_t wd = inotify_add_watch(gCopiesWatch, ("/proc/self/fd/" + std::to_string(c)).c_str(), IN_DELETE_SELF);
+    if (wd < 0) return false;
+    gCopies[wd] = Copy{sandbox, bytes, memory};
+    return true;
+}
+
+// what fd has from at on: the next data in [*at, *end), false at the end; a file system without SEEK_DATA has data only
+bool nextData(int32_t fd, off_t size, off_t* at, off_t* end) {
+    const off_t was = lseek(fd, 0, SEEK_CUR);   // the sender's offset stays
+    const off_t data = lseek(fd, *at, SEEK_DATA);
+    const bool none = data < 0 && errno == ENXIO;
+    if (data >= 0) *at = data;
+    const off_t hole = data >= 0 ? lseek(fd, data, SEEK_HOLE) : -1;
+    *end = hole > *at ? hole : size;
+    if (was >= 0) lseek(fd, was, SEEK_SET);
+    return !none && *at < size;
+}
+
+// a file that does not tell its size (procfs), to its end; 0 or -errno
+int32_t copyToEnd(int32_t fd, int32_t c) {
+    char buf[65536];
     for (off_t at = 0;;) {
         const ssize_t n = pread(fd, buf, sizeof buf, at);
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0 || (n > 0 && write(c, buf, n) != n)) { r = -errno; break; }
-        if (n == 0) break;
+        if (n <= 0) return n < 0 ? -errno : 0;
+        if (at + n > kCopyMax) return -EFBIG;
+        const ssize_t w = pwrite(c, buf, n, at);
+        if (w != n) return w < 0 ? -errno : -ENOSPC;
         at += n;
     }
+}
+
+// fd's bytes at c, its holes as holes; 0 or -errno
+int32_t copyData(int32_t fd, int32_t c, off_t size) {
+    char buf[65536];
+    if (ftruncate(c, size) != 0) return -errno;
+    for (off_t at = 0, end = 0; nextData(fd, size, &at, &end);) {
+        while (at < end) {
+            const ssize_t n = pread(fd, buf, std::min<off_t>(sizeof buf, end - at), at);
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0) return -errno;
+            if (n == 0) return 0;   // shorter meanwhile
+            const ssize_t w = pwrite(c, buf, n, at);
+            if (w != n) return w < 0 ? -errno : -ENOSPC;
+            at += n;
+        }
+    }
+    return 0;
+}
+
+uint64_t dataOf(int32_t fd, off_t size) {
+    uint64_t r = 0;
+    for (off_t at = 0, end = 0; nextData(fd, size, &at, &end); at = end) r += end - at;
+    return r;
+}
+
+int32_t privateCopy(int32_t fd, off_t size, int32_t sandbox) {
+    char p[PATH_MAX];
+    const uint64_t bytes = size > 0 ? dataOf(fd, size) : pread(fd, p, 1, 0) == 0 ? 0 : kCopyMax;
+    if (size <= kCopyMax) {
+        int32_t m = memfd_create("ahl-copy", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        if (m < 0) return -errno;
+        if (countCopy(m, sandbox, bytes, true)) {
+            int32_t r = size > 0 ? copyData(fd, m, size) : copyToEnd(fd, m);
+            if (r == 0 && fcntl(m, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) != 0) r = -errno;
+            if (r == 0) {
+                snprintf(p, sizeof p, "/proc/self/fd/%d", m);
+                r = open(p, O_RDONLY | O_CLOEXEC);
+                if (r < 0) r = -errno;
+            }
+            close(m);
+            return r;
+        }
+        close(m);   // too much in memory: a file
+    }
+    if (size == 0) return -EDQUOT;
+    const char* dir = getenv("AHL_READER_COPIES");
+    if (dir == nullptr) return -ENOENT;
+    snprintf(p, sizeof p, "%s/copy-%d-XXXXXX", dir, getpid());
+    int32_t c = mkostemp(p, O_CLOEXEC);
+    if (c < 0) return -errno;
+    int32_t r = countCopy(c, sandbox, bytes, false) ? copyData(fd, c, size) : -EDQUOT;
     if (r == 0) r = sameReadOnly(c, askReader(c, p, 0));
     unlink(p);
     close(c);
@@ -522,13 +609,15 @@ int32_t privateCopy(int32_t fd, off_t size) {
 }
 
 int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_t senderUid) {
+    int32_t from = 0;   // the sender's sandbox
     {
         std::lock_guard<std::mutex> l(gServersMutex);
         auto receiver = gPeers.find(receiverPid);
         // a native service (0), the system's packages (SystemZygote.SYSTEM, 1): not an app
         if (receiver == gPeers.end() || receiver->second.sandbox <= 1) return fd;
         auto sender = senderPid > 0 ? gPeers.find(senderPid) : gPeers.end();
-        if (sender != gPeers.end() && sender->second.sandbox == receiver->second.sandbox && senderUid == receiverUid) return fd;
+        if (sender != gPeers.end()) from = sender->second.sandbox;
+        if (sender != gPeers.end() && from == receiver->second.sandbox && senderUid == receiverUid) return fd;
     }
     const int32_t flags = fcntl(fd, F_GETFL);
     struct stat st;
@@ -554,7 +643,7 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
         r = sameReadOnly(fd, askReader(fd, l, path ? O_PATH : 0));
     }
     if (r >= 0) return r;
-    const int32_t c = path ? -EACCES : privateCopy(fd, st.st_size);
+    const int32_t c = path ? -EACCES : privateCopy(fd, st.st_size, from);
     LOG(INFO) << "rpc: a read-only descriptor of " << l << " for pid " << receiverPid << ": not the reader's ("
               << strerror(-r) << "), " << (c >= 0 ? std::string("a private copy") : std::string("not handed on: ") + strerror(-c));
     return c;
