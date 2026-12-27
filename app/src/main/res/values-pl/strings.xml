@@ -14,6 +14,7 @@
     <string name="background">Działanie bez otwartej aplikacji</string>
     <string name="background_always">Zawsze</string>
     <string name="background_hint">Po takim czasie od zamknięcia ostatniej aplikacji AHL kończy działanie. Od tej chwili wiadomości, przypomnienia i zaplanowane pobierania aplikacji dotrą dopiero po ponownym otwarciu jakiejś aplikacji. AHL działa dalej, dopóki trwa muzyka, połączenie, nawigacja lub pobieranie albo jest ustawiony budzik.</string>
+    <string name="background_hint_none">AHL kończy działanie wraz z ostatnią aplikacją. Następna uruchomi się wtedy nieco wolniej. Do tego czasu nie docierają wiadomości, przypomnienia ani zaplanowane pobrania aplikacji. AHL działa dalej, dopóki trwa muzyka, rozmowa, nawigacja lub pobieranie albo jest ustawiony alarm.</string>
     <string name="background_hint_always">AHL działa dalej i uruchamia się z sesją pulpitu. Tylko wtedy wiadomości niezawodnie docierają bez otwartej aplikacji. Stale potrzeba na to trochę pamięci.</string>
     <string name="about">O programie AHL</string>
     <string name="self_test">Autotest</string>

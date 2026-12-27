@@ -14,6 +14,7 @@
     <string name="background">Continuar em execução sem apps abertos</string>
     <string name="background_always">Sempre</string>
     <string name="background_hint">O AHL é encerrado depois desse tempo sem nenhum app aberto. A partir daí, mensagens, lembretes e downloads agendados dos apps só chegam quando você abrir um app novamente. O AHL continua enquanto houver música, uma chamada, navegação ou um download em andamento, ou um alarme definido.</string>
+    <string name="background_hint_none">O AHL termina com o último app. O próximo demora um pouco mais para iniciar. Até lá, mensagens, lembretes e downloads programados dos apps não chegam. O AHL continua enquanto houver música, chamada, navegação ou download em andamento, ou um alarme definido.</string>
     <string name="background_hint_always">O AHL continua em execução e inicia com a sessão da área de trabalho. Só assim as mensagens chegam com segurança sem um app aberto. Usa sempre um pouco de memória.</string>
     <string name="about">Sobre o AHL</string>
     <string name="self_test">Autoteste</string>

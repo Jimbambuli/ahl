@@ -14,6 +14,7 @@
     <string name="background">アプリを開いていないときの動作時間</string>
     <string name="background_always">常に</string>
     <string name="background_hint">最後のアプリを閉じてからこの時間が経つと、AHL は終了します。その後、アプリのメッセージ、リマインダー、予定されたダウンロードは、次にアプリを開くまで届きません。音楽、通話、ナビ、ダウンロードの実行中や、アラームの設定中は、AHL は終了しません。</string>
+    <string name="background_hint_none">最後のアプリと同時に AHL も終了します。次のアプリの起動には少し時間がかかります。それまでは、アプリのメッセージ、リマインダー、予定されたダウンロードは届きません。音楽、通話、ナビ、ダウンロードの実行中や、アラームの設定中は、AHL は終了しません。</string>
     <string name="background_hint_always">AHL は動作し続け、デスクトップ セッションとともに起動します。アプリを開いていなくてもメッセージが確実に届くのは、この設定だけです。常に少しメモリを使用します。</string>
     <string name="about">AHL について</string>
     <string name="self_test">セルフテスト</string>

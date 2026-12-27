@@ -14,6 +14,7 @@
     <string name="background">Keep running without an open app</string>
     <string name="background_always">Always</string>
     <string name="background_hint">This long after the last app is closed, AHL ends. From then on, messages, reminders and planned downloads of apps do not arrive until you open an app again. AHL stays while music, a call, navigation or a download runs, or an alarm is set.</string>
+    <string name="background_hint_none">AHL ends with the last app. The next app takes a little longer to start. Until then, messages, reminders and planned downloads of apps do not arrive. AHL stays while music, a call, navigation or a download runs, or an alarm is set.</string>
     <string name="background_hint_always">AHL keeps running and starts with the desktop session. Only then do messages reliably arrive without an open app. This always needs some memory.</string>
     <string name="about">About AHL</string>
     <string name="self_test">Self-test</string>

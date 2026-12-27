@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 /** How long AHL goes on without an open app: a slider whose steps grow, equally far apart; its last one is "always". */
 final class BackgroundTime {
     // the broker's choices (AppConfig background)
-    private static final int[] SECONDS = {30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800};
+    private static final int[] SECONDS = {0, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800};
     static final String ALWAYS = "always";
 
     private BackgroundTime() {
@@ -71,7 +71,7 @@ final class BackgroundTime {
         slider.addOnChangeListener((s, v, user) -> {
             int i = Math.round(v);
             value.setText(label(c, i));
-            hint.setText(i == SECONDS.length ? R.string.background_hint_always : R.string.background_hint);
+            hint.setText(i == SECONDS.length ? R.string.background_hint_always : i == 0 ? R.string.background_hint_none : R.string.background_hint);
             if (user) changed.accept(i == SECONDS.length ? ALWAYS : String.valueOf(SECONDS[i]));
         });
         int at = step(now);

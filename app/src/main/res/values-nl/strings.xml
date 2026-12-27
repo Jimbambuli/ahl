@@ -14,6 +14,7 @@
     <string name="background">Actief blijven zonder open app</string>
     <string name="background_always">Altijd</string>
     <string name="background_hint">Zo lang na het sluiten van de laatste app stopt AHL. Daarna komen berichten, herinneringen en geplande downloads van apps pas aan als je weer een app opent. AHL blijft actief zolang er muziek, een gesprek, navigatie of een download loopt of er een wekker is gezet.</string>
+    <string name="background_hint_none">AHL stopt met de laatste app. De volgende app start dan iets langzamer. Tot die tijd komen berichten, herinneringen en geplande downloads van apps niet aan. AHL blijft actief zolang er muziek, een gesprek, navigatie of een download loopt, of een wekker is gezet.</string>
     <string name="background_hint_always">AHL blijft actief en start met de sessie van het bureaublad. Alleen zo komen berichten betrouwbaar aan zonder open app. Gebruikt voortdurend wat geheugen.</string>
     <string name="about">Over AHL</string>
     <string name="self_test">Zelftest</string>
