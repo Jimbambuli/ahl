@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """The shared storage's program (storage, storagemount) with a daemon of this test's own at the session's other end, as MediaProvider's (its node numbers
 end with it, and an unknown one is noted: MediaProvider aborts on that), in sandboxes as box.sh's. usage: storage.py DIR-OF-THE-PROGRAMS OUTDIR"""
-import errno, os, shutil, signal, socket, struct, subprocess, sys, threading, time
+import errno, os, resource, shutil, signal, socket, struct, subprocess, sys, threading, time
 B, O = sys.argv[1:3]
 SOCK = O + "/s"; LOWER = O + "/lower"; OWN = O + "/own"; PKG = "org.example.a"
 bad = 0; summary = open(O + "/summary.txt", "w")
@@ -105,8 +105,8 @@ def session():
     if e: raise SystemExit(f"session: {e} {t}")
     return d
 def state(): return dict(zip((x := message(4)[1].split())[::2], map(int, x[1::2])))
-def program():
-    p = subprocess.Popen([B + "/storage", SOCK], stderr=open(O + "/storage.log", "a"), start_new_session=True)
+def program(files=32768):   # (the world's limit, device-world.sh)
+    p = subprocess.Popen([B + "/storage", SOCK], stderr=open(O + "/storage.log", "a"), start_new_session=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (files, files)))
     until(10, lambda: os.path.exists(SOCK)); time.sleep(0.1); return p
 def child(p): return int(open(f"/proc/{p.pid}/task/{p.pid}/children").read().split()[0])
 def until(s, f):
@@ -307,6 +307,38 @@ except OSError as e: print(e.errno)"""], wait=False, isolate=False); x = int(p.s
     chk("its starter's group is stopped (a terminal's job): it serves on", r.startswith("afterlonger") and S.poll() is None, r)
     k = child(S); p = app("stat /s/0/Download/hang5; echo end", wait=False); until(5, lambda: pids("hang5")); os.kill(S.pid, signal.SIGKILL); r = p.communicate(timeout=20)[0]
     chk("its watcher is killed: it ends too, no call waits", "end" in r and until(5, lambda: not os.path.exists(f"/proc/{k}")))
+    # one app takes what it can get: the others go on
+    S = program(400); D = session(); [open(f"{LOWER}/0/DCIM/f{i}", "w").close() for i in range(300)]
+    p = app(["""import os, sys, threading
+n = 0; f = []
+try:
+    while n < 300: f.append(os.open(f"/s/0/DCIM/f{n}", 0)); n += 1
+except OSError as e: print(n, e.errno, flush=True)
+sys.stdin.readline(); [os.close(x) for x in f[:9]]; print(sum(os.open(f"/s/0/DCIM/f{i}", 0) > 0 for i in range(9)), flush=True); sys.stdin.readline()"""], wait=False)
+    r = p.stdout.readline().split(); q = app("exec 3< /s/0/DCIM/f1 4< /s/0/DCIM/f2; cat /s/0/Download/a.txt; ls /s/0/DCIM | wc -l", uid=10102, own=False)
+    p.stdin.write("\n"); p.stdin.flush(); x = p.stdout.readline().strip()
+    chk("one app opens files without end: EMFILE at half of what there is, another opens and lists on; what is closed may be opened again", len(r) == 2 and 100 <= int(r[0]) <= 160 and r[1] == str(errno.EMFILE) and q.endswith("300") and "after" in q and x == "9", f"{r} {q} {x}"); p.communicate("\n", timeout=20)
+    until(5, lambda: (x := state())["mounts"] == x["calls"] == 0); x = state(); chk("... all is given back", x["files"] == x["calls"] == 0, str(x))
+    p = app(["""import os, threading, time
+def calls(n):
+    while True:
+        try: os.stat(f"/s/0/Download/none{n}"); os.close(os.open("/s/0/Download/a.txt", 0))
+        except OSError: pass
+def hang(n):
+    try: os.stat(f"/s/0/Download/hang{n}")
+    except OSError: pass
+threading.stack_size(65536)
+for i in range(500): threading.Thread(target=hang, args=(i,), daemon=True).start()
+for i in range(3):
+    if os.fork() == 0: [threading.Thread(target=calls, args=(i,), daemon=True).start() for i in range(16)]; time.sleep(99)
+print("x", flush=True); time.sleep(99)"""], wait=False); p.stdout.readline(); time.sleep(1)
+    r = app(["""import os, time
+t = []
+for i in range(300): a = time.monotonic(); os.close(os.open("/s/0/Download/a.txt", 0)); t.append((time.monotonic() - a) * 1000)
+print(f"{max(t):.1f} {sorted(t)[150]:.2f}")"""], uid=10102, own=False); p.kill(); p.wait()
+    chk("one app calls without end from 48 threads and has 500 calls without an answer: another's opens take less than 150 ms each (longest, median ms)", len(r.split()) == 2 and float(r.split()[0]) < 150, r)
+    until(5, lambda: state()["mounts"] == 0); x = state(); chk("... all is given back", x["files"] == 0 and x["mounts"] == 0, str(x)); os.killpg(S.pid, signal.SIGKILL)
+    [os.unlink(f"{LOWER}/0/DCIM/f{i}") for i in range(300)]
     # no FUSE here
     os.mkdir(O + "/x"); r = subprocess.run(["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", O, O, "python3", "-c", "import socket,subprocess,sys,threading; l=socket.socket(1,5); l.bind(sys.argv[1]); l.listen(); print(subprocess.run(sys.argv[2:],capture_output=True,text=True))",
         O + "/l", B + "/storagemount", O + "/l", "1", O + "/x", "--", "true"], capture_output=True, text=True).stdout

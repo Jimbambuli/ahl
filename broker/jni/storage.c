@@ -30,6 +30,7 @@
 #include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -42,7 +43,9 @@
 
 #define DATA_MAX (128 << 10)   // a message with it fits a socket's send buffer (212992 bytes)
 #define MSG_MAX (DATA_MAX + 8192)
-#define WORKERS 4
+#define WORKERS 8
+#define APP_WORKERS 4         // at most so many of them for one mount, and so many requests of it before another mount's turn
+#define APP_TURN 8
 #define SLOTS 16384
 #define BUCKETS 65536
 #define MOUNTS 1024
@@ -68,7 +71,7 @@ _Static_assert(sizeof(struct init_in) == 64 && sizeof(struct init_out) == 64, "F
 
 // what a directory is to the rules of the names (the apps' own directories' places)
 enum kind { PLAIN, ROOT, VOLUME, ANDROID, DATA, OBB, MEDIA };
-struct mount { int32_t dev, refs, alive, minor, pid, pidfd; uint32_t uid; char* names; size_t namelen; };
+struct mount { int32_t dev, refs, alive, minor, pid, pidfd, slot, busy, files, waits; uint32_t uid; char* names; size_t namelen; };
 // up: MediaProvider's number of the directory it is in; stale: its name is gone or another file's by now, which the kernel does not know
 struct node { struct node* next; uint64_t id, far, session, lookups, left, up; struct node *nextfar, *nextname; struct mount* m; enum kind kind; int32_t refs, dead, stale, nudge; uint64_t ino; char* name; };   // nudge: how often another mount changed the file; ino: the lower file its attributes are of
 struct handle { struct handle* next; uint64_t id, far, session; struct mount* m; struct node* n; uint32_t uid; int32_t fd, refs, dir; };
@@ -85,6 +88,7 @@ static struct handle* handles[BUCKETS];
 static struct call* calls[SLOTS]; static uint32_t nextcall; static uint64_t callgen[SLOTS];
 static struct session* cur; static uint64_t gens, ids = 16;
 static struct parked* parkedlist;
+static int32_t nfiles, nwaits, maxfiles;   // open files; calls under way and parked ones; of one mount: files, waits
 static struct process procs[4096]; static int32_t nprocs;
 static char volume[16] = "0";
 static struct { uint64_t far; int32_t parent; enum kind kind; const char* name; } pins[] = {   // their numbers: index + 1
@@ -254,11 +258,16 @@ static int32_t caller(struct mount* m, struct fuse_in_header* h) {
     return -1;
 }
 
+// --- each mount's share. One app leaves the others as much room as it has taken itself (half of all at most): a device's limits are each process' own, here one program serves all
+static int32_t may_wait(const struct mount* m) { return m->waits < SLOTS - nwaits; }
+static int32_t may_open(const struct mount* m) { return m->files + m->waits < maxfiles - nfiles; }
+static void waits(struct mount* m, int32_t n) { m->waits += n; nwaits += n; }
+
 // --- calls under way
 static void free_call(uint32_t i) {
     struct call* c = calls[i]; calls[i] = NULL; callgen[i]++;
     if (c->interrupted && !c->answered) waiting--;
-    if (c->m) put_mount(c->m);
+    if (c->m) { waits(c->m, -1); put_mount(c->m); }
     put_node(c->n); put_handle(c->h); free(c->name); free(c->name2); free(c);
 }
 static struct call* new_call(uint64_t* unique) {
@@ -281,7 +290,7 @@ static void release_far(uint64_t far, int32_t dir) {
 }
 static void drop_handle(struct handle* h) {
     struct handle** p; for (p = &handles[h->id % BUCKETS]; *p != h; p = &(*p)->next) {}
-    *p = h->next; put_handle(h);
+    *p = h->next; h->m->files--; nfiles--; put_handle(h);
 }
 static void lookup_pin(int32_t i) {
     struct { struct fuse_in_header h; char name[256]; } q = {.h = {.opcode = FUSE_LOOKUP, .nodeid = pins[pins[i].parent].far}};
@@ -296,7 +305,7 @@ static void unmounted(struct mount* m) {   // the app's sandbox has ended, or th
     m->alive = 0; epoll_ctl(epfd, EPOLL_CTL_DEL, m->dev, NULL);
     for (int32_t i = 0; i < MOUNTS; i++) if (mounts[i] == m) mounts[i] = NULL;
     for (uint32_t i = 0; i < SLOTS; i++) if (calls[i] && calls[i]->m == m) give_up(calls[i], ENOTCONN);
-    for (struct parked** p = &parkedlist; *p; ) { struct parked* k = *p; if (k->m == m) { *p = k->next; waiting -= k->interrupted; put_mount(m); free(k); } else p = &k->next; }   // (interrupted: counted in waiting, see killed_calls)
+    for (struct parked** p = &parkedlist; *p; ) { struct parked* k = *p; if (k->m == m) { *p = k->next; waiting -= k->interrupted; waits(m, -1); put_mount(m); free(k); } else p = &k->next; }   // (interrupted: counted in waiting, see killed_calls)
     for (uint32_t i = 0; i < BUCKETS; i++) {
         for (struct handle* h = handles[i], *x; h; h = x) { x = h->next; if (h->m == m) { if (cur && h->session == cur->gen) release_far(h->far, h->dir); drop_handle(h); } }
         for (struct node* n = nodes[i], *x; n; n = x) { x = n->next; if (n->m == m) drop_node(n); }
@@ -326,6 +335,7 @@ static void opened(struct call* c, struct fuse_open_out* o, struct node* n, int3
     struct handle* h = need(calloc(1, sizeof *h));
     *h = (struct handle){.id = ++ids, .far = o->fh, .session = cur->gen, .m = c->m, .n = n, .uid = c->uid, .fd = *fd, .refs = 1, .dir = c->op == FUSE_OPENDIR};
     if (n) n->refs++;
+    c->m->files++; nfiles++;
     *fd = -1; h->next = handles[h->id % BUCKETS]; handles[h->id % BUCKETS] = h;
     // without the lower file's descriptor MediaProvider changes what is read (location taken out, video converted): never into the page cache, which outlives the permission
     o->fh = h->id; o->open_flags &= ~(O_PASSTHROUGH | O_KEEP_CACHE); ((uint32_t*)o)[3] = 0;
@@ -356,7 +366,7 @@ static void unpark(void) {   // called and left with the lock, which it gives up
     struct parked* k = parkedlist; parkedlist = NULL;
     char* out = k ? need(malloc(MSG_MAX)) : NULL;
     while (k) {
-        struct parked* x = k->next; const uint64_t unique = ((struct fuse_in_header*)k->b)->unique; pthread_mutex_unlock(&lock); process(k->m, k->b, k->n, out);
+        struct parked* x = k->next; waits(k->m, -1); const uint64_t unique = ((struct fuse_in_header*)k->b)->unique; pthread_mutex_unlock(&lock); process(k->m, k->b, k->n, out);
         pthread_mutex_lock(&lock);
         // (its signal the kernel has told once, and does not tell again)
         if (k->interrupted) { waiting--; for (uint32_t i = 0; i < SLOTS; i++) if (calls[i] && calls[i]->m == k->m && calls[i]->unique == unique && !calls[i]->answered && !calls[i]->interrupted) { calls[i]->interrupted = 1; waiting++; } }
@@ -490,7 +500,7 @@ static void interrupted(struct mount* m, const struct fuse_in_header* h) {
 }
 static int32_t is_killed(uint32_t tid) { int32_t k = 0; return tid != 0 && (read_thread(tid, NULL, NULL, NULL, &k) != 0 || k); }
 static void unparked(struct parked** p, int32_t err) {
-    struct parked* k = *p; *p = k->next; waiting -= k->interrupted;
+    struct parked* k = *p; *p = k->next; waiting -= k->interrupted; waits(k->m, -1);
     answer(k->m, ((struct fuse_in_header*)k->b)->unique, err, NULL, 0); put_mount(k->m); free(k);
 }
 static void killed_calls(void) {
@@ -611,12 +621,14 @@ static int32_t request(struct mount* m, char* b, size_t n, char* out) {
         }
     }
     if (op == FUSE_GETATTR && id <= PINS && (!live || far == 0)) { answer_attr(m, unique, id, 0); return 0; }
+    if (!may_wait(m)) return EAGAIN;
     if (!live) {   // MediaProvider starts (anew): the call waits, at most SESSION_MS
-        struct parked* k = need(malloc(sizeof *k + n)), **p = &parkedlist; *k = (struct parked){.m = m, .since = now(), .tid = tid, .n = n}; memcpy(k->b, b, n); m->refs++;
+        struct parked* k = need(malloc(sizeof *k + n)), **p = &parkedlist; *k = (struct parked){.m = m, .since = now(), .tid = tid, .n = n}; memcpy(k->b, b, n); m->refs++; waits(m, 1);
         while (*p) p = &(*p)->next;
         *p = k; return 0;
     }
     if (far == 0) return id <= PINS ? ENOENT : ESTALE;
+    if ((op == FUSE_OPEN || op == FUSE_OPENDIR || op == FUSE_CREATE) && !may_open(m)) return EMFILE;
     if (op == FUSE_RENAME || op == FUSE_RENAME2) {
         uint64_t* to = (void*)in; const char* z = name + strlen(name) + 1; enum kind k = PLAIN; uint64_t tofar = 0; struct node* t;
         if (*to >= 1 && *to <= PINS) { k = pins[*to - 1].kind; tofar = pins[*to - 1].far; } else if ((t = find_node(m, *to)) && t->session == cur->gen) { k = t->kind; tofar = t->far; }
@@ -638,7 +650,7 @@ static int32_t request(struct mount* m, char* b, size_t n, char* out) {
 forward:;
     uint64_t u; struct call* c = new_call(&u);
     if (c == NULL) return EIO;
-    c->unique = unique; c->op = op; c->uid = h->uid; c->tid = tid; c->id = id; c->m = m; m->refs++; c->n = nd; if (nd) nd->refs++;
+    c->unique = unique; c->op = op; c->uid = h->uid; c->tid = tid; c->id = id; c->m = m; m->refs++; waits(m, 1); c->n = nd; if (nd) nd->refs++;
     c->up = far; c->up2 = up2; if (up2) c->name2 = need(strdup(name + strlen(name) + 1));
     c->pin = op == FUSE_LOOKUP ? pin : 0; if (name) { c->name = need(strdup(name)); c->kind = child(kind, name); }
     if (op == FUSE_READDIRPLUS) c->kind = kind;
@@ -653,20 +665,22 @@ static void process(struct mount* m, char* b, size_t n, char* out) {   // withou
     pthread_mutex_unlock(&lock);
     if (err) answer(m, unique, err, NULL, 0);
 }
+static void listen_to(struct mount* m, int32_t on) { struct epoll_event e = {.events = on ? EPOLLIN : 0, .data.u32 = (uint32_t)m->slot}; if (m->alive) epoll_ctl(epfd, EPOLL_CTL_MOD, m->dev, &e); }
 static void* worker(void* p) {
     (void)p; char* b = need(aligned_alloc(4096, 2 * MSG_MAX)), *out = need(aligned_alloc(4096, 2 * MSG_MAX));
     for (;;) {
         struct epoll_event e; if (epoll_wait(epfd, &e, 1, -1) != 1) continue;
-        pthread_mutex_lock(&lock); struct mount* m = mounts[e.data.u32]; if (m) m->refs++; pthread_mutex_unlock(&lock);
-        if (m == NULL) continue;
-        for (;;) {
+        pthread_mutex_lock(&lock); struct mount* m = mounts[e.data.u32]; 
+        if (m) { m->refs++; if (++m->busy >= APP_WORKERS) listen_to(m, 0); }
+        pthread_mutex_unlock(&lock); if (m == NULL) continue;
+        for (int32_t i = 0; i < APP_TURN; i++) {
             const ssize_t n = read(m->dev, b, 2 * MSG_MAX);
             if (n >= (ssize_t)sizeof(struct fuse_in_header)) { process(m, b, (size_t)n, out); continue; }
             if (n < 0 && (errno == EINTR || errno == ENOENT)) continue;
             if (n < 0 && errno == EAGAIN) break;
             pthread_mutex_lock(&lock); if (n >= 0 || errno != ENODEV) say("storage: a mount's request: %s", n < 0 ? strerror(errno) : "too short"); unmounted(m); pthread_mutex_unlock(&lock); break;
         }
-        pthread_mutex_lock(&lock); put_mount(m); pthread_mutex_unlock(&lock);
+        pthread_mutex_lock(&lock); if (m->busy-- == APP_WORKERS) listen_to(m, 1); put_mount(m); pthread_mutex_unlock(&lock);
     }
     return NULL;
 }
@@ -692,7 +706,7 @@ static int32_t message(int32_t client, char* b, size_t n, int32_t fd) {
         if (i == MOUNTS) { err = EMFILE; goto out; }
         struct ucred of = {0}; socklen_t z = sizeof of; getsockopt(client, SOL_SOCKET, SO_PEERCRED, &of, &z);   // storagemount, which becomes the sandbox's bwrap
         struct mount* m = need(calloc(1, sizeof *m)); fcntl(fd, F_SETFL, O_RDWR | O_NONBLOCK);
-        *m = (struct mount){.dev = fd, .refs = 1, .alive = 1, .pid = of.pid, .pidfd = (int32_t)syscall(SYS_pidfd_open, of.pid, 0), .uid = q->uid, .names = need(malloc(len + 1)), .namelen = len}; memcpy(m->names, names, len);
+        *m = (struct mount){.dev = fd, .refs = 1, .alive = 1, .slot = i, .pid = of.pid, .pidfd = (int32_t)syscall(SYS_pidfd_open, of.pid, 0), .uid = q->uid, .names = need(malloc(len + 1)), .namelen = len}; memcpy(m->names, names, len);
         mounts[i] = m; fd = -1; struct epoll_event e = {.events = EPOLLIN, .data.u32 = (uint32_t)i};
         if (epoll_ctl(epfd, EPOLL_CTL_ADD, m->dev, &e)) { err = errno; unmounted(m); }
         goto out;
@@ -765,7 +779,7 @@ int32_t main(int32_t argc, char** argv) {
     if (p == 0) {
         prctl(PR_SET_PDEATHSIG, SIGKILL); if (getppid() != self) _exit(1);
         setsid();   // no signal to a terminal's job stops both
-        close(s[0]); me = getuid(); mygid = getgid(); epfd = epoll_create1(EPOLL_CLOEXEC); serve(l, s[1]);
+        close(s[0]); me = getuid(); mygid = getgid(); epfd = epoll_create1(EPOLL_CLOEXEC); struct rlimit r; getrlimit(RLIMIT_NOFILE, &r); maxfiles = (int32_t)(r.rlim_cur < 1 << 20 ? r.rlim_cur : 1 << 20) / 4 * 3; serve(l, s[1]);
     }
     close(s[1]); close(l);
     for (int64_t last = now(), asked = 0;;) {
