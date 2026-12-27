@@ -244,6 +244,22 @@ final class AppSettingsStore {
         }
     }
 
+    /** AHL's own updates: "possible", "often" (daily, weekly, monthly; null: never) and what broker/update.sh says ("state", "why", "checked" ...); null: not here. */
+    Bundle updates(String starter) {
+        return call("updates", starter, null);
+    }
+
+    /** what: check, load or cancel; the answer comes with updates(). */
+    void updates(String starter, String what) {
+        Bundle b = new Bundle();
+        b.putString("do", what);
+        try {
+            resolver.call(PROVIDER, "updates", starter, b);
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            android.util.Log.w("ahl", "updates: " + what, e);
+        }
+    }
+
     /** Why AHL runs now, a line each ("why"), and the names of the other running apps ("apps"); null: not known (an older runtime). */
     Bundle life(String starter) {
         return call("life", starter, null);
