@@ -8,6 +8,7 @@ import android.widget.LinearLayout;
 import androidx.core.widget.NestedScrollView;
 
 final class UpdatesPage extends Page {
+    private AhlUpdate ahl;
     private LinearLayout apps, microg;
     private View microgHeading;
 
@@ -36,22 +37,26 @@ final class UpdatesPage extends Page {
         Ui.fact(installed, a.getString(R.string.about_runtime), a.prop("runtime")).setId(R.id.update_runtime);
 
         Ui.heading(column, R.string.updates_ahl);
-        LinearLayout how = Ui.card(column);
-        Ui.note(how, a.getString(R.string.updates_ahl_text));
-        Ui.fact(how, a.getString(R.string.updates_releases), a.getString(R.string.updates_releases_none));
-        Ui.note(how, a.getString(R.string.updates_restart));
+        ahl = new AhlUpdate(a, Ui.card(column));
 
         microgHeading = Ui.heading(column, R.string.google_microg);
         microg = Ui.card(column);
         Ui.heading(column, R.string.updates_apps);
         apps = Ui.card(column);
         fill();
+        ahl.load();
         return page;
     }
 
     @Override
     void resumed() {
         fill();
+        ahl.load();
+    }
+
+    @Override
+    void gone() {
+        ahl.gone();
     }
 
     @Override

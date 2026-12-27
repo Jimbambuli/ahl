@@ -186,7 +186,10 @@ public class MainActivity extends AppCompatActivity {
         if (state != null && selected != null && s == Section.APPS) AppsPage.reopen(this, selected);
         handleView(getIntent());
         Installs.shown(this);
-        if (state == null) Installs.opened();
+        if (state == null) {
+            Installs.opened();
+            AhlUpdate.opened(this);
+        }
     }
 
     private void nav() {
@@ -321,6 +324,7 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         handleView(intent);
         Installs.opened();
+        AhlUpdate.opened(this);
     }
 
     /** Started as an app, not for a file, a page or a setup. */

@@ -45,6 +45,7 @@ final class FirstStepsPage extends Page {
         microg = new Step(rows, Installs.MICROG_NAME, R.string.first_microg_text, R.id.first_microg, R.id.first_microg_state, R.id.first_microg_button);
         apk = new Step(rows, a.getString(R.string.first_apk), R.string.first_apk_text, R.id.first_apk, R.id.first_apk_state, R.id.first_apk_button);
         apk.button(R.string.first_choose, x -> a.pickApks());
+        askUpdates(rows);
         v.findViewById(R.id.first_later).setOnClickListener(x -> {
             a.close(this);
             a.message(a.getString(R.string.first_where));
@@ -94,12 +95,41 @@ final class FirstStepsPage extends Page {
         apk.done(Apps.byUser(a, List.of(Setup.AURORA, Setup.GMS, Setup.VENDING)));
     }
 
+    /** Whether AHL looks for its own updates; without an answer it never does. */
+    private void askUpdates(LinearLayout rows) {
+        MainActivity.config.execute(() -> {
+            android.os.Bundle b = a.settings.updates(a.getPackageName());
+            if (b == null || !b.getBoolean("possible")) return;
+            a.ui.post(() -> {
+                if (a.isDestroyed()) return;
+                Step s = new Step(rows, a.getString(R.string.first_updates), R.string.first_updates_text, R.id.first_updates, R.id.first_updates_state, R.id.first_updates_yes);
+                s.done(false);
+                s.other.setVisibility(View.VISIBLE);
+                s.other.setId(R.id.first_updates_no);
+                s.other.setText(R.string.no);
+                s.other.setContentDescription(s.name + " " + a.getString(R.string.no));
+                s.other.setOnClickListener(v -> answered(s, null, true));
+                s.button(R.string.yes, v -> answered(s, "weekly", true));
+                if (b.getString("often") != null) answered(s, b.getString("often"), false);
+            });
+        });
+    }
+
+    private void answered(Step s, String often, boolean put) {
+        if (put) MainActivity.config.execute(() -> a.settings.put(a.getPackageName(), "updates", often));
+        s.done(true);
+        s.button.setVisibility(View.GONE);
+        s.other.setVisibility(View.GONE);
+        s.state.setText(AhlUpdate.often(a, often));
+        s.state.setVisibility(View.VISIBLE);
+    }
+
     /** A row: a circle that becomes a check mark, what it is for, its button and, during a setup, how far it is. */
     private final class Step {
         final String name;
         final ImageView sign;
         final TextView state;
-        final com.google.android.material.button.MaterialButton button;
+        final com.google.android.material.button.MaterialButton button, other;
         final LinearProgressIndicator progress;
         final View row;
 
@@ -117,6 +147,7 @@ final class FirstStepsPage extends Page {
             state.setId(stateId);
             button = row.findViewById(R.id.step_button);
             button.setId(buttonId);
+            other = row.findViewById(R.id.step_other);
             progress = row.findViewById(R.id.step_progress);
             progress.setMax(1000);
             rows.addView(row);
