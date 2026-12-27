@@ -72,6 +72,7 @@ cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O
 fake fake3.log
 WH=$H world_start $WENV
 adapter enabled && note later; mark; run nfcreaderall; step later-app 'DEV done nfcreaderall'; c tag ntag; step later-tag 'nfc reader tag'
+helper_end ahl_nfc vendor.nfc-ahl; HE=$?
 world_stop
 cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O/c-log; fake_end
 
@@ -98,6 +99,7 @@ chk "a card another program holds alone: none for Android, there once it is free
 chk "NFC off: the reader is left alone; on again: tags" "stepped off && stepped off-alone && stepped on"
 chk "pcscd and its readers gone and back: tags again" "stepped pcscd-back"
 chk "nothing sent to the contact reader's card" "! grep -q '^apdu contact' $O/fake1.log $O/fake2.log"
+chk "the NFC helper ends: the HAL with it, both start again" "[ $HE = 0 ]"
 chk "the NFC HAL and the NFC app: one start each, no crash" \
   "[ \$(grep -c 'hals: started vendor.nfc-ahl ' $O/a-broker.log) = 1 ] && [ \$(grep -c 'Start proc .*com.android.nfc/' $O/a-logcat.txt) = 1 ] && ! grep -aqE 'FATAL EXCEPTION|Fatal signal|>>> .*nfc.* <<<' $O/a-logcat.txt"
 chk "no contactless reader: no feature, NfcAdapter null, no NFC app and no HAL" \

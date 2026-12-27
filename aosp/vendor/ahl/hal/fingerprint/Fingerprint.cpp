@@ -24,6 +24,7 @@
 #include <android/binder_process.h>
 #include <stdlib.h>
 #include <sys/socket.h>
+#include <unistd.h>
 #include <time.h>
 
 #include <condition_variable>
@@ -246,7 +247,7 @@ class Session : public BnSession {
 
 ScopedAStatus Session::enumerateEnrollments() {
     std::lock_guard<std::mutex> lock(state.mutex);
-    if (mUserId != 0 || state.fd < 0) {   // another user has no fingers; without the helper the last list (none at first)
+    if (mUserId != 0 || state.fd < 0) {   // another user has no fingers; without a helper none
         std::vector<int32_t> ids = mUserId == 0 ? state.ids() : std::vector<int32_t>();
         post([ids](ISessionCallback* cb) { cb->onEnrollmentsEnumerated(ids); });
         return ScopedAStatus::ok();
@@ -400,7 +401,7 @@ void result(const ahl_fprint_msg& m) {
     }
 }
 
-// The helper's messages, until it ends; then the HAL serves on without it (the sensor unavailable)
+// The helper's messages, until it ends
 void readHelper() {
     ahl_fprint_msg m;
     while (recv(state.fd, &m, sizeof m, 0) == ssize_t(sizeof m)) {
@@ -416,16 +417,8 @@ void readHelper() {
             result(m);
         }
     }
-    std::lock_guard<std::mutex> lock(state.mutex);
-    LOG(ERROR) << "the fingerprint helper ended: the sensor is unavailable";
-    state.fd = -1;
-    const std::vector<int32_t> ids = state.ids();
-    for (; state.pendingLists > 0; state.pendingLists--)
-        if (state.session) state.session->post([ids](ISessionCallback* cb) { cb->onEnrollmentsEnumerated(ids); });
-    if (state.verifying && state.session) {
-        state.verifying = false;
-        state.session->post([](ISessionCallback* cb) { cb->onError(Error::HW_UNAVAILABLE, 0); });
-    }
+    LOG(ERROR) << "the fingerprint helper ended";
+    _exit(1);   // the broker starts both again
 }
 
 }  // namespace

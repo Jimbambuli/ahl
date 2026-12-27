@@ -72,11 +72,11 @@ struct camera {
 };
 
 static struct camera cameras[AHL_CAMERA_MAX];
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* cameras, reply, helper_gone */
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* cameras, reply */
 static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static pthread_mutex_t call_lock = PTHREAD_MUTEX_INITIALIZER;   /* one request at a time */
 static struct ahl_camera_msg reply;
-static bool have_reply, helper_gone, started;
+static bool have_reply, started;
 
 static void node_path(char* path, size_t size, uint32_t camera) { snprintf(path, size, "/dev/video%u", camera); }
 
@@ -103,15 +103,15 @@ static bool send_msg(const struct ahl_camera_msg* m, int32_t fd) {
     return TEMP_FAILURE_RETRY(sendmsg(AHL_CAMERA_FD, &h, MSG_NOSIGNAL)) == (ssize_t)sizeof *m;
 }
 
-/* A request and its answer: the helper's status (0 or a negative errno); -ENODEV when the helper is gone. Without lock. */
+/* A request and its answer: the helper's status (0 or a negative errno). Without lock. */
 static int32_t call(const struct ahl_camera_msg* m, int32_t fd) {
     int32_t status = -ENODEV;
     pthread_mutex_lock(&call_lock);
     pthread_mutex_lock(&lock);
     have_reply = false;
-    if (!helper_gone && send_msg(m, fd)) {
-        while (!have_reply && !helper_gone) pthread_cond_wait(&changed, &lock);
-        if (have_reply) status = reply.status;
+    if (send_msg(m, fd)) {
+        while (!have_reply) pthread_cond_wait(&changed, &lock);
+        status = reply.status;
     }
     pthread_mutex_unlock(&lock);
     pthread_mutex_unlock(&call_lock);
@@ -168,13 +168,10 @@ static void* reader(void* unused) {
         pthread_cond_broadcast(&changed);
         pthread_mutex_unlock(&lock);
     }
-    pthread_mutex_lock(&lock);   /* the helper is gone, and its cameras with it */
-    helper_gone = true;
+    pthread_mutex_lock(&lock);
     for (uint32_t i = 0; i < AHL_CAMERA_MAX; i++) remove_camera(&cameras[i], i);
-    pthread_cond_broadcast(&changed);
-    pthread_mutex_unlock(&lock);
     ALOGE("the camera helper ended");
-    return NULL;
+    _exit(1);   /* the broker starts both again */
 }
 
 __attribute__((constructor)) static void start(void) {

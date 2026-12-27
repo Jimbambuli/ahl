@@ -119,6 +119,7 @@ world_pipewire
 cam back smpte $RAW
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 0: AHL-back' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run restarted
+helper_end ahl_camera vendor.camera.provider-ext; HE=$?; sleep 8; run helperend
 kill $(cat $O/cam-back.pid) 2>/dev/null; kill $PWS 2>/dev/null; wait $PWS 2>/dev/null
 for i in $(seq 100); do [ $(grep -ac 'PipeWire ended: connecting anew' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 2 ] && break; sleep 0.1; done
 mkdir -p $O/lcvirt; ffmpeg -v error -y -f lavfi -i smptebars=size=1920x1080 -frames:v 1 $O/lcvirt/bars.jpg
@@ -220,6 +221,7 @@ chk "the desktop's default camera is the first: the user names the second, it is
 chk "... and the first again when the user names it" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/default-back.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/default-back.log && [ \$(grep -c 'CAM id ' $O/default-back.log) = 3 ]"
 chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
 chk "no camera: none listed, the features stay (the world started with one)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera true' $O/none.log && grep -q 'CAM done' $O/none.log"
+chk "the camera helper ends: the HAL with it, both start again, the camera streams" "[ $HE = 0 ] && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/helperend.log"
 chk "the desktop's PipeWire restarts: the helper connects anew, the camera that comes then streams (preview and JPEG with the test picture)" "grep -aq 'PipeWire connected anew' $O/hal.log && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/restarted.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/restarted.log"
 python3 -I -c "
 import json, sys
