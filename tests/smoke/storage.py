@@ -16,7 +16,7 @@ class Daemon(threading.Thread):
         super().__init__(daemon=True)
         self.near, self.far = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         Daemon.base += 1 << 32; self.next = Daemon.base; self.path = {1: ""}; self.id = {"": 1}; self.count = {}; self.files = {}
-        self.unknown = []; self.seen = []; self.redact = set(); self.start()
+        self.unknown = []; self.seen = []; self.opens = []; self.redact = set(); self.start()
     def attr(self, p):
         s = os.lstat(LOWER + p)
         return struct.pack("<6Q3I7I", s.st_ino, s.st_size, s.st_blocks, int(s.st_atime), int(s.st_mtime), int(s.st_ctime), s.st_atime_ns % 10**9, s.st_mtime_ns % 10**9,
@@ -75,7 +75,7 @@ class Daemon(threading.Thread):
             self.reply(u)
         elif op in (14, 35):
             if op == 35: fl, mode = struct.unpack("<II", b[:8]); p = text(16); fd = os.open(LOWER + p, os.O_RDWR | os.O_CREAT | fl & os.O_EXCL | fl & os.O_TRUNC, mode & 0o777)
-            else: fl = struct.unpack("<I", b[:4])[0]; fd = os.open(LOWER + p, (os.O_RDWR if fl & 3 else os.O_RDONLY) | fl & os.O_TRUNC)
+            else: self.opens.append((uid, p)); fl = struct.unpack("<I", b[:4])[0]; fd = os.open(LOWER + p, (os.O_RDWR if fl & 3 else os.O_RDONLY) | fl & os.O_TRUNC)
             secret = "secret" in p and uid in self.redact; self.next += 16; fh = self.next; self.files[fh] = (fd, secret)
             self.reply(u, 0, (self.entry(p) if op == 35 else b"") + struct.pack("<QIi", fh, 2 | (0 if secret else 128), 0 if secret else fd), None if secret else fd)
         elif op == 15: fh, off, n = struct.unpack("<QQI", b[:20]); d = os.pread(self.files[fh][0], n, off); self.reply(u, 0, b"x" * len(d) if self.files[fh][1] else d)
@@ -172,12 +172,39 @@ print(open("/s/0/Download/a.txt").read(), flush=True)"""], wait=False)
     r = [p.stdout.readline().strip()]; open(LOWER + "/0/Download/a.txt", "w").write("other"); time.sleep(1.2); p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip())
     open(LOWER + "/0/Download/a.txt", "w").write("much longer"); time.sleep(1.2); p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip()); p.communicate(timeout=20)
     chk("what the desktop writes the app reads 1.2 s later, of the same length too", r == ["hello", "other", "much longer"], str(r))
+    # two apps have one file open: 200 times one writes and the other, whose page cache has it, reads at once
+    open(LOWER + "/0/Download/both", "w").write("0" * 10)
+    w = app(["""import os, sys
+f = os.open("/s/0/Download/both", os.O_RDWR)
+for l in sys.stdin: os.pwrite(f, l.strip().encode(), 0); print("w", flush=True)"""], uid=10102, own=False, wait=False)
+    p = app(["""import os, sys
+f = os.open("/s/0/Download/both", 0)
+for l in sys.stdin: print(os.pread(f, 10, 0).decode(), flush=True)"""], wait=False)
+    def ask(q, l): q.stdin.write(l + "\n"); q.stdin.flush(); return q.stdout.readline().strip()
+    ask(p, "r"); b = [i for i in range(200) if (ask(w, f"{i:010d}"), ask(p, "r"))[1] != f"{i:010d}"]; w.communicate(timeout=20); p.communicate(timeout=20); os.unlink(LOWER + "/0/Download/both")
+    chk("what one app writes another that has the file open reads at once", not b, f"{len(b)} of 200 old")
     # what MediaProvider changes for an app
     D.redact = {10101}; p = app(["""import sys
 f = "/s/0/Download/secret.jpg"
 for x in range(3): print(open(f).read(), flush=True); sys.stdin.readline()"""], wait=False)
     r = [p.stdout.readline().strip()]; D.redact = set(); p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip()); D.redact = {10101}; p.stdin.write("\n"); p.stdin.flush(); r.append(p.stdout.readline().strip()); p.communicate("\n", timeout=20); D.redact = set()
     chk("changed content never comes from the page cache, nor the real one after a permission's end", r == ["xxxx", "real", "xxxx"], str(r))
+    # MediaProvider tells of a name that is gone; another app removes, moves and writes
+    for x in "g1", "g2", "g3", "g4": open(f"{LOWER}/0/Download/{x}", "w").write("first")
+    q = app([f"""import os, sys
+d = "/s/0/Download/"; own = "/s/0/Android/data/{PKG}/mine"; step = lambda *x: (print(*x, flush=True), sys.stdin.readline())
+step(*[os.path.exists(d + x) for x in ("g1", "g2", "g3", "g4")], open(own).read()); step(os.path.exists(d + "g1"), open(own).read())
+open(d + "g1", "w").write("again"); step(open(d + "g1").read()); step(os.path.exists(d + "g2"), os.path.exists(d + "g3"), os.path.exists(d + "g3b"), open(d + "g4").read(), open(own).read())
+f = open(d + "g4"); step(); step(os.fstat(f.fileno()).st_size, f.read())"""], wait=False)
+    def go():
+        try: q.stdin.write("\n"); q.stdin.flush(); return q.stdout.readline().strip()
+        except OSError: return "it has ended"
+    r = [q.stdout.readline().strip()]; os.unlink(LOWER + "/0/Download/g1"); D.notify(3, struct.pack("<QII", D.id.get("/0/Download", 1), 2, 0) + b"g1\0"); time.sleep(0.1); r += [go(), go()]
+    app("cd /s/0/Download; rm g2; mv g3 g3b; echo -n rather longer > g4", uid=10102, own=False); r.append(go()); go(); os.unlink(LOWER + "/0/Download/g4"); D.notify(3, struct.pack("<QII", D.id.get("/0/Download", 1), 2, 0) + b"g4\0"); time.sleep(0.1); r.append(go()); go(); q.wait(20)
+    chk("a name MediaProvider tells is gone is so at once, may be made anew, and the own directories stay mounted", r[:3] == ["True True True True mine", "False mine", "again"], str(r))
+    chk("... what another app removes, moves and writes shows at once", r[3:4] == ["False False True rather longer mine"], str(r))
+    chk("... a file that is gone but open is read on", r[4:] == ["13 rather longer"], str(r))
+    for x in "g1", "g3b": os.unlink(f"{LOWER}/0/Download/{x}")
     # nobody waits for ever
     p = app("stat /s/0/Download/hang1", wait=False); until(5, lambda: pids("hang1")); time.sleep(0.5); q = pids("hang1"); os.kill(q[-1], signal.SIGKILL); t = time.monotonic(); ok = until(5, lambda: not os.path.exists(f"/proc/{q[-1]}")); t = time.monotonic() - t
     chk("a killed process whose call MediaProvider never answers ends at once", ok and t < 1, f"{t:.2f} s"); p.kill(); p.wait()
@@ -216,6 +243,27 @@ except OSError as e: print(f"{f}={e.errno}", flush=True)
 time.sleep(1); os._exit(0)""") + ")\nfor x in range(3): os.wait()"], uid="processes", own=False, wait=False, isolate=False, args=("x",))
     q = [int(p.stdout.readline()) for x in range(3)]; e = [message(3, uid=1000 + i, pid=x)[0] for i, x in enumerate(q[:2])]; r = p.communicate(timeout=20)[0].split(); s = {(x[0], x[2]) for x in D.seen}
     chk("the system's packages: a process known has its own uid, one unknown gets EACCES and nothing is asked for it", e == [0, 0] and sorted(x.split("=")[1] for x in r) == ["13", "2", "2"] and {x[0] for x in s} == {1000, 1001} and len(s) >= 2, f"{q} {e} {r} {s}")
+    # a file it opened handed to a process that is not known, as to an app: read and looked at, nothing else
+    handed = ["""import os, sys, socket, time
+a, b = socket.socketpair(); k = os.fork()
+if k == 0:
+    f = socket.recv_fds(b, 1, 1)[1][0]
+    def e(c):
+        try: c(); return 0
+        except OSError as x: return x.errno
+    print(os.fstat(f).st_size > 0, len(os.read(f, 99)) > 0, e(lambda: os.fchmod(f, 0o600)), e(lambda: os.utime(f)), e(lambda: os.open(f"/proc/self/fd/{f}", os.O_RDWR)), e(lambda: os.open(f"/proc/self/fd/{f}", 0)), e(lambda: os.listdir("/s/0/Download")), flush=True); os._exit(0)
+print(os.getpid(), k, flush=True); sys.stdin.readline(); socket.send_fds(a, [b"x"], [os.open("/s/0/Download/a.txt", 0)]); os.wait()"""]
+    for who, want in ("unknown", "True True 13 13 13 13 13"), ("a receiver", "True True 13 13 0 0 13"):
+        D.seen.clear(); D.opens.clear(); p = app(handed, uid="processes", own=False, wait=False, isolate=False); x, y = map(int, p.stdout.readline().split()); message(3, uid=1000, pid=x)
+        if who != "unknown": message(5, uid=10105, pid=y)
+        r = p.communicate("\n", timeout=20)[0].strip()
+        chk(f"... a file handed to a process that is {who}: read and fstat, no chmod, times or listing; opened again if MediaProvider lets its own uid", r == want and (who == "unknown" or [x[0] for x in D.opens][-2:] == [10105, 10105]), f"{r} {D.opens}")
+    x = message(3, uid=1000, pid=os.getpid(), names=["7"])[0]; chk("a process whose number in its own namespace is another is refused", x == errno.ESRCH, str(x))
+    p = app(["""import os, sys
+print(os.getpid(), flush=True); sys.stdin.readline()
+try: print(os.listdir("/s/0/Download"))
+except OSError as e: print(e.errno)"""], wait=False, isolate=False); x = int(p.stdout.readline()); message(5, uid=99001, pid=x); r = p.communicate("\n", timeout=20)[0].strip()
+    chk("an isolated process at its app's mount: EACCES", r == "13", r)
     gone = subprocess.Popen(["true"]); gone.wait(); x = message(3, uid=1000, pid=gone.pid)[0]; time.sleep(1.5)
     chk("a process that has ended is no longer known, its number means nobody", x == errno.ESRCH and state()["processes"] == 0, f"{x} {state()}")
     chk("nonsense is refused", message(9)[0] == errno.EINVAL and message(2)[0] == errno.EINVAL)

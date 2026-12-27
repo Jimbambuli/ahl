@@ -47,7 +47,7 @@
 #define MOUNTS 1024
 #define VALID_S 1              // a program of the desktop changes files without a word to the kernel's cache
 #define CALL_MS 30000
-#define SESSION_MS 5000        // a call waits so long for a session, and a session for its INIT
+#define SESSION_MS 5000        // a call waits so long for a session (a session for its INIT, while MediaProvider starts: CALL_MS)
 #define STOPPED_MS 5000
 #define DEAF_MS 60000
 #define KERNEL_S 120           // the kernel's own limit, where it has one: behind all of the above
@@ -60,7 +60,6 @@
 #define O_DIRECT_IO 1u
 #define O_KEEP_CACHE 2u
 #define O_PASSTHROUGH (1u << 7)
-#define NOTIFY_INC_EPOCH 8
 struct init_in { uint32_t major, minor, max_readahead, flags, flags2, unused[11]; };
 struct init_out { uint32_t major, minor, max_readahead, flags; uint16_t max_background, congestion_threshold; uint32_t max_write, time_gran;
     uint16_t max_pages, map_alignment; uint32_t flags2, max_stack_depth; uint16_t request_timeout, unused[11]; };
@@ -69,22 +68,23 @@ _Static_assert(sizeof(struct init_in) == 64 && sizeof(struct init_out) == 64, "F
 // what a directory is to the rules of the names (the apps' own directories' places)
 enum kind { PLAIN, ROOT, VOLUME, ANDROID, DATA, OBB, MEDIA };
 struct mount { int32_t dev, refs, alive, minor; uint32_t uid; char* names; size_t namelen; };
-struct node { struct node* next; uint64_t id, far, session, lookups, left; struct node* nextfar; struct mount* m; enum kind kind; int32_t refs, dead; char* name; };
+// up: MediaProvider's number of the directory it is in; stale: its name is gone or another file's by now, which the kernel does not know
+struct node { struct node* next; uint64_t id, far, session, lookups, left, up; struct node *nextfar, *nextname; struct mount* m; enum kind kind; int32_t refs, dead, stale, nudge; char* name; };   // nudge: how often another mount changed the file
 struct handle { struct handle* next; uint64_t id, far, session; struct mount* m; struct node* n; uint32_t uid; int32_t fd, refs, dir; };
-struct call { uint64_t unique; uint32_t op, uid, tid; int32_t answered, interrupted; int64_t since; struct mount* m; struct node* n; struct handle* h; enum kind kind; int32_t pin; uint64_t id; char* name; };
+struct call { uint64_t unique; uint32_t op, uid, tid; int32_t answered, interrupted, cuts; int64_t since; struct mount* m; struct node* n; struct handle* h; enum kind kind; int32_t pin; uint64_t id, up, up2; char *name, *name2; };   // up, name: the entry the call is about; up2, name2: a rename's new one
 struct out { struct out* next; size_t n; char b[]; };
 struct session { int32_t fd, wake, client, ready, pinsleft; uint64_t gen; int64_t since; struct out* first; struct out** last; };
 struct parked { struct parked* next; struct mount* m; int64_t since; uint32_t tid; int32_t interrupted; size_t n; char b[]; };
-struct process { int32_t pid, fd; uint32_t uid; };
+struct process { int32_t pid, fd; uint32_t uid; int32_t receiver; };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct mount* mounts[MOUNTS];
-static struct node* nodes[BUCKETS]; static struct node* fars[BUCKETS];
+static struct node* nodes[BUCKETS]; static struct node* fars[BUCKETS]; static struct node* named[BUCKETS];
 static struct handle* handles[BUCKETS];
 static struct call* calls[SLOTS]; static uint32_t nextcall; static uint64_t callgen[SLOTS];
 static struct session* cur; static uint64_t gens, ids = 16;
 static struct parked* parkedlist;
-static struct process procs[1024]; static int32_t nprocs;
+static struct process procs[4096]; static int32_t nprocs;
 static char volume[16] = "0";
 static struct { uint64_t far; int32_t parent; enum kind kind; const char* name; } pins[] = {   // their numbers: index + 1
     {1, -1, ROOT, ""}, {0, 0, VOLUME, volume}, {0, 1, ANDROID, "Android"}, {0, 2, DATA, "data"}, {0, 2, OBB, "obb"}};
@@ -138,6 +138,33 @@ static void forget_far(uint64_t far, uint64_t count) {
     struct { struct fuse_in_header h; struct fuse_forget_in f; } q = {{.len = sizeof q, .opcode = FUSE_FORGET, .nodeid = far}, {count}};
     if (far > 1 && count) send_far(&q, sizeof q);
 }
+static uint32_t namehash(uint64_t up, const char* name) { uint64_t h = up; for (; *name; name++) h = (h ^ (uint8_t)*name) * 0x100000001b3ull; return (uint32_t)(h ^ h >> 32) % BUCKETS; }
+static void unname(struct node* n) { if (!n->up) return; struct node** p; for (p = &named[namehash(n->up, n->name)]; *p != n; p = &(*p)->nextname) {} *p = n->nextname; n->up = 0; }
+static void rename_node(struct node* n, uint64_t up, const char* name) {
+    if (n->up == up && !strcmp(n->name, name)) return;
+    unname(n); if (n->name != name) { char* x = need(strdup(name)); free(n->name); n->name = x; }
+    n->up = up; struct node** p = &named[namehash(up, name)]; n->nextname = *p; *p = n;
+}
+// The entry NAME of the directory UP is gone, or another file's now: the kernel asks again for what it knows of that number, and is then told to look the
+// name up (ESTALE). Not at the mount BY, whose kernel did it. FUSE's own word for it (INVAL_ENTRY) waits for a directory a caller of ours may hold
+// while it waits for us, and any that drops a name above the mounts within (INC_EPOCH drops all) unmounts those
+static void name_gone(uint64_t up, const char* name, const struct mount* by) {
+    for (struct node* n = named[namehash(up, name)]; n; n = n->nextname) if (n->up == up && n->m != by && n->session == cur->gen && !strcmp(n->name, name)) {
+        n->stale = 1; struct { struct fuse_out_header h; struct fuse_notify_inval_inode_out v; } q = {{sizeof q, FUSE_NOTIFY_INVAL_INODE, 0}, {n->id, -1, 0}};
+        (void)!write(n->m->dev, &q, sizeof q);
+    }
+}
+// The file FAR was changed at the mount BY: the page cache of every other mount has it as it was. Told before the change is answered, their kernels ask for
+// the attributes at the next read, and drop the pages in the reader's own call when the time of change is another (pages dropped from here would
+// wait for a read that waits for us). The file's time may be the same for some ms: a nanosecond more or less tells (nudged)
+static void changed(const struct mount* by, uint64_t far) {
+    if (far && cur) for (int32_t i = 0; i < MOUNTS; i++) if (mounts[i] && mounts[i] != by)
+        for (struct node* k = fars[farhash(mounts[i], far)]; k; k = k->nextfar) if (k->far == far && k->m == mounts[i] && k->session == cur->gen) {
+            k->nudge++; struct { struct fuse_out_header h; struct fuse_notify_inval_inode_out v; } q = {{sizeof q, FUSE_NOTIFY_INVAL_INODE, 0}, {k->id, -1, 0}};
+            (void)!write(mounts[i]->dev, &q, sizeof q); break;
+        }
+}
+static void nudged(const struct node* n, struct fuse_attr* a) { if (n && n->nudge & 1) a->mtimensec ^= 1; }
 static void drop_node(struct node* n) {   // the kernel has forgotten it, or its mount has ended
     struct node** p;
     for (p = &nodes[n->id % BUCKETS]; *p != n; p = &(*p)->next) {}
@@ -147,15 +174,16 @@ static void drop_node(struct node* n) {   // the kernel has forgotten it, or its
         *p = n->nextfar;
         if (cur && n->session == cur->gen) forget_far(n->far, n->lookups);
     }
-    n->dead = 1; put_node(n);
+    unname(n); n->dead = 1; put_node(n);
 }
-static struct node* entered(struct mount* m, uint64_t far, enum kind k, const char* name) {
+static struct node* entered(struct mount* m, uint64_t far, enum kind k, uint64_t up, const char* name) {
     struct node* n;
     for (n = fars[farhash(m, far)]; n; n = n->nextfar) if (n->far == far && n->m == m && n->session == cur->gen) break;
     if (n == NULL) {
         n = new_node(m, ++ids, k, name); n->far = far; n->session = cur->gen;
         n->nextfar = fars[farhash(m, far)]; fars[farhash(m, far)] = n;
-    } else if (strcmp(n->name, name)) { free(n->name); n->name = need(strdup(name)); n->kind = k; }
+    } else n->kind = k;
+    rename_node(n, up, name); n->stale = 0;
     n->lookups++; n->left++;
     return n;
 }
@@ -196,11 +224,20 @@ static int32_t read_thread(uint32_t tid, int32_t* tgid, uint32_t* inner, int32_t
 }
 static int32_t gone(int32_t pidfd) { struct pollfd p = {pidfd, POLLIN, 0}; return poll(&p, 1, 0) != 0; }
 // The caller waits in this very call, so its number is its own; the entry's process lives, so the number is not a later one's
+static int32_t is_isolated(uint32_t uid) { return uid % 100000 >= 90000; }   // AOSP's Process.FIRST_APP_ZYGOTE_ISOLATED_UID: such a process has no shared storage
+// -1: nobody's; 1: a process that has no path here
 static int32_t caller(struct mount* m, struct fuse_in_header* h) {
-    if (m->uid != STORAGE_BY_PROCESS) { h->uid = h->gid = m->uid; h->pid = 0; return 0; }
-    int32_t tgid; uint32_t inner = 0;
+    int32_t tgid, any = 0; uint32_t inner = 0;
+    if (m->uid != STORAGE_BY_PROCESS) {
+        for (int32_t i = 0; i < nprocs && !any; i++) any = is_isolated(procs[i].uid);
+        if (any && h->pid && !read_thread(h->pid, &tgid, NULL, NULL)) for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && is_isolated(procs[i].uid) && !gone(procs[i].fd)) return -1;
+        h->uid = h->gid = m->uid; h->pid = 0; return 0;
+    }
     if (h->pid == 0 || read_thread(h->pid, &tgid, &inner, NULL)) return -1;
-    for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && !gone(procs[i].fd)) { h->uid = h->gid = procs[i].uid; h->pid = inner; return 0; }
+    for (int32_t i = 0; i < nprocs; i++) if (procs[i].pid == tgid && !gone(procs[i].fd)) {
+        if (is_isolated(procs[i].uid)) return -1;
+        h->uid = h->gid = procs[i].uid; h->pid = inner; return procs[i].receiver;
+    }
     return -1;
 }
 
@@ -209,7 +246,7 @@ static void free_call(uint32_t i) {
     struct call* c = calls[i]; calls[i] = NULL; callgen[i]++;
     if (c->interrupted && !c->answered) waiting--;
     if (c->m) put_mount(c->m);
-    put_node(c->n); put_handle(c->h); free(c->name); free(c);
+    put_node(c->n); put_handle(c->h); free(c->name); free(c->name2); free(c);
 }
 static struct call* new_call(uint64_t* unique) {
     for (uint32_t k = 0; k < SLOTS; k++) {
@@ -267,7 +304,7 @@ static int32_t entry(struct call* c, struct fuse_entry_out* e) {
     if (e->nodeid == 0) return ENOENT;
     if (t != S_IFREG && t != S_IFDIR && t != S_IFLNK) { forget_far(e->nodeid, 1); return EIO; }
     if (c->pin) { pinned(c->pin, e->nodeid); e->nodeid = c->pin + 1; }
-    else e->nodeid = entered(c->m, e->nodeid, c->kind, c->name)->id;
+    else { struct node* n = entered(c->m, e->nodeid, c->kind, c->up, c->name); e->nodeid = n->id; nudged(n, &e->attr); }
     e->generation = 0; valid(&e->entry_valid, &e->entry_valid_nsec); valid(&e->attr_valid, &e->attr_valid_nsec); own_attr(&e->attr);
     return 0;
 }
@@ -279,6 +316,9 @@ static void opened(struct call* c, struct fuse_open_out* o, struct node* n, int3
     // without the lower file's descriptor MediaProvider changes what is read (location taken out, video converted): never into the page cache, which outlives the permission
     o->fh = h->id; o->open_flags &= ~(O_PASSTHROUGH | O_KEEP_CACHE); ((uint32_t*)o)[3] = 0;
     if (!h->dir && h->fd < 0) o->open_flags |= O_DIRECT_IO;
+    else if (!h->dir && n) {   // its size may be another than the kernel remembers: asked for at the first read
+        struct { struct fuse_out_header h; struct fuse_notify_inval_inode_out v; } q = {{sizeof q, FUSE_NOTIFY_INVAL_INODE, 0}, {n->id, -1, 0}}; (void)!write(c->m->dev, &q, sizeof q);
+    }
 }
 static size_t entries(struct call* c, char* o, size_t n) {   // READDIRPLUS: the numbers, without the names nobody sees
     size_t to = 0;
@@ -291,7 +331,7 @@ static size_t entries(struct call* c, char* o, size_t n) {   // READDIRPLUS: the
         if (far) {
             // a name above or at a mount within the mount gets no entry here (0): the kernel keeps the one it has
             if (drop || child(p, name) != PLAIN || p == DATA || p == OBB) { forget_far(far, 1); memset(&d->entry_out, 0, sizeof d->entry_out); }
-            else { struct call k = {.m = c->m, .kind = PLAIN, .name = name}; if (entry(&k, &d->entry_out)) memset(&d->entry_out, 0, sizeof d->entry_out); }
+            else { struct call k = {.m = c->m, .kind = PLAIN, .up = c->up, .name = name}; if (entry(&k, &d->entry_out)) memset(&d->entry_out, 0, sizeof d->entry_out); }
         }
         if (!drop) { memmove(o + to, d, len); to += len; }
     }
@@ -316,15 +356,15 @@ static void ready(struct session* s) {
     s->ready = 1; tell(s->client, 0, "ready"); unpark();
 }
 static void notified(int32_t code, const char* o, size_t n) {
-    // INVAL_ENTRY to the kernel would wait for a directory a caller of ours holds: its number alone, and where the kernel can, every name at once
-    uint64_t far = n >= 8 ? *(const uint64_t*)o : 0;
+    const size_t at = code == FUSE_NOTIFY_INVAL_ENTRY ? sizeof(struct fuse_notify_inval_entry_out) : code == FUSE_NOTIFY_DELETE ? sizeof(struct fuse_notify_delete_out) : 0;   // before the name
+    const uint64_t far = n >= 8 ? *(const uint64_t*)o : 0;
+    if (at && n > at && o[n - 1] == 0) name_gone(far, o + at, NULL);
     for (int32_t i = 0; i < MOUNTS; i++) {
         struct mount* m = mounts[i]; if (m == NULL) continue;
         for (struct node* k = fars[farhash(m, far)]; code == FUSE_NOTIFY_INVAL_INODE && k; k = k->nextfar) if (k->far == far && k->m == m && k->session == cur->gen) {
             struct { struct fuse_out_header h; struct fuse_notify_inval_inode_out v; } q = {{sizeof q, FUSE_NOTIFY_INVAL_INODE, 0}, {k->id, -1, 0}};
             (void)!write(m->dev, &q, sizeof q); break;
         }
-        if (code != FUSE_NOTIFY_INVAL_INODE && m->minor >= 44) { struct fuse_out_header q = {sizeof q, NOTIFY_INC_EPOCH, 0}; (void)!write(m->dev, &q, sizeof q); }
     }
 }
 static void answered(struct session* s, char* b, size_t n, int32_t fd) {
@@ -355,9 +395,17 @@ static void answered(struct session* s, char* b, size_t n, int32_t fd) {
             break;
         case FUSE_OPEN: case FUSE_OPENDIR: if (len < sizeof(struct fuse_open_out)) err = EIO; else opened(c, (void*)o, c->n, &fd); break;
         case FUSE_GETATTR: case FUSE_SETATTR: if (len < sizeof(struct fuse_attr_out)) { err = EIO; break; }
-            struct fuse_attr_out* a = (void*)o; valid(&a->attr_valid, &a->attr_valid_nsec); own_attr(&a->attr); break;
+            struct fuse_attr_out* a = (void*)o; valid(&a->attr_valid, &a->attr_valid_nsec); own_attr(&a->attr); nudged(c->n, &a->attr); break;
         case FUSE_READDIRPLUS: len = entries(c, o, len); break;
         default: break;
+    }
+    if (err == 0 && c->n && c->n->session == cur->gen && c->cuts) changed(c->m, c->n->far);
+    if (err == 0 && c->name && (c->op == FUSE_UNLINK || c->op == FUSE_RMDIR || c->name2)) {   // the other apps' mounts
+        name_gone(c->up, c->name, c->m);
+        if (c->name2) {
+            name_gone(c->up2, c->name2, c->m);
+            for (struct node* k = named[namehash(c->up, c->name)], *x; k; k = x) { x = k->nextname; if (k->m == c->m && k->up == c->up && !strcmp(k->name, c->name)) rename_node(k, c->up2, c->name2); }
+        }
     }
     // the names above the mounts within the mount stay, whatever has become of them below
     if (err && c->pin && c->op == FUSE_LOOKUP) { answer_entry(c->m, c->unique, (uint64_t)c->pin + 1, 0); free_call(i); goto end; }
@@ -439,7 +487,7 @@ static void late_calls(void) {
     for (uint32_t i = 0; i < SLOTS; i++) if (calls[i] && !calls[i]->answered && t - calls[i]->since > CALL_MS) { late++; give_up(calls[i], EIO); }
     if (late) say("storage: no answer from MediaProvider within %d s to %d calls", CALL_MS / 1000, late);
     for (struct parked** p = &parkedlist; *p; ) if (t - (*p)->since > SESSION_MS) unparked(p, ENOTCONN); else p = &(*p)->next;
-    if (cur && !cur->ready && t - cur->since > SESSION_MS) { say("storage: MediaProvider did not start the session"); shutdown(cur->fd, SHUT_RDWR); }
+    if (cur && !cur->ready && t - cur->since > CALL_MS) { say("storage: MediaProvider did not start the session"); shutdown(cur->fd, SHUT_RDWR); }
     for (int32_t i = 0; i < nprocs; i++) if (gone(procs[i].fd)) { close(procs[i].fd); procs[i--] = procs[--nprocs]; }
 }
 
@@ -448,7 +496,11 @@ static void forgotten(struct mount* m, uint64_t id, uint64_t count) {
     struct node* n = id > PINS ? find_node(m, id) : NULL;
     if (n && (n->left -= count < n->left ? count : n->left) == 0) drop_node(n);
 }
-static int32_t of_open_file(struct mount* m, uint64_t id, struct stat* st) {   // MediaProvider started anew, the file is still open
+static struct handle* open_at(struct mount* m, uint64_t id) {
+    for (uint32_t i = 0; i < BUCKETS; i++) for (struct handle* f = handles[i]; f; f = f->next) if (f->m == m && f->n && f->n->id == id) return f;
+    return NULL;
+}
+static int32_t of_open_file(struct mount* m, uint64_t id, struct stat* st) {   // MediaProvider started anew, or the name is gone, and the file is still open
     for (uint32_t i = 0; i < BUCKETS; i++) for (struct handle* f = handles[i]; f; f = f->next)
         if (f->m == m && f->fd >= 0 && f->n && f->n->id == id) return fstat(f->fd, st);
     return -1;
@@ -463,15 +515,18 @@ static int32_t data(struct mount* m, struct handle* f, const struct fuse_in_head
         const struct fuse_read_in* r = (const void*)in; k = pread(fd, out, r->size < DATA_MAX ? r->size : DATA_MAX, (off_t)r->offset);
         answer(m, unique, k < 0 ? errno : 0, out, k < 0 ? 0 : (size_t)k);
     } else if (op == FUSE_WRITE) {
-        const struct fuse_write_in* w = (const void*)in; k = pwrite(fd, w + 1, w->size, (off_t)w->offset);
-        struct fuse_write_out o = {.size = k < 0 ? 0 : (uint32_t)k}; answer(m, unique, k < 0 ? errno : 0, &o, k < 0 ? 0 : sizeof o);
+        const struct fuse_write_in* w = (const void*)in; k = pwrite(fd, w + 1, w->size, (off_t)w->offset); const int32_t e = errno;
+        pthread_mutex_lock(&lock); if (k > 0 && f->n && cur && f->n->session == cur->gen) changed(m, f->n->far); pthread_mutex_unlock(&lock);
+        struct fuse_write_out o = {.size = k < 0 ? 0 : (uint32_t)k}; answer(m, unique, k < 0 ? e : 0, &o, k < 0 ? 0 : sizeof o);
     } else if (op == FUSE_LSEEK) {
         const struct fuse_lseek_in* l = (const void*)in; struct fuse_lseek_out o = {(uint64_t)lseek(fd, (off_t)l->offset, (int32_t)l->whence)};   // (SEEK_DATA, SEEK_HOLE; pread and pwrite use no position)
         answer(m, unique, (int64_t)o.offset < 0 ? errno : 0, &o, (int64_t)o.offset < 0 ? 0 : sizeof o);
     } else {
         const struct fuse_fallocate_in* a = (const void*)in;
         k = op == FUSE_FALLOCATE ? fallocate(fd, (int32_t)a->mode, (off_t)a->offset, (off_t)a->length) : ((const struct fuse_fsync_in*)in)->fsync_flags & 1 ? fdatasync(fd) : fsync(fd);
-        answer(m, unique, k ? errno : 0, NULL, 0);
+        const int32_t e = k ? errno : 0;
+        if (op == FUSE_FALLOCATE) { pthread_mutex_lock(&lock); if (f->n && cur && f->n->session == cur->gen) changed(m, f->n->far); pthread_mutex_unlock(&lock); }
+        answer(m, unique, e, NULL, 0);
     }
     pthread_mutex_lock(&lock); put_handle(f);
     return 0;
@@ -480,7 +535,7 @@ static int32_t data(struct mount* m, struct handle* f, const struct fuse_in_head
 // One request under the lock: its errno to answer now, 0: answered or under way
 static int32_t request(struct mount* m, char* b, size_t n, char* out) {
     struct fuse_in_header* h = (void*)b; char* in = b + sizeof *h; const uint32_t op = h->opcode, tid = h->pid; const uint64_t id = h->nodeid, unique = h->unique;
-    struct node* nd = NULL; struct handle* f = NULL; enum kind kind = PLAIN; uint64_t far = 0; char* name = NULL; int32_t pin = 0;
+    struct node* nd = NULL; struct handle* f = NULL; enum kind kind = PLAIN; int32_t who = 0; uint64_t far = 0, up2 = 0; char* name = NULL; int32_t pin = 0;
     const int32_t live = cur != NULL && cur->ready;
     uint64_t* fh = NULL;
     switch (op) {
@@ -516,6 +571,7 @@ static int32_t request(struct mount* m, char* b, size_t n, char* out) {
         if (!old) *fh = f->far;
     }
     struct stat st;
+    if (nd && nd->stale && !f) far = 0;   // (ESTALE below: the kernel looks the name up again)
     if (far == 0 && nd && (op == FUSE_GETATTR || (op == FUSE_SETATTR && f)) && of_open_file(m, id, &st) == 0) {
         struct fuse_attr_out o = {.attr_valid = VALID_S, .attr = {.ino = st.st_ino, .size = (uint64_t)st.st_size, .blocks = (uint64_t)st.st_blocks, .atime = (uint64_t)st.st_atim.tv_sec, .mtime = (uint64_t)st.st_mtim.tv_sec, .ctime = (uint64_t)st.st_ctim.tv_sec,
             .atimensec = (uint32_t)st.st_atim.tv_nsec, .mtimensec = (uint32_t)st.st_mtim.tv_nsec, .ctimensec = (uint32_t)st.st_ctim.tv_nsec, .mode = S_IFREG | 0660, .nlink = 1, .uid = me, .gid = mygid, .blksize = (uint32_t)st.st_blksize}};
@@ -547,20 +603,26 @@ static int32_t request(struct mount* m, char* b, size_t n, char* out) {
         if (hidden(k, z) && !is_own(m, z)) return ENOENT;
         if (fixed(m, k, z)) return EBUSY;
         if (tofar == 0) return ESTALE;
-        *to = tofar;
+        *to = up2 = tofar;
     }
     if (f) { h->uid = h->gid = f->uid; h->pid = 0; }
-    else if (caller(m, h)) {   // (the sandbox's bwrap itself, before there is a process of an app: it binds the mount)
+    else if ((who = caller(m, h)) != 0) {   // (the sandbox's bwrap itself, before there is a process of an app: it binds the mount)
         if (op == FUSE_GETATTR && id <= PINS) { answer_attr(m, unique, id, 0); return 0; }
         if (op == FUSE_LOOKUP && pin) { answer_entry(m, unique, (uint64_t)pin + 1, 0); return 0; }
-        return EACCES;
+        // a file handed to it open: looked at (fstat, fstatfs) with the right it was opened with; opened again (/proc/self/fd/N) with its own
+        const struct handle* o = nd && (op == FUSE_GETATTR || op == FUSE_STATFS || (op == FUSE_OPEN && who == 1)) ? open_at(m, id) : NULL;
+        if (o == NULL) return EACCES;
+        if (op != FUSE_OPEN) h->uid = h->gid = o->uid;
+        h->pid = 0;
     }
 forward:;
     uint64_t u; struct call* c = new_call(&u);
     if (c == NULL) return EIO;
     c->unique = unique; c->op = op; c->uid = h->uid; c->tid = tid; c->id = id; c->m = m; m->refs++; c->n = nd; if (nd) nd->refs++;
+    c->up = far; c->up2 = up2; if (up2) c->name2 = need(strdup(name + strlen(name) + 1));
     c->pin = op == FUSE_LOOKUP ? pin : 0; if (name) { c->name = need(strdup(name)); c->kind = child(kind, name); }
     if (op == FUSE_READDIRPLUS) c->kind = kind;
+    c->cuts = op == FUSE_SETATTR || op == FUSE_WRITE || op == FUSE_FALLOCATE || (op == FUSE_OPEN && ((struct fuse_open_in*)in)->flags & O_TRUNC);
     h->unique = u; h->nodeid = far; send_far(b, n);
     return 0;
 }
@@ -614,13 +676,16 @@ static int32_t message(int32_t client, char* b, size_t n, int32_t fd) {
         if (epoll_ctl(epfd, EPOLL_CTL_ADD, m->dev, &e)) { err = errno; unmounted(m); }
         goto out;
     }
-    if (q->what == STORAGE_PROCESS && q->pid > 0) {
+    if ((q->what == STORAGE_PROCESS || q->what == STORAGE_RECEIVER) && q->pid > 0) {
         if (fd < 0) fd = (int32_t)syscall(SYS_pidfd_open, q->pid, 0);
         if (fd < 0) { err = errno; goto out; }
+        // the number may be another process' by now: the pidfd holds the one that has it, whose own number tells
+        int32_t tgid; uint32_t inner = 0;
+        if (len && (read_thread((uint32_t)q->pid, &tgid, &inner, NULL) || tgid != q->pid || inner != (uint32_t)strtoul(names, NULL, 10) || gone(fd))) { err = ESRCH; goto out; }
         int32_t i = 0; while (i < nprocs && procs[i].pid != q->pid) i++;
         if (i == (int32_t)(sizeof procs / sizeof procs[0])) { err = EMFILE; goto out; }
         if (i == nprocs) nprocs++; else close(procs[i].fd);
-        procs[i] = (struct process){q->pid, fd, q->uid}; fd = -1; goto out;
+        procs[i] = (struct process){q->pid, fd, q->uid, q->what == STORAGE_RECEIVER}; fd = -1; goto out;
     }
     if (q->what == STORAGE_STATE) {
         int32_t nc = 0, np = 0, nm = 0, nn = 0, nh = 0; char x[256];
