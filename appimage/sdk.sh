@@ -2,7 +2,8 @@
 set -e
 cd /app; mkdir -p bin lib licenses src; for t in *.tar.*; do tar -xf $t -C src; done
 L=/app/licenses
-cd /app/src/bubblewrap-*; meson setup b --prefix=/app -Dselinux=disabled -Dman=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled; ninja -C b bwrap
+cd /app/src/bubblewrap-*; patch -p1 < /app/bubblewrap-allow-new-privs.diff   # --allow-new-privs (broker/box.sh)
+meson setup b --prefix=/app -Dselinux=disabled -Dman=disabled -Dtests=false -Dbash_completion=disabled -Dzsh_completion=disabled; ninja -C b bwrap
 install -s b/bwrap /app/bin/; install -Dm644 -t $L/bubblewrap COPYING*
 cd /app/src/xdg-dbus-proxy-*; meson setup b --prefix=/app -Dman=disabled -Dtests=false; ninja -C b xdg-dbus-proxy
 install -s b/xdg-dbus-proxy /app/bin/; install -Dm644 -t $L/xdg-dbus-proxy COPYING
