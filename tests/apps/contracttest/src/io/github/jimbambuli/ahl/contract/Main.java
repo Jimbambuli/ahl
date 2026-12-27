@@ -56,7 +56,8 @@ public class Main extends Activity {
         try {
             android.appwidget.AppWidgetManager widgets = android.appwidget.AppWidgetManager.getInstance(this);
             log("appwidget feature " + getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_APP_WIDGETS)
-                    + " manager " + (widgets != null) + " providers " + (widgets != null ? widgets.getInstalledProviders().size() : -1));
+                    + " manager " + (widgets != null) + " providers " + (widgets != null ? widgets.getInstalledProviders().size() : -1)
+                    + " pin " + (widgets != null && widgets.isRequestPinAppWidgetSupported()));
         } catch (RuntimeException e) {
             log("appwidget failed " + e);
         }

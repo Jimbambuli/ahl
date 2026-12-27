@@ -35,11 +35,10 @@
                 <data android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
         </activity>
-        <!-- as the starter app: the default launcher's confirmation of pinned shortcuts and widgets -->
+        <!-- as the starter app: the default launcher's confirmation of pinned shortcuts -->
         <activity android:name="io.github.jimbambuli.ahl.st.Pin" android:exported="false">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
-                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
         <activity-alias android:name="io.github.jimbambuli.ahl.settings.Setup" android:targetActivity="io.github.jimbambuli.ahl.st.Starter" android:exported="true"

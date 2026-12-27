@@ -218,6 +218,13 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 The desktop portals (documents, files, links, e-mail, notifications, Secret for the screen lock's key, background, launcher,
 location, camera, screen cast, USB) need no right of their own.
 
+Connections AHL makes by itself, without an app of yours:
+
+- `www.gstatic.com`: Android's list of certificate logs (Certificate Transparency), for an additional check of the certificates of apps that ask for it; about 45 s after each start and
+  then once a day. Switch: AHL Settings, Privacy. It is on at first, so the first start asks unless you switch it off before. Connections work without the list. At present
+  (December 2026) Android does not take it: Google signs it with a newer key than those this Android version knows.
+- `microg.org`, only if you switch it on (AHL Settings, Google services) and microG is installed: at most once in 24 hours, when AHL Settings opens, whether there is a newer version.
+
 ## The AppImage
 
 `make-ahl package --format appimage` makes `ahl-x86_64.AppImage` of the Flatpak's files, with its `.zsync` if `AHL_REPO_URL` is set. It needs a desktop with glibc 2.39 or

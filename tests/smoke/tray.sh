@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "tray": AHL in the desktop's system tray (ahl.DesktopTray): nothing without a tray; one that comes later gets the icon, as one that comes again; the menu: the open apps, whose windows
-# a click activates with the desktop's token, the apps used last, why the world runs, AHL Settings, quit; the switch of AHL Settings; the icon goes with the world. KWin test session, its own bus and tray (trayhost.py).
+# a click activates with the desktop's token, the apps used last, why the world runs, AHL Settings, quit; the switch of AHL Settings; the icon is there before Android's services, says when AHL starts and ends, and goes with the world. KWin test session, its own bus and tray (trayhost.py).
 # usage: tray.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello F=io.github.jimbambuli.ahl.perftest S=io.github.jimbambuli.ahl.settings TT=$O/tray.txt
@@ -15,7 +15,9 @@ click() { echo "click $1" >&5; await 20 grep -q "^clicked $1" $TT; }
 token() { $T/own/bin/testlaunch $1 > $O/token.txt 2> $O/token.log & LP=$!; await 10 grep -q '^token ' $O/token.txt; echo "token $(sed -n 's/^token //p' $O/token.txt)" >&5; sleep 0.5; }   # the desktop's token of a click
 cfg() { timeout 60 bash $B/box.sh am config "$@" 2> /dev/null; }
 focus() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus=' | grep -q "$1/"; }
-WORLD_MAX_S=280 world_start
+tray; : > $O/broker.log; { await 60 more '^icon' 0; grep -c 'step boot ok' $O/broker.log > $O/early.txt; menu early; } & W=$!   # a world that starts beside a tray
+WORLD_MAX_S=120 world_start 5>&-; wait $W; await 20 more '^title AHL ends at' 0; menu up; trayend; world_stop; mv $TT $O/tray-early.txt; : > $TT
+world_bus; WORLD_MAX_S=280 world_start
 install_apks $B/hello.apk $B/perftest.apk
 sleep 1; grep 'broker: tray' $O/broker.log > $O/without.txt
 tray; await 20 more '^icon' 0; menu none
@@ -36,13 +38,13 @@ menu last; click 'Open AHL Settings'; await 20 grep -q "START u0 .*$S/" $L && ec
 g=$(n '^gone'); menu quit; click 'Quit AHL'; T0=$(date +%s); for i in $(seq 600); do kill -0 $BW 2> /dev/null || break; sleep 0.1; done
 kill -0 $BW 2> /dev/null || echo "ended after $(( $(date +%s) - T0 )) s" >> $O/steps.txt
 more '^gone' $g && echo "gone at the end" >> $O/steps.txt
-trayend; world_stop
+world_stop
 chk "without a tray: nothing, not a word" "[ ! -s $O/without.txt ]"
 chk "a tray that comes later has the icon; a click opens the menu" "grep -q '^item .* /StatusNotifierItem' $TT && grep -q '^icon io.github.Jimbambuli.AHL-symbolic .*menu only' $TT"
 TIME='[0-9]{1,2}:[0-9]{2}([^0-9][AP]M)?'
 minutes() { grep -oE "$TIME" $1 | head -1 | sed 's/[^0-9APM:]/ /g' | { read t h; date -d "$t $h" +%s; }; }   # FILE: its first time of day
 left() { echo $(( ($(minutes $O/menu-ends.txt) - $(minutes $O/ends-now.txt) + 86400) % 86400 / 60 )); }
-chk "no app open: the head with the time of the end, AHL Settings, quit ($(head -1 $O/menu-none.txt))" "head -1 $O/menu-none.txt | grep -qE '^entry 1 disabled AHL ends at $TIME\$' && ! grep -q 'Nothing left' $O/menu-none.txt && grep -qx 'entry 1 enabled Open AHL Settings' $O/menu-none.txt && tail -1 $O/menu-none.txt | grep -qx 'entry 1 enabled Quit AHL'"
+chk "no app open: the head with the time of the end, AHL Settings, quit ($(head -1 $O/menu-none.txt))" "head -1 $O/menu-none.txt | grep -qE '^entry 1 disabled AHL ends at $TIME\$' && ! grep -q 'Only AHL Settings' $O/menu-none.txt && grep -qx 'entry 1 enabled Open AHL Settings' $O/menu-none.txt && tail -1 $O/menu-none.txt | grep -qx 'entry 1 enabled Quit AHL'"
 chk "the open apps, the one used last first ($HL, $FL)" "[ \"\$(sed -n 2,3p $O/menu-open.txt)\" = \"\$(printf 'entry 1 enabled %s\\n' '$FL' '$HL')\" ]"
 chk "a click brings the app's window to the front, with the desktop's token" "grep -qx 'hello in front' $O/steps.txt && grep -q 'wanted from the tray\$' $O/broker.log"
 chk "a closed app is among the ones used recently, a click starts it" "grep -qx 'entry 1 submenu Recently used' $O/menu-recent.txt && grep -qx 'entry 2 enabled $FL' $O/menu-recent.txt && grep -qx 'perftest started' $O/steps.txt"
@@ -54,5 +56,7 @@ chk "set to always go on: head, title and tooltip say so" "head -1 $O/menu-alway
 chk "the tray gone and there again (Plasma's restart)" "grep -qx 'a new tray has it' $O/steps.txt"
 chk "the switch of AHL Settings: gone, back" "grep -qx 'switched off' $O/steps.txt && grep -qx 'switched on' $O/steps.txt"
 chk "AHL Settings from the menu" "grep -qx 'settings started' $O/steps.txt"
+chk "while AHL starts: the icon before Android's services, its menu only says so" "grep -qx 0 $O/early.txt && head -1 $O/menu-early.txt | grep -qx 'entry 1 disabled AHL is starting' && ! grep -q enabled $O/menu-early.txt && grep -qx 'entry 1 enabled Quit AHL' $O/menu-up.txt"
+chk "while AHL ends: head and tooltip say so, the icon stays to the end" "grep -qx 'title AHL is ending' $TT && grep -qx 'tooltip AHL is ending' $TT && awk '/^title AHL is ending/ {e = NR} /^gone/ && e && !g {g = NR} /^item/ && e && !g {bad = 1} END {exit !(e && g > e && !bad)}' $TT"
 chk "quit: AOSP's shutdown, the world ends, the icon with it ($(grep '^ended' $O/steps.txt))" "grep -q '^ended' $O/steps.txt && grep -qx 'gone at the end' $O/steps.txt && grep -q 'the user ends AHL (the tray)' $O/broker.log && grep -q 'ShutdownThread' $L"
 world_end

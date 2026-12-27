@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** AHL in the desktop's system tray while the world runs: a StatusNotifierItem whose menu (com.canonical.dbusmenu) is read when the desktop opens it. A desktop without a tray (no org.kde.StatusNotifierWatcher) gets nothing; one that comes later gets it then. The icon is no reason to stay (DeviceLife). */
+/** AHL in the desktop's system tray while the world runs: a StatusNotifierItem whose menu (com.canonical.dbusmenu) is read when the desktop opens it. A desktop without a tray (no org.kde.StatusNotifierWatcher) gets nothing; one that comes later gets it then. The icon is there from the broker's first moments to its last, its menu without function while AHL starts and ends: Plasma shows an icon of its own for a Flatpak that has neither a window nor an item. The icon is no reason to stay (DeviceLife). */
 final class DesktopTray {
     private static final String WATCHER = "org.kde.StatusNotifierWatcher", WATCHER_PATH = "/StatusNotifierWatcher",
             ITEM = "org.kde.StatusNotifierItem", ITEM_PATH = "/StatusNotifierItem", MENU = "com.canonical.dbusmenu", MENU_PATH = "/MenuBar";
@@ -47,7 +47,8 @@ final class DesktopTray {
     // all below on the D-Bus thread (Dbus.EXEC)
     private static Dbus bus;    // to the watcher, open while the world runs
     private static Dbus item;   // the item's own: closed, the item is gone from the tray
-    private static volatile boolean watcher, host, ended;
+    private static volatile boolean watcher, host, ending;
+    private static String only = "AHL is starting", end = "AHL is ending", quit = "Quit AHL";   // only: all the menu says while AHL starts and ends
 
     /** An entry of the menu; its number stays the same as long as the broker runs (NUMBERS). */
     private static final class Entry {
@@ -81,8 +82,18 @@ final class DesktopTray {
     private static int revision;
     private static String token;   // the desktop's activation token of the click under way
 
-    static void start(Context c) {
+    /** The broker starts: the icon before Android's services */
+    static void early() { Dbus.EXEC.execute(() -> {
+        String[] t = AppConfig.early("tray_starting", only, "tray_ending", end, "quit", quit);
+        only = t[0]; end = t[1]; quit = t[2];
+        connect();
+    }); }
+    /** Android's services are there: the menu works. */
+    static void start(Context c) { Dbus.EXEC.execute(() -> {
         ctx = c;
+        if (!ending) changed(null);
+    }); }
+    private static void connect() {
         try {
             bus = Dbus.session();
             bus.subscribe(WATCHER, WATCHER_PATH, WATCHER, "StatusNotifierHostRegistered", (p, i, m, a) -> host());
@@ -101,10 +112,17 @@ final class DesktopTray {
     /** The switch in AHL Settings has changed. */
     static void settings() { Dbus.EXEC.execute(DesktopTray::show); }
 
-    /** The world ends: the icon goes first. */
+    /** The world ends: the icon stays until the process is gone, and is not registered anew. */
     static void end() {
-        ended = true;
-        Dbus.EXEC.execute(DesktopTray::show);
+        ending = true;
+        Dbus.EXEC.execute(() -> changed(end));
+    }
+    private static void changed(String now) {
+        only = now;
+        if (item == null) { headline = null; return; }
+        told(now != null ? now : DeviceLife.headline(DeviceLife.reasons()));
+        menu = null;
+        item.emit(MENU_PATH, MENU, "LayoutUpdated", "ui", ++revision, 0);
     }
 
     private static void host() {
@@ -112,9 +130,10 @@ final class DesktopTray {
         catch (Dbus.Error e) { host = false; D.log("broker: tray: " + e.getMessage()); }
     }
 
-    /** The item is registered with the watcher there is now, or gone (switched off, the world ends). */
+    /** The item is registered with the watcher there is now, or gone (switched off). */
     private static void show() {
-        if (ended || AppConfig.get(AppConfig.STARTER, "tray") != null) {
+        if (ending) return;
+        if (AppConfig.get(AppConfig.STARTER, "tray") != null) {
             if (item == null) return;
             item.close();
             item = null;
@@ -167,7 +186,7 @@ final class DesktopTray {
         if (itf.equals(Dbus.PROPS)) {
             Map<String, Object> p = new HashMap<>();
             p.put("Version", new Dbus.Var("u", 3));
-            p.put("TextDirection", ctx.getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr");
+            p.put("TextDirection", ctx != null && ctx.getResources().getConfiguration().getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr");
             p.put("Status", "normal");
             p.put("IconThemePath", new Dbus.Var("as", List.of()));
             return properties(p, method, a);
@@ -227,13 +246,13 @@ final class DesktopTray {
 
     private static String headline;   // as last told
     private static String headline() {
-        if (headline == null) headline = DeviceLife.headline(DeviceLife.reasons());
+        if (headline == null) headline = only != null ? only : DeviceLife.headline(DeviceLife.reasons());
         return headline;
     }
     /** What keeps the world has been looked at (DeviceLife): the desktop hears of it when it reads otherwise than before. */
     static void state(List<DeviceLife.Reason> reasons) {
         Dbus.EXEC.execute(() -> {
-            if (item == null || !told(DeviceLife.headline(reasons))) return;
+            if (item == null || only != null || !told(DeviceLife.headline(reasons))) return;
             menu = null;
             item.emit(MENU_PATH, MENU, "LayoutUpdated", "ui", ++revision, 0);
         });
@@ -248,8 +267,14 @@ final class DesktopTray {
 
     /** The menu as it is now; true if it is another one than before. */
     private static boolean read() {
-        List<DeviceLife.Reason> reasons = DeviceLife.reasons();
         Entry m = new Entry("menu", "AHL", null);
+        if (only != null) {
+            m.below.add(new Entry("head", only, null));
+            m.below.add(new Entry("line 2", null, null));
+            m.below.add(new Entry("quit", quit, null));
+            return taken(m);
+        }
+        List<DeviceLife.Reason> reasons = DeviceLife.reasons();
         String now = DeviceLife.headline(reasons);
         told(now);
         m.below.add(new Entry("head", now, null));
@@ -269,6 +294,9 @@ final class DesktopTray {
         m.below.add(new Entry("settings", AppConfig.text("tray_settings", "Open AHL Settings"), () -> launch(AppConfig.STARTER)));
         m.below.add(new Entry("line 2", null, null));
         m.below.add(new Entry("quit", AppConfig.text("quit", "Quit AHL"), () -> DeviceLife.quit("the tray")));
+        return taken(m);
+    }
+    private static boolean taken(Entry m) {
         boolean other = menu == null || !menu.text().equals(m.text());
         menu = m;
         if (other) revision++;

@@ -6,7 +6,6 @@
     <privapp-permissions package="io.github.jimbambuli.ahl.settings">
         <permission name="android.permission.INSTALL_PACKAGES"/>
         <permission name="android.permission.PACKAGE_USAGE_STATS"/>
-        <permission name="android.permission.BIND_APPWIDGET"/>
         <!-- an app's page in PermissionController (Settings.ACTION_APP_PERMISSIONS_SETTINGS), in the starter's task -->
         <permission name="android.permission.LAUNCH_PERMISSION_SETTINGS"/>
         <!-- the debug app (ActivityManager setDebugApp, as the developer options' "Select debug app") -->

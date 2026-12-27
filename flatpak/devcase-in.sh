@@ -28,7 +28,15 @@ if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2; touch $O/splash-stop
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; cp /app/ahl/broker/system-services.txt $O/; exit 0
 fi
-if [ "$C" = quit ] || [ "$C" = tray ]; then D=$2; unset AHL_HOME
+if [ "$C" = tray ]; then D=$2; unset AHL_HOME AHL_SPLASH   # devtray.sh starts and ends the worlds; here only what needs a sandbox of theirs
+  sed -n 's/^instance-id=//p' /.flatpak-info > $O/instance; touch $O/tray-want
+  for i in $(seq 1800); do [ -e $O/close-want ] && break; [ -e $O/quit-done ] && break; sleep 0.1; done
+  export AHL_HOME=$D AHL_B=$B; . $B/layout.sh; ahl_layout $D
+  timeout 60 bash $B/box.sh am cmd cmd activity force-stop io.github.jimbambuli.ahl.settings > $O/close.txt 2>&1; touch $O/close-done
+  for i in $(seq 1200); do [ -e $O/quit-done ] && break; sleep 0.1; done
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+if [ "$C" = quit ]; then D=$2; unset AHL_HOME
   t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
   touch $O/quit-want; for i in $(seq 600); do [ -e $O/quit-done ] && break; sleep 0.1; done
   for i in $(seq 300); do flock -n $D/broker.lock true && break; sleep 0.1; done
@@ -648,9 +656,7 @@ case $C in
     sleep 3; : > $O/dnd-want2; for i in $(seq 1200); do [ -e $O/dnd-done2 ] && break; sleep 0.1; done
     sleep 2; : > $O/dnd-end;;
   starter) sleep 10   # the system services' steps (broker.log), the roles (logcat)
-    # the widget picker the starter's «Add widget» opens (AddWidgetActivity, not exported), here with an id the picker only shows
-    sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
-    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1
+    timeout 60 bash $B/box.sh am cmd dumpsys appwidget > $O/widgets.txt 2>&1
     # AHL's version in each place (build: VERSION)
     { echo "tree $(cat /app/ahl/data/version)"; echo "ahl $(ahl --version)"
       echo "metainfo $(grep -o '<release version="[^"]*"' /app/share/metainfo/io.github.Jimbambuli.AHL.metainfo.xml | cut -d'"' -f2)"

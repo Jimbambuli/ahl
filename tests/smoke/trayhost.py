@@ -4,8 +4,10 @@ Printed: "item SENDER PATH", "icon NAME found|missing" (looked for below the ite
   menu           AboutToShow, GetLayout: "entry DEPTH enabled|disabled|separator|submenu LABEL" each, then "end"
   token TOKEN    ProvideXdgActivationToken
   click LABEL    the menu's Event "clicked"; "clicked LABEL" or "no entry LABEL"
-usage: trayhost.py    (ends with stdin)"""
-import glob, os, sys
+usage: trayhost.py [APP [FILE]]    (ends with stdin)
+APP: also "plasma SECONDS shown N" and "plasma SECONDS hidden": Plasma's own icon for the Flatpak APP: it is among the Background portal's
+BackgroundApps (N instances) and no item comes from one of these instances; an instance named in FILE (the test's own) does not count"""
+import configparser, glob, os, sys, time
 from gi.repository import Gio, GLib
 
 W = 'org.kde.StatusNotifierWatcher'
@@ -18,6 +20,26 @@ bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 loop = GLib.MainLoop()
 item, entries = [], {}
 def out(*a): print(*a, flush=True)
+APP = sys.argv[1] if len(sys.argv) > 1 else None
+listed, own, last = [], None, None
+def plasma():   # BackgroundAppsFilteredModel of plasma-workspace: an item's instance is that of its sender when it registers
+    global last
+    if not APP: return
+    skip = open(sys.argv[2]).read().split() if len(sys.argv) > 2 and os.path.exists(sys.argv[2]) else []
+    n = 0 if own in listed else len([i for i in listed if i not in skip])
+    if bool(n) != last: out('plasma', '%.1f' % (time.time() - T0), 'shown ' + str(n) if n else 'hidden')
+    last = bool(n)
+def background(p):
+    global listed
+    if 'BackgroundApps' not in p: return
+    listed = [a['instance'] for a in p['BackgroundApps'] if a['app_id'] == APP]
+    out('listed', '%.1f' % (time.time() - T0), len(listed)); plasma()
+def instance(sender):
+    try:
+        pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', GLib.Variant('(s)', (sender,)), None, 0, -1, None).unpack()[0]
+        c = configparser.ConfigParser(interpolation=None, strict=False); c.read('/proc/%d/root/.flatpak-info' % pid)
+        return c.get('Instance', 'instance-id', fallback=None)
+    except GLib.Error: return None
 def ask(path, itf, method, args, then):
     def done(c, r):
         try: then(c.call_finish(r).unpack())
@@ -30,17 +52,24 @@ def shown(p):
     d, n = p['IconThemePath'], p['IconName']
     out('icon', n, 'found' if d and glob.glob(d + '/hicolor/*/apps/' + n + '.svg') else 'missing', 'menu only' if p['ItemIsMenu'] else '')
 
+def gone(c, n):
+    global own
+    out('gone', n)
+    if APP and n == item[0]: own = None; out('left', '%.1f' % (time.time() - T0)); plasma()
+
 def call(c, sender, path, itf, method, args, inv):
+    global own
     inv.return_value(None)
     if method != 'RegisterStatusNotifierItem': return
     item[:] = [sender, args.unpack()[0]]
     out('item', *item)
+    if APP: own = instance(sender); out('registered', '%.1f' % (time.time() - T0), own); plasma()
     def told(c, n, path, itf, sig, args):
         what = {'NewTitle': 'Title', 'NewToolTip': 'ToolTip'}.get(sig)
         if sig == 'LayoutUpdated': out('layout updated')
         elif what: ask(path, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.kde.StatusNotifierItem', what)), lambda r: out(what.lower(), r[0] if what == 'Title' else r[0][2]))
     bus.signal_subscribe(sender, None, None, None, None, 0, told)
-    Gio.bus_watch_name_on_connection(bus, sender, 0, None, lambda c, n: out('gone', n))
+    Gio.bus_watch_name_on_connection(bus, sender, 0, None, gone)
     ask(item[1], 'org.freedesktop.DBus.Properties', 'GetAll', GLib.Variant('(s)', ('org.kde.StatusNotifierItem',)), shown)
 
 def get(c, sender, path, itf, name):
@@ -74,5 +103,9 @@ def command(src, cond):
 
 bus.register_object('/StatusNotifierWatcher', Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call, get, None)
 Gio.bus_own_name_on_connection(bus, W, 0, lambda c, n: out('tray'), None)
+T0 = time.time()
+if APP:
+    M = 'org.freedesktop.background.Monitor'
+    bus.signal_subscribe(M, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', None, None, 0, lambda c, n, p, i, s, a: background(a.unpack()[1]))
 GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, command)
 loop.run()
