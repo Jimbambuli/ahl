@@ -12,7 +12,7 @@ python3 -I -c "import socket, time; s = socket.socket(socket.AF_UNIX); s.bind('$
 X=$(mktemp /tmp/ahl-hostbox.XXXXXX); echo $M > $X
 export AHL_HOSTBOX_TOKEN=x GITHUB_TOKEN=$M
 # the portals' system bus: the test's, with a stand-in for rtkit
-dbus-daemon --session --nofork --address=unix:path=$O/run/sysbus > $O/sysbus.txt 2>&1 & DB=$!
+dbus-daemon --config-file=$T/data/bus.conf --nofork --address=unix:path=$O/run/sysbus > $O/sysbus.txt 2>&1 & DB=$!
 for i in $(seq 50); do [ -S $O/run/sysbus ] && break; sleep 0.1; done
 DBUS_SYSTEM_BUS_ADDRESS=unix:path=$O/run/sysbus python3 -I $B/hostboxportal.py rtkit > $O/rtkit.txt 2>&1 & RK=$!
 AHL_IMPL_CHOOSE=file://$HOME/private.txt AHL_IMPL_SYSTEM_BUS=unix:path=$O/run/sysbus bash $B/portalimpl.sh $O/impl documents > $O/impl.txt 2>&1 & PI=$!

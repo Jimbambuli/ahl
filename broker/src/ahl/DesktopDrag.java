@@ -262,6 +262,7 @@ final class DesktopDrag {
         StringBuilder text = new StringBuilder(), uris = new StringBuilder();
         List<android.os.ParcelFileDescriptor> fds = new ArrayList<>();
         int files = 0;
+        final long end = android.os.SystemClock.uptimeMillis() + ProviderFiles.WAIT_MS;
         for (int i = 0; i < data.getItemCount(); i++) {
             ClipData.Item it = data.getItemAt(i);
             if (launcher) {   // as a launcher's drag of an app (AOSP's Session resolves its activity): the desktop gets a link to its menu entry
@@ -272,7 +273,8 @@ final class DesktopDrag {
             android.net.Uri u = it.getUri();
             if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) {
                 files++;
-                android.os.ParcelFileDescriptor f = (flags & View.DRAG_FLAG_GLOBAL_URI_READ) != 0 && "content".equals(u.getScheme()) ? open(u, uid) : null;
+                android.os.ParcelFileDescriptor f = files <= ProviderFiles.MAX && (flags & View.DRAG_FLAG_GLOBAL_URI_READ) != 0 && "content".equals(u.getScheme())
+                        ? ProviderFiles.by(end, u, "desktop drag: an app's drag (uid " + uid + ")", c -> open(c, u, uid)) : null;
                 if (f != null) fds.add(f);
                 continue;
             }
@@ -320,7 +322,9 @@ final class DesktopDrag {
     }
 
     private static android.view.SurfaceControl outShadow;
-    private static float outThumbX, outThumbY;
+    private static float outThumbX, outThumbY, outScale = 1;
+    /** An app may make its shadow of any size: one with a longer side than this is made smaller (px; the bridge takes 4096) */
+    private static final int MAX_SHADOW = 2048;
 
     private static void sendIcon(byte[] icon, int[] size, float thumbX, float thumbY) {
         FileDescriptor fd = null;
@@ -350,8 +354,9 @@ final class DesktopDrag {
         try {
             // its buffer's size as the app made the surface (SurfaceFlinger captures no layer without bounds)
             if (shadow.getWidth() <= 0 || shadow.getHeight() <= 0) { D.log("desktop drag: an app's drag: its shadow has no size"); return null; }
+            float scale = Math.min(1f, (float) MAX_SHADOW / Math.max(shadow.getWidth(), shadow.getHeight()));
             android.window.ScreenCaptureInternal.ScreenshotHardwareBuffer b = android.window.ScreenCaptureInternal.captureLayers(shadow,
-                    new android.graphics.Rect(0, 0, shadow.getWidth(), shadow.getHeight()), 1f);
+                    new android.graphics.Rect(0, 0, shadow.getWidth(), shadow.getHeight()), scale);
             android.graphics.Bitmap hw = b == null ? null : b.asBitmap();
             if (hw == null) { D.log("desktop drag: an app's drag: its shadow was not captured"); return null; }
             android.graphics.Bitmap sw = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
@@ -370,6 +375,7 @@ final class DesktopDrag {
                 out[4 * i + 3] = (byte) a;
             }
             size[0] = w; size[1] = h;
+            outScale = scale;
             return out;
         } catch (RuntimeException e) {
             D.warn("desktop drag: an app's drag: its shadow: " + e);
@@ -378,13 +384,13 @@ final class DesktopDrag {
     }
 
     /** an app's file granted with its drag, opened by the system as a drop's window opens it: a read grant to the system's package for as long as it opens it (DragAndDropPermissionsHandler's way); null: none, or no regular file */
-    static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
+    private static android.os.ParcelFileDescriptor open(android.content.ContentProviderClient c, android.net.Uri u, int uid) {
         com.android.server.uri.UriGrantsManagerInternal ugm = LocalServices.getService(com.android.server.uri.UriGrantsManagerInternal.class);
         IBinder owner = ugm.newUriPermissionOwner("desktop drag");
         int user = android.os.UserHandle.getUserId(uid), read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
         try {
             android.app.UriGrantsManager.getService().grantUriPermissionFromOwner(owner, uid, "android", u, read, user, android.os.UserHandle.USER_SYSTEM);
-            android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
+            android.os.ParcelFileDescriptor f = c.openFile(u, "r");
             if (f != null && OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) return f;
             D.log("desktop drag: an app's drag (uid " + uid + "): " + u + " is no regular file: it stays in the world");
             if (f != null) f.close();
@@ -470,7 +476,7 @@ final class DesktopDrag {
                 icon = shadow(outShadow, size);
             }
             if (waited > 0) D.log("desktop drag: an app's drag's shadow: " + waited + " ms for its buffer");
-            if (icon != null) sendIcon(icon, size, outThumbX, outThumbY);
+            if (icon != null) sendIcon(icon, size, outThumbX * outScale, outThumbY * outScale);
         }
         outShadow = null;
         if (token != null) {

@@ -445,14 +445,13 @@ final class SystemZygote {
             IDLE.schedule(this::idle, GRACE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
         }
 
-        /** Ends when no start is under way, the grace period passed and no process of the app is left in its pid namespace (also orphans); while one is left that is not the zygote's child, it looks again after the grace period. */
+        /** Ends when no start is under way, the grace period passed and the zygote has no child left. What the app's processes started themselves ends with the sandbox: on a device ActivityManager kills a process with its cgroup, which has them. */
         private void idle() {
             synchronized (AppZygote.class) {
                 if (ended || starting > 0 || BY_UID.get(sandbox) != this) return;
                 if (android.os.SystemClock.uptimeMillis() - lastActive < GRACE_MS) return;
                 int[] left = appProcesses(zygote);
-                if (left[0] == 0) { end("no process of its app left for " + GRACE_MS / 1000 + " s"); return; }
-                if (left[1] == 0) IDLE.schedule(this::idle, GRACE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (left[1] == 0) end("no process of its app left for " + GRACE_MS / 1000 + " s" + (left[0] > 0 ? ", " + left[0] + " it had started end with it" : ""));
             }
         }
 

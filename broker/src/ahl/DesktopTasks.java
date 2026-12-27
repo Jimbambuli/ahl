@@ -334,7 +334,7 @@ final class DesktopTasks {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
         String[] pkgs = pm.getPackagesForUid(uid);
         if (pkgs == null || pkgs.length == 0) return systemLabel;
-        try { return pm.getApplicationLabel(pm.getApplicationInfo(pkgs[0], 0)).toString().replace('\n', ' '); }
+        try { return title(pm.getApplicationLabel(pm.getApplicationInfo(pkgs[0], 0))); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { return pkgs[0]; }
     }
 
@@ -894,6 +894,10 @@ final class DesktopTasks {
     /** the line with the descriptor fd (null: none) in the same write (SCM_RIGHTS on its first byte) */
     private static synchronized void send(String line, java.io.FileDescriptor fd) {
         if (bridge == null) return;
+        if (line.indexOf('\n') >= 0) {   // the rest would be a line of its own
+            D.warn("desktop tasks: a line for the bridge with a line break, not sent: " + line.split("[ \n]", 2)[0]);
+            return;
+        }
         try {
             if (fd != null) bridgeSocket.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
             bridge.write((line + "\n").getBytes(StandardCharsets.UTF_8));
@@ -1265,7 +1269,12 @@ final class DesktopTasks {
                 label = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(pkg, 0));
             } catch (android.content.pm.PackageManager.NameNotFoundException e) { }
         }
-        return appId(pkg) + " " + label.toString().replace('\n', ' ');
+        return appId(pkg) + " " + title(label);
+    }
+
+    /** An app's text as a window's title: one line, of a length a title bar can show (an app may give any) */
+    private static String title(CharSequence label) {
+        return android.text.TextUtils.trimToSize(label, 1000).toString().replace('\n', ' ');
     }
 
     /** The xdg_toplevel app id of pkg's windows: the desktop entry's id, so the desktop shows its icon and groups windows. In a Flatpak the portal's PREFIX + package (the starter's id would show the starter's icon); natively the package or the entry's StartupWMClass. */

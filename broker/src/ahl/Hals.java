@@ -217,7 +217,14 @@ final class Hals {
         }
     }
 
+    /** servicemanager's binderDied for the callbacks: those of an ended process go */
+    private static final IBinder.DeathRecipient CALLBACK_DIED = new IBinder.DeathRecipient() {
+        @Override public void binderDied() { }
+        @Override public void binderDied(IBinder who) { for (List<IServiceCallback> l : CALLBACKS.values()) l.removeIf(x -> x.asBinder() == who); }
+    };
+
     static void registerForNotifications(String name, IServiceCallback c) {
+        try { c.asBinder().linkToDeath(CALLBACK_DIED, 0); } catch (android.os.RemoteException e) { return; }
         CALLBACKS.computeIfAbsent(name, n -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(c);
         IBinder b = Broker.SERVICES.get(name);
         if (b == null) b = ClientCallbacks.get(name);
@@ -226,7 +233,7 @@ final class Hals {
 
     static void unregisterForNotifications(String name, IServiceCallback c) {
         List<IServiceCallback> l = CALLBACKS.get(name);
-        if (l != null) l.removeIf(x -> x.asBinder() == c.asBinder());
+        if (l != null && l.removeIf(x -> x.asBinder() == c.asBinder())) c.asBinder().unlinkToDeath(CALLBACK_DIED, 0);
     }
 
     /** init's restart_period, from start to start; doubled up to the longest for a service that ends again and again (NAMED DEVIATION: init stays at 5 s; a HAL aborting at every start filled the desktop with crash reports), the first again after a quiet run. */

@@ -91,8 +91,10 @@ final class NetworkAgents {
             cm.unregisterNetworkProvider(n.provider);
         }
         // the networks that are no VPN first: a VPN names its underlying network
-        for (HostNetwork.State s : states) if (!s.transport.equals("vpn")) offer(s);
-        for (HostNetwork.State s : states) if (s.transport.equals("vpn")) offer(s);
+        for (boolean vpn : new boolean[] {false, true})
+            for (HostNetwork.State s : states) if (s.transport.equals("vpn") == vpn) try { offer(s); } catch (RuntimeException e) {
+                D.warn("broker: net: " + s + " left out: " + android.util.Log.getStackTraceString(e));
+            }
         vpns();
     }
 
@@ -222,18 +224,35 @@ final class NetworkAgents {
         if (s.frequency > 0) w.setFrequency(s.frequency);
         if (s.bitrate > 0) w.setLinkSpeed(s.bitrate / 1000);
         w.setSupplicantState(android.net.wifi.SupplicantState.COMPLETED);
-        for (String[] a : s.addrs) if (!a[0].contains(":")) { w.setInetAddress(InetAddresses.parseNumericAddress(a[0])); break; }
+        for (String[] a : s.addrs) if (!a[0].contains(":")) {
+            java.net.InetAddress x = address(a[0]);
+            if (x != null) { w.setInetAddress(x); break; }
+        }
         return w;
+    }
+
+    /** The host's configuration may hold what Android takes for no address (resolv.conf has any text): null, the network goes without it */
+    static java.net.InetAddress address(String a) {
+        try { return InetAddresses.parseNumericAddress(a); }
+        catch (IllegalArgumentException e) { D.warn("broker: net: no address, left out: " + a); return null; }
     }
 
     static LinkProperties linkProperties(HostNetwork.State s) {
         LinkProperties lp = new LinkProperties();
         lp.setInterfaceName(s.iface);
         if (s.mtu > 0) lp.setMtu(s.mtu);
-        for (String[] a : s.addrs) lp.addLinkAddress(new LinkAddress(InetAddresses.parseNumericAddress(a[0]), Integer.parseInt(a[1])));
-        for (String g : new String[] {s.gateway4, s.gateway6}) if (g != null && !g.isEmpty())
-            lp.addRoute(new RouteInfo(new IpPrefix(g.contains(":") ? "::/0" : "0.0.0.0/0"), InetAddresses.parseNumericAddress(g), s.iface));
-        for (String d : s.dns) lp.addDnsServer(InetAddresses.parseNumericAddress(d));
+        for (String[] a : s.addrs) {
+            java.net.InetAddress x = address(a[0]);
+            if (x != null) lp.addLinkAddress(new LinkAddress(x, Integer.parseInt(a[1])));
+        }
+        for (String g : new String[] {s.gateway4, s.gateway6}) {
+            java.net.InetAddress x = g == null || g.isEmpty() ? null : address(g);
+            if (x != null) lp.addRoute(new RouteInfo(new IpPrefix(g.contains(":") ? "::/0" : "0.0.0.0/0"), x, s.iface));
+        }
+        for (String d : s.dns) {
+            java.net.InetAddress x = address(d);
+            if (x != null) lp.addDnsServer(x);
+        }
         if (!s.domains.isEmpty()) lp.setDomains(String.join(" ", s.domains));
         return lp;
     }
