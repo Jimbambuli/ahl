@@ -58,6 +58,8 @@ public class Main extends Activity {
                 else if (c.startsWith("crgps:")) crGps(c.substring(6));
                 else if (c.startsWith("crmany:")) { String[] a = c.split(":"); crMany(Integer.parseInt(a[1]), a[2]); }
                 else if (c.startsWith("loop:")) for (java.io.File d = new java.io.File(c.substring(5)); ; Thread.sleep(5)) { String[] l = d.list(); if (l != null && l.length > 0) new java.io.File(d, l[0]).lastModified(); }
+                else if (c.equals("keep")) keep();
+                else if (c.equals("kept")) kept();
                 else if (c.startsWith("msaudio:")) msAudio(c.substring(8));
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
@@ -199,6 +201,32 @@ public class Main extends Activity {
                 log("crgps " + name + " " + sizeSha(p) + " gps " + gps(p));
             }
         } catch (Exception e) { log("crgps " + name + " error " + e); }
+    }
+    static String line(int i) { return String.format("%08d kept\n", i); }
+    /** writes into the shared storage until its process ends: line after line into one file, every 20th time a file through MediaStore. How much of it was
+     *  answered it notes in its own data; kept() reads both back */
+    void keep() throws Exception {
+        java.io.RandomAccessFile n = new java.io.RandomAccessFile(new File(getFilesDir(), "kept"), "rw");
+        try (OutputStream o = new java.io.FileOutputStream("/storage/emulated/0/Download/kept.txt")) {
+            for (int i = 0; ; i++, Thread.sleep(1)) {
+                o.write(line(i).getBytes()); n.seek(0); n.writeInt(i + 1);
+                if (i % 20 != 0) continue;
+                ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, "kept-" + i / 20 + ".txt");
+                Uri u = getContentResolver().insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+                try (OutputStream w = getContentResolver().openOutputStream(u)) { w.write(line(i / 20).getBytes()); }
+                n.seek(4); n.writeInt(i / 20 + 1);
+            }
+        }
+    }
+    void kept() throws Exception {
+        int lines, rows, l = 0, r = 0;
+        try (java.io.RandomAccessFile n = new java.io.RandomAccessFile(new File(getFilesDir(), "kept"), "r")) { lines = n.readInt(); rows = n.readInt(); }
+        try (java.io.BufferedReader b = new java.io.BufferedReader(new java.io.FileReader("/storage/emulated/0/Download/kept.txt"))) { for (String x; (x = b.readLine()) != null && line(l).startsWith(x) && x.length() == 13; ) l++; }
+        Uri d = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        for (int i = 0; i < rows; i++) try (Cursor c = getContentResolver().query(d, new String[] {MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {"kept-" + i + ".txt"}, null)) {
+            if (c.moveToFirst()) try (java.util.Scanner w = new java.util.Scanner(getContentResolver().openInputStream(ContentUris.withAppendedId(d, c.getLong(0))))) { if (w.hasNextLine() && line(i).startsWith(w.nextLine())) r++; }
+        }
+        log("kept lines answered " + lines + " there " + l + " files answered " + rows + " there " + r + (lines > 0 && rows > 0 && l >= lines && r == rows ? " ALL" : " LOST"));
     }
 
     /** N openings of a picture through ContentResolver at once, beside each an opening and a listing by path: each one of MediaProvider's opens
