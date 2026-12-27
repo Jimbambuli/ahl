@@ -487,6 +487,4 @@
     <string name="google_check">microGの更新を確認</string>
     <string name="google_check_hint">タップしたときだけmicroGリポジトリ（microg.org）に問い合わせます</string>
     <string name="google_up_to_date">microGは最新です</string>
-    <string name="google_play_store">Play Storeの設定</string>
-    <string name="google_play_store_hint">アプリのライセンス確認と購入</string>
 </resources>

@@ -487,6 +487,4 @@
     <string name="google_check">检查 microG 更新</string>
     <string name="google_check_hint">仅在你点按时才查询 microG 仓库（microg.org）</string>
     <string name="google_up_to_date">microG 已是最新</string>
-    <string name="google_play_store">Play Store 设置</string>
-    <string name="google_play_store_hint">应用的许可验证和购买</string>
 </resources>

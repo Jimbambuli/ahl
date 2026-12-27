@@ -495,7 +495,5 @@
     <string name="google_check">Check for microG updates</string>
     <string name="google_check_hint">Asks the microG repository (microg.org) when you tap</string>
     <string name="google_up_to_date">microG is up to date</string>
-    <string name="google_play_store">Play Store settings</string>
-    <string name="google_play_store_hint">Licence checks and purchases of apps</string>
     <string name="google_update_line" translatable="false">%1$s: %2$s → %3$s</string>
 </resources>

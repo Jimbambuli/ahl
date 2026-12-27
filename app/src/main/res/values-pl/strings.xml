@@ -493,6 +493,4 @@
     <string name="google_check">Sprawdź aktualizacje microG</string>
     <string name="google_check_hint">Pyta repozytorium microG (microg.org) dopiero po dotknięciu</string>
     <string name="google_up_to_date">microG jest aktualny</string>
-    <string name="google_play_store">Ustawienia Play Store</string>
-    <string name="google_play_store_hint">Sprawdzanie licencji i zakupy aplikacji</string>
 </resources>

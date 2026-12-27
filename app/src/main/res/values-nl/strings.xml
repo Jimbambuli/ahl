@@ -489,6 +489,4 @@
     <string name="google_check">Controleren op updates van microG</string>
     <string name="google_check_hint">Raadpleegt de microG-repository (microg.org) pas als je tikt</string>
     <string name="google_up_to_date">microG is up-to-date</string>
-    <string name="google_play_store">Play Store-instellingen</string>
-    <string name="google_play_store_hint">Licentiecontrole en aankopen van apps</string>
 </resources>

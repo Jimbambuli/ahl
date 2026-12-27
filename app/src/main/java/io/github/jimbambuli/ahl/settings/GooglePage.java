@@ -47,8 +47,6 @@ final class GooglePage extends Page {
                     new Intent(Intent.ACTION_APPLICATION_PREFERENCES).setPackage(Setup.GMS));
             Ui.android(a, microg, R.id.microg_push, a.getString(R.string.google_push), a.getString(R.string.google_push_hint),
                     new Intent("org.microg.gms.settings.GCM_SETTINGS").setPackage(Setup.GMS));
-            Ui.android(a, microg, R.id.microg_playstore, a.getString(R.string.google_play_store), a.getString(R.string.google_play_store_hint),
-                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_INFO).setPackage(Setup.VENDING));
             Ui.android(a, microg, R.id.aosp_accounts, a.getString(R.string.google_sign_in), a.getString(R.string.google_sign_in_hint),
                     new Intent(android.provider.Settings.ACTION_ADD_ACCOUNT)
                             .putExtra(android.provider.Settings.EXTRA_ACCOUNT_TYPES, new String[]{"com.google"}));

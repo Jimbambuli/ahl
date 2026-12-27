@@ -493,6 +493,4 @@
     <string name="google_check">Zkontrolovat aktualizace microG</string>
     <string name="google_check_hint">Úložiště microG (microg.org) se zeptá, až klepnete</string>
     <string name="google_up_to_date">microG je aktuální</string>
-    <string name="google_play_store">Nastavení Play Store</string>
-    <string name="google_play_store_hint">Kontrola licencí a nákupy v aplikacích</string>
 </resources>

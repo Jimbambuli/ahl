@@ -493,6 +493,4 @@
     <string name="google_check">Проверить обновления microG</string>
     <string name="google_check_hint">Обращается к репозиторию microG (microg.org) только после нажатия</string>
     <string name="google_up_to_date">microG обновлён</string>
-    <string name="google_play_store">Настройки Play Store</string>
-    <string name="google_play_store_hint">Проверка лицензий и покупки в приложениях</string>
 </resources>
