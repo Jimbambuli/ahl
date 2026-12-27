@@ -12,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /** The broker: the process of AOSP's unchanged system services and their service manager. One RPC binder socket per app uid (bound into that app's sandbox only), one per native service and one for the shell (uid 2000); libbinder gives every call the caller's identity. */
 final class Broker {
     static final Map<String, IBinder> SERVICES = new ConcurrentHashMap<>();
+    /** the names of the broker's own services: no other process replaces them */
+    private static final Set<String> OWN = ConcurrentHashMap.newKeySet();
+    static void own(String n, IBinder b) { OWN.add(n); SERVICES.put(n, b); }
     /** AHL's own services, made when first looked up; a supplier that fails: "no such service". */
     static final Map<String, java.util.function.Supplier<IBinder>> LAZY = new ConcurrentHashMap<>();
     static IBinder service(String n) {
@@ -25,7 +28,7 @@ final class Broker {
                 if (b != null || LAZY.get(n) != s) return b;
                 try { b = s.get(); }
                 catch (Throwable e) { D.warn("broker: no service " + n + ": " + android.util.Log.getStackTraceString(e)); LAZY.remove(n); }
-                if (b != null) { SERVICES.put(n, b); D.log("broker: service " + n + " created"); }
+                if (b != null) { own(n, b); D.log("broker: service " + n + " created"); }
                 return b;
             }
         } finally { Binder.restoreCallingIdentity(id); }
@@ -110,6 +113,11 @@ final class Broker {
         }
         public android.os.Service checkService2(String n) { return getService2(n); }
         public void addService(String n, IBinder b, boolean iso, int prio) {
+            if (callerPid() == Process.myPid()) OWN.add(n);
+            else if (OWN.contains(n) || LAZY.containsKey(n)) {   // (on a device the policy gives each service one domain)
+                D.warn("broker: service " + n + " not replaced from uid " + callerUid() + " pid " + callerPid() + ": the broker's own");
+                throw new SecurityException("addService " + n + " not allowed for uid " + callerUid());
+            }
             if (Hals.add(n, b)) { Rpc.serviceAdded(n, b); return; }
             // the system services of this process and the system's native processes (uid 1000, native services' own uids: keystore2) add theirs, as on a device
             if (callerPid() == Process.myPid() || callerUid() == Process.SYSTEM_UID || Hals.nativeUid(callerUid())) {
@@ -257,8 +265,8 @@ final class Broker {
         vm.getMethod("clearGrowthLimit").invoke(vm.getMethod("getRuntime").invoke(null));
         AppConfig.logs(true);
         sm = new Sm(); Broker.sockDir = sockDir;
-        SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
-        SERVICES.put("ahl.audio_devices", new AudioDevices());
+        own("apexservice", new ApexService("/apex/apex-info-list.xml"));
+        own("ahl.audio_devices", new AudioDevices());
         // an app thread's priority the kernel refuses (setpriority of libahl_d_rt asks here): libahl_d_prio's ahl_raise keeps it without effect; without the service HandlerThread.run throws in the app
         LAZY.put("ahl.thread_priority", Priority::new);
         LAZY.put("ahl.app_config", AppConfig.Service::new);

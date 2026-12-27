@@ -1,5 +1,5 @@
 # rpcrace.py SOCKET ROUNDS [WAY]: test helper, a client of the broker's RPC server that breaks its session setup or the reference-count protocol (libbinder's RPC wire format spoken by hand). Each round must end with a fresh session getting its id ("... served"); exit 0 if every round did.
-# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (release/oneway protocol breaks); hoard, hoardfds (oneway calls that wait for one never sent); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names, not in a Flatpak); dial K (timing measurement only).
+# WAYs: gone, killed, heldgone, heldclosed, heldjoined (client vanishes mid-setup); zero, pending (release/oneway protocol breaks); hoard, hoardfds (oneway calls that wait for one never sent); other, full (session id misuse, connection limit 16 + 4); late, window (against ahl_rpcbinder serve, part devhal); callerpid NAME PID (the caller a forwarded oneway call names, not in a Flatpak); replace NAME... (adds a service of each name, at the socket of a native service's uid); dial K (timing measurement only).
 import array, errno, os, select, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
@@ -8,7 +8,7 @@ GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
 path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "pending", "other", "full", "heldgone", "heldclosed", "heldjoined", "hoard", "hoardfds"]
 S_WAIT, S_LET, S_WAITING, S_OTHER, S_MAKE = 1, 2, 3, 4, 5   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
-CHECK_SERVICE = 3   # IServiceManager.aidl: the third method
+CHECK_SERVICE, ADD_SERVICE = 3, 5   # IServiceManager.aidl: the third and the fifth method
 
 def connect():
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(60); s.connect(path); return s
@@ -179,6 +179,15 @@ def callerpid(name, own):
             if address == mine:
                 print(f"callerpid: own {own} caller {cpid} uid {cuid} oneway {flags & ONEWAY}{'' if magic >> 16 == 0x6367 else ' not forwarded'}", flush=True); os._exit(0)
     print("callerpid: no call came", flush=True); os._exit(1)
+def replace(names):
+    s, sid = session(); transact(s, 0, GET_ROOT); status, parcel = reply(s); a = binder(parcel); stability = parcel[12:16]
+    incoming = connect(); incoming.sendall(header(sid, INCOMING)); read(incoming, 8)
+    for i, name in enumerate(names):
+        head = struct.pack("<iii", 0, -1, 0x53595354) + string16("android.os.IServiceManager") + string16(name)
+        data = head + struct.pack("<iQ", 1, 1 | (7 + i) << 32) + stability + struct.pack("<ii", 0, 8)   # its binder, not for isolated processes, DUMP_FLAG_PRIORITY_DEFAULT
+        body = struct.pack("<QIIQI12x", a, ADD_SERVICE, 0, i, len(data)) + data + struct.pack("<I", len(head))
+        s.sendall(struct.pack("<II8x", TRANSACT, len(body)) + body); status, parcel = reply(s)
+        print(f"replace {name}: status {status} exception {struct.unpack_from('<i', parcel)[0] if status == 0 else '-'}", flush=True)
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []
     for i in range(k):
@@ -201,6 +210,7 @@ def killed():
     return f"signal {os.WTERMSIG(st)}" if os.WIFSIGNALED(st) else f"exit {os.WEXITSTATUS(st)}"
 
 if ways[0] == "callerpid": callerpid(ways[1], int(ways[2]))
+if ways[0] == "replace": replace(ways[1:]); sys.exit(0)
 if ways[0] == "dial":
     for i in range(rounds): dial(int(ways[1]))
     sys.exit(0)

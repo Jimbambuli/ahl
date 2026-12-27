@@ -25,6 +25,9 @@ if [ "$mode" = in ]; then
   if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
     for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
   fi
+  # a native service's process (gpuservice's uid) adds services: a new name, then those the broker serves itself (a system service, AHL's, a stand-in, one made when first asked for)
+  ls $AHL_RUN/sock > $O/socks.txt
+  timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/1072.sock 1 replace ahl.smoke activity ahl.audio_devices installd ahl.thread_priority > $O/replace.txt 2>&1
   sh package list packages android > $O/cmd-after.txt 2>&1
   echo "after $(broker)" >> $O/race.txt
   : > $O/in-done; exit 0
@@ -53,6 +56,8 @@ if [ "$mode" = check ]; then
     chk "a native service's oneway call (gpuservice, pid $G for the broker) to a client outside the app sandboxes: its uid, no pid, whatever the client's own pid" \
       "[ -n '$G' ] && grep -qE '^callerpid: own $(( G + 1 )) caller 0 uid [1-9][0-9]* oneway 1\$' $O/callerpid.txt && grep -qE '^callerpid: own $G caller 0 uid [1-9][0-9]* oneway 1\$' $O/callerpid.txt"
   fi
+  chk "a native service's process adds a service of a new name, but replaces none of the broker's own ($(tr '\n' ',' < $O/replace.txt | cut -c1-300))" \
+    "grep -qx 'replace ahl.smoke: status 0 exception 0' $O/replace.txt && [ \$(grep -cE '^replace (activity|ahl.audio_devices|installd|ahl.thread_priority): status 0 exception -1\$' $O/replace.txt) = 4 ]"
   chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
   chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
   chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<\| F libbinder' $O/logcat.txt"

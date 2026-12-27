@@ -82,7 +82,7 @@ final class DesktopTasks {
     static void serve(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx) throws java.io.IOException {
         served = atm; servedCtx = ctx;
         Server srv = new Server(SOCKET, LocalSocket.SOCKET_STREAM);
-        Broker.SERVICES.put(COMMANDS, new Commands());
+        Broker.own(COMMANDS, new Commands());
         WindowBar.start(ctx);
         DesktopBack.start(ctx);
         atm.registerTaskStackListener(new android.app.TaskStackListener() {

@@ -24,7 +24,7 @@ final class DesktopInput {
     private static volatile IBinder ime;
 
     static void start() {
-        Broker.SERVICES.put(NAME, new Service());
+        Broker.own(NAME, new Service());
         D.log("desktop input: the world's input method (AhlInputMethod) and the desktop's text input (the Wayland bridge)");
     }
 
