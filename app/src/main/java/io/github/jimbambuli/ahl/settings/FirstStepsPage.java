@@ -41,8 +41,8 @@ final class FirstStepsPage extends Page {
     View create(ViewGroup parent) {
         View v = LayoutInflater.from(a).inflate(R.layout.page_first_steps, parent, false);
         LinearLayout rows = v.findViewById(R.id.first_rows);
-        aurora = new Step(rows, MainActivity.AURORA_NAME, R.string.first_aurora_text, R.id.first_aurora, R.id.first_aurora_state, R.id.first_aurora_button);
-        microg = new Step(rows, MainActivity.MICROG_NAME, R.string.first_microg_text, R.id.first_microg, R.id.first_microg_state, R.id.first_microg_button);
+        aurora = new Step(rows, Installs.AURORA_NAME, R.string.first_aurora_text, R.id.first_aurora, R.id.first_aurora_state, R.id.first_aurora_button);
+        microg = new Step(rows, Installs.MICROG_NAME, R.string.first_microg_text, R.id.first_microg, R.id.first_microg_state, R.id.first_microg_button);
         apk = new Step(rows, a.getString(R.string.first_apk), R.string.first_apk_text, R.id.first_apk, R.id.first_apk_state, R.id.first_apk_button);
         apk.button(R.string.first_choose, x -> a.pickApks());
         v.findViewById(R.id.first_later).setOnClickListener(x -> {
@@ -135,13 +135,13 @@ final class FirstStepsPage extends Page {
 
         void setup(boolean done, boolean ofMicrog) {
             done(done);
-            boolean mine = name.equals(MainActivity.setupName());
-            String failed = done || mine ? null : MainActivity.setupFailed.get(name);
-            button(failed != null ? R.string.retry : R.string.set_up, v -> a.setup(name, ofMicrog, false));
-            button.setEnabled(done || MainActivity.setupName() == null);
+            boolean mine = name.equals(Installs.setupName());
+            String failed = done || mine ? null : Installs.setupFailed.get(name);
+            button(failed != null ? R.string.retry : R.string.set_up, v -> Installs.setup(name, ofMicrog, false));
+            button.setEnabled(done || Installs.setupName() == null);
             String text = failed;
             if (mine) {
-                MainActivity.Loaded l = MainActivity.setupLoaded;
+                Installs.Loaded l = Installs.setupLoaded;
                 boolean known = l != null && l.size() > 0;
                 if (progress.getVisibility() != View.VISIBLE || progress.isIndeterminate() == known) {
                     progress.setVisibility(View.GONE);  // the indicator changes its kind only while hidden
@@ -149,7 +149,7 @@ final class FirstStepsPage extends Page {
                     progress.setVisibility(View.VISIBLE);
                 }
                 if (known) progress.setProgressCompat((int) (l.bytes() * 1000 / l.size()), false);
-                text = a.getString(MainActivity.setupInstalling ? R.string.installing : R.string.setting_up);
+                text = a.getString(Installs.setupInstalling ? R.string.installing : R.string.setting_up);
                 if (known) text += " " + Formatter.formatShortFileSize(a, l.bytes()) + " / " + Formatter.formatShortFileSize(a, l.size());
             } else {
                 progress.setVisibility(View.GONE);
