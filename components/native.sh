@@ -37,7 +37,7 @@ build() {
   cp $R/native/modem.c $R/aosp/vendor/ahl/hal/radio/ahl_modem.h $OUT/flatpak-src/
   cp $R/native/fprint.c $R/aosp/vendor/ahl/hal/fingerprint/ahl_fprint.h $OUT/flatpak-src/
   cp $R/native/nfc.c $R/aosp/vendor/ahl/hal/nfc/ahl_nfc.h $OUT/flatpak-src/
-  cp $R/native/splash.c $OUT/flatpak-src/
+  cp $R/native/splash.c $R/native/splash-logo.h $OUT/flatpak-src/
   cp $R/native/seat.c $R/native/midi.c $OUT/flatpak-src/
   release_slots
 }

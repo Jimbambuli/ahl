@@ -534,7 +534,6 @@ build() {
   # the D-Bus names of the Flatpak's manifest, for the native world's filter (host.sh)
   sed -nE 's/^  - --(system-)?talk-name=/\1 /p' $R/flatpak/io.github.Jimbambuli.AHL.yml | sed 's/^system- /system /; s/^ /session /' > $OUT/dbus-names; [ -s $OUT/dbus-names ] || return 1
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
-  cp $R/flatpak/io.github.Jimbambuli.AHL.svg $OUT/   # AHL's icon for the splash screen (ahl)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)
   rmtree $W > /dev/null
 }

@@ -81,7 +81,7 @@ splash() {
   [ -n "$SHOW" ] && [ -z "$SPLASH" ] && [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] && [ -x $AHL_N/bin/ahl_splash ] || return 0
   ! grep -qxF "$STARTER splash off" $AHL_SYS/system/app-config 2> /dev/null || return 0
   echo start > $AHL_RUN/splash
-  $AHL_N/bin/ahl_splash $AHL_RUN/splash $VERSION $AHL_B/io.github.Jimbambuli.AHL.svg > /dev/null 2> $AHL_LOG/splash.log < /dev/null 8>&- 9>&- & SPLASH=$!
+  $AHL_N/bin/ahl_splash $AHL_RUN/splash $VERSION > /dev/null 2> $AHL_LOG/splash.log < /dev/null 8>&- 9>&- & SPLASH=$!
 }
 splash_tell() { [ -z "$SPLASH" ] || echo "$1" >> $AHL_RUN/splash; }
 # the command ends after it (a Flatpak instance would end it): at the app's first window, else after N/10 s

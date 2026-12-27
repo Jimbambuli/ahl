@@ -6,13 +6,15 @@
      appstep I N NAME     its step I of N (task, sandbox, process)
      done                 the app's first window is there (ahl.DesktopTasks): the splash ends
      error TEXT           the start failed: TEXT with a button to close
-   The bar is the share of the phase's steps done. ICON: its file. Ends with its parent (ahl). GTK 3, on Wayland natively. */
+   The bar is the share of the phase's steps done. Without ICON the logo is drawn from the icon's shapes (splash-logo.h) and moves: waves at the antennas' balls, a slight sway, now and then a blink, at most 20 frames a second, only its area; it stands still when the desktop switched animations off and when the start failed. With ICON (an app's) that file stands still. Ends with its parent (ahl). GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
 #include <inttypes.h>
+#include <math.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <unistd.h>
+#include "splash-logo.h"
 
 enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
 
@@ -57,6 +59,7 @@ static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */
 static gboolean failed, app; /* the app's phase begun */
 
+static void stop_moving(void);
 static void show_step(uint32_t i, uint32_t n, const char* name) {
     if (n == 0 || i == 0) return;
     const gdouble f = (gdouble)(i - 1) / n;
@@ -72,6 +75,7 @@ static gboolean status(const char* line) {
     if (strcmp(line, "done") == 0) return FALSE;
     if (strncmp(line, "error ", 6) == 0) {
         failed = TRUE;
+        stop_moving();
         gtk_label_set_text(GTK_LABEL(phase), t[T_FAILED]);
         gtk_label_set_text(GTK_LABEL(detail), line + 6);
         gtk_widget_hide(bar);
@@ -136,6 +140,105 @@ static gpointer load_icon(gpointer file) {
     return NULL;
 }
 
+/* The logo: drawn from the icon's shapes; LOOP_MS one round of the motion (waves twice, sway twice, one blink) */
+enum { LOOP_MS = 3000, FRAME_MS = 50, BLINK_AT = 42, BLINK_LEN = 3 };   /* BLINK_*: per cent of the round */
+static GtkWidget* logo;
+static gboolean moving;
+static gint64 began;
+
+static void shape(cairo_t* c, const double* p, size_t n) {
+    cairo_new_sub_path(c);
+    for (size_t i = 0; i < n;) {
+        switch ((uint8_t)p[i]) {
+        case 0: cairo_move_to(c, p[i + 1], p[i + 2]); i += 3; break;
+        case 1: cairo_line_to(c, p[i + 1], p[i + 2]); i += 3; break;
+        case 2: cairo_curve_to(c, p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], p[i + 6]); i += 7; break;
+        default: cairo_close_path(c); i += 1; break;
+        }
+    }
+}
+#define SHAPE(c, a) shape(c, a, G_N_ELEMENTS(a))
+
+static void hex(const char* h, double* r, double* g, double* b) {
+    uint32_t v = 0;
+    sscanf(h, "%" SCNx32, &v);
+    *r = ((v >> 16) & 255) / 255.0; *g = ((v >> 8) & 255) / 255.0; *b = (v & 255) / 255.0;
+}
+static cairo_pattern_t* gradient(double y0, double y1, const char* from, const char* to) {
+    cairo_pattern_t* g = cairo_pattern_create_linear(0, y0, 0, y1);
+    double r, gr, b;
+    hex(from, &r, &gr, &b); cairo_pattern_add_color_stop_rgb(g, 0, r, gr, b);
+    hex(to, &r, &gr, &b); cairo_pattern_add_color_stop_rgb(g, 1, r, gr, b);
+    return g;
+}
+
+static void wave(cairo_t* c, double x, double from, double to, double phase) {
+    double r, g, b;
+    hex(LOGO_WAVE_COLOR, &r, &g, &b);
+    for (uint8_t k = 0; k < 2; k++) {
+        const double p = fmod(phase * 2 + k * 0.5, 1), radius = LOGO_WAVE_R + p * LOGO_WAVE_SPAN;
+        cairo_set_source_rgba(c, r, g, b, (1 - p) * 0.75);
+        cairo_new_path(c);
+        cairo_arc(c, x, LOGO_WAVE_Y, radius, from * G_PI / 180, to * G_PI / 180);
+        cairo_stroke(c);
+    }
+}
+
+static void antenna(cairo_t* c, double px, double py, double deg, const double* a, size_t na, const double* ball, size_t nb, cairo_pattern_t* green) {
+    cairo_save(c);
+    cairo_translate(c, px, py); cairo_rotate(c, deg * G_PI / 180); cairo_translate(c, -px, -py);
+    cairo_set_source(c, green);
+    shape(c, a, na); shape(c, ball, nb);
+    cairo_fill(c);
+    cairo_restore(c);
+}
+
+static gboolean draw_logo(GtkWidget* w, cairo_t* c, gpointer data) {
+    (void)data;
+    /* standing still: a pose between the motion's steps (waves out, eyes open) */
+    const double phase = moving ? (double)((g_get_monotonic_time() - began) / 1000 % LOOP_MS) / LOOP_MS : 0.13;
+    const double sway = moving ? LOGO_SWAY * sin(2 * G_PI * phase * 2) : 0;
+    double blink = 1, d = fabs(phase - BLINK_AT / 100.0);
+    if (moving && d < BLINK_LEN / 100.0) blink = fmax(0.08, d / (BLINK_LEN / 100.0));
+    const double size = fmin(gtk_widget_get_allocated_width(w), gtk_widget_get_allocated_height(w));
+    cairo_translate(c, (gtk_widget_get_allocated_width(w) - size) / 2, (gtk_widget_get_allocated_height(w) - size) / 2);
+    cairo_scale(c, size / LOGO_VIEW, size / LOGO_VIEW);
+    cairo_translate(c, -LOGO_VIEW_X, -LOGO_VIEW_Y);
+    cairo_pattern_t* green = gradient(90, 430, LOGO_GREEN_FROM, LOGO_GREEN_TO);
+    cairo_pattern_t* orange = gradient(296, 392, LOGO_ORANGE_FROM, LOGO_ORANGE_TO);
+    cairo_set_line_width(c, LOGO_WAVE_WIDTH); cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
+    wave(c, LOGO_WAVE_L_X, LOGO_WAVE_L_FROM, LOGO_WAVE_L_TO, phase);
+    wave(c, LOGO_WAVE_R_X, LOGO_WAVE_R_FROM, LOGO_WAVE_R_TO, phase);
+    antenna(c, LOGO_PIVOT_L_X, LOGO_PIVOT_L_Y, sway, LOGO_ANT_L, G_N_ELEMENTS(LOGO_ANT_L), LOGO_BALL_L, G_N_ELEMENTS(LOGO_BALL_L), green);
+    antenna(c, LOGO_PIVOT_R_X, LOGO_PIVOT_R_Y, -sway, LOGO_ANT_R, G_N_ELEMENTS(LOGO_ANT_R), LOGO_BALL_R, G_N_ELEMENTS(LOGO_BALL_R), green);
+    cairo_set_source(c, green); SHAPE(c, LOGO_HEAD); cairo_fill(c);
+    cairo_set_source_rgb(c, 1, 1, 1); SHAPE(c, LOGO_MASK); cairo_fill(c);
+    cairo_save(c);
+    cairo_translate(c, 0, LOGO_EYE_Y); cairo_scale(c, 1, blink); cairo_translate(c, 0, -LOGO_EYE_Y);
+    cairo_set_source_rgb(c, 0x10 / 255.0, 0x15 / 255.0, 0x1B / 255.0); SHAPE(c, LOGO_EYE_L); SHAPE(c, LOGO_EYE_R); cairo_fill(c);
+    cairo_set_source_rgb(c, 1, 1, 1); SHAPE(c, LOGO_SHINE_L); SHAPE(c, LOGO_SHINE_R); cairo_fill(c);
+    cairo_restore(c);
+    cairo_set_source(c, orange); SHAPE(c, LOGO_BEAK); cairo_fill(c);
+    double r, g, b;
+    hex(LOGO_MOUTH_COLOR, &r, &g, &b);
+    cairo_set_source_rgb(c, r, g, b); cairo_set_line_width(c, 9); SHAPE(c, LOGO_MOUTH); cairo_stroke(c);
+    cairo_pattern_destroy(green); cairo_pattern_destroy(orange);
+    return FALSE;
+}
+
+/* only the logo's area is drawn again, at low priority */
+static gboolean tick(gpointer data) {
+    (void)data;
+    if (!moving) return G_SOURCE_REMOVE;
+    gtk_widget_queue_draw(logo);
+    return G_SOURCE_CONTINUE;
+}
+static void stop_moving(void) {
+    if (!moving) return;
+    moving = FALSE;
+    gtk_widget_queue_draw(logo);
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) { fprintf(stderr, "usage: ahl_splash STATUS VERSION [ICON]\n"); return 2; }
     prctl(PR_SET_PDEATHSIG, SIGTERM);
@@ -176,6 +279,16 @@ int main(int argc, char** argv) {
         gtk_widget_set_size_request(image, 128, 128);
         gtk_box_pack_start(GTK_BOX(box), image, FALSE, FALSE, 0);
         g_thread_unref(g_thread_new("icon", load_icon, argv[3]));
+    } else {
+        gboolean animations = TRUE;
+        g_object_get(gtk_settings_get_default(), "gtk-enable-animations", &animations, NULL);
+        logo = gtk_drawing_area_new();
+        gtk_widget_set_size_request(logo, 150, 150);
+        g_signal_connect(logo, "draw", G_CALLBACK(draw_logo), NULL);
+        gtk_box_pack_start(GTK_BOX(box), logo, FALSE, FALSE, 0);
+        moving = animations;
+        began = g_get_monotonic_time();
+        if (moving) g_timeout_add_full(G_PRIORITY_LOW, FRAME_MS, tick, NULL, NULL);
     }
     GtkWidget* name = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(name), "<span size='xx-large' weight='bold'>AHL</span>");

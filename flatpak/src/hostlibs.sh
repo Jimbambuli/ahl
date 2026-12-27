@@ -16,7 +16,7 @@ cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_modem $A/own/flatpak-src/modem.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_fprint $A/own/flatpak-src/fprint.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall -pthread -I$A/own/flatpak-src $L -o $A/own/bin/ahl_nfc $A/own/flatpak-src/nfc.c
-cc -O2 -Wall $(pkg-config --cflags gtk+-3.0) -o $A/own/bin/ahl_splash $A/own/flatpak-src/splash.c $(pkg-config --libs gtk+-3.0)
+cc -O2 -Wall $(pkg-config --cflags gtk+-3.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_splash $A/own/flatpak-src/splash.c $(pkg-config --libs gtk+-3.0) -lm
 P=$(pkg-config --variable=pkgdatadir wayland-protocols)/unstable/xdg-output/xdg-output-unstable-v1.xml   # as native/meson.build makes them
 wayland-scanner client-header $P $A/own/flatpak-src/xdg-output-unstable-v1-client-protocol.h
 wayland-scanner private-code $P $A/own/flatpak-src/xdg-output-unstable-v1-protocol.c
