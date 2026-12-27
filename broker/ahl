@@ -120,11 +120,11 @@ launch() {
 }
 no_broker() { tail -5 $AHL_LOG/broker.log >&2; touch $AHL_FAILED; failed 1 "$1"; }   # the command waits for its message (started)
 serving_or_failed() {
-  local bp=$1 t=$((SECONDS + START_S))
+  local bp=$1 m t=$((SECONDS + START_S))
   mkdir -p $AHL_SHELL
   while [ $SECONDS -lt $t ]; do
     [ -S $W/run/sock/shell.sock ] && grep -q 'broker: serving /' $AHL_LOG/broker.log 2>/dev/null && { splash_tell app; return 0; }
-    kill -0 $bp 2>/dev/null || no_broker "the Android services did not start, see $AHL_LOG/broker.log"
+    kill -0 $bp 2>/dev/null || { m=$(sed -n 's/^device-world: \(no window can show: .*\)/\1/p' $AHL_LOG/broker.log | tail -1); no_broker "${m:-the Android services did not start, see $AHL_LOG/broker.log}"; }
     sleep 0.1
   done
   no_broker "$SLOW"

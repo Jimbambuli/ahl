@@ -267,7 +267,7 @@ printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # what Vulkan and OpenGL ES the world has (below), asked while the boot image is relocated
 render_server_ready $V/venus || exit 1
 { timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"; } & GPU=$!
-{ timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)"; } & GPU+=" $!"
+{ timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || { r=$?; log "gles: not asked (rc $r)"; [ $r != 1 ] || : > $V/gles.none; }; } & GPU+=" $!"
 # The boot image is relocated once per start at a random address (relocate_boot_image) into a view at the ART APEX data's place, and
 # the broker and every zygote load it without relocating (-Xnorelocate), so that all share its pages; else each would relocate its own
 BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
@@ -290,6 +290,8 @@ f=; while read -r k n; do case $k in level|version|compute) [ -n "$n" ] && [ "$n
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # OpenGL ES: ro.opengles.version and the aep feature of what GLES in the world has (ANGLE on Venus), asked before system_server reads them; none where no context can be made
 n=; while read -r k v; do [ "$k" = version ] && [[ $v =~ ^[0-9]+$ ]] && n=$v; done < $V/gles
+# Without a context SurfaceFlinger ends again and again (a kernel without sync files, as a distribution's cloud kernel; a driver that lacks an extension): said at once
+[ ! -e $V/gles.none ] || { log "no window can show: Android's graphics do not run with the Vulkan driver of this computer ($(sed -n 's/^device \(.*\) api .*/\1/p' $V/vulkan | paste -sd, | grep . || echo none found)); in a virtual machine use the distribution's normal kernel, not its cloud kernel"; exit 1; }
 [ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
