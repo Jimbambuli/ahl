@@ -413,15 +413,8 @@ final class WindowBar {
 
         /** The starter app's text of that name, formatted with args, for bars texts the framework lacks: in the starter's language, English if the starter app is absent. */
         String starterText(String name, String english, Object... args) {
-            try {
-                if (starter == null)
-                    starter = ctx.createPackageContext(AppConfig.STARTER, 0).createConfigurationContext(ctx.getResources().getConfiguration()).getResources();
-                int id = starter.getIdentifier(name, "string", AppConfig.STARTER);
-                if (id != 0) return starter.getString(id, args);
-            } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
-            return String.format(english, args);
+            return AppConfig.text(name, english, args);
         }
-        private Resources starter;
 
         String text(String name, String english) {
             int id = ctx.getResources().getIdentifier(name, "string", "android");

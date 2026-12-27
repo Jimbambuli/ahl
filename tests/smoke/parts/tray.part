@@ -1,0 +1,10 @@
+# smoke part tray: AHL's icon and menu in the desktop's system tray (ahl.DesktopTray; tray.sh, KWin test session with a tray of its own)
+group=2
+order=425
+limit=360
+files="tray.sh trayhost.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-tray
+  if guard $O env bash $TREE/broker/tray.sh $TREE $O > $O.txt 2>&1; then echo "tray  ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "tray  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed tray; fi
+}

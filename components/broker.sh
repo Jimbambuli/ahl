@@ -3,7 +3,7 @@ DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
 cc() { command $A_CC "$@"; }   # the desktop side's compiler of the architecture (build)
-keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL-symbolic.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
@@ -535,6 +535,7 @@ build() {
   sed -nE 's/^  - --(system-)?talk-name=/\1 /p' $R/flatpak/io.github.Jimbambuli.AHL.yml | sed 's/^system- /system /; s/^ /session /' > $OUT/dbus-names; [ -s $OUT/dbus-names ] || return 1
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
   cp $R/flatpak/io.github.Jimbambuli.AHL.svg $OUT/   # AHL's icon for the splash screen (ahl)
+  mkdir -p $OUT/icons/hicolor/symbolic/apps; cp $R/flatpak/io.github.Jimbambuli.AHL-symbolic.svg $OUT/icons/hicolor/symbolic/apps/   # and for the desktop's tray (ahl.DesktopTray)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)
   rmtree $W > /dev/null
 }

@@ -294,6 +294,8 @@ step sessionend         AHL: the world ends with the desktop session (logind Pre
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Application: the desktop's «Quit» is AOSP's shutdown
 #                       (ahl stop): ahl.DesktopApp
+step desktoptray        AHL: an icon in the desktop's system tray while the world runs (StatusNotifierItem), its menu: the open apps, what
+#                       keeps the world running, the apps used last, AHL Settings, quit; nothing on a desktop without a tray: ahl.DesktopTray
 #
 # What SystemServer starts and the world does not: absent CLASS,CLASS reason. tools/service-list.py compares SystemServer.java with
 # ahl.SystemServices and these lines when the broker is built: a service that is in neither fails the build.
