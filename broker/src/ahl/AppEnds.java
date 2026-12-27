@@ -74,10 +74,13 @@ final class AppEnds extends android.app.IProcessObserver.Stub {
         sys.sendBroadcastAsUser(i, android.os.UserHandle.SYSTEM);
     }
 
+    private static Dbus bus;   // kept: a click each
+
     private static void openLogs(String pkg) {
         if (pkg == null) return;
         try (android.os.ParcelFileDescriptor f = android.os.ParcelFileDescriptor.open(D.logPath(pkg), android.os.ParcelFileDescriptor.MODE_READ_ONLY)) {
-            Portal.request(Dbus.session(), "org.freedesktop.portal.OpenURI", "OpenDirectory", "sha{sv}", new Object[] {"", f.getFd()}, (r, m) -> { });
+            if (bus == null) bus = Dbus.session();
+            Portal.request(bus, "org.freedesktop.portal.OpenURI", "OpenDirectory", "sha{sv}", new Object[] {"", f.getFd()}, (r, m) -> { });
         } catch (Exception e) { D.warn("broker: the log folder of " + pkg + " not opened: " + e); }
     }
 }

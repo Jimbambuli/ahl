@@ -15,8 +15,8 @@ import java.util.concurrent.TimeUnit;
 final class Shell {
     /** a command of ahl.Commands on this thread, in the broker; none: this is the shell client's process */
     static final class Call {
-        final java.util.Map<String, String> env; final java.util.function.Consumer<String> out;
-        Call(java.util.Map<String, String> env, java.util.function.Consumer<String> out) { this.env = env; this.out = out; }
+        final java.util.Map<String, String> env; final java.util.function.Consumer<String> out; final java.util.function.BooleanSupplier gone;
+        Call(java.util.Map<String, String> env, java.util.function.Consumer<String> out, java.util.function.BooleanSupplier gone) { this.env = env; this.out = out; this.gone = gone; }
     }
     static final ThreadLocal<Call> CALL = new ThreadLocal<>();
 
@@ -317,7 +317,10 @@ final class Shell {
         };
         // asked again every second: WindowManager drops the ask while its keyguard service is not bound yet; the keyguard keeps it once
         android.view.IWindowManager wm = android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window"));
-        do wm.dismissKeyguard(cb, null);
+        do {
+            if (CALL.get() != null && CALL.get().gone.getAsBoolean()) return false;   // the command that asked has ended
+            wm.dismissKeyguard(cb, null);
+        }
         while (!done.await(1, java.util.concurrent.TimeUnit.SECONDS));
         if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
         for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);

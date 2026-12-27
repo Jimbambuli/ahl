@@ -332,7 +332,7 @@ final class SystemZygote {
         private int starting;
         private long lastActive;
         private boolean ended;
-        private final java.util.Set<String> isolatedServed = new java.util.HashSet<>();
+        private final java.util.Set<String> isolatedServed = java.util.concurrent.ConcurrentHashMap.newKeySet();
         String sockets;   // its /dev/socket/ as seen here
         String socket;    // its zygote's socket itself (held), whatever the app makes of the name
         private android.os.ParcelFileDescriptor held;
@@ -458,6 +458,13 @@ final class SystemZygote {
             String path = isolated + "/" + uid;
             Broker.serveAt(path, uid, sandbox, Broker.context(uid));
             isolatedServed.add(path);
+        }
+
+        /** an isolated process ended: its uid is no other's here, and neither is its socket */
+        private synchronized void isolatedEnded(int uid) {
+            for (int[] f : forked.values()) if (f[1] == uid) return;
+            String path = isolated + "/" + uid;
+            if (isolatedServed.remove(path)) { Rpc.stop(path); new java.io.File(path).delete(); }
         }
 
         /** The number of the shared sandbox (Rpc.serve): no app's uid. */
@@ -618,6 +625,7 @@ final class SystemZygote {
                         m.putInt(8, here[1]);
                         try { out.getOutputStream().write(b); }
                         catch (java.io.IOException e) { D.warn("system zygote: end of pid " + here[0] + " not reported: " + e); }
+                        if (android.os.Process.isIsolated(here[1])) z.isolatedEnded(here[1]);
                     }
                 } catch (java.io.IOException e) { }
             }, "zygote ends " + pkg);

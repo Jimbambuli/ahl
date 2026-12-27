@@ -35,7 +35,7 @@ final class Commands {
             a = java.util.Arrays.copyOfRange(a, i, a.length - 1);
             int rc = 1;
             long id = Binder.clearCallingIdentity();
-            Shell.CALL.set(new Shell.Call(env, l -> answer(s, "o" + l + "\n")));
+            Shell.CALL.set(new Shell.Call(env, l -> answer(s, "o" + l + "\n"), () -> gone(s)));
             try {
                 // the caller's pid as seen here (0: of another pid namespace), never this process', whose calls every permission check lets pass
                 int pid = s.getPeerCredentials().getPid();
@@ -49,6 +49,14 @@ final class Commands {
             }
             answer(s, "r" + rc);
         } catch (IOException e) { D.log("broker: command: " + e); }
+    }
+
+    /** its caller has ended */
+    private static boolean gone(LocalSocket s) {
+        android.system.StructPollfd p = new android.system.StructPollfd();
+        p.fd = s.getFileDescriptor();
+        try { return android.system.Os.poll(new android.system.StructPollfd[] {p}, 0) > 0; }
+        catch (android.system.ErrnoException e) { return false; }
     }
 
     private static void answer(LocalSocket s, String l) {
