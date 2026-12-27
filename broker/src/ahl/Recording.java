@@ -11,10 +11,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -27,7 +24,7 @@ final class Recording {
     private static android.os.Handler handler;
 
     final String pkg; final int uid; final boolean full; final File dir, log; long logPos; int n;
-    final Map<String, Integer> removed = new TreeMap<>(), ids = new TreeMap<>();
+    final Redaction redaction = new Redaction(System.getenv("AHL_DESKTOP_HOME") != null ? System.getenv("AHL_DESKTOP_HOME") : System.getenv("HOME"), System.getenv("USER"), System.getenv("HOSTNAME"));
     final List<String> steps = new ArrayList<>();
 
     private Recording(String pkg, int uid, boolean full) {
@@ -149,8 +146,8 @@ final class Recording {
                 + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n";
     }
     private void removedList(StringBuilder c) {
-        c.append("Removed (number of places):\n");
-        for (Map.Entry<String, Integer> e : removed.entrySet()) c.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
+        c.append("Removed as far as recognised (number of places):\n");
+        for (Map.Entry<String, Integer> e : redaction.removed.entrySet()) c.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
     }
 
 
@@ -200,7 +197,8 @@ final class Recording {
         if (brokerBefore.exists()) files.put("broker-log.1.txt", r.text(tail(brokerBefore, 2 << 20)));
         files.put("crashes.txt", r.text(crashes(ctx, pkg)));
         StringBuilder c = new StringBuilder("Error report of " + (pkg == null ? "the world" : pkg) + " by AHL\n\n");
-        for (String n : files.keySet()) c.append(n).append('\n');
+        for (Map.Entry<String, String> e : files.entrySet())
+            c.append(e.getKey()).append(e.getKey().equals("apps.txt") ? ": every installed app by name (" + e.getValue().lines().count() + ")" : "").append('\n');
         c.append('\n');
         r.removedList(c);
         files.put("CONTENTS.txt", c.toString());
@@ -249,39 +247,5 @@ final class Recording {
         return b.toString();
     }
 
-
-    private static final Pattern SECRET = Pattern.compile("(?i)\\b(authorization|cookie|set-cookie|bearer)(\\s*[:=]?\\s+)[^\\s\"']{6,}"
-            + "|(?<![\\w.-])(token|access_token|password|passwd|secret|api_?key|session_?id|sid|auth)=([^&\\s\"'<>;]+)");
-    private static final Pattern EMAIL = Pattern.compile("(?<![\\w@.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}(?![\\w@-])");
-    private static final Pattern IPV4 = Pattern.compile("(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])");
-    private static final Pattern IPV6 = Pattern.compile("(?<![\\w:.])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?![\\w:])");
-    private static final Pattern MAC = Pattern.compile("(?<![\\w:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![\\w:])");
-
-    String text(String t) {
-        String home = System.getenv("AHL_DESKTOP_HOME"), user = System.getenv("USER"), host = System.getenv("HOSTNAME");
-        if (home == null) home = System.getenv("HOME");
-        if (home != null && home.length() > 1) t = sub("home", Pattern.compile(Pattern.quote(home) + "(?![\\w.-])"), t, m -> "~");
-        t = sub("home", Pattern.compile("/home/[^/\\s\"':]+"), t, m -> "~");
-        if (user != null && user.length() >= 3) t = sub("user", Pattern.compile("(?<![\\w.-])" + Pattern.quote(user) + "(?![\\w-])"), t, m -> "<user>");
-        if (host != null && host.length() >= 3) t = sub("host", Pattern.compile("(?i)(?<![\\w.-])" + Pattern.quote(host) + "(?![\\w-])"), t, m -> "<host>");
-        t = sub("secret", SECRET, t, m -> (m.group(1) != null ? m.group(1) + m.group(2) : m.group(3) + "=") + "<secret>");
-        t = sub("email", EMAIL, t, m -> id("email", m.group()));
-        t = sub("mac", MAC, t, m -> id("mac", m.group()));
-        t = sub("ip", IPV4, t, m -> m.group().startsWith("127.") || m.group().equals("0.0.0.0") || !m.group().matches("((25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.|$)){4}") ? m.group() : id("ip", m.group()));
-        return sub("ip", IPV6, t, m -> id("ip", m.group()));
-    }
-    private String id(String rule, String v) {
-        Integer k = ids.get(rule + " " + v);
-        if (k == null) ids.put(rule + " " + v, k = (int) ids.keySet().stream().filter(y -> y.startsWith(rule + " ")).count() + 1);
-        return "<" + rule + "-" + k + ">";
-    }
-    private String sub(String rule, Pattern p, String t, java.util.function.Function<Matcher, String> f) {
-        Matcher m = p.matcher(t);
-        StringBuffer b = new StringBuffer();
-        int k = 0;
-        while (m.find()) { String r = f.apply(m); if (!r.equals(m.group())) k++; m.appendReplacement(b, Matcher.quoteReplacement(r)); }
-        m.appendTail(b);
-        if (k > 0) removed.merge(rule, k, Integer::sum);
-        return b.toString();
-    }
+    private String text(String t) { return redaction.text(t); }
 }

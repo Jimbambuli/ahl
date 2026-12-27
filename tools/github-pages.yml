@@ -34,6 +34,19 @@ jobs:
           rm ahl-*-pages.tar
           test -s site/repo/summary.sig
           test "$(find site -type f -printf '%s\n' | awk '{s += $1} END {printf "%.0f", s}')" -le 1000000000
+      - name: Nobody loses the updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=${SITE_URL:-$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)}
+          for f in repo/refs/heads/app/io.github.Jimbambuli.AHL/{x86_64,aarch64}/stable ahl-{x86_64,aarch64}.AppImage.zsync; do
+            code=$(curl -sSL --retry 3 -o /dev/null -w '%{http_code}' "${url%/}/$f")
+            case $code in
+              200) test -s "site/$f" || { echo "published now and missing in the new site: $f"; exit 1; };;
+              404) ;;
+              *) echo "$url/$f: HTTP $code"; exit 1;;
+            esac
+          done
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         with:
           path: site

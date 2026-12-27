@@ -30,6 +30,13 @@
 set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
 D=${XDG_DATA_HOME:-$HOME/.local/share}
+# a double click has no terminal: the desktop shows it
+tell_desktop() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+  --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${1//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true; }
+# the scripts and the sandboxes take paths without spaces only: said before anything is made there
+case $T in *[[:space:]]*) NO="AHL cannot run from $T: a path with a space. $([ -z "$AHL_CLI" ] || echo "Give the AppImage a name without one: ${AHL_CLI##*/}")";; esac
+case ${AHL_HOME:-$D} in *[[:space:]]*) [ -f /.flatpak-info ] || NO="AHL's data cannot be in ${AHL_HOME:-$D}: a path with a space (AHL_HOME names another directory)";; esac
+[ -z "$NO" ] || { echo "ahl: $NO" >&2; [ -t 2 ] || tell_desktop "$NO"; exit 1; }
 . $T/broker/layout.sh; . $T/broker/host.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
 # In a Flatpak the portal passes a sub-sandbox the directories in the sandbox directory by name (layout.sh: ahl_expose); others each take a descriptor, over the session bus's limit of 16 per message
 if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
@@ -54,7 +61,7 @@ await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving ||
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
 mkdir -p $W
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
-  [ -z "$o" ] || echo "ahl: a data directory of another layout is kept unchanged in $o; nothing of it was taken over" >&2; fi
+  [ -z "$o" ] || { o="The data in $W are of another version of AHL. They are kept unchanged in $o; AHL starts empty."; echo "ahl: $o" >&2; [ -t 2 ] || tell_desktop "$o"; }; fi
 exec 8<&-
 mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
 
@@ -209,22 +216,16 @@ cmd() {
 usage() { sed -n '/^# usage:/,/^#        (the broker/p' "$0" | sed '$d; s/^# \?//'; }
 wrong() { echo "ahl: $1" >&2; [ -n "$2" ] || usage >&2; exit 2; }
 # a start with the desktop launcher's activation token (the app's window may take the focus: xdg-activation-v1)
-# setup aurora|microg: the starter app downloads and installs it; this waits (15 min at most) for "setup NAME: done|failed: WHY" in its log
+# setup aurora|microg: the starter app downloads and installs it; the last line is its outcome
 setup() {
-  local L=$AHL_LOG/$STARTER.log n r
-  n=$(wc -l < $L 2> /dev/null || echo 0)
-  start_cmd setup $1
-  for i in $(seq 9000); do
-    r=$(tail -n +$((n + 1)) $L 2> /dev/null | grep -a -m1 -oE 'AhlSettings: setup (microG|Aurora Store): (done|failed: .*)$') && break; sleep 0.1; done
-  case $r in
-    *": done") echo "${r#AhlSettings: }";;
-    *": failed: "*) failed 1 "${r#AhlSettings: }";;
-    *) failed 1 "setup $1: no outcome within 15 minutes (see the starter app)";;
-  esac
+  local out rc=0
+  out=$(start_cmd setup $1) || rc=$?
+  [ $rc = 0 ] || failed 1 "${out##*$'\n'}"
+  echo "${out##*$'\n'}"
 }
 # polkit's action of AHL where polkit reads the machine's own: the desktop password confirms a key bound to Android's screen lock. A Flatpak has no way to the host's /etc: it prints the command for the host
 setup_auth() {
-  local f=$T/data/io.github.Jimbambuli.AHL.policy d=/etc/polkit-1/actions
+  local f=$T/data/io.github.Jimbambuli.AHL.policy d=/etc/polkit-1/actions t
   [ -f "$f" ] || failed 1 "no polkit action in this AHL ($f)"
   if [ -f /.flatpak-info ]; then
     echo "Run this once on the desktop (outside the Flatpak), it asks for your sudo password:"
@@ -232,7 +233,8 @@ setup_auth() {
     return
   fi
   cmp -s "$f" "$d/${f##*/}" && { echo "ahl: polkit's action of AHL is set up ($d/${f##*/})"; return; }
-  sudo install -m 644 "$f" "$d/" || failed 1 "polkit's action not installed (sudo)"
+  # by a copy: root may not read the user's FUSE mount an AppImage is
+  t=$(mktemp); cat "$f" > $t; sudo install -m 644 $t "$d/${f##*/}" || { rm -f $t; failed 1 "polkit's action not installed (sudo)"; }; rm -f $t
   echo "ahl: polkit's action of AHL is set up ($d/${f##*/}): the desktop's password confirms Android's keys"
 }
 # the JDWP socket of the app's process (AHL_RUN/jdwp/PROCESS), once the process is there
@@ -283,13 +285,11 @@ install_files() {
     *) failed 1 "$p";;
   esac
 }
-# a double click has no terminal: the desktop shows it
 failed() {
   echo "ahl: $2" >&2
   splash_tell "error $2"; exec 8>&-   # the next start does not wait for the message
   splash_end 600   # its message until it is closed
-  [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
+  [ -t 2 ] || [ -z "$TELL" ] || tell_desktop "$2"
   exit $1
 }
 

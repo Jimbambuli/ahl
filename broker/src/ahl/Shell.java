@@ -227,7 +227,7 @@ final class Shell {
             }
             case "setup":
                 if (!unlocked()) return 1;
-                return launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", a[1]), AppConfig.STARTER);
+                return setup(a[1]);
             case "list":
                 if (a.length > 1 && a[1].equals("-t")) {
                     for (PackageInfo i : pm.getInstalledPackages(0)) if ((i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
@@ -356,6 +356,20 @@ final class Shell {
             else { i.fillIn(x, Intent.FILL_IN_DATA | Intent.FILL_IN_CATEGORIES); if (x.getComponent() != null) i.setComponent(x.getComponent()); }
         }
         return launch(i, pkg);
+    }
+
+    /** AHL Settings downloads and installs it and tells how it ended, 15 minutes at most. */
+    private static int setup(String name) throws Exception {
+        java.util.concurrent.LinkedBlockingQueue<String> outcome = new java.util.concurrent.LinkedBlockingQueue<>();
+        // on the binder thread: a HandlerThread sets its priority, which ends this process where it runs with a raised niceness
+        android.os.Messenger answer = new android.os.Messenger(new android.os.IMessenger.Stub() {
+            @Override public void send(android.os.Message m) { outcome.add(String.valueOf(m.getData().getString("outcome"))); }
+        });
+        int r = launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", name).putExtra("answer", answer), AppConfig.STARTER);
+        String end = r != 0 ? null : outcome.poll(15, java.util.concurrent.TimeUnit.MINUTES);
+        if (r != 0) return r;
+        log(end == null ? "setup " + name + ": no outcome within 15 minutes (see AHL Settings)" : end);
+        return end != null && end.endsWith(": done") ? 0 : 1;
     }
 
     /** A file of the desktop ("open with"): the command line opened it, it is stdin. The app cannot read a path (scoped storage), so the broker gives it a document URI. */

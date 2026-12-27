@@ -103,8 +103,8 @@ branch only. The key is imported into a GnuPG home in `$TMPDIR` that ends with t
 | `ahl-repo.gpg` | the public key, which the two files and the bundle contain |
 | `ahl-x86_64.flatpak` | the bundle; updates come from `AHL_REPO_URL` |
 
-`make-ahl pages` makes the site for GitHub Pages of it, `pages/` and as one file `ahl-VERSION-pages.tar`: the repository with the last commit alone (the
-one in the bundle) and without the debug symbols, its summary signed again, `ahl.flatpakref`, `ahl.flatpakrepo` and a page of text. It hangs at the
+`make-ahl pages` makes the site for GitHub Pages of it, `pages/` and as one file `ahl-VERSION-pages.tar`: the repository with the last commit of each architecture alone (the
+one in the bundle; both have to be there) and without the debug symbols, its summary signed again, `ahl.flatpakref`, `ahl.flatpakrepo`, the AppImages' `.zsync` and a page of text. It hangs at the
 release; the workflow `tools/github-pages.yml` unpacks and publishes it, so no object of the repository is ever pushed with git (GitHub takes no file
 above 100 MB there). It does not take a key other than the one `package` had, nor the placeholder address.
 
@@ -122,7 +122,7 @@ signer), `mac_permissions.xml`, OTA certificates and AVB keys if there are any, 
 reported with another certificate (microG). An APEX must have no image and be the module unpacked in `/apex` (the same
 `apex_manifest.pb`). A line is `RED` if the signature does not verify, if it is a public test key, or if it is not
 one of the keys in the directory. A build with `AHL_SIGN_KEYS` runs the check and fails on a red line, `make-ahl package`
-runs it again with AHL Settings if `AHL_RELEASE=1`. The public test keys are listed in `data/aosp-test-keys.txt`. The test
+runs it again with AHL Settings if `AHL_RELEASE=1`, and then each key has to be named in `data/release-keys.txt` too (`--known`): an installation takes no update with another one. The public test keys are listed in `data/aosp-test-keys.txt`. The test
 apps in `broker/` stay signed with test keys; the Flatpak does not contain them.
 
 ## Changing the keys of a world that exists
