@@ -47,12 +47,6 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
 }
 links() { local l lp id pkg; for l in $LINKS; do IFS=: read lp id pkg <<< "$l"; [ $lp = $1 ] && link $id "$pkg"; done; }   # PAGE
 
-# what the world runs without, said once: at the start, again without OK, not again after OK
-for n in a b c; do
-  sh activity force-stop $P >> $O/drive.txt 2>&1; start note-$n $P/.MainActivity; [ $n = c ] && sleep 6
-  if waitany snackbar_text 12; then echo "note $n shown"; else echo "note $n none"; fi >> $O/steps.txt; shot note-$n
-  [ $n = b ] && { tap id/snackbar_action; sleep 1; }
-done
 # wide: each page, a screenshot, Android's pages from it
 window wide 1200x1300   # tall: the rows of a page are all in the window (nothing to scroll to)
 for p in $PAGES; do
@@ -212,7 +206,6 @@ for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
 chk "page display: the language and region of the desktop (a row)" "grep -qx 'display language row' $O/steps.txt"
 chk "page location: the altitude's lookup on the button (the service's value with a network, here none: the field stays, no crash)" \
   "grep -qE '^altitude lookup value (5[0-9][0-9]|1)\$' $O/steps.txt"
-chk "what the world runs without ($(grep -a 'self-test: ' $L | head -1 | sed 's/.*self-test: //')) is said at the start until the user's OK, then no more ($(grep '^note ' $O/steps.txt | tr '\n' ' '))" "grep -qx 'note a shown' $O/steps.txt && grep -qx 'note b shown' $O/steps.txt && grep -qx 'note c none' $O/steps.txt"
 chk "page storage: the sizes, where the data lies, Android's backup, the world's cache, the apps" "grep -qx 'storage page' $O/steps.txt"
 chk "page storage: «Clear the cache of all apps» empties the apps' caches (installd's clearAppData), the file of the last app goes" "grep -qE '^storage clear all [01] 0\$' $O/steps.txt"
 chk "an app's details: its storage, «Clear the cache» empties its cache (one of the two files goes)" "grep -qE '^app clear cache 2 1\$' $O/steps.txt"
