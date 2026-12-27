@@ -12,6 +12,7 @@ final class LogReaders {
     private static final java.util.Map<Long, Integer> TIDS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, Server> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int MAX = 5 * 1024;   // LOGGER_ENTRY_MAX_LEN
+    private static final int MOST = 16;   // readers of one sandbox at a time
     private static final int ROOT = 0, SYSTEM = 1000, LOG = 1007, SECURITY = 6, EVENTS = 2;
 
     static void forked(int pid, int uid, int inner) {
@@ -67,7 +68,7 @@ final class LogReaders {
         try {
             Server srv = new Server(path, android.net.LocalSocket.SOCKET_SEQPACKET);
             SERVED.put(path, srv);
-            srv.serve("logdr " + name, Integer.MAX_VALUE, c -> reader(c, uid));
+            srv.serve("logdr " + name, MOST, c -> reader(c, uid));
             return path;
         } catch (java.io.IOException e) {
             D.log("log readers: no logdr " + path + ": " + e);
@@ -100,32 +101,39 @@ final class LogReaders {
             int pid = (int) number(cmd, " pid=");
             String start = word(cmd, " start="), timeout = word(cmd, " timeout=");
             String rest = (start != null ? " start=" + start : "") + (timeout != null ? " timeout=" + timeout : "");
+            java.io.FileDescriptor reader = s.getFileDescriptor();
             java.io.OutputStream out = s.getOutputStream();
             if (all) {
                 int here = pid > 0 ? outer(pid, peer) : 0;
                 relay(mode(dump) + " lids=" + list(mask) + (tail > 0 ? " tail=" + tail : "") + rest + (pid > 0 ? " pid=" + (here > 0 ? here : pid) : ""),
-                        out, null, 0, 0, 0, Long.MIN_VALUE);
+                        reader, out, null, 0, 0, 0, Long.MIN_VALUE);
                 return;
             }
-            if (tail <= 0 || start != null) { relay(mode(dump) + " lids=" + list(mask) + rest, out, null, 0, uid, pid, Long.MIN_VALUE); return; }
+            if (tail <= 0 || start != null) { relay(mode(dump) + " lids=" + list(mask) + rest, reader, out, null, 0, uid, pid, Long.MIN_VALUE); return; }
             java.util.ArrayDeque<byte[]> last = new java.util.ArrayDeque<>();
-            long end = relay("dumpAndClose lids=" + list(mask), null, last, tail, uid, pid, Long.MIN_VALUE);
+            long end = relay("dumpAndClose lids=" + list(mask), reader, null, last, tail, uid, pid, Long.MIN_VALUE);
             for (byte[] e : last) out.write(e);
             if (!dump) relay("stream lids=" + list(mask) + (end != Long.MIN_VALUE ? " start=" + (end / 1000000000L) + "." + String.format("%09d", end % 1000000000L) : "")
-                    + (timeout != null ? " timeout=" + timeout : ""), out, null, 0, uid, pid, end);
-        } catch (java.io.IOException | RuntimeException e) { }
+                    + (timeout != null ? " timeout=" + timeout : ""), reader, out, null, 0, uid, pid, end);
+        } catch (java.io.IOException | android.system.ErrnoException | RuntimeException e) { }
     }
 
-    /** logd's entries for COMMAND: to out (or into keep, the last most ones), those of uid (0: every one) of pid in the reader's sandbox (0: any), after time after (ns); returns the time of the last entry */
-    private static long relay(String command, java.io.OutputStream out, java.util.ArrayDeque<byte[]> keep, long most, int uid, int pid,
-            long after) throws java.io.IOException {
+    /** logd's entries for COMMAND until reader's process closes it: to out (or into keep, the last most ones), those of uid (0: every one) of pid in the reader's sandbox (0: any), after time after (ns); returns the time of the last entry */
+    private static long relay(String command, java.io.FileDescriptor reader, java.io.OutputStream out, java.util.ArrayDeque<byte[]> keep, long most, int uid, int pid,
+            long after) throws java.io.IOException, android.system.ErrnoException {
         long seen = after;
         try (android.net.LocalSocket l = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_SEQPACKET)) {
             l.connect(new android.net.LocalSocketAddress("/dev/socket/logdr", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
             l.getOutputStream().write(command.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             java.io.InputStream in = l.getInputStream();
             byte[] b = new byte[MAX];
-            for (int n; (n = in.read(b)) > 0; ) {
+            android.system.StructPollfd logd = new android.system.StructPollfd(), gone = new android.system.StructPollfd();
+            logd.fd = l.getFileDescriptor(); logd.events = (short) android.system.OsConstants.POLLIN;
+            gone.fd = reader;   // no events: its end alone
+            android.system.StructPollfd[] both = {logd, gone};
+            for (int n; ; ) {
+                android.system.Os.poll(both, -1);
+                if (gone.revents != 0 || (n = in.read(b)) <= 0) break;
                 java.nio.ByteBuffer e = java.nio.ByteBuffer.wrap(b, 0, n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
                 int hdr = n >= 4 ? e.getShort(2) & 0xffff : 0;
                 if (uid == 0) { out.write(b, 0, n); continue; }
