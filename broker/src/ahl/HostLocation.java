@@ -33,9 +33,9 @@ final class HostLocation {
     private long interval;
     private ScheduledFuture<?> tick;
     private Dbus bus;
-    private String session;
+    private String session, peers = "";   // peers: whom the last session was asked of (Dbus.pair)
     private int fixSub, tokens;
-    private long sessionStart;
+    private long sessionStart, again;   // again: when the portal is asked for a session once more, 0: not
     private boolean desktopFix;
     private String desktop = "unknown";
 
@@ -157,6 +157,7 @@ final class HostLocation {
         if (client == null) return;
         Map<String, String> m = load();
         if (manual(m)) { if (set(m)) send(place(m)); return; }
+        if (session == null && again != 0 && SystemClock.elapsedRealtime() >= again) openSession();
         boolean waiting = session != null && !desktopFix && SystemClock.elapsedRealtime() - sessionStart < WAIT_MS;
         if (!desktopFix && !waiting && set(m)) send(place(m));
     }
@@ -184,19 +185,25 @@ final class HostLocation {
             if (bus == null) {
                 bus = Dbus.session();
                 fixSub = bus.subscribe(Portal.NAME, Portal.PATH, LOCATION, "LocationUpdated", (p, i, mb, a) -> fix((String) a[0], a[1]));
-                bus.watch(Portal.NAME, false, present -> { synchronized (this) { if (!present && session != null) { D.log("location: the location portal went"); session = null; desktopFix = false; } } });
+                bus.watch(Portal.NAME, false, this::portal);
             }
         } catch (Dbus.Error e) { D.warn("location: no session bus: " + e); desktop = "none"; return; }
+        again = 0;
         String token = "ahlloc" + ++tokens;
         Map<String, Object> o = new HashMap<>();
         o.put("session_handle_token", new Dbus.Var("s", token));
         o.put("distance-threshold", new Dbus.Var("u", 0));
         o.put("time-threshold", new Dbus.Var("u", (int) (interval / 1000)));
         o.put("accuracy", new Dbus.Var("u", 5));
-        try { session = (String) bus.call(Portal.NAME, Portal.PATH, LOCATION, "CreateSession", "a{sv}", o)[0]; }
+        try {
+            session = (String) bus.call(Portal.NAME, Portal.PATH, LOCATION, "CreateSession", "a{sv}", o)[0];
+            peers = bus.pair(Portal.NAME);   // (after the call, which may start the portal)
+        }
         catch (Dbus.Error e) {
             desktop = "org.freedesktop.portal.Error.NotAllowed".equals(e.name) ? "refused" : "none";
+            session = null;
             D.warn("location: CreateSession: " + e);
+            if (e.passing()) again = SystemClock.elapsedRealtime() + AGAIN_MS;
             return;
         }
         sessionStart = SystemClock.elapsedRealtime(); desktopFix = false;
@@ -208,8 +215,24 @@ final class HostLocation {
                     if (r != 0 && s.equals(session)) { desktop = r == 1 ? "refused" : "none"; closeSession(); }
                 }
             });
-        } catch (Dbus.Error e) { D.warn("location: Start: " + e); desktop = "none"; closeSession(); }
+        } catch (Dbus.Error e) {
+            D.warn("location: Start: " + e);
+            desktop = "none";
+            closeSession();
+            if (e.passing()) again = SystemClock.elapsedRealtime() + AGAIN_MS;
+            return;
+        }
         D.log("location: a session of the location portal (interval " + interval + " ms)");
+    }
+
+    private static final long AGAIN_MS = 10_000;
+
+    /** The portal went, or there is another one or another connection to it: the session is gone, and the provider that still wants locations gets a new one. */
+    private synchronized void portal(boolean present) throws Dbus.Error {
+        if (present && bus.pair(Portal.NAME).equals(peers)) return;
+        if (session != null) D.log("location: the location portal went");
+        session = null; desktopFix = false;
+        if (present && client != null && !desktop.equals("refused") && !manual(load())) openSession();
     }
 
     private void closeSession() {
