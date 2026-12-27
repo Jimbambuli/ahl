@@ -21,6 +21,7 @@ final class DesktopTray {
             + "<property name='Category' type='s' access='read'/><property name='Id' type='s' access='read'/><property name='Title' type='s' access='read'/>"
             + "<property name='Status' type='s' access='read'/><property name='WindowId' type='i' access='read'/><property name='IconName' type='s' access='read'/>"
             + "<property name='IconThemePath' type='s' access='read'/><property name='ItemIsMenu' type='b' access='read'/><property name='Menu' type='o' access='read'/>"
+            + "<property name='ToolTip' type='(sa(iiay)ss)' access='read'/><signal name='NewTitle'/><signal name='NewToolTip'/>"
             + "<method name='ContextMenu'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
             + "<method name='Activate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
             + "<method name='SecondaryActivate'><arg type='i' direction='in'/><arg type='i' direction='in'/></method>"
@@ -146,7 +147,9 @@ final class DesktopTray {
             Map<String, Object> p = new HashMap<>();
             p.put("Category", "ApplicationStatus");
             p.put("Id", DesktopEntries.PRODUCT);
-            p.put("Title", "AHL");
+            String now = headline();
+            p.put("Title", now);
+            p.put("ToolTip", new Dbus.Var("(sa(iiay)ss)", new Object[] {"", List.of(), now, ""}));
             p.put("Status", "Active");
             p.put("WindowId", new Dbus.Var("i", 0));
             p.put("IconName", DesktopEntries.PRODUCT + "-symbolic");
@@ -222,11 +225,34 @@ final class DesktopTray {
         try { e.action.run(); } finally { token = null; }
     }
 
+    private static String headline;   // as last told
+    private static String headline() {
+        if (headline == null) headline = DeviceLife.headline(DeviceLife.reasons());
+        return headline;
+    }
+    /** What keeps the world has been looked at (DeviceLife): the desktop hears of it when it reads otherwise than before. */
+    static void state(List<DeviceLife.Reason> reasons) {
+        Dbus.EXEC.execute(() -> {
+            if (item == null || !told(DeviceLife.headline(reasons))) return;
+            menu = null;
+            item.emit(MENU_PATH, MENU, "LayoutUpdated", "ui", ++revision, 0);
+        });
+    }
+    private static boolean told(String now) {
+        if (now.equals(headline)) return false;
+        headline = now;
+        item.emit(ITEM_PATH, ITEM, "NewTitle", "");
+        item.emit(ITEM_PATH, ITEM, "NewToolTip", "");
+        return true;
+    }
+
     /** The menu as it is now; true if it is another one than before. */
     private static boolean read() {
         List<DeviceLife.Reason> reasons = DeviceLife.reasons();
         Entry m = new Entry("menu", "AHL", null);
-        m.below.add(new Entry("head", AppConfig.text("tray_running", "AHL is running"), null));
+        String now = DeviceLife.headline(reasons);
+        told(now);
+        m.below.add(new Entry("head", now, null));
         Set<String> open = new HashSet<>();
         List<DeviceLife.Reason> rest = new ArrayList<>();
         for (DeviceLife.Reason r : reasons) {
@@ -235,7 +261,7 @@ final class DesktopTray {
             if (!r.pkg.equals(AppConfig.STARTER)) m.below.add(new Entry("open " + r.pkg, AppConfig.label(r.pkg), () -> DesktopTasks.bring(r.task, token)));
         }
         int n = 0;
-        if (!rest.isEmpty() || m.below.size() == 1 || AppConfig.background().equals("always")) for (String l : DeviceLife.lines(rest)) m.below.add(new Entry("why " + n++, l, null));
+        for (String l : DeviceLife.why(rest)) if (!now.endsWith(l)) m.below.add(new Entry("why " + n++, l, null));
         m.below.add(new Entry("line 1", null, null));
         Entry recent = new Entry("recent", AppConfig.text("tray_recent", "Recently used"), null);
         for (String pkg : recent(open)) recent.below.add(new Entry("app " + pkg, AppConfig.label(pkg), () -> launch(pkg)));

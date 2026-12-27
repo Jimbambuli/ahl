@@ -1,0 +1,9 @@
+# smoke part idlenow: the background time 0 (ahl.DeviceLife; idlenow.sh)
+group=3
+order=317
+limit=300
+files="idlenow.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-idlenow
+  if guard $O env bash $TREE/broker/idlenow.sh $TREE $O > $O.txt 2>&1; then echo "idlenow  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "idlenow  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed idlenow; fi
+}

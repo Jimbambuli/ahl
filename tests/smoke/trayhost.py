@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """A desktop's system tray for the smoke tests, on their own session bus: org.kde.StatusNotifierWatcher with a host, which reads each item as Plasma does.
-Printed: "item SENDER PATH", "icon NAME found|missing" (looked for below the item's IconThemePath), "gone SENDER"; commands on stdin, for the last item:
+Printed: "item SENDER PATH", "icon NAME found|missing" (looked for below the item's IconThemePath), "gone SENDER", as it signals them "title TEXT", "tooltip TEXT", "layout updated"; commands on stdin, for the last item:
   menu           AboutToShow, GetLayout: "entry DEPTH enabled|disabled|separator|submenu LABEL" each, then "end"
   token TOKEN    ProvideXdgActivationToken
   click LABEL    the menu's Event "clicked"; "clicked LABEL" or "no entry LABEL"
@@ -35,6 +35,11 @@ def call(c, sender, path, itf, method, args, inv):
     if method != 'RegisterStatusNotifierItem': return
     item[:] = [sender, args.unpack()[0]]
     out('item', *item)
+    def told(c, n, path, itf, sig, args):
+        what = {'NewTitle': 'Title', 'NewToolTip': 'ToolTip'}.get(sig)
+        if sig == 'LayoutUpdated': out('layout updated')
+        elif what: ask(path, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.kde.StatusNotifierItem', what)), lambda r: out(what.lower(), r[0] if what == 'Title' else r[0][2]))
+    bus.signal_subscribe(sender, None, None, None, None, 0, told)
     Gio.bus_watch_name_on_connection(bus, sender, 0, None, lambda c, n: out('gone', n))
     ask(item[1], 'org.freedesktop.DBus.Properties', 'GetAll', GLib.Variant('(s)', ('org.kde.StatusNotifierItem',)), shown)
 

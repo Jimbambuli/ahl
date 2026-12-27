@@ -23,7 +23,7 @@ final class DeviceLife {
         t.setDaemon(true);
         return t;
     });
-    private static long quietSince;
+    private static volatile long quietSince;
     private static String lastReason;
     private static volatile boolean ending;
     // init waits 5 s for the broker (device-world.sh)
@@ -55,9 +55,11 @@ final class DeviceLife {
         String reason, keep = AppConfig.background();
         boolean boot = false;
         boolean always = keep.equals("always"), update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
+        java.util.List<Reason> found = null;
         try {
             Survey s = survey(always, false);
             boot = s.boot;
+            found = s.reasons;
             String user = s.log(false);
             reason = !user.isEmpty() || update ? user : always ? "always (AHL Settings)" : s.log(true);
             Autostart.set(boot, always, false);
@@ -69,10 +71,13 @@ final class DeviceLife {
         if (!said.equals(lastReason)) D.warn("broker: " + said);   // (always logged: why the world stays)
         lastReason = said;
         long now = SystemClock.elapsedRealtime();
-        if (!reason.isEmpty()) { quietSince = 0; return; }
-        long wait = Long.parseLong(keep) * 1000;
-        quietSince = quietSince == 0 && wait != 0 ? now : Math.max(quietSince, usedAt);   // (0: with the last app)
-        if (now - quietSince >= Math.max(wait, HANDOVER_MS)) end(false);
+        if (!reason.isEmpty()) quietSince = 0;
+        else {
+            long wait = Long.parseLong(keep) * 1000;
+            quietSince = quietSince == 0 && wait != 0 ? now : Math.max(quietSince, usedAt);   // (0: with the last app)
+            if (now - quietSince >= Math.max(wait, HANDOVER_MS)) end(false);
+        }
+        if (!ending && found != null) DesktopTray.state(found);
     }
 
     /** One thing that keeps the world: an app with a task ("open"), a foreground service ("service"), a running transfer ("transfer"), an alarm clock ("alarm") or another alarm of the clock app ("timer": a timer's, or its notice before an alarm), in ms from now */
@@ -94,14 +99,18 @@ final class DeviceLife {
         }
     }
 
-    /** Why the broker stays: the first reason of the apps and the alarms, all: every one, the app used last first. An app is open while it has a task (also a minimized one) or a foreground service (music, a call, navigation; Telecom's delegate too); a process alone, a planned job or alarm is no open app. */
+    /** Why the broker stays: the first kind of reason of the apps and the alarms, all: every one, the app used last first. An app is open while it has a task (also a minimized one) or a foreground service (music, a call, navigation; Telecom's delegate too), or starts; a process alone, a planned job or alarm is no open app. */
     private static Survey survey(boolean always, boolean all) throws Exception {
         Survey s = new Survey();
         s.boot = always;
         com.android.server.am.ActivityManagerService ams = SystemServices.ams;
         java.util.Map<String, Integer> tasks = new java.util.LinkedHashMap<>();
+        java.util.Set<String> shown = new java.util.HashSet<>();   // also those whose process is still to come
         for (ActivityManager.RunningTaskInfo t : ams.getTasks(Integer.MAX_VALUE))
-            if (t.baseActivity != null && t.configuration.windowConfiguration.getActivityType() != android.app.WindowConfiguration.ACTIVITY_TYPE_HOME) tasks.putIfAbsent(t.baseActivity.getPackageName(), t.taskId);
+            if (t.baseActivity != null && t.configuration.windowConfiguration.getActivityType() != android.app.WindowConfiguration.ACTIVITY_TYPE_HOME) {
+                tasks.putIfAbsent(t.baseActivity.getPackageName(), t.taskId);
+                if (t.isVisibleRequested) shown.add(t.baseActivity.getPackageName());
+            }
         java.util.List<ActivityManager.RunningAppProcessInfo> processes = ams.getRunningAppProcesses();
         for (java.util.Map.Entry<String, Integer> t : tasks.entrySet()) for (ActivityManager.RunningAppProcessInfo p : processes) {
             if ((p.flags & android.app.RunningAppProcessInfo.FLAG_PERSISTENT) != 0 || p.pkgList == null) continue;
@@ -109,15 +118,14 @@ final class DeviceLife {
             s.reasons.add(new Reason("open", t.getKey(), "app process " + p.processName + " pid " + p.pid + " (a task)", t.getValue(), 0));
             break;
         }
+        for (String pkg : shown) if (!s.has(pkg) && (all || s.reasons.isEmpty())) s.reasons.add(new Reason("open", pkg, "app " + pkg + " starts (a task)", tasks.get(pkg), 0));
         if (all || s.reasons.isEmpty()) for (ActivityManager.RunningServiceInfo i : ams.getServices(Integer.MAX_VALUE, 0)) {
             if (!i.foreground || (i.flags & ActivityManager.RunningServiceInfo.FLAG_PERSISTENT_PROCESS) != 0 || s.has(i.service.getPackageName())) continue;
             s.reasons.add(new Reason("service", i.service.getPackageName(), "foreground service " + i.service.flattenToShortString(), 0, 0));
-            if (!all) break;
         }
         if (all || s.reasons.isEmpty()) for (String pkg : userJobs(dumpBytes("jobscheduler", "--proto"))) {
             if (s.has(pkg)) continue;
             s.reasons.add(new Reason("transfer", pkg, "a transfer of " + pkg, 0, 0));
-            if (!all) break;
         }
         alarms(dumpBytes("alarm", "--proto"), s);
         return s;
@@ -131,6 +139,12 @@ final class DeviceLife {
 
     /** The reasons as the user reads them, a line each, in AHL Settings' words; that AHL Settings itself is open says nothing. */
     static java.util.List<String> lines(java.util.List<Reason> reasons) {
+        java.util.List<String> l = why(reasons);
+        if (AppConfig.background().equals("always")) l.add(AppConfig.text("life_always", "Set to always keep running"));
+        if (l.isEmpty()) l.add(AppConfig.text("life_none", "Nothing left to do: AHL ends by itself"));
+        return l;
+    }
+    static java.util.List<String> why(java.util.List<Reason> reasons) {
         java.util.List<String> l = new java.util.ArrayList<>();
         for (String[] k : new String[][] {{"open", "life_open", "Open: %s"}, {"service", "life_service", "Working in the background: %s"}, {"transfer", "life_transfer", "Transferring files: %s"}}) {
             String names = names(reasons, k[0]);
@@ -144,9 +158,19 @@ final class DeviceLife {
             l.add(AppConfig.text("life_alarm", "Alarm or timer: %1$s (%2$s)", android.text.format.DateUtils.formatDateTime(SystemServices.ctx, at, android.text.format.DateUtils.FORMAT_SHOW_TIME | day),
                     AppConfig.label(first.pkg)));
         }
-        if (AppConfig.background().equals("always")) l.add(AppConfig.text("life_always", "Set to always keep running"));
-        if (l.isEmpty()) l.add(AppConfig.text("life_none", "Nothing left to do: AHL ends by itself"));
         return l;
+    }
+    /** One line for the tray: that AHL runs, and why or until when */
+    static String headline(java.util.List<Reason> reasons) {
+        String keep = AppConfig.background(), running = AppConfig.text("tray_running", "AHL is running");
+        if (keep.equals("always")) return AppConfig.text("tray_always", "AHL always keeps running");
+        for (Reason r : reasons) if (r.kind.equals("open")) return running;
+        java.util.List<String> why = why(reasons);
+        if (!why.isEmpty()) return AppConfig.text("tray_why", "AHL is running: %1$s", why.get(0));
+        long wait = Long.parseLong(keep) * 1000, now = SystemClock.elapsedRealtime(), since = quietSince;
+        long left = (since == 0 ? now : Math.max(since, usedAt)) + wait - now;
+        if (wait == 0 || left <= 0 || !reasons.isEmpty()) return running;   // (past: a command holds it)
+        return AppConfig.text("tray_ends", "AHL ends at %1$s", android.text.format.DateUtils.formatDateTime(SystemServices.ctx, System.currentTimeMillis() + left, android.text.format.DateUtils.FORMAT_SHOW_TIME));
     }
     /** the names of the other apps of that kind (null: every running one) */
     static String names(java.util.List<Reason> reasons, String kind) {
