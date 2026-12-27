@@ -357,8 +357,7 @@ final class SystemZygote {
             // it shows the code it was started with: an update's is at another place
             if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
-            if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); }
-            if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
+            if (z != null) { z.end(z.process.isAlive() ? "its app has other code" : "its process had ended"); z.process.waitFor(); }
             z = new AppZygote();
             z.code = code;
             z.sandbox = uid;
@@ -400,7 +399,7 @@ final class SystemZygote {
                 ended = true;
                 BY_UID.remove(sandbox, this);
                 process.destroyForcibly();
-                if (exits != null) try { exits.close(); } catch (java.io.IOException e) { }
+                if (exits != null) Server.end(exits);
                 if (dev != null) try { dev.close(); } catch (java.io.IOException e) { }
                 if (held != null) try { held.close(); } catch (java.io.IOException e) { }
                 if (uids == null) Broker.stopUid(sandbox);
@@ -470,7 +469,7 @@ final class SystemZygote {
         static synchronized AppZygote system() throws Exception {
             AppZygote z = BY_UID.get(SYSTEM);
             if (z != null && z.process.isAlive()) return z.starting();
-            if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
+            if (z != null) z.end("its process had ended");
             z = new AppZygote();
             z.sandbox = SYSTEM;
             z.uids = Broker.sockDir + "/" + SYSTEM_NAME + ".uid";

@@ -63,6 +63,7 @@ final class LogReaders {
     /** The logdr of the sandbox NAME, listening when this returns; uid: the sandbox's, -1 for the shared one (a reader of no process of it gets nothing); null if it cannot be (the sandbox then has none) */
     static String serve(String name, int uid) {
         String path = Broker.sockDir + "/" + name + ".logdr";
+        stop(path);
         try {
             Server srv = new Server(path, android.net.LocalSocket.SOCKET_SEQPACKET);
             SERVED.put(path, srv);

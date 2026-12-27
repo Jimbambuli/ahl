@@ -7,6 +7,7 @@ final class Jdwp {
 
     static String serve(String name) {
         String path = Broker.sockDir + "/" + name + ".jdwp";
+        stop(path);
         try {
             Server srv = new Server(path, android.net.LocalSocket.SOCKET_SEQPACKET);
             SERVED.put(path, srv);
