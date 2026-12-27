@@ -735,9 +735,14 @@ static gchar* get_uuid(struct reader* r) {
 }
 static GVariant* get_bytes(struct reader* r) {
     const uint16_t n = get_u16(r);
-    return g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, get(r, n), r->bad ? 0 : n, 1);
+    const uint8_t* p = get(r, n);   /* before r->bad is asked */
+    return g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, p, r->bad ? 0 : n, 1);
 }
-static gchar* get_string(struct reader* r) { const uint16_t n = get_u16(r); return g_strndup((const char*)get(r, n), r->bad ? 0 : n); }
+static gchar* get_string(struct reader* r) {
+    const uint16_t n = get_u16(r);
+    const uint8_t* p = get(r, n);
+    return g_strndup((const char*)p, r->bad ? 0 : n);
+}
 static gchar* get_device(struct reader* r) {
     const uint8_t* a = get(r, 7);
     g_autofree gchar* address = g_strdup_printf("%02X:%02X:%02X:%02X:%02X:%02X", a[0], a[1], a[2], a[3], a[4], a[5]);
