@@ -194,7 +194,7 @@ chk "Apps: sorted by size (the largest first), then by name" "grep '^sort size: 
 chk "Apps: «Install APK» opens Android's file picker (DocumentsUI)" "st 'install apk: com.android.documentsui'"
 chk "Apps: «Get apps (Aurora Store)» asks first, «Not now» sets nothing up" "st 'get apps asks' && st 'get apps not now'"
 VN=$(sed -n 's/^ *versionName=//p' $O/pkg-hello.txt | head -1); VC=$(grep -o 'versionCode=[0-9]*' $O/pkg-hello.txt | head -1 | cut -d= -f2); TS=$(grep -o 'targetSdk=[0-9]*' $O/pkg-hello.txt | head -1 | cut -d= -f2)
-chk "an app's details: version ($VN ($VC)) and target SDK ($TS) as the package manager has them, never started yet: stopped" "st 'app version $VN ($VC)|target $TS|arch x86_64 (also contains ARM64)|status Enabled, stopped (not started since installation or force stop)|last never'"
+chk "an app's details: version ($VN ($VC)) and target SDK ($TS) as the package manager has them, never started yet: stopped" "st 'app version $VN ($VC)|target $TS|arch x86_64|status Enabled, stopped (not started since installation or force stop)|last never'"
 chk "... «Start» starts it; then its status is no more «stopped» and it has a last start" "st 'start: $H0' && grep -q '^after start status Enabled|last [A-Z][a-z]* [0-9]' $O/steps.txt"
 for k in bar window fullscreen remember place mouse gestures; do chk "... its setting $k: chosen, it is the app's in AppConfig" "st '$k set'"; done
 chk "... the debug app: Android's setting debug_app is the app" "st 'debug app $H0'"
