@@ -109,10 +109,10 @@ index 0000000..14c195f
 +
 +}  // namespace berberis
 diff --git a/heavy_optimizer/arm64/frontend.cc b/heavy_optimizer/arm64/frontend.cc
-index 81abedf..b53af58 100644
+index 2c77bf7..ac57c3e 100644
 --- a/heavy_optimizer/arm64/frontend.cc
 +++ b/heavy_optimizer/arm64/frontend.cc
-@@ -10068,6 +10068,29 @@ void HeavyOptimizerFrontend::AdvSimdSingleStruct(const Decoder::AdvSimdSingleStr
+@@ -10058,6 +10058,29 @@ void HeavyOptimizerFrontend::AdvSimdSingleStruct(const Decoder::AdvSimdSingleStr
  // same way AdvSimdThreeSame does. Every other opcode bails to the lite tier
  // (UndefinedReturningVoid) — emit NOTHING before a bail. Q=0 upper-half zeroing
  // is handled by SetVRegFull. The lowerings match lite_translator.h exactly.
@@ -142,7 +142,7 @@ index 81abedf..b53af58 100644
  void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwoRegMiscArgs& args) {
    if (!success()) {
      return;
-@@ -11743,10 +11766,7 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
+@@ -11733,10 +11756,7 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
      // Branchless mirror of the validated lite lowering
      // (lite_translator.h::AdvSimdTwoRegMisc kScvtfV/kUcvtfV, FP32 path):
      //   SCVTF: a single CVTDQ2PS — x86 signed int32 -> FP32 matches ARM.
@@ -154,7 +154,7 @@ index 81abedf..b53af58 100644
      // The FP64 .2D form (branchy per-lane in lite) and FP16 bail to
      // lite→interp, mirroring the lite FP32-only fast path.
      case Decoder::AdvSimdTwoRegMiscOpcode::kScvtfV:
-@@ -11765,17 +11785,7 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
+@@ -11755,17 +11775,7 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
          SetVRegFull(args.rd, xn, args.q);
          return;
        }
@@ -173,7 +173,7 @@ index 81abedf..b53af58 100644
        SetVRegFull(args.rd, xn, args.q);
        return;
      }
-@@ -12755,19 +12765,7 @@ void HeavyOptimizerFrontend::AdvSimdScalarTwoRegMisc(const Decoder::AdvSimdScala
+@@ -12745,19 +12755,7 @@ void HeavyOptimizerFrontend::AdvSimdScalarTwoRegMisc(const Decoder::AdvSimdScala
        SetVRegFull(args.rd, xn, /*q=*/false);
        return;
      }

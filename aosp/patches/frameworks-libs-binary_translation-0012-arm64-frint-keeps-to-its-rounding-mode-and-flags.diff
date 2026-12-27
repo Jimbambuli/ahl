@@ -292,7 +292,7 @@ index 0000000..6f60470
 +
 +}  // namespace berberis
 diff --git a/heavy_optimizer/arm64/frontend.cc b/heavy_optimizer/arm64/frontend.cc
-index ded5428..81abedf 100644
+index 02d06e0..2c77bf7 100644
 --- a/heavy_optimizer/arm64/frontend.cc
 +++ b/heavy_optimizer/arm64/frontend.cc
 @@ -5115,12 +5115,12 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
@@ -314,7 +314,7 @@ index ded5428..81abedf 100644
        default:
          UndefinedReturningVoid();
          return;
-@@ -5286,12 +5286,12 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
+@@ -5276,12 +5276,12 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
      int8_t round_imm = 0;
      bool is_frint = true;
      switch (args.opcode) {
@@ -333,7 +333,7 @@ index ded5428..81abedf 100644
        default: is_frint = false; break;
      }
      if (is_frint) {
-@@ -11801,13 +11801,14 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
+@@ -11791,13 +11791,14 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
      case Decoder::AdvSimdTwoRegMiscOpcode::kFrintiV: {
        int8_t round_imm;
        switch (args.opcode) {
@@ -545,7 +545,7 @@ index 074e5e7..2f1e1d6 100644
    // integer; NaN gives 0. Returns the integer's bits, zero-extended.
    template <typename F>
 diff --git a/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc b/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
-index d835ea4..57b9049 100644
+index 75f4a66..0fb69cf 100644
 --- a/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 +++ b/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 @@ -161,12 +161,12 @@
@@ -567,7 +567,7 @@ index d835ea4..57b9049 100644
          default:
            // Unknown FP16 unary opcode -> interpreter.
            success_ = false;
-@@ -436,12 +436,12 @@
+@@ -428,12 +428,12 @@
      bool is_sqrt = false;
      switch (args.opcode) {
        case 0b000011: is_sqrt = true; break;       // FSQRT

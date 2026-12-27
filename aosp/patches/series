@@ -88,6 +88,8 @@ frameworks/libs/binary_translation frameworks-libs-binary_translation-0021-a-jum
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0022-arm64-signals-the-frame-of-a-memory-fault-has-the-esr-record.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0023-arm64-jit-a-fault-in-a-vector-load-or-store-is-the-guest.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0024-arm64-at-hwcap-proc-cpuinfo-and-the-id-registers-name-the.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0025-full-barriers-as-a-locked-instruction-not-mfence.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0026-arm64-at-platform-and-the-prctls-of-the-tagged-address-abi.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-functions-of-egl-and-mediandk.diff
 frameworks/native frameworks-native-0001-rpc-append-fd-index.diff
 frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff

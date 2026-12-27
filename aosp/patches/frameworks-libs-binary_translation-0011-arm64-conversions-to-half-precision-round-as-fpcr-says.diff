@@ -179,6 +179,38 @@ index 0000000..0d4901e
 +}
 +
 +}  // namespace berberis
+diff --git a/heavy_optimizer/arm64/frontend.cc b/heavy_optimizer/arm64/frontend.cc
+index ded5428..02d06e0 100644
+--- a/heavy_optimizer/arm64/frontend.cc
++++ b/heavy_optimizer/arm64/frontend.cc
+@@ -5162,24 +5162,14 @@ void HeavyOptimizerFrontend::FpDataProc1Lowering(const Decoder::FpDataProc1Args&
+   // a double source, narrow double->single first (into a zeroed reg so lanes 1..3
+   // stay +0.0), then VCVTPS2PH single->half. Mirrors lite_translator_fp_dataproc.
+   if (args.opcode == 0b000111) {
+-    if (!host_platform::kHasF16C) {
++    // A FP64 source is the interpreter's: by way of single it would be rounded twice.
++    if (!host_platform::kHasF16C || is_double) {
+       UndefinedReturningVoid();
+       return;
+     }
+     FpRegister src = GetVRegScalar(args.rn, is_double);
+     FpRegister s32 = AllocZeroedSimdReg();  // lanes 1..3 = +0.0
+-    if (is_double) {
+-      // Narrow double->single into a fresh reg, then MOVSS lane 0 into the
+-      // zeroed s32. Funneling the double path through the same MOVSS-into-zeroed
+-      // step as the single path keeps the narrow's input identical for both (a
+-      // Cvtsd2ss result read directly by the in-place VCVTPS2PH does not
+-      // materialize under the local optimizer).
+-      FpRegister single = AllocZeroedSimdReg();
+-      builder_.Gen<x86_64::Cvtsd2ssXRegXReg>(single.machine_reg(), src.machine_reg());
+-      builder_.Gen<x86_64::MovssXRegXReg>(s32.machine_reg(), single.machine_reg());
+-    } else {
+-      builder_.Gen<x86_64::MovssXRegXReg>(s32.machine_reg(), src.machine_reg());  // lane 0 only
+-    }
++    builder_.Gen<x86_64::MovssXRegXReg>(s32.machine_reg(), src.machine_reg());  // lane 0 only
+     EmitNarrowF32ToHalfAndStore(args.rd, s32);
+     return;
+   }
 diff --git a/heavy_optimizer/arm64/frontend.h b/heavy_optimizer/arm64/frontend.h
 index 21363d6..9b95799 100644
 --- a/heavy_optimizer/arm64/frontend.h
@@ -217,6 +249,23 @@ index 21363d6..9b95799 100644
        builder_.Gen<x86_64::PslldqXRegImm>(hi.machine_reg(), int8_t{8});
        builder_.Gen<x86_64::PorXRegXReg>(lo.machine_reg(), hi.machine_reg());
      }
+diff --git a/heavy_optimizer/arm64/frontend_tests.cc b/heavy_optimizer/arm64/frontend_tests.cc
+index d54c3f4..91926e8 100644
+--- a/heavy_optimizer/arm64/frontend_tests.cc
++++ b/heavy_optimizer/arm64/frontend_tests.cc
+@@ -8935,10 +8935,9 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FcvtDtoH) {
+   if (!host_platform::kHasF16C) GTEST_SKIP() << "no F16C";
+   static const uint32_t code[] = {FcvtDtoH(0, 1)};
+   SetVf64(&state_, 1, 2.0);
+-  bool ok = false;
++  bool ok = true;
+   RunRegion(&state_, code, ToGuestAddr(code) + sizeof(code), &ok);
+-  ASSERT_TRUE(ok);
+-  EXPECT_HALF_CLEAN(state_, 0, 0x4000);  // 2.0h
++  EXPECT_FALSE(ok);  // the interpreter's: by way of single it would be rounded twice
+ }
+ // Narrow with RNE rounding: 1.5f is exactly representable in FP16 (0x3E00).
+ TEST_F(Arm64HeavyOptimizerFrontendTest, FcvtStoHExact) {
 diff --git a/interpreter/arm64/interpreter.h b/interpreter/arm64/interpreter.h
 index 08ff2b3..074e5e7 100644
 --- a/interpreter/arm64/interpreter.h
@@ -317,8 +366,33 @@ index 08ff2b3..074e5e7 100644
      uint32_t sign = static_cast<uint32_t>(h & 0x8000) << 16;
      uint32_t exp = (h >> 10) & 0x1F;
      uint32_t frac = h & 0x3FF;
+diff --git a/interpreter/arm64/interpreter_only_families_test.cc b/interpreter/arm64/interpreter_only_families_test.cc
+index 43bc28d..06261d9 100644
+--- a/interpreter/arm64/interpreter_only_families_test.cc
++++ b/interpreter/arm64/interpreter_only_families_test.cc
+@@ -1194,6 +1194,20 @@ TEST_F(Arm64InterpreterOnlyTest, TaggedPointerValueSurvivesInRegister) {
+   EXPECT_EQ(state_.cpu.x[1], tagged);
+ }
+ 
++// FCVT Hd, Dn rounds once: by way of single the second value would become a tie and end as 0x3c00.
++TEST_F(Arm64InterpreterOnlyTest, FcvtDoubleToHalfRoundsOnce) {
++  const struct {
++    double value;
++    uint16_t half;
++  } kCases[] = {{2.0, 0x4000}, {0x1.0020000001p0, 0x3c01}, {0x1.002p0, 0x3c00}, {-0x1.0020000001p0, 0xbc01}};
++  for (const auto& c : kCases) {
++    state_.cpu.v[1] = 0;
++    memcpy(&state_.cpu.v[1], &c.value, sizeof(c.value));
++    Interpret(0x1e63c020);  // fcvt h0, d1
++    EXPECT_TRUE(state_.cpu.v[0] == c.half) << c.value;
++  }
++}
++
+ // MRS of the ID registers, as Linux emulates it for user space.
+ TEST_F(Arm64InterpreterOnlyTest, MrsIdRegisters) {
+   const struct {
 diff --git a/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc b/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
-index 01b6580..d835ea4 100644
+index 01b6580..75f4a66 100644
 --- a/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 +++ b/lite_translator/arm64_to_x86_64/lite_translator_fp_dataproc.inc
 @@ -152,7 +152,7 @@
@@ -339,20 +413,34 @@ index 01b6580..d835ea4 100644
        as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm);
        return;
      }
-@@ -277,10 +277,10 @@
-         as_.Movsd(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
-         as_.Pxor(xmm_dst, xmm_dst);
-         as_.Cvtsd2ss(xmm_dst, xmm_src);            // single in xmm_dst lane 0
+@@ -266,22 +266,14 @@
+       return;
+     }
+     // FCVT Hd, Sn / FCVT Hd, Dn — narrow to half.  Needs F16C for VCVTPS2PH.
+-    // For FP64 source, first narrow double->single via CVTSD2SS into a
+-    // zeroed XMM, then VCVTPS2PH narrows single->half and zeroes upper 64.
++    // A FP64 source is the interpreter's: by way of single it would be rounded twice.
+     if (args.opcode == 0b000111) {
+-      if (!host_platform::kHasF16C) { success_ = false; return; }
++      if (!host_platform::kHasF16C || is_double) { success_ = false; return; }
+       SimdRegister xmm_src = AllocTempSimdReg();
+       SimdRegister xmm_dst = AllocTempSimdReg();
+       if (!success()) { return; }
+-      if (is_double) {
+-        as_.Movsd(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
+-        as_.Pxor(xmm_dst, xmm_dst);
+-        as_.Cvtsd2ss(xmm_dst, xmm_src);            // single in xmm_dst lane 0
 -        as_.Vcvtps2ph(xmm_dst, xmm_dst, int8_t{0}); // half in xmm_dst lane 0
-+        as_.Vcvtps2ph(xmm_dst, xmm_dst, int8_t{4}); // half in xmm_dst lane 0
-       } else {
-         as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
+-      } else {
+-        as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
 -        as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{0}); // half in xmm_dst lane 0
-+        as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{4}); // half in xmm_dst lane 0
-       }
+-      }
++      as_.Movss(xmm_src, {.base = Assembler::rbp, .disp = src_offset});
++      as_.Vcvtps2ph(xmm_dst, xmm_src, int8_t{4}); // half in xmm_dst lane 0
        as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_dst);
        return;
-@@ -657,7 +657,7 @@
+     }
+@@ -657,7 +649,7 @@
        // 64 bits of the XMM dest; lanes 1-3 of the FP32 are zero so the FP16
        // lanes 1-3 are also zero. Storing all 128 bits gives the correct guest
        // register layout: result in low 16, rest zero.

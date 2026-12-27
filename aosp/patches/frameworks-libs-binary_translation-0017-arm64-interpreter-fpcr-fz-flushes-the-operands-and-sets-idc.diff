@@ -252,7 +252,7 @@ index 0000000..ef4d216
 +
 +}  // namespace berberis
 diff --git a/interpreter/arm64/interpreter.h b/interpreter/arm64/interpreter.h
-index 521561d..5762efc 100644
+index 521561d..3116d4f 100644
 --- a/interpreter/arm64/interpreter.h
 +++ b/interpreter/arm64/interpreter.h
 @@ -5074,7 +5074,7 @@ class Interpreter {
@@ -464,7 +464,32 @@ index 521561d..5762efc 100644
      return r == r ? r : FpProcessNaNs(ops);
    }
  
-@@ -9632,10 +9663,32 @@ class Interpreter {
+@@ -9606,7 +9637,8 @@ class Interpreter {
+ #if defined(__x86_64__)
+     F r = addend;
+     if (host_platform::kHasFMA) {  // bionic's fma has neither the rounding mode nor the flags
+-      asm("vfmadd231sd %2, %1, %0" : "+x"(r) : "x"(op1), "x"(op2));
++      const uint32_t before = _mm_getcsr();
++      asm volatile("vfmadd231sd %2, %1, %0" : "+x"(r) : "x"(op1), "x"(op2));
+       // Arm looks for underflow before rounding, the host after it: they differ for a result
+       // rounded up to the smallest normal number.
+       if (std::fabs(r) == std::numeric_limits<F>::min() && (_mm_getcsr() & 0x20)) {
+@@ -9615,7 +9647,13 @@ class Interpreter {
+         double cut = addend;
+         asm volatile("vfmadd231sd %2, %1, %0" : "+x"(cut) : "x"(op1), "x"(op2));
+         _mm_setcsr(mxcsr);
+-        if (std::fabs(cut) < std::numeric_limits<F>::min()) state_->cpu.emulated_fpsr |= 1u << 3;  // UFC
++        if (std::fabs(cut) < std::numeric_limits<F>::min()) {
++          state_->cpu.emulated_fpsr |= 1u << 3;  // UFC
++          if (mxcsr & 0x8000) {  // FPCR.FZ: such a result is flushed, which Arm does not call inexact
++            r = std::copysign(F{0}, r);
++            if (!(before & 0x20)) _mm_setcsr(mxcsr & ~0x20u);
++          }
++        }
+       }
+     } else {
+       r = std::fma(op1, op2, addend);
+@@ -9632,10 +9670,32 @@ class Interpreter {
      return FpProcessNaNs({addend, op1, op2});
    }
  
@@ -497,7 +522,7 @@ index 521561d..5762efc 100644
      using U = FpBitsOf<F>;
      constexpr int kFracBits = sizeof(F) == 4 ? 23 : 52;
      constexpr U kExp = (sizeof(F) == 4 ? U{0xff} : U{0x7ff}) << kFracBits;
-@@ -10129,7 +10182,11 @@ class Interpreter {
+@@ -10129,7 +10189,11 @@ class Interpreter {
      // The host's conversion has the rounding mode, the quiet NaN and the exception flags.
      if (host_platform::kHasF16C) {
        __m128 half;
@@ -510,7 +535,7 @@ index 521561d..5762efc 100644
        return static_cast<uint16_t>(_mm_cvtsi128_si32(_mm_castps_si128(half)));
      }
  #endif
-@@ -10255,6 +10312,8 @@ class Interpreter {
+@@ -10255,6 +10319,8 @@ class Interpreter {
    // The +0/-0 disambiguation is the same in both families.
    template <typename FpType>
    FpType FmaxScalar(FpType a, FpType b) {
@@ -519,7 +544,7 @@ index 521561d..5762efc 100644
      if (std::isnan(a) || std::isnan(b)) return FpProcessNaNs({a, b});
      if (a == FpType{0} && b == FpType{0}) {
        return std::signbit(a) ? b : a;
-@@ -10264,6 +10323,8 @@ class Interpreter {
+@@ -10264,6 +10330,8 @@ class Interpreter {
  
    template <typename FpType>
    FpType FminScalar(FpType a, FpType b) {
