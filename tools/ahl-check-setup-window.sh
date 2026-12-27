@@ -48,6 +48,8 @@ taken=$(for p in $GP $VP; do sh package uninstall $p; done 2>&1); open_page goog
 chk "a download lies in the cache" "await 20 eval 'cache | grep -q ^setup-'"; sh activity force-stop $P; sleep 1
 chk "... and still after its process was ended" "cache | grep -q ^setup-"
 start four $P/.MainActivity; chk "... the next one removes it" "await 20 eval '! cache | grep -q ^setup-'"
+timeout 200 bash $B/box.sh am setup microg > $O/asked.txt 2>&1 & C=$!; await 20 eval 'cache | grep -q ^setup-'; echo > $WL/$P.log   # its log begins anew meanwhile
+wait $C; chk "the command line is told the outcome, whatever becomes of the log" "[ $? = 0 ] && tail -1 $O/asked.txt | grep -qx 'setup microG: done' && there $GP"
 sleep 2; cp $L $O/logcat-end.txt; cache > $O/cache.txt
 chk "nothing is left in the cache" "! grep -qE '^(setup|install)-' $O/cache.txt"
 chk "no crash of AHL Settings" "[ $(crashes) = 0 ]"

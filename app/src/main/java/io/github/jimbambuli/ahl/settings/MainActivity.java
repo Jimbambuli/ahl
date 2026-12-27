@@ -334,7 +334,8 @@ public class MainActivity extends AppCompatActivity {
     private void handleView(Intent intent) {
         if (by(intent, ".Setup")) {
             boolean microg = "microg".equals(intent.getStringExtra("setup"));
-            Installs.setup(microg ? Installs.MICROG_NAME : Installs.AURORA_NAME, microg, false);
+            Installs.setup(microg ? Installs.MICROG_NAME : Installs.AURORA_NAME, microg, false,
+                    intent.getParcelableExtra("answer", android.os.Messenger.class));
             intent.setComponent(getComponentName());
             return;
         }

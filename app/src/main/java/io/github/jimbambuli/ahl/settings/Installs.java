@@ -10,6 +10,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.RemoteException;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -41,6 +44,7 @@ final class Installs {
     private static String setupName;  // setup under way, for its outcome
     private static String setupFailure;  // English, for the log
     private static boolean setupUpdate;  // the setup under way updates the installed microG instead of installing it
+    private static final List<Messenger> setupAsked = new ArrayList<>();  // who waits for its outcome
     private static Runnable afterSetup;  // install waiting for microG's setup
     private static String openAfter;  // asked about by confirm: Open is offered afterwards
     /** What the last check for microG updates found (null: not asked yet); the page lists those still newer than what is installed. */
@@ -176,7 +180,17 @@ final class Installs {
 
     /** Downloads Aurora Store or the missing microG packages and installs them in turn: the next session is committed only after the previous result (two open confirmations leave one unanswered). */
     static void setup(String name, boolean microg, boolean update) {
-        if (setupDir != null) return;           // a setup is still running
+        setup(name, microg, update, null);
+    }
+
+    /** asked: the command line, told how it ended (null: nobody). */
+    static void setup(String name, boolean microg, boolean update, Messenger asked) {
+        if (setupDir != null) {           // a setup is still running
+            if (asked != null && name.equals(setupName)) setupAsked.add(asked);
+            else if (asked != null) tell(asked, "setup " + name + ": failed: the setup of " + setupName + " is under way");
+            return;
+        }
+        if (asked != null) setupAsked.add(asked);
         setupUpdate = update;
         if (!setupShown()) MainActivity.message(app.getString(R.string.setting_up));
         File dir = new File(app.getCacheDir(), "setup-" + System.nanoTime());
@@ -283,8 +297,21 @@ final class Installs {
         });
     }
 
+    private static void tell(Messenger asked, String outcome) {
+        Message m = Message.obtain();
+        m.getData().putString("outcome", outcome);
+        try {
+            asked.send(m);
+        } catch (RemoteException e) {
+            // it did not wait
+        }
+    }
+
     private static void endSetup() {
-        android.util.Log.i("AhlSettings", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
+        String outcome = "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure);
+        android.util.Log.i("AhlSettings", outcome);
+        for (Messenger m : setupAsked) tell(m, outcome);
+        setupAsked.clear();
         if (setupFailure == null && MICROG_NAME.equals(setupName) && !setupUpdate) offerReinstall();
         File dir = setupDir;
         work.execute(() -> Installer.deleteTree(dir));
