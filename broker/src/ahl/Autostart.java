@@ -16,40 +16,62 @@ final class Autostart {
     static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");
     private static final Path ENTRY = Paths.get("/data/system/autostart-entry"), REFUSED = Paths.get("/data/system/autostart-refused");
-    private static Boolean wanted;
+    private static Boolean done;       // what was brought about last; null: nothing, or it failed
+    private static boolean writing;
+    private static long next, wait;    // after a failure: not before (elapsedRealtime), the wait before the one after
+    private static final long WAIT_MS = 60_000, MAX_WAIT_MS = 3600_000;
 
     static String state() {
         return Files.exists(ENTRY) ? "entry" : Files.exists(REFUSED) ? "refused" : "none";
     }
 
-    /** The entry stands (true) or goes (false); now when the broker ends (sync), else on a thread of its own (D-Bus may be slow). */
+    /** The entry stands (true) or goes (false); now when the broker ends (sync), else on a thread of its own (D-Bus may be slow). DeviceLife asks at each look: what failed is tried again, after a minute and then less often. */
     static void set(boolean on, boolean background, boolean sync) {
-        synchronized (Autostart.class) {
-            if (MODE == null || Boolean.valueOf(on).equals(wanted)) return;
-            wanted = on;
+        synchronized (STATE) {
+            if (MODE == null || Boolean.valueOf(on).equals(done)) return;
+            if (!sync && (writing || android.os.SystemClock.elapsedRealtime() < next)) return;
+            writing = true;
         }
         if (on && background) mark(REFUSED, false);
-        if (sync) write(on); else new Thread(() -> write(on), "autostart").start();
+        if (sync) bring(on); else new Thread(() -> bring(on), "autostart").start();
+    }
+    private static final Object STATE = new Object();
+
+    private static synchronized void bring(boolean on) {
+        boolean ok = false;
+        try { ok = write(on); }
+        finally {
+            synchronized (STATE) {
+                writing = false;
+                done = ok ? on : null;
+                wait = ok ? 0 : Math.min(Math.max(2 * wait, WAIT_MS), MAX_WAIT_MS);
+                next = ok ? 0 : android.os.SystemClock.elapsedRealtime() + wait;
+            }
+        }
+        if (!ok) D.warn("broker: autostart: the entry is not " + (on ? "made" : "removed") + ", again in " + wait / 1000 + " s");
     }
 
-    private static synchronized void write(boolean on) {
+    private static boolean write(boolean on) {
         try {
-            if ("portal".equals(MODE)) { portal(on); return; }
+            if ("portal".equals(MODE)) return portal(on);
             Path f = Paths.get(MODE, NAME);
             if (on) {
                 Files.createDirectories(f.getParent());
                 Files.write(f, DesktopEntries.text(List.of("Type=Application", "Name=AHL", "Comment=Android services: your alarms in Android apps, and the apps in the background",
                         "Exec=" + DesktopEntries.quote(System.getenv("AHL_CLI")) + " boot", "NoDisplay=true", "Terminal=false")).getBytes(StandardCharsets.UTF_8));
-            } else if (!Files.deleteIfExists(f)) { mark(ENTRY, false); return; }
+            } else if (!Files.deleteIfExists(f)) { mark(ENTRY, false); return true; }
             mark(ENTRY, on);
             D.log("broker: autostart " + (on ? "entry " + f : "entry removed"));
-        } catch (IOException | IllegalArgumentException | Dbus.Error e) { D.warn("broker: autostart: " + e); }
+            return true;
+        } catch (IOException | IllegalArgumentException | Dbus.Error e) { D.warn("broker: autostart: " + e); return false; }
     }
 
-    private static void portal(boolean on) throws Dbus.Error {
-        if (on ? Files.exists(REFUSED) || Files.exists(ENTRY) : !Files.exists(ENTRY)) return;
+    /** whether the portal answered: the entry is as wanted, or the user refused it */
+    private static boolean portal(boolean on) throws Dbus.Error {
+        if (on ? Files.exists(REFUSED) || Files.exists(ENTRY) : !Files.exists(ENTRY)) return true;
         Dbus bus = Dbus.session();
         CountDownLatch l = new CountDownLatch(1);
+        boolean[] answered = {false};
         Map<String, Object> o = new HashMap<>();
         o.put("reason", "Your alarms in Android apps, and the apps in the background if AHL always goes on");
         o.put("autostart", on);
@@ -60,9 +82,11 @@ final class Autostart {
             boolean set = Boolean.TRUE.equals(m.get("autostart"));
             if (on ? set : r == 0) mark(ENTRY, on);
             if (on && !set && r != 2) mark(REFUSED, true);
+            answered[0] = on ? r != 2 : r == 0;
             l.countDown();
         });
-        try { l.await(on ? 120 : 5, TimeUnit.SECONDS); } catch (InterruptedException e) { }
+        try { return l.await(on ? 120 : 5, TimeUnit.SECONDS) && answered[0]; } catch (InterruptedException e) { return false; }
+        finally { bus.close(); }
     }
 
     private static void mark(Path p, boolean v) {
