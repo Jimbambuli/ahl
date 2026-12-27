@@ -505,4 +505,19 @@
     <string name="tray_running">AHL працює</string>
     <string name="tray_recent">Нещодавні</string>
     <string name="tray_settings">Відкрити AHL Settings</string>
+    <string name="first_steps">Перші кроки</string>
+    <string name="first_steps_hint">Налаштувати Aurora Store і microG, відкрити файл APK</string>
+    <string name="first_welcome">Ласкаво просимо до AHL</string>
+    <string name="first_what">Застосунки Android на вашому робочому столі</string>
+    <string name="first_aurora_text">Завантажуйте застосунки з Google Play Маркету, навіть без облікового запису Google</string>
+    <string name="first_microg_text">Для застосунків, яким потрібні сервіси Google, наприклад для сповіщень. Якщо сумніваєтеся, налаштуйте.</string>
+    <string name="first_apk">Відкрити файл APK</string>
+    <string name="first_apk_text">Встановити застосунок із наявного файлу</string>
+    <string name="first_choose">Вибрати файл</string>
+    <string name="first_later">Пізніше</string>
+    <string name="first_where">«Перші кроки» завжди можна знайти в розділі «Про AHL».</string>
+    <string name="first_network">Немає з’єднання із сервером. Перевірте підключення до інтернету й повторіть спробу.</string>
+    <string name="retry">Повторити</string>
+    <string name="first_state_done">Виконано</string>
+    <string name="first_state_open">Ще не виконано</string>
 </resources>

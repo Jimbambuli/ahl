@@ -32,6 +32,18 @@
     <item name="shown_storage" type="id" />
     <item name="shown_updates" type="id" />
     <item name="shown_about" type="id" />
+    <item name="shown_first_steps" type="id" />
+    <!-- First steps -->
+    <item name="about_first_steps" type="id" />
+    <item name="first_aurora" type="id" />
+    <item name="first_aurora_state" type="id" />
+    <item name="first_aurora_button" type="id" />
+    <item name="first_microg" type="id" />
+    <item name="first_microg_state" type="id" />
+    <item name="first_microg_button" type="id" />
+    <item name="first_apk" type="id" />
+    <item name="first_apk_state" type="id" />
+    <item name="first_apk_button" type="id" />
     <!-- Storage and backup, Updates, Display -->
     <item name="storage_total" type="id" />
     <item name="clear_cache_all" type="id" />

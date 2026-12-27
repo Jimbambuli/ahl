@@ -63,6 +63,15 @@ final class Apps {
         return out;
     }
 
+    /** The user has installed an app other than these. */
+    static boolean byUser(Context c, List<String> but) {
+        for (PackageInfo p : c.getPackageManager().getInstalledPackages(PackageManager.PackageInfoFlags.of(0))) {
+            if (p.applicationInfo != null && (p.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0
+                    && !p.packageName.equals(c.getPackageName()) && !but.contains(p.packageName)) return true;
+        }
+        return false;
+    }
+
     /** Usage access: granted by the user, or by the system to a privileged app (the permission then decides, as in UsageStatsService). */
     static boolean installed(Context c, String pkg) {
         try {

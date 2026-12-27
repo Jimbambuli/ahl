@@ -503,4 +503,19 @@
     <string name="tray_running">AHL est actif</string>
     <string name="tray_recent">Utilisées récemment</string>
     <string name="tray_settings">Ouvrir AHL Settings</string>
+    <string name="first_steps">Premiers pas</string>
+    <string name="first_steps_hint">Configurer Aurora Store et microG, ouvrir un fichier APK</string>
+    <string name="first_welcome">Bienvenue dans AHL</string>
+    <string name="first_what">Les applis Android sur votre bureau</string>
+    <string name="first_aurora_text">Télécharger des applis du Google Play Store, même sans compte Google</string>
+    <string name="first_microg_text">Pour les applis qui ont besoin des services Google, par exemple pour les notifications. En cas de doute, configurez-le.</string>
+    <string name="first_apk">Ouvrir un fichier APK</string>
+    <string name="first_apk_text">Installer une appli disponible sous forme de fichier</string>
+    <string name="first_choose">Choisir un fichier</string>
+    <string name="first_later">Plus tard</string>
+    <string name="first_where">« Premiers pas » se trouve à tout moment sous « À propos d’AHL ».</string>
+    <string name="first_network">Pas de connexion au serveur. Vérifiez la connexion Internet et réessayez.</string>
+    <string name="retry">Réessayer</string>
+    <string name="first_state_done">Terminé</string>
+    <string name="first_state_open">Pas encore fait</string>
 </resources>

@@ -505,4 +505,19 @@
     <string name="tray_running">AHL běží</string>
     <string name="tray_recent">Naposledy použité</string>
     <string name="tray_settings">Otevřít AHL Settings</string>
+    <string name="first_steps">První kroky</string>
+    <string name="first_steps_hint">Nastavit Aurora Store a microG, otevřít soubor APK</string>
+    <string name="first_welcome">Vítejte v AHL</string>
+    <string name="first_what">Aplikace pro Android na vaší ploše</string>
+    <string name="first_aurora_text">Stahujte aplikace z Obchodu Google Play, i bez účtu Google</string>
+    <string name="first_microg_text">Pro aplikace, které potřebují služby Google, například pro oznámení. V případě pochybností nastavte.</string>
+    <string name="first_apk">Otevřít soubor APK</string>
+    <string name="first_apk_text">Nainstalovat aplikaci, kterou máte jako soubor</string>
+    <string name="first_choose">Vybrat soubor</string>
+    <string name="first_later">Později</string>
+    <string name="first_where">„První kroky“ najdete kdykoli v části „O aplikaci AHL“.</string>
+    <string name="first_network">Žádné spojení se serverem. Zkontrolujte připojení k internetu a zkuste to znovu.</string>
+    <string name="retry">Zkusit znovu</string>
+    <string name="first_state_done">Hotovo</string>
+    <string name="first_state_open">Zatím ne</string>
 </resources>
