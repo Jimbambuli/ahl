@@ -3,7 +3,7 @@ DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
 cc() { command $A_CC "$@"; }   # the desktop side's compiler of the architecture (build)
-keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg flatpak/io.github.Jimbambuli.AHL-symbolic.svg flatpak/io.github.Jimbambuli.AHL.yml; cc --version | head -1; head -2 $JDK/release; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt data/dbus-names.txt data/desktop; cc --version | head -1; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
@@ -21,7 +21,7 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
     $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $(find $W/monet -name '*.class') $S/ahl-storage.jar
   mv $W/classes.dex $OUT/broker.dex
-  # a CTS test world's part of the broker (tests/cts/broker), a dex of its own, which the Flatpak leaves out
+  # a CTS test world's part of the broker (tests/cts/broker), a dex of its own, which the package leaves out
   mkdir -p $OUT/test $W/tcts $W/tctsdex
   $JDK/bin/javac --release 11 -nowarn -cp $W/cls:$S/framework-classes.jar:$S/services-classes.jar:$S/android.jar -d $W/tcts $(find $R/tests/cts/broker -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W/tctsdex $(find $W/tcts -name '*.class')
@@ -548,10 +548,9 @@ PY
   cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/broker/host.sh $R/tests/smoke/dexopt.sh $R/broker/ahl $R/data/system-services.txt $OUT/
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/
-  # the D-Bus names of the Flatpak's manifest, for the native world's filter (host.sh)
-  sed -nE 's/^  - --(system-)?talk-name=/\1 /p' $R/flatpak/io.github.Jimbambuli.AHL.yml | sed 's/^system- /system /; s/^ /session /' > $OUT/dbus-names; [ -s $OUT/dbus-names ] || return 1
+  grep -v '^#' $R/data/dbus-names.txt > $OUT/dbus-names   # for the world's D-Bus filter (host.sh)
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
-  mkdir -p $OUT/icons/hicolor/symbolic/apps; cp $R/flatpak/io.github.Jimbambuli.AHL-symbolic.svg $OUT/icons/hicolor/symbolic/apps/   # for the desktop's tray (ahl.DesktopTray)
+  mkdir -p $OUT/icons/hicolor/symbolic/apps; cp $R/data/desktop/io.github.Jimbambuli.AHL-symbolic.svg $OUT/icons/hicolor/symbolic/apps/   # for the desktop's tray (ahl.DesktopTray)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)
   rmtree $W > /dev/null
 }
