@@ -1,0 +1,9 @@
+# smoke part newprivs: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=2
+order=246
+files="newprivs.py newprivs.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-newprivs   # an app without no_new_privs gains nothing
+  if guard $O env bash $TREE/broker/newprivs.sh $TREE $O > $O.txt 2>&1; then echo "newprivs ok $(( $(date +%s)-T0 )) s ($O)"; else echo "newprivs FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed newprivs; fi
+}

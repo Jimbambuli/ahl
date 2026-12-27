@@ -1,5 +1,5 @@
 // LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; box.sh appzygote): the app's sandbox
-// has no capabilities and maps one uid, so calls AOSP's zygote makes as root are reported as success without effect
+// maps one uid and gives only the zygote two capabilities (box.sh; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
 // PR_SET_DUMPABLE 1 (stays not dumpable: a dumpable process is open to any peer holding a pidfd of it), capset, chown,
 // chmod on read-only mounts.
@@ -240,8 +240,25 @@ int __open_2(const char* p, int flags) {
     const int32_t fd = null_again(p, flags);
     return fd != -2 ? fd : NEXT(open_2)(p, flags);
 }
+// AOSP's zygote had two capabilities (box.sh) and has given them up for this process by now, also from the bounding set; one that has any ends
+static void none_left(void) {
+    struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct c[2] = {{0}};
+    uint32_t left = syscall(SYS_capget, &h, c) != 0 ? 1 : c[0].effective | c[0].permitted | c[0].inheritable | c[1].effective | c[1].permitted | c[1].inheritable;
+    for (int32_t i = 0, b; (b = NEXT(prctl)(PR_CAPBSET_READ, i, 0, 0, 0)) >= 0; i++) left |= (uint32_t)b;
+    if (left == 0) return;
+    if (NEXT(log_print) != NULL) next.log_print(6 /* ANDROID_LOG_ERROR */, "ahl-appzygote", "pid %d kept capabilities: ends", getpid());
+    _exit(1);
+}
 int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo, const char* name) {
-    if (zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, "app_zygote", 10) == 0 && (seinfo[10] == '\0' || seinfo[10] == ':')) {
+    const int32_t app_zygote = zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, "app_zygote", 10) == 0 && (seinfo[10] == '\0' || seinfo[10] == ':');
+    if (app_zygote) {   // AOSP leaves it CAP_SETPCAP of its zygote's; the app's code runs in it and its forks have nothing to drop
+        struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+        struct __user_cap_data_struct none[2] = {{0}};
+        syscall(SYS_capset, &h, none);
+    }
+    if (zygote_process) none_left();
+    if (app_zygote) {
         const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket", "/dev/socket/tombstoned_java_trace", "/dev/socket/tombstoned_crash"};
         devnull = NEXT(open)("/dev/null", O_RDWR | O_CLOEXEC);
         confine("app zygote", sockets, 6, CHILD_SOCKETS, PROPS);
@@ -442,7 +459,22 @@ int chmod(const char* p, mode_t m) {
 int capset(cap_user_header_t h, const cap_user_data_t d) {
     int32_t rc = (int32_t)syscall(SYS_capset, h, d);   // bionic: a plain system call as well
     if (rc == 0 || errno != EPERM) return rc;
-    tell(12, "capset refused by the sandbox (it has no capabilities), reported as done");
+    // a set with more than the process has (an app's child zygote's, for the uids of its isolated processes, which this sandbox has not): none of it, so that nothing the caller gave up stays
+    struct __user_cap_header_struct v = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct has[2] = {{0}};
+    if (h->version != _LINUX_CAPABILITY_VERSION_3 || syscall(SYS_capget, &v, has) != 0) { errno = EPERM; return rc; }
+    int32_t p = 1, n = 1;
+    for (int32_t i = 0; i < 2; i++) {
+        if ((d[i].permitted & ~has[i].permitted) != 0) p = 0;
+        if ((d[i].inheritable & ~has[i].permitted) != 0) n = 0;
+    }
+    for (int32_t i = 0; i < 2; i++) {
+        has[i].permitted = p ? d[i].permitted : 0;
+        has[i].effective = d[i].effective & has[i].permitted;
+        has[i].inheritable = n ? d[i].inheritable & has[i].permitted : 0;
+    }
+    if (syscall(SYS_capset, &v, has) != 0) return -1;
+    tell(12, "capset of capabilities the sandbox does not have: none set, reported as done");
     errno = 0;
     return 0;
 }

@@ -18,7 +18,7 @@ for e in broker own data device venus starter; do [ ! -d $T/$e ] || { mkdir $A/a
 [ -z "$AI_STARTER" ] || { mkdir -p $A/ahl/starter; cp $AI_STARTER $A/ahl/starter/ahl-settings.apk; }
 chmod -R u+w $A/ahl/own $A/ahl/broker $A/ahl/venus
 # not part of the product: the test apps, the world's test part, the test tools, the build's own records
-rm -r $A/ahl/device/test $A/ahl/broker/test $A/ahl/broker/*.apk $A/ahl/own/bin/{fakein,testim,testdnd,testlaunch,testmidi}
+rm -r $A/ahl/own/bwrap $A/ahl/device/test $A/ahl/broker/test $A/ahl/broker/*.apk $A/ahl/own/bin/{fakein,testim,testdnd,testlaunch,testmidi}
 find $A/ahl -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
 mkdir -p $A/ahl/own/lib
 ID=io.github.Jimbambuli.AHL
@@ -28,11 +28,11 @@ sed -i "s|@VERSION@|$(cat $T/data/version)|" $A/usr/share/metainfo/$ID.appdata.x
 install -m755 $H/AppRun $A/AppRun
 
 # in the SDK: bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, the VA-API helper with an FFmpeg of only what it uses, pcsc-lite's client library, zsyncmake
-key=$(cat $H/sdk.sh $H/sources.sh $R/native/vaapi* $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h | sha256sum | cut -c1-16)
+key=$(cat $H/sdk.sh $H/sources.sh $H/bubblewrap-allow-new-privs.diff $R/native/vaapi* $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h | sha256sum | cut -c1-16)
 S=$WK/sdk-$key
 if [ ! -f $S/done ]; then
   [ ! -e $S ] || rm -rf --one-file-system $S; flatpak build-init --arch=$ARCH $S $ID.Build org.freedesktop.Sdk org.freedesktop.Platform $AI_SDK
-  cp $H/sdk.sh $S/files/; cp -r $R/native $S/files/native; cp $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $S/files/native/; for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
+  cp $H/sdk.sh $H/bubblewrap-allow-new-privs.diff $S/files/; cp -r $R/native $S/files/native; cp $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $S/files/native/; for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
   flatpak build --unshare=network $S bash /app/sdk.sh > $S/build.log 2>&1 || { tail -20 $S/build.log >&2; exit 1; }
   touch $S/done
 fi

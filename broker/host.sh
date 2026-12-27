@@ -8,7 +8,7 @@ host_ready() {
   running && return 0
   for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
   [ -z "$m" ] || { HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
-  [[ $(bwrap --help 2>&1) = *--disable-userns* ]] || { HOST_MISSING="AHL needs bubblewrap 0.8 or newer"; return 1; }   # (box.sh)
+  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh)
   # Ubuntu lets only programs with an AppArmor profile make user namespaces; asked only there: a sandbox in a sandbox, as the world's
   [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" = 0 ] && return 0
   p=$(command -v bwrap); "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null && return 0
@@ -116,7 +116,8 @@ world_sandbox() {
   export AHL_INSTANCE=ahl-$$
   host_buses $AHL_RUN/bus || return 1
   host_etc
-  local sb=(bwrap --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
+  # (--allow-new-privs: what bwrap marks here every app would inherit; box.sh's sandboxes but the apps' mark themselves)
+  local sb=(bwrap --allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
     --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin
     "${ETC[@]}" --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group --dir /tmp --dir /var --symlink ../run /var/run)
   # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)

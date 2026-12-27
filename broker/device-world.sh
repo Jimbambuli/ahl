@@ -122,26 +122,28 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 # meanwhile, what nothing before the broker reads
 # the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
 . $B/render-server.sh; render_server_start $V/venus; ln -s $V/venus/vtest /dev/socket/venus
-# The socket families of an app's sandbox, as Flatpak's seccomp filter has them (only AF_UNSPEC, AF_UNIX, AF_INET,
-# AF_INET6, AF_NETLINK: a device keeps the others from an app by SELinux, which the world has not). The BPF program as bwrap takes
-# it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
+# The system calls of an app's sandbox, as Flatpak's seccomp filter has them: only the socket families AF_UNSPEC, AF_UNIX, AF_INET,
+# AF_INET6, AF_NETLINK (a device keeps the others from an app by SELinux, which the world has not), no namespaces and no mounts, for the zygote
+# with its capabilities either (box.sh). The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
 {
-  ins() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)))"; }
-  LD=0x20 JEQ=0x15 JGE=0x35 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, BPF_JMP|BPF_JGE|BPF_K, BPF_RET|BPF_K; SECCOMP_RET_*
-  { ins $LD 0 0 4                       #  0 the architecture (seccomp_data.arch)
-    ins $JEQ 1 0 0xc000003e             #  1 AUDIT_ARCH_X86_64: 3
-    ins $JEQ 3 12 0xc00000b7            #  2 AUDIT_ARCH_AARCH64: 6; another: 15
-    ins $LD 0 0 0                       #  3 x86_64: the call's number
-    ins $JGE 10 0 0x40000000            #  4 an x32 call: 15
-    ins $JEQ 2 10 41                    #  5 socket: 8; another call: 16
-    ins $LD 0 0 0                       #  6 aarch64: the call's number
-    ins $JEQ 0 8 198                    #  7 socket: 8; another call: 16
-    ins $LD 0 0 16                      #  8 the family (args[0])
-    ins $JEQ 6 0 0; ins $JEQ 5 0 1; ins $JEQ 4 0 2; ins $JEQ 3 0 10; ins $JEQ 2 0 16   # 9-13 AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6, AF_NETLINK: 16
-    ins $RET 0 0 $((ERRNO | 97))        # 14 EAFNOSUPPORT
-    ins $RET 0 0 $((ERRNO | 38))        # 15 ENOSYS
-    ins $RET 0 0 $ALLOW                 # 16
-  } > $V/app-seccomp.bpf
+  LD=0x20 JEQ=0x15 JGE=0x35 JSET=0x45 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000 BP=()   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, JGE and JSET alike, BPF_RET|BPF_K; SECCOMP_RET_*
+  ins() { local x; printf -v x '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)); BP+=("$x"); }
+  # calls ARCH SOCKET CLONE REFUSED...: an architecture's part, which begins and ends with a decision of its own
+  calls() { local a=$1 s=$2 c=$3 n; shift 3
+    ins $LD 0 0 4; ins $JEQ 0 $((2 * $# + 22)) $a   # the architecture (seccomp_data.arch): another one's part follows
+    ins $LD 0 0 0                                   # the call's number
+    for n; do ins $JEQ 0 1 $n; ins $RET 0 0 $((ERRNO | 1)); done   # EPERM
+    ins $JEQ 0 1 435; ins $RET 0 0 $((ERRNO | 38))  # clone3, whose flags are in memory: ENOSYS, libc then takes clone
+    ins $JEQ 0 4 $c; ins $LD 0 0 16; ins $JSET 0 1 0x7e020000; ins $RET 0 0 $((ERRNO | 1)); ins $RET 0 0 $ALLOW   # clone with a CLONE_NEW* flag (args[0])
+    ins $JEQ 1 0 $s; ins $RET 0 0 $ALLOW            # not socket
+    ins $LD 0 0 16; for n in 0 1 2 10 16; do ins $JEQ 0 1 $n; ins $RET 0 0 $ALLOW; done; ins $RET 0 0 $((ERRNO | 97)); }   # the family (args[0]): EAFNOSUPPORT
+  # unshare, setns, mount, umount2, pivot_root, chroot; the same numbers everywhere: open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr, open_tree_attr
+  NR="428 429 430 431 432 433 442 467"
+  ins $LD 0 0 0; ins $JGE 0 3 0x40000000; ins $LD 0 0 4; ins $JEQ 0 1 0xc000003e; ins $RET 0 0 $((ERRNO | 38))   # an x32 call
+  calls 0xc000003e 41 56 272 308 165 166 155 161 $NR     # AUDIT_ARCH_X86_64
+  calls 0xc00000b7 198 220 97 268 40 39 41 51 $NR        # AUDIT_ARCH_AARCH64
+  ins $RET 0 0 $((ERRNO | 38))
+  printf -v x %s "${BP[@]}"; printf "$x" > $V/app-seccomp.bpf
 }
 # init.rc's /data directories the services expect, and /data/local/tmp, where a test's shell command writes for a service's to read:
 # anr (the reports of apps that do not respond; ActivityManager keeps 64 of a day), misc/profman (`pm snapshot-profile`),
@@ -265,7 +267,7 @@ printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # what Vulkan and OpenGL ES the world has (below), asked while the boot image is relocated
 render_server_ready $V/venus || exit 1
 { timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"; } & GPU=$!
-{ timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)"; } & GPU+=" $!"
+{ timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || { r=$?; log "gles: not asked (rc $r)"; [ $r != 1 ] || : > $V/gles.none; }; } & GPU+=" $!"
 # The boot image is relocated once per start at a random address (relocate_boot_image) into a view at the ART APEX data's place, and
 # the broker and every zygote load it without relocating (-Xnorelocate), so that all share its pages; else each would relocate its own
 BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
@@ -288,6 +290,8 @@ f=; while read -r k n; do case $k in level|version|compute) [ -n "$n" ] && [ "$n
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # OpenGL ES: ro.opengles.version and the aep feature of what GLES in the world has (ANGLE on Venus), asked before system_server reads them; none where no context can be made
 n=; while read -r k v; do [ "$k" = version ] && [[ $v =~ ^[0-9]+$ ]] && n=$v; done < $V/gles
+# Without a context SurfaceFlinger ends again and again (a kernel without sync files, as a distribution's cloud kernel; a driver that lacks an extension): said at once
+[ ! -e $V/gles.none ] || { log "no window can show: Android's graphics do not run with the Vulkan driver of this computer ($(sed -n 's/^device \(.*\) api .*/\1/p' $V/vulkan | paste -sd, | grep . || echo none found)); in a virtual machine use the distribution's normal kernel, not its cloud kernel"; exit 1; }
 [ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
