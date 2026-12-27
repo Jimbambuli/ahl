@@ -22,7 +22,7 @@ arm64_nb_check() {
   local abi rec="grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-"; [ "$1" = norecord ] && rec=": "
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
-    grep -vE "^NB (abi|ids|done)" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
+    grep -vE "^NB (abi|ids|node|done)" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
   done
   # the window has its task's size from its first frame (frameworks/native layer-metadata-to-composer), else the desktop resizes the task and a relaunch runs the checks twice in one process
   chk "nbtest's activity is not made again at its start (no relaunch: its window keeps its task's size)" \
@@ -34,11 +34,15 @@ arm64_nb_check() {
   chk "a system call AOSP's seccomp filter of apps does not allow ends the process with SIGSYS, from x86_64 code" \
     "${rec}x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
   chk "... and from arm64 code alike" "${rec}arm64-v8a.txt && sigsys arm64"
-  # getuid()/geteuid() are the Android uid from x86_64 code (libahl_d_appzygote) and arm64 code (the translator answers with the host libc: frameworks/libs/binary_translation ids-from-the-hosts-libc) and in a program the app runs; natively the sandbox maps the uid, in a Flatpak the portal maps none
+  # getuid()/geteuid() are the Android uid from x86_64 code (libahl_d_appzygote) and arm64 code (the translator answers with the host libc: frameworks/libs/binary_translation ids-and-cwd-from-the-hosts-libc) and in a program the app runs; natively the sandbox maps the uid, in a Flatpak the portal maps none
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     chk "${abi#*:} code's getuid() and geteuid() are the Android uid, and a program it runs reports it ($(sed -n 's/^NB ids //p' $O/nb-${abi%:*}.txt))" \
       "grep -qE '^NB ids java ([0-9]+) libc \\1 \\1 \\1 \\1 call [0-9]+ exec ${abi#*:} uid \\1 gid \\1\$' $O/nb-${abi%:*}.txt"
   done
+  chk "the working directory in the app's directory of the shared storage has the device's path (getcwd), from x86_64 and from arm64 code" \
+    "[ \$(cat $O/nb-x86_64.txt $O/nb-arm64-v8a.txt | grep -cE '^NB cwd ok /storage/emulated/0/Android/data/io.github.jimbambuli.ahl.nbtest/files small 34 none 14\$') = 2 ]"
+  # NAMED DEVIATION in a portal sub-sandbox: the translator's fstatat is the kernel's, which has a link there
+  chk "the app's own directory in the shared storage is a directory for lstat of x86_64 code (of arm64 code: $(sed -n 's/^NB node //p' $O/nb-arm64-v8a.txt))" "grep -qx 'NB node dir' $O/nb-x86_64.txt"
   # a program of the app's native library directory run by execve/Runtime.exec: arm64 ones through the bridge's runner as binfmt_misc does on a device; a file without execute right and an ELF of an unknown machine are refused as the kernel refuses them
   chk "a program the app runs (execve, Runtime.exec), as x86_64 and as arm64 code: its arguments, environment and exit status; EACCES and ENOEXEC kept" \
     "[ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-x86_64-checks.txt) = 2 ] && [ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-arm64-v8a-checks.txt) = 2 ]"

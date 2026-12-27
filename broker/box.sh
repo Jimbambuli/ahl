@@ -235,7 +235,8 @@ if [ "$role" = appzygote ]; then
     if [ ${#SH[@]} -gt 0 ]; then L+=($AHL_STORE /storage/emulated $AHL_STORE $AHL_REAL/media)   # /data/media: below (natively)
       AP=(AHL_MNT_USER=1 "AHL_PATHS=$WL:/storage/emulated=$(readlink -f $AHL_STORE):/data/media=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
     else a=/storage/emulated/0/Android; mkdir -p /storage/self $a/{data,media,obb}; RO=($a/* $a ${a%/*} /storage/emulated "${RO[@]}")
-      for t in data media obb; do for p in $EP "${UP[@]}"; do L+=($SG/$t/$p $a/$t/$p); done; done; fi
+      # (those links too are mount points for AHL_PATHS: natively they are)
+      s=$(readlink -f $SG); for t in data media obb; do for p in $EP "${UP[@]}"; do L+=($SG/$t/$p $a/$t/$p); AP=("$AP:$a/$t/$p=$s/$t/$p"); done; done; fi
     $B/links "${L[@]}" /storage/emulated/0 /storage/self/primary /storage/self/primary /sdcard; chmod 0555 "${RO[@]}"; cd /
     [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ $n != "$AHL_STORE_FD" ] && [ -e $f ] && exec {n}>&-; done   # nothing else inherited reaches the zygote

@@ -72,6 +72,7 @@ if [ "$mode" = check ]; then
         "[ \"\$(f $L $n dir)\" = $d ] && [ \"\$(f $L $n canon)\" = $c ] && [ \"\$(f $L $n real)\" = $c ] && [ \"\$(f $L $n fd)\" = $c ]"
       # (Android/media is MediaProvider's: a working directory there stays in the process, the program after it does not have it)
       [ $n = external-media ] || chk "... it is the working directory's name there (getcwd)" "[ \"\$(f $L $n cwd)\" = $c ]"
+      case $n in external-media|obb) chk "... it is a directory there, not a link (lstat)" "[[ \"\$(f $L $n node)\" = dir,* ]]";; esac
       case $n in mate-*) continue;; esac
       chk "... its volume is found (getUuidForPath: the default volume), space can be allocated on it (getAllocatableBytes, allocateBytes of a descriptor)" \
         "[ \"\$(f $L $n uuid)\" = $DEF ] && [ \"\$(f $L $n alloc)\" = true ] && [ \"\$(f $L $n fdalloc)\" = true ]"
