@@ -132,6 +132,7 @@ constexpr int64_t kReconnectNs = 500000000, kReconnectMostNs = 10000000000, kRec
 constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not read: whether it does again
 constexpr uint64_t kUnusedFrames = 600;   // a buffer not used in so many frames goes (State::dropUnused)
 constexpr size_t kPlanesMost = 16;   // a window's layers the desktop composes, as a display's hardware has few planes: SurfaceFlinger the others
+constexpr size_t kUntoldMost = 262144;   // bytes of lines the broker has not read (State::sendUntold)
 constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
@@ -690,6 +691,8 @@ struct WaylandFrameComposer::State {
 
     std::string tasksPath, inputPath, lines;
     int32_t tasksFd = -1, inputFd = -1;
+    std::mutex untoldMu;   // tasksFd's change and untold; after mu
+    std::string untold;    // lines the broker has not read yet
     int32_t wake[2] = {-1, -1};
     std::atomic<bool> running{true};
     std::atomic<bool> connected{false};   // from connect to lost: SurfaceFlinger's frames are shown
@@ -964,14 +967,23 @@ struct WaylandFrameComposer::State {
         vsnprintf(line, sizeof(line), fmt, ap);
         va_end(ap);
         ALOGI("hwc3-wayland: -> broker: %s", line);
-        if (tasksFd < 0) return;
-        const std::string l = std::string(line) + "\n";
-        (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
+        tellRaw(line);
     }
-    void tellRaw(const std::string& line) {   // a line of any length, not logged (the user's text)
+    // a line of any length, not logged (the user's text). It never waits: SurfaceFlinger and the desktop do for who holds mu.
+    // While the broker does not read, the lines are kept (loop sends them); too many, and it is told everything on a new connection
+    void tellRaw(const std::string& line) {
+        std::scoped_lock l(untoldMu);
         if (tasksFd < 0) return;
-        const std::string l = line + "\n";
-        (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
+        untold += line + "\n";
+        sendUntold();
+    }
+    void sendUntold() {   // untoldMu
+        const ssize_t n = send(tasksFd, untold.data(), untold.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (n > 0) untold.erase(0, static_cast<size_t>(n));
+        if (untold.size() <= kUntoldMost) return;
+        ALOGE("hwc3-wayland: the broker does not read its desktop tasks: connected anew");
+        untold.clear();
+        shutdown(tasksFd, SHUT_RDWR);   // (loop closes it)
     }
     void input(int32_t device, int32_t type, int32_t code, int32_t value) {
         pending.push_back({nowNs(), device, type, code, value});
@@ -980,9 +992,16 @@ struct WaylandFrameComposer::State {
     void inputAt(int64_t when, int32_t device, int32_t type, int32_t code, int32_t value) {
         pending.push_back({when, device, type, code, value});
     }
+    // to the EventHub source, without waiting for it (the event thread): one that has not read so much hangs, and a new connection
+    // lets go of all keys and buttons
+    void sendInput(const void* at, size_t size) {
+        if (inputFd < 0 || send(inputFd, at, size, MSG_NOSIGNAL | MSG_DONTWAIT) >= 0 || errno != EAGAIN) return;
+        ALOGE("hwc3-wayland: the EventHub source does not read: connected anew");
+        shutdown(inputFd, SHUT_RDWR);
+    }
     void syncAt(int32_t device, int64_t when) {
         inputAt(when, device, EV_SYN, SYN_REPORT, 0);
-        if (inputFd >= 0) (void)send(inputFd, pending.data(), pending.size() * sizeof(WireEvent), MSG_NOSIGNAL);
+        sendInput(pending.data(), pending.size() * sizeof(WireEvent));
         pending.clear();
     }
     // the desktop's focus is with a window that is not Android's (none of Android's windows active): the broker takes Android's
@@ -1001,7 +1020,7 @@ struct WaylandFrameComposer::State {
         if (focus == seatFocusTold && !again) return;
         seatFocusTold = focus;
         const WireEvent w{nowNs(), kSeatDevice, kSeatFocus, 0, focus ? 1 : 0};
-        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+        sendInput(&w, sizeof(w));
     }
     // to the EventHub source: the keyboard's keymap (none: the seat has no keyboard) and the layout in use, when they changed and
     // again when the source connects
@@ -1025,12 +1044,12 @@ struct WaylandFrameComposer::State {
             const int32_t fd = keymapFd.get();
             memcpy(CMSG_DATA(c), &fd, sizeof(fd));
         }
-        (void)sendmsg(inputFd, &m, MSG_NOSIGNAL);
+        if (sendmsg(inputFd, &m, MSG_NOSIGNAL | MSG_DONTWAIT) < 0 && errno == EAGAIN) shutdown(inputFd, SHUT_RDWR);   // (as sendInput)
         seatLayoutLocked();
     }
     void seatLayoutLocked() {
         const WireEvent w{nowNs(), kSeatDevice, kSeatLayout, 0, static_cast<int32_t>(layoutGroup)};
-        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+        sendInput(&w, sizeof(w));
     }
     Task* taskOf(wl_surface* s) {
         if (s == nullptr) return nullptr;   // an event for a surface destroyed meanwhile; a task without a window has none either
@@ -2747,7 +2766,7 @@ void State::takeTouch() {
 // to the EventHub source: whether the seat has touch, when it changed and again when the source connects
 void State::seatTouch() {
     const WireEvent w{nowNs(), kSeatDevice, kSeatTouch, 0, touch != nullptr ? 1 : 0};
-    if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+    sendInput(&w, sizeof(w));
 }
 // a point at (lx, ly) of its window's surface (logical) -> display pixels -> the touch screen's axes (in the slot chosen)
 void State::touchPut(const Task* t, double lx, double ly, int64_t when) {
@@ -2837,7 +2856,7 @@ void State::captureEnd(const char* why, bool desktops) {
     captureTask = 0;
     if (desktops) {
         const WireEvent w{nowNs(), kSeatDevice, kSeatCaptureEnd, 0, 0};
-        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+        sendInput(&w, sizeof(w));
     }
 }
 
@@ -4793,7 +4812,14 @@ void State::loop() {
             }
             if (hangs) timeout = std::min(timeout, kHangLookNs);
         }
-        pollfd p[4] = {{wl_display_get_fd(dpy), static_cast<int16_t>(full ? POLLIN | POLLOUT : POLLIN), 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
+        bool behind;
+        {
+            std::scoped_lock l(untoldMu);
+            if (!untold.empty()) sendUntold();
+            behind = !untold.empty();
+        }
+        pollfd p[4] = {{wl_display_get_fd(dpy), static_cast<int16_t>(full ? POLLIN | POLLOUT : POLLIN), 0}, {wake[0], POLLIN, 0},
+                       {tasksFd, static_cast<int16_t>(behind ? POLLIN | POLLOUT : POLLIN), 0}, {inputFd, POLLIN, 0}};
         const int32_t r = poll(p, 4, static_cast<int32_t>(timeout / 1000000));   // (a closed socket's -1 is not polled)
         if (r > 0 && (p[0].revents & (POLLIN | POLLERR | POLLHUP))) {
             wl_display_read_events(dpy);
@@ -4835,8 +4861,10 @@ void State::loop() {
                 }
             }
             if (n <= 0) {
+                std::scoped_lock l(untoldMu);
                 close(tasksFd);
                 tasksFd = -1;
+                untold.clear();
                 lines.clear();
                 received.clear();
                 continue;
@@ -4852,7 +4880,7 @@ void State::loop() {
 // the broker and the EventHub source hear of the end: they let go of keys, buttons and the windows' states
 void State::lost() {
     connected = false;
-    std::scoped_lock l(mu, seatMu);
+    std::scoped_lock l(mu, seatMu, untoldMu);
     for (int32_t* fd : {&tasksFd, &inputFd}) {
         if (*fd >= 0) close(*fd);
         *fd = -1;
