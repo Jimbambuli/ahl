@@ -125,7 +125,7 @@ final class AppConfig {
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
-            case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": case "ctlist": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
@@ -272,7 +272,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs", "tray", "ctlist"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("ctlist") ? (pkg.equals(STARTER) ? ctList() : null) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -295,7 +295,7 @@ final class AppConfig {
                     for (String n : x.keySet()) check(pkg, n, x.getString(n));
                     if (method.equals("put") && x.containsKey("backkey")) DesktopBack.shortcut(x.getString("backkey"));
                     for (String n : x.keySet()) {
-                        if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
+                        if (n.equals("ctlist")) ctList(x.getString(n) == null); else if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (method.equals("put") && x.containsKey("size")) DesktopTasks.sizeSet(pkg);
                     if (x.containsKey("logs")) { logs(false); return null; }
@@ -305,7 +305,7 @@ final class AppConfig {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
                         return null;
                     }
-                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("pictures") || x.containsKey("music") || x.containsKey("videos") || x.containsKey("splash")) return null;
+                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("pictures") || x.containsKey("music") || x.containsKey("videos") || x.containsKey("splash") || x.containsKey("ctlist")) return null;
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
                         return null;
@@ -421,6 +421,17 @@ final class AppConfig {
             if (id != 0) return r.getString(id, args);
         } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
         return String.format(english, args);
+    }
+    /** AOSP's switch of CertificateTransparencyService, which downloads the list of certificate logs from www.gstatic.com each day; it follows a change at once. null: on, AOSP's default */
+    private static final String CT_NAMESPACE = "network_security", CT_FLAG = "CertificateTransparencyLogList__service_enabled";
+    private static String ctList() { return "false".equals(deviceConfig("getString", new Class<?>[] {String.class, String.class, String.class}, CT_NAMESPACE, CT_FLAG, null)) ? "off" : null; }
+    private static void ctList(boolean on) {
+        if (on) deviceConfig("deleteProperty", new Class<?>[] {String.class, String.class}, CT_NAMESPACE, CT_FLAG);
+        else deviceConfig("setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class}, CT_NAMESPACE, CT_FLAG, "false", false);
+    }
+    private static Object deviceConfig(String method, Class<?>[] types, Object... args) {
+        try { return SystemServices.call("android.provider.DeviceConfig", method, types, args); }
+        catch (Throwable e) { throw new IllegalStateException("DeviceConfig." + method + ": " + e, e); }
     }
     /** AHL Settings' texts before the PackageManager runs, from its APK in the world's language: name and English text by turns. */
     static String[] early(String... named) {

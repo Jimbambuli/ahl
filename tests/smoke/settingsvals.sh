@@ -123,6 +123,12 @@ radio 'From the system'; awaitv "cfg $P bar" system 20 && note "bar all system"
 # --- Devices: All features
 page devices de-; taprow all_features && waitany button1 10 && { shot features; tap id/button1; gone button1 && note "all features shown"; }
 
+# --- Privacy: Android's daily list of certificate logs, off and on: the service's receiver, which starts the download
+ctjob() { dumpsys activity broadcasts 2> /dev/null | grep -q 'Action: "android.intent.action.UPDATE_CT_LOGS"' && echo there || echo gone; }
+page privacy pr-; note "ct at first $(cfg $P ctlist) job $(ctjob)"
+taprow certificate_list; awaitv "cfg $P ctlist" off 20; awaitv ctjob gone 10; note "ct off $(sh device_config get network_security CertificateTransparencyLogList__service_enabled) job $(ctjob)"; shot privacy
+taprow certificate_list; awaitv "cfg $P ctlist" null 20; awaitv ctjob there 10; note "ct on $(sh device_config get network_security CertificateTransparencyLogList__service_enabled) job $(ctjob)"
+
 # --- Google services: the question to set up microG, Not now
 page google go-; taprow microg_setup && waitany button2 10 && { shot microg; tap id/button2; gone button2 && note "microg not now"; }
 
@@ -229,6 +235,7 @@ for f in wifi bluetooth bluetooth_le camera.any camera camera.front microphone l
   chk "Devices: the feature $f ($e) as the package manager has it" "[ \"\$(fv $f devices)\" = $e ]"; done
 chk "Devices: «All features» shows them" "st 'all features shown'"
 chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = 'No, not needed' ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
+chk "Privacy: the certificate list: on at first, off stops Android's daily download at once, on again" "st 'ct at first null job there' && st 'ct off false job gone' && st 'ct on null job there'"
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
