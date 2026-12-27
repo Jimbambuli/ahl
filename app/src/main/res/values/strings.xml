@@ -11,8 +11,10 @@
     <string name="sort_started">Last started</string>
     <string name="get_apps">Get apps (Aurora Store)</string>
     <string name="setup_microg">Set up microG…</string>
-    <string name="background">Keep Android services ready in the background</string>
-    <string name="background_hint">Apps start faster; needs somewhat more memory all the time.</string>
+    <string name="background">Keep running without an open app</string>
+    <string name="background_always">Always</string>
+    <string name="background_hint">This long after the last app is closed, AHL ends. From then on, messages, reminders and planned downloads of apps do not arrive until you open an app again. AHL stays while music, a call, navigation or a download runs, or an alarm is set.</string>
+    <string name="background_hint_always">AHL keeps running and starts with the desktop session. Only then do messages reliably arrive without an open app. This always needs some memory.</string>
     <string name="about">About AHL</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>
@@ -266,9 +268,9 @@
     <string name="privacy_location_none">The desktop has no location service</string>
     <string name="privacy_not_asked">Not asked yet</string>
     <string name="privacy_autostart">Start with the desktop session</string>
-    <string name="privacy_autostart_entry">Allowed: AHL starts with the session while alarms or jobs of apps wait</string>
+    <string name="privacy_autostart_entry">Allowed: AHL starts with the session, because an alarm is set or it always keeps running</string>
     <string name="privacy_autostart_refused">Refused by the desktop</string>
-    <string name="privacy_autostart_none">Not needed now: no alarms or jobs wait</string>
+    <string name="privacy_autostart_none">Not needed now: no alarm is set, and AHL does not always keep running</string>
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
@@ -312,7 +314,7 @@
     <string name="splash_screen">Splash screen</string>
     <string name="splash_screen_hint">Shows AHL and the progress of the start from the click until the app\'s window opens.</string>
     <string name="desktop_start">Background and autostart</string>
-    <string name="desktop_autostart_text">While alarms or jobs of apps wait, AHL puts itself into the desktop\'s autostart, so that they run after the next login.</string>
+    <string name="desktop_autostart_text">While an alarm is set, or if it always keeps running, AHL puts itself into the desktop\'s autostart, so that it runs after the next login.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Each widget in a window of its own on the desktop</string>
     <!-- About AHL -->
@@ -487,4 +489,46 @@
     <string name="location_altitude_looking">Looking up the altitude…</string>
     <string name="location_altitude_failed">No answer from the altitude service. Enter the altitude by hand.</string>
     <string name="location_altitude_none">The service has no altitude for this place. Enter it by hand.</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">Quit AHL</string>
+    <string name="quit_q">Quit AHL?</string>
+    <string name="quit_confirm">These apps are still running and end with it: %1$s</string>
+    <string name="quit_now">AHL is ending…</string>
+    <string name="quit_failed">AHL could not be ended</string>
+    <string name="life_title">Why AHL is running now</string>
+    <string name="life_open">Open: %1$s</string>
+    <string name="life_service">Working in the background: %1$s</string>
+    <string name="life_transfer">Transferring files: %1$s</string>
+    <string name="life_alarm">Alarm or timer: %1$s (%2$s)</string>
+    <string name="life_always">Set to always keep running</string>
+    <string name="life_none">Nothing left to do: AHL ends by itself</string>
+    <string name="tray">Icon in the system tray</string>
+    <string name="tray_hint">Shown while AHL is running. Its menu has the open apps, the ones used recently and «Quit AHL».</string>
+    <string name="tray_running">AHL is running</string>
+    <string name="tray_recent">Recently used</string>
+    <string name="tray_settings">Open AHL Settings</string>
+    <string name="checking">Checking…</string>
+    <string name="cannot_check">Cannot check for microG updates (%1$s)</string>
+    <string name="update_microg_q">Update microG?</string>
+    <string name="update_microg_text">The newer versions of microG Services and microG Companion are downloaded from the microG repository, checked and installed over the present ones. Accounts and settings stay.</string>
+    <string name="google_update">Update microG</string>
+    <string name="google_check">Check for microG updates</string>
+    <string name="google_check_hint">Asks the microG repository (microg.org) when you tap</string>
+    <string name="google_up_to_date">microG is up to date</string>
+    <string name="google_update_line" translatable="false">%1$s: %2$s → %3$s</string>
+    <string name="first_steps">First steps</string>
+    <string name="first_steps_hint">Set up Aurora Store and microG, open an APK file</string>
+    <string name="first_welcome">Welcome to AHL</string>
+    <string name="first_what">Android apps on your desktop</string>
+    <string name="first_aurora_text">Download apps from the Google Play Store, even without a Google account</string>
+    <string name="first_microg_text">For apps that need Google services, for example for notifications. If in doubt, set it up.</string>
+    <string name="first_apk">Open an APK file</string>
+    <string name="first_apk_text">Install an app you have as a file</string>
+    <string name="first_choose">Choose file</string>
+    <string name="first_later">Later</string>
+    <string name="first_where">“First steps” can be found under “About AHL” at any time.</string>
+    <string name="first_network">No connection to the server. Check the internet connection and try again.</string>
+    <string name="retry">Try again</string>
+    <string name="first_state_done">Done</string>
+    <string name="first_state_open">Not done yet</string>
 </resources>

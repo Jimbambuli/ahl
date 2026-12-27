@@ -26,4 +26,17 @@ abstract class Page {
 
     void packagesChanged() {
     }
+
+    /** The page shows the setup of Aurora Store or microG itself: no message or dialog about it over the page. */
+    boolean showsSetup() {
+        return false;
+    }
+
+    /** The setup under way began, went on or ended. */
+    void setupChanged() {
+    }
+
+    /** Why AHL runs now (Quit), a line each. */
+    void running(String why) {
+    }
 }
