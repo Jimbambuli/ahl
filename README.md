@@ -241,12 +241,12 @@ variable means: [docs/signing.md](docs/signing.md).
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
 2. `runtime/make-ahl build`, and again with `--arch aarch64`
 3. `runtime/make-ahl package --format all`, and again with `--arch aarch64`: ends if the tree or AHL Settings is not of this version and commit, or if a key is not one of
-   `data/release-keys.txt` (with the first release: enter the lines it prints); asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
+   `data/release-keys.txt` (with the first release: enter the lines it prints, commit them and build again, since the tree has to be of that commit); asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
 4. `runtime/make-ahl sources`
 5. `runtime/make-ahl pages`: the one update site of both architectures and of both formats. It ends if a part of the other architecture is missing (its installations would
-   lose their updates), or if the site is larger than 1 GB, the limit of GitHub Pages (both architectures together: 821 MB in December 2026)
+   lose their updates), or if the site is larger than 1 GB, the limit of GitHub Pages (both architectures together: 980 MB in December 2026)
 6. install `out/ahl-x86_64.flatpak` (and `ahl-aarch64.flatpak` on an ARM machine) and start it
 7. a release on GitHub with the state's tag and, from `out/`: for each architecture `ahl-ARCH.flatpak` and the AppImage with its `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
