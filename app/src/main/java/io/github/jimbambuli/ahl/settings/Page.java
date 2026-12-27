@@ -26,4 +26,8 @@ abstract class Page {
 
     void packagesChanged() {
     }
+
+    /** Why AHL runs now (Quit), a line each. */
+    void running(String why) {
+    }
 }

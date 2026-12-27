@@ -15,6 +15,8 @@
     <item name="page_storage" type="id" />
     <item name="page_updates" type="id" />
     <item name="page_about" type="id" />
+    <item name="quit" type="id" />
+    <item name="quit_why" type="id" />
     <!-- right pane page (Page.id): what the tests wait for -->
     <item name="shown_apps" type="id" />
     <item name="shown_app" type="id" />
@@ -82,6 +84,8 @@
     <item name="background_time" type="id" />
     <item name="background_value" type="id" />
     <item name="background_hint" type="id" />
+    <item name="running_why" type="id" />
+    <item name="tray" type="id" />
     <item name="splash_screen" type="id" />
     <item name="folder_downloads" type="id" />
     <item name="folder_documents" type="id" />

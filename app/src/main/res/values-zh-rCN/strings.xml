@@ -481,4 +481,22 @@
     <string name="location_altitude_looking">正在查询海拔…</string>
     <string name="location_altitude_failed">海拔服务没有响应。请手动输入海拔。</string>
     <string name="location_altitude_none">该服务没有此地点的海拔。请手动输入。</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">退出 AHL</string>
+    <string name="quit_q">退出 AHL？</string>
+    <string name="quit_confirm">以下应用仍在运行，也将一并结束：%1$s</string>
+    <string name="quit_now">AHL 正在退出…</string>
+    <string name="quit_failed">无法退出 AHL</string>
+    <string name="life_title">AHL 正在运行的原因</string>
+    <string name="life_open">已打开：%1$s</string>
+    <string name="life_service">正在后台工作：%1$s</string>
+    <string name="life_transfer">正在传输文件：%1$s</string>
+    <string name="life_alarm">闹钟或计时器：%1$s（%2$s）</string>
+    <string name="life_always">已设为始终运行</string>
+    <string name="life_none">没有其他任务：AHL 将自动退出</string>
+    <string name="tray">系统托盘图标</string>
+    <string name="tray_hint">AHL 运行时显示。菜单中有已打开的应用、最近使用的应用和“退出 AHL”。</string>
+    <string name="tray_running">AHL 正在运行</string>
+    <string name="tray_recent">最近使用</string>
+    <string name="tray_settings">打开 AHL Settings</string>
 </resources>

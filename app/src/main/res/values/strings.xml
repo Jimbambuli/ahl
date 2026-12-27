@@ -489,4 +489,22 @@
     <string name="location_altitude_looking">Looking up the altitude…</string>
     <string name="location_altitude_failed">No answer from the altitude service. Enter the altitude by hand.</string>
     <string name="location_altitude_none">The service has no altitude for this place. Enter it by hand.</string>
+    <!-- quit AHL, why it runs, the tray; the broker reads life_*, tray_* and quit too -->
+    <string name="quit">Quit AHL</string>
+    <string name="quit_q">Quit AHL?</string>
+    <string name="quit_confirm">These apps are still running and end with it: %1$s</string>
+    <string name="quit_now">AHL is ending…</string>
+    <string name="quit_failed">AHL could not be ended</string>
+    <string name="life_title">Why AHL is running now</string>
+    <string name="life_open">Open: %1$s</string>
+    <string name="life_service">Working in the background: %1$s</string>
+    <string name="life_transfer">Transferring files: %1$s</string>
+    <string name="life_alarm">Alarm or timer: %1$s (%2$s)</string>
+    <string name="life_always">Set to always keep running</string>
+    <string name="life_none">Nothing left to do: AHL ends by itself</string>
+    <string name="tray">Icon in the system tray</string>
+    <string name="tray_hint">Shown while AHL is running. Its menu has the open apps, the ones used recently and «Quit AHL».</string>
+    <string name="tray_running">AHL is running</string>
+    <string name="tray_recent">Recently used</string>
+    <string name="tray_settings">Open AHL Settings</string>
 </resources>
