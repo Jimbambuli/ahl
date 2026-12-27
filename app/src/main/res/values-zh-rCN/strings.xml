@@ -467,6 +467,7 @@
     <string name="update_monthly">每月</string>
     <string name="update_fail_net">更新服务器没有响应</string>
     <string name="update_fail_signature">更新被拒绝：不是由 AHL 签名</string>
+    <string name="update_fail_older">更新被拒绝：版本比当前的 AHL 旧</string>
     <string name="update_fail_write">AHL 无法写入文件夹 %1$s</string>
     <string name="update_fail_space">可用空间不足，无法更新</string>
     <string name="update_fail_gnupg">此系统缺少程序 gpg (GnuPG)</string>

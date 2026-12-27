@@ -473,6 +473,7 @@
     <string name="update_monthly">Co miesiąc</string>
     <string name="update_fail_net">Serwer aktualizacji nie odpowiada</string>
     <string name="update_fail_signature">Odrzucono aktualizację: nie jest podpisana przez AHL</string>
+    <string name="update_fail_older">Odrzucono aktualizację: jest starsza niż zainstalowany AHL</string>
     <string name="update_fail_write">AHL nie może zapisywać w folderze %1$s</string>
     <string name="update_fail_space">Za mało wolnego miejsca na aktualizację</string>
     <string name="update_fail_gnupg">W tym systemie brakuje programu gpg (GnuPG)</string>

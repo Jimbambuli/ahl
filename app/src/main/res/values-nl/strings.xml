@@ -469,6 +469,7 @@
     <string name="update_monthly">Maandelijks</string>
     <string name="update_fail_net">De updateserver antwoordt niet</string>
     <string name="update_fail_signature">Update geweigerd: niet door AHL ondertekend</string>
+    <string name="update_fail_older">Update geweigerd: ouder dan je AHL</string>
     <string name="update_fail_write">AHL mag niet schrijven in de map %1$s</string>
     <string name="update_fail_space">Te weinig vrije ruimte voor de update</string>
     <string name="update_fail_gnupg">Het programma gpg (GnuPG) ontbreekt op dit systeem</string>
