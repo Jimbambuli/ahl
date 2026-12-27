@@ -1,0 +1,10 @@
+# smoke part robust: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=2
+order=264
+limit=600
+files="robust.sh world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-robust   # the broker keeps serving: a full disk, large logs, broken settings, readers left behind, ended sandboxes, no free descriptor
+  if guard $O env bash $TREE/broker/robust.sh $TREE $O > $O.txt 2>&1; then echo "robust   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "robust   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed robust; fi
+}

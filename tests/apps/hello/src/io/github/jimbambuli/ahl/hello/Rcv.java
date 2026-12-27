@@ -16,6 +16,7 @@ public class Rcv extends BroadcastReceiver {
         }
         if ("io.github.jimbambuli.ahl.OVERLAY".equals(in.getAction())) overlay(c, in.getBooleanExtra("remove", false), in.getStringExtra("kind"));
         if ("io.github.jimbambuli.ahl.LOGCAT".equals(in.getAction())) logcat(c, goAsync(), in.getBooleanExtra("mark", false));
+        if ("io.github.jimbambuli.ahl.LOGREADERS".equals(in.getAction())) readers(c, goAsync(), in.getIntExtra("n", 40));
         if ("io.github.jimbambuli.ahl.LOGBURST".equals(in.getAction())) burst(c, goAsync(), in.getIntExtra("threads", 8), in.getIntExtra("lines", 500));
         if ("io.github.jimbambuli.ahl.HANG".equals(in.getAction())) android.os.SystemClock.sleep(in.getIntExtra("ms", 0));
         if ("io.github.jimbambuli.ahl.EXITS".equals(in.getAction())) exits(c);
@@ -116,6 +117,29 @@ public class Rcv extends BroadcastReceiver {
                     + " err " + (d[1].isEmpty() ? "none" : d[1]));
             r.finish();
         }, "logcat").start();
+    }
+
+    /** LOGREADERS: n connections to the app's log at once, for lines of a process there is not; how many are served; then all are closed, and the app logs nothing more */
+    private static void readers(Context c, PendingResult r, int n) {
+        new Thread(() -> {
+            java.util.List<android.net.LocalSocket> all = new java.util.ArrayList<>();
+            int kept = 0;
+            for (int i = 0; i < n; i++) try {
+                android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_SEQPACKET);
+                all.add(s);
+                s.connect(new android.net.LocalSocketAddress("/dev/socket/logdr", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                s.getOutputStream().write("stream lids=0 pid=2147483647".getBytes());
+            } catch (java.io.IOException e) { }   // closed already
+            android.os.SystemClock.sleep(2000);
+            for (android.net.LocalSocket s : all) try {
+                s.setSoTimeout(20);
+                if (s.getInputStream().read() >= 0) kept++;
+            } catch (java.io.IOException e) { if (String.valueOf(e.getMessage()).contains("Try again")) kept++; }
+            System.err.println("RCV " + c.getPackageName() + " logreaders " + n + " kept " + kept);
+            android.os.SystemClock.sleep(5000);
+            for (android.net.LocalSocket s : all) try { s.close(); } catch (java.io.IOException e) { }
+            r.finish();
+        }, "logreaders").start();
     }
 
     private static String[] run(int s, String... args) {
