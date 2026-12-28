@@ -142,20 +142,24 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 {
   LD=0x20 JEQ=0x15 JGE=0x35 JSET=0x45 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000 BP=()   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, JGE and JSET alike, BPF_RET|BPF_K; SECCOMP_RET_*
   ins() { local x; printf -v x '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)); BP+=("$x"); }
-  # calls ARCH SOCKET CLONE REFUSED...: an architecture's part, which begins and ends with a decision of its own
-  calls() { local a=$1 s=$2 c=$3 n; shift 3
-    ins $LD 0 0 4; ins $JEQ 0 $((2 * $# + 22)) $a   # the architecture (seccomp_data.arch): another one's part follows
+  # A kernel that keeps no names of anonymous mappings (Fedora's) refuses them, and Scudo's malloc() then leaves EINVAL in the caller's errno: such a call succeeds, as on every device.
+  # Whether it keeps them: the ones of a bionic program's own mappings
+  NAMES=$((ERRNO | 0)); /system/bin/grep -qF '[anon:' /proc/self/maps && NAMES=$ALLOW
+  # calls ARCH SOCKET CLONE PRCTL REFUSED...: an architecture's part, which begins and ends with a decision of its own
+  calls() { local a=$1 s=$2 c=$3 p=$4 n; shift 4
+    ins $LD 0 0 4; ins $JEQ 0 $((2 * $# + 27)) $a   # the architecture (seccomp_data.arch): another one's part follows
     ins $LD 0 0 0                                   # the call's number
     for n; do ins $JEQ 0 1 $n; ins $RET 0 0 $((ERRNO | 1)); done   # EPERM
     ins $JEQ 0 1 435; ins $RET 0 0 $((ERRNO | 38))  # clone3, whose flags are in memory: ENOSYS, libc then takes clone
+    ins $JEQ 0 4 $p; ins $LD 0 0 16; ins $JEQ 0 1 0x53564d41; ins $RET 0 0 $NAMES; ins $RET 0 0 $ALLOW   # prctl(PR_SET_VMA)
     ins $JEQ 0 4 $c; ins $LD 0 0 16; ins $JSET 0 1 0x7e020000; ins $RET 0 0 $((ERRNO | 1)); ins $RET 0 0 $ALLOW   # clone with a CLONE_NEW* flag (args[0])
     ins $JEQ 1 0 $s; ins $RET 0 0 $ALLOW            # not socket
     ins $LD 0 0 16; for n in 0 1 2 10 16; do ins $JEQ 0 1 $n; ins $RET 0 0 $ALLOW; done; ins $RET 0 0 $((ERRNO | 97)); }   # the family (args[0]): EAFNOSUPPORT
   # unshare, setns, mount, umount2, pivot_root, chroot; the same numbers everywhere: open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr, open_tree_attr
   NR="428 429 430 431 432 433 442 467"
   ins $LD 0 0 0; ins $JGE 0 3 0x40000000; ins $LD 0 0 4; ins $JEQ 0 1 0xc000003e; ins $RET 0 0 $((ERRNO | 38))   # an x32 call
-  calls 0xc000003e 41 56 272 308 165 166 155 161 $NR     # AUDIT_ARCH_X86_64
-  calls 0xc00000b7 198 220 97 268 40 39 41 51 $NR        # AUDIT_ARCH_AARCH64
+  calls 0xc000003e 41 56 157 272 308 165 166 155 161 $NR     # AUDIT_ARCH_X86_64
+  calls 0xc00000b7 198 220 167 97 268 40 39 41 51 $NR        # AUDIT_ARCH_AARCH64
   ins $RET 0 0 $((ERRNO | 38))
   printf -v x %s "${BP[@]}"; printf "$x" > $V/app-seccomp.bpf
 }
