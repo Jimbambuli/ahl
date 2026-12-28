@@ -38,13 +38,28 @@ iso_check() {   # MODE ABI
   chk "$m: the app zygote's isolated process reaches what the app's other isolated process reaches, no more$(sed 's/^/ /' $O/$m-try-differ.txt | head -6 | tr -d '\n' | sed 's/^/; other\/app zygote:/')" \
     "[ \$(wc -l < $O/$m-try-z.txt) -ge 100 ] && [ ! -s $O/$m-try-differ.txt ]"
   [ "$abi" != 0 ] && chk "$m: ... and holds no descriptor of the app's data" "grep -q '^ISO tryz fds ' $f && ! grep '^ISO tryz fds ' $f | grep -q 'secret\|/data/data/\|/data/user/'"
+  # the services of native code alone, whose processes the native zygote (zygote_next) forks: each its own uid, and every way as from a process with ART
+  local x y; for x in tryn trynz; do
+    chk "$m: $x: a service of native code alone starts in an isolated process of its own" "grep -qE '^ISO $x uid=99[0-9]{3} pid ' $f && [ \$(sed -nE 's/^ISO $x uid=(99[0-9]{3}) .*/\1/p' $f) != \$(sed -nE 's/^ISO try uid=([0-9]+) .*/\1/p' $f) ]"
+    grep -E "^ISO $x [a-z0-9-]+=" $f | grep -vE "^ISO $x (uid|preload|setuid-app|setuid-other|native-zygote-socket)=" | sed "s/^ISO $x //" | sort > $O/$m-$x.txt
+    grep -v '^own-' $O/$m-$x.txt | join -t= -a1 -e none -o 0,1.2,2.2 - $O/$m-try-b.txt | awk -F= '$2 != $3 {print $1 "=" $2 "/" $3}' > $O/$m-$x-differ.txt
+    chk "$m: $x: it reaches what a Java one reaches, no more$(sed 's/^/ /' $O/$m-$x-differ.txt | head -6 | tr -d '\n' | sed 's/^/; native\/Java:/')" "[ \$(wc -l < $O/$m-$x.txt) -ge 90 ] && [ ! -s $O/$m-$x-differ.txt ]"
+    y=$(diff <(sed -n 's/^own-zygote-/zygote-/p' $O/$m-$x.txt) <(grep '^zygote-' $O/$m-$x.txt | grep -v '^zygote-socket=') | grep '^[<>]' | head -4 | tr '\n' ' ')
+    chk "$m: $x: its own zygote is as closed to it as the app's${y:+; not so: $y}" "[ -z '$y' ] && [ \$(grep -c '^own-zygote-' $O/$m-$x.txt) = 15 ] && [ \"\$(sed -n 's/^ISO $x native-zygote-socket=//p' $f)\" = \"\$(sed -n 's/^ISO $x zygote-socket=//p' $f)\" ]"
+    chk "$m: $x: no capability, no_new_privs, a seccomp filter, no other uid" "[ \$(grep -cE '^ISO $x status Cap(Inh|Prm|Eff|Bnd|Amb):.0+\$' $f) = 5 ] && grep -qE '^ISO $x status NoNewPrivs:.1\$' $f && grep -qE '^ISO $x status Seccomp:.2\$' $f && [ \$(grep -cE '^ISO $x setuid-(app|other)=e' $f) = 2 ]"
+    chk "$m: $x: it holds no descriptor of the app's data or of a zygote's" "[ \$(grep -c '^ISO $x fd ' $f) -ge 3 ] && ! grep '^ISO $x fd ' $f | grep -qE 'secret|/data/data/|/data/user/|/data/system|signalfd'"
+  done
+  local nw="data=-13 write=-13 tcp=-13 broker=-13 bind-data=-13"; [[ "$abi" = [15] ]] && nw="data=-13 write=-13 tcp=-13 bind-data=-13"; [ "$abi" = 0 ] && nw="write=-13 tcp=-13"
+  pz=$(sed -n 's/^ISO trynz preload=//p' $f) miss=; for w in $nw; do [[ " $pz " = *" $w "* ]] || miss="$miss $w"; done
+  chk "$m: the native app zygote's preload ran with the app's uid in the process its service is forked from, and reaches no more than the Java one's${miss:+; not so:$miss}" \
+    "[[ '$pz' = 'uid 1'* ]] && [ -z '$miss' ] && [ \"\$(sed -nE 's/^ISO trynz preload=uid [0-9]+ pid ([0-9]+) .*/\1/p' $f)\" = \"\$(sed -nE 's/^ISO trynz uid=[0-9]+ pid [0-9]+ ppid ([0-9]+)\$/\1/p' $f)\" ]"
   # a peer the zygotes refuse is dropped, neither zygote ends (patch frameworks/base zygote-drops-a-refused-peer)
   chk "$m: no zygote of the app ended by a peer it refused" "! grep -aq 'zygote died with fatal exception' $O/$m-logcat.txt"
   chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
   chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
   # app and isolated processes share one kernel uid in one sandbox, so the isolated process is not dumpable (procfs and ptrace calls refused); a signal between them is a NAMED DEVIATION (kill(PID, 0) recorded)
-  chk "$m: the app reaches nothing of its isolated process: memory, environment, maps, root, cwd, descriptors, process_vm_readv of a byte, pidfd_getfd refused" \
-    "grep -qE '^ISO toward mem=e(1|13) environ=e(1|13) maps=e(1|13) root=e(1|13) cwd=e(1|13) fd=e(1|13) vmread=e1 pidfd_getfd=e(1|13) kill0=' $f"
+  chk "$m: the app reaches nothing of its isolated processes, Java and native: memory, environment, maps, root, cwd, descriptors, process_vm_readv of a byte, pidfd_getfd refused" \
+    "[ \$(grep -cE '^ISO toward mem=e(1|13) environ=e(1|13) maps=e(1|13) root=e(1|13) cwd=e(1|13) fd=e(1|13) vmread=e1 pidfd_getfd=e(1|13) kill0=' $f) = 3 ]"
   echo "note $m: the app's signal to its isolated process (kill 0): $(sed -n 's/^ISO toward .*kill0=//p' $f | head -1)" >> $O/summary.txt
   chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
   # what an isolated process finds, as servicemanager decides on a device (isolated_app_all.te), and the package AMS hands it
