@@ -61,6 +61,9 @@ menu_changed() {
 }
 # AHL's own menu entry, which also opens APK files, and its icons, also the tray's (Plasma finds it there alone); not for a data directory named by AHL_HOME, which the entry would not name
 own_entry() {
+  # a package's is the system's; one of an AppImage that was deleted would hide it
+  if [ -n "$AHL_COMMAND" ] && [ -n "$MENU" ] && [ -z "$CLI$NAMED" ] && [ -L $W.AppImage ] && [ ! -e $W.AppImage ]; then
+    rm -f $W.AppImage "$MENU"/applications/$AHL_ID.desktop "$MENU"/icons/hicolor/{scalable/apps/$AHL_ID,symbolic/apps/$AHL_ID-symbolic}.svg; menu_changed; fi
   [ -n "$CLI" ] && [ -z "$NAMED" ] && [ -n "$MENU" ] && [ -f $T/../$AHL_ID.desktop ] || return 0
   local f=$MENU/applications/$AHL_ID.desktop i=$MENU/icons/hicolor/scalable/apps/$AHL_ID.svg s=$MENU/icons/hicolor/symbolic/apps/$AHL_ID-symbolic.svg l text=
   while IFS= read -r l; do [[ $l != Exec=* ]] || l="Exec=${CLI//%/%%} ${l#Exec=ahl }"; text+=$l$'\n'; done < $T/../$AHL_ID.desktop
@@ -70,6 +73,12 @@ own_entry() {
   menu_changed
 }
 [ ! -d $T/bin ] || export PATH=$(readlink -f $T/bin):$PATH
+# an AppImage and a package beside each other: said when either starts the world
+twice() {
+  local f; f=$(readlink -e $W.AppImage) && [ -f ${AHL_COMMAND:-/usr/bin/ahl} ] && [ -n "$CLI$AHL_COMMAND" ] && [ -z "$NAMED" ] || return 0
+  f="AHL is here twice: as a package of the system and as the AppImage $f. Both have the same apps and data, and the menu starts the AppImage. To keep only the package: $f --uninstall (the apps and their data stay), then delete the file. To keep only the AppImage: remove the package."
+  echo "ahl: $f" >&2; [ -t 2 ] || tell_desktop "$f"
+}
 STARTER=io.github.jimbambuli.ahl.settings ALLOW_OLD=
 own_entry
 FIRST=; [ -e $W/broker ] || FIRST=1   # AHL's first start
@@ -137,6 +146,7 @@ start_broker_locked() {
   done
   rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock   # of a broker that was killed
   splash; [ -z "$FIRST" ] || splash_tell first; newlog; graphics_ready || failed 1 "$GFX_MISSING"
+  twice
   local bp; launch
   export AHL_FAILED=$AHL_SHELL/failed.$$.$EPOCHREALTIME   # there once this start failed
   export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, box.sh am): WAITER says it first
