@@ -1,7 +1,8 @@
-# Smoke test "hostbox" (sourced by pkg.sh): what the native world, started by the command line, sees of the desktop (broker/host.sh): AHL's data, the folders
-# switched on, its menu entries and sockets, no other file of the home, no other socket, only the Flatpak's names on the buses; the desktop's portals
-# treat it as the Flatpak (documents, thread numbers). The desktop's files are the test's own markers, seen through the root of the broker's process.
+# Smoke test "hostbox" (sourced by pkg.sh): what the world, started by the command line, sees of the desktop (broker/host.sh): AHL's data, the folders
+# switched on, its menu entries and sockets, no other file of the home, no other socket, only the names of data/dbus-names.txt on the buses; the desktop's portals
+# treat it as a Flatpak (documents, thread numbers). The desktop's files are the test's own markers, seen through the root of the broker's process.
 # env HOSTBOX_LOOK=1: only the list of what is there (view.txt), no checks (to compare with another tree)
+[ -n "$O" ] && [ "$HOME" = $O/run/home ] && [ "$XDG_RUNTIME_DIR" = $O/run/xdg ] || { echo "hostbox: only by pkg.sh, it writes into the home" >&2; exit 2; }
 B=$T/broker; export AHL_B=$B; . $B/layout.sh; ahl_layout $AHL_HOME; . $B/world.sh; ok=0; : > $O/summary.txt
 P=io.github.jimbambuli.ahl.hello M=ahl-hostbox-marker
 mkdir -p $HOME/{.ssh,.config,Documents,Downloads,Pictures} $AHL_SYS/system
@@ -12,7 +13,7 @@ python3 -I -c "import socket, time; s = socket.socket(socket.AF_UNIX); s.bind('$
 X=$(mktemp /tmp/ahl-hostbox.XXXXXX); echo $M > $X
 export AHL_HOSTBOX_TOKEN=x GITHUB_TOKEN=$M
 # the portals' system bus: the test's, with a stand-in for rtkit
-dbus-daemon --session --nofork --address=unix:path=$O/run/sysbus > $O/sysbus.txt 2>&1 & DB=$!
+dbus-daemon --config-file=$T/data/bus.conf --nofork --address=unix:path=$O/run/sysbus > $O/sysbus.txt 2>&1 & DB=$!
 for i in $(seq 50); do [ -S $O/run/sysbus ] && break; sleep 0.1; done
 DBUS_SYSTEM_BUS_ADDRESS=unix:path=$O/run/sysbus python3 -I $B/hostboxportal.py rtkit > $O/rtkit.txt 2>&1 & RK=$!
 AHL_IMPL_CHOOSE=file://$HOME/private.txt AHL_IMPL_SYSTEM_BUS=unix:path=$O/run/sysbus bash $B/portalimpl.sh $O/impl documents > $O/impl.txt 2>&1 & PI=$!
@@ -49,7 +50,7 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   chk "the home has nothing else ($(ls -A $R$HOME | tr '\n' ' '))" "[ -z \"\$(ls -A $R$HOME | grep -vxE '\.local|\.config|\.cache|Documents|Downloads|Pictures')\" ]"
   chk "no /sys for writing, no kernel debugging or firmware" "! grep -q '^writable:.* /sys' $O/view.txt && [ $(see /sys/firmware) = no ] && [ $(see /sys/kernel/debug) = no ] && [ $(see /sys/class/net) = yes ]"
   chk "/etc without accounts and services: passwd has the user alone ($(cut -d: -f1 $R/etc/passwd | tr '\n' ' '))" "[ \"\$(wc -l < $R/etc/passwd)\" = 2 ] && [ $(see /etc/ssh) = no ] && [ $(see /etc/fstab) = no ] && [ $(see /etc/ld.so.cache) = yes ] && [ \"\$(readlink $R/etc/localtime)\" = \"\$(readlink /etc/localtime)\" ]"
-  chk "no variable of the session but the Flatpak's" "! tr '\0' '\n' < /proc/$BP/environ | grep -q '^GITHUB_TOKEN='"
+  chk "no variable of the session but those it needs" "! tr '\0' '\n' < /proc/$BP/environ | grep -q '^GITHUB_TOKEN='"
   chk "the menu entry is written" "[ -f $XDG_DATA_HOME/applications/io.github.Jimbambuli.AHL.$P.desktop ] && [ -f $XDG_DATA_HOME/icons/hicolor/256x256/apps/io.github.Jimbambuli.AHL.$P.png ]"
   chk "the bus: the portals answer ($(cut -c1-60 $O/portal.txt))" "grep -q uint32 $O/portal.txt"
   chk "the bus: neither systemd nor Flatpak's own portal ($(cut -c1-90 $O/systemd.txt | tail -1))" "grep -qE 'ServiceUnknown|AccessDenied' $O/systemd.txt && grep -qE 'ServiceUnknown|AccessDenied' $O/flatpak.txt"

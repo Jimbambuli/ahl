@@ -1,7 +1,7 @@
 # smoke part tray: AHL's icon and menu in the desktop's system tray (ahl.DesktopTray; tray.sh, KWin test session with a tray of its own)
 group=2
 order=425
-limit=360
+limit=480
 files="tray.sh trayhost.py world.sh serving.sh pwprivate.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-tray

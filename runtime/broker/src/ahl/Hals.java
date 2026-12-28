@@ -45,8 +45,7 @@ final class Hals {
         boolean restarting;
         boolean restart;
         boolean stopped;
-        boolean failed;
-        final ArrayDeque<Long> exits = new ArrayDeque<>();
+        long period;   // of its restarts; 0: none yet
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
     /** the device build's composer3 service (hwc3.rc): AHL's Wayland bridge */
@@ -88,6 +87,9 @@ final class Hals {
         return declared(name) || frameworkDeclared.contains(name);
     }
 
+    /** an instance the broker answers itself: declared, as in the manifest of the service AHL does not have */
+    static synchronized void standIn(String name) { declaredAnywhere(name); frameworkDeclared.add(name); }
+
     static synchronized List<String> declaredInstances(String iface) {
         declaredAnywhere("");
         Set<String> all = new TreeSet<>(declared);
@@ -112,8 +114,8 @@ final class Hals {
     static synchronized void start(String name) {
         if (!declared(name)) return;
         if (services == null) services = readRcFiles(new File("/vendor/etc/init"), null);
-        // one about to restart starts at its time (init's restart_period), one that failed not at all
-        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed && !undeclared.contains(s.aidl)
+        // one about to restart starts at its time (init's restart_period)
+        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !undeclared.contains(s.aidl)
                 && (!s.disabled || name.equals(s.aidl))) {   // init's "disabled": not with its class, only for its interface
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
@@ -147,7 +149,7 @@ final class Hals {
         declared(name);
         if (undeclared.contains(name)) return;
         Rc s = lazyRc(name);
-        if (s == null || (s.process != null && s.process.isAlive()) || s.restarting || s.failed) return;
+        if (s == null || (s.process != null && s.process.isAlive()) || s.restarting) return;
         try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
         catch (InterruptedException | java.util.concurrent.ExecutionException e) {
             D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -218,7 +220,14 @@ final class Hals {
         }
     }
 
+    /** servicemanager's binderDied for the callbacks: those of an ended process go */
+    private static final IBinder.DeathRecipient CALLBACK_DIED = new IBinder.DeathRecipient() {
+        @Override public void binderDied() { }
+        @Override public void binderDied(IBinder who) { for (List<IServiceCallback> l : CALLBACKS.values()) l.removeIf(x -> x.asBinder() == who); }
+    };
+
     static void registerForNotifications(String name, IServiceCallback c) {
+        try { c.asBinder().linkToDeath(CALLBACK_DIED, 0); } catch (android.os.RemoteException e) { return; }
         CALLBACKS.computeIfAbsent(name, n -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(c);
         IBinder b = Broker.SERVICES.get(name);
         if (b == null) b = ClientCallbacks.get(name);
@@ -227,18 +236,15 @@ final class Hals {
 
     static void unregisterForNotifications(String name, IServiceCallback c) {
         List<IServiceCallback> l = CALLBACKS.get(name);
-        if (l != null) l.removeIf(x -> x.asBinder() == c.asBinder());
+        if (l != null && l.removeIf(x -> x.asBinder() == c.asBinder())) c.asBinder().unlinkToDeath(CALLBACK_DIED, 0);
     }
 
-    private static final long RESTART_PERIOD_MS = 5000;
+    /** init's restart_period, from start to start; doubled up to the longest for a service that ends again and again (NAMED DEVIATION: init stays at 5 s; a HAL aborting at every start filled the desktop with crash reports), the first again after a quiet run. */
+    private static final long RESTART_PERIOD_MS = 5000, RESTART_PERIOD_MAX_MS = 60_000, QUIET_RUN_MS = 4 * 60_000;
     private static final Map<String, Rc> STARTED = new ConcurrentHashMap<>();
     private static final java.util.concurrent.ScheduledExecutorService RESTARTS = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "hals-restart"); t.setDaemon(true); return t;
     });
-
-    /** init's fatal crash window (4 minutes, more than 4 crashes): a service exiting more often unasked is not started again in this world (NAMED DEVIATION: on a device a non-critical service restarts for ever; the radio HAL aborting at every start filled the desktop with crash reports). ctl.start starts it again. */
-    private static final long FATAL_CRASH_WINDOW_MS = 4 * 60_000;
-    private static final int FATAL_CRASH_COUNT = 4;
 
     private static synchronized void reaped(Rc s, Process p) {
         if (s.process != p) return;
@@ -248,32 +254,33 @@ final class Hals {
         if (s.stopped) { status(s, "stopped"); D.log("hals: " + s.name + " stopped"); return; }
         if (s.oneshot && !commanded) { status(s, "stopped"); D.log("hals: " + s.name + " exited"); return; }
         if (!commanded) {
-            long now = android.os.SystemClock.uptimeMillis();
-            s.exits.addLast(now);
-            while (!s.exits.isEmpty() && s.exits.peekFirst() < now - FATAL_CRASH_WINDOW_MS) s.exits.removeFirst();
-            if (s.exits.size() > FATAL_CRASH_COUNT) {
-                s.failed = true; s.restarting = false; status(s, "stopped");
-                D.warn("hals: " + s.name + " exited " + s.exits.size() + " times within 4 minutes: not started again in this world");
-                return;
-            }
+            boolean quiet = s.period == 0 || android.os.SystemClock.uptimeMillis() - s.started >= QUIET_RUN_MS;
+            s.period = quiet ? RESTART_PERIOD_MS : Math.min(2 * s.period, RESTART_PERIOD_MAX_MS);
         }
         s.restarting = true;
         status(s, "restarting");
-        D.warn("hals: " + s.name + " exited, restarting");
+        long wait = Math.max(0, s.started + (commanded ? RESTART_PERIOD_MS : s.period) - android.os.SystemClock.uptimeMillis());
+        D.warn("hals: " + s.name + " exited, restarting in " + wait + " ms");
         for (String name : s.onrestart) restart(name);
+        restartIn(s, wait);
+    }
+
+    private static void restartIn(Rc s, long wait) {
         RESTARTS.schedule(() -> {
             synchronized (Hals.class) {
                 if (!s.restarting || s.stopped) return;
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.warn("hals: cannot restart " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                    if (SessionEnd.mayStart()) restartIn(s, RESTART_PERIOD_MAX_MS);
                 }
             }
-        }, Math.max(0, s.started + RESTART_PERIOD_MS - android.os.SystemClock.uptimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS);
+        }, wait, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     /** init's "restart NAME": a running service is killed and starts again (its sandbox ends with its launcher); one about to restart is left to that; a name not started here is none of this world. As init, it returns after the killed process group is reaped, so onrestart commands find the service about to restart, not its next process. */
     private static void restart(String name) {
+        if (name.equals("zygote")) { restartZygote(); return; }
         Rc s = STARTED.get(name);
         Process p = s == null ? null : s.process;
         if (p == null || !p.isAlive()) return;
@@ -283,6 +290,14 @@ final class Hals {
         reaped(s, p);
     }
 
+    /** init's "restart --only-if-running zygote" (surfaceflinger.rc): system_server and every app end with zygote and start anew. The broker is both, so the world does: init's reboot, which `ahl` answers with the next world. Not while Android shuts down or the session ends. */
+    private static void restartZygote() {
+        if (!SystemZygote.serves || !android.os.SystemProperties.get("sys.shutdown.requested").isEmpty() || !SessionEnd.mayStart()) return;
+        D.warn("hals: zygote restarts, and the world with it");
+        try { android.os.SystemProperties.set("sys.powerctl", "reboot,ahl-zygote"); }
+        catch (RuntimeException e) { D.warn("hals: sys.powerctl: " + e); }
+    }
+
     /** init.svc.NAME (Service::NotifyStateChange), which AOSP reads (SystemService.isRunning: IdmapDaemon starts idmap2d only when it is not running) */
     private static void status(Rc s, String state) {
         try { android.os.SystemProperties.set("init.svc." + s.name, state); }
@@ -290,19 +305,14 @@ final class Hals {
     }
 
     /** The control messages of init (ctl.start, ctl.stop, ctl.restart NAME) from the property service (ahl_property_area: one NAME=VALUE line per connection) for the native services this world started; handled one after another on their own thread, as init queues them. */
-    private static android.net.LocalSocket control;
 
     static void serveControl() throws java.io.IOException {
-        android.net.LocalSocket l = control = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
-        l.bind(new android.net.LocalSocketAddress("/dev/socket/ahl_control", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+        Server srv = new Server("/dev/socket/ahl_control", android.net.LocalSocket.SOCKET_STREAM);
         java.util.concurrent.ExecutorService handler = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "hals-control"); t.setDaemon(true); return t;
         });
-        Thread t = new Thread(() -> {
-            for (;;) {
-                android.net.LocalSocket c;
-                try { c = srv.accept(); } catch (java.io.IOException e) { D.warn("hals: control: accept: " + e); return; }
+        D.thread("hals-control-accept", () -> {
+            for (android.net.LocalSocket c; (c = srv.accept()) != null; ) {
                 try (android.net.LocalSocket cc = c;
                         java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
                     String m = r.readLine();
@@ -312,9 +322,7 @@ final class Hals {
                     } else if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
                 } catch (java.io.IOException e) { D.warn("hals: control: " + e); }
             }
-        }, "hals-control-accept");
-        t.setDaemon(true);
-        t.start();
+        });
     }
 
     /** The property service's question for a sender in the system packages' sandbox ("ahl.context_of=PID"): "UID CONTEXT", the uid the system zygote forked the process for and the SELinux context seapp_contexts gives it: radio for uid radio, nfc for uid nfc, system_app for uid system; AOSP's policy decides each property. "-" for every other uid, "-1 -" without a record. */
@@ -337,7 +345,7 @@ final class Hals {
         switch (msg) {
             case "ctl.start":
                 if (p != null && p.isAlive()) return;
-                s.stopped = false; s.restarting = false; s.failed = false; s.exits.clear();
+                s.stopped = false; s.restarting = false; s.period = 0;
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -373,6 +381,7 @@ final class Hals {
         if (s.chown) pb.environment().put("AHL_HAL_CHOWN", "1");
         if (s.kill) pb.environment().put("AHL_HAL_PIDS", "1");
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");
+        if (s.name.equals("surfaceflinger")) pb.environment().put("AHL_HAL_COMPOSES", "1");
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");

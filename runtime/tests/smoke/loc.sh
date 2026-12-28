@@ -25,8 +25,8 @@ app() { sh activity start-activity -n $P/.Main "$@" >> $O/drive.txt 2>&1; }   # 
 put() { timeout 60 bash $B/box.sh am config location put "$@" >> $O/put.txt 2>&1; }   # KEY VALUE...: as AHL Settings' page
 get() { timeout 60 bash $B/box.sh am config location get 2>&1; }
 conf() { mkdir -p $WH/broker/system; printf '%s\n' "$@" > $WH/broker/system/ahl-location; }   # LINE...: the broker's file before a world
-PL='lat 46.948 lon 7.4474 alt 540 acc 1000'   # the place set by hand (Bern), as the page keeps it
-place() { conf "lat 46.948" "lon 7.4474" "alt 540" "acc 1000" "$@"; }
+PL='lat 55.676 lon 12.5683 alt 540 acc 1000'   # the place set by hand (Copenhagen), as the page keeps it
+place() { conf "lat 55.676" "lon 12.5683" "alt 540" "acc 1000" "$@"; }
 
 portal_up() {   # the test's session bus with the machine's location portal and the fake GeoClue
   rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
@@ -67,27 +67,30 @@ export WKEEP=1 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for 
 portal_up 1; wstart w1
 mark; start w1-listen $P/.Main; step w1-listening 'LOC listening' 30; step w1-nogps 'LOC no gps provider' 5
 fstep w1-geoclue-started '^call Start client' 1 30
-c fix 47.3769 8.5417 30; step w1-desktop 'LOC location network 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' 30
-sleep 1.5; c gpsfix 47.3771 8.5419 8 420; step w1-receiver-network 'LOC location network 47.3771 8.5419 acc 8 alt 420' 20
+c fix 55.6050 13.0038 30; step w1-desktop 'LOC location network 55.6050 13.0038 acc 30 alt - speed - bearing - age ok' 30
+# the desktop helper ends (as if it crashed): the portal's session of its connection too, and there is a new one
+pkill -KILL -s $BW -x ahl_desktop; fstep w1-helper-session '^call Start client' 2 40; sleep 1
+c fix 55.7 13.1 30; step w1-helper-place 'LOC location network 55.7000 13.1000 acc 30' 30
+sleep 1.5; c gpsfix 55.6052 13.0040 8 420; step w1-receiver-network 'LOC location network 55.6052 13.0040 acc 8 alt 420' 20
 for i in $(seq 50); do grep -qx 'gnss 1' $WH/broker/system/ahl-location 2>/dev/null && break; sleep 0.1; done
 cp $WH/broker/system/ahl-location $O/w1-gnss-file.txt 2>/dev/null
-put latitude 46.948 longitude 7.4474 accuracy 1000 altitude 540; get > $O/w1-get-place.txt
+put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 540; get > $O/w1-get-place.txt
 s0=$(calls Stop); put mode manual; get > $O/w1-get-manual.txt
 fstep w1-manual-session-ends '^call Stop client' $((s0 + 1)) 20
-mark; step w1-manual-place 'LOC location network 46.9480 7.4474 acc 1000 alt - ' 20
+mark; step w1-manual-place 'LOC location network 55.6760 12.5683 acc 1000 alt - ' 20
 c fix 45.0 6.0 50; none w1-manual-no-desktop 'LOC location network 45\.0000'
 put mode gps; get > $O/w1-get-gps.txt
-mark; step w1-gps-place 'LOC location network 46.9480 7.4474 acc 1000' 20; none w1-gps-no-gps 'LOC location gps' 2
+mark; step w1-gps-place 'LOC location network 55.6760 12.5683 acc 1000' 20; none w1-gps-no-gps 'LOC location gps' 2
 wstop w1; portal_down
 
 portal_up 2; wstart w2
 mark; start w2-listen $P/.Main; step w2-listening 'LOC listening' 30
-step w2-gps 'LOC location gps 46.9480 7.4474 acc 5 alt 540 ' 30
-step w2-network 'LOC location network 46.9480 7.4474 acc 1000 ' 30
+step w2-gps 'LOC location gps 55.6760 12.5683 acc 5 alt 540 ' 30
+step w2-network 'LOC location network 55.6760 12.5683 acc 1000 ' 30
 mark; c fix 44.0 5.0 30; sleep 1.5; c gpsfix 44.1 5.1 6 300; none w2-no-desktop 'LOC location (gps|network) 44\.' 4
-step w2-still-gps 'LOC location gps 46.9480 7.4474' 5; step w2-still-network 'LOC location network 46.9480 7.4474' 5
+step w2-still-gps 'LOC location gps 55.6760 12.5683' 5; step w2-still-network 'LOC location network 55.6760 12.5683' 5
 put mode manual; sleep 3; mark; none w2-manual-no-gps 'LOC location gps' 4
-step w2-manual-network 'LOC location network 46.9480 7.4474 acc 1000' 10
+step w2-manual-network 'LOC location network 55.6760 12.5683 acc 1000' 10
 wstop w2; portal_down
 
 place "gnss 1"; portal_up 3; wstart w3
@@ -97,13 +100,13 @@ mark; c fix 43.0 4.0 30; step w3-wifi-network 'LOC location network 43.0000 4.00
 sleep 1.5; mark; c gpsfix 43.1 4.1 6 380; step w3-receiver-gps 'LOC location gps 43.1000 4.1000 acc 6 alt 380' 20
 step w3-receiver-network 'LOC location network 43.1000 4.1000 acc 6' 20
 put mode manual; sleep 3; mark; c gpsfix 43.2 4.2 6; none w3-manual-no-gps 'LOC location gps' 4
-step w3-manual-network 'LOC location network 46.9480 7.4474 acc 1000' 10; none w3-manual-no-desktop 'LOC location network 43\.2' 1
+step w3-manual-network 'LOC location network 55.6760 12.5683 acc 1000' 10; none w3-manual-no-desktop 'LOC location network 43\.2' 1
 wstop w3; portal_down
 
 place "mode gps"; wstart w4   # the session bus of world 3 ended with it: no portal
 mark; start w4-listen $P/.Main; step w4-listening 'LOC listening' 30
-step w4-gps 'LOC location gps 46.9480 7.4474 acc 5 alt 540 ' 30; step w4-network 'LOC location network 46.9480 7.4474 acc 1000 ' 30
-put mode desktop; sleep 3; mark; step w4-desktop-network 'LOC location network 46.9480 7.4474 acc 1000' 15; none w4-desktop-no-gps 'LOC location gps' 3
+step w4-gps 'LOC location gps 55.6760 12.5683 acc 5 alt 540 ' 30; step w4-network 'LOC location network 55.6760 12.5683 acc 1000 ' 30
+put mode desktop; sleep 3; mark; step w4-desktop-network 'LOC location network 55.6760 12.5683 acc 1000' 15; none w4-desktop-no-gps 'LOC location gps' 3
 get > $O/w4-get-desktop.txt
 put clear true; sleep 3; mark; none w4-cleared 'LOC location' 5
 put mode manual > /dev/null; get > $O/w4-get-cleared.txt
@@ -116,15 +119,15 @@ chk "world 1 (mode desktop, no receiver): no GPS feature, no GPS provider" "grep
 chk "world 2 (mode gps): the GPS feature and provider, AHL's GNSS" "grep -q 'LOC feature location true gps true' $O/w2-list.txt && grep -q 'LOC providers .*gps' $O/w2-list.txt && grep -q 'LOC model \"AHL: the place set by hand or the desktop.s receiver\" .* measurements false' $O/w2-list.txt"
 chk "world 3 (mode desktop, the desktop's receiver noted): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w3-list.txt && grep -q 'LOC providers .*gps' $O/w3-list.txt"
 chk "world 4 (no portal, mode gps): the GPS feature and provider" "grep -q 'LOC feature location true gps true' $O/w4-list.txt && grep -q 'LOC providers .*gps' $O/w4-list.txt"
-for s in w1-listening w1-nogps w1-geoclue-started w1-desktop w1-receiver-network w1-manual-session-ends w1-manual-place w1-manual-no-desktop w1-gps-place w1-gps-no-gps \
+for s in w1-listening w1-nogps w1-geoclue-started w1-desktop w1-helper-session w1-helper-place w1-receiver-network w1-manual-session-ends w1-manual-place w1-manual-no-desktop w1-gps-place w1-gps-no-gps \
          w2-listening w2-gps w2-network w2-no-desktop w2-still-gps w2-still-network w2-manual-no-gps w2-manual-network \
          w3-listening w3-geoclue-started w3-wifi-network w3-wifi-no-gps w3-receiver-gps w3-receiver-network w3-manual-no-gps w3-manual-network w3-manual-no-desktop \
          w4-listening w4-gps w4-network w4-desktop-network w4-desktop-no-gps w4-cleared; do chk "step $s" "stepped $s"; done
 chk "world 1: a receiver's location noted (gnss 1), not before" "grep -qx 'gnss 1' $O/w1-gnss-file.txt && grep -q 'gnss=false' $O/w1-get0.txt"
 chk "world 1: mode gps without a restart: no GPS yet (gps_world false), mode gps kept" "grep -q 'mode=gps' $O/w1-get-gps.txt && grep -q 'gps_world=false' $O/w1-get-gps.txt"
 chk "world 2: mode gps from the start: gps_world true" "grep -q 'gps_world=true' $O/w2-get0.txt && grep -q 'mode=gps' $O/w2-get0.txt"
-chk "with mode gps both providers report the same place (world 2, world 4)" "( for w in 2 4; do grep -a 'LOC location gps' $O/w\$w-app.txt | head -1 | grep -q '46.9480 7.4474' && grep -a 'LOC location network' $O/w\$w-app.txt | head -1 | grep -q '46.9480 7.4474' || exit 1; done )"
-chk "world 2: the GPS provider never reported a location of GeoClue" "[ -s $O/w2-app.txt ] && ! grep -a 'LOC location gps' $O/w2-app.txt | grep -vq '46.9480 7.4474'"
+chk "with mode gps both providers report the same place (world 2, world 4)" "( for w in 2 4; do grep -a 'LOC location gps' $O/w\$w-app.txt | head -1 | grep -q '55.6760 12.5683' && grep -a 'LOC location network' $O/w\$w-app.txt | head -1 | grep -q '55.6760 12.5683' || exit 1; done )"
+chk "world 2: the GPS provider never reported a location of GeoClue" "[ -s $O/w2-app.txt ] && ! grep -a 'LOC location gps' $O/w2-app.txt | grep -vq '55.6760 12.5683'"
 chk "world 4: no portal: the desktop's location none (get desktop=none)" "grep -q 'desktop=none' $O/w4-get-desktop.txt"
 chk "world 4: the place removed: mode desktop; mode manual without a place refused" "grep -q 'set=false' $O/w4-get-cleared.txt && grep -q 'mode=desktop' $O/w4-get-cleared.txt && grep -q 'without a place' $O/put.txt"
 chk "world 3: the helper drops GeoClue's locations not of a receiver" "grep -aq 'ahl_location: a location of the desktop not of a satellite receiver' $O/w3-hal.log"

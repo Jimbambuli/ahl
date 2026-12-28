@@ -17,7 +17,7 @@ $F -f lavfi -i "testsrc=s=320x240:r=30:d=3" -f lavfi -i "sine=f=440:r=44100:d=3"
 REF=$(ffmpeg -hide_banner -loglevel error -i $O/a.mp4 -map 0:v:0 -fps_mode passthrough -f rawvideo -pix_fmt yuv420p - | sha256sum | cut -c1-64)
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_PIPEWIRE $O/xdg/pipewire-0 --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as part sysserv, with the PipeWire
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 world() {   # world N: the world on the data of $H (N: its logs' suffix, "" the first), returns when the broker serves
@@ -160,14 +160,26 @@ for i in $(seq 300); do grep -q 'VA-API helper: mask' $O/logcat2.txt && break; s
 for i in $(seq 300); do [ $(codecs) = 0 ] && break; sleep 0.1; done
 VC="idle $(codecs) helper $(pgrep -s $BW -x ahl_vaapi | wc -l)"
 play $O/a.mp4 restart
-VC="$VC played $(codecs)"; echo "VA-API helper's codec processes: $VC" >> $O/summary.txt
+VC="$VC played $(codecs)"
+VK=none
+if [ $HW = 1 ]; then   # a crash of the codec process, then of the helper
+  pkill -KILL -s $BW -x ahl_vaapi_codec; sleep 1; play $O/a.mp4 killed; VK="codec $(grep -c 'hals: vendor.media.c2-ahl exited' $O/broker2.log)"
+  cp $O/broker2.log $O/broker2-played.log
+  play $O/a.mp4 mid & MP=$!; for i in $(seq 200); do [ $(codecs) != 0 ] && break; sleep 0.05; done; pkill -KILL -s $BW -x ahl_vaapi; wait $MP
+  for i in $(seq 200); do [ $(grep -c 'hals: started vendor.media.c2-ahl ' $O/broker2.log) -ge 2 ] && break; sleep 0.1; done; sleep 2; play $O/a.mp4 helperend
+fi
+echo "VA-API helper's codec processes: $VC" >> $O/summary.txt
 world_end
 sha() { sha256sum < $O/$1/video.i420 2>/dev/null | cut -c1-64; }
 chk "a second play in the same world: $DEC again, all 90 frames bit-exact" "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/again.txt && [ \"\$(sha again)\" = '$REF' ]"
 chk "after a restart of the world on its data: $DEC again, all 90 frames bit-exact, the Codec2 HAL up" \
-  "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/restart.txt && [ \"\$(sha restart)\" = '$REF' ] && ! grep -q 'hals: vendor.media.c2-ahl exited' $O/broker2.log"
+  "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/restart.txt && [ \"\$(sha restart)\" = '$REF' ] && { [ $HW = 0 ] || ! grep -q 'hals: vendor.media.c2-ahl exited' $O/broker2-played.log; }"
 chk "the VA-API helper's codec process has ended when no codec is in use, the helper stays; the next hardware decoder starts one" \
   "[ -z '$VA' ] || [ '$VC' = 'idle 0 helper 1 played $HW' ]"
+[ $HW = 0 ] || chk "the codec process killed: the next play has $DEC again, bit-exact, by the same HAL ($VK)" \
+  "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/killed.txt && [ \"\$(sha killed)\" = '$REF' ] && [ '$VK' = 'codec 0' ]"
+[ $HW = 0 ] || chk "the VA-API helper killed: the HAL ends with it, both start again, the next play has $DEC, bit-exact" \
+  "grep -q 'hals: vendor.media.c2-ahl exited' $O/broker2.log && grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/helperend.txt && [ \"\$(sha helperend)\" = '$REF' ]"
 grep -h 'mediaplay: c2' $O/again.txt $O/restart.txt | sed 's/^/again or after the restart: /' >> $O/summary.txt
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

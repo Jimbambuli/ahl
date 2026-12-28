@@ -23,7 +23,7 @@ for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); [ -S "$BUSP" ] && SB+=(--bind $BUSP $BUSP)
@@ -133,6 +133,16 @@ NF=$(grep -c 'WINT drag ended Main result' $L)
 waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 4
 shot nine; NE=$(grep -c 'WINT drag ended Main result' $L); appdrag 33aa77 nine
 dwait 'testdnd .* received file' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
+# 8. the app's file over that program and back onto the app's window
+shot ten; read -r XF YF WF HF < <(area ten 33aa77); read -r XD YD WD HD < <(area ten 7f3f1f); read -r XW YW WW HW < <(area ten 3366cc)
+NE=$(grep -c 'WINT drag ended Main result' $L)
+if [ -n "$HF" ] && [ -n "$HD" ] && [ -n "$HW" ]; then
+  a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done; a+=(sleep 400)
+  x=$((XF + 20)) y=$((YF + HF / 2)); for t in "$((XD + 30)) $((YD + HD / 2))" "$((XW + WW / 2)) $((YW + HW * 3 / 4))"; do read -r X2 Y2 <<< "$t"
+    for i in $(seq 40); do a+=(abs $((x + (X2 - x) * i / 40)) $((y + (Y2 - y) * i / 40)) sleep 16); done; a+=(sleep 300); x=$X2 y=$Y2; done
+  input "${a[@]}" sleep 400 btn 272 0 sleep 400
+fi
+waitfor 'WINT drag ended Main result' 10 $((NE + 2))
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -159,6 +169,7 @@ chk "the app's global drag of a link: the desktop's program gets it as text/uri-
 chk "the app's global drag of its own file (a content URI granted for reading): the broker gives it through the document portal" "grep -q 'desktop drag: an app.s drag (uid [0-9]*): 1 files as documents of the document portal and its transfer' $O/broker.log && grep -q 'desktop drag: an app.s drag (uid [0-9]*) may leave its window: .*, 1 files through the document portal' $O/broker.log"
 chk "... a sandboxed program takes its FileTransfer and reads the file" "grep -q 'testdnd .* received transfer file-out-R6d (1 files' $D"
 chk "... a program that takes links reads it at the document's place in the portal's mount" "grep -q 'testdnd .* received file file-out-R6d (file://$O/xdg/doc/[^/]*/out-R6d.txt)' $D"
+chk "the app's file over the desktop's program and back onto the app's window: still that app's drag with its own URI and uid, no file of the desktop" "grep -qE 'desktop drag: an app.s drag [0-9]+ \\(uid 10[0-9]+\\) back over the world' $O/broker.log && grep -q 'WINT drop Main file text/plain before take file-out-R6d' $L && grep -q 'WINT drop Main file permissions true read file-out-R6d' $L"
 chk "no crash, no protocol error of Wayland" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -v 'libbinder' $L | grep -q 'protocol error'"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

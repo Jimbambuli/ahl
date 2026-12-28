@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,7 +17,6 @@ final class AppConfig {
         java.util.ArrayList<String> l = new java.util.ArrayList<>();
         if (!there(System.getenv("AHL_PIPEWIRE")) && !there(System.getenv("AHL_PULSE"))) l.add("sound");
         if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
-        if (DesktopEntries.portalSlow()) l.add("portal");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
         return l;
     }
@@ -32,10 +30,11 @@ final class AppConfig {
 
     private static synchronized Map<String, String> all() {
         if (all != null) return all;
+        String s;
+        try { s = Stored.read(FILE.toFile()); }
+        catch (IOException e) { D.warn("broker: " + FILE + " not read: " + e); return new TreeMap<>(); }   // the next one tries again; until then nothing is written (save)
         all = new TreeMap<>();
-        try {
-            if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
-        } catch (IOException e) { D.warn("broker: " + FILE + ": " + e); }
+        if (s != null) for (String l : s.split("\n")) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
         if (all.keySet().removeIf(k -> k.endsWith(" sdk")) | sizes(all) | all.replace(STARTER + " background", "1", "always")) save();   // ("1": an older version's switch)
         return all;
     }
@@ -73,14 +72,11 @@ final class AppConfig {
     }
     static synchronized void forget(String pkg) { if (all().keySet().removeIf(k -> k.startsWith(pkg + " "))) save(); }
     private static void save() {
+        if (all == null) { D.warn("broker: " + FILE + " not written: it could not be read"); return; }
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> e : all.entrySet()) sb.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
-        try {
-            Path t = Paths.get(FILE + ".tmp");
-            Files.createDirectories(FILE.getParent());
-            Files.write(t, sb.toString().getBytes(StandardCharsets.UTF_8));
-            Files.move(t, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) { D.warn("broker: " + FILE + " not written: " + e); }
+        try { Stored.write(FILE.toFile(), sb.toString()); }
+        catch (IOException e) { D.warn("broker: " + FILE + " not written: " + e); }
     }
 
     static String recording(String pkg) {
@@ -99,12 +95,20 @@ final class AppConfig {
         return "back".equals(v) || "system".equals(v) || "nav".equals(v) ? v : null;
     }
 
+    /** The left mouse button is a finger to pkg: the user's choice, else for a game. */
+    static boolean mouseAsTouch(String pkg) {
+        String own = get(pkg, "mouse");
+        if (own != null) return own.equals("1");
+        android.content.pm.ApplicationInfo a = info(SystemServices.ctx.getPackageManager(), pkg);
+        return a != null && (a.category == android.content.pm.ApplicationInfo.CATEGORY_GAME || (a.flags & android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0);
+    }
+
     static String backKey() {
         String v = get(STARTER, "backkey");
         return v == null || v.startsWith("BUTTON_") ? null : v;
     }
 
-    private static final java.util.List<String> BACKGROUND = java.util.List.of("30", "60", "120", "300", "600", "1800", "3600", "7200", "14400", "28800", "always");
+    private static final java.util.List<String> BACKGROUND = java.util.List.of("0", "30", "60", "120", "300", "600", "1800", "3600", "7200", "14400", "28800", "always");
     /** How long AHL goes on without an open app (ahl.DeviceLife): seconds, or always. */
     static String background() { String v = get(STARTER, "background"); return v == null ? "300" : v; }
     /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs); at the world's start also AHL_LOGS=verbose, until the setting changes. */
@@ -116,7 +120,7 @@ final class AppConfig {
     static void check(String pkg, String key, String v) {
         boolean ok = v == null;
         if (!ok) switch (key) {
-            case "mouse": ok = v.equals("1"); break;
+            case "mouse": ok = v.equals("0") || v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
@@ -130,6 +134,7 @@ final class AppConfig {
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -275,7 +280,8 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "updates", "logs", "tray"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("background") ? (pkg.equals(STARTER) ? background() : null) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    r.putBoolean("mouse_touch", mouseAsTouch(pkg));   // ("mouse": the user's choice)
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -303,6 +309,7 @@ final class AppConfig {
                     if (method.equals("put") && x.containsKey("size")) DesktopTasks.sizeSet(pkg);
                     if (x.containsKey("logs")) { logs(false); return null; }
                     if (x.containsKey("tray")) { DesktopTray.settings(); return null; }
+                    if (x.containsKey("updates")) { update("due"); return null; }
                     // the app's next window takes them
                     if (x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
@@ -383,6 +390,22 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
+                case "updates": {   // AHL's own updates (broker/update.sh); x: "do" check, load or cancel
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("updates " + pkg);
+                    String what = x == null ? null : x.getString("do");
+                    if (what != null && !what.matches("check|load|cancel")) throw new IllegalArgumentException("updates " + what);
+                    if (what != null && !update(what)) throw new IllegalStateException("updates: not possible");
+                    Bundle r = new Bundle();
+                    r.putBoolean("possible", Files.exists(Paths.get(System.getenv("AHL_RUN"), "update.fifo")));
+                    r.putString("often", get(STARTER, "updates"));
+                    try {
+                        for (String l : Files.readAllLines(Paths.get(System.getenv("AHL_HOME"), "updates"))) {
+                            int i = l.indexOf(' ');
+                            if (i > 0) r.putString(l.substring(0, i), l.substring(i + 1));
+                        }
+                    } catch (java.io.IOException e) { }   // none yet
+                    return r;
+                }
                 case "life": {   // why the world runs, and the other apps that would end with it
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("life " + pkg);
                     java.util.List<DeviceLife.Reason> reasons = DeviceLife.reasons();
@@ -393,6 +416,12 @@ final class AppConfig {
                 }
                 case "quit":
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("quit " + pkg);
+                    String remove = x == null ? null : x.getString("uninstall");   // the command that started this world does it once the world ended (ahl removal)
+                    if (remove != null) {
+                        if (!remove.equals("keep") && !remove.equals("purge")) throw new IllegalArgumentException("uninstall " + remove);
+                        try { Files.writeString(Paths.get(System.getenv("AHL_RUN"), "uninstall"), remove); }
+                        catch (java.io.IOException e) { throw new IllegalStateException("uninstall: " + e, e); }
+                    }
                     new Thread(() -> DeviceLife.quit("AHL Settings"), "quit").start();   // (after the answer: its sockets close)
                     return null;
                 case "activation":
@@ -416,6 +445,17 @@ final class AppConfig {
             }
         } finally { Binder.restoreCallingIdentity(id); }
     }
+    /** A request to broker/update.sh; false: nobody takes it, as this AHL has no updates. */
+    private static boolean update(String request) {
+        java.io.FileDescriptor f = null;
+        try {
+            f = android.system.Os.open(System.getenv("AHL_RUN") + "/update.fifo", android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
+            byte[] b = (request + "\n").getBytes();
+            return android.system.Os.write(f, b, 0, b.length) == b.length;
+        } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {
+            return false;
+        } finally { if (f != null) try { android.system.Os.close(f); } catch (android.system.ErrnoException e) { } }
+    }
     /** AHL Settings' text of that name in the system's language, formatted with args; english where the starter app has none. */
     static String text(String name, String english, Object... args) {
         try {
@@ -424,6 +464,23 @@ final class AppConfig {
             if (id != 0) return r.getString(id, args);
         } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
         return String.format(english, args);
+    }
+    /** AHL Settings' texts before the PackageManager runs, from its APK in the world's language: name and English text by turns. */
+    static String[] early(String... named) {
+        String[] r = new String[named.length / 2];
+        for (int i = 0; i < r.length; i++) r[i] = named[2 * i + 1];
+        try {
+            android.content.res.AssetManager m = android.content.res.AssetManager.class.getConstructor().newInstance();
+            if ((Integer) m.getClass().getMethod("addAssetPath", String.class).invoke(m, "/product/priv-app/AhlSettings/AhlSettings.apk") == 0) return r;
+            android.content.res.Configuration c = new android.content.res.Configuration();
+            c.setLocale(java.util.Locale.getDefault());
+            android.content.res.Resources x = new android.content.res.Resources(m, new android.util.DisplayMetrics(), c);
+            for (int i = 0; i < r.length; i++) {
+                int id = x.getIdentifier(named[2 * i], "string", STARTER);
+                if (id != 0) r[i] = x.getString(id);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) { D.warn("broker: AHL Settings' texts: " + e); }
+        return r;
     }
     static String label(String pkg) {
         android.content.pm.PackageManager pm = SystemServices.ctx.getPackageManager();

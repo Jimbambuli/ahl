@@ -50,17 +50,23 @@ def tags():
 
 
 def bulletin(month):
-    """the rows of the MONTH's table for its patch level -01: (CVE, bug, severity, versions, [commit links]), None without a bulletin"""
+    """the rows of the MONTH's table for its patch level -01: (CVE, bug, severity, versions, [commit links]), None without a bulletin.
+    A month may have none, but each CVE the page names has to be in a row that was read: a page of another form would look like a month without any"""
     d = get(BUL % (month[:4], month))
     if not d:
         return None
-    rows, level = [], ''
+    rows, level, read = [], '', set()
     for h, tr in re.findall(r'<h2[^>]*>(.*?)</h2>|<tr[^>]*>(.*?)</tr>', d.decode(), re.S):
         if h:
             level = re.sub('<[^>]+>', '', h)
         c = [' '.join(html.unescape(re.sub('<[^>]+>', ' ', x)).split()) for x in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
+        if c and re.match(month + (r'-\d\d' if len(c) == 5 else r'-(?!01)\d\d'), level.strip()):
+            read.add(c[0])   # the later level's tables, of kernels and makers, have other columns
         if level.strip().startswith(month + '-01') and len(c) == 5 and c[0].startswith('CVE-'):
             rows.append((c[0], c[1], c[3], c[4], re.findall(r'https://android\.googlesource\.com/([^"]+?)/\+/([0-9a-f]{12,40})', tr)))
+    lost = set(re.findall(r'CVE-\d{4}-\d+', d.decode())) - read
+    if lost or 'Android Security Bulletin' not in d.decode():
+        sys.exit('security: the bulletin %s is not read: %s; its page has another form than bulletin() knows' % (month, ', '.join(sorted(lost)[:5]) + ' in no row' if lost else 'no bulletin in it'))
     return rows
 
 

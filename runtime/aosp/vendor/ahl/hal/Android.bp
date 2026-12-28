@@ -9,3 +9,10 @@ cc_binary {
     // _update) are not in libc's stubs
     bootstrap: true,
 }
+
+// What the policy lets an app read of /proc, as the mounts of its sandbox (broker/box.sh appzygote).
+cc_binary {
+    name: "ahl_proc_view",
+    srcs: ["ProcView.cpp"],
+    shared_libs: ["libsepol"],
+}

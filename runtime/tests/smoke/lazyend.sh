@@ -3,14 +3,13 @@
 # Covers the first-start boot dexopt, artd restarting for an app's dexopt, artd in use never ended, an app may not register a client callback or unregister a service, and the allocator's Vulkan device (minigbm closes it 10 s after the last query).
 # The test asks the broker's runtime for a collection each second (SIGUSR1) so that a proxy's release does not depend on when the heap next fills.
 # usage: lazyend.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        lazyend.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case lazyend);
-#                                  env LAZYEND_APKS: the directory of the test apps (default: the tree's broker/)
+#        lazyend.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        lazyend.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 P=io.github.jimbambuli.ahl.hello PM=io.github.jimbambuli.ahl.mod
 mode=$1
 
 if [ "$mode" = in ]; then
-  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${LAZYEND_APKS:-$B}
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }

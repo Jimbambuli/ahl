@@ -37,7 +37,7 @@ final class HostUsb implements UsbHostManager.Portal {
         try {
             bus = Dbus.session();
             bus.subscribe(Portal.NAME, Portal.PATH, USB, "DeviceEvents", (path, itf, member, a) -> events((String) a[0], a[1]));
-            bus.watch(Portal.NAME, false, present -> { synchronized (this) { if (present) open(); else gone(); } });
+            bus.watch(Portal.NAME, false, present -> { synchronized (this) { gone(); if (present) open(); } });   // each time another portal or another connection to it
         } catch (Dbus.Error e) { D.warn("usb: no session bus: " + e); }
     }
 
@@ -49,8 +49,16 @@ final class HostUsb implements UsbHostManager.Portal {
         Map<String, Object> o = new HashMap<>();
         o.put("session_handle_token", new Dbus.Var("s", token));
         try { bus.call(Portal.NAME, Portal.PATH, USB, "CreateSession", "a{sv}", o); D.log("usb: a session of the USB portal"); }
-        catch (Dbus.Error e) { D.warn("usb: CreateSession: " + e); session = null; }
+        catch (Dbus.Error e) {
+            D.warn("usb: CreateSession: " + e);
+            session = null;
+            if (e.passing()) D.thread("usb-again", () -> {
+                android.os.SystemClock.sleep(AGAIN_MS);
+                synchronized (this) { if (session == null) open(); }
+            });
+        }
     }
+    private static final long AGAIN_MS = 10_000;
 
     private void gone() {
         if (session != null) D.log("usb: the USB portal went");

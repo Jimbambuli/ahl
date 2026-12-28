@@ -1,0 +1,278 @@
+arm64 JIT: vector UCVTF to single precision rounds once
+
+The signed conversion was rounded and then rounded again when 2^32 was added: 0xdfb8f095 became 0x4f5fb8f0
+instead of 0x4f5fb8f1.
+
+diff --git a/heavy_optimizer/arm64/fp_vectors_ucvtf_test.cc b/heavy_optimizer/arm64/fp_vectors_ucvtf_test.cc
+new file mode 100644
+index 0000000..14c195f
+--- /dev/null
++++ b/heavy_optimizer/arm64/fp_vectors_ucvtf_test.cc
+@@ -0,0 +1,99 @@
++/*
++ * Copyright (C) 2026 utzcoz
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++// Results of Arm for vector UCVTF to single precision: one rounding.
++// The operands are those of a random comparison with qemu (Cortex-A76) that differed before.
++
++#include "fp_vectors_test.h"
++
++namespace berberis {
++
++namespace {
++
++constexpr FpVector kUcvtf[] = {
++    // ucvtf v0.2s,v1.2s
++    {{0x2e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x4f5fb8f14e01b3b9, 0x0},
++     kAnyFpsr},
++    // ucvtf v0.2s,v1.2s
++    {{0x2e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xbfa69d5b56a1cc45, 0xb9cf4c1a76f6a433},
++     {0x7ff0000000000000, 0x896a97c9ec9e202f},
++     {0xb9a215b7dadc127b, 0x2be6aebccf0331e1},
++     {0x4f3fa69d4ead4399, 0x0},
++     kAnyFpsr},
++    // ucvtf v0.2s,v1.2s
++    {{0x2e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x83e2a0bb609e8225, 0x80000000},
++     {0x53afc802837ea65c, 0x2ebc1630df8c3e82},
++     {0x4d2c4fcbcfc0e27, 0xa107aeb99d50bdba},
++     {0x4f03e2a14ec13d04, 0x0},
++     kAnyFpsr},
++    // ucvtf v0.2s,v1.2s
++    {{0x2e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xecc2e682cbc9cacf, 0xbe89dd7b3a83da30},
++     {0x3c61bd3b41e19220, 0x33800000cf000000},
++     {0xc9724e9a659358e5, 0x7fcd7f3fc19c95de},
++     {0x4f6cc2e74f4bc9cb, 0x0},
++     kAnyFpsr},
++    // ucvtf v0.4s,v1.4s
++    {{0x6e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xdfb8f095206cee2f, 0x3be91ec75acfa4b9},
++     {0x31de663c98ea34ab, 0x3d5dde8c8f94264f},
++     {0x3fff6ee3f42b8bb2, 0x41b61a03252321ba},
++     {0x4f5fb8f14e01b3b9, 0x4e6fa47b4eb59f49},
++     kAnyFpsr},
++    // ucvtf v0.4s,v1.4s
++    {{0x6e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0x3380000077c26a16, 0xbe1d98abbf2a94d4},
++     {0x98d656f409f44ff, 0xbed276c05b3da0fe},
++     {0x855d99f7c03cf1d1, 0xe8701b57ff812345},
++     {0x4e4e00004eef84d4, 0x4f3e1d994f3f2a95},
++     kAnyFpsr},
++    // ucvtf v0.4s,v1.4s
++    {{0x6e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xe2e40f0e1f651b07, 0xbace33474f000000},
++     {0x3a9a6637aff729ef, 0xbb84a2b23cfc4c3b},
++     {0x7f7fffff00000000, 0x807fffff3f800000},
++     {0x4f62e40f4dfb28d8, 0x4f3ace334e9e0000},
++     kAnyFpsr},
++    // ucvtf v0.4s,v1.4s
++    {{0x6e21d820, 0xd503201f, 0xd503201f},
++     0x00000000,
++     {0xb80a69354a0dd9b0, 0x7056eaf886e4b0bc},
++     {0x471b35165233a67e, 0xb9037a4977c3fab0},
++     {0xff800000391d330b, 0x262772577674b1f0},
++     {0x4f380a694e941bb3, 0x4ee0add64f06e4b1},
++     kAnyFpsr},
++};
++
++}  // namespace
++
++TEST_F(Arm64FpVectorTest, Ucvtf) {
++  for (const FpVector& v : kUcvtf) Check(v);
++}
++
++}  // namespace berberis
+diff --git a/heavy_optimizer/arm64/frontend.cc b/heavy_optimizer/arm64/frontend.cc
+index 2c77bf7..ac57c3e 100644
+--- a/heavy_optimizer/arm64/frontend.cc
++++ b/heavy_optimizer/arm64/frontend.cc
+@@ -10058,6 +10058,29 @@ void HeavyOptimizerFrontend::AdvSimdSingleStruct(const Decoder::AdvSimdSingleStr
+ // same way AdvSimdThreeSame does. Every other opcode bails to the lite tier
+ // (UndefinedReturningVoid) — emit NOTHING before a bail. Q=0 upper-half zeroing
+ // is handled by SetVRegFull. The lowerings match lite_translator.h exactly.
++// Unsigned int32 lanes of xn to FP32. A lane with bit 31 set is halved with its lost bit kept (round
++// to odd), converted and doubled; adding 2^32 to the signed conversion would round twice.
++void HeavyOptimizerFrontend::GenUcvtfSingle(FpRegister xn) {
++  FpRegister msb = AllocTempSimdReg();
++  FpRegister half = AllocTempSimdReg();
++  FpRegister lsb = AllocTempSimdReg();
++  builder_.Gen<x86_64::MovdqaXRegXReg>(msb.machine_reg(), xn.machine_reg());
++  builder_.Gen<x86_64::PsradXRegImm>(msb.machine_reg(), int8_t{31});  // 0 or all-1s
++  builder_.Gen<x86_64::MovdqaXRegXReg>(half.machine_reg(), xn.machine_reg());
++  builder_.Gen<x86_64::PsrldXRegImm>(half.machine_reg(), int8_t{1});
++  builder_.Gen<x86_64::MovdqaXRegXReg>(lsb.machine_reg(), xn.machine_reg());
++  builder_.Gen<x86_64::PslldXRegImm>(lsb.machine_reg(), int8_t{31});
++  builder_.Gen<x86_64::PsrldXRegImm>(lsb.machine_reg(), int8_t{31});
++  builder_.Gen<x86_64::PorXRegXReg>(half.machine_reg(), lsb.machine_reg());
++  builder_.Gen<x86_64::PandXRegXReg>(half.machine_reg(), msb.machine_reg());
++  builder_.Gen<x86_64::MovdqaXRegXReg>(lsb.machine_reg(), msb.machine_reg());
++  builder_.Gen<x86_64::PandnXRegXReg>(lsb.machine_reg(), xn.machine_reg());  // lanes below 2^31
++  builder_.Gen<x86_64::PorXRegXReg>(half.machine_reg(), lsb.machine_reg());
++  builder_.Gen<x86_64::Cvtdq2psXRegXReg>(xn.machine_reg(), half.machine_reg());
++  builder_.Gen<x86_64::PandXRegXReg>(msb.machine_reg(), xn.machine_reg());
++  builder_.Gen<x86_64::AddpsXRegXReg>(xn.machine_reg(), msb.machine_reg());
++}
++
+ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwoRegMiscArgs& args) {
+   if (!success()) {
+     return;
+@@ -11733,10 +11756,7 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
+     // Branchless mirror of the validated lite lowering
+     // (lite_translator.h::AdvSimdTwoRegMisc kScvtfV/kUcvtfV, FP32 path):
+     //   SCVTF: a single CVTDQ2PS — x86 signed int32 -> FP32 matches ARM.
+-    //   UCVTF: CVTDQ2PS treats the input as signed, so lanes with bit31 set
+-    //          come out negative; recover the unsigned value by adding 2^32
+-    //          (FP32 bits 0x4F800000) per lane wherever bit31 was set
+-    //          (PSRAD 31 mask), which is exact for the [2^31, 2^32) range.
++    //   UCVTF: lanes with bit31 set go through half their value (GenUcvtfSingle).
+     // The FP64 .2D form (branchy per-lane in lite) and FP16 bail to
+     // lite→interp, mirroring the lite FP32-only fast path.
+     case Decoder::AdvSimdTwoRegMiscOpcode::kScvtfV:
+@@ -11755,17 +11775,7 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
+         SetVRegFull(args.rd, xn, args.q);
+         return;
+       }
+-      // UCVTF V: CVTDQ2PS + per-lane 2^32 addend for MSB-set lanes.
+-      FpRegister msb = AllocTempSimdReg();
+-      FpRegister addend = AllocTempSimdReg();
+-      builder_.Gen<x86_64::MovdqaXRegXReg>(msb.machine_reg(), xn.machine_reg());
+-      builder_.Gen<x86_64::PsradXRegImm>(msb.machine_reg(), int8_t{31});  // 0 or all-1s
+-      builder_.Gen<x86_64::Cvtdq2psXRegXReg>(xn.machine_reg(), xn.machine_reg());  // signed convert
+-      Register gp = std::get<0>(Gen<x86_64::MovlRegImm>(static_cast<int32_t>(0x4F800000)));  // 2^32
+-      builder_.Gen<x86_64::MovdXRegReg>(addend.machine_reg(), gp);
+-      builder_.Gen<x86_64::PshufdXRegXRegImm>(addend.machine_reg(), addend.machine_reg(), int8_t{0x00});
+-      builder_.Gen<x86_64::PandXRegXReg>(addend.machine_reg(), msb.machine_reg());  // 2^32 where MSB set
+-      builder_.Gen<x86_64::AddpsXRegXReg>(xn.machine_reg(), addend.machine_reg());
++      GenUcvtfSingle(xn);
+       SetVRegFull(args.rd, xn, args.q);
+       return;
+     }
+@@ -12745,19 +12755,7 @@ void HeavyOptimizerFrontend::AdvSimdScalarTwoRegMisc(const Decoder::AdvSimdScala
+       SetVRegFull(args.rd, xn, /*q=*/false);
+       return;
+     }
+-    // UCVTF: CVTDQ2PS + per-lane 2^32 addend for MSB-set lanes.
+-    FpRegister msb = AllocTempSimdReg();
+-    FpRegister addend = AllocTempSimdReg();
+-    builder_.Gen<x86_64::MovdqaXRegXReg>(msb.machine_reg(), xn.machine_reg());
+-    builder_.Gen<x86_64::PsradXRegImm>(msb.machine_reg(), int8_t{31});  // 0 or all-1s
+-    builder_.Gen<x86_64::Cvtdq2psXRegXReg>(xn.machine_reg(), xn.machine_reg());  // signed convert
+-    Register gp =
+-        std::get<0>(Gen<x86_64::MovlRegImm>(static_cast<int32_t>(0x4F800000)));  // 2^32
+-    builder_.Gen<x86_64::MovdXRegReg>(addend.machine_reg(), gp);
+-    builder_.Gen<x86_64::PshufdXRegXRegImm>(
+-        addend.machine_reg(), addend.machine_reg(), int8_t{0x00});
+-    builder_.Gen<x86_64::PandXRegXReg>(addend.machine_reg(), msb.machine_reg());
+-    builder_.Gen<x86_64::AddpsXRegXReg>(xn.machine_reg(), addend.machine_reg());
++    GenUcvtfSingle(xn);
+     SetVRegFull(args.rd, xn, /*q=*/false);
+     return;
+   }
+diff --git a/heavy_optimizer/arm64/frontend.h b/heavy_optimizer/arm64/frontend.h
+index 9b95799..15fd1a9 100644
+--- a/heavy_optimizer/arm64/frontend.h
++++ b/heavy_optimizer/arm64/frontend.h
+@@ -548,6 +548,7 @@ class HeavyOptimizerFrontend {
+   void AdvSimdSingleStruct(const Decoder::AdvSimdSingleStructArgs& args);
+ 
+   void AdvSimdTwoRegMisc(const Decoder::AdvSimdTwoRegMiscArgs& args);
++  void GenUcvtfSingle(FpRegister xn);
+   void AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwoRegMiscArgs& args);
+ 
+   void AdvSimdScalarTwoRegMisc(const Decoder::AdvSimdScalarTwoRegMiscArgs& args);
+diff --git a/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc b/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc
+index 184845d..2fb9599 100644
+--- a/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc
++++ b/lite_translator/arm64_to_x86_64/lite_translator_simd_two_reg_misc.inc
+@@ -2286,20 +2286,8 @@
+       //
+       // FP32 .2S / .4S:
+       //   SCVTF:  single Cvtdq2ps -- x86 signed int32 -> FP32 matches ARM.
+-      //   UCVTF:  Cvtdq2ps treats the input as signed, so values with bit31
+-      //           set come out as their negative two's-complement
+-      //           equivalent.  Recover the unsigned representation by
+-      //           per-lane adding 2^32 (FP32 bits 0x4F800000) wherever bit31
+-      //           was set:
+-      //             msb_mask = Psrad(xn, 31)      // 0 or all-1s
+-      //             signed_fp = Cvtdq2ps(xn)
+-      //             addend = (FP 2^32) & msb_mask   // 2^32 where MSB set
+-      //             result = signed_fp + addend
+-      //           For values < 2^31: msb_mask = 0, addend = 0, result =
+-      //           signed_fp (correct).  For values >= 2^31: signed
+-      //           interpretation = value - 2^32, so adding 2^32 recovers
+-      //           the unsigned value.  2^32 = 4294967296.0 is exactly
+-      //           representable in FP32 (single power of two).
++      //   UCVTF:  Cvtdq2ps treats the input as signed; lanes with bit31 set go through
++      //           half their value.
+       //
+       // FP64 .2D (Q must be 1; .1D reserved):
+       //   SCVTF:  per-lane Cvtsi2sdq from memory.
+@@ -2371,23 +2359,27 @@
+           as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+           return;
+         }
+-        // UCVTF V .2S/.4S: Cvtdq2ps + per-lane 2^32 addend for MSB-set
+-        // lanes.  Bit-level: addend = (broadcast 0x4F800000) & psrad(xn, 31).
++        // UCVTF V .2S/.4S: a lane with bit 31 set is halved with its lost bit kept (round to odd),
++        // converted and doubled. Adding 2^32 to the signed conversion would round twice.
+         SimdRegister msb = AllocTempSimdReg();
+-        SimdRegister addend = AllocTempSimdReg();
+-        Register gp_tmp = AllocTempReg();
+-        if (msb == no_simd_register || addend == no_simd_register ||
+-            gp_tmp == no_register) {
+-          success_ = false; return;
+-        }
++        SimdRegister half = AllocTempSimdReg();
++        SimdRegister lsb = AllocTempSimdReg();
++        if (!success()) { return; }
+         as_.Movdqa(msb, xn);
+-        as_.Psrad(msb, int8_t{31});               // 0 or all-1s per lane
+-        as_.Cvtdq2ps(xn, xn);                      // signed convert
+-        as_.Movl(gp_tmp, int32_t{0x4F800000});      // 2^32 (FP32 bits)
+-        as_.Movd(addend, gp_tmp);
+-        as_.Pshufd(addend, addend, int8_t{0x00});
+-        as_.Pand(addend, msb);                      // 2^32 where MSB set
+-        as_.Addps(xn, addend);
++        as_.Psrad(msb, int8_t{31});  // 0 or all-1s per lane
++        as_.Movdqa(half, xn);
++        as_.Psrld(half, int8_t{1});
++        as_.Movdqa(lsb, xn);
++        as_.Pslld(lsb, int8_t{31});
++        as_.Psrld(lsb, int8_t{31});
++        as_.Por(half, lsb);
++        as_.Pand(half, msb);
++        as_.Movdqa(lsb, msb);
++        as_.Pandn(lsb, xn);  // lanes below 2^31 as they are
++        as_.Por(half, lsb);
++        as_.Cvtdq2ps(xn, half);
++        as_.Pand(msb, xn);
++        as_.Addps(xn, msb);
+         if (!args.q) MaskLow64(xn);
+         as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
+         return;

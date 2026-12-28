@@ -1,5 +1,5 @@
 /*
- * ahl_camera: the camera helper of AHL's camera HAL (PipeWire and the camera portal). The HAL is AOSP's external camera
+ * ahl_camera: the camera helper of AHL's camera HAL (PipeWire). The HAL is AOSP's external camera
  * HAL in a bionic sandbox without PipeWire; it gets the desktop's cameras from here over a socket (protocol ahl_camera.h).
  *
  *   ahl_camera FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
@@ -12,9 +12,6 @@
  *   default or oldest takes its place; on a default change the cameras swap once neither streams.
  * - If the desktop's PipeWire ends the cameras go and the helper reconnects every second. Without a camera the HAL has none.
  * - A stream takes Motion-JPEG frames as they are where the mode exists, else raw frames encoded with libjpeg (the HAL reads Motion-JPEG).
- * - Consent: listing needs none. In a Flatpak a stream starts only with the user's consent through the camera portal (AccessCamera,
- *   on the PipeWire connection the portal hands out); a host program has PipeWire itself. A refusal is told once as a desktop
- *   notification until a stream is allowed again.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -34,8 +31,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#include <gio/gio.h>
-#include <gio/gunixfdlist.h>
 #include <jpeglib.h>
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
@@ -77,16 +72,14 @@ struct camera {
 static int32_t sock = -1;
 static struct pw_thread_loop* loop;
 static struct pw_context* context;
-static struct pw_core* core;           /* the desktop's PipeWire: the cameras */
-static struct pw_core* stream_core;    /* the connection streams are made on: core, in a Flatpak the portal's */
-static struct spa_hook core_listener, stream_core_listener, registry_listener;
+static struct pw_core* core;           /* the desktop's PipeWire: the cameras and their streams */
+static struct spa_hook core_listener, registry_listener;
 static struct pw_registry* registry;
 static struct pw_proxy* metadata;      /* PipeWire's metadata "default": the default camera */
 static struct spa_hook metadata_listener;
 static char default_name[128];         /* the node name of the desktop's default camera, or "" */
 static struct spa_source* retry;       /* the timer of the next connection to the desktop's PipeWire */
 static bool core_lost;                 /* the desktop's PipeWire ended: the connection is made anew */
-static bool stream_core_lost;          /* a Flatpak's stream connection (the portal's) ended: a new one is asked for */
 static struct camera cameras[MAX_CAMERAS];
 static struct camera* first;           /* the camera of the devices 0 (back) and 1 (front); set in the loop thread with frames_lock */
 static uint64_t arrivals;              /* counts the cameras as they come */
@@ -485,7 +478,10 @@ static void on_stream_state(void* data, enum pw_stream_state old, enum pw_stream
 static const struct pw_stream_events stream_events = {PW_VERSION_STREAM_EVENTS, .state_changed = on_stream_state, .param_changed = on_stream_param, .process = on_process};
 
 static void stop_stream(struct camera* c) {
-    if (c->stream != NULL) { spa_hook_remove(&c->stream_listener); pw_stream_destroy(c->stream); c->stream = NULL; }
+    if (c->stream != NULL) {
+        spa_hook_remove(&c->stream_listener); pw_stream_destroy(c->stream); c->stream = NULL;
+        pw_thread_loop_signal(loop, false);   /* its start may still wait for it */
+    }
     if (c->map != NULL) { munmap(c->map, c->map_size); c->map = NULL; }
     free(c->row); c->row = NULL;
     pthread_mutex_lock(&frames_lock);
@@ -508,40 +504,6 @@ static const struct mode* stream_mode(const struct camera* c, const struct ahl_c
 
 /* ---- the desktop's language ---- */
 
-static const struct { const char *lang, *title, *body; } refused_texts[] = {
-    {"en", "Camera not allowed", "The desktop refuses AHL access to the camera. It can be allowed again in the desktop's privacy settings."},
-    {"cs", "Kamera není povolena", "Pracovní prostředí odepírá AHL přístup ke kameře. Lze jej znovu povolit v nastavení soukromí pracovního prostředí."},
-    {"de", "Kamera nicht erlaubt", "Der Desktop verweigert AHL den Zugriff auf die Kamera. Er lässt sich in den Datenschutz-Einstellungen des Desktops wieder erlauben."},
-    {"es", "Cámara no permitida", "El escritorio deniega a AHL el acceso a la cámara. Se puede volver a permitir en la configuración de privacidad del escritorio."},
-    {"fr", "Caméra non autorisée", "Le bureau refuse à AHL l'accès à la caméra. Il peut être autorisé à nouveau dans les paramètres de confidentialité du bureau."},
-    {"it", "Fotocamera non consentita", "Il desktop nega ad AHL l'accesso alla fotocamera. Può essere consentito di nuovo nelle impostazioni della privacy del desktop."},
-    {"ja", "カメラは許可されていません", "デスクトップが AHL のカメラへのアクセスを拒否しています。デスクトップのプライバシー設定で再び許可できます。"},
-    {"nl", "Camera niet toegestaan", "Het bureaublad weigert AHL toegang tot de camera. Dit kan opnieuw worden toegestaan in de privacyinstellingen van het bureaublad."},
-    {"pl", "Kamera niedozwolona", "Pulpit odmawia AHL dostępu do kamery. Dostęp można ponownie włączyć w ustawieniach prywatności pulpitu."},
-    {"pt", "Câmera não permitida", "A área de trabalho nega ao AHL o acesso à câmera. Ele pode ser permitido novamente nas configurações de privacidade da área de trabalho."},
-    {"ru", "Камера не разрешена", "Рабочий стол запрещает AHL доступ к камере. Его можно снова разрешить в настройках конфиденциальности рабочего стола."},
-    {"uk", "Камеру не дозволено", "Робочий стіл забороняє AHL доступ до камери. Його можна знову дозволити в налаштуваннях конфіденційності робочого столу."},
-    {"zh", "未允许使用相机", "桌面拒绝了 AHL 访问相机。可以在桌面的隐私设置中重新允许。"},
-};
-
-/* the desktop's language as the world takes it (device-world.sh), as the starter app names it (Portuguese: Brazil's, Chinese: simplified) */
-static size_t desktop_language(void) {
-    const char* l = getenv("LC_ALL");
-    if (l == NULL || *l == 0) l = getenv("LC_MESSAGES");
-    if (l == NULL || *l == 0) l = getenv("LANG");
-    if (l == NULL || *l == 0 || strcmp(l, "C") == 0 || strncmp(l, "C.", 2) == 0 || strcmp(l, "POSIX") == 0) return 0;
-    const char* list = getenv("LANGUAGE");
-    if (list != NULL && *list != 0) l = list;
-    for (size_t i = 1; i < sizeof(refused_texts) / sizeof(refused_texts[0]); i++) {
-        const size_t n = strlen(refused_texts[i].lang);
-        if (strncmp(l, refused_texts[i].lang, n) == 0 && (l[n] == 0 || l[n] == '_' || l[n] == '.' || l[n] == '@' || l[n] == ':')) {
-            if (strcmp(refused_texts[i].lang, "zh") == 0 && strncmp(l, "zh_CN", 5) != 0 && strncmp(l, "zh_SG", 5) != 0 && l[2] != 0 && l[2] != ':') return 0;
-            return i;
-        }
-    }
-    return 0;
-}
-
 static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, int32_t fd) {
     if (!c->used || !c->announced) return -ENODEV;
     if (c->stream != NULL) return -EBUSY;
@@ -563,7 +525,7 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
     if (mode->rate) spa_pod_builder_add(&b, SPA_FORMAT_VIDEO_framerate, SPA_POD_Fraction(&SPA_FRACTION(mode->fps_num, mode->fps_den)), 0);
     const struct spa_pod* params[1] = {spa_pod_builder_pop(&b, &frame)};
     /* the camera's node and no other: a stream whose camera goes ends, it does not move */
-    c->stream = pw_stream_new(stream_core, "camera", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
+    c->stream = pw_stream_new(core, "camera", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
             PW_KEY_MEDIA_ROLE, "Camera", PW_KEY_TARGET_OBJECT, c->serial, PW_KEY_NODE_DONT_RECONNECT, "true", NULL));
     if (c->stream == NULL) { stop_stream(c); return -ENOMEM; }
     pw_stream_add_listener(c->stream, &c->stream_listener, &stream_events, c);
@@ -572,107 +534,33 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
     }
     struct timespec until;
     pw_thread_loop_get_time(loop, &until, (int64_t)START_SECONDS * SPA_NSEC_PER_SEC);
-    while (!c->failed && pw_stream_get_state(c->stream, NULL) != PW_STREAM_STATE_STREAMING)
+    const struct pw_stream* const stream = c->stream;
+    while (c->stream == stream && !c->failed && pw_stream_get_state(c->stream, NULL) != PW_STREAM_STATE_STREAMING)
         if (pw_thread_loop_timed_wait_full(loop, &until) != 0) c->failed = true;
+    if (c->stream != stream) return -ENODEV;   /* the camera went meanwhile */
     if (c->failed) { stop_stream(c); return -EIO; }
     fprintf(stderr, "ahl_camera: %s: streams %ux%u at %u/%u as %s\n", c->name, mode->width, mode->height, mode->fps_num, mode->fps_den,
             mode->subtype == SPA_MEDIA_SUBTYPE_mjpg ? "Motion-JPEG" : "raw frames, encoded here");
     return 0;
 }
 
-/* ---- the user's consent (main thread) ---- */
+/* ---- the device's requests (main thread; a start on its own thread) ---- */
 
-static void on_stream_core_error(void* data, uint32_t id, int seq, int res, const char* message) {
-    fprintf(stderr, "ahl_camera: the portal's PipeWire: %s (object %u)\n", message, id);
-    if (id != PW_ID_CORE || res != -EPIPE || retry == NULL) return;
-    stream_core_lost = true;   /* the next stream asks the portal for a connection anew */
-    again(0);
-}
-static const struct pw_core_events stream_core_events = {PW_VERSION_CORE_EVENTS, .error = on_stream_core_error};
+struct start { struct ahl_camera_msg m; int32_t fd; };
 
-struct answer { const char* path; bool done; uint32_t response; };
-
-static bool refusal_told;   /* the refusal since the last allowed stream is told (main thread) */
-
-static void tell_refusal(GDBusConnection* bus) {
-    if (refusal_told) return;
-    refusal_told = true;
-    const size_t t = desktop_language();
-    GVariantBuilder o;
-    g_variant_builder_init(&o, G_VARIANT_TYPE("a{sv}"));
-    g_variant_builder_add(&o, "{sv}", "title", g_variant_new_string(refused_texts[t].title));
-    g_variant_builder_add(&o, "{sv}", "body", g_variant_new_string(refused_texts[t].body));
-    g_variant_builder_add(&o, "{sv}", "priority", g_variant_new_string("normal"));
-    GError* error = NULL;
-    GVariant* r = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Notification",
-            "AddNotification", g_variant_new("(sa{sv})", "camera-refused", &o), NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &error);
-    if (r != NULL) { g_variant_unref(r); fprintf(stderr, "ahl_camera: the refusal told on the desktop (%s)\n", refused_texts[t].lang); }
-    else { fprintf(stderr, "ahl_camera: the refusal not told: %s\n", error->message); g_error_free(error); }
-}
-
-static void on_response(GDBusConnection* bus, const gchar* sender, const gchar* path, const gchar* interface, const gchar* signal, GVariant* args, gpointer data) {
-    struct answer* a = data;
-    if (strcmp(path, a->path) != 0) return;
-    g_variant_get_child(args, 0, "u", &a->response);
-    a->done = true;
-}
-
-/* In a Flatpak: the user's consent via the camera portal and its PipeWire connection; 0, or -EACCES: refused or no portal */
-static int32_t consent(void) {
+/* the stream, and the answer to the device */
+static void* start(void* data) {
+    struct start* s = data;
+    struct ahl_camera_msg done = {.type = AHL_CAMERA_DONE, .camera = s->m.camera};
     pw_thread_loop_lock(loop);
-    const bool flatpak = access("/.flatpak-info", F_OK) == 0, have = stream_core != NULL;
-    if (!have && !flatpak) stream_core = core;
+    struct camera* c = camera_of(s->m.camera);   /* another camera meanwhile: the device went */
+    done.status = c != NULL && core != NULL ? start_stream(c, &s->m, s->fd) : -ENODEV;
     pw_thread_loop_unlock(loop);
-    if (have || !flatpak) return 0;
-    int32_t result = -EACCES, fd = -1;
-    GError* error = NULL;
-    GMainContext* ctx = g_main_context_new();
-    g_main_context_push_thread_default(ctx);
-    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &error);
-    GVariant* reply = NULL;
-    if (bus != NULL) {
-        struct answer answer = {0};
-        const guint sub = g_dbus_connection_signal_subscribe(bus, "org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response",
-                NULL, NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_response, &answer, NULL);
-        reply = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Camera",
-                "AccessCamera", g_variant_new("(a{sv})", NULL), G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, &error);
-        if (reply != NULL) {
-            g_variant_get_child(reply, 0, "&o", &answer.path);
-            while (!answer.done) g_main_context_iteration(ctx, TRUE);   /* the desktop's dialog, or its kept answer */
-            if (answer.response == 0) {
-                GUnixFDList* fds = NULL;
-                GVariant* remote = g_dbus_connection_call_with_unix_fd_list_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-                        "org.freedesktop.portal.Camera", "OpenPipeWireRemote", g_variant_new("(a{sv})", NULL), G_VARIANT_TYPE("(h)"),
-                        G_DBUS_CALL_FLAGS_NONE, -1, NULL, &fds, NULL, &error);
-                if (remote != NULL) {
-                    gint32 handle = 0;
-                    g_variant_get_child(remote, 0, "h", &handle);
-                    fd = g_unix_fd_list_get(fds, handle, &error);
-                    g_variant_unref(remote);
-                    g_object_unref(fds);
-                }
-            } else {
-                fprintf(stderr, "ahl_camera: the camera portal: access refused (response %u)\n", answer.response);
-                tell_refusal(bus);
-            }
-        }
-        g_dbus_connection_signal_unsubscribe(bus, sub);
-    }
-    if (error != NULL) { fprintf(stderr, "ahl_camera: the camera portal: %s\n", error->message); g_error_free(error); }
-    if (fd >= 0) {
-        pw_thread_loop_lock(loop);
-        stream_core = pw_context_connect_fd(context, fd, NULL, 0);   /* takes the descriptor */
-        if (stream_core != NULL) { pw_core_add_listener(stream_core, &stream_core_listener, &stream_core_events, NULL); result = 0; refusal_told = false; }
-        pw_thread_loop_unlock(loop);
-    }
-    if (reply != NULL) g_variant_unref(reply);
-    if (bus != NULL) g_object_unref(bus);
-    g_main_context_pop_thread_default(ctx);
-    g_main_context_unref(ctx);
-    return result;
+    if (s->fd >= 0) close(s->fd);
+    free(s);
+    send_msg(&done);
+    return NULL;
 }
-
-/* ---- the device's requests (main thread) ---- */
 
 static bool connect_desktop(void) {
     core = pw_context_connect(context, pw_properties_new(PW_KEY_APP_NAME, "AHL", NULL), 0);
@@ -685,11 +573,6 @@ static bool connect_desktop(void) {
 }
 
 static void on_retry(void* data, uint64_t expirations) {
-    if (stream_core_lost || (core_lost && stream_core == core)) {
-        if (stream_core != NULL && stream_core != core) { spa_hook_remove(&stream_core_listener); pw_core_disconnect(stream_core); }
-        stream_core = NULL;
-        stream_core_lost = false;
-    }
     if (core_lost) {
         if (metadata != NULL) { spa_hook_remove(&metadata_listener); metadata = NULL; }
         spa_hook_remove(&registry_listener);
@@ -740,15 +623,16 @@ static void serve(void) {
         struct camera* c;   /* the device's camera; its stream is the device's if it runs for it */
         struct ahl_camera_msg done = {.type = AHL_CAMERA_DONE, .camera = m.camera, .status = -EINVAL};
         if (context != NULL) switch (m.type) {
-            case AHL_CAMERA_START:
-                done.status = consent();
-                if (done.status == 0) {
-                    pw_thread_loop_lock(loop);
-                    c = camera_of(m.camera);   /* another camera meanwhile: the device went */
-                    done.status = c != NULL ? start_stream(c, &m, fd) : -ENODEV;
-                    pw_thread_loop_unlock(loop);
-                }
-                break;
+            case AHL_CAMERA_START: {
+                struct start* s = malloc(sizeof *s);
+                pthread_t t;
+                done.status = -ENOMEM;
+                if (s == NULL) break;
+                *s = (struct start){m, fd};
+                if (pthread_create(&t, NULL, start, s) != 0) { free(s); break; }
+                pthread_detach(t);
+                continue;   /* it answers, and closes the file */
+            }
             case AHL_CAMERA_QUEUE:
                 pthread_mutex_lock(&frames_lock);
                 c = camera_of(m.camera);

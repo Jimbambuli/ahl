@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "locale": the system's language and region formats are the desktop's (LANG, LC_TIME, LC_MEASUREMENT reach Android as one locale with Unicode extensions: ahl.DesktopFormats); a change is taken at the next start. Needs AHL_SETTINGS_APK.
-# World 1 de_CH (24 h, Monday, apostrophe, Celsius); 2 en_US on the same data (12 h, Sunday, Fahrenheit, change logged); 3 en_US messages with de_CH formats; 4 C: the world stays as it was.
+# World 1 de_DE (24 h, Monday, points, Celsius); 2 en_US on the same data (12 h, Sunday, Fahrenheit, change logged); 3 en_US messages with de_DE formats; 4 C: the world stays as it was.
 # usage: locale.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.localetest; SP=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}
@@ -32,25 +32,24 @@ world() {   # NAME: the world with the desktop's locale set, the app's lines, AH
 }
 val() { sed -n "s/^$2 //p" $O/$1-app.txt | head -1; }   # WORLD NAME: the app's value
 pgrep_() { LC_ALL=C.UTF-8 grep -qP "$1"; }   # PCRE on the value in stdin (UTF-8)
-swiss() { val w1 number | pgrep_ '^1[\x{2019}\x{27}]234[\x{2019}\x{27}]567\.891$'; }
 pm() { val w2 time | pgrep_ '^1:05[\x{202f}\x{a0} ]?PM$'; }
 
-desktop LANG=de_CH.UTF-8;                                                        world w1
+desktop LANG=de_DE.UTF-8;                                                        world w1
 desktop LANG=en_US.UTF-8;                                                        world w2
-desktop LANG=en_US.UTF-8 LC_TIME=de_CH.UTF-8 LC_MEASUREMENT=de_CH.UTF-8;         world w3
+desktop LANG=en_US.UTF-8 LC_TIME=de_DE.UTF-8 LC_MEASUREMENT=de_DE.UTF-8;         world w3
 desktop LANG=C;                                                                  world w4
 rm -rf $WH
 
-chk "de_CH: the locale has the desktop's language, region and the regional preferences" "[ \"\$(val w1 tag)\" = de-CH-u-fw-mon-hc-h23-mu-celsius ]"
-chk "de_CH: the clock is 24 hours, the week begins on Monday" "[ \"\$(val w1 hour24)\" = true ] && [ \"\$(val w1 firstday)\" = 2 ] && val w1 time | grep -qx '13:05'"
-chk "de_CH: the number has the apostrophe as thousands separator (Swiss format)" "swiss"
-chk "de_CH: the temperature is in Celsius, the measuring system metric" "val w1 temperature | grep -q '°C' && [ \"\$(val w1 system)\" = SI ]"
+chk "de_DE: the locale has the desktop's language, region and the regional preferences" "[ \"\$(val w1 tag)\" = de-DE-u-fw-mon-hc-h23-mu-celsius ]"
+chk "de_DE: the clock is 24 hours, the week begins on Monday" "[ \"\$(val w1 hour24)\" = true ] && [ \"\$(val w1 firstday)\" = 2 ] && val w1 time | grep -qx '13:05'"
+chk "de_DE: the number has points between the thousands and a decimal comma" "[ \"\$(val w1 number)\" = '1.234.567,891' ]"
+chk "de_DE: the temperature is in Celsius, the measuring system metric" "val w1 temperature | grep -q '°C' && [ \"\$(val w1 system)\" = SI ]"
 chk "en_US: the locale has the desktop's language and region and the regional preferences" "[ \"\$(val w2 tag)\" = en-US-u-fw-sun-hc-h12-mu-fahrenhe ]"
 chk "en_US: the clock is 12 hours, the week begins on Sunday, comma thousands" "[ \"\$(val w2 hour24)\" = false ] && [ \"\$(val w2 firstday)\" = 1 ] && pm && [ \"\$(val w2 number)\" = '1,234,567.891' ]"
 chk "en_US: the temperature is in Fahrenheit, the measuring system US" "val w2 temperature | grep -q '°F' && [ \"\$(val w2 system)\" = US ]"
 chk "the change of the desktop's locale is taken at the start of the world (the broker's log, the language changed)" \
-  "grep -q 'desktop state: language de-CH-u-fw-mon-hc-h23-mu-celsius -> en-US-u-fw-sun-hc-h12-mu-fahrenhe' $O/w2-broker.log"
-chk "English with the formats of de_CH (LC_TIME, LC_MEASUREMENT): the region and the regional preferences of the formats" "[ \"\$(val w3 tag)\" = en-CH-u-fw-mon-hc-h23-mu-celsius ]"
+  "grep -q 'desktop state: language de-DE-u-fw-mon-hc-h23-mu-celsius -> en-US-u-fw-sun-hc-h12-mu-fahrenhe' $O/w2-broker.log"
+chk "English with the formats of de_DE (LC_TIME, LC_MEASUREMENT): the region and the regional preferences of the formats" "[ \"\$(val w3 tag)\" = en-DE-u-fw-mon-hc-h23-mu-celsius ]"
 chk "... 24 hours, Monday, Celsius, the language still English (the time is read in English format)" \
   "[ \"\$(val w3 hour24)\" = true ] && [ \"\$(val w3 firstday)\" = 2 ] && val w3 temperature | grep -q '°C' && val w3 time | grep -qx '13:05'"
 chk "C: no locale of the desktop, the broker changes none (the device build's language stays)" "! grep -q 'desktop state: language' $O/w4-broker.log && [ -n \"\$(val w4 tag)\" ]"

@@ -23,7 +23,7 @@ world_pipewire; testbus
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk $B/fakeaurora.apk
-timeout 60 bash $B/box.sh am config location put latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1 >> $O/drive.txt 2>&1
+timeout 60 bash $B/box.sh am config location put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1 >> $O/drive.txt 2>&1
 
 # the world's own values
 dumpsys package $H0 > $O/pkg-hello.txt 2>&1; dumpsys package $PF > $O/pkg-perftest.txt 2>&1
@@ -99,7 +99,7 @@ setting remember-on tapswitch 'Remember the size' $H0 remember null
 sleep 2; note "fullscreen remembering $(swtok 'Start in fullscreen')"
 setting fullscreen-off tapswitch 'Start in fullscreen' $H0 fullscreen null
 setting place-on tapswitch 'Remember the place' $H0 place null
-setting mouse-off tapswitch 'Mouse as touch' $H0 mouse null
+setting mouse-off tapswitch 'Mouse as touch' $H0 mouse 0
 setting gestures-on tapswitch 'Mouse shortcuts as touch gestures' $H0 gestures null
 tapswitch 'Debug app'; awaitv "gset debug_app" null 20; note "debug app off $(gset debug_app)"
 # Uninstall: Android's question, OK: the app is gone, its details close
@@ -123,21 +123,24 @@ radio 'From the system'; awaitv "cfg $P bar" system 20 && note "bar all system"
 # --- Devices: All features
 page devices de-; taprow all_features && waitany button1 10 && { shot features; tap id/button1; gone button1 && note "all features shown"; }
 
+# --- no download of the list of certificate logs: its service has no receiver for the daily alarm
+dumpsys activity broadcasts > $O/broadcasts.txt 2>&1
+
 # --- Google services: the question to set up microG, Not now
 page google go-; taprow microg_setup && waitany button2 10 && { shot microg; tap id/button2; gone button2 && note "microg not now"; }
 
-# --- Desktop integration: a folder, the background, Add widget
+# --- Desktop integration: a folder, the background
 page desktop dk-; note "downloads before $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" off 20 && note "downloads off"; sleep 1; note "downloads after $(txt folder_downloads | tr '\n' '|')"
 taprow folder_downloads; awaitv "cfg $P downloads" null 20 && note "downloads on"
 note "documents $(txt folder_documents | tr '\n' '|')"
 note "background at first $(cfg $P background) $(txt background_value)"
-taprow background_time; awaitv "cfg $P background" 1800 20; sleep 1; note "background middle $(txt background_value)|$(txt background_hint)"; shot background   # its middle: the sixth of eleven choices
-slide() { local v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/background_time)) l=$(xof background_time); sh input tap $(( ${v[0]} + $1 * (${v[0]} - l - $(( (${v[0]} - l) / 20 )) ) )) ${v[1]} >> $O/drive.txt 2>&1; }   # -1 | 1: a tap at its left, right end
-slide 1; awaitv "cfg $P background" always 20; sleep 1; note "background right $(txt background_value)|$(txt background_hint)"; shot background-always
-slide -1; awaitv "cfg $P background" 30 20; sleep 1; note "background left $(txt background_value)"
+slide() { local v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/background_time)) l=$(xof background_time); sh input tap $(( ${v[0]} + (2 * $1 - 11) * (${v[0]} - l) * 19 / 220 )) ${v[1]} >> $O/drive.txt 2>&1; }   # 0 to 11: a tap at that one of its twelve choices
+slide 6; awaitv "cfg $P background" 1800 20; sleep 1; note "background middle $(txt background_value)|$(txt background_hint)"; shot background
+slide 11; awaitv "cfg $P background" always 20; sleep 1; note "background right $(txt background_value)|$(txt background_hint)"; shot background-always
+slide 0; awaitv "cfg $P background" 0 20; sleep 1; note "background left $(txt background_value)|$(txt background_hint)"
 timeout 60 bash $B/box.sh am config put $P background 300 >> $O/drive.txt 2>&1
-taprow add_widget; sleep 2; note "add widget $(dumpsys activity activities 2> /dev/null | grep -m1 -oE 'ResumedActivity.*' | grep -oE '[a-z.]+/[A-Za-z.]+')"; shot widget; key 4; awaitv top $P 20
+for w in SHORTCUT APPWIDGET; do note "pin $w $(dumpsys package $P 2> /dev/null | grep -c "^ *android.content.pm.action.CONFIRM_PIN_$w:")"; done
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
 page location lo-
@@ -150,7 +153,7 @@ radio 'Place set by hand, also as GPS position'; field location_altitude 1234; a
 taprow location_remove; awaitv "loc latitude" '' 20 && note "place removed"; sleep 1; note "removed mode $(loc mode)"
 taprow location_map; sleep 2; v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/location_map)); sh input tap $((v[0] + 120)) $((v[1] + 60)) >> $O/drive.txt 2>&1
 sleep 2; note "map click $(loc latitude) $(loc longitude)"   # (beside the middle: the middle is the place before)
-taprow location_query && text Bern && taprow location_search; sleep 6; texts; note "search $(txt location_search_message | tr '\n' '|')"
+taprow location_query && text Copenhagen && taprow location_search; sleep 6; texts; note "search $(txt location_search_message | tr '\n' '|')"
 shot location-after
 
 # --- Performance and Troubleshooting with perftest running
@@ -175,9 +178,14 @@ note "after restart bar $(cfg $H0 bar) remember $(cfg $H0 remember) gestures $(c
 window anew 1200x1300; details hello; texts; note "anew: bar $(radioon 'With back button') remember $(switch 'Remember the size')"
 
 # --- German and Japanese: the world anew in the desktop's language
-for lg in de_CH ja_JP; do
+for lg in de_DE ja_JP; do
   WKEEP=1 world_stop; world_pipewire; testbus; LANG=$lg.UTF-8 LC_ALL=$lg.UTF-8 world_start "${SB_ARGS[@]}"
   window $lg 1200x1300; for p in $PAGES; do page $p $lg-; done
+done
+# languages with regional texts of their own (values-LANG-rREGION): the page Display
+for lg in de_CH de_AT pt_BR; do
+  WKEEP=1 world_stop; world_pipewire; testbus; LANG=$lg.UTF-8 LC_ALL=$lg.UTF-8 world_start "${SB_ARGS[@]}"
+  window $lg 1200x1300; page display $lg-
 done
 
 applog $P | grep -a -A3 'FATAL EXCEPTION' > $O/fatal.txt
@@ -194,7 +202,7 @@ chk "Apps: sorted by size (the largest first), then by name" "grep '^sort size: 
 chk "Apps: «Install APK» opens Android's file picker (DocumentsUI)" "st 'install apk: com.android.documentsui'"
 chk "Apps: «Get apps (Aurora Store)» asks first, «Not now» sets nothing up" "st 'get apps asks' && st 'get apps not now'"
 VN=$(sed -n 's/^ *versionName=//p' $O/pkg-hello.txt | head -1); VC=$(grep -o 'versionCode=[0-9]*' $O/pkg-hello.txt | head -1 | cut -d= -f2); TS=$(grep -o 'targetSdk=[0-9]*' $O/pkg-hello.txt | head -1 | cut -d= -f2)
-chk "an app's details: version ($VN ($VC)) and target SDK ($TS) as the package manager has them, never started yet: stopped" "st 'app version $VN ($VC)|target $TS|arch x86_64 (also contains ARM64)|status Enabled, stopped (not started since installation or force stop)|last never'"
+chk "an app's details: version ($VN ($VC)) and target SDK ($TS) as the package manager has them, never started yet: stopped" "st 'app version $VN ($VC)|target $TS|arch x86_64|status Enabled, stopped (not started since installation or force stop)|last never'"
 chk "... «Start» starts it; then its status is no more «stopped» and it has a last start" "st 'start: $H0' && grep -q '^after start status Enabled|last [A-Z][a-z]* [0-9]' $O/steps.txt"
 for k in bar window fullscreen remember place mouse gestures; do chk "... its setting $k: chosen, it is the app's in AppConfig" "st '$k set'"; done
 chk "... the debug app: Android's setting debug_app is the app" "st 'debug app $H0'"
@@ -228,18 +236,19 @@ for f in wifi bluetooth bluetooth_le camera.any camera camera.front microphone l
   e=No; grep -qE "^feature:android.(hardware|software).$f\$" $O/features.txt && e=Yes
   chk "Devices: the feature $f ($e) as the package manager has it" "[ \"\$(fv $f devices)\" = $e ]"; done
 chk "Devices: «All features» shows them" "st 'all features shown'"
-chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = 'Not needed now: no alarm is set, and AHL does not always keep running' ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
+chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = 'No, not needed' ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
+chk "no download of the list of certificate logs (Certificate Transparency)" "grep -q 'Action: \"android.intent.action.SCREEN_OFF' $O/broadcasts.txt && ! grep -q UPDATE_CT_LOGS $O/broadcasts.txt"
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
 chk "Desktop: how long AHL goes on without an open app: 5 minutes, then the slider's middle, right and left, and what it says" \
-  "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*do not arrive until' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && st 'background left 30 seconds'"
-chk "Desktop: «Add widget…» opens Android's widget picker" "st 'add widget com.android.settings/.AppWidgetPickActivity'"
+  "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*After that, no messages' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && grep -qE '^background left 0 seconds\|.+' $O/steps.txt"
+chk "it confirms pinned shortcuts, not widgets" "st 'pin SHORTCUT 1' && st 'pin APPWIDGET 0'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"
 chk "Location: accuracy and altitude typed in (the place's)" "st 'accuracy 500' && st 'altitude 1234'"
 chk "Location: «Remove place»: none, the mode the desktop's" "st 'place removed' && st 'removed mode desktop'"
-chk "Location: a click on the map sets the place there" "grep -qE '^map click -?[0-9]+\.[0-9]+ -?[0-9]+\.[0-9]+\$' $O/steps.txt && ! grep -q '^map click 46.94799' $O/steps.txt"
+chk "Location: a click on the map sets the place there" "grep -qE '^map click -?[0-9]+\.[0-9]+ -?[0-9]+\.[0-9]+\$' $O/steps.txt && ! grep -q '^map click 55.67599' $O/steps.txt"
 chk "Location: the search without a network says so" "st 'search Search failed: no connection to the server.|'"
 chk "Performance: perftest's values in their form (frames, memory, processor, start, window)" "fv 'Frames per second (now, average, 1 % low)' pf-performance | grep -qE '^[0-9]+ · [0-9.]+ · [0-9.]+\$' && fv 'Memory (PSS)' pf-performance | grep -qF ' (processes: ' && fv Processor pf-performance | grep -qF '% of a core' && fv 'Cold start (to the first frame)' pf-performance | grep -qE '^[0-9.]+ ms\$' && fv 'Window, scale, refresh rate' pf-performance | grep -qE '^[0-9]+ × [0-9]+ px · [0-9.]+× · [0-9.]+ Hz\$'"
 chk "Performance: the app's storage as the page Storage has it ($(fv 'Storage (app, data, cache)' pf-performance); $(stperf))" "[ \"\$(fv 'Storage (app, data, cache)' pf-performance)\" = \"\$(stperf)\" ]"
@@ -251,9 +260,12 @@ chk "Troubleshooting: the log's filter (perftest): only lines with it" "grep -qE
 chk "Troubleshooting: the error report of AHL saved through the desktop's file dialog (the world without an app)" "[ -n '$Z' ] && grep -q '\"target\": \"ahl\"' $O/report/*/manifest.json"
 chk "Storage: free space as df of the world's data, its folder, the apps' sum" "[ \"\$(fv 'Where AHL keeps the data' st-storage)\" = '$WH' ] && fv 'Free space on the disk' st-storage | grep -qE '^[0-9.]+ [kMGT]B free of [0-9.]+ [kMGT]B\$'"
 chk "Updates and About: AHL Settings' version ($SV) and the runtime ($RT); About: ART as the tree's build" "fv 'AHL Settings' up-updates | grep -qF '$SV (' && fv 'AHL Settings' ab-about | grep -qF '$SV (' && [ \"\$(fv Runtime up-updates)\" = '$RT' ] && [ \"\$(fv Runtime ab-about)\" = '$RT' ] && fv ART ab-about | grep -q \"^$(prop ro.build.id) (art \""
+DG=$(prop ro.ahl.build.digitalis); chk "About: Digitalis, the arm64 translator, as the tree's build ($DG)" "echo '$DG' | grep -qxE '[0-9a-f]{12}|none' && fv Digitalis ab-about | grep -qF '$DG'"
 chk "the world anew on its data: the settings stay (AppConfig, the details show them)" "st 'after restart bar back remember null gestures null' && st 'anew: bar on remember on'"
-for lg in de_CH:Anzeige:Geräte:Datenschutz ja_JP:ディスプレイ:デバイス:プライバシー; do IFS=: read l a b c <<< "$lg"
+for lg in de_DE:Anzeige:Geräte:Datenschutz ja_JP:ディスプレイ:デバイス:プライバシー; do IFS=: read l a b c <<< "$lg"
   chk "the pages in the desktop's language $l (the page names: $a, $b, $c)" "grep -qx 'page_display TextView $a' $O/texts-$l-display.txt && grep -qx 'page_devices TextView $b' $O/texts-$l-display.txt && grep -qx 'page_privacy TextView $c' $O/texts-$l-display.txt"; done
+for l in "de_DE Text- und Anzeigegröße" "de_CH Text- und Anzeigegrösse" "de_AT Text- und Anzeigegröße" "pt_BR Tamanho do texto e da tela"; do
+  chk "the page Display in the language as its region has it: $l" "grep -qF '${l#* }' $O/texts-${l%% *}-display.txt"; done
 chk "a screenshot of each page in English, German and Japanese" "[ \$(ls $O/shot-*.png | wc -l) -ge 39 ]"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 world_end

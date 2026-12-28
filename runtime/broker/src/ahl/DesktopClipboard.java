@@ -14,7 +14,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** The desktop's clipboard (wl_data_device). ClipboardService is unchanged and the world's only clipboard; the desktop's selection is one more participant in its clip, not a second store. */
 final class DesktopClipboard {
@@ -27,21 +26,42 @@ final class DesktopClipboard {
     private static final String PKG = "android";
     private static final String[] TEXT = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
     private static final String[] IMAGES = {"image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"};
+    /** An image's type as an app's provider tells it: one word the bridge can take (63 characters) */
+    private static final java.util.regex.Pattern IMAGE = java.util.regex.Pattern.compile("image/[A-Za-z0-9.+_-]{1,57}");
     private static final String URIS = "text/uri-list", TRANSFER = "application/vnd.portal.filetransfer";
 
     private static IClipboard clipboard;
-    private static final ExecutorService ONE = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "desktop-clipboard"); t.setDaemon(true); return t; });
+    private static final ExecutorService ONE = D.worker("desktop-clipboard");
+    /** changed() is waiting to run: it takes the clip there is then */
+    private static final java.util.concurrent.atomic.AtomicBoolean CHANGED = new java.util.concurrent.atomic.AtomicBoolean();
     // the desktop's selection taken last: the bridge tells it at each focus of a world window, the same one again is not taken again (a newer app clip stays) until the desktop has a new one
     private static String inKey;
     private static final java.util.List<android.net.Uri> inDocs = new java.util.ArrayList<>();
     private static ClipData out;
     private static Dbus outBus;
 
+    /** characters of HTML that Html.fromHtml is given: its time grows with the square of the tags */
+    private static final int MAX_HTML = 64 << 10;
+
+    /** The text of html; of a large one, or one Android's parser fails on, without its tags only */
+    static CharSequence plain(String html) {
+        if (html.length() <= MAX_HTML) try { return android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY); }
+        catch (RuntimeException | StackOverflowError e) { D.warn("desktop clipboard: HTML not understood: " + e); }
+        StringBuilder b = new StringBuilder();
+        boolean tag = false;
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c == '<') tag = true;
+            if (!tag) b.append(c);
+            if (c == '>') tag = false;
+        }
+        return b;
+    }
+
     static void start(Context ctx) throws android.os.RemoteException {
         clipboard = IClipboard.Stub.asInterface(android.os.ServiceManager.getService(Context.CLIPBOARD_SERVICE));
         clipboard.addPrimaryClipChangedListener(new IOnPrimaryClipChangedListener.Stub() {
-            @Override public void dispatchPrimaryClipChanged() { ONE.execute(DesktopClipboard::changed); }
+            @Override public void dispatchPrimaryClipChanged() { if (!CHANGED.getAndSet(true)) ONE.execute(DesktopClipboard::changed); }
         }, PKG, null, 0, Context.DEVICE_ID_DEFAULT);
         D.log("desktop clipboard: ClipboardService's clip and the desktop's selection (the Wayland bridge)");
     }
@@ -82,7 +102,7 @@ final class DesktopClipboard {
             String textType = first(TEXT, types);
             text = textType != null ? string(read(n, textType, MAX)) : null;
             html = types.contains("text/html") ? string(read(n, "text/html", MAX)) : null;
-            if (text == null && html != null) text = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+            if (text == null && html != null) text = plain(html).toString();
             imageType = first(IMAGES, types);
             image = imageType != null ? read(n, imageType, MAX_IMAGE) : null;
         }
@@ -201,12 +221,39 @@ final class DesktopClipboard {
         }
     }
 
+    /** A file of the clip: open if it is a regular one, and its bytes if it is an image */
+    private static final class ClipFile implements AutoCloseable {
+        android.os.ParcelFileDescriptor file;
+        byte[] image;
+        String imageType;
+        @Override public void close() throws java.io.IOException { if (file != null) file.close(); }
+    }
+
+    private static ClipFile open(android.content.ContentProviderClient c, android.net.Uri u, boolean wantsImage) throws Exception {
+        ClipFile r = new ClipFile();
+        android.os.ParcelFileDescriptor f = c.openFile(u, "r");
+        if (f == null) return r;
+        try {
+            String type = wantsImage ? c.getType(u) : null;
+            if (type != null && IMAGE.matcher(type).matches()) {
+                r.image = readAll(f, MAX_IMAGE);
+                if (r.image != null) r.imageType = type;
+            }
+            if (OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) { r.file = f; f = null; }
+        } finally { if (f != null) f.close(); }
+        return r;
+    }
+
     private static void changed() {
+        CHANGED.set(false);
         ClipData clip;
         try { clip = clipboard.getPrimaryClip(PKG, null, 0, Context.DEVICE_ID_DEFAULT); }
         catch (android.os.RemoteException | RuntimeException e) { D.warn("desktop clipboard: the clip: " + e); return; }
         if (clip == null) {
-            D.warn("desktop clipboard: the clip is empty or not readable: the desktop keeps its selection");
+            // cleared by an app, or by ClipboardService an hour after its last use: the desktop's copy of it goes too
+            D.log("desktop clipboard: the clip was cleared: a selection the desktop has of it goes");
+            out = null;
+            DesktopTasks.clip("clip clear", null);
             return;
         }
         if (clip == out) return;
@@ -214,31 +261,24 @@ final class DesktopClipboard {
         PersistableBundle x = clip.getDescription().getExtras();
         if (x != null && x.getBoolean(MARK)) return;
         if (outBus != null) { outBus.close(); outBus = null; }
+        final boolean secret = x != null && x.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE);
         StringBuilder text = new StringBuilder();
         String html = null, imageType = null;
         byte[] image = null;
         java.util.List<android.os.ParcelFileDescriptor> fds = new java.util.ArrayList<>();
         int files = 0;
+        final long end = android.os.SystemClock.uptimeMillis() + ProviderFiles.WAIT_MS;
         for (int i = 0; i < clip.getItemCount(); i++) {
             ClipData.Item it = clip.getItemAt(i);
             android.net.Uri u = it.getUri();
             if (u != null && "content".equals(u.getScheme())) {
-                files++;
-                try {
-                    android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
-                    String type = SystemServices.ctx.getContentResolver().getType(u);
-                    if (f != null && image == null && type != null && type.startsWith("image/")) {
-                        image = readAll(f, MAX_IMAGE);
-                        if (image != null) imageType = type;
-                    }
-                    if (f != null && OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) fds.add(f);
-                    else if (f != null) f.close();
-                } catch (java.io.IOException | ErrnoException | RuntimeException e) {
-                    D.warn("desktop clipboard: the clip's " + u + ": " + e);
-                }
+                final boolean wantsImage = image == null;
+                ClipFile f = ++files > ProviderFiles.MAX ? null : ProviderFiles.by(end, u, "desktop clipboard: the clip", c -> open(c, u, wantsImage));
+                if (f != null && f.image != null) { image = f.image; imageType = f.imageType; }
+                if (f != null && f.file != null) fds.add(f.file);
             }
             CharSequence t = it.getText();
-            if (t == null && it.getHtmlText() != null) t = android.text.Html.fromHtml(it.getHtmlText(), android.text.Html.FROM_HTML_MODE_LEGACY);
+            if (t == null && it.getHtmlText() != null) t = plain(it.getHtmlText());
             if (t == null && u != null && !"content".equals(u.getScheme())) t = u.toString();
             if (t == null) continue;
             if (text.length() > 0) text.append('\n');
@@ -273,9 +313,9 @@ final class DesktopClipboard {
             D.log("desktop clipboard: the clip to the desktop: " + t.length + " bytes of text" + (h.length > 0 ? ", " + h.length + " of HTML" : "")
                     + (exported > 0 ? ", " + exported + " files through the document portal" : "")
                     + (im.length > 0 ? ", an image " + imageType + " of " + im.length + " bytes" : "")
-                    + (files > exported ? " (" + (files - exported) + " files stay in the world)" : ""));
+                    + (files > exported ? " (" + (files - exported) + " files stay in the world)" : "") + (secret ? ", sensitive" : ""));
             DesktopTasks.clip("clip set " + t.length + " " + h.length + " " + ul.length + " " + k.length + " " + im.length
-                    + (im.length > 0 ? " " + imageType : ""), fd);
+                    + (secret ? " 1" : " 0") + (im.length > 0 ? " " + imageType : ""), fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
             D.warn("desktop clipboard: the clip to the desktop: " + e);
         } finally {

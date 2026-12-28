@@ -1,4 +1,4 @@
-# Smoke test "adbd" (sourced by pkg.sh): AOSP's adbd is a CTS test world's alone (tests/cts/adbd, in the tree's test part). Not in a normal world; not from a tree without the test part (the Flatpak's), whatever its environment says; in a test world an adb client gets shell, install, push, pull, logcat, the debuggable apps' JDWP and reboot, with the shell's rights and no port.
+# Smoke test "adbd" (sourced by pkg.sh): AOSP's adbd is a CTS test world's alone (tests/cts/adbd, in the tree's test part). Not in a normal world; not from a tree without the test part (the package's), whatever its environment says; in a test world an adb client gets shell, install, push, pull, logcat, the debuggable apps' JDWP and reboot, with the shell's rights and no port.
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
@@ -24,7 +24,7 @@ none() {   # TREE WHAT: no adbd, nothing of it
 $CLI boot; apps $T > $O/apps1.txt 2>&1
 none $T "a normal world of a test tree"
 stopworld
-# the tree as the Flatpak has it: without device/test
+# the tree as the package has it: without device/test
 # and broker/test
 N=$O/tree; mkdir -p $N/device $N/broker; for e in $T/*; do [ ${e##*/} = device ] || [ ${e##*/} = broker ] || ln -s $(readlink -f $e) $N/${e##*/}; done
 for d in device broker; do for e in $T/$d/*; do [ ${e##*/} = test ] || cp -a --reflink=auto $e $N/$d/; done; done

@@ -1,11 +1,11 @@
 #!/usr/bin/python3 -I
 """A desktop's system tray for the smoke tests, on their own session bus: org.kde.StatusNotifierWatcher with a host, which reads each item as Plasma does.
-Printed: "item SENDER PATH", "icon NAME found|missing" (looked for below the item's IconThemePath), "gone SENDER"; commands on stdin, for the last item:
+Printed: "item SENDER PATH", "icon NAME found|missing" (looked for below the item's IconThemePath), "gone SENDER", as it signals them "title TEXT", "tooltip TEXT", "layout updated"; commands on stdin, for the last item:
   menu           AboutToShow, GetLayout: "entry DEPTH enabled|disabled|separator|submenu LABEL" each, then "end"
   token TOKEN    ProvideXdgActivationToken
   click LABEL    the menu's Event "clicked"; "clicked LABEL" or "no entry LABEL"
 usage: trayhost.py    (ends with stdin)"""
-import glob, os, sys
+import glob, sys
 from gi.repository import Gio, GLib
 
 W = 'org.kde.StatusNotifierWatcher'
@@ -16,7 +16,7 @@ XML = """<node><interface name="org.kde.StatusNotifierWatcher">
  <signal name="StatusNotifierItemRegistered"><arg type="s"/></signal><signal name="StatusNotifierHostRegistered"/></interface></node>"""
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 loop = GLib.MainLoop()
-item, entries = [], {}
+item, entries, said = [], {}, {}
 def out(*a): print(*a, flush=True)
 def ask(path, itf, method, args, then):
     def done(c, r):
@@ -30,12 +30,20 @@ def shown(p):
     d, n = p['IconThemePath'], p['IconName']
     out('icon', n, 'found' if d and glob.glob(d + '/hicolor/*/apps/' + n + '.svg') else 'missing', 'menu only' if p['ItemIsMenu'] else '')
 
+def gone(c, n):
+    out('gone', n)
+
 def call(c, sender, path, itf, method, args, inv):
     inv.return_value(None)
     if method != 'RegisterStatusNotifierItem': return
     item[:] = [sender, args.unpack()[0]]
     out('item', *item)
-    Gio.bus_watch_name_on_connection(bus, sender, 0, None, lambda c, n: out('gone', n))
+    def told(c, n, path, itf, sig, args):
+        what = {'NewTitle': 'Title', 'NewToolTip': 'ToolTip'}.get(sig)
+        if sig == 'LayoutUpdated': out('layout updated')
+        elif what: ask(path, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.kde.StatusNotifierItem', what)), lambda r: out(what.lower(), r[0] if what == 'Title' else r[0][2]))
+    bus.signal_subscribe(sender, None, None, None, None, 0, told)
+    Gio.bus_watch_name_on_connection(bus, sender, 0, None, gone)
     ask(item[1], 'org.freedesktop.DBus.Properties', 'GetAll', GLib.Variant('(s)', ('org.kde.StatusNotifierItem',)), shown)
 
 def get(c, sender, path, itf, name):
@@ -48,8 +56,9 @@ def layout(r):
         i, p, below = e
         if depth:
             label = p.get('label', '').replace('__', '_')
+            said[i] = p.get('enabled', said.get(i, True))   # as Plasma: what an entry said once holds until it says otherwise
             entries[label] = i
-            out('entry', depth, 'separator' if p.get('type') == 'separator' else 'submenu' if below else 'enabled' if p.get('enabled', True) else 'disabled', label)
+            out('entry', depth, 'separator' if p.get('type') == 'separator' else 'submenu' if below else 'enabled' if said[i] else 'disabled', label)
         for b in below: walk(b, depth + 1)
     walk(r[1], 0)
     out('end')

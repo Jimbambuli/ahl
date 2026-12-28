@@ -13,7 +13,7 @@ as() { local u=$1 g=$2; shift 2
     11< <(grep -v "^$N:" /etc/passwd; echo "$N:x:$u:$g::$HOME:/bin/bash") 12< <(grep -vE "^$N:|^[^:]*:[^:]*:$g:" /etc/group; echo "$N:x:$g:"); }
 # part UID GID NAME WHAT: a part's script under that uid
 part() { local d=$O/$3-$1 l=$LANG r s
-  s=("$B/$3.sh" "$T" "$d"); [ $3 != pkg ] || { d=$O/p$1; s=("$B/pkg.sh" "$T" "$d" "$B/pkgtest.sh"); l=de_CH.UTF-8; }   # (p: its data directory is below, whose path may have 78 bytes)
+  s=("$B/$3.sh" "$T" "$d"); [ $3 != pkg ] || { d=$O/p$1; s=("$B/pkg.sh" "$T" "$d" "$B/pkgtest.sh"); l=de_DE.UTF-8; }   # (p: its data directory is below, whose path may have 78 bytes)
   mkdir -p $d; as $1 $2 env LANG=$l bash "${s[@]}" > $d.txt 2>&1; r=$?
   chk "uid $1: $4 ($3)$([ $r = 0 ] || grep -h '^FAIL' $d.txt | sort -u | head -3 | sed 's/^FAIL/;/' | cut -c1-120 | tr '\n' ' ')" "[ $r = 0 ]"; }
 # the library alone (jni/ids_device.c): KERNEL-UID's file, a file of another user, a change of owner to the system's and to an app's uid

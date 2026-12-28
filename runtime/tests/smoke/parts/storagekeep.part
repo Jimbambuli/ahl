@@ -1,0 +1,9 @@
+# smoke part storagekeep: the shared storage's program killed while an app writes and a download runs: nothing answered is lost (storagekeep.sh)
+group=2
+order=297
+limit=460   # s, guard's bound (default 300)
+files="storagekeep.sh nmfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-storagekeep
+  if guard $O env bash $TREE/broker/storagekeep.sh $TREE $O > $O.txt 2>&1; then echo "storagekeep ok $(( $(date +%s)-T0 )) s ($O)"; else echo "storagekeep FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed storagekeep; fi
+}

@@ -1,4 +1,4 @@
-/* Test program of the smoke part devhal (tests/smoke/devhal.sh), not part of the device world (components/device.sh puts it into test/, which the Flatpak does not ship): the preloaded libahl_d_prio and libahl_d_owner resolve the C library's functions while single-threaded, never at a call.
+/* Test program of the smoke part devhal (tests/smoke/devhal.sh), not part of the device world (components/device.sh puts it into test/, which the package does not have): the preloaded libahl_d_prio and libahl_d_owner resolve the C library's functions while single-threaded, never at a call.
  * The program is the first object of the symbol lookup, so its dlsym is the one they call; it counts calls before and after main and answers them with functions that refuse as a sandbox' kernel does, so each library's deviation is seen too.
  * Output: one line per function ("NAME: rc N"), then "dlsym: before main N, after M". Exit 0 if no call came after main began and every refused call succeeded. */
 #define _GNU_SOURCE

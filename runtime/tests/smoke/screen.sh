@@ -70,8 +70,12 @@ n=$((n + 1)); desk lock true
 chk "... locked: Android's display asleep, the inhibitor ends" "untilc '$OFF' $n 20 && [ \"\$(wake)\" = Asleep ] && untildc '$END' 1 20"
 desk lock false
 chk "... unlocked: the display on, the desktop's idle inhibited again" "untilc '$ON' $n 20 && untildc '$INH' 2 20"
-sh activity force-stop $P
-chk "the app closed: the inhibitor ends" "untildc '$END' 2 20 && [ \$(dcnt '$INH') = 2 ]"
+pkill -KILL -s $BW -x ahl_desktop; I=3
+chk "the desktop helper ended (as if it crashed), its next one runs: the desktop's idle inhibited again" "untildc '$INH' 3 30"
+if [ $DESK = gnome ]; then desk portal new; I=4
+  chk "another xdg-desktop-portal: the desktop's idle inhibited there" "untildc '$INH' 4 30"; fi
+sleep 2; sh activity force-stop $P
+chk "the app closed: the inhibitor ends, and there was one at a time" "untildc '$END' 2 20 && [ \$(dcnt '$INH') = $I ]"
 dumpsys power > $O/power.txt 2>&1
 
 if [ $DESK = kde ]; then   # the product's settings upgrade (ahl.SettingsUpgrade)

@@ -1,4 +1,5 @@
 # world.sh: the smoke parts' driver on the device world, sourced by a part's script: the world in a sandbox as ahl's, with or without a test desktop session, driven by AOSP's own means (cmd package/activity/input/window, dumpsys gfxinfo), no hooks in apps.
+# env AHL_TEST_COMPOSITOR=mutter (desktop): GNOME's compositor instead of KWin (parts with input and screenshot below).
 # env WORLD_SCALE, WORLD_OUTPUT (desktop): scale and WxH (default 1600x1400) of KWin's virtual output.
 # usage: . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"; then world_start [BWRAP-ARGS...], steps, world_stop, chk ..., world_end.
 # Views carry no text (WindowManager's dump omits it, no accessibility service); a view is named by resource id (id/NAME, PACKAGE:id/NAME) or class#number (Button#2).
@@ -24,6 +25,7 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
     unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
     unset XDG_DOWNLOAD_DIR XDG_DOCUMENTS_DIR XDG_PICTURES_DIR XDG_MUSIC_DIR XDG_VIDEOS_DIR; export XDG_CONFIG_HOME=$O/home/.config   # never the user's folders
   fi
+  export AHL_LOGS=${AHL_LOGS-verbose}   # as build sets it: a part started alone reads the same lines
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
   trap world_reap EXIT
 }
@@ -52,7 +54,7 @@ world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime
 
 world_bus() {   # a session bus of the test's own with its socket in OUTDIR, which the world's sandbox binds (the test session's bus
   # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it; ends in world_stop
-  rm -f $O/bus.txt; dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
   await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }
@@ -62,14 +64,20 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
+    if [ "$AHL_TEST_COMPOSITOR" = mutter ]; then   # GNOME's compositor, its seat over a remote desktop session (world_seat)
+      mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings; world_prio
+      GSETTINGS_BACKEND=keyfile "${WP[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlworld --virtual-monitor $WORLD_OUTPUT@60 > $O/kwin.log 2>&1 & KP=$!
+    else
     world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} > $O/kwin.log 2>&1 & KP=$!
+    fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld
+    [ "$AHL_TEST_COMPOSITOR" != mutter ] || world_seat
     [ -z "$WORLD_SCALE" ] || kscreen-doctor output.1.scale.$WORLD_SCALE > $O/scale.txt 2>&1   # the output's scale (the desktop's display settings), before the world
   fi
-  local SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
+  local SB=($T/bin/bwrap --allow-new-privs --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-    --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+    --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
     --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as ahl's world_sandbox; the starter app: its stand-in
   for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
   SB+=("$@")   # after the tree: a part's own binds may lie over a file of it
@@ -85,6 +93,25 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
 }
 
+world_seat() {   # Mutter's seat and screenshots (mutterseat.py) over a private PipeWire
+  pw_private $O; PWS="$PW_D $PW_W"; mkfifo $O/seat.in
+  AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & exec 7> $O/seat.in
+  await 10 grep -q '^ready' $O/seat.txt
+}
+# input STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS, on the test desktop's seat (screenshot pixels, scale 1)
+input() {
+  [ "$AHL_TEST_COMPOSITOR" = mutter ] || { $T/own/bin/fakein "$@"; return; }
+  local a=() n=$(grep -c '^done' $O/seat.txt)
+  while [ $# -gt 0 ]; do case $1 in sleep) a+=("sleep $2"); shift 2;; *) a+=("$1 $2 $3"); shift 3;; esac; done
+  printf '%s\n' "${a[@]}" >&7; await 60 seat_done $((n + ${#a[@]}))
+}
+seat_done() { [ $(grep -c '^done' $O/seat.txt) -ge $1 ]; }
+# screenshot FILE of the test desktop
+screenshot() {
+  [ "$AHL_TEST_COMPOSITOR" = mutter ] || { spectacle -b -n -f -o $1 > /dev/null 2>&1; return; }
+  local n=$(grep -c '^done' $O/seat.txt); echo "shot $1" >&7; await 30 seat_done $((n + 1))
+}
+
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (uid 2000)
 dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
 install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
@@ -94,6 +121,12 @@ applog() { cat $WL/$1.log $WL/$1.*.log 2>/dev/null; }   # PACKAGE: its processes
 await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.1; done; }
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
+
+# helper_end HELPER SERVICE: SIGKILL to a HAL's helper of this world (as if it crashed); whether the HAL ended with it and both started again
+helper_end() {
+  local n=$(grep -c "hals: started $2 " $O/broker.log) p=$(pgrep -s $BW -x $1); [ -n "$p" ] || return 1
+  kill -KILL $p; await 60 started_after "$2" $n && await 10 pgrep -s $BW -x $1 > /dev/null; }
+started_after() { [ $(grep -c "hals: started $1 " $O/broker.log) -gt $2 ]; }
 
 # app_kill PACKAGE: SIGKILL to that app's process of this world alone (a descendant of its sandbox), as the kernel's when memory runs out
 app_kill() {
@@ -131,6 +164,7 @@ chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1"
 world_stop() {   # the world ends, and with it every process of the test (the desktop session's KWin too); WKEEP=1: its data stays for a restart
   touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
+  [ ! -p $O/seat.in ] || exec 7>&-
   [ -n "$KP" ] && { kill $KP 2>/dev/null; wait $KP 2>/dev/null; }; rm -f $O/done
   [ -n "$PWS" ] && { kill $PWS 2>/dev/null; wait $PWS 2>/dev/null; }
   [ -n "$WBD" ] && { kill $WBD 2>/dev/null; wait $WBD 2>/dev/null; }

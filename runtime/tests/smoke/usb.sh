@@ -61,6 +61,8 @@ mark; c remove A; step detached 'USB detached 1209:7a01'
 c $(dev Z $DZ 006 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a03 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testdevice\x20Z')
 step attached 'USB attached 1209:7a03'; since > $O/a-hotplug.txt
 run after list
+# the desktop helper ends (as if it crashed): the next one's connection gets a session of its own, and the devices come again
+mark; pkill -KILL -s $BW -x ahl_desktop; step helper 'USB attached 1209:7a03' 30; sleep 1; calls CreateSession > $O/a-helper-sessions.txt
 dumpsys usb > $O/a-dumpsys-usb.txt 2>&1
 # questions that end without the user's answer
 fds() { local n=0 f; for f in $(for p in $(pgrep -s $BW); do echo /proc/$p/fd/*; done); do [ "$(readlink $f 2>/dev/null)" = $O/dev/$1.bin ] && n=$((n + 1)); done; echo $n; }   # descriptors of a device's file
@@ -144,6 +146,7 @@ chk "the portal goes while a dialog is open: one answer (not granted); it comes 
 chk "no thread waits for a question (usb-acquired)" "[ \$(cat $O/a-threads.txt) = 0 ]"
 chk "AHL ends while a dialog is open: the portal closes the request of the client that went, the world ends at once" \
   "grep -q '^client gone, request open Z\$' $FB && [ \$(cat $O/a-stop-s.txt) -le 20 ]"
+chk "the desktop helper ends, the next one's connection gets a session: its devices again" "stepped helper && [ \"\$(cat $O/a-helper-sessions.txt)\" = 2 ]"
 chk "devices that go and come: DETACHED, ATTACHED, the list" "has after 'USB devices 2' && has after 'USB device 1209:7a03 .* configs 0' && ! has after '1209:7a01|1209:7a02'"
 chk "world 2: the machine's portal has its USB portal" "grep -q 'org.freedesktop.portal.Usb' $O/b-introspect.txt"
 chk "world 2: the machine's portal lets a host program enumerate the machine's devices: the feature, devices of sysfs, no root hub, no dialog" \

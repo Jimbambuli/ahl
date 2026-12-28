@@ -1,23 +1,19 @@
 // LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; box.sh appzygote): the app's sandbox
-// has no capabilities and maps one uid, so calls AOSP's zygote makes as root are reported as success without effect
+// maps one uid and gives only the zygote two capabilities (box.sh; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
-// PR_SET_DUMPABLE 1 (stays not dumpable: a dumpable process is open to any peer holding a pidfd of it), capset, chown,
+// PR_SET_DUMPABLE 1 of an isolated process while it is specialized, capset, chown,
 // chmod on read-only mounts.
 // SO_PEERCRED of the world's processes (outside the sandbox's pid namespace, this user's, at a socket with a path) reads as the
 // system's uid 1000 (the user namespace maps one uid); any other peer outside is nobody, a socket without a peer has uid -1.
 // Isolated processes report their isolated uid, get their own broker socket /dev/socket/isolated/UID and are confined by
-// jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process.
-// Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable).
-// AHL_SYS/AHL_STORE_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
+// jni/seal.h (seccomp + highest Landlock ABI); an app's child zygote is confined like an isolated process. Both stay not dumpable; any other
+// process is so only until its own prctl, as on a device.
+// Each forked process hands its /proc/self/smaps over on /dev/socket/ahl_smaps (ahl.ProcessMemory; it is not dumpable at its start).
+// AHL_SYS/AHL_STORE_FD/AHL_HANDED_FD: Landlock layer limiting /sys (seal_sys_view). AHL_UIDS: shared sandbox of the system's packages,
 // where each process reports its uid and uses /dev/socket/uid/UID. AHL_ZYGOTE_SOCKETS: make init's zygote sockets here.
 // binfmt_misc entries of the native bridge are applied at libc's execve (the world may not register with the kernel).
-// Inside a Flatpak, views set by the sandbox:
-//   AHL_UID    the app's uid for getuid() & co and the peer's credentials (the portal maps no uid)
-//   AHL_WORLD  the device world's real directory: readlink of /proc/self/fd/N gives device paths (/system/...)
-//   AHL_CODE   the real directory of /data/app; AHL_DATA the app's root directory for /data
-//   the links  the shared storage's per-app directories are symlinks here; AHL_LINKS (DEV=REAL, one per line) passes the list on
-// Programs run by a process here get these views in their environment.
 #define _GNU_SOURCE
+#include <signal.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -51,6 +47,7 @@ static uint32_t told;   // one bit per deviation already reported
 static struct {
     ssize_t (*readlink)(const char*, char*, size_t);
     ssize_t (*readlinkat)(int, const char*, char*, size_t);
+    char* (*getcwd)(char*, size_t);
     int (*connect)(int, const struct sockaddr*, socklen_t);
     int (*unshare)(int);
     int (*mount)(const char*, const char*, const char*, unsigned long, const void*);
@@ -77,6 +74,7 @@ static int32_t resolved;
 
 static void resolve_next(void) {
     next.readlink = (ssize_t (*)(const char*, char*, size_t))dlsym(RTLD_NEXT, "readlink");
+    next.getcwd = (char* (*)(char*, size_t))dlsym(RTLD_NEXT, "getcwd");
     next.readlinkat = (ssize_t (*)(int, const char*, char*, size_t))dlsym(RTLD_NEXT, "readlinkat");
     next.connect = (int (*)(int, const struct sockaddr*, socklen_t))dlsym(RTLD_NEXT, "connect");
     next.unshare = (int (*)(int))dlsym(RTLD_NEXT, "unshare");
@@ -113,20 +111,13 @@ static int32_t refused(int32_t rc) { return rc != 0 && (errno == EPERM || errno 
 static int32_t isolated = -1;   // the isolated uid of this process, or -1
 static int32_t child_zygote;    // an app's child zygote, confined (selinux_android_setcontext)
 static int32_t devnull = -1;    // there: /dev/null for reading and writing (null_again), or -1
-static int32_t app_uid = -1;    // AHL_UID (Flatpak), or -1
 static int32_t shared;          // AHL_UIDS: the sandbox of the system's packages
 static int32_t own_uid = -1;    // there: the uid this process was specialized to, or -1 (the zygote)
 static int32_t own_gid = -1;
-static char world[256];         // AHL_WORLD (Flatpak), or empty
-static size_t world_len;
-static char code[256];          // AHL_CODE (Flatpak), or empty
-static size_t code_len;
-static char data[256];          // AHL_DATA (Flatpak), or empty
-static size_t data_len;
-
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
-static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
+static int32_t specialized;   // the uid change of the zygote's specialization was made
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS) or a process it forked
+static int32_t in_context;   // ... and is over: the app's code follows
 static pid_t smaps_handed_over;  // the process that handed over its smaps (a fork has another pid)
 
 // Properties read otherwise than the view has them: init.svc.adbd (JDWP) and odsign.verification.success (AndroidRuntime reads it before trusting the ART APEX data); name -> value plus a stand-in prop_info
@@ -221,9 +212,9 @@ static void isolate(uid_t u) {
         fprintf(stderr, "ahl-appzygote: isolated uid %u: no list of isolated_app's property areas (%s): ends\n", (uint32_t)u, ISOLATED_PROPS);
         _exit(127);
     }
-    const char* sockets[] = {sock, "/dev/socket/logdw", "/dev/socket/tombstoned_java_trace"};
+    const char* sockets[] = {sock, "/dev/socket/logdw", "/dev/socket/tombstoned_java_trace", "/dev/socket/tombstoned_crash"};
     if (devnull >= 0) { close(devnull); devnull = -1; }   // forked from an app's child zygote (above)
-    confine(what, sockets, 3, NULL, NULL);
+    confine(what, sockets, 4, NULL, NULL);
     isolated = (int32_t)u;
     // the areas isolated_app does not read are unmapped, as after setcon
     if (NEXT(properties_init) == NULL || next.properties_init() != 0) {
@@ -252,17 +243,37 @@ int __open_2(const char* p, int flags) {
     const int32_t fd = null_again(p, flags);
     return fd != -2 ? fd : NEXT(open_2)(p, flags);
 }
+// AOSP's zygote had two capabilities (box.sh) and has given them up for this process by now, also from the bounding set; one that has any ends
+static void none_left(void) {
+    struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct c[2] = {{0}};
+    uint32_t left = syscall(SYS_capget, &h, c) != 0 ? 1 : c[0].effective | c[0].permitted | c[0].inheritable | c[1].effective | c[1].permitted | c[1].inheritable;
+    for (int32_t i = 0, b; (b = NEXT(prctl)(PR_CAPBSET_READ, i, 0, 0, 0)) >= 0; i++) left |= (uint32_t)b;
+    if (left == 0) return;
+    if (NEXT(log_print) != NULL) next.log_print(6 /* ANDROID_LOG_ERROR */, "ahl-appzygote", "pid %d kept capabilities: ends", getpid());
+    _exit(1);
+}
 int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo, const char* name) {
-    if (zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, "app_zygote", 10) == 0 && (seinfo[10] == '\0' || seinfo[10] == ':')) {
-        const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket", "/dev/socket/tombstoned_java_trace"};
+    const int32_t app_zygote = zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, "app_zygote", 10) == 0 && (seinfo[10] == '\0' || seinfo[10] == ':');
+    if (app_zygote) {   // AOSP leaves it CAP_SETPCAP of its zygote's; the app's code runs in it and its forks have nothing to drop
+        struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
+        struct __user_cap_data_struct none[2] = {{0}};
+        syscall(SYS_capset, &h, none);
+    }
+    if (zygote_process) none_left();
+    if (app_zygote) {
+        const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket", "/dev/socket/tombstoned_java_trace", "/dev/socket/tombstoned_crash"};
         devnull = NEXT(open)("/dev/null", O_RDWR | O_CLOEXEC);
-        confine("app zygote", sockets, 5, CHILD_SOCKETS, PROPS);
+        // a debuggable app's was made dumpable by its specialization
+        if (NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) { fprintf(stderr, "ahl-appzygote: app zygote: PR_SET_DUMPABLE 0 failed: ends\n"); _exit(127); }
+        confine("app zygote", sockets, 6, CHILD_SOCKETS, PROPS);
         child_zygote = 1;
         char m[200], r[150];
         seal_report(r, sizeof(r));
         snprintf(m, sizeof(m), "app zygote of uid %u: confined as its isolated processes, %s", (uint32_t)uid, r);
         tell(17, m);
     }
+    in_context = 1;
     return NEXT(setcontext) != NULL ? next.setcontext(uid, system_server, seinfo, name) : 0;
 }
 
@@ -292,6 +303,8 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     }
     if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
+    in_context = 0;   // a child zygote's fork has the zygote's
+    unsetenv("AHL_WEBVIEW_ADDRESS");   // the zygote's alone (frameworks/base webview-address-of-the-world)
     own_value[ODSIGN][0] = '\0';   // the zygote's alone (above)
     // the shared sandbox runs as the system's uid: a process specialized to it (Settings, KeyChain) still needs its uid's broker socket
     if (rc == 0 && shared && own_uid < 0 && !is_isolated(r)) own_uid_is(r);
@@ -305,55 +318,10 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     errno = 0;
     return 0;
 }
-uid_t getuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : app_uid >= 0 ? (uid_t)app_uid : (uid_t)syscall(SYS_getuid); }
-uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : app_uid >= 0 ? (uid_t)app_uid : (uid_t)syscall(SYS_geteuid); }
-gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getgid); }
-gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getegid); }
-
-// the sandbox's links where a device has directories: REAL the kernel's target name, DEV the device path
-struct dir_link { char* real; size_t real_len; char* dev; size_t dev_len; };
-static struct dir_link* links;
-static size_t n_links;
-
-static int32_t add_link(const char* real, size_t real_len, const char* dev, size_t dev_len) {
-    struct dir_link* l = realloc(links, (n_links + 1) * sizeof(*links));
-    if (l == NULL) return -1;
-    links = l;
-    l += n_links;
-    l->real = strndup(real, real_len); l->real_len = real_len; l->dev = strndup(dev, dev_len); l->dev_len = dev_len;
-    if (l->real == NULL || l->dev == NULL) return -1;
-    n_links++;
-    return 0;
-}
-static void list_links(const char* dir) {
-    DIR* d = opendir(dir);
-    if (d == NULL) return;
-    for (struct dirent* e; (e = readdir(d)) != NULL;) {
-        char dev[PATH_MAX], name[40], real[PATH_MAX];
-        struct stat st;
-        if (e->d_name[0] == '.' || snprintf(dev, sizeof(dev), "%s/%s", dir, e->d_name) >= (int)sizeof(dev)) continue;
-        if (e->d_type != DT_LNK && (e->d_type != DT_UNKNOWN || lstat(dev, &st) != 0 || !S_ISLNK(st.st_mode))) continue;
-        const int32_t fd = open(dev, O_PATH | O_CLOEXEC);   // what the link leads to, as the kernel names it
-        if (fd < 0) continue;
-        snprintf(name, sizeof(name), "/proc/self/fd/%d", fd);
-        const ssize_t r = NEXT(readlinkat)(AT_FDCWD, name, real, sizeof(real) - 1);   // the kernel's name (descriptor_path)
-        close(fd);
-        if (r <= 1 || real[0] != '/') continue;
-        if (add_link(real, (size_t)r, dev, strlen(dev)) != 0) break;
-    }
-    closedir(d);
-}
-// the zygote's list as a program gets it (AHL_LINKS)
-static void read_links(const char* v) {
-    while (*v != '\0') {
-        const char* end = strchr(v, '\n');
-        const size_t n = end != NULL ? (size_t)(end - v) : strlen(v);
-        const char* eq = memchr(v, '=', n);
-        if (eq != NULL && eq != v && eq[1] == '/' && add_link(eq + 1, n - (size_t)(eq + 1 - v), v, (size_t)(eq - v)) != 0) return;
-        v += n;
-        if (*v == '\n') v++;
-    }
-}
+uid_t getuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : (uid_t)syscall(SYS_getuid); }
+uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (uid_t)own_uid : (uid_t)syscall(SYS_geteuid); }
+gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : (gid_t)syscall(SYS_getgid); }
+gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : (gid_t)syscall(SYS_getegid); }
 
 // a uid's hidden directory of the shared storage (box.sh appzygote): .../Android/.uid-UID/TYPE/PKG is .../Android/TYPE/PKG on a device
 static size_t storage_path(const char* real, size_t len, char* out) {
@@ -371,39 +339,10 @@ static size_t storage_path(const char* real, size_t len, char* out) {
     return keep + (len - i);
 }
 
-// the device path of REAL (LEN bytes) in the world, app code, /data or a link target, into OUT (PATH_MAX); 0 if none (longest directory wins)
-static size_t device_path(const char* real, size_t len, char* out) {
-    const char* dev = NULL;
-    size_t best = 0, dev_len = 0;
-    uint32_t what = 0;
-    if (world_len != 0 && len > world_len && memcmp(real, world, world_len) == 0 && real[world_len] == '/') { best = world_len; dev = ""; what = 11; }
-    // the registry (a privileged app's /data/app), the rest of /data
-    const struct { const char* real; size_t len; const char* dev; } dirs[] = {{code, code_len, "/data/app"}, {data, data_len, "/data"}};
-    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
-        const size_t l = dirs[i].len;
-        if (l <= best || len < l || memcmp(real, dirs[i].real, l) != 0 || (len > l && real[l] != '/')) continue;
-        best = l; dev = dirs[i].dev; dev_len = strlen(dev); what = 15;
-    }
-    for (size_t i = 0; i < n_links; i++) {
-        const size_t l = links[i].real_len;
-        if (l <= best || len < l || memcmp(real, links[i].real, l) != 0 || (len > l && real[l] != '/')) continue;
-        best = l; dev = links[i].dev; dev_len = links[i].dev_len; what = 16;
-    }
-    // /data itself links to the registry's directory (box.sh): the guest linker finds an arm64 program's section by realpath("/data")
-    const char* top = strrchr(code, '/');
-    if (dev == NULL && top != NULL && len == (size_t)(top - code) && memcmp(real, code, len) == 0) { memcpy(out, "/data", 5); return 5; }
-    if (dev == NULL) return storage_path(real, len, out);
-    if (dev_len + (len - best) >= PATH_MAX) return 0;
-    memcpy(out, dev, dev_len);
-    memcpy(out + dev_len, real + best, len - best);
-    tell(what, what == 11 ? "readlink of a descriptor in the device world gives its device path"
-               : what == 15 ? "readlink of a descriptor in the app's code or data gives its device path"
-               : "readlink of a descriptor in a directory the sandbox links gives its device path");
-    return dev_len + (len - best);
-}
+// The shared sandbox only: an app's own sandbox has these directories as mounts, whose names the kernel gives.
 // readlink of /proc/self/fd/N: the descriptor's device path, cut to BUF as the kernel cuts; the kernel's own name is read via libc's readlinkat (which is hooked here)
 static ssize_t descriptor_path(const char* p, char* buf, size_t n, ssize_t r) {
-    if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
+    if (!shared || r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
     char real[PATH_MAX], dev[PATH_MAX];
     const char* name = buf;
     if ((size_t)r == n) {
@@ -411,7 +350,7 @@ static ssize_t descriptor_path(const char* p, char* buf, size_t n, ssize_t r) {
         if (r <= 0) return r;
         name = real;
     }
-    size_t len = device_path(name, (size_t)r, dev);
+    size_t len = storage_path(name, (size_t)r, dev);
     if (len == 0) return (size_t)r < n ? r : (ssize_t)n;
     if (len > n) len = n;
     memcpy(buf, dev, len);
@@ -421,6 +360,22 @@ ssize_t readlink(const char* p, char* buf, size_t n) { return descriptor_path(p,
 ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
     const ssize_t r = NEXT(readlinkat)(dir, p, buf, n);
     return r > 0 && (dir == AT_FDCWD || p[0] == '/') ? descriptor_path(p, buf, n, r) : r;
+}
+// the working directory by its device path, as the descriptors' (a game's archive reader cuts the path it named off getcwd's)
+char* getcwd(char* buf, size_t n) {
+    if (!shared) return NEXT(getcwd)(buf, n);
+    char real[PATH_MAX], dev[PATH_MAX];
+    if (NEXT(getcwd)(real, sizeof(real)) == NULL) return NULL;
+    const char* p = real;
+    size_t len = strlen(real);
+    const size_t l = storage_path(real, len, dev);
+    if (l != 0) { p = dev; len = l; }
+    if (buf != NULL && n == 0) { errno = EINVAL; return NULL; }
+    if (n != 0 && n <= len) { errno = ERANGE; return NULL; }
+    if (buf == NULL && (buf = malloc(n != 0 ? n : len + 1)) == NULL) return NULL;
+    memcpy(buf, p, len);
+    buf[len] = '\0';
+    return buf;
 }
 
 // JDWP transport of a debuggable app only: adbd's abstract "jdwp-control" socket is the broker's /dev/socket/jdwp-control; init.svc.adbd reads running; the connected descriptor is tracked by inode
@@ -481,8 +436,9 @@ int prctl(int op, ...) {
     unsigned long a2 = va_arg(ap, unsigned long), a3 = va_arg(ap, unsigned long), a4 = va_arg(ap, unsigned long), a5 = va_arg(ap, unsigned long);
     va_end(ap);
     int (*f)(int, ...) = NEXT(prctl);
-    if (op == PR_SET_DUMPABLE && a2 != 0 && specialized) {
-        tell(13, "prctl(PR_SET_DUMPABLE, 1) after the specialization: the process stays not dumpable, reported as done");
+    // seal.h's filter refuses it; AOSP's zygote ends a process it cannot make dumpable (profileable apps)
+    if (op == PR_SET_DUMPABLE && a2 != 0 && isolated >= 0 && !in_context) {
+        tell(13, "prctl(PR_SET_DUMPABLE, 1) in an isolated process' specialization: it stays not dumpable, reported as done");
         return 0;
     }
     int32_t rc = f(op, a2, a3, a4, a5);
@@ -494,6 +450,10 @@ int prctl(int op, ...) {
     return 0;
 }
 static int32_t owner_kept(int32_t rc) {
+    if (!shared && !specializing()) {   // an app's own call: the kernel's refusal, as a device's (an id its user namespace has not: EINVAL)
+        if (rc != 0 && errno == EINVAL) errno = EPERM;
+        return rc;
+    }
     if (!refused(rc) && !(rc != 0 && errno == EROFS)) return rc;
     tell(7, "chown refused by the sandbox or a read-only mount, owner kept, reported as done");
     errno = 0;
@@ -504,7 +464,7 @@ int lchown(const char* p, uid_t u, gid_t g) { return owner_kept(NEXT(lchown)(p, 
 int fchown(int fd, uid_t u, gid_t g) { return owner_kept(NEXT(fchown)(fd, u, g)); }
 int chmod(const char* p, mode_t m) {
     int32_t rc = NEXT(chmod)(p, m);
-    if (rc == 0 || errno != EROFS) return rc;
+    if (rc == 0 || errno != EROFS || (!shared && !specializing())) return rc;
     struct stat s;
     if (stat(p, &s) != 0 || (s.st_mode & 07777) != (m & 07777)) { errno = EROFS; return rc; }
     tell(13, "chmod of a read-only mount's file to the mode it has, reported as done");
@@ -514,7 +474,22 @@ int chmod(const char* p, mode_t m) {
 int capset(cap_user_header_t h, const cap_user_data_t d) {
     int32_t rc = (int32_t)syscall(SYS_capset, h, d);   // bionic: a plain system call as well
     if (rc == 0 || errno != EPERM) return rc;
-    tell(12, "capset refused by the sandbox (it has no capabilities), reported as done");
+    // a set with more than the process has (an app's child zygote's, for the uids of its isolated processes, which this sandbox has not): none of it, so that nothing the caller gave up stays
+    struct __user_cap_header_struct v = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct has[2] = {{0}};
+    if (h->version != _LINUX_CAPABILITY_VERSION_3 || syscall(SYS_capget, &v, has) != 0) { errno = EPERM; return rc; }
+    int32_t p = 1, n = 1;
+    for (int32_t i = 0; i < 2; i++) {
+        if ((d[i].permitted & ~has[i].permitted) != 0) p = 0;
+        if ((d[i].inheritable & ~has[i].permitted) != 0) n = 0;
+    }
+    for (int32_t i = 0; i < 2; i++) {
+        has[i].permitted = p ? d[i].permitted : 0;
+        has[i].effective = d[i].effective & has[i].permitted;
+        has[i].inheritable = n ? d[i].inheritable & has[i].permitted : 0;
+    }
+    if (syscall(SYS_capset, &v, has) != 0) return -1;
+    tell(12, "capset of capabilities the sandbox does not have: none set, reported as done");
     errno = 0;
     return 0;
 }
@@ -547,9 +522,6 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     if (c->pid != 0) {
         if (shared && c->pid != getpid()) { c->uid = 9999; c->gid = 9999; return rc; }   // which of its uids a peer inside has is not known: AID_NOBODY
         if (shared) { c->uid = getuid(); c->gid = getgid(); return rc; }
-        if (app_uid < 0) return rc;
-        c->uid = (uid_t)(isolated >= 0 ? isolated : app_uid);   // a process of this sandbox: the app's, not the user's uid
-        c->gid = (gid_t)app_uid;
         return rc;
     }
     if (c->uid == (uid_t)-1) return rc;   // no peer, as the kernel says it
@@ -665,46 +637,40 @@ static const struct format* format_of(const char* path) {
     return NULL;
 }
 // the bridge keeps the host's linker variables apart from the guest's; this library stays the host's LD_PRELOAD of every program run here, and a guest entry naming it is the host's
-// the Flatpak views for the program as environment entries, made in the constructor (vfork-safe); the program's own entries of these names are dropped
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
-static char view_uid[24], view_world[sizeof("AHL_WORLD=") + sizeof(world)], view_code[sizeof("AHL_CODE=") + sizeof(code)],
-            view_data[sizeof("AHL_DATA=") + sizeof(data)];
-static char* view_links;   // "AHL_LINKS=..." of the links (above), or NULL
-static char* views[6];   // those of them that are set, then NULL
-static uint32_t n_views;
-static int32_t is_view(const char* e) {
-    return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0 || strncmp(e, "AHL_DATA=", 9) == 0
-        || strncmp(e, "AHL_LINKS=", 10) == 0;
-}
 #define PRELOAD "LD_PRELOAD="
+// A vfork child of arm64 code runs here on the bridge's 16 KB stack: no buffer of PATH_MAX, only what the caller's LD_PRELOAD needs.
+static int32_t ours_in_front(const char* theirs) {
+    const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
+    return strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
+}
 int execve(const char* path, char* const argv[], char* const envp[]) {
-    char both[sizeof(preload) + PATH_MAX];   // this library in front of the caller's LD_PRELOAD
     size_t ne = 0;
-    while (envp != NULL && envp[ne] != NULL) ne++;
-    char* env[ne + n_views + 2];
-    if (preload[0] != '\0' || n_views != 0) {
-        const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
+    const char* other = NULL;   // the caller's own LD_PRELOAD, which gets this library in front
+    for (; envp != NULL && envp[ne] != NULL; ne++)
+        if (other == NULL && strncmp(envp[ne], PRELOAD, sizeof(PRELOAD) - 1) == 0) other = envp[ne] + sizeof(PRELOAD) - 1;
+    if (other != NULL && (preload[0] == '\0' || ours_in_front(other))) other = NULL;
+    char both[other != NULL ? strlen(preload) + 1 + strlen(other) + 1 : 1];
+    if (other != NULL) stpcpy(stpcpy(stpcpy(both, preload), ":"), other);
+    char* env[ne + 2];
+    if (preload[0] != '\0') {
         size_t k = 0;
         int32_t host = 0;   // the host's LD_PRELOAD is in env
         for (size_t i = 0; i < ne; i++) {
             char* e = envp[i];
-            if (n_views != 0 && is_view(e)) continue;
-            if (preload[0] != '\0' && strncmp(e, GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(e + sizeof(GUEST_PRELOAD) - 1, preload) == 0) {
+            if (strncmp(e, GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(e + sizeof(GUEST_PRELOAD) - 1, preload) == 0) {
                 if (host) continue;
                 e = preload;
                 host = 1;
-            } else if (preload[0] != '\0' && strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
-                const char* theirs = e + sizeof(PRELOAD) - 1;
-                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
+            } else if (strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
                 if (host) continue;
-                if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
+                if (e + sizeof(PRELOAD) - 1 == other) e = both;
                 host = 1;
             }
             env[k++] = e;
         }
-        if (preload[0] != '\0' && !host) env[k++] = preload;
-        for (uint32_t i = 0; i < n_views; i++) env[k++] = views[i];
+        if (!host) env[k++] = preload;
         env[k] = NULL;
         envp = env;
     }
@@ -741,59 +707,29 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     read_formats();
     const char* pre = getenv("LD_PRELOAD");
     if (pre != NULL && strlen(pre) < PATH_MAX) snprintf(preload, sizeof(preload), "LD_PRELOAD=%s", pre);
-    // Flatpak views: a zygote's are kept by its children, not in their environment; the shell client's also by its programs
-    const char* v = getenv("AHL_UID");
-    if (v != NULL) { app_uid = (int32_t)strtol(v, NULL, 10); if (getenv("AHL_ZYGOTE_SOCKETS") != NULL) unsetenv("AHL_UID"); }
+    unsetenv("LD_PRELOAD");   // not in an app's environment on a device; execve gives it to every program run here
     if (getenv("AHL_UIDS") != NULL) { shared = 1; unsetenv("AHL_UIDS"); }
-    v = getenv("AHL_OWN_UID");   // a program run by a process of the shared sandbox: that process' uid
+    const char* v = getenv("AHL_OWN_UID");   // a program run by a process of the shared sandbox: that process' uid
     if (v != NULL) { shared = 1; own_uid = own_gid = (int32_t)strtol(v, NULL, 10); }
-    v = getenv("AHL_WORLD");
-    if (v != NULL && strlen(v) < sizeof(world)) { strcpy(world, v); world_len = strlen(world); unsetenv("AHL_WORLD"); }
-    v = getenv("AHL_CODE");
-    if (v != NULL && strlen(v) < sizeof(code)) { strcpy(code, v); code_len = strlen(code); unsetenv("AHL_CODE"); }
-    v = getenv("AHL_DATA");
-    if (v != NULL && strlen(v) < sizeof(data)) { strcpy(data, v); data_len = strlen(data); unsetenv("AHL_DATA"); }
-    v = getenv("AHL_LINKS");   // a program run by a process of the sandbox: the zygote's list (above)
-    if (v != NULL) { read_links(v); unsetenv("AHL_LINKS"); }
-    else if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
-        static const char* const linked[] = {"/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media", "/storage/emulated/0/Android/obb"};
-        for (size_t i = 0; i < sizeof(linked) / sizeof(linked[0]); i++) list_links(linked[i]);
-    }
-    // the views a program run by a process here gets
-    if (app_uid >= 0) { snprintf(view_uid, sizeof(view_uid), "AHL_UID=%d", app_uid); views[n_views++] = view_uid; }
-    if (world_len != 0) { snprintf(view_world, sizeof(view_world), "AHL_WORLD=%s", world); views[n_views++] = view_world; }
-    if (code_len != 0) { snprintf(view_code, sizeof(view_code), "AHL_CODE=%s", code); views[n_views++] = view_code; }
-    if (data_len != 0) { snprintf(view_data, sizeof(view_data), "AHL_DATA=%s", data); views[n_views++] = view_data; }
-    if (n_links != 0) {
-        size_t n = sizeof("AHL_LINKS=");
-        for (size_t i = 0; i < n_links; i++) n += links[i].dev_len + 1 + links[i].real_len + 1;
-        view_links = malloc(n);
-        if (view_links != NULL) {
-            char* p = stpcpy(view_links, "AHL_LINKS=");
-            for (size_t i = 0; i < n_links; i++) {
-                if (i != 0) *p++ = '\n';
-                memcpy(p, links[i].dev, links[i].dev_len); p += links[i].dev_len; *p++ = '=';
-                memcpy(p, links[i].real, links[i].real_len); p += links[i].real_len;
-            }
-            *p = '\0';
-            views[n_views++] = view_links;
-        }
-    }
     struct stat js;
     jdwp_here = stat("/dev/socket/jdwp-control", &js) == 0 && S_ISSOCK(js.st_mode);
     if (jdwp_here) strcpy(own_value[0], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
+    unsetenv("PWD");   // the sandbox starter's
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
-    // in a portal sub-sandbox the directories the packages' data is in, which an app passes through but neither lists nor changes (box.sh PASS)
-    static const char* const pass[] = {"/data/data", "/data/user_de/0", "/data/misc/profiles/cur/0", "/data/misc/profiles/ref"};
-    for (size_t i = 0; data_len != 0 && i < sizeof(pass) / sizeof(pass[0]); i++)
-        if (NEXT(chmod)(pass[i], 0111) != 0) fprintf(stderr, "ahl-appzygote: %s not made unlistable: %s\n", pass[i], strerror(errno));
-    // the sandbox's /sys view, single-threaded before any app code; the shared storage descriptor is closed regardless
+    // init starts the zygote with every signal's default; a shell that started the world in the background leaves SIGINT and SIGQUIT ignored
+    for (int32_t i = 1; i < 32; i++) {
+        struct sigaction a, d = {.sa_handler = SIG_DFL};
+        if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN) sigaction(i, &d, NULL);
+    }
+    // the sandbox's /sys view, single-threaded before any app code; the shared storage's descriptor (files MediaProvider hands over open again) is closed regardless
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
     const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    v = getenv("AHL_HANDED_FD");
+    const int32_t hfd = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1, handed = hfd >= 0 && fcntl(hfd, F_GETFD) >= 0 ? hfd : -1;
     // the registry by the kernel's /data/app name (readlink would give the device path), not to be listed
     char reg[PATH_MAX], fdp[40];
     const char* rp = NULL;
@@ -804,9 +740,10 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
         close(af);
     }
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp, getenv("AHL_OWN"));
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, handed, rp, getenv("AHL_OWN"));
     if (store >= 0) close(store);
-    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_OWN");
+    if (handed >= 0) close(handed);
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD"); unsetenv("AHL_HANDED_FD"); unsetenv("AHL_OWN");
     if (view < 0) {
         fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
         _exit(1);

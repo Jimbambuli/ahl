@@ -15,8 +15,8 @@
  *
  * The helper starts the HAL (box.sh hal: `ahl_camera FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_CAMERA_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one ahl_camera_msg per message, a file descriptor in
- * SCM_RIGHTS where the message type says so. The device sends requests, one at a time, each answered by DONE; the helper
- * sends its other messages at any time.
+ * SCM_RIGHTS where the message type says so. Each device sends requests, one at a time, each answered by a DONE of its
+ * number; the helper sends its other messages at any time.
  */
 #pragma once
 #include <stdint.h>

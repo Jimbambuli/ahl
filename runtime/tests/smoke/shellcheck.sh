@@ -1,4 +1,4 @@
-# shellcheck.sh (sourced by shell.sh and flatpak/devcase.sh): the checks of a shell test run on O's files: instrument.txt (INSTRUMENTATION_RESULT lines), logcat.txt ("SHELLTEST app" lines), set.txt (the setting's value afterwards); chk of the caller.
+# shellcheck.sh (sourced by shell.sh): the checks of a shell test run on O's files: instrument.txt (INSTRUMENTATION_RESULT lines), logcat.txt ("SHELLTEST app" lines), set.txt (the setting's value afterwards); chk of the caller.
 shell_check() {
   r() { sed -n "s/^INSTRUMENTATION_RESULT: $1=//p" $O/instrument.txt; }
   a() { grep -a "System.err: SHELLTEST app $1: " $O/logcat.txt | sed 's/.*SHELLTEST app [a-z]*: //' | head -1; }

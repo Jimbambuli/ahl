@@ -1,5 +1,5 @@
-/* The names of the machine for the device world's processes (part of libahl_d_prio and libahl_d_appzygote): init.rc's "hostname localhost" and "domainname localdomain", never the desktop's.
- * Natively the sandboxes have a UTS namespace with that host name as well (ahl, box.sh). A Flatpak has no such option: NAMED DEVIATION there, the system call itself and /proc/sys/kernel/hostname (whose open jni/storage_device.c refuses) still have the desktop's. */
+/* The names of the machine for the device world's processes (part of libahl_d_prio): init.rc's "hostname localhost" and "domainname localdomain", never the desktop's.
+ * The sandboxes have a UTS namespace with that host name as well (host.sh, box.sh), without the domain name; the apps' have both (storagemount.c). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <string.h>

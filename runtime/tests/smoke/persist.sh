@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "persist": what was changed a moment before the world's end is there at the next start, whether it ends by AOSP's shutdown (ahl stop), the broker by SIGTERM alone (as at the property service's end; the Flatpak case session: the portal's end), or every process of the world by SIGTERM at once (systemd ends the scope of a session or an app so; the world as ahl starts it).
+# Smoke test "persist": what was changed a moment before the world's end is there at the next start, whether it ends by AOSP's shutdown (ahl stop), the broker by SIGTERM alone (as at the property service's end), or every process of the world by SIGTERM at once (systemd ends the scope of a session or an app so; the world as ahl starts it).
 # usage: persist.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"; . $(dirname $0)/persistlib.sh
 broker_pid() { local p; for p in $(pgrep -s $BW); do tr '\0' ' ' < /proc/$p/cmdline 2> /dev/null | grep -q '^/system/bin/app_process64 .*ahl.D broker ' && echo $p && return; done; }

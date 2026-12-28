@@ -85,11 +85,12 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 }
 
 // The /sys of an app's sandbox: a Landlock layer set once by the sandbox' zygote (single-threaded) before it forks, so every process has it and none can loosen it.
-// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and hides /usr, which a
-// portal sub-sandbox shows (Flatpak's own /sys and runtime /usr) and no mount may cover; no app process needs it. No boundary between apps, replaces no mount.
+// It limits /sys to the parts an app domain reads on a device (parts: names below /sys, ':' between; box.sh appzygote has the list) and /usr, should the sandbox
+// have one; no app process needs it. No boundary between apps, replaces no mount.
 // Landlock only allows: the ruleset handles reading files, listing directories and refer (ABI 2: rename/link across directories, refused otherwise), so
 // programs of /usr cannot run either. Allowed below every entry of / but sys and usr (links get no rule), below each of parts, and below store (a descriptor
-// of the shared storage's directory or -1: files MediaProvider or the file picker hand over reopen via /proc/self/fd/N; the caller closes store).
+// of the shared storage's directory or -1: files MediaProvider or the file picker hand over reopen via /proc/self/fd/N; the caller closes store), and
+// below handed (or -1), the root of the mount of the system's packages, for MediaProvider's files of that mount.
 // It also keeps the registry reg (real path of /data/app, or NULL) from being listed, as on a device: every entry on the way from / to reg but the next gets
 // the three rights, reg itself only reading its files, each package's directory (~~X/PKG-Y) all three; directories on that way are not listed and
 // what is made in them later is not reached.
@@ -97,14 +98,18 @@ static int32_t seal_rule_make(int32_t rs, const char* path, uint64_t make) {
 // file the broker handed over: NAMED DEVIATION) is read and written through itself, opens again for writing only. NAMED DEVIATION: stat, access and
 // readlink of a name in /sys and /usr are not covered, and refusals are EACCES where the native mount gives ENOENT.
 // own (an app's sandbox; NULL: the system's packages'): the packages of its uid, ' ' between. It makes and removes entries only in their data (every
-// kind), their current profiles and their directories of the shared storage (files and directories: AOSP's policy gives an app no link, socket or
+// kind), their current profiles and the shared storage, where MediaProvider decides (files and directories: AOSP's policy gives an app no link, socket or
 // pipe in media_rw_data_file or user_profile_data_file) and in /dev, so that no link of its own is on the way where the system works.
+// From ABI 6 no process of the sandbox connects or sends to an abstract Unix socket made outside it: they belong to the network namespace, which an app
+// with INTERNET shares with the desktop. As on a device, where SELinux' levels keep an app to its own (AOSP mls: connectto, sendto). NAMED DEVIATION:
+// EPERM, not EACCES; apps for API 27 and older do not reach each other's either. Its own stay open to the desktop, sockets with a path are the mounts'.
 // 0: set. 1: no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set, the sandbox starts anyway (seal_sys_report). -1: the kernel refused it.
-static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* own) {
-    if (seal_landlock_abi() < 2) return 1;
+static int32_t seal_sys_view(char* parts, int32_t store, int32_t handed, const char* reg, char* own) {
+    const long abi = seal_landlock_abi();
+    if (abi < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
-    struct landlock_ruleset_attr a = {.handled_access_fs = own != NULL ? R | SEAL_MAKE : R};
-    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, sizeof(a.handled_access_fs), 0);
+    const struct { uint64_t fs, net, scoped; } a = {own != NULL ? R | SEAL_MAKE : R, 0, abi >= 6 ? 1 : 0};   // 1: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, abi >= 6 ? sizeof(a) : sizeof(a.fs), 0);
     int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (rs < 0 || at < 0) return -1;
     int32_t e = 0;
@@ -138,17 +143,18 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* 
     }
     if (sys >= 0) close(sys);
     if (store >= 0) e |= seal_rule_fd(rs, store, R);
+    if (handed >= 0) e |= seal_rule_fd(rs, handed, R);
     if (own != NULL) {
-        static const struct { const char* dir; uint64_t make; } in[] = {{"/data/data", SEAL_MAKE}, {"/data/user_de/0", SEAL_MAKE}, {"/data/misc/profiles/cur/0", SEAL_FILES},
-            {"/storage/emulated/0/Android/data", SEAL_FILES}, {"/storage/emulated/0/Android/media", SEAL_FILES}, {"/storage/emulated/0/Android/obb", SEAL_FILES}};
-        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE);   // (/dev/socket: elsewhere in a portal sub-sandbox)
+        static const struct { const char* dir; uint64_t make; } in[] = {{"/data/data", SEAL_MAKE}, {"/data/user_de/0", SEAL_MAKE}, {"/data/misc/profiles/cur/0", SEAL_FILES}};
+        e |= seal_rule_make(rs, "/dev", SEAL_MAKE) | seal_rule_make(rs, "/dev/socket", SEAL_MAKE) | seal_rule_make(rs, "/storage/emulated", SEAL_FILES);
         for (char* p = strtok(own, " "); p != NULL; p = strtok(NULL, " "))
             for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
                 char d[PATH_MAX];
                 e |= snprintf(d, sizeof(d), "%s/%s", in[i].dir, p) < (int)sizeof(d) ? seal_rule_make(rs, d, in[i].make) : -1;
             }
     }
-    e |= prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    // the kernel wants CAP_SYS_ADMIN in the sandbox's own user namespace (box.sh; AOSP's zygote gives it up for each app) or no_new_privs,
+    // which an app process does not have on a device
     e |= (int32_t)syscall(SYS_landlock_restrict_self, rs, 0);
     close(rs);
     return e == 0 ? 0 : -1;
@@ -157,8 +163,9 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg, char* 
 // What seal_sys_view gives with this kernel, for the self-test (ro.ahl.sys_view)
 static void seal_sys_report(char* out, size_t n) {
     const long abi = seal_landlock_abi();
-    if (abi >= 2) snprintf(out, n, "device: landlock %ld", abi);
-    else snprintf(out, n, "reduced: %s (an app may make links in the shared storage; in a Flatpak it reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
+    if (abi >= 6) snprintf(out, n, "device: landlock %ld", abi);
+    else if (abi >= 2) snprintf(out, n, "reduced: landlock %ld (an app with INTERNET reaches the desktop's abstract sockets)", abi);
+    else snprintf(out, n, "reduced: %s (an app with INTERNET reaches the desktop's abstract sockets; an app may make links in the shared storage)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below; devs: a directory of devices, or NULL; sockets: the only Unix socket paths to connect to (each a socket or a directory; ABI 9), NULL: no confinement; sockdir: the only directory to bind a Unix socket in (a child zygote's own), or NULL
@@ -223,6 +230,10 @@ static int32_t seal_seccomp(int32_t listen) {
 #define ONE(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 0x80000000u, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), \
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+// PR_SET_DUMPABLE other than 0: the app's processes have its kernel uid too and could read its memory
+#define NOT_DUMPABLE BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 6), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_DUMPABLE, 0, 3), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
     struct sock_filter f[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
 #if defined(__x86_64__)
@@ -248,7 +259,7 @@ static int32_t seal_seccomp(int32_t listen) {
         UNIXONLY(SYS_socket), NOT(bind_nr, EACCES), NOT(listen_nr, EACCES), NOT(SYS_io_uring_setup, EACCES),
         // other processes
         NOT(SYS_ptrace, EPERM), NOT(SYS_process_vm_readv, EPERM), NOT(SYS_process_vm_writev, EPERM), NOT(SYS_pidfd_open, EPERM),
-        NOT(SYS_pidfd_getfd, EPERM), NOT(SYS_pidfd_send_signal, EPERM), NOT(SYS_tkill, EPERM), NOT(SYS_rt_sigqueueinfo, EPERM), NOT(SYS_kcmp, EPERM), OWN0(SYS_prlimit64),
+        NOT(SYS_pidfd_getfd, EPERM), NOT(SYS_pidfd_send_signal, EPERM), NOT(SYS_tkill, EPERM), NOT(SYS_rt_sigqueueinfo, EPERM), NOT(SYS_kcmp, EPERM), OWN0(SYS_prlimit64), NOT_DUMPABLE,
         // namespaces, mounts
         NOT(SYS_unshare, EPERM), NOT(SYS_setns, EPERM), NOT(SYS_mount, EPERM), NOT(SYS_umount2, EPERM), NOT(SYS_pivot_root, EPERM), NOT(SYS_chroot, EPERM),
         NOT(SYS_move_mount, EPERM), NOT(SYS_open_tree, EPERM), NOT(SYS_fsopen, EPERM), NOT(SYS_fsmount, EPERM), NOT(SYS_mount_setattr, EPERM), NOT(SYS_clone3, ENOSYS),

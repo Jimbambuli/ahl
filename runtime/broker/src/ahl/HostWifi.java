@@ -24,6 +24,7 @@ final class HostWifi {
     private HostNetwork.State connection;
     private String sent = "", sentScan = "", sentSaved;
     private boolean device;
+    private final java.util.concurrent.atomic.AtomicBoolean queued = new java.util.concurrent.atomic.AtomicBoolean();   // a report that reads what has changed until then
 
     /** null: no WifiService (no FEATURE_WIFI), or one that does not take the desktop's Wi-Fi. The user restrictions follow the switch: set while it is on, cleared when it is off. */
     static HostWifi start(android.content.Context ctx) {
@@ -62,7 +63,7 @@ final class HostWifi {
         }
         if (bus != null) bus.subscribe(NM, null, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> {
             String itf = (String) a[0];
-            if (itf.equals(NM) || itf.equals(NM + ".Device") || itf.equals(WIRELESS)) exec.execute(this::report);
+            if ((itf.equals(NM) || itf.equals(NM + ".Device") || itf.equals(WIRELESS)) && !queued.getAndSet(true)) exec.execute(() -> { queued.set(false); report(); });
         });
         if (bus != null) bus.subscribe(NM, null, SETTINGS, null, (p, i, m, a) -> {
             if (m.equals("NewConnection") || m.equals("ConnectionRemoved")) exec.execute(this::saved);
@@ -99,6 +100,7 @@ final class HostWifi {
                 Map<String, Object> nm = bus.getAll(NM, NMP, NM);
                 boolean radio = !Boolean.FALSE.equals(nm.get("WirelessEnabled")) && !Boolean.FALSE.equals(nm.get("WirelessHardwareEnabled"));
                 List<Map<String, Object>> devs = devices();
+                List<Object> aps = new ArrayList<>();
                 any = !devs.isEmpty();
                 for (Map<String, Object> dev : devs) {
                     Map<String, Object> w = bus.getAll(NM, (String) dev.get("path"), WIRELESS);
@@ -106,7 +108,11 @@ final class HostWifi {
                     if (!radio || HostNetwork.num(dev.get("State")) < 30) continue;
                     state = WifiManager.WIFI_STATE_ENABLED;
                     scanKey.append(dev.get("path")).append(' ').append(w.get("LastScan")).append(' ');
-                    for (Object ap : (Object[]) toArray(w.get("AccessPoints"))) {
+                    aps.add(toArray(w.get("AccessPoints")));
+                }
+                // each is a call of its own: only after a scan
+                if (!scanKey.toString().equals(sentScan)) for (Object of : aps) {
+                    for (Object ap : (Object[]) of) {
                         try { scan.add(scanResult(bus.getAll(NM, (String) ap, NM + ".AccessPoint"))); }
                         catch (Dbus.Error e) {}
                     }
@@ -114,7 +120,7 @@ final class HostWifi {
             } else {
                 for (java.io.File n : listNet()) if (wireless(n)) { any = true; if (up(n)) state = WifiManager.WIFI_STATE_ENABLED; }
             }
-        } catch (Dbus.Error e) { D.warn("broker: wifi: " + e); return; }
+        } catch (Dbus.Error | RuntimeException e) { D.warn("broker: wifi: " + e); return; }
         if (any != device) {
             device = any;
             D.log("broker: wifi: device " + any);
@@ -134,7 +140,7 @@ final class HostWifi {
                 D.log("broker: wifi: scan results " + scan.size());
                 sentScan = sk;
             } else if (state != WifiManager.WIFI_STATE_ENABLED) sentScan = "";
-        } catch (android.os.RemoteException e) { D.warn("broker: wifi: " + e); }
+        } catch (android.os.RemoteException | RuntimeException e) { D.warn("broker: wifi: " + e); }
     }
 
     /** NetworkManager's NMDeviceWifiCapabilities as WifiScanner's bands; 60 GHz it does not know. A driver that tells no frequencies (FREQ_VALID, 0x100): none */
@@ -278,7 +284,7 @@ final class HostWifi {
         return d;
     }
     private static int v4(String a) {
-        InetAddress x = android.net.InetAddresses.parseNumericAddress(a);
+        InetAddress x = NetworkAgents.address(a);
         if (!(x instanceof Inet4Address)) return 0;
         byte[] b = x.getAddress();
         return (b[0] & 0xff) | (b[1] & 0xff) << 8 | (b[2] & 0xff) << 16 | (b[3] & 0xff) << 24;

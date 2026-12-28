@@ -1,0 +1,9 @@
+# smoke part overlaymutter: the apps' overlays lie on the active window (overlay.sh), in a test session of GNOME's compositor
+group=1
+order=268
+limit=420
+files="overlay.sh appdrive.py windowshot.py mutterseat.py serving.sh world.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-overlaymutter
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/overlay.sh $TREE $O > $O.txt 2>&1; then echo "overlaymutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "overlaymutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed overlaymutter; fi
+}

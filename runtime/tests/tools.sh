@@ -1,0 +1,70 @@
+#!/bin/bash
+# tools.sh: small pieces of the tools and of the command line alone, without a tree, a world or the network
+R=$(cd "$(dirname "$0")/.." && pwd -P); W=$(mktemp -d); trap 'rm -rf --one-file-system "$W"' EXIT; FAILED=0
+chk() { if eval "$2" > $W/out 2>&1; then echo "ok   $1"; else echo "FAIL $1"; FAILED=1; sed 's/^/     /' $W/out; fi; }
+
+# security.py: a bulletin's page read, one without a CVE, one of another form
+page() { python3 -I -B - $R/tools "$1" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import security
+row = lambda c, cells=5: '<tr>' + ''.join('<td>%s</td>' % x for x in (c, 'A-1', 'EoP', 'High', '16, 16-qpr2')[:cells]) + '</tr>'
+title, lvl = '<h1>Android Security Bulletin—May 2026</h1>', '<h2 id="a">2026-05-0%d security patch level vulnerability details</h2><table>%s</table>'
+pages = {'good': title + lvl % (1, row('CVE-2026-1')) + lvl % (5, row('CVE-2026-2')), 'empty': title + '<p>There are no security vulnerabilities in this bulletin.</p>',
+         'cells': title + lvl % (1, row('CVE-2026-1', 4)), 'list': title + '<ul><li>CVE-2026-1</li></ul>', 'other': '<html>Sign in</html>'}
+security.get = lambda url, tries=6: pages[sys.argv[2]].encode()
+print(len(security.bulletin('2026-05')))
+PY
+}
+chk "a bulletin is read" '[ "$(page good)" = 1 ]'
+chk "a month without a CVE" '[ "$(page empty)" = 0 ]'
+for p in cells list other; do chk "a page of another form ends it ($p)" '! page '$p' 2> $W/e && grep -q "is not read" $W/e'; done
+
+# ahl: paths with a space are refused before anything is made; no session bus
+ahl() { env -i PATH=$W/bin:$PATH HOME=$W/home DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent AHL_TREE=$R "$@"; }
+mkdir -p $W/bin $W/home "$W/a b"; ln -s $R "$W/a b/tree"
+chk "a data directory with a space" '! ahl XDG_DATA_HOME="$W/a b/data" bash $R/broker/ahl list 2> $W/e && grep -q "path with a space" $W/e && [ ! -e "$W/a b/data" ] && [ ! -e $W/a ]'
+chk "a tree with a space (an AppImage of such a name)" '! ahl AHL_TREE="$W/a b/tree" AHL_CLI="/x/My AHL.AppImage" bash $R/broker/ahl list 2> $W/e && grep -q "without one: My AHL.AppImage" $W/e'
+# setup_auth: root gets a file it may read
+printf '#!/bin/bash\n[ "$1 $2 $3" = "install -m 644" ] || exit 9\n[[ $4 != '"$R"'/* ]] || exit 8\ncp "$4" %s/installed\n' $W > $W/bin/sudo; chmod 755 $W/bin/sudo
+sed -n '/^setup_auth() {/,/^}/p' $R/broker/ahl > $W/auth.sh
+chk "--setup-auth: sudo is given a copy, not the file in the AppImage" '(PATH=$W/bin:$PATH T=$R; failed() { exit 1; }; as_root() { sudo "$@"; }; cmp() { return 1; }; . $W/auth.sh; setup_auth) && command cmp $W/installed $R/data/io.github.Jimbambuli.AHL.policy'
+
+# AHL's own menu entry, and what --uninstall removes: a tree as in the AppImage, no broker
+ID=io.github.Jimbambuli.AHL M=$W/home/.local/share; mkdir -p $W/app/ahl; ln -s $R/data $W/app/ahl/; mkdir -p $W/app/ahl/own $W/app/ahl/broker/icons/hicolor/symbolic/apps; ln -s $R/broker/* $W/app/ahl/broker/; cp $R/data/desktop/$ID-symbolic.svg $W/app/ahl/broker/icons/hicolor/symbolic/apps/; printf '#!/bin/bash\nexit 1\n' > $W/bin/pkexec; chmod 755 $W/bin/pkexec; cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $W/app/; : > $W/AHL.AppImage
+image() { local n=$1; shift; ahl AHL_TREE=$W/app/ahl AHL_CLI=$n bash $R/broker/ahl "$@" < /dev/null; }
+E=$M/applications/$ID.desktop
+chk "the AppImage's first command writes AHL's menu entry and icon, by the link beside the data" 'image $W/AHL.AppImage --version && grep -qx "Exec=$M/ahl.AppImage --uri %u io.github.jimbambuli.ahl.settings" $E && grep -q "^MimeType=.*package-archive" $E && [ -s $M/icons/hicolor/scalable/apps/$ID.svg ] && [ -s $M/icons/hicolor/symbolic/apps/$ID-symbolic.svg ] && [ "$(readlink $M/ahl.AppImage)" = $W/AHL.AppImage ]'
+chk "... a changed file under a new name: the link follows, the entry stays" 'mv $W/AHL.AppImage $W/new.AppImage && cp $E $W/entry && image $W/new.AppImage --version && [ "$(readlink $M/ahl.AppImage)" = $W/new.AppImage ] && cmp $E $W/entry'
+chk "... not for a data directory named by AHL_HOME, nor without a directory for entries" 'rm $E && AH=$W/other && (export AHL_HOME=$AH; ahl AHL_HOME=$AH AHL_TREE=$W/app/ahl AHL_CLI=$W/new.AppImage bash $R/broker/ahl --version) && ahl AHL_DESKTOP_DATA= AHL_TREE=$W/app/ahl AHL_CLI=$W/new.AppImage bash $R/broker/ahl --version && [ ! -e $E ]'
+mine() { image $W/new.AppImage --version > /dev/null; mkdir -p $M/icons/hicolor/256x256/apps $W/home/.config/autostart; printf '[Desktop Entry]\nExec=%s start a.b\n' $M/ahl.AppImage > $M/applications/$ID.a.b.desktop; : > $M/icons/hicolor/256x256/apps/$ID.a.b.png
+  printf '[Desktop Entry]\nExec=/usr/bin/other start c.d\n' > $M/applications/$ID.c.d.desktop; printf '[Desktop Entry]\nExec=%s boot\n' $M/ahl.AppImage > $W/home/.config/autostart/$ID.desktop; mkdir -p $M/ahl/broker/system; printf 'a.b offered 1\na.b menu off\n' > $M/ahl/broker/system/app-config; mkdir -p $M/ahl/apps/a.b/root/cache; : > $M/ahl/apps/a.b/root/cache/f; chmod 0555 $M/ahl/apps/a.b/root/cache; }
+gone() { [ ! -e $E ] && [ ! -e $M/applications/$ID.a.b.desktop ] && [ ! -e $M/icons/hicolor/256x256/apps/$ID.a.b.png ] && [ ! -e $W/home/.config/autostart/$ID.desktop ] && [ ! -L $M/ahl.AppImage ] && [ -z "$(find $M/icons -type f)" ] && [ -e $M/applications/$ID.c.d.desktop ] && [ -e $W/new.AppImage ]; }
+mine; chk "--uninstall: AHL's entries, icons, autostart and link go, another program's entry, the file and the data stay" 'image $W/new.AppImage --uninstall && grep -q "still in $M/ahl.*delete the file $W/new.AppImage" $W/out && gone && [ -e $M/ahl/apps/a.b/root/cache/f ] && grep -qx "a.b menu off" $M/ahl/broker/system/app-config && ! grep -q offered $M/ahl/broker/system/app-config'
+old() { mine; : > $W/new-old.AppImage; printf 'state idle\nold %s\n' "$1" > $M/ahl/updates; }
+old $W/entry; chk "... the AppImage an update replaced: not another file" 'image $W/new.AppImage --uninstall && gone && [ -e $W/entry ] && [ -e $W/new-old.AppImage ]'
+old $W/new-old.AppImage; chk "... nor the one that runs" 'image $W/new-old.AppImage --uninstall && [ -e $W/new-old.AppImage ] && [ -e $W/new.AppImage ]'
+old $W/new-old.AppImage; chk "--uninstall --purge: the AppImage an update replaced goes" 'image $W/new.AppImage --uninstall --purge && gone && [ ! -e $W/new-old.AppImage ]'
+mine; echo other > $M/ahl/layout.x; chk "--uninstall --purge: the data too, also what an app may not change" 'image $W/new.AppImage --uninstall --purge && gone && [ ! -e $M/ahl ]'
+# a system that lacks something: what it is, in words for the terminal and for the window
+need() { ( . $R/broker/host.sh; T=$R; running() { return 1; }; command() { :; }; bwrap() { echo "--disable-userns --allow-new-privs"; }; eval "$1"; host_ready; r=$?; echo "$HOST_NEED|$HOST_MISSING"; return $r ); }
+chk "a glibc too old, another C library" '! need "AHL_CLI=x; getconf() { echo glibc 2.35; }" && grep -q "^glibc 2.39|.*has 2.35" $W/out && ! need "AHL_CLI=x; getconf() { return 1; }" && grep -q "another C library" $W/out'
+chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulkan|" $W/out'
+chk "no /dev/fuse: what to do, status 71" 'need "fuse_closed() { :; }"; [ $? = 71 ] && grep -q "^fuse sudo modprobe fuse|" $W/out'
+chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
+chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why" '! need "vulkan_driver() { :; }; udmabuf_closed() { :; }" && grep -q "^allow|.*udmabuf is closed to you" $W/out'
+
+# setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf
+printf '#!/bin/bash\n:\n' > $W/bin/apparmor_parser; printf '#!/bin/bash\n:\n' > $W/bin/udevadm; chmod 755 $W/bin/apparmor_parser $W/bin/udevadm
+sed -n '/^udmabuf_closed()/p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh
+chk "--setup-sandbox: only /dev/udmabuf closed: a udev rule, made and reloaded in one root call, no profile" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof UDEV_RULE=$W/rule AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -qx '"'"'KERNEL=="udmabuf", TAG+="uaccess"'"'"' $W/rule && [ ! -e $W/prof ])'
+chk "--setup-sandbox: AppArmor and /dev/udmabuf both needed: the profile and the rule in the same root call, one password" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof2 UDEV_RULE=$W/rule2 AHL_CLI=$W/new.AppImage; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; cat() { echo 1; }; command() { echo /bin/false; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -q new.AppImage $W/prof2 && grep -q userns $W/prof2 && grep -q udmabuf $W/rule2)'
+chk "--setup-sandbox: nothing closed: no root call, nothing written" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof3 UDEV_RULE=$W/rule3 AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { return 1; }; setup_sandbox && [ $n = 0 ] && [ ! -e $W/prof3 ] && [ ! -e $W/rule3 ] && grep -q "already in place" $W/out)'
+
+# the data directory's layout
+settle() { ( . $R/broker/layout.sh; ahl_settle $W/data ); }
+mkdir $W/data; : > $W/data/app
+chk "a new directory gets the layout" '[ -z "$(settle)" ] && [ -s $W/data/layout ]'
+: > $W/data/layout; chk "an empty layout file: the data stay" '[ -z "$(settle)" ] && [ -e $W/data/app ] && [ -s $W/data/layout ]'
+echo other > $W/data/layout; chk "another layout is moved aside whole" '[ "$(settle)" = $W/data.earlier-1 ] && [ -e $W/data.earlier-1/app ] && [ ! -e $W/data/app ]'
+exit $FAILED

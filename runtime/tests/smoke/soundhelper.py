@@ -23,7 +23,7 @@ def take(t):
 def ask(kind, stream=0, is_input=0, device=''):
     global count
     count += 1
-    s.send(HEAD.pack(kind, count, 0, stream, 0, is_input, 48000, 2, 1, 960, 0) + bytes(512) + device.encode()[:63].ljust(64, b'\0'))
+    s.send(HEAD.pack(kind, count, 0, stream, 0, is_input, 48000, 2, 1, 960, 0) + bytes(1024) + device.encode()[:63].ljust(64, b'\0'))
     while True:
         r = take(5)
         if r is None: sys.exit('no answer')

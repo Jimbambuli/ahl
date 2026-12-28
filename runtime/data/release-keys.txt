@@ -1,0 +1,16 @@
+# The keys AHL's releases are signed with, "SHA256 WHAT" a line: of a certificate or an APEX's AVB public key what tools/signatures.py prints, of
+# the OpenPGP key AppImages are signed with its fingerprint with the word updates. An installation takes no update with another key, so
+# make-ahl package ends a release (AHL_RELEASE=1) with a key that is not here. Public values only; entered once, with the first release.
+3e6c2b7c00d2b46153d8f713d7cd6f488e1e60dc54fe50b83409adf024efc9f3 apex
+5697829f6a2d7d644469273b57dcf3ed7f61f6cd40ed772ab62d14a0ce6af809 bluetooth
+5550f1a6e0f0be84b9e56e8bff33711b0910f6d7bc7c5c1735437b793db1d550 media
+e306a6e09e4a82ebe8692def8a3499ca5d64572b6bde5260208e12a062a76695 module
+b19b97ab881182f3ca3038ab232b3d8a400ffce105d09068836fc08c9095ac19 networkstack
+e1ddf4fe81f9b9d4eadcd70acb40f64189c12e6744837ead40079faa23652ec3 nfc
+181f36376efaed7e60dd9ed452c654f271fa70a480baa097c62adfef471e90fd platform
+0eabf566f9d7ad1d4e25ed0c25e606c5dfefa85e14fe4aa8da568f69828d6633 releasekey
+c7dce6ec1c90623931b4685d509063d8bf8a2427cdd4430b3037dafe563137e8 sdk_sandbox
+7b8033b4231657e3d8645f6e682eaaa26eb89c4eea36a535078d72f0b07cea30 shared
+3dc4d47907e663fc1cafd7119f6089e6e7f7a8ae6a5ce15bc4f25c2e01e57dff apex.avbpubkey
+115bde3e58e2f7e905c9ae62ff9884950710c69fee3300c171e45db7d9eacc65 ahl-settings
+e3c9f85d790483b65e6a921f13d2ca038cf2670c updates

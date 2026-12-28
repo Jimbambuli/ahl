@@ -14,6 +14,11 @@ final class Dbus {
     static final class Error extends Exception {
         final String name;
         Error(String name, String message) { super(name + ": " + message); this.name = name; }
+        /** no answer (the other side is slow, starts or went): another try may have one */
+        boolean passing() {
+            return name.equals(BUS + ".Error.NoReply") || name.equals(BUS + ".Error.Timeout") || name.equals(BUS + ".Error.TimedOut")
+                    || name.equals(BUS + ".Error.Disconnected") || name.equals("g-io-error-quark");   // (GDBus' own timeout)
+        }
     }
     interface Signal { void on(String path, String itf, String member, Object[] args) throws Exception; }
     interface Name { void changed(boolean present) throws Exception; }
@@ -54,7 +59,6 @@ final class Dbus {
     }
     static Dbus system() throws Error { return open(true); }
     static Dbus session() throws Error { return open(false); }
-    static final boolean FLATPAK = new java.io.File("/.flatpak-info").exists();
 
     Object[] call(String dest, String path, String itf, String method, String sig, Object... args) throws Error {
         return (Object[]) nCall(c, dest, path, itf, method, sig, args, 10000);
@@ -116,6 +120,12 @@ final class Dbus {
     }
     void emit(String path, String itf, String member, String sig, Object... args) { nEmit(c, path, itf, member, sig, args); }
     String uniqueName() { return nUniqueName(c); }
+    /** This connection's name and that of name's owner (none: ""): what a service made for this connection, a portal's session or an inhibitor, lasts as long as both. A new desktop helper is a new connection: watch() then says "present" once more. */
+    String pair(String name) throws Error {
+        String me = DesktopBridge.op(DesktopBridge.UNIQUE_NAME, out().i64(c), DesktopBridge.In::str);
+        try { return me + " " + call(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", "s", name)[0]; }
+        catch (Error e) { if (e.name.equals(BUS + ".Error.NameHasNoOwner")) return ""; throw e; }
+    }
     /** RequestName; true if this connection owns it now. */
     boolean own(String name) throws Error {
         Object[] args = {name, 4};

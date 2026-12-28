@@ -48,7 +48,7 @@ class Tel implements Main.Cmd {
                 t("line1", tm::getLine1Number); t("imei", tm::getImei); t("imsi", tm::getSubscriberId); t("iccid", tm::getSimSerialNumber); t("capable", () -> tm.isDeviceSmsCapable() + " " + tm.isDeviceVoiceCapable() + " " + tm.isDataCapable());
                 t("legacy", () -> tm.isSmsCapable() + " " + tm.isVoiceCapable());  // deprecated: isVoiceCapable reads config_voice_capable
                 t("emergency", () -> { StringBuilder s = new StringBuilder(); for (Map.Entry<Integer, java.util.List<android.telephony.emergency.EmergencyNumber>> e : tm.getEmergencyNumberList().entrySet()) for (android.telephony.emergency.EmergencyNumber n : e.getValue()) s.append(e.getKey()).append(':').append(n.getNumber()).append(' '); return s; });
-                t("is112", () -> tm.isEmergencyNumber("112") + " " + tm.isEmergencyNumber("0791234567")); t("callstate", tm::getCallState); t("count", () -> tm.getActiveModemCount() + " " + tm.getSupportedModemCount());
+                t("is112", () -> tm.isEmergencyNumber("112") + " " + tm.isEmergencyNumber("07700900123")); t("callstate", tm::getCallState); t("count", () -> tm.getActiveModemCount() + " " + tm.getSupportedModemCount());
                 t("enabled", tm::isDataEnabled); t("signal", () -> tm.getSignalStrength().getLevel() + " " + tm.getSignalStrength().getCellSignalStrengths()); t("cells", () -> { StringBuilder b = new StringBuilder(); for (android.telephony.CellInfo i : tm.getAllCellInfo()) { b.append(i.getClass().getSimpleName()).append(' ').append(i.isRegistered());
                     if (i.getCellIdentity() instanceof android.telephony.CellIdentityLte) { android.telephony.CellIdentityLte x = (android.telephony.CellIdentityLte) i.getCellIdentity(); b.append(" ci ").append(x.getCi()).append(" tac ").append(x.getTac()).append(' ').append(x.getMccString()).append(x.getMncString()).append(" pci ").append(x.getPci()).append(" earfcn ").append(x.getEarfcn()).append("; "); } } return b; }); t("voicemail", tm::getVoiceMailNumber); t("config", () -> tm.getCarrierConfig().size() > 100);
                 t("privileges", tm::hasCarrierPrivileges); t("carrier", () -> tm.getSimCarrierId() + " " + tm.getSimCarrierIdName() + " " + tm.getSimSpecificCarrierId() + " " + tm.getSimSpecificCarrierIdName() + " " + tm.getCarrierIdFromSimMccMnc());
@@ -66,15 +66,15 @@ class Tel implements Main.Cmd {
                 });
                 break;
             case "recv": a.registerReceiver(new Sms(), new IntentFilter("android.provider.Telephony.SMS_RECEIVED"), Context.RECEIVER_EXPORTED); break;
-            case "send": t("send", () -> { SmsManager.getDefault().sendTextMessage("+41791234567", null, "Grüezi €", pi("one"), null); return "sent"; }); break;
+            case "send": t("send", () -> { SmsManager.getDefault().sendTextMessage("+12025550123", null, "Café €", pi("one"), null); return "sent"; }); break;
             case "multi": t("multi", () -> {
                 String l = new String(new char[200]).replace('\0', 'x');
                 ArrayList<String> p = SmsManager.getDefault().divideMessage(l); ArrayList<PendingIntent> i = new ArrayList<>();
                 for (int k = 0; k < p.size(); k++) i.add(pi("part" + k));
-                SmsManager.getDefault().sendMultipartTextMessage("+41791234567", null, p, i, null); return p.size(); }); break;
+                SmsManager.getDefault().sendMultipartTextMessage("+12025550123", null, p, i, null); return p.size(); }); break;
             case "token": t("token", () -> SmsManager.getDefault().createAppSpecificSmsToken(pi("token"))); break;
-            case "report": t("report", () -> { SmsManager.getDefault().sendTextMessage("+41791234567", null, "Memo", pi("memo"), pi("handedover")); return "sent"; }); break;
-            case "datasms": t("datasms", () -> { SmsManager.getDefault().sendDataMessage("+41791234567", null, (short) 9, new byte[] {1}, pi("data"), null); return "sent"; }); break;
+            case "report": t("report", () -> { SmsManager.getDefault().sendTextMessage("+12025550123", null, "Memo", pi("memo"), pi("handedover")); return "sent"; }); break;
+            case "datasms": t("datasms", () -> { SmsManager.getDefault().sendDataMessage("+12025550123", null, (short) 9, new byte[] {1}, pi("data"), null); return "sent"; }); break;
             case "inbox": t("inbox", () -> {
                 StringBuilder s = new StringBuilder();
                 try (android.database.Cursor k = a.getContentResolver().query(android.provider.Telephony.Sms.CONTENT_URI, new String[] {"type", "address", "body", "creator"}, null, null, "_id")) {
@@ -85,7 +85,7 @@ class Tel implements Main.Cmd {
             case "threads": t("threads", () -> { try (android.database.Cursor k = a.getContentResolver().query(Uri.parse("content://mms-sms/conversations?simple=true"), null, null, null, null)) { return k == null ? null : k.getCount(); } }); break;
             case "write": t("write", () -> {
                 android.content.ContentValues v = new android.content.ContentValues();
-                v.put("address", "+41790000002"); v.put("body", "written"); v.put("thread_id", android.provider.Telephony.Threads.getOrCreateThreadId(a, "+41790000002"));
+                v.put("address", "+12025550102"); v.put("body", "written"); v.put("thread_id", android.provider.Telephony.Threads.getOrCreateThreadId(a, "+12025550102"));
                 return a.getContentResolver().insert(android.provider.Telephony.Sms.Inbox.CONTENT_URI, v); }); break;
             case "role": t("role", () -> { android.app.role.RoleManager r = a.getSystemService(android.app.role.RoleManager.class); return r.isRoleAvailable("android.app.role.SMS") + " " + r.isRoleHeld("android.app.role.SMS") + " " + android.provider.Telephony.Sms.getDefaultSmsPackage(a); }); break;
             case "hal": t("hal", () -> {  // the radio HAL's services are the phone process' alone (servicemanager's SELinux check)
@@ -99,14 +99,14 @@ class Tel implements Main.Cmd {
                 return r.toString().trim(); }); break;
             case "grab": t("grab", () -> android.app.role.RoleManager.class.getMethod("addRoleHolderFromController", String.class, String.class).invoke(a.getSystemService(android.app.role.RoleManager.class), "android.app.role.SMS", a.getPackageName())); break;
             case "askrole": a.runOnUiThread(() -> a.startActivityForResult(a.getSystemService(android.app.role.RoleManager.class).createRequestRoleIntent("android.app.role.SMS"), 7)); break;
-            case "call": t("call", () -> { a.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", "+41791234567", null), null); return "placed"; }); break;
+            case "call": t("call", () -> { a.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", "+12025550123", null), null); return "placed"; }); break;
             case "ussd": t("ussd", () -> { tm.sendUssdRequest("*130#", new TelephonyManager.UssdResponseCallback() {
                     @Override public void onReceiveUssdResponse(TelephonyManager t, String r, CharSequence m) { log("ussd ok " + r + " " + m); }
                     @Override public void onReceiveUssdResponseFailed(TelephonyManager t, String r, int code) { log("ussd failed " + r + " " + code); } }, new android.os.Handler(android.os.Looper.getMainLooper())); return "sent"; }); break;
             case "pin": t("pin", () -> TelephonyManager.class.getMethod("supplyPinReportResult", String.class).invoke(tm, "1234")); break;
             case "incall": t("incall", () -> a.getSystemService(TelecomManager.class).isInCall() + " " + a.getSystemService(TelecomManager.class).getDefaultDialerPackage()); break;
-            case "dial": t("dial", () -> { a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:%2B41791111111"))); return "started"; }); break;
-            case "action": t("action", () -> { a.startActivity(new Intent(Intent.ACTION_CALL, Uri.parse("tel:117"))); return "started"; }); break;
+            case "dial": t("dial", () -> { a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:%2B12025550111"))); return "started"; }); break;
+            case "action": t("action", () -> { a.startActivity(new Intent(Intent.ACTION_CALL, Uri.parse("tel:999"))); return "started"; }); break;
             default: throw new IllegalArgumentException(c);
         }
     }

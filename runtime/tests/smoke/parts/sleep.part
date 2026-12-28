@@ -1,0 +1,9 @@
+# smoke part sleep: the machine's sleep while apps call the shared storage: they are stopped first and go on after (sleep.sh)
+group=2
+order=298
+limit=460   # s, guard's bound (default 300)
+files="sleep.sh deskfake.py world.sh serving.sh pwprivate.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-sleep
+  if guard $O env bash $TREE/broker/sleep.sh $TREE $O > $O.txt 2>&1; then echo "sleep    ok $(( $(date +%s)-T0 )) s ($O)"; else echo "sleep    FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed sleep; fi
+}

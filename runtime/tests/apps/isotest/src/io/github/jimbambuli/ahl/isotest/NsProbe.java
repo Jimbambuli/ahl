@@ -13,7 +13,7 @@ import java.nio.file.Files;
 
 /**
  * Process-view probe of an app (tests/smoke/pidns.sh), started by `am start-activity -n PKG/...NsProbe --es step NAME` with NAME one of
- * mark, net, netof, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, bounds, links (tests/smoke/links.sh; extras per step in the code).
+ * mark, net, netof, probe, listen, steal, share, reach, look, walk, keys, smaps, flood, fds, reopen, paths, shell, medialink, swap, swapped, bounds, privs (tests/smoke/newprivs.sh), links (tests/smoke/links.sh; extras per step in the code).
  * One stderr line each: "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -61,6 +61,7 @@ public class NsProbe extends Activity {
             else if ("paths".equals(step)) paths(i.getStringExtra("mate"), i.getStringExtra("other"), i.getStringExtra("host"));
             else if ("medialink".equals(step)) medialink(i.getStringExtra("other"));
             else if ("links".equals(step)) Links.step(this, i);
+            else if ("privs".equals(step)) Privs.step(this);
             else if ("bounds".equals(step)) Bounds.step(this, i);
             else if ("swap".equals(step)) swap(i.getStringExtra("host"));
             else if ("swapped".equals(step)) for (String p : new String[] {"/data/data/" + pkg, "/data/user_de/0/" + pkg, "/data/data/" + pkg + "/code_cache"}) open("swapped", "read", p + "/files/ns-marker", RD);
@@ -326,7 +327,7 @@ public class NsProbe extends Activity {
         open("sysway", "list", l + "/net", DIR);
         t("sysname", "stat", "/sys/class/net/lo", Try.call(262, -100, "/sys/class/net/lo", new byte[144], 0), null);
         t("sysname", "readlink", "/sys/class/net/lo", Try.call(267, -100, "/sys/class/net/lo", new byte[200], 200), null);
-        // /usr: natively none, in a Flatpak the runtime's is refused
+        // /usr: none
         for (String p : new String[] {"/usr", "/usr/bin", "/usr/lib"}) open("usr", "list", p, DIR);
         for (String p : new String[] {"/usr/lib/os-release", "/usr/bin/bash", "/lib64/ld-linux-x86-64.so.2"}) open("usr", "read", p, RD);
         // the root directory is not listed (a device: rootfs dir search only)
@@ -387,7 +388,7 @@ public class NsProbe extends Activity {
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "r")) { reopen("media", p); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { reopen("media-rw", p); }
             final android.net.Uri u = m;
-            try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "media", () -> cr.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media", p); }
+            try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "media", () -> cr.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media", p, true); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { RoFd.writable(ro, "media-rw", p); }
         } catch (Exception e) { log("reopen " + pkg + " media FAILED " + e); }
         if (m != null) cr.delete(m, null, null);
@@ -473,11 +474,14 @@ public class NsProbe extends Activity {
     void steal(String other) {
         long s = Try.call(41, 1, 1, 0);
         byte[] a = abstractName("ahl-pidns-" + other);
-        long c = Try.call(42, s, a, a.length);
-        t(other, "connect", "@ahl-pidns-" + other, c, null);
-        if (c < 0) { Try.call(3, s); return; }
-        long pidfd = Try.peerPidfd(s);
-        t(other, "peer-pidfd", "@ahl-pidns-" + other, pidfd, null);
+        t(other, "connect", "@ahl-pidns-" + other, Try.call(42, s, a, a.length), null);
+        Try.call(3, s);
+        // a socket of the other app's all the same: one its provider hands out
+        android.os.Bundle b = getContentResolver().call(android.net.Uri.parse("content://" + other + ".marker"), "socket", null, null);
+        android.os.ParcelFileDescriptor peer = b == null ? null : b.getParcelable("socket", android.os.ParcelFileDescriptor.class);
+        if (peer == null) { log("FAILED no socket of " + other); return; }
+        long pidfd = Try.peerPidfd(peer.getFd());
+        t(other, "peer-pidfd", "socket", pidfd, null);
         if (pidfd >= 0) {
             log("pidfd " + other + " " + text("/proc/self/fdinfo/" + pidfd).replaceAll(".*Pid:\\s*(-?[0-9]+).*", "pid $1"));
             int got = 0;
@@ -490,7 +494,7 @@ public class NsProbe extends Activity {
             t(other, "pidfd_send_signal", "0", Try.call(424, pidfd, 0, 0, 0), null);
             Try.call(3, pidfd);
         }
-        Try.call(3, s);
+        try { peer.close(); } catch (java.io.IOException e) { log("FAILED " + e); }
     }
 
     /** connect() to the host's TCP service at PORT: 0 or -errno. */

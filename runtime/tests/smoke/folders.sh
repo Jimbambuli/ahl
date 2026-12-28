@@ -19,7 +19,7 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 P=io.github.jimbambuli.ahl.systest F1=io.github.jimbambuli.ahl.files F2=io.github.jimbambuli.ahl.files2 ST=io.github.jimbambuli.ahl.settings
 DL=$O/home/Desk-Download DOC=$O/home/Desk-Documents PIC=$O/home/Desk-Pictures MUS=$O/home/Desk-Music VID=$O/home/Desk-Videos
-rm -rf $DL $DOC $PIC $MUS $VID; mkdir -p $DL $DOC $PIC $MUS $VID
+rm -rf $DL $DOC $PIC $MUS $VID; mkdir -p $DL $DOC $PIC $MUS $VID; ln -s . $MUS/round; ln -s . $MUS/again   # links in a circle: followed without end they would take every watch
 export XDG_DOWNLOAD_DIR=$DL XDG_DOCUMENTS_DIR=$DOC XDG_PICTURES_DIR=$PIC XDG_MUSIC_DIR=$MUS XDG_VIDEOS_DIR=$VID
 png() { python3 -I -c 'import struct, sys, zlib
 c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
@@ -91,6 +91,7 @@ cfg get $ST > $O/config-3.txt 2>&1
 world_stop
 kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
 applog $F2 > $O/files2-2.log; sed -i "1,$(wc -l < $O/files2.log)d" $O/files2-2.log
+chk "links in a circle in Music: its directories are watched once" "grep -qE 'desktop folders: Music is the desktop.s, 1 directories watched' $O/broker*.log && ! grep -q 'desktop folders: more than' $O/broker*.log"
 chk "all five folders are the desktop's at the start: the storage's Download, Documents, Pictures, Music and Movies link to them (broker: $(tr '\n' ';' < $O/folders-log.txt))" "[ '$L1' = '$DL' ] && [ '$L2' = '$DOC' ] && [ '$L4' = '$PIC' ] && [ '$L5' = '$MUS' ] && [ '$L6' = '$VID' ] && grep -q 'Download is the desktop.s' $O/folders-log.txt && grep -q 'Movies is the desktop.s' $O/folders-log.txt"
 chk "... the world's own Documents, Pictures and Movies kept aside with their files (storage/.world/0)" "[ '$K' = 'world own' ] && [ '$KP' = 'world own' ] && [ '$KM' = 'world own' ]"
 chk "what was there before the start MediaProvider's scan of the volume finds once mounted, the broker scans no folder at the boot, no limit of inotify reached" "grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $O/logcat-1.txt && ! grep -q 'desktop folders: [A-Za-z]* scanned in' $O/broker-1.log && ! grep -q 'inotify watches' $O/broker-1.log"

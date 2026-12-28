@@ -25,6 +25,22 @@ public class Marker extends ContentProvider {
             catch (Exception e) { throw new FileNotFoundException(e.toString()); }
         return ParcelFileDescriptor.open(new File(getContext().getFilesDir(), "ns-marker"), ParcelFileDescriptor.MODE_READ_ONLY);
     }
+    private static ParcelFileDescriptor kept;   // the provider's end of "socket"
+    /** "socket": one end of a socket pair of this process, whose peer the caller asks the kernel for (NsProbe step steal). */
+    private static android.os.Bundle socket() throws java.io.IOException {
+        ParcelFileDescriptor[] p = ParcelFileDescriptor.createSocketPair();
+        kept = p[0];
+        // from here on it is as open as a process can make itself
+        try { android.system.Os.prctl(4 /* PR_SET_DUMPABLE */, 1, 0, 0, 0); } catch (android.system.ErrnoException e) { System.err.println("NSP FAILED " + e); }
+        System.loadLibrary("iso"); System.err.println("NSP provider dumpable " + Try.call(157, 3, 0, 0, 0, 0));
+        android.os.Bundle b = new android.os.Bundle();
+        b.putParcelable("socket", p[1]);
+        return b;
+    }
+    @Override public android.os.Bundle call(String method, String arg, android.os.Bundle extras) {
+        if ("socket".equals(method)) try { return socket(); } catch (java.io.IOException e) { return null; }
+        try { return "hold".equals(method) ? Bounds.hold(extras) : null; } catch (android.os.RemoteException e) { return null; }
+    }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
     @Override public String getType(Uri u) { return "text/plain"; }
     @Override public Uri insert(Uri u, ContentValues v) { return null; }

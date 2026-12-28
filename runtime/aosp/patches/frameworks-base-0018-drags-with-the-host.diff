@@ -33,8 +33,8 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
      }
  
 +    /** @see WindowManagerInternal#startExternalDrag */
-+    IBinder startExternalDrag(int displayId, ClipDescription description, int sourceUid, float x, float y,
-+            Consumer<Boolean> ended) {
++    IBinder startExternalDrag(int displayId, ClipDescription description, int sourceUid, int flags,
++            float x, float y, Consumer<Boolean> ended) {
 +        synchronized (mService.mGlobalLock) {
 +            if (dragDropActiveLocked()) {
 +                Slog.w(TAG_WM, "Drag already in progress");
@@ -47,7 +47,7 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
 +            }
 +            final IBinder token = new Binder();
 +            mDragState = new DragState(mService, this, token, null /* surface */,
-+                    View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ,
++                    View.DRAG_FLAG_GLOBAL | flags,
 +                    new Binder() /* the local window: none of Android's */);
 +            mDragState.mPid = -1;   // no process of Android's
 +            mDragState.mUid = sourceUid;
@@ -236,13 +236,13 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java
      public abstract void registerDragDropControllerCallback(IDragDropCallback callback);
  
 +    /**
-+     * Starts a global drag from outside Android at (x, y) of the display, with read access to
-+     * the content URIs of sourceUid's providers. ended hears whether a window consumed the drop.
++     * Starts a global drag from outside Android at (x, y) of the display. flags are View's for the
++     * access to sourceUid's content URIs. ended hears whether a window consumed the drop.
 +     *
 +     * @return the drag's token, null if a drag is in progress or there is no such display
 +     */
 +    public abstract IBinder startExternalDrag(int displayId, android.content.ClipDescription description,
-+            int sourceUid, float x, float y, java.util.function.Consumer<Boolean> ended);
++            int sourceUid, int flags, float x, float y, java.util.function.Consumer<Boolean> ended);
 +
 +    /** @return whether a window that takes drags lies under the external drag */
 +    public abstract boolean moveExternalDrag(IBinder token, float x, float y);
@@ -266,9 +266,9 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java 
  
 +        @Override
 +        public IBinder startExternalDrag(int displayId, android.content.ClipDescription description,
-+                int sourceUid, float x, float y, java.util.function.Consumer<Boolean> ended) {
-+            return mDragDropController.startExternalDrag(displayId, description, sourceUid, x, y,
-+                    ended);
++                int sourceUid, int flags, float x, float y, java.util.function.Consumer<Boolean> ended) {
++            return mDragDropController.startExternalDrag(displayId, description, sourceUid, flags,
++                    x, y, ended);
 +        }
 +
 +        @Override

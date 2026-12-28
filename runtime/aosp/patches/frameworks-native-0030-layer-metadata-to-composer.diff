@@ -6,6 +6,8 @@ without a task as another. A layer reaches the composer without either.
 Send them as generic layer metadata: the task id and the task's bounds, the
 window (its type and the id of its layer), the owner's uid, and whether the
 window takes touches and focus. A layer without a value inherits its parent's.
+Only what the system named at a layer's creation counts: an app's own layer is
+always its parent's.
 AIDL composer3 has no command for generic metadata, so AidlComposerHal sends
 them as per-frame metadata blobs with keys outside PerFrameMetadataKey, which
 other composers ignore.
@@ -132,10 +134,14 @@ diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/service
      snapshot.metadata.clear();
      for (const auto& [key, mandatory] : args.supportedLayerGenericMetadata) {
          auto compatIter = args.genericLayerMetadataKeyMap.find(key);
-@@ -294,6 +294,26 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+@@ -292,8 +292,28 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+             continue;
+         }
          const uint32_t id = compatIter->second;
-         auto it = requested.metadata.mMap.find(id);
-         if (it == std::end(requested.metadata.mMap)) {
+-        auto it = requested.metadata.mMap.find(id);
+-        if (it == std::end(requested.metadata.mMap)) {
++        auto it = requested.systemMetadata.mMap.find(id);
++        if (it == std::end(requested.systemMetadata.mMap)) {
 +            // A layer without the key has its parent's (a task's container layer is not composed).
 +            auto inherited = parentSnapshot.metadata.find(key);
 +            if (inherited != std::end(parentSnapshot.metadata)) {
@@ -172,7 +178,7 @@ diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/service
 +    if (supported == std::end(args.supportedLayerGenericMetadata)) {
 +        return;
 +    }
-+    if (!requested.metadata.has(gui::METADATA_TASK_ID)) {
++    if (!requested.systemMetadata.has(gui::METADATA_TASK_ID)) {
 +        auto inherited = parentSnapshot.metadata.find(kTaskBoundsKey);
 +        if (inherited != std::end(parentSnapshot.metadata)) {
 +            snapshot.metadata.insert_or_assign(kTaskBoundsKey, inherited->second);
@@ -267,7 +273,27 @@ diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/service
 diff --git a/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp b/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
 --- a/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
 +++ b/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp
-@@ -164,6 +164,10 @@ void RequestedLayerState::merge(const ResolvedComposerState& resolvedComposerSta
+@@ -44,6 +44,11 @@ std::string layerIdsToString(const std::vector<uint32_t>& layerIds) {
+     return stream.str();
+ }
+ 
++gui::LayerMetadata systemMetadataOf(const LayerCreationArgs& args) {
++    const int32_t creator = args.metadata.getInt32(gui::METADATA_CALLING_UID, -1);
++    return creator == AID_SYSTEM || creator == AID_GRAPHICS ? args.metadata : gui::LayerMetadata();
++}
++
+ } // namespace
+ 
+ RequestedLayerState::RequestedLayerState(const LayerCreationArgs& args)
+@@ -53,6 +58,7 @@ RequestedLayerState::RequestedLayerState(const LayerCreationArgs& args)
+         layerCreationFlags(args.flags),
+         ownerUid(args.ownerUid),
+         ownerPid(args.ownerPid),
++        systemMetadata(systemMetadataOf(args)),
+         parentId(args.parentId),
+         layerIdToMirror(args.layerIdToMirror),
+         stopLayerId(args.stopLayerId),
+@@ -164,6 +170,10 @@ void RequestedLayerState::merge(const ResolvedComposerState& resolvedComposerSta
      const bool hadSideStream = sidebandStream != nullptr;
      const layer_state_t& clientState = resolvedComposerState.state;
      const bool hadSomethingToDraw = hasSomethingToDraw();
@@ -278,7 +304,7 @@ diff --git a/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp b/services
      uint64_t clientChanges = what | layer_state_t::diff(clientState);
      layer_state_t::merge(clientState);
      what = clientChanges;
-@@ -307,6 +311,10 @@ void RequestedLayerState::merge(const ResolvedComposerState& resolvedComposerSta
+@@ -307,6 +317,10 @@ void RequestedLayerState::merge(const ResolvedComposerState& resolvedComposerSta
      if (clientState.what & layer_state_t::eInputInfoChanged) {
          touchCropId = resolvedComposerState.touchCropId;
          editWindowInfo()->touchableRegionCropHandle.clear();
@@ -289,6 +315,19 @@ diff --git a/services/surfaceflinger/FrontEnd/RequestedLayerState.cpp b/services
      }
      if (clientState.what & layer_state_t::eStretchChanged) {
          stretchEffect.sanitize();
+diff --git a/services/surfaceflinger/FrontEnd/RequestedLayerState.h b/services/surfaceflinger/FrontEnd/RequestedLayerState.h
+--- a/services/surfaceflinger/FrontEnd/RequestedLayerState.h
++++ b/services/surfaceflinger/FrontEnd/RequestedLayerState.h
+@@ -113,6 +113,9 @@ struct RequestedLayerState : layer_state_t {
+     // The owner pid of the layer. If created from a non system process, it will be the calling pid.
+     // If created from a system process, the value can be passed in.
+     const gui::Pid ownerPid;
++    // The metadata the system created the layer with, none for a layer of an app's: what
++    // says which task and window a layer is of. An app can name and later change any metadata.
++    const gui::LayerMetadata systemMetadata;
+     bool dataspaceRequested;
+     bool hasColorTransform;
+     bool transformIsValid = true;
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp

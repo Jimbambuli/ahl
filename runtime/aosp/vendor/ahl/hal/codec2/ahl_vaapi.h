@@ -44,7 +44,12 @@ enum ahl_vaapi_type {
     AHL_VAAPI_LIMITS = 11, /* control: status = kind (one the GPU encodes); reply DONE with the picture sizes its encoder
                               takes: width x height the smallest, max_width x max_height the largest (the surface
                               attributes of the driver's encoder configuration), or status < 0 */
+    AHL_VAAPI_LOST = 12,   /* control, from the helper: the codec process crashed, and with it every session and a request it had
+                              taken; the next one takes the messages that wait */
 };
+
+/* control: the answer has the tag of its request; the HAL passes over one of a request it gave up */
+#define AHL_VAAPI_MAX_SIZE 4096u          /* the largest width and height of a picture (media_codecs.xml) */
 
 #define AHL_VAAPI_MAX_DECODERS 32u        /* decoder sessions at once, of all kinds: the HAL opens no more */
 #define AHL_VAAPI_MAX_ENCODERS 8u         /* encoder sessions at once, of both kinds (media_codecs.xml: concurrent-instances) */

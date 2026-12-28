@@ -7,7 +7,7 @@
 #     alone (an own prefix; AHL_MUTTER_ARGS). Without KWin no screenshot and no ACTIONs (fake input and screenshot are KWin's).
 #   env AHL_COMPOSITOR=tablet: the stylus test compositor AHL_TABLET_COMP (tests/tablet/comp.c); the drive writes its stylus
 #     lines into OUTDIR/run/tablet.in.
-#   env AHL_XKB=ch,us: KWin's keyboard layouts (the first is active).
+#   env AHL_XKB=de,us: KWin's keyboard layouts (the first is active).
 #   env AHL_HZ=120000: the refresh rate of the desktop's output, in mHz (a custom mode).
 #   env AHL_OUTPUT2="1920x1080@50000 2": KWin with a second output right of the first: its mode (a custom one) and scale.
 #   env AHL_KEEP=1: keep the broker's and the apps' data of an earlier run in OUTDIR (a restart: persisted state).
@@ -16,7 +16,6 @@
 #   env AHL_USER_ICONS: a directory of icon themes, as the user's own ($XDG_DATA_HOME/icons) in the test's HOME.
 #   env AHL_GUI_HELPER: command run beside the broker on the session bus (a fake desktop service; output helper.log).
 #   env AHL_GUI_HELPER_READY: a bus name the helper owns when it is ready: the app starts then (at most 15 s later).
-#   env AHL_BOX: command for box.sh (default bash TREE/broker/box.sh)
 #   OUTDIR: broker.log, am.log, app.log, shot-*.png, drive.txt
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); APK=$3; PKG=$4; UID_=$5; PERMS=$6; shift 6
 export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
@@ -56,7 +55,7 @@ if [ "$AHL_SYSAPPS" = 1 ]; then
 fi
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config
 export XDG_CACHE_HOME=$RUN/home/.cache LANG=C.UTF-8 QT_QPA_PLATFORM=wayland
-# AHL_XKB=ch,us: the desktop's keyboard layouts (KWin's kxkbrc; Meta+Alt+K switches to the next)
+# AHL_XKB=de,us: the desktop's keyboard layouts (KWin's kxkbrc; Meta+Alt+K switches to the next)
 [ -n "$AHL_XKB" ] && mkdir -p $XDG_CONFIG_HOME && printf '[Layout]\nLayoutList=%s\nUse=true\n' "$AHL_XKB" > $XDG_CONFIG_HOME/kxkbrc
 GK=${AHL_COMPOSITOR:-kwin}   # the guest compositor
 ACTIONS=$(printf '%q ' "$@")   # quoted into inner.sh
@@ -82,11 +81,11 @@ export WAYLAND_DISPLAY=ahl
 python3 -I $AHL_B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 &   # test notification service (desktop stand-in)
 NP=\$!
 [ -n "$AHL_GUI_HELPER" ] && { $AHL_GUI_HELPER > $O/helper.log 2>&1 & HP=\$!; }   # a desktop service of the test
-${AHL_BOX:-bash $AHL_B/box.sh} broker 2> $O/broker.log &
+bash $AHL_B/box.sh broker 2> $O/broker.log &
 BP=\$!
 for i in \$(seq 300); do [ -S $AHL_RUN/sock/shell.sock ] && grep -q 'broker: serving /' $O/broker.log && break; kill -0 \$BP 2>/dev/null || break; sleep 0.1; done
 [ -n "$AHL_GUI_HELPER_READY" ] && for i in \$(seq 150); do gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner $AHL_GUI_HELPER_READY 2>/dev/null | grep -q true && break; sleep 0.1; done
-${AHL_BOX:-bash $AHL_B/box.sh} am $PKG 1 2> $O/am.log
+bash $AHL_B/box.sh am $PKG 1 2> $O/am.log
 for i in \$(seq 600); do [ -f $AHL_OUT/ready ] && break; kill -0 \$BP 2>/dev/null || break; sleep 0.1; done
 sleep 1; [ $GK = kwin ] && spectacle -b -n -f -o $O/shot-start.png > /dev/null 2>&1   # screenshot and fake input: KWin's
 [ $GK = kwin ] && [ -f $AHL_OUT/ready ] && python3 -I $AHL_B/appdrive.py $O ${AHL_RUN%/*}/log/$PKG.log $AHL_OUT $AHL_N/bin/fakein $PKG $ACTIONS > $O/drive.txt 2>&1

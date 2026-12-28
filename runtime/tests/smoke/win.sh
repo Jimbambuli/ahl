@@ -354,18 +354,18 @@ if [ "$WIN_A11Y" != 0 ]; then   # accessibility (W13): a test's UiAutomation (`a
   chk "the header's buttons described with the app's name (AppHeaderViewHolder.populateA11yStrings)" "grep -q 'header=.*Minimize Window test' $R && grep -q 'header=.*Close Window test' $R && grep -qE 'header=.*(Maximize|Restore) Window test' $R && ! grep -q 'header=.*%1' $R"
   chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
 fi
-if [ "$WIN_KEYS" != 0 ]; then   # the desktop's keyboard layout (Swiss German, then US after Meta+Alt+K) in a text field: one character per key
+if [ "$WIN_KEYS" != 0 ]; then   # the desktop's keyboard layout (German, then US after Meta+Alt+K) in a text field: one character per key
   S=keys; G=$O/gui-$S; L=$G/app.log
   k() { for c in "$@"; do printf 'key,%s,1,sleep,20,key,%s,0,sleep,40,' $c $c; done; }
   m() { printf 'key,%s,1,sleep,20,' $1; k $2; printf 'key,%s,0,sleep,40,' $1; }   # modifier held around one key
-  # ch: Shift+A, y and z keys (evdev Z, Y), space, ä, AltGr+2 = @, dead ^ then e = ê
-  CH="$(m 42 30)$(k 44 21 57 40)$(m 100 3)$(k 13 18)sleep,200"
+  # de: Shift+A, y and z keys (evdev Z, Y), space, ä, AltGr+Q = @, dead ^ then e = ê
+  DE="$(m 42 30)$(k 44 21 57 40)$(m 100 16)$(k 41 18)sleep,200"
   SW="key,125,1,sleep,20,key,56,1,sleep,20,key,37,1,sleep,20,key,37,0,sleep,20,key,56,0,sleep,20,key,125,0,sleep,300"
   # the desktop's keyboards and pointers: the broker's reader leaves them alone
   IN=""; for e in /dev/input/event*; do [ -r $e ] && IN=/dev/input && break; done
-  AHL_INPUT=$IN AHL_XKB=ch,us bash $T/broker/gui.sh $T $G $T/broker/hello.apk io.github.jimbambuli.ahl.hello 10123 "" \
-    "click:Type here" "fake:$CH" wait:1 "fake:$SW=>wlwin: xkb layout 1" "fake:$(k 44 21)sleep,200" wait:1 > $O/gui-$S.txt 2>&1
-  chk "the desktop's layout: Swiss German keymap" "grep -q 'xkb keymap .* layout 0 \"German (Switzerland)\"' $L"
+  AHL_INPUT=$IN AHL_XKB=de,us bash $T/broker/gui.sh $T $G $T/broker/hello.apk io.github.jimbambuli.ahl.hello 10123 "" \
+    "click:Type here" "fake:$DE" wait:1 "fake:$SW=>wlwin: xkb layout 1" "fake:$(k 44 21)sleep,200" wait:1 > $O/gui-$S.txt 2>&1
+  chk "the desktop's layout: German keymap" "grep -q 'xkb keymap .* layout 0 \"German\"' $L"
   chk "one character per key in the layout (y z, space, ä, AltGr @, dead key ê, capital)" "grep -q 'HELLO text \"Ayz ä@ê\"' $L"
   chk "layout switched on the desktop: the next key in US" "grep -q 'wlwin: xkb layout 1 ' $L && grep -q 'HELLO text \"Ayz ä@êzy\"' $L"
   chk "nothing else typed" "[ \"\$(grep -o 'HELLO text .*' $L | tail -1)\" = 'HELLO text \"Ayz ä@êzy\"' ]"

@@ -12,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /** The broker: the process of AOSP's unchanged system services and their service manager. One RPC binder socket per app uid (bound into that app's sandbox only), one per native service and one for the shell (uid 2000); libbinder gives every call the caller's identity. */
 final class Broker {
     static final Map<String, IBinder> SERVICES = new ConcurrentHashMap<>();
+    /** the names of the broker's own services: no other process replaces them */
+    private static final Set<String> OWN = ConcurrentHashMap.newKeySet();
+    static void own(String n, IBinder b) { OWN.add(n); SERVICES.put(n, b); }
     /** AHL's own services, made when first looked up; a supplier that fails: "no such service". */
     static final Map<String, java.util.function.Supplier<IBinder>> LAZY = new ConcurrentHashMap<>();
     static IBinder service(String n) {
@@ -25,17 +28,19 @@ final class Broker {
                 if (b != null || LAZY.get(n) != s) return b;
                 try { b = s.get(); }
                 catch (Throwable e) { D.warn("broker: no service " + n + ": " + android.util.Log.getStackTraceString(e)); LAZY.remove(n); }
-                if (b != null) { SERVICES.put(n, b); D.log("broker: service " + n + " created"); }
+                if (b != null) { own(n, b); D.log("broker: service " + n + " created"); }
                 return b;
             }
         } finally { Binder.restoreCallingIdentity(id); }
     }
-    static final Set<String> SEEN = ConcurrentHashMap.newKeySet();
+    /** What was logged once. Apps choose parts of it: at its bound nothing more is noted or logged. */
+    private static final Set<String> SEEN = ConcurrentHashMap.newKeySet();
+    private static boolean first(String what) { return SEEN.size() < 4096 && SEEN.add(what); }
     static void who(String what) {
         int uid = Binder.getCallingUid();
-        if (SEEN.add(what + "/" + uid)) D.log("broker: " + what + " from uid " + uid + " pid " + Binder.getCallingPid());
+        if (first(what + "/" + uid)) D.log("broker: " + what + " from uid " + uid + " pid " + Binder.getCallingPid());
         Thread t = Thread.currentThread();
-        if (SEEN.add("thread/" + t.getId())) D.log("broker: serving thread " + t.getId() + " " + t.getName() + " (first call " + what + " uid " + uid + ")");
+        if (first("thread/" + t.getId())) D.log("broker: serving thread " + t.getId() + " " + t.getName() + " (first call " + what + " uid " + uid + ")");
     }
 
     static RuntimeException unimplemented(Binder stub, int code) {
@@ -43,7 +48,7 @@ final class Broker {
         try { n = (String) stub.getClass().getMethod("getTransactionName", int.class).invoke(stub, code); }
         catch (ReflectiveOperationException e) { n = String.valueOf(code); }
         String what = stub.getClass().getSuperclass().getEnclosingClass().getSimpleName() + "." + n;
-        if (SEEN.add("unimpl/" + what)) D.log("broker: UNIMPLEMENTED " + what);
+        if (first("unimpl/" + what)) D.log("broker: UNIMPLEMENTED " + what);
         return new UnsupportedOperationException("ahl broker: " + what + " not implemented");
     }
 
@@ -58,12 +63,22 @@ final class Broker {
             try { return super.onTransact(code, d, r, f); } catch (AbstractMethodError e) { throw unimplemented(this, code); }
             finally { n[0]--; }
         }
-        /** AHL's own services, which AOSP's policy does not know: the thread priority service for every app process (isolated ones too), the starter's settings for apps (AppConfig checks its callers itself), the shared storage by path for apps (Storage); the others (ahl.desktop) for the system only. */
-        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false, Storage.NAME, false);
+        /** AHL's own services, which AOSP's policy does not know: the thread priority service for every app process (isolated ones too), the starter's settings for apps (AppConfig checks its callers itself); the others (ahl.desktop) for the system only. */
+        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false);
         /** AHL's service ahl.bluetooth, the way to the desktop's BlueZ: for the Bluetooth stack app alone (the Bluetooth uid); the service checks its callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
+        /** servicemanager's isValidServiceName: no service has another name */
+        private static boolean validName(String n) {
+            if (n == null || n.isEmpty() || n.length() > 127) return false;
+            for (int i = 0; i < n.length(); i++) {
+                char c = n.charAt(i);
+                if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == '/')) return false;
+            }
+            return true;
+        }
         /** servicemanager's Access::canFind for the caller. The system's uids find every service (a named deviation: no domain per native service); an app's process is checked by its SELinux context (appContext) against the service's in service_contexts. */
         static boolean canFind(String n) {
+            if (!validName(n)) return false;
             int uid = callerUid();
             if (n.equals(BLUETOOTH_HELPER)) return UserHandle.getAppId(uid) == Process.BLUETOOTH_UID;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
@@ -72,7 +87,7 @@ final class Broker {
             if (n.startsWith("ahl.")) return false;
             String ctx = appContext(uid);
             boolean r = Rpc.mayFind(ctx, n);
-            if (!r && SEEN.add("denied/" + n + "/" + uid)) D.warn("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
+            if (!r && first("denied/" + n + "/" + uid)) D.warn("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
             return r;
         }
         public IBinder getService(String n) { who("servicemanager.getService"); return canFind(n) ? serviceOrStart(n) : null; }
@@ -91,13 +106,18 @@ final class Broker {
         public android.os.Service getService2(String n) {
             who("servicemanager.getService2");
             IBinder b = canFind(n) ? serviceOrStart(n) : null;
-            if (b == null && SEEN.add("nosvc/" + n)) D.log("broker: no service " + n);
+            if (b == null && first("nosvc/" + n)) D.log("broker: no service " + n);
             android.os.ServiceWithMetadata w = new android.os.ServiceWithMetadata();
             w.service = b;
             return android.os.Service.serviceWithMetadata(w);
         }
         public android.os.Service checkService2(String n) { return getService2(n); }
         public void addService(String n, IBinder b, boolean iso, int prio) {
+            if (callerPid() == Process.myPid()) OWN.add(n);
+            else if (OWN.contains(n) || LAZY.containsKey(n)) {   // (on a device the policy gives each service one domain)
+                D.warn("broker: service " + n + " not replaced from uid " + callerUid() + " pid " + callerPid() + ": the broker's own");
+                throw new SecurityException("addService " + n + " not allowed for uid " + callerUid());
+            }
             if (Hals.add(n, b)) { Rpc.serviceAdded(n, b); return; }
             // the system services of this process and the system's native processes (uid 1000, native services' own uids: keystore2) add theirs, as on a device
             if (callerPid() == Process.myPid() || callerUid() == Process.SYSTEM_UID || Hals.nativeUid(callerUid())) {
@@ -134,7 +154,9 @@ final class Broker {
         public String[] getUpdatableNames(String apex) { return new String[0]; }
         public android.os.ConnectionInfo getConnectionInfo(String n) { mayFind(n); return null; }
         public void registerForNotifications(String n, android.os.IServiceCallback c) {
-            mayFind(n); Objects.requireNonNull(c, "Null callback"); Hals.registerForNotifications(n, c);
+            mayFind(n);
+            if (Process.isIsolated(callerUid())) throw new SecurityException("isolated app");
+            Objects.requireNonNull(c, "Null callback"); Hals.registerForNotifications(n, c);
         }
         public void unregisterForNotifications(String n, android.os.IServiceCallback c) {
             mayFind(n); Objects.requireNonNull(c, "Null callback"); Hals.unregisterForNotifications(n, c);
@@ -238,15 +260,19 @@ final class Broker {
 
     /** usage: broker SOCKDIR (SOCKDIR gets UID.sock per app and shell.sock). AOSP's system services unchanged, started in SystemServer's order with this process' service manager; then the shell's socket. */
     static void run(String sockDir, long t0) throws Throwable {
+        // as SystemServer.run: the system's services have dalvik.vm.heapsize, not an app's dalvik.vm.heapgrowthlimit
+        Class<?> vm = Class.forName("dalvik.system.VMRuntime");
+        vm.getMethod("clearGrowthLimit").invoke(vm.getMethod("getRuntime").invoke(null));
         AppConfig.logs(true);
         sm = new Sm(); Broker.sockDir = sockDir;
-        SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
-        SERVICES.put("ahl.audio_devices", new AudioDevices());
+        DesktopTray.early();
+        own("apexservice", new ApexService("/apex/apex-info-list.xml"));
+        own("ahl.audio_devices", new AudioDevices());
         // an app thread's priority the kernel refuses (setpriority of libahl_d_rt asks here): libahl_d_prio's ahl_raise keeps it without effect; without the service HandlerThread.run throws in the app
         LAZY.put("ahl.thread_priority", Priority::new);
         LAZY.put("ahl.app_config", AppConfig.Service::new);
-        // the shared storage by path: MediaProvider's FUSE daemon with the caller's identity
-        LAZY.put(Storage.NAME, Storage::new);
+        // the shared storage's FUSE mounts, before the first sandbox
+        StorageProgram.start();
         D.brokerSm = sm;
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);
@@ -268,7 +294,7 @@ final class Broker {
         SERVES.countDown();
         Commands.serve();
         D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
-                + " ready " + D.ms(t0) + " ms");
+                + " heap_mb=" + (Runtime.getRuntime().maxMemory() >> 20) + " ready " + D.ms(t0) + " ms");
         AppLogs.start();
         PackageEvents.start(SystemServices.ctx);
         DesktopOpen.clean();

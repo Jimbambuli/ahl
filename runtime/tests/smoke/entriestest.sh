@@ -1,0 +1,35 @@
+# Smoke test "install", part two (sourced by pkg.sh, AHL_TEST_CLI: the AppImage): menu entries and icons as the desktop finds them, entries of apps never offered, a start that fails, a data directory that was moved
+unset AHL_HOME; export AHL_SPLASH=1; P=io.github.jimbambuli.ahl.hello K=$XDG_DATA_HOME/ahl D=$XDG_DATA_HOME ID=io.github.Jimbambuli.AHL ok=0; : > $O/summary.txt
+mkdir -p $O/bin; for x in pkexec sudo; do printf '#!/bin/bash\nexit 1\n' > $O/bin/$x; chmod 755 $O/bin/$x; done; export PATH=$O/bin:$PATH
+chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+until_() { local i; for i in $(seq $(($1 * 5))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
+E=$D/applications/$ID.$P.desktop I=$D/icons/hicolor
+mkdir -p $I/256x256/apps; echo old > $I/icon-theme.cache; touch -d '2020-01-01' $I/icon-theme.cache $I
+dbus-monitor --session "type='signal',interface='org.kde.KIconLoader'" > $O/iconsignal.txt 2>&1 & DM=$!
+$CLI --install $T/broker/hello.apk > $O/install.txt 2>&1; until_ 10 "[ -f $E ]"; sleep 1
+chk "an icon written: hicolor is touched, its old cache renewed ($(stat -c %y $I | cut -c1-10), $(stat -c '%y %s' $I/icon-theme.cache | cut -c1-40))" "[ \$(stat -c %Y $I) -gt 1700000000 ] && [ \$(stat -c %Y $I/icon-theme.cache) -ge \$(stat -c %Y $I/256x256/apps) ] && grep -qa '$ID.$P' $I/icon-theme.cache"
+chk "... and KDE told, from the world and from the command ($(grep -c iconChanged $O/iconsignal.txt))" "[ \$(grep -c iconChanged $O/iconsignal.txt) -ge 2 ]"; kill $DM
+chk "AHL's icons, coloured and symbolic, are the desktop's" "[ -s $I/scalable/apps/$ID.svg ] && [ -s $I/symbolic/apps/$ID-symbolic.svg ]"
+$CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
+$CLI > $O/again.txt 2>&1 < /dev/null; chk "an installed app that was never offered: its entry at the start ($(grep -a 'desktop entr' $K/log/broker.log | cut -c1-120 | tr '\n' ';'))" "until_ 15 '[ -f $E ]'"
+# the user locked by a PIN, as before the desktop's keyring opened it
+$CLI shell cmd lock_settings set-pin 1234 > $O/pin.txt 2>&1; $CLI stop > /dev/null 2>&1; sed -i "/^$P offered/d" $K/broker/system/app-config; rm -f $E
+timeout 100 $CLI > $O/locked.txt 2>&1 < /dev/null & LP=$!
+until_ 60 "[ -S $K/run/sock/shell.sock ]"; chk "... also while the user is locked ($(timeout 30 $CLI shell dumpsys user 2> /dev/null | grep -m1 -o 'State: .*'))" "until_ 15 '[ -f $E ]'"
+$CLI shell cmd lock_settings clear --old 1234 >> $O/pin.txt 2>&1; sleep 2; kill $LP 2> /dev/null; wait $LP
+$CLI --uninstall < /dev/null > $O/keep.txt 2>&1; chk "removed, the data kept: no entry, no icon of AHL" "[ ! -e $E ] && [ -z \"\$(find $I -name '$ID*')\" ]"
+$CLI > $O/back.txt 2>&1 < /dev/null; chk "started again: the entries are back" "until_ 15 '[ -f $E ]' && [ -f $D/applications/$ID.desktop ]"
+# a start that fails
+$CLI stop > /dev/null 2>&1; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
+Q=$(sed -n 's/^Exec=//p' $D/applications/$ID.desktop); (eval "${Q/\%u /}" > $O/fail.txt 2>&1 < /dev/null; echo "rc $?" >> $O/fail.txt) & F=$!
+until_ 60 "grep -q '^error' $K/run/splash 2> /dev/null"; sleep 1; spectacle -b -n -f -o $O/shot-fail.png > /dev/null 2>&1; pgrep -fa ahl_splash > $O/failwin.txt; grep '^error' $K/run/splash >> $O/failwin.txt
+chk "the services do not start: the window says it and stays" "grep -q ahl_splash $O/failwin.txt && grep -q '^error the Android services did not start' $O/failwin.txt"
+pkill -f ahl_splash; wait $F; tail -5 $K/log/broker.log > $O/fail-broker.txt; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+# without the splash screen (switched off): a window all the same
+echo "io.github.jimbambuli.ahl.settings splash off" >> $K/broker/system/app-config; mv $K/dalvik-cache $K/dc; echo x > $K/dalvik-cache
+(eval "${Q/\%u /}" > $O/fail2.txt 2>&1 < /dev/null) & F=$!
+until_ 60 "pgrep -f ahl_splash > /dev/null"; sleep 1; pgrep -fa ahl_splash > $O/failwin2.txt; chk "... also with the splash screen switched off" "[ -s $O/failwin2.txt ]"; pkill -f ahl_splash; wait $F; rm $K/dalvik-cache; mv $K/dc $K/dalvik-cache
+# the data directory moved: the links in it named the old place
+sed -i '/splash off/d' $K/broker/system/app-config; ln -sfn /nonexistent/reg $K/broker/app; ln -sfn /nonexistent/storage $K/broker/media
+$CLI list > $O/moved.txt 2>&1; chk "links of a data directory that was moved are set anew" "grep -q $P $O/moved.txt && [ -d $K/broker/app ] && [ -d $K/broker/media ]"
+cat $O/summary.txt; [ $ok = 0 ]

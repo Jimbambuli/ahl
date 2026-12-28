@@ -23,7 +23,7 @@ for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
@@ -71,7 +71,7 @@ seen() { tail -n +$((M + 1)) $L | grep -E 'hwc3-wayland: pointer ([a-z_]+|own bi
 go() { input abs $1 $2 sleep 300; }
 step() {   # NAME X Y PATTERN: the pointer to X Y, the bridge's pointer lines after it (NAME.seen), whether PATTERN came
   mark; go $2 $3; after "$4" 3; echo "$(seen)" > $O/$1.seen; tail -n +$((M + 1)) $L | grep -qE "$4"; }
-r_label=1 r_edit=1 r_button=1 r_hand=1 r_own=1 r_e=1 r_s=1 r_se=1 r_back=1 r_foreign=1
+r_label=1 r_edit=1 r_button=1 r_hand=1 r_own=1 r_large=1 r_e=1 r_s=1 r_se=1 r_back=1 r_foreign=1
 if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
   go $((DX + DW / 2)) $((DY + DH / 2))
   step label $(view vk 80) "pointer default on task $T1" && r_label=0
@@ -79,6 +79,7 @@ if [ -n "$DH" ] && [ -n "$Hh" ] && [ -n "$TH" ]; then
   step button $(view button) "pointer default on task $T1" && r_button=0
   step hand $(view note) "pointer pointer on task $T1" && r_hand=0
   step own $(view vk) "pointer own bitmap 24x24 hot spot 2,2 on task $T1" && r_own=0
+  step large $(view gl) "pointer own bitmap 512x512" || { grep -q 'pointer default on task' $O/large.seen && r_large=0; }
   step e $((X + W + 6)) $((Y + Hh / 2)) "pointer e_resize on task $T1" && r_e=0
   step s $((X + W / 2)) $((Y + Hh + 6)) "pointer s_resize on task $T1" && r_s=0
   step se $((X + W + 6)) $((Y + Hh + 6)) "pointer se_resize on task $T1" && r_se=0
@@ -116,6 +117,7 @@ chk "... the text field: text ($(s edit))" "[ $r_edit = 0 ]"
 chk "... a button: the default arrow, as AOSP 16 has it (enableArrowIconOnHoverWhenClickable) ($(s button))" "[ $r_button = 0 ] && ! grep -q 'pointer pointer' $O/button.seen"
 chk "... the button Notify, which chose the hand (TYPE_HAND): cursor-shape pointer ($(s hand))" "[ $r_hand = 0 ]"
 chk "... the Vulkan button: the app's own bitmap 24x24, hot spot 2,2, on the pointer's surface ($(s own))" "[ $r_own = 0 ]"
+chk "... the GL button: the app's 512x512 pointer is not shown, it would lie over the desktop: the default ($(s large))" "[ $r_large = 0 ]"
 chk "... the compositor's connection holds (the pixels' pool is the compositor's to map)" "[ $r_own = 0 ] && ! grep -q \"hwc3-wayland: the compositor's connection broke\" $L"
 chk "the band right of the window: e_resize ($(s e))" "[ $r_e = 0 ]"
 chk "... below it: s_resize ($(s s)); the corner: se_resize ($(s se))" "[ $r_s = 0 ] && [ $r_se = 0 ]"

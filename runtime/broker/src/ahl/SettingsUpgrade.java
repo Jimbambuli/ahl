@@ -9,8 +9,6 @@ import android.os.SystemProperties;
 import android.os.UserManager;
 import android.provider.Settings;
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 /** The product's upgrade steps of Android's settings: a world set up with an earlier version keeps its settings, and SettingsProvider applies a changed overlay default only to a new setting, so changed defaults are written here if the old one is still set. */
 final class SettingsUpgrade {
@@ -24,7 +22,10 @@ final class SettingsUpgrade {
 
     private static void upgrade(ContentResolver cr, Resources res, int user) throws Exception {
         File f = new File(Environment.getUserSystemDirectory(user), "ahl_settings_version");
-        int version = f.exists() ? Integer.parseInt(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim()) : 0;
+        String s = Stored.read(f);
+        int version = 0;
+        if (s != null) try { version = Integer.parseInt(s.trim()); }
+        catch (NumberFormatException e) { D.warn("broker: " + f + ": no version: every step again"); }   // each only changes a setting that still has the old default
         if (version >= VERSION) return;
         if (version < 1) {
             // 1: the product's screen-off timeout (the desktop decides when the user is away, ahl.DesktopIdle) instead of AOSP's default before it
@@ -37,7 +38,7 @@ final class SettingsUpgrade {
                 update(cr, user, name, "5", now, "ro.config.media_vol_default");
             }
         }
-        Files.write(f.toPath(), (VERSION + "\n").getBytes(StandardCharsets.UTF_8));
+        Stored.write(f, VERSION + "\n");
         D.log("broker: settings of user " + user + " upgraded from version " + version + " to " + VERSION);
     }
 

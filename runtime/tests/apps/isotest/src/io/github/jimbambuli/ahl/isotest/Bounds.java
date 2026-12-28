@@ -29,6 +29,12 @@ final class Bounds {
             case "connect": connect(i.getStringExtra("socket"), i.getIntExtra("n", 0), i.getBooleanExtra("header", false)); break;
             case "release": round++; for (Object o : held) ((java.io.Closeable) o).close(); held.clear(); break;
             case "fwmark": fwmark(); break;
+            case "dns": dns(); break;
+            case "shrink": shrink(); break;
+            case "give": give(a, other, i.getIntExtra("n", 0)); break;
+            case "deaf": deaf(a); break;
+            case "tempo": tempo(); break;
+            case "cast": cast(a, other, i.getIntExtra("n", 0)); break;
             case "userns": NsProbe.log("bounds userns " + run("/system/bin/unshare", "-U", "/system/bin/true")); break;
             case "stop": NsProbe.log("bounds stop " + Try.call(KILL, Os.getppid(), 19)); second(a); break;
             case "rename":
@@ -103,6 +109,102 @@ final class Bounds {
             r = "answered " + new java.io.DataInputStream(s.getInputStream()).readInt();
         } catch (java.io.IOException e) { r = "none " + e; }
         NsProbe.log("bounds fwmark " + r);
+    }
+
+    /** a query of the app's own at its dnsproxyd: answered within 5 s */
+    private static void dns() {
+        String r;
+        try (LocalSocket s = to("/dev/socket/dnsproxyd")) {
+            s.setSoTimeout(5000);
+            s.getOutputStream().write("getdnsnetid 0\0".getBytes());
+            r = s.getInputStream().read() >= 0 ? "answered" : "closed";
+        } catch (java.io.IOException e) { r = "none " + e; }
+        NsProbe.log("bounds dns " + r);
+    }
+
+    /** shared memory of another process's making: taken only if its size is fixed */
+    private static void shrink() throws Exception {
+        java.io.FileDescriptor f = Os.memfd_create("shrink", 2);   // MFD_ALLOW_SEALING
+        Os.ftruncate(f, 4096);
+        String open = shared(f);
+        Os.fcntlInt(f, 1033, 6);   // F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW
+        android.os.SharedMemory own = android.os.SharedMemory.create("own", 4096);
+        NsProbe.log("bounds shrink open " + open + " sealed " + shared(f) + " own " + own.getSize());
+    }
+
+    static String shared(java.io.FileDescriptor f) throws Exception {
+        try (ParcelFileDescriptor p = ParcelFileDescriptor.dup(f); android.os.SharedMemory m = android.os.SharedMemory.fromFileDescriptor(p)) { return "taken"; }
+        catch (IllegalArgumentException e) { return "refused"; }
+    }
+
+    /** n binders of this process for the other app, which keeps them (hold) */
+    private static void give(NsProbe a, String other, int n) {
+        int kept = 0;
+        for (int at = 0; at < n; at += 500) {
+            android.os.Bundle b = new android.os.Bundle();
+            for (int k = at; k < Math.min(n, at + 500); k++) { android.os.Binder x = new android.os.Binder(); given.add(x); b.putBinder("b" + k, x); }
+            kept = a.getContentResolver().call(Uri.parse("content://" + other + ".marker"), "hold", null, b).getInt("kept");
+        }
+        NsProbe.log("bounds give " + kept);
+    }
+
+    private static final List<Object> given = new ArrayList<>();
+    private static final java.util.concurrent.atomic.AtomicInteger dead = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** the provider's side (Marker) of give: how many it keeps; says when all of them have died */
+    static android.os.Bundle hold(android.os.Bundle b) throws android.os.RemoteException {
+        for (String k : b.keySet()) {
+            android.os.IBinder x = b.getBinder(k);
+            synchronized (given) { given.add(x); }
+            x.linkToDeath(() -> { if (dead.incrementAndGet() == given.size()) NsProbe.log("bounds deaths " + dead.get()); }, 0);
+        }
+        android.os.Bundle r = new android.os.Bundle();
+        r.putInt("kept", given.size());
+        return r;
+    }
+
+    /** microseconds a call of the system's takes: with a reply, oneway (500, then one with a reply), oneway of 16 KB (10), with a reply from 4 threads at once; the best of 5 */
+    private static void tempo() throws Exception {
+        android.os.IBinder x = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "activity");
+        StringBuilder r = new StringBuilder();
+        for (int kind = 0; kind < 4; kind++) {
+            int k = kind, n = kind == 2 ? 10 : 500, threads = kind == 3 ? 4 : 1;
+            long best = Long.MAX_VALUE;
+            for (int round = 0; round < 5; round++) {
+                Thread[] t = new Thread[threads];
+                long from = System.nanoTime();
+                for (int j = 0; j < threads; j++) {
+                    t[j] = new Thread(() -> { try { for (int i = 0; i < 2000; i++) if (k == 0 || k == 3 || i % n == n - 1) x.pingBinder(); else oneway(x, k == 2 ? 16384 : 16); } catch (Exception e) { NsProbe.log("bounds tempo " + e); } });
+                    t[j].start();
+                }
+                for (Thread j : t) j.join();
+                best = Math.min(best, (System.nanoTime() - from) / 2000);
+            }
+            r.append(k == 0 ? "" : " ").append(best / 1000.0);
+        }
+        NsProbe.log("bounds tempo " + r);
+    }
+
+    private static void oneway(android.os.IBinder x, int size) throws android.os.RemoteException {
+        android.os.Parcel p = android.os.Parcel.obtain();
+        p.writeByteArray(new byte[size]);
+        for (;;) try { x.transact(android.os.IBinder.PING_TRANSACTION, p, null, android.os.IBinder.FLAG_ONEWAY); break; }
+            catch (android.os.DeadObjectException e) { android.os.SystemClock.sleep(1); }   // too many wait, as on a device
+        p.recycle();
+    }
+
+    /** receives broadcasts, then its process stops and reads nothing any more */
+    private static void deaf(NsProbe a) {
+        a.getApplicationContext().registerReceiver(new android.content.BroadcastReceiver() {
+            public void onReceive(Context c, Intent i) { }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.BOUNDS"), Context.RECEIVER_EXPORTED);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> Try.call(KILL, android.os.Process.myPid(), 19), 2000);
+    }
+
+    /** n broadcasts of 400 KB to the other app */
+    private static void cast(NsProbe a, String other, int n) {
+        for (int k = 0; k < n; k++) a.sendBroadcast(new Intent("io.github.jimbambuli.ahl.BOUNDS").setPackage(other).putExtra("b", new byte[400 << 10]));
+        NsProbe.log("bounds cast " + n);
     }
 
     private static String run(String... cmd) throws Exception {

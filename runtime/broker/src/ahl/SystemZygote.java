@@ -5,29 +5,15 @@ import java.util.List;
 
 /** The sockets AOSP's ActivityManagerService talks to, served by the device-ART broker: /dev/socket/zygote (process starts handed to the app's own zygote in its sandbox) and the WebView zygote's socket. */
 final class SystemZygote {
-    private static android.net.LocalSocket zygote;
-
+    static volatile boolean serves;
     static void serveZygote() throws java.io.IOException {
-        android.net.LocalSocket l = zygote = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
-        l.bind(new android.net.LocalSocketAddress("/dev/socket/zygote", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
-        daemon("zygote", () -> {
-            for (;;) try {
-                android.net.LocalSocket c = srv.accept();
-                daemon("zygote-connection", () -> zygoteConnection(c, null));
-            } catch (java.io.IOException e) { D.warn("system zygote: accept: " + e); return; }
-        });
+        new Server("/dev/socket/zygote", android.net.LocalSocket.SOCKET_STREAM).serve("zygote", Integer.MAX_VALUE, c -> zygoteConnection(c, null));
+        serves = true;
     }
 
     private static final String EXEMPTIONS = "--set-api-denylist-exemptions";
     /** ActivityManagerService's exemptions of hidden APIs (hidden_api_blacklist_exemptions): every app's zygote gets them before its next fork */
     private static volatile List<String> exemptions = List.of();
-
-    private static void daemon(String name, Runnable r) {
-        Thread t = new Thread(r, name);
-        t.setDaemon(true);
-        t.start();
-    }
 
     /** one ZygoteProcess connection: commands "argc\nargs..."; child: of a child zygote (null: of /dev/socket/zygote) */
     private static void zygoteConnection(android.net.LocalSocket c, Child child) {
@@ -71,7 +57,7 @@ final class SystemZygote {
     /** What confines an isolated process with this kernel: "full: ..." or "reduced: ..."; isolated processes start either way. */
     static native String nIsolatedProtection();
 
-    /** What an app's sandbox reads of /sys: "device: ..." or "reduced: ..." (no Landlock ABI 2); apps start either way. */
+    /** What the Landlock layer of an app's sandbox gives with this kernel (/sys, abstract sockets): "device: ..." or "reduced: ..." (below ABI 6); apps start either way. */
     static native String nSysView();
 
     /** Reports for the self-test: ro.ahl.isolated_protection and ro.ahl.sys_view, set once at boot. */
@@ -80,7 +66,7 @@ final class SystemZygote {
         android.os.SystemProperties.set("ro.ahl.isolated_protection", p);
         android.os.SystemProperties.set("ro.ahl.sys_view", v);
         D.log("system zygote: isolated processes: " + p);
-        D.log("system zygote: an app's /sys: " + v);
+        D.log("system zygote: an app's sandbox: " + v);
     }
 
     private static final java.util.concurrent.ExecutorService LAUNCHER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -162,13 +148,15 @@ final class SystemZygote {
             // the zygote reports the pid in the app's pid namespace; AMS needs the one Binder.getCallingPid gives here
             pid = outerPid(z.pid, inner);
             Rpc.forked(pid, uid);
+            // before it can ask for anything (its connection waits)
+            StorageProgram.process(pid, inner, uid, z.uids != null && StorageProgram.isMediaProvider(uid, nice));
         } finally {
             Rpc.forkEnded(forking);
         }
         z.forked.put(inner, new int[] {pid, uid});
+        LogReaders.forked(pid, uid, inner);
         AppLogs.forked(pid, pkg);
         if (child == null) Splash.appStep(pkg, 3, "app process");
-        LogReaders.forked(pid, uid, inner);
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
                 + " seq " + seq + " forked by AOSP's " + (child != null && child.real != null ? "child zygote of the app" : "zygote") + " as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
         return pid;
@@ -214,8 +202,6 @@ final class SystemZygote {
         AppZygote z;
         String real;
         int pid;   // of an app's: as seen here
-        // kept: a collected LocalSocket closes its descriptor (LocalSocketImpl.finalize), so the WebView zygote's connections were refused and no renderer started
-        android.net.LocalSocket socket;
 
         int preload(List<String> args) throws java.io.IOException {
             return z.answer(real, pid, args, 4);
@@ -253,8 +239,8 @@ final class SystemZygote {
                 child.real = z.sockets + CHILD_DIR.substring("/dev/socket/".length())
                         + child.name.substring(CHILD_DIR.length());
                 z.forked.put(inner, new int[] {pid, uid});
-                AppLogs.forked(pid, pkg);
                 LogReaders.forked(pid, uid, inner);
+                AppLogs.forked(pid, pkg);
                 serveChild(child, inner);
                 D.log("system zygote: child zygote " + child.name + " of " + pkg + " uid " + uid + " forked by AOSP's zygote as pid " + inner + ", here " + pid);
                 return pid;
@@ -290,23 +276,19 @@ final class SystemZygote {
 
     /** served until the child zygote or its sandbox ends; then its socket in the sandbox goes too */
     private static void serveChild(Child child, int inner) throws java.io.IOException {
-        java.io.File path = new java.io.File(child.name);
-        path.getParentFile().mkdirs(); path.delete();
-        android.net.LocalSocket l = child.socket = new android.net.LocalSocket();
-        l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
-        daemon("zygote-child", () -> {
-            for (;;) try {
-                android.net.LocalSocket c = srv.accept();
-                daemon("zygote-child-connection", () -> zygoteConnection(c, child));
-            } catch (java.io.IOException e) { return; }
-        });
+        Server srv = serveChild(child);
         child.z.childEnds.put(inner, () -> {
             D.log("system zygote: child zygote " + child.name + " ended");
-            try { srv.close(); l.close(); } catch (java.io.IOException e) { }
-            path.delete();
+            srv.closeAll();
             new java.io.File(child.real).delete();
         });
+    }
+
+    private static Server serveChild(Child child) throws java.io.IOException {
+        new java.io.File(child.name).getParentFile().mkdirs();
+        Server srv = new Server(child.name, android.net.LocalSocket.SOCKET_STREAM);
+        srv.serve("zygote-child", Integer.MAX_VALUE, c -> zygoteConnection(c, child));
+        return srv;
     }
 
     /** --start-child-zygote: the child's socket is served here at the path ZygoteProcess names (a filesystem socket, since AOSP's abstract one would be open to every process in the host's network namespace); any other name is refused. The pid of its placeholder process, or -1 */
@@ -316,24 +298,13 @@ final class SystemZygote {
             for (String a : args) if (a.startsWith("--zygote-socket=")) child.name = a.substring(16);
             if (child.name == null || !child.name.matches(CHILD_DIR + "[0-9a-f-]{36}"))
                 throw new IllegalArgumentException("child zygote socket " + child.name + ": not " + CHILD_DIR + "UUID");
-            java.io.File path = new java.io.File(child.name);
-            path.getParentFile().mkdirs(); path.delete();
-            android.net.LocalSocket l = child.socket = new android.net.LocalSocket();
-            l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+            Server srv = serveChild(child);
             Process holder = new ProcessBuilder("/system/bin/sleep", "2147483647").redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/dev/null")).start();
-            daemon("zygote-child", () -> {
-                for (;;) try {
-                    android.net.LocalSocket c = srv.accept();
-                    daemon("zygote-child-connection", () -> zygoteConnection(c, child));
-                } catch (java.io.IOException e) { return; }
-            });
-            daemon("zygote-child-holder", () -> {
+            D.thread("zygote-child-holder", () -> {
                 for (;;) try { holder.waitFor(); break; } catch (InterruptedException e) { }
                 D.log("system zygote: child zygote " + child.name + " ended");
-                try { srv.close(); l.close(); } catch (java.io.IOException e) { }
-                path.delete();
+                srv.closeAll();
             });
             int pid = pid(holder);
             D.log("system zygote: child zygote " + child.name + " served here, placeholder pid " + pid);
@@ -345,10 +316,17 @@ final class SystemZygote {
     }
 
     /** Android's UNIXProcess has no Process.pid() */
-    private static int pid(Process p) throws ReflectiveOperationException {
+    static int pid(Process p) throws ReflectiveOperationException {
         java.lang.reflect.Field f = p.getClass().getDeclaredField("pid");
         f.setAccessible(true);
         return f.getInt(p);
+    }
+
+    /** The shared storage's program ended at lost (nanoTime): the sandboxes started before have dead mounts. Their windows go to the back first, so that every
+     *  activity is paused and stopped and has its state kept, as when the user leaves it; then the processes end, and an app comes back as after any end of its process. */
+    static void storageLost(long lost) {
+        try { DesktopTasks.allToBack("the shared storage starts anew", 3_000); } catch (Throwable e) { D.warn("storage lost: " + android.util.Log.getStackTraceString(e)); }
+        AppZygote.endBefore(lost, "the shared storage's mounts ended");
     }
 
     /** The zygote of one app, in the app's sandbox (box.sh appzygote), started with its first process. It ends after a grace period without a process or start (no keeping without use); every later start of any kind restarts it. */
@@ -365,7 +343,7 @@ final class SystemZygote {
         private int starting;
         private long lastActive;
         private boolean ended;
-        private final java.util.Set<String> isolatedServed = new java.util.HashSet<>();
+        private final java.util.Set<String> isolatedServed = java.util.concurrent.ConcurrentHashMap.newKeySet();
         String sockets;   // its /dev/socket/ as seen here
         String socket;    // its zygote's socket itself (held), whatever the app makes of the name
         private android.os.ParcelFileDescriptor held;
@@ -373,6 +351,7 @@ final class SystemZygote {
         android.os.ParcelFileDescriptor dev;
         String isolated;
         String smaps;
+        String dns;
         String logdr;
         String jdwp;
         int sandbox;
@@ -384,14 +363,21 @@ final class SystemZygote {
         final java.util.Map<Integer, Runnable> childEnds = new java.util.concurrent.ConcurrentHashMap<>();
         android.net.LocalSocket exits;
 
+        /** The sandbox of uid, null: none. One whose storage mount has ended takes no process any more: a start waits until it has ended (storageLost, 7 s at most), with the class' lock given up */
+        private static AppZygote present(int uid) throws InterruptedException {
+            for (long end = System.nanoTime() + 10_000_000_000L; ; AppZygote.class.wait(50)) {
+                AppZygote z = BY_UID.get(uid);
+                if (z == null || !StorageProgram.endedAfter(z.since) || System.nanoTime() >= end) return z;
+            }
+        }
+
         /** inet: the app's processes are in init's group inet (AMS's --setgroups has AID_INET for an app with INTERNET) */
         static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet) throws Exception {
-            AppZygote z = BY_UID.get(uid);
+            AppZygote z = present(uid);
             // it shows the code it was started with: an update's is at another place
             if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
-            if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); }
-            if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
+            if (z != null) { z.end(z.process.isAlive() ? "its app has other code" : "its process had ended"); z.process.waitFor(); }
             z = new AppZygote();
             z.code = code;
             z.sandbox = uid;
@@ -427,19 +413,32 @@ final class SystemZygote {
             if (z != null) z.end("its package was removed");
         }
 
+        /** All of them are dead before ActivityManager hears of the first: it resumes the next task's activity then, which else runs in a sandbox about to end and loses its kept state. */
+        static synchronized void endBefore(long t, String why) {
+            List<AppZygote> old = new ArrayList<>(BY_UID.values());
+            old.removeIf(z -> z.since - t >= 0);
+            List<Long> first = new ArrayList<>();
+            for (AppZygote z : old) { long p = z.zygote > 0 ? parent(z.zygote) : -1; if (p > 1) first.add(p); }
+            for (long p : first) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
+            // (the first process of a pid namespace is a zombie or gone only after all others of it)
+            for (long end = System.nanoTime() + 2_000_000_000L; System.nanoTime() < end && first.stream().anyMatch(StorageProgram::runs); )
+                try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+            for (AppZygote z : old) z.end(why);
+        }
+
         private void end(String why) {
             synchronized (AppZygote.class) {
                 if (ended) return;
                 ended = true;
                 BY_UID.remove(sandbox, this);
                 process.destroyForcibly();
-                if (exits != null) try { exits.close(); } catch (java.io.IOException e) { }
-                if (dev != null) try { dev.close(); } catch (java.io.IOException e) { }
+                if (exits != null) Server.end(exits);
                 if (held != null) try { held.close(); } catch (java.io.IOException e) { }
                 if (uids == null) Broker.stopUid(sandbox);
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
                 ProcessMemory.stop(smaps);
+                if (dns != null) Rpc.stopDns(dns);
                 LogReaders.stop(logdr);
                 Jdwp.stop(jdwp);
                 for (Runnable r : childEnds.values()) r.run();
@@ -477,14 +476,13 @@ final class SystemZygote {
             IDLE.schedule(this::idle, GRACE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
         }
 
-        /** Ends when no start is under way, the grace period passed and no process of the app is left in its pid namespace (also orphans); while one is left that is not the zygote's child, it looks again after the grace period. */
+        /** Ends when no start is under way, the grace period passed and the zygote has no child left. What the app's processes started themselves ends with the sandbox: on a device ActivityManager kills a process with its cgroup, which has them. */
         private void idle() {
             synchronized (AppZygote.class) {
                 if (ended || starting > 0 || BY_UID.get(sandbox) != this) return;
                 if (android.os.SystemClock.uptimeMillis() - lastActive < GRACE_MS) return;
                 int[] left = appProcesses(zygote);
-                if (left[0] == 0) { end("no process of its app left for " + GRACE_MS / 1000 + " s"); return; }
-                if (left[1] == 0) IDLE.schedule(this::idle, GRACE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (left[1] == 0) end("no process of its app left for " + GRACE_MS / 1000 + " s" + (left[0] > 0 ? ", " + left[0] + " it had started end with it" : ""));
             }
         }
 
@@ -494,6 +492,13 @@ final class SystemZygote {
             isolatedServed.add(path);
         }
 
+        /** an isolated process ended: its uid is no other's here, and neither is its socket */
+        private synchronized void isolatedEnded(int uid) {
+            for (int[] f : forked.values()) if (f[1] == uid) return;
+            String path = isolated + "/" + uid;
+            if (isolatedServed.remove(path)) { Rpc.stop(path); new java.io.File(path).delete(); }
+        }
+
         /** The number of the shared sandbox (Rpc.serve): no app's uid. */
         private static final int SYSTEM = 1;
         /** Directory name of the shared sandbox below AHL_APPS: no package's (those have a dot). */
@@ -501,9 +506,9 @@ final class SystemZygote {
 
         /** The zygote of the system partitions' packages, one sandbox for all (box.sh appzygote with AHL_APP_SHARED): every package's data of user 0, the network, /data/app read only. Each process has the uid AMS asked for and reaches the broker at that uid's socket (Rpc.checked, Rpc.forked). NAMED DEVIATION: the packages share one mount, pid and network namespace and one kernel uid; what keeps them apart on a device (uid, SELinux domain) does not here. */
         static synchronized AppZygote system() throws Exception {
-            AppZygote z = BY_UID.get(SYSTEM);
+            AppZygote z = present(SYSTEM);
             if (z != null && z.process.isAlive()) return z.starting();
-            if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
+            if (z != null) z.end("its process had ended");
             z = new AppZygote();
             z.sandbox = SYSTEM;
             z.uids = Broker.sockDir + "/" + SYSTEM_NAME + ".uid";
@@ -556,6 +561,8 @@ final class SystemZygote {
             if (shared == null && noData(packages)) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
+            z.dns = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".dns";
+            if (inet && Rpc.serveDns(z.dns)) pb.environment().put("AHL_APP_DNS", z.dns); else { pb.environment().remove("AHL_APP_DNS"); z.dns = null; }
             LogReaders.stop(z.logdr);
             z.logdr = LogReaders.serve(shared != null ? pkg : String.valueOf(uid), shared != null ? -1 : uid);
             if (z.logdr != null) pb.environment().put("AHL_APP_LOGDR", z.logdr); else pb.environment().remove("AHL_APP_LOGDR");
@@ -567,33 +574,27 @@ final class SystemZygote {
             // the SELinux domain of the app (Broker.appDomain): its view of the property area (box.sh)
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
+            // the mount of the system's packages, whose files MediaProvider hands out (storagemount.c); this one ends with that one's program
+            AppZygote sys = shared != null ? null : BY_UID.get(SYSTEM);
+            if (sys != null) pb.environment().put("AHL_STORAGE_SYSTEM", "/proc/" + sys.pid + "/root" + System.getenv("AHL_STORAGE").replaceFirst("fuse/sock$", "mnt-" + SYSTEM));
+            else pb.environment().remove("AHL_STORAGE_SYSTEM");
             pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(pkg)));
-            z.launched = System.nanoTime();
+            z.launched = z.since = System.nanoTime();
             z.name = shared != null ? "the system's packages" : pkg + " uid " + uid;
-            z.base = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid));
             z.process = pb.start();
             z.pid = pid(z.process);
         }
-        private long launched;
-        private String name, base;
+        private long launched, since;
+        private String name;
 
         private static final int START_S = 60;   // a slow machine takes more than 15 s
 
         /** Until the zygote listens; each caller waits here, none with the lock of all sandboxes */
         synchronized void await() throws Exception {
             for (long end = System.nanoTime() + START_S * 1000000000L; System.nanoTime() < end && socket == null && process.isAlive(); ) {
-                if (D.FP) {   // its /dev/socket is held open (SOCK.dev, box.sh appzygote): a short socket path (108 bytes)
-                    java.io.File d = new java.io.File(base + ".dev");
-                    android.os.ParcelFileDescriptor dir = d.isDirectory() ? android.os.ParcelFileDescriptor.open(d, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null;
-                    String s = dir == null ? null : "/proc/self/fd/" + dir.getFd() + "/zygote";
-                    long zp = s != null && new java.io.File(s).exists() ? listener(s) : -1;
-                    if (zp > 0) { pid = zp; zygote = zp; dev = dir; hold(s); break; }
-                    if (dir != null) dir.close();
-                } else {
-                    long zp = descendant(pid, "zygote64");
-                    String s = "/proc/" + zp + "/root/dev/socket/zygote";
-                    if (zp > 0 && new java.io.File(s).exists()) { zygote = zp; hold(s); break; }
-                }
+                long zp = descendant(pid, "zygote64");
+                String s = "/proc/" + zp + "/root/dev/socket/zygote";
+                if (zp > 0 && new java.io.File(s).exists()) { zygote = zp; hold(s); break; }
                 Thread.sleep(20);
             }
             if (socket == null) {
@@ -614,7 +615,7 @@ final class SystemZygote {
         }
         private static final int O_PATH = 010000000;
 
-        /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes or portal sub-sandboxes). A pid not forked for AMS by this zygote is dropped. */
+        /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's /data/system/unsolzygotesocket for ApplicationExitInfo. In the sandbox that path is a broker socket; the report goes on with the pid and uid AMS knows (AppExitInfoTracker needs both), since the kernel's si_uid is the Android uid only where the sandbox maps it (not in the shared sandbox, for isolated processes). A pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
             String sandboxDir = z.packages != null && z.packages.indexOf(' ') >= 0 ? "uid-" + z.sandbox : pkg;
             java.io.File root = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root");
@@ -652,6 +653,7 @@ final class SystemZygote {
                         m.putInt(8, here[1]);
                         try { out.getOutputStream().write(b); }
                         catch (java.io.IOException e) { D.warn("system zygote: end of pid " + here[0] + " not reported: " + e); }
+                        if (android.os.Process.isIsolated(here[1])) z.isolatedEnded(here[1]);
                     }
                 } catch (java.io.IOException e) { }
             }, "zygote ends " + pkg);
@@ -712,16 +714,6 @@ final class SystemZygote {
                     throw new java.io.IOException("the zygote " + peer + " at " + path + ": " + android.system.Os.strerror(-c));
                 android.os.SystemClock.sleep(50);
             }
-        }
-    }
-
-    /** the pid of the process listening on the socket at PATH, or -1 if it does not accept yet; the connection ends without a request (ZygoteServer closes it) */
-    private static long listener(String path) {
-        try (android.net.LocalSocket c = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM)) {
-            c.connect(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            return c.getPeerCredentials().getPid();
-        } catch (java.io.IOException e) {
-            return -1;
         }
     }
 

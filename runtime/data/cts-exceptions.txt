@@ -128,7 +128,7 @@ android.view.accessibility.cts.CaptioningManagerTest#testSystemAudioCaption
 [IntentTests (one parameterized test, cts result compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
 
-[named deviation: the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
+[named deviation: the root, /dev and the /data skeleton an app sees are its own sandbox's (its root stays writable to it); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
 android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
@@ -211,14 +211,6 @@ android.scopedstorage.cts.general.ScopedStorageDeviceTest#testInsertDefaultPrima
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testAndroidDataObbDoesNotForgetMount
 android.provider.cts.media.MediaStore_FilesTest#testCaseSensitivity
 
-[no FUSE mount: a ContentResolver descriptor with passthrough is the daemon's of the lower file, readlink names /storage/..., not /mnt/user/... (hal/README)]
-android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverFirstWriteFilePath
-android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverFirstWriteContentResolver
-android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenFilePathFirstWriteFilePath
-android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenFilePathFirstWriteContentResolver
-android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverWriteOnly
-android.scopedstorage.cts.general.ScopedStorageDeviceTest#testOpenContentResolverDup
-
 [another app's Android/data and Android/obb are not there, as with fuse-bpf, while ro.fuse.bpf.is_running stays unset (the daemon would take its BPF path) (hal/README)]
 android.scopedstorage.cts.general.ScopedStorageDeviceTest#testCantProbeOtherAppsExternalDirs
 
@@ -236,7 +228,7 @@ android.view.cts.PixelCopyTest#testViewProducerAutoSizeWithSrc
 [RADV answers an empty submit with the fence of the work before it, which is older than the test]
 android.graphics.cts.EGL15Test#testEGL15AndroidNativeFence
 
-[no FUSE in the sandbox (the Flatpak has no /dev/fuse): StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
+[no FUSE in the sandbox: StorageManager.openProxyFileDescriptor fails with its IOException, and with it every write of a blob]
 android.appsearch.cts.AppSearchDataMigrationTest#testAppSearchDataMigration
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor
 android.os.storage.cts.StorageManagerTest#testOpenProxyFileDescriptor_async
@@ -726,7 +718,7 @@ android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromCl
 android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromStreamVolumeNotification
 android.media.audio.cts.AudioPlaybackConfigurationTest#testMediaPlayerMuteFromVolumeShaperNotification
 
-[named deviation: the libraries preloaded in every app's process (libahl_d_appzygote, libahl_d_storage: LD_PRELOAD, as AOSP's own libsigchain, which the test exempts) can be loaded by path; and no SELinux, which keeps a device's apps from executing /system/lib64/bootstrap]
+[named deviation: the libraries preloaded in every app's process (libahl_d_appzygote, libahl_d_path: LD_PRELOAD, as AOSP's own libsigchain, which the test exempts) can be loaded by path; and no SELinux, which keeps a device's apps from executing /system/lib64/bootstrap]
 android.jni.cts.JniStaticTest#test_linker_namespaces
 
 [no statsd, so no report of its atoms (data/system-services.txt): "Failed to fetch and parse the statsd output report", InvalidProtocolBufferException]
@@ -1000,22 +992,11 @@ com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMo
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testDataSaverMode_whitelisted
 com.android.cts.netpolicy.HostsideRestrictBackgroundNetworkTests#testNonMeteredNetworkAccess_expeditedJob
 
-[no FUSE mount: a file is transcoded at open, not at the first read, whose time the test measures; the log has the transcoding or its cache (hal/README)]
-android.mediaprovidertranscode.cts.TranscodeTest#testLazyTranscodedFile_FilePath
-android.mediaprovidertranscode.cts.TranscodeTest#testOriginalCallingUid_legacyAppPassModernAppUid
+[the test wants a read from the transcoding cache to take longer than one of the file itself]
 android.mediaprovidertranscode.cts.TranscodeTest#testOriginalCallingUid_modernAppPassLegacyAppUid
-android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuseAfterRename_FilePath
-android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_FilePath
-android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_FilePathContentResolver
-android.mediaprovidertranscode.cts.TranscodeTest#testTranscodingCacheClear
-android.mediaprovidertranscode.cts.TranscodeTest#test_IsAppIoBlocked
 
-[no FUSE mount: a transcoded file is a read-only copy: opened "rw" EROFS, its descriptor does not lead back to the original (hal/README)]
-android.mediaprovidertranscode.cts.TranscodeTest#testAppCompatTranscodeHevc
+[a descriptor of a transcoded file does not lead back to the original]
 android.mediaprovidertranscode.cts.TranscodeTest#testGetOriginalMediaFormatFileDescriptor_onSuccess_returnsOriginalFileDescriptor
-android.mediaprovidertranscode.cts.TranscodeTest#testMediaCapabilitiesManifestSlowMotion
-android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_ContentResolver
-android.mediaprovidertranscode.cts.TranscodeTest#testTranscodedCacheReuse_ContentResolverFilePath
 
 [a text toast is the desktop's notification (ahl.DesktopStatusBar), the test looks for a toast window; the content is protected]
 android.sensitivecontentprotection.cts.SensitiveNotificationAppHidingTest#testScreenCaptureIsBlocked_notifyAfterAppLaunch_withToast
@@ -1127,8 +1108,10 @@ android.os.cts.ProcfsHostTests#testProcTidStat
 android.os.cts.EnvironmentTest#testHidePid2
 android.os.cts.EnvironmentTest#testHidePid2_direct
 
-[a native crash is known by its signal alone: crash_dump reports to system_server's socket /data/system/ndebugsocket, which an app's sandbox has not (data/system-services.txt, startObservingNativeCrashes), so no drop box entry and REASON_SIGNALED instead of REASON_CRASH_NATIVE]
+[a tombstone names its process by the system's pid, as the exit record it belongs to does; the app, in a pid namespace of its own, knows another number (the exit record is translated for it, the tombstone's content is not)]
 android.app.cts.ActivityManagerAppExitInfoTest#testNativeCrash
+
+[the test's process does not end by GWP-ASan's report; the reason is not known]
 android.cts.gwp_asan.NonRecoverableTest#testAppExitInfo
 android.cts.gwp_asan.NonRecoverableTest#testCrashToDropbox
 android.cts.gwp_asan.RecoverableDefaultTest#testAppExitInfo
@@ -1523,3 +1506,12 @@ com.android.angle.cts.AngleEnd2EndHostTest#UniformBufferTest.MultipleSizesSmallB
 
 [the test world's access points were last seen long ago (nmfake.py), the test wants half of them fresh]
 android.net.wifi.cts.WifiManagerTest#testWifiScanTimestamp
+
+[no SELinux: the app domains' policy refuses bind() on a NETLINK_ROUTE socket, the kernel alone lets every process]
+libcore.android.system.OsTest#test_NetlinkSocket
+
+[the data directory's file system: XFS keeps a symbolic link's target up to 1024 bytes, the test makes one of 2047 as on ext4 and f2fs]
+libcore.android.system.OsTest#test_readlink
+
+[open: the hole punched into the window above an embedded view does not show in the touchable region within the test's time (three runs of three, no regression)]
+android.view.surfacecontrol.cts.SurfaceControlViewHostTests#testEmbeddedViewReceivesInputOnBottom

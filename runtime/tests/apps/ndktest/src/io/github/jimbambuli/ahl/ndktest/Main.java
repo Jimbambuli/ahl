@@ -21,8 +21,10 @@ public class Main extends Activity {
                 else if ("jni".equals(part)) Jni.run(this);
                 else if ("services".equals(part)) Services.run(this);
                 else if ("works".equals(part)) Works.run(this);
+                else if ("buffers".equals(part)) Works.check("buffers", () -> Works.nativeCheck("buffers", null, null));
                 else if ("vsync".equals(part)) Vsync.run(this);
                 else if ("draw".equals(part)) { Vsync.draw(this); return; }
+                else if ("layers".equals(part)) { Layers.run(this); return; }
                 log("done " + part);
             } catch (Throwable t) { t.printStackTrace(); log("FAILED " + part + " " + t); }
         }).start();

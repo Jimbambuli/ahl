@@ -31,7 +31,7 @@ PF=io.github.jimbambuli.ahl.perftest
 for pk in $H0 $PF; do mkdir -p $H/apps/$pk/ce/cache; head -c 3000000 /dev/zero > $H/apps/$pk/ce/cache/blob; done
 blobs() { ls $H/apps/$H0/ce/cache/blob $H/apps/$PF/ce/cache/blob 2> /dev/null | wc -l; }
 # a place set by hand and the mode gps: the altitude's field and its lookup (when the machine has a network)
-for a in "latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
+for a in "latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
 
 link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   local t= b= i n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
@@ -60,7 +60,7 @@ for p in $PAGES; do
     fi
   fi
   [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
-  if [ $p = updates ]; then waitview update_ahl 10 && seen update_runtime && seen update_command && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
+  if [ $p = updates ]; then waitview update_ahl 10 && seen update_runtime && seen update_state && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
   if [ $p = storage ]; then   # the sizes, where the data lies, Android's backup; the cache of all apps goes
     waitview storage_total 20 && seen storage_data_dir && seen storage_android_backup && seen storage_world_cache && seen storage_app_first && echo "storage page" >> $O/steps.txt
     n0=$(blobs); taprow clear_cache_all; for i in $(seq 60); do [ $(blobs) = 0 ] && break; sleep 0.5; done

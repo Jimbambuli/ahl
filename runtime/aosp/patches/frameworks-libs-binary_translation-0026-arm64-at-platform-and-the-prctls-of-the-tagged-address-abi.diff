@@ -1,0 +1,50 @@
+arm64: AT_PLATFORM, and the prctls of the tagged address ABI, which stays off
+
+The auxiliary vector lacked AT_PLATFORM ("aarch64"), and the prctls gave x86's EINVAL
+where arm64 answers 0.
+
+diff --git a/guest_loader/arm64/guest_loader_arch.cc b/guest_loader/arm64/guest_loader_arch.cc
+index 02cff98..ad77d0f 100644
+--- a/guest_loader/arm64/guest_loader_arch.cc
++++ b/guest_loader/arm64/guest_loader_arch.cc
+@@ -74,6 +74,7 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+       AT_ENTRY,      main_executable_entry_point,
+       AT_PAGESZ,     static_cast<uint64_t>(sysconf(_SC_PAGESIZE)),
+       AT_CLKTCK,     static_cast<uint64_t>(sysconf(_SC_CLK_TCK)),
++      AT_PLATFORM,   reinterpret_cast<uint64_t>("aarch64"),
+       AT_SYSINFO_EHDR, ehdr_vdso,
+       AT_UID,        getuid(),
+       AT_EUID,       geteuid(),
+diff --git a/guest_loader/arm64/guest_loader_arch_test.cc b/guest_loader/arm64/guest_loader_arch_test.cc
+index 6b83f1d..6ba02a1 100644
+--- a/guest_loader/arm64/guest_loader_arch_test.cc
++++ b/guest_loader/arm64/guest_loader_arch_test.cc
+@@ -88,6 +88,8 @@ TEST(GuestLoaderArchArm64Test, PopulatesArgvEnvpAndAuxvWithAtPhentAndHwcapCpuid)
+   EXPECT_EQ(auxv[AT_EGID], getegid());
+   ASSERT_TRUE(auxv.count(AT_EXECFN));
+   EXPECT_STREQ(reinterpret_cast<const char*>(auxv[AT_EXECFN]), "/system/bin/test_app");
++  ASSERT_TRUE(auxv.count(AT_PLATFORM));
++  EXPECT_STREQ(reinterpret_cast<const char*>(auxv[AT_PLATFORM]), "aarch64");
+ 
+   constexpr uint64_t kExpectedHwcap =
+       (1UL << 0) |   // HWCAP_FP
+diff --git a/kernel_api/sys_prctl_emulation.cc b/kernel_api/sys_prctl_emulation.cc
+index b38bc83..0a8f9cb 100644
+--- a/kernel_api/sys_prctl_emulation.cc
++++ b/kernel_api/sys_prctl_emulation.cc
+@@ -53,6 +53,15 @@ int PrctlForGuest(int option,
+     }
+   }
+ 
++#if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
++  // x86 has no such options. The tagged address ABI stays off: arm64 says so (0), lets it be turned
++  // off, and refuses to turn it on (EINVAL, as with abi.tagged_addr_disabled).
++  if ((option == PR_GET_TAGGED_ADDR_CTRL || option == PR_SET_TAGGED_ADDR_CTRL) &&
++      (arg2 | arg3 | arg4 | arg5) == 0) {
++    return 0;
++  }
++#endif
++
+   return prctl(option, arg2, arg3, arg4, arg5);
+ }
+ 

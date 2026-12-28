@@ -52,7 +52,6 @@ chk "words are hyphenated (de, en-US)" "grep -qE 'CONTRACT hyphens de Donau[a-z]
 chk "the system's sounds are in MediaStore: notification sounds to choose from, the default one plays (RingtoneManager)" "grep -qE 'CONTRACT tones [1-9][0-9]* default content://media/internal/audio/media/[0-9]+.* true\$' $O/app.log"
 chk "... the system's sounds are below /product, as on a device; the default ones are cached (SettingsProvider)" "grep -qE 'Scanned internal .*, found [1-9]' $L && ! grep -q 'Failed to cache ringtone' $L && ! grep -q 'appear under' $L"
 chk "an app lets the user choose a sound (RINGTONE_PICKER): AOSP's SoundPicker shows the notification sounds" "grep -q 'CONTRACT tone picker .*com.android.soundpicker' $O/app.log && [ \$(grep -c CheckedTextView $O/views-tones.txt) -ge 5 ]"
-# (of its own /data and storage a Flatpak's sandbox gives other canonical paths: not checked)
 chk "canonical paths of the partitions' files are below their mount points, as on a device" "[ \$(sed -n 's/.*CONTRACT canonical //p' $O/app.log | head -1 | tr ' ' '\n' | head -7 | awk -F= '\$1 == \$2' | wc -l) = 7 ]"
 chk "StorageStatsManager counts an app's files: 1 MB files, 2 cache, 4 external files, 8 external cache, 16 obb" "grep -q 'CONTRACT sizes app 16 data 15 cache 10 external cache 8\$' $O/app.log"
 chk "TetheringManager answers: no kind of tethering is supported, startTethering is refused (14: an app may not), no process of its own" \
@@ -83,7 +82,7 @@ chk "CameraManager: no camera (no camera of the desktop), cameraserver there" "g
 chk "gpuservice there (GraphicsEnv)" "! grep -qE 'Failed to get gpu service|No GPU service' $O/app.log"
 chk "BiometricManager: no hardware (BiometricService, AuthService)" "grep -q 'CONTRACT biometric true canAuthenticate 12' $O/app.log"
 chk "TextServicesManager there" "grep -q 'CONTRACT textservices true' $O/app.log"
-chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its providers listed" "grep -qE 'CONTRACT appwidget feature true manager true providers [0-9]+' $O/app.log"
+chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its providers listed, none to be pinned (the desktop shows no widgets)" "grep -qE 'CONTRACT appwidget feature true manager true providers [0-9]+ pin false' $O/app.log"
 # the world's start line: "device-world: vulkan: devices N;device ...;level L;version V;compute C;"
 VK=$(grep -m1 'device-world: vulkan: ' $O/broker.log); vk() { echo "$VK" | grep -oE ";$1 [0-9]+" | awk '{print $2}'; }
 VE="level $(vk level) version $(vk version) compute $(vk compute)"; VE=$(echo "$VE" | sed -E 's/(level|version|compute) ( |$)/\1 none\2/g')

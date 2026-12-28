@@ -15,8 +15,8 @@ import java.util.concurrent.TimeUnit;
 final class Shell {
     /** a command of ahl.Commands on this thread, in the broker; none: this is the shell client's process */
     static final class Call {
-        final java.util.Map<String, String> env; final java.util.function.Consumer<String> out;
-        Call(java.util.Map<String, String> env, java.util.function.Consumer<String> out) { this.env = env; this.out = out; }
+        final java.util.Map<String, String> env; final java.util.function.Consumer<String> out; final java.util.function.BooleanSupplier gone;
+        Call(java.util.Map<String, String> env, java.util.function.Consumer<String> out, java.util.function.BooleanSupplier gone) { this.env = env; this.out = out; this.gone = gone; }
     }
     static final ThreadLocal<Call> CALL = new ThreadLocal<>();
 
@@ -227,7 +227,7 @@ final class Shell {
             }
             case "setup":
                 if (!unlocked()) return 1;
-                return launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", a[1]), AppConfig.STARTER);
+                return setup(a[1]);
             case "list":
                 if (a.length > 1 && a[1].equals("-t")) {
                     for (PackageInfo i : pm.getInstalledPackages(0)) if ((i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
@@ -317,7 +317,10 @@ final class Shell {
         };
         // asked again every second: WindowManager drops the ask while its keyguard service is not bound yet; the keyguard keeps it once
         android.view.IWindowManager wm = android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window"));
-        do wm.dismissKeyguard(cb, null);
+        do {
+            if (CALL.get() != null && CALL.get().gone.getAsBoolean()) return false;   // the command that asked has ended
+            wm.dismissKeyguard(cb, null);
+        }
         while (!done.await(1, java.util.concurrent.TimeUnit.SECONDS));
         if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
         for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);
@@ -353,6 +356,20 @@ final class Shell {
             else { i.fillIn(x, Intent.FILL_IN_DATA | Intent.FILL_IN_CATEGORIES); if (x.getComponent() != null) i.setComponent(x.getComponent()); }
         }
         return launch(i, pkg);
+    }
+
+    /** AHL Settings downloads and installs it and tells how it ended, 15 minutes at most. */
+    private static int setup(String name) throws Exception {
+        java.util.concurrent.LinkedBlockingQueue<String> outcome = new java.util.concurrent.LinkedBlockingQueue<>();
+        // on the binder thread: a HandlerThread sets its priority, which ends this process where it runs with a raised niceness
+        android.os.Messenger answer = new android.os.Messenger(new android.os.IMessenger.Stub() {
+            @Override public void send(android.os.Message m) { outcome.add(String.valueOf(m.getData().getString("outcome"))); }
+        });
+        int r = launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", name).putExtra("answer", answer), AppConfig.STARTER);
+        String end = r != 0 ? null : outcome.poll(15, java.util.concurrent.TimeUnit.MINUTES);
+        if (r != 0) return r;
+        log(end == null ? "setup " + name + ": no outcome within 15 minutes (see AHL Settings)" : end);
+        return end != null && end.endsWith(": done") ? 0 : 1;
     }
 
     /** A file of the desktop ("open with"): the command line opened it, it is stdin. The app cannot read a path (scoped storage), so the broker gives it a document URI. */
@@ -404,6 +421,7 @@ final class Shell {
             log("Status: waiting for a debugger");
             return 0;
         }
+        long since = System.currentTimeMillis();
         android.app.WaitResult w;
         try {
             w = android.app.ActivityTaskManager.getService().startActivityAndWait(null, "com.android.shell", null, launch,
@@ -419,15 +437,32 @@ final class Shell {
         if (w.who != null) log("Activity: " + w.who.flattenToShortString());
         if (w.totalTime >= 0) log("TotalTime: " + w.totalTime);
         log("Complete");
-        // the process ended before its activity was shown, or an intent was delivered to a running activity or brought a task to the front: no launch state either (ActivityStarter waitResultIfNeeded)
+        // no launch state: the process ended before its activity was shown, or no window was launched: the intent went to a running activity, also through one that only hands it on (a player's second file)
         boolean other = w.who != null && !w.who.getPackageName().equals(pkg);
         if (other) log("Warning: " + w.who.flattenToShortString() + " is shown first");
         if (!w.timeout && !other && w.launchState == android.app.WaitResult.LAUNCH_STATE_UNKNOWN && w.result != android.app.ActivityManager.START_DELIVERED_TO_TOP
-                && w.result != android.app.ActivityManager.START_TASK_TO_FRONT) {
+                && w.result != android.app.ActivityManager.START_TASK_TO_FRONT && stopped(pkg, since)) {
             log("Error: " + pkg + " stopped before its window was shown (crash: see ahl debug " + pkg + ")");
             return 1;
         }
         return 0;
+    }
+
+    /** whether pkg crashed or its process ended since the start; unless a window of it is there, its exit is waited for (AppExitInfoTracker has it once the zygote told) */
+    private static boolean stopped(String pkg, long since) throws Exception {
+        android.app.IActivityManager am = android.app.ActivityManager.getService();
+        int uid = android.app.AppGlobals.getPackageManager().getPackageUid(pkg, 0, 0);
+        for (int i = 0; i < 20; i++) {
+            java.util.List<android.app.ApplicationExitInfo> ends = am.getHistoricalProcessExitReasons(pkg, 0, 1, 0).getList();
+            if (!ends.isEmpty() && ends.get(0).getTimestamp() >= since) return true;
+            java.util.List<android.app.ActivityManager.ProcessErrorStateInfo> errors = am.getProcessesInErrorState();   // at its crash dialog: no exit yet
+            if (errors != null) for (android.app.ActivityManager.ProcessErrorStateInfo e : errors)
+                if (e.uid == uid && e.condition == android.app.ActivityManager.ProcessErrorStateInfo.CRASHED) return true;
+            for (android.app.ActivityManager.RunningTaskInfo t : android.app.ActivityTaskManager.getInstance().getTasks(Integer.MAX_VALUE))
+                if (t.isVisible && t.topActivity != null && t.topActivity.getPackageName().equals(pkg)) return false;
+            Thread.sleep(100);
+        }
+        return false;
     }
 
     static int input(android.hardware.input.IInputManager im, String[] a) throws Exception {

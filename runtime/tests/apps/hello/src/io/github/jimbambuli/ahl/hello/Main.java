@@ -60,13 +60,17 @@ public class Main extends Activity {
         own.eraseColor(0xffcc0000);
         for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) own.setPixel(x, y, 0xffffffff);
         vk.setPointerIcon(android.view.PointerIcon.create(own, 2, 2));
+        // one that would cover the desktop beside the window, over GL
+        android.graphics.Bitmap large = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888);
+        large.eraseColor(0xffcc0000);
+        gl.setPointerIcon(android.view.PointerIcon.create(large, 2, 2));
         l.addView(label); l.addView(edit); l.addView(button); l.addView(note); l.addView(gl); l.addView(vk);
         setContentView(l);
         // view positions on every layout change (cursor.sh)
         l.addOnLayoutChangeListener((v, l0, t0, r0, b0, l1, t1, r1, b1) -> {
             StringBuilder at = new StringBuilder();
-            String[] names = {"label", "edit", "button", "note", "vk"};
-            android.view.View[] views = {label, edit, button, note, vk};
+            String[] names = {"label", "edit", "button", "note", "vk", "gl"};
+            android.view.View[] views = {label, edit, button, note, vk, gl};
             for (int i = 0; i < views.length; i++) {
                 int[] p = new int[2];
                 views[i].getLocationInWindow(p);
@@ -107,8 +111,6 @@ public class Main extends Activity {
         // own toast view (window.sh): a window of no task (TYPE_TOAST), shown for LENGTH_LONG, by broadcast
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
-                int[] at = new int[2];
-                l.getLocationOnScreen(at);
                 android.view.View v = new android.view.View(Main.this);
                 v.setBackgroundColor(0xff6a1b9a);
                 v.setLayoutParams(new android.view.ViewGroup.LayoutParams(160, 96));
@@ -116,10 +118,10 @@ public class Main extends Activity {
                 f.addView(v, new android.widget.FrameLayout.LayoutParams(160, 96));
                 @SuppressWarnings("deprecation") android.widget.Toast t = new android.widget.Toast(Main.this);
                 t.setView(f);
-                t.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT, at[0] + 40, at[1] + 60);
+                t.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT, 40, 60);
                 t.setDuration(android.widget.Toast.LENGTH_LONG);
                 t.show();
-                log("toast view shown task " + getTaskId() + " at " + (at[0] + 40) + "," + (at[1] + 60));
+                log("toast view shown task " + getTaskId() + " at 40,60");
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.TOAST_VIEW"), RECEIVER_EXPORTED);
         // YCbCr layer over the window (window.sh): 64x64 surface written via ImageWriter as YUV_420_888, BT.601 limited, by broadcast (again: it goes)
@@ -187,6 +189,7 @@ public class Main extends Activity {
                 log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\" html " + d.getItemAt(0).getHtmlText()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CLIP"), RECEIVER_EXPORTED);
+        registerReceiver(new Limits(this), new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LIMITS"), RECEIVER_EXPORTED);
         // bar insets on every change (windowbar.sh)
         final String[] insets = {null};
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {

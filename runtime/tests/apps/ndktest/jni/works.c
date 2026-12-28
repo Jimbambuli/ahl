@@ -6,8 +6,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #define F(lib, ret, name, ...) ret (*name)(__VA_ARGS__) = (ret (*)(__VA_ARGS__))dlsym(dlopen(lib, RTLD_NOW), #name); if (!name) return "no " #name
@@ -306,7 +308,6 @@ static const char *hints(JNIEnv *e, jobject token)
 #include <sys/socket.h>
 #include <sys/syscall.h>
 struct hwdesc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; };
-struct handle { int version, numFds, numInts, data[]; };
 static int forged(int (*recvHandle)(int, void **), const int *ints, int n, const int *fds, int nfds)
 {
 	int s[2];
@@ -323,6 +324,10 @@ static int forged(int (*recvHandle)(int, void **), const int *ints, int n, const
 	close(s[0]); close(s[1]);
 	return r == 0 && b ? 1 : 0;
 }
+/* A buffer as it goes to another process (GraphicBuffer::flatten), then handles an app makes up of it: gralloc has to refuse
+   each whose memory can end before the size it names (minigbm, cros_gralloc_handle.h). */
+enum { G_WIDTH = 1, G_HEIGHT, G_STRIDE, HANDLE = 13, H_STRIDE0 = HANDLE + 3, H_OFFSET0 = HANDLE + 7, H_ID = HANDLE + 15, H_WIDTH, H_HEIGHT,
+	H_PIXEL_STRIDE = HANDLE + 25, H_REGION = HANDLE + 30, H_INTS = HANDLE + 34 };   /* one plane, the reserved region: 2 descriptors */
 static const char *buffers(void)
 {
 	F("libnativewindow.so", int, AHardwareBuffer_allocate, const struct hwdesc *, void **);
@@ -332,10 +337,9 @@ static const char *buffers(void)
 	F("libnativewindow.so", int, AHardwareBuffer_unlock, void *, int32_t *);
 	F("libnativewindow.so", int, AHardwareBuffer_sendHandleToUnixSocket, const void *, int);
 	F("libnativewindow.so", int, AHardwareBuffer_recvHandleFromUnixSocket, int, void **);
-	F("libnativewindow.so", const struct handle *, AHardwareBuffer_getNativeHandle, const void *);
 	struct hwdesc d = {64, 32, 1, 1 /* RGBA_8888 */, 3 | 3 << 4 /* CPU */, 0, 0, 0};
 	void *a = NULL, *b = NULL, *px = NULL;
-	int s[2], same = 0, refused = 0, tried = 0, shrunk = 0;
+	int s[2], same = 0, cut = 0;
 	if (AHardwareBuffer_allocate(&d, &a) || AHardwareBuffer_lock(a, 3 << 4, -1, NULL, &px)) return "no buffer";
 	AHardwareBuffer_describe(a, &d);
 	for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = i;
@@ -349,19 +353,29 @@ static const char *buffers(void)
 	struct msghdr m = {0};
 	m.msg_iov = &v; m.msg_iovlen = 1; m.msg_control = ctl; m.msg_controllen = sizeof ctl;
 	AHardwareBuffer_sendHandleToUnixSocket(a, s[0]);
-	ssize_t got = recvmsg(s[1], &m, 0);
+	const int n = (int)(recvmsg(s[1], &m, 0) / (ssize_t)sizeof(int));
 	for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) if (c->cmsg_type == SCM_RIGHTS) { nfds = (int)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int)); memcpy(fds, CMSG_DATA(c), sizeof(int) * (size_t)nfds); }
-	int n = (int)(got / (ssize_t)sizeof(int)), at = 0;
-	while (at < n && msg[at] != 0x57434231) at++;
-	int unchanged = forged(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, fds, nfds);
-	static const struct { int i, value; } change[] = {{2, 1 << 20}, {3, 1 << 20}, {4, 1000}, {5, 0x23}, {11, 1 << 20}, {18, 64}, {8, 1 << 24}, {1, 1}, {14, 1 << 20}};
-	for (size_t k = 0; k < sizeof change / sizeof *change && at + 22 <= n; k++) {
-		int x[256];
+	if (n < H_INTS || nfds != 2 || msg[H_WIDTH] != (int)d.width || msg[H_HEIGHT] != (int)d.height) return "not a handle of minigbm";
+	/* an id of its own per handle: the process imports it anew. own: the id of the buffer it has already */
+	int id = 0x40000000;
+	int x[256];
+	memcpy(x, msg, sizeof x);
+	x[H_ID] = id++;
+	const int unchanged = forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, fds, nfds);
+	static const struct { const char *what; int own, i, value, i2, value2; } change[] = {
+		{"width", 0, G_WIDTH, 1 << 14, H_WIDTH, 1 << 14}, {"height", 0, G_HEIGHT, 1 << 14, H_HEIGHT, 1 << 14},
+		{"own-height", 1, G_HEIGHT, 1 << 14, H_HEIGHT, 1 << 14}, {"stride", 0, H_STRIDE0, 1 << 20, H_STRIDE0, 1 << 20},
+		{"offset", 0, H_OFFSET0, 4096, H_OFFSET0, 4096}, {"region-large", 0, H_REGION, 1 << 20, H_REGION, 1 << 20},
+		{"region-small", 0, H_REGION, 16, H_REGION, 16}};
+	char took[256] = "";
+	for (size_t k = 0; k < sizeof change / sizeof *change; k++) {
 		memcpy(x, msg, sizeof x);
-		x[at + change[k].i] = change[k].value;
-		tried++; refused += forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, fds, nfds) == 0;
+		if (!change[k].own) x[H_ID] = id++;
+		x[change[k].i] = change[k].value;
+		x[change[k].i2] = change[k].value2;
+		if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, fds, nfds)) { strcat(took, " "); strcat(took, change[k].what); }
 	}
-	for (int k = 0; k < nfds; k++) {   /* a descriptor that can still be cut, one that is none of memory */
+	for (int k = 0; k < nfds; k++) {   /* memory that can still be cut */
 		int f[8];
 		memcpy(f, fds, sizeof f);
 #ifdef __aarch64__
@@ -370,17 +384,139 @@ static const char *buffers(void)
 		f[k] = (int)syscall(319, "x", 2);
 #endif
 		ftruncate(f[k], 1 << 20);
-		tried++; refused += forged(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, f, nfds) == 0;
+		memcpy(x, msg, sizeof x);
+		x[H_ID] = id++;
+		if (forged(AHardwareBuffer_recvHandleFromUnixSocket, x, n, f, nfds)) strcat(took, k ? " region-memfd" : " plane-memfd");
 		close(f[k]);
-		f[k] = s[0];
-		tried++; refused += forged(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, f, nfds) == 0;
 	}
-	const struct handle *h = AHardwareBuffer_getNativeHandle(a);
-	for (int k = 0; h && k < h->numFds; k++) shrunk |= ftruncate(h->data[k], 0) == 0;
-	snprintf(out, sizeof out, "send %d recv %d %s unchanged %d forged %s cut %d", r1, r2, same ? "same" : "other", unchanged, tried > 10 && refused == tried ? "refused" : "ACCEPTED", shrunk);
+	for (int k = 0; k < nfds; k++) cut |= ftruncate(fds[k], 0) == 0;
+	snprintf(out, sizeof out, "send %d recv %d %s unchanged %d taken:%s cut %d", r1, r2, same ? "same" : "other", unchanged, *took ? took : " none", cut);
 	if (b) AHardwareBuffer_release(b);
 	AHardwareBuffer_release(a);
 	return out;
+}
+
+/* A window's layers as the desktop's composer gets them: WHAT small (part of a buffer described as one of 100x30), same
+   (then the whole of it as well), slow (frames whose GPU work takes 200 ms each, as fences; 3 s), quick (10 ms each;
+   from its end to SurfaceFlinger's word that the frame is done, in us), many (40 layers), manyblue (in another colour), odd (as
+   small, with rows of 404 bytes, which no GPU driver may take) */
+struct rect { int32_t left, top, right, bottom; };
+static int forge(int (*recvHandle)(int, void **), const int *ints, int n, const int *fds, int nfds, void **b)
+{
+	int s[2];
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, s)) return -1;
+	char ctl[CMSG_SPACE(sizeof(int) * 8)] = {0};
+	struct iovec v = {(void *)ints, sizeof(int) * (size_t)n};
+	struct msghdr m = {0};
+	m.msg_iov = &v; m.msg_iovlen = 1; m.msg_control = ctl; m.msg_controllen = CMSG_SPACE(sizeof(int) * (size_t)nfds);
+	struct cmsghdr *c = CMSG_FIRSTHDR(&m);
+	c->cmsg_level = SOL_SOCKET; c->cmsg_type = SCM_RIGHTS; c->cmsg_len = CMSG_LEN(sizeof(int) * (size_t)nfds);
+	memcpy(CMSG_DATA(c), fds, sizeof(int) * (size_t)nfds);
+	int r = sendmsg(s[0], &m, 0) < 0 ? -2 : recvHandle(s[1], b);
+	close(s[0]); close(s[1]);
+	return r;
+}
+static int64_t signalled, took[60];
+static int ntook;
+static int64_t now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000LL + t.tv_nsec / 1000; }
+static void complete(void *ctx, void *stats) { if (ntook < 60) took[ntook++] = now_us() - signalled; }
+static int less(const void *a, const void *b) { int64_t x = *(const int64_t *)a, y = *(const int64_t *)b; return x < y ? -1 : x > y; }
+static const char *layers(JNIEnv *e, const char *what, jobject surface)
+{
+	F("libnativewindow.so", int, AHardwareBuffer_allocate, const struct hwdesc *, void **);
+	F("libnativewindow.so", void, AHardwareBuffer_describe, const void *, struct hwdesc *);
+	F("libnativewindow.so", int, AHardwareBuffer_lock, void *, uint64_t, int32_t, const void *, void **);
+	F("libnativewindow.so", int, AHardwareBuffer_unlock, void *, int32_t *);
+	F("libnativewindow.so", int, AHardwareBuffer_sendHandleToUnixSocket, const void *, int);
+	F("libnativewindow.so", int, AHardwareBuffer_recvHandleFromUnixSocket, int, void **);
+	F("libandroid.so", void *, ANativeWindow_fromSurface, JNIEnv *, jobject);
+	F("libandroid.so", void *, ASurfaceControl_createFromWindow, void *, const char *);
+	F("libandroid.so", void *, ASurfaceTransaction_create, void);
+	F("libandroid.so", void, ASurfaceTransaction_setBuffer, void *, void *, void *, int);
+	F("libandroid.so", void, ASurfaceTransaction_setGeometry, void *, void *, const struct rect *, const struct rect *, int32_t);
+	F("libandroid.so", void, ASurfaceTransaction_setZOrder, void *, void *, int32_t);
+	F("libandroid.so", void, ASurfaceTransaction_apply, void *);
+	F("libandroid.so", void, ASurfaceTransaction_delete, void *);
+	F("libandroid.so", void, ASurfaceTransaction_setOnComplete, void *, void *, void (*)(void *, void *));
+	struct hwdesc d = {256, 64, 1, 1 /* RGBA_8888 */, 3 | 3 << 4 | 1 << 8 | 1 << 11 /* CPU, sampled, overlay */, 0, 0, 0};
+	void *buf[2] = {NULL, NULL}, *px;
+	for (int k = 0; k < 2; k++) {
+		if (AHardwareBuffer_allocate(&d, &buf[k]) || AHardwareBuffer_lock(buf[k], 3 << 4, -1, NULL, &px)) return "no buffer";
+		AHardwareBuffer_describe(buf[k], &d);
+		for (uint32_t i = 0; i < d.stride * d.height; i++) ((uint32_t *)px)[i] = !strcmp(what, "manyblue") ? 0xffee5500 : i % d.stride < 128 ? 0xff0055ee : 0xff2288aa;
+		AHardwareBuffer_unlock(buf[k], NULL);
+	}
+	void *w = ANativeWindow_fromSurface(e, surface);
+	const struct rect small = {0, 0, 100, 30}, all = {0, 0, 256, 64}, at = {0, 0, 256, 64};
+	void *t = ASurfaceTransaction_create();
+	int shown = 0;
+	if (!strncmp(what, "many", 4)) {
+		for (int k = 0; k < 40; k++) {
+			void *c = ASurfaceControl_createFromWindow(w, "many");
+			const struct rect to = {(k % 8) * 32, k / 8 * 32, (k % 8) * 32 + 32, k / 8 * 32 + 32};
+			ASurfaceTransaction_setBuffer(t, c, buf[0], -1);
+			ASurfaceTransaction_setGeometry(t, c, &all, &to, 0);
+			ASurfaceTransaction_setZOrder(t, c, k + 1);
+			shown++;
+		}
+		ASurfaceTransaction_apply(t);
+	} else if (!strcmp(what, "slow") || !strcmp(what, "quick")) {
+		const int quick = *what == 'q';
+		void *c = ASurfaceControl_createFromWindow(w, "slow");
+		for (int k = 0; k < (quick ? 60 : 15); k++) {
+			int p[2];
+			if (pipe(p)) return "no pipe";
+			ASurfaceTransaction_setBuffer(t, c, buf[k % 2], p[0]);
+			if (k == 0) ASurfaceTransaction_setGeometry(t, c, &all, &at, 0);
+			if (quick) ASurfaceTransaction_setOnComplete(t, NULL, complete);
+			ASurfaceTransaction_apply(t);
+			usleep(quick ? 10000 : 200000);
+			signalled = now_us();
+			write(p[1], "x", 1);
+			close(p[1]);
+			if (quick) usleep(37000);
+			shown++;
+		}
+	} else {
+		int s[2], msg[256], fds[8], nfds = 0;
+		char ctl[CMSG_SPACE(sizeof fds)] = {0};
+		struct iovec v = {msg, sizeof msg};
+		struct msghdr m = {0};
+		m.msg_iov = &v; m.msg_iovlen = 1; m.msg_control = ctl; m.msg_controllen = sizeof ctl;
+		socketpair(AF_UNIX, SOCK_STREAM, 0, s);
+		AHardwareBuffer_sendHandleToUnixSocket(buf[0], s[0]);
+		const int n = (int)(recvmsg(s[1], &m, 0) / (ssize_t)sizeof(int));
+		for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) if (c->cmsg_type == SCM_RIGHTS) { nfds = (int)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int)); memcpy(fds, CMSG_DATA(c), sizeof(int) * (size_t)nfds); }
+		if (n < H_INTS || nfds != 2) return "not a handle of minigbm";
+		void *made = NULL, *c = ASurfaceControl_createFromWindow(w, what);
+		msg[H_ID] = 0x41000000 + (int)(getpid() & 0xffff);
+		msg[8] ^= 0x10000;   /* GraphicBuffer's id: another buffer for SurfaceFlinger's caches */
+		msg[G_WIDTH] = msg[H_WIDTH] = 100; msg[G_HEIGHT] = msg[H_HEIGHT] = 30;
+		if (!strcmp(what, "odd")) msg[H_STRIDE0] = 404, msg[G_STRIDE] = msg[H_PIXEL_STRIDE] = 101;
+		if (forge(AHardwareBuffer_recvHandleFromUnixSocket, msg, n, fds, nfds, &made) || !made) return "not taken by gralloc";
+		ASurfaceTransaction_setBuffer(t, c, made, -1);
+		ASurfaceTransaction_setGeometry(t, c, &small, &at, 0);
+		ASurfaceTransaction_setZOrder(t, c, 1);
+		ASurfaceTransaction_apply(t);
+		shown++;
+		usleep(500000);
+		if (!strcmp(what, "same")) {
+			ASurfaceTransaction_setBuffer(t, c, buf[0], -1);
+			ASurfaceTransaction_setGeometry(t, c, &all, &at, 0);
+			ASurfaceTransaction_apply(t);
+			shown++;
+		}
+	}
+	ASurfaceTransaction_delete(t);
+	qsort(took, (size_t)ntook, sizeof *took, less);
+	snprintf(out, sizeof out, "%s %d%s", what, shown, "");
+	if (ntook) snprintf(out, sizeof out, "%s %d done after median %lld p90 %lld us", what, shown, (long long)took[ntook / 2], (long long)took[ntook * 9 / 10]);
+	return out;
+}
+JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Layers_show(JNIEnv *e, jclass c, jstring what, jobject surface)
+{
+	const char *w = (*e)->GetStringUTFChars(e, what, NULL), *r = layers(e, w, surface);
+	return (*e)->NewStringUTF(e, r ? r : "?");
 }
 
 static const char *procnet(JNIEnv *e, jobject a)
@@ -401,7 +537,7 @@ JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_ndktest_Works_nativeChec
 	else if (!strcmp(w, "decode")) r = decode(e, a);
 	else if (!strcmp(w, "bitmap")) r = bitmap(e, a);
 	else if (!strcmp(w, "sharedmem")) r = sharedmem();
-	else if (!strcmp(w, "binder")) r = binder(e, a, (uid_t)(*e)->CallIntMethod(e, b, (*e)->GetMethodID(e, (*e)->FindClass(e, "java/lang/Integer"), "intValue", "()I")));   /* arm64 code in a Flatpak sees the desktop user's as getuid() */
+	else if (!strcmp(w, "binder")) r = binder(e, a, (uid_t)(*e)->CallIntMethod(e, b, (*e)->GetMethodID(e, (*e)->FindClass(e, "java/lang/Integer"), "intValue", "()I")));
 	else if (!strcmp(w, "input")) r = input(e, a, b);
 	else if (!strcmp(w, "rest")) r = rest();
 	else if (!strcmp(w, "procnet")) r = procnet(e, a);

@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sync/sync.h>
+#include <linux/sockios.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -89,15 +90,18 @@ constexpr int64_t kToldWithinNs = 1000000000;
 constexpr int64_t kStartGraceNs = 10000000000;
 constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source (vendor/ahl/input/EventHubSource.cpp)
 // ... and its touch screen of two fingers (multi-touch, slots 0 and 1): the touch gestures of the desktop's pointer, a
-// touchpad's pinch and the mouse's shortcuts as two fingers around the pointer (State::Fingers)
+// touchpad's pinch and the mouse's shortcuts as two fingers around the pointer (State::Fingers), and the left button as one
+// finger where the app takes it so (State::fingerOn)
 constexpr int32_t kGestures = 3;
+constexpr uint32_t kPressing = 1 << (BTN_LEFT - BTN_MOUSE) | 1 << (BTN_RIGHT - BTN_MOUSE) | 1 << (BTN_MIDDLE - BTN_MOUSE);   // buttons that press (a gesture; the others are keys to Android)
+constexpr uint32_t kLeft = 1 << (BTN_LEFT - BTN_MOUSE);
 // ... the desktop's touch screen (multi-touch, kTouchSlots slots; there while the seat has touch, kSeatTouch) and the seat's
 // mouse as a relative mouse, for Pointer Capture (State::lockedPointer)
 constexpr int32_t kTouchScreen = 4, kRelative = 5;
 constexpr int32_t kTouchSlots = 10;
 constexpr int32_t kMtToolFinger = 0, kMtToolPalm = 2;   // ABS_MT_TOOL_TYPE's MT_TOOL_FINGER and MT_TOOL_PALM
 // AOSP's ScaleGestureDetector scales from a span of config_minScalingSpan on (27 mm, 32 mm in a window from sw600dp on, at
-// the display's kNoOpDpi) and once the span changed by more than twice config_viewConfigurationTouchSlop (8 dp)
+// the display's dpi, displayDpi) and once the span changed by more than twice config_viewConfigurationTouchSlop (8 dp)
 constexpr double kMinSpanMm = 27, kMinSpanLargeMm = 32, kLargeSwDp = 600, kSpanSlopDp = 16;
 constexpr double kStrokeRoom = 1.7;           // the fingers slant where the window has less than this times the least span
 constexpr double kZoomDetent = 1.25;          // Ctrl + wheel: a detent zooms by this (up: in), a part of one in proportion
@@ -122,15 +126,39 @@ constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 constexpr int32_t kSeatWindow = 6;   // ... the window a device's events are on (State::on)
 constexpr int64_t kTurnNs = 1000000000;   // the tasks' new bounds after the display turned, at the latest
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
+// The display's dpi is its density (set before the composer starts), as AOSP has it for a display of unknown size
+// (DisplayDeviceInfo.setAssumedDensityForExternalDisplay): the one display is on outputs of any size
+int32_t displayDpi() {
+    static const int32_t dpi = ::android::base::GetIntProperty<int32_t>("ro.sf.lcd_density", kNoOpDpi, 1);
+    return dpi;
+}
+constexpr double kContactMm = 7;   // a finger's contact where nothing tells it (a usual fingertip's)
+int32_t contact() { return static_cast<int32_t>(std::lround(kContactMm / 25.4 * displayDpi())); }   // ... in display pixels
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
 // window of the desktop of its own, as on a device it lies over the apps for the user to answer (the crash and ANR dialogs,
 // BaseErrorDialog: TYPE_SYSTEM_ALERT, of a persistent process TYPE_SYSTEM_ERROR; TYPE_SYSTEM_DIALOG, TYPE_KEYGUARD_DIALOG)
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
+constexpr int64_t kReconnectNs = 500000000, kReconnectMostNs = 10000000000, kReconnectQuietNs = 60000000000;   // WaylandFrameComposer::run
+constexpr int64_t kHangLookNs = 50000000;   // while the compositor does not read: whether it does again
+constexpr uint64_t kUnusedFrames = 600;   // a buffer not used in so many frames goes (State::dropUnused)
+constexpr size_t kPlanesMost = 16;   // a window's layers the desktop composes, as a display's hardware has few planes: SurfaceFlinger the others
+constexpr size_t kUntoldMost = 262144;   // bytes of lines the broker has not read (State::sendUntold)
+constexpr int64_t kFeedbackNs = 1000000000;   // a presentation feedback not answered in it: another is asked for
+constexpr size_t kRefusedMost = 8;   // buffers of a layer the compositor refused: no more are tried
 constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
 // own toast view) are windows of the desktop of their app
 bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
+// an app's window types that lie over other apps on a device (WindowManager.LayoutParams)
+bool overlayType(int32_t type) {
+    switch (type) {
+        case 2002: case 2003: case 2005: case 2006: case 2007: case 2010:   // PHONE, SYSTEM_ALERT, TOAST, SYSTEM_OVERLAY, PRIORITY_PHONE, SYSTEM_ERROR
+        case 2032: case 2038:   // ACCESSIBILITY_OVERLAY, APPLICATION_OVERLAY
+            return true;
+        default: return false;
+    }
+}
 // a window's input flags (frameworks/native layer-metadata-to-composer, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
 constexpr uint32_t kNotTouchable = 1, kNotFocusable = 2;
 const char* inputText(uint32_t input) {
@@ -219,6 +247,9 @@ int64_t eventNs(uint32_t ms) {
     const uint32_t age = static_cast<uint32_t>(now / 1000000) - ms;
     return age <= 10000 ? now - int64_t{age} * 1000000 : now;
 }
+
+// alpha-modifier-v1's factor
+uint32_t multiplier(float alpha) { return static_cast<uint32_t>(std::lround(static_cast<double>(alpha) * UINT32_MAX)); }
 
 // the DRM format of the same pixels without their alpha (a layer with BlendMode NONE)
 uint32_t opaqueFormat(uint32_t format) {
@@ -344,11 +375,39 @@ int32_t connectUnix(const std::string& path, int32_t type) {
 }  // namespace
 
 struct WaylandFrameComposer::State {
+    // what a wl_buffer is made of: its dma-bufs (their inodes) and how they are read. All of it comes with the app's handle: the
+    // same memory described otherwise is another wl_buffer
+    struct BufferKey {
+        std::array<ino_t, DRV_MAX_PLANES> inodes{};
+        std::array<uint32_t, DRV_MAX_PLANES> strides{}, offsets{};
+        uint32_t planes = 0, width = 0, height = 0, format = 0;
+        uint64_t modifier = 0;
+        auto operator<=>(const BufferKey&) const = default;
+    };
     struct Buffer {
-        State* st = nullptr;
+        BufferKey key;
+        int64_t layer = -1;              // the layer it is of; -1: a client target
+        // the compositor says whether it can read the memory (zwp_linux_buffer_params_v1.create): asked while params is set, then
+        // wl, or neither: refused. create_immed would let it end the connection instead, and with it every app's windows
+        zwp_linux_buffer_params_v1* params = nullptr;
         wl_buffer* wl = nullptr;
         ::android::base::unique_fd fd;   // the dma-buf, for the present fence
+        uint64_t used = 0;               // the last frame that had it (State::frames)
         bool busy = false;               // attached and not yet released by the compositor
+        const void* at = nullptr;        // the dma-buf mapped to read it (separate)
+        size_t mapped = 0;
+        ~Buffer() { if (at != nullptr) munmap(const_cast<void*>(at), mapped); }
+    };
+    // A window's part of the client target without what other windows' layers left in it (wl_shm, premultiplied ARGB8888, the
+    // window's pixels): as many as the compositor may hold at once and one to draw
+    struct Sheets {
+        static constexpr size_t kCount = 3;
+        Buffer buffers[kCount];
+        uint32_t* px = nullptr;   // one after the other
+        size_t size = 0;          // of one, in pixels
+        int32_t w = 0, h = 0;
+        size_t shown = 0;         // the one drawn last
+        ~Sheets() { if (px != nullptr) munmap(px, size * 4 * kCount); }
     };
     // one pixel of a colour (wl_shm, premultiplied ARGB8888), as large as its surface's viewport makes it
     struct Pixel {
@@ -386,7 +445,7 @@ struct WaylandFrameComposer::State {
         wl_surface* surface = nullptr;   // made when its task's window is committed (commit)
         wl_subsurface* sub = nullptr;
         wp_viewport* viewport = nullptr;
-        std::map<ino_t, std::unique_ptr<Buffer>> buffers;   // one wl_buffer per buffer of the layer's queue
+        std::map<BufferKey, std::unique_ptr<Buffer>> buffers;   // one wl_buffer per buffer of the layer's queue
         Buffer* current = nullptr;    // the buffer SurfaceFlinger gave last
         Buffer* attached = nullptr;   // the one its surface shows
         bool colour = false, opaque = false;   // a colour instead of a buffer; a buffer without alpha (BlendMode NONE)
@@ -417,24 +476,27 @@ struct WaylandFrameComposer::State {
         wl_surface* surface = nullptr;
         xdg_surface* xsurface = nullptr;
         xdg_toplevel* toplevel = nullptr;
-        // an app's window of no task: its app's uid (0: a system dialog's). Over a window
-        // of its app that the desktop shows (parent: a task's, the topmost) it is a popup of that window that takes no grab,
-        // at Android's place relative to it (xdg_popup; its own toast view), else a toplevel of its own named as its app,
-        // the child of a window of its app where there is one (an overlay of an app without a window shown)
+        // an app's window of no task: its app's uid (0: a system dialog's). An overlay (overlayType) is part of the active
+        // window of a task (parent), cut to it, and shown nowhere while no such window is active (placeOverlays); any other
+        // is a toplevel of its own named as its app, the child of a window of its app where there is one
         int32_t uid = 0, parent = 0;
+        bool overlay = false;
+        wl_subsurface* sub = nullptr;   // an overlay's, of its parent's surface
+        int32_t overX = 0, overY = 0;   // its place on the parent's window (logical)
+        int32_t cutX = 0, cutY = 0, cutW = 0, cutH = 0;   // what of it lies within that (logical, of its own window; w 0: nothing)
+        std::vector<int32_t> over;      // a task's: the overlays on its window, bottom to top
         // an app's window of no task: its input flags (kNotTouchable, kNotFocusable). Not touchable: no decoration, an empty
         // input region (clicks go to what is below it, also another program's window); not focusable: never activated
         // by the bridge
         uint32_t input = 0;
-        xdg_popup* popup = nullptr;
-        // a layer of the desktop instead of a toplevel, where the compositor has zwlr_layer_shell_v1 (KWin): an app's window of
-        // no task that is not focusable (above all, never activated, no entry in the task bar),
-        // or a task in picture-in-picture (above the windows); at Android's place on the display (its margins), Android's size
+        // a layer of the desktop instead of a toplevel, where the compositor has zwlr_layer_shell_v1 (KWin): a task in
+        // picture-in-picture (above the windows); at Android's place on the display (its margins), Android's size
         zwlr_layer_surface_v1* layer = nullptr;
         int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
         uint32_t layerSerial = 0;   // its configure not yet acknowledged
         xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
         std::string sessionName;   // its name there; empty: it is in none
+        std::string sessionApp;    // the app id it joined with (appSessions)
         // away: the user sent the window away (minimized), a covered one is not (updateAway)
         bool away = false, suspended = false, entered = false;
         bool leaving = false;      // the desktop was asked to minimize it and has not told yet that it did (KWin: 0.3 s later)
@@ -443,8 +505,6 @@ struct WaylandFrameComposer::State {
         zxdg_exported_v2* exported = nullptr;   // the parent of the desktop's own dialogs for it (a portal's parent_window), from the first of them
         std::string exportHandle;
         bool window() const { return toplevel != nullptr || layer != nullptr; }
-        bool dismissed = false;   // the desktop dismissed its popup (popup_done): no window until Android shows it anew
-        int32_t placedDx = INT32_MIN, placedDy = 0, placedW = 0, placedH = 0;   // its popup's place and size as positioned
         std::set<int32_t> uids;   // a task's: the app uids of its layers (in its last frame with layers)
         wp_viewport* viewport = nullptr;
         zxdg_toplevel_decoration_v1* decoration = nullptr;
@@ -473,6 +533,7 @@ struct WaylandFrameComposer::State {
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
+        bool waits = false;   // a buffer of its next frame is not taken yet: the event thread commits it then (commitWaiting)
         bool stale = false;   // the display turned, its bounds are not yet within it: its window keeps its last frame
         int32_t fromW = 0, fromH = 0;
         // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
@@ -498,6 +559,10 @@ struct WaylandFrameComposer::State {
         wl_surface* target = nullptr;
         wl_subsurface* targetSub = nullptr;
         wp_viewport* targetViewport = nullptr;
+        // while another window's layers lie in its part of the client target: the part without them (separate)
+        std::unique_ptr<Sheets> sheets;
+        bool separated = false;
+        int32_t targetX = 0, targetY = 0, targetW = 0, targetH = 0;   // its place in the client target it shows directly
         // the decoration (xdg-decoration): the broker's wish ("decoration ID server|client", the user's window bar) and what
         // the compositor does; a window it leaves to the client (or a compositor without the protocol) decorates itself:
         // the bridge draws its shadow and the band to resize it from, the broker's side its bar
@@ -506,6 +571,9 @@ struct WaylandFrameComposer::State {
         std::string toldState;   // the states told to the broker last
         bool wantsFullscreen = false, awaitsFullscreen = false;   // once the desktop said whether it maximizes; asked, not yet answered
         bool restored = false, child = false;   // the desktop restores it from its session; it has a parent window
+        int64_t awaitsSize = 0;   // since when its first configure waits for the task at the size the desktop restores (0: not)
+        bool unmaximized = false;   // asked to open floating, for the size chosen in AHL Settings
+        int32_t keptW = 0, keptH = 0;   // the floating size told to the broker last ("size", pixels)
         Shadow shadow;
         int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
@@ -579,9 +647,19 @@ struct WaylandFrameComposer::State {
 
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
-    std::map<ino_t, std::unique_ptr<Buffer>> buffers;
+    std::map<BufferKey, std::unique_ptr<Buffer>> buffers;
     // the Buffers by wl_buffer: a release dispatched while its Buffer was dropped finds none
     std::map<wl_buffer*, Buffer*> byWl;
+    // the Buffers the compositor is asked for; null: dropped meanwhile. The params stay until the answer: libwayland cannot skip
+    // the new object it names
+    std::map<zwp_linux_buffer_params_v1*, Buffer*> asking;
+    std::map<int64_t, std::set<BufferKey>> refused;   // by layer: the buffers the compositor refused (the client target shows them)
+    void commitWaiting();
+    // the compositor does not read (it hangs): nothing more is committed until it does, then the last frame. libwayland ends a
+    // connection it cannot write to
+    bool hangs = false;
+    int32_t unreadMost = 0;   // bytes of the socket's buffer the compositor may leave unread: the rest holds what a frame adds
+    bool unread() const;
     Buffer* last = nullptr;   // the client target of the last frame; none if that frame had no layer in it
     std::map<int32_t, std::unique_ptr<Task>> tasks;
     std::map<int64_t, std::unique_ptr<Plane>> planes;   // by layer
@@ -591,6 +669,12 @@ struct WaylandFrameComposer::State {
     // why a layer of a task is in the client target (logged when it changes)
     std::set<int64_t> deviceLayers;
     std::set<int32_t> clientTasks;
+    struct ClientLayer {
+        int32_t window;   // 0: of the display
+        common::Rect frame;
+        bool opaque;
+    };
+    std::vector<ClientLayer> clientLayers;   // what the client target is composed of, bottom to top
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
     // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
@@ -616,7 +700,7 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, Aspect> aspects;
     void keepAspect(Task* t);
     // the windows' sessions of the desktop (xdg-session-management-v1), one per app (its app id): the desktop puts a window of
-    // it where the app's window was (its place, its size), where it keeps them. The broker's "session ID SESSION|-" before
+    // it where the app's window was (its place, its size), where it keeps them. The broker's "session ID SESSION|- [own]" before
     // "app": the session the app had ("-": a new one; none told: the app's windows are not remembered); "session APPID ID" to
     // the broker when the desktop made a new one
     struct AppSession {
@@ -628,6 +712,10 @@ struct WaylandFrameComposer::State {
     };
     std::map<std::string, std::unique_ptr<AppSession>> appSessions;
     std::map<int32_t, std::string> sessionOf;   // the broker's word per task
+    std::set<int32_t> ownSizes;   // ... with "own": the window opens at the task's size, not at the session's
+    void configureFirst(Task* t, uint32_t serial);
+    void commitFirst(Task* t);
+    void keepSize(Task* t);
     void joinSession(Task* t);
     void leaveSession(Task* t);
     void keepPlace(Task* t);
@@ -640,7 +728,7 @@ struct WaylandFrameComposer::State {
     int32_t boundsW = 0, boundsH = 0;
     std::string toldDesktop;   // the "desktop" line told to the broker last
     void tellDesktop();
-    void createLayer(Task* t, uint32_t level, const char* ns);
+    void createLayer(Task* t, const char* ns);
     void makeWindow(Task* t, const std::string& title, const std::string& appId);
     std::set<int32_t> exportAsked;   // the broker's "export ID" not yet answered
     void exportWindow(Task* t);
@@ -659,9 +747,12 @@ struct WaylandFrameComposer::State {
 
     std::string tasksPath, inputPath, lines;
     int32_t tasksFd = -1, inputFd = -1;
+    std::mutex untoldMu;   // tasksFd's change and untold; after mu
+    std::string untold;    // lines the broker has not read yet
     int32_t wake[2] = {-1, -1};
     std::atomic<bool> running{true};
-    std::thread thread;
+    std::atomic<bool> connected{false};   // from connect to lost: SurfaceFlinger's frames are shown
+    bool validated = false;               // a frame was validated on this connection
     std::vector<WireEvent> pending;
     std::map<int32_t, int32_t> windowTold;   // on(): per device
 
@@ -669,12 +760,28 @@ struct WaylandFrameComposer::State {
     Task* pointerTask = nullptr;
     double px = 0, py = 0;
     uint32_t buttons = 0;           // bits of the buttons held (index: code - BTN_MOUSE)
+    int32_t pressWindow = 0;        // Android's window they were pressed on (windowAt): the pointer's until they are let go
+    int32_t overlayFocus = 0;       // the overlay the broker was told to give Android's focus, 0: none
     int32_t wheel120[2] = {0, 0};   // the wheel's motion of the pointer frame being read, in 1/120 detents (vertical, horizontal)
     bool wheelValue120 = false;     // the frame had axis_value120 events (wl_seat 8): its axis events are not counted again
-    // tasks whose app takes the pointer as a finger (the starter's setting "mouse as touch", DesktopTasks "pointer ID touch"):
-    // its left button touches, no hover, no other button, no wheel (the loop's thread, as the pointer's events)
+    // tasks whose app takes the left button as a finger (the app's setting "mouse as touch", DesktopTasks "pointer ID touch"):
+    // a touch of the gesture touch screen, as on a device with a mouse and a touch screen. Hover, the other buttons and the
+    // wheel stay the mouse's. The mouse tool leaves before the touch and comes back after it, since a hover of another device
+    // ends a touch (InputState::shouldCancelPreviousStream). Without its tool the reader has no wheel and no Back or Forward
+    // button of the mouse (TouchInputMapper::cookPointerData): neither reaches Android while the finger is down. Of a finger and a
+    // pressing button together the later one goes on: the dispatcher cancels the earlier one at its DOWN, which then lets go
+    // (the loop's thread, as the pointer's events)
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
+    bool fingerOn = false;   // the left button (kLeft of buttons) is down as that finger
+    void contactPut(int32_t device, int64_t when, int32_t major, int32_t minor) {
+        inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MAJOR, major);
+        inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MINOR, minor);
+    }
+    void fingerPut();
+    void fingerUp();
+    void fingerCancel();
+    void mouseOut();
     uint32_t band = 0;   // the pointer is on the resize band of pointerTask's window: its edges (xdg_toplevel resize_edge), 0: not
     // the pointer hovers over Android's window of pointerTask (BTN_TOOL_MOUSE told): not on the band, not over a window of a
     // task without layers (its last frame: the display has another task's there, which must not get the pointer)
@@ -714,7 +821,7 @@ struct WaylandFrameComposer::State {
         double slant = 0, start = 0, scaleOf = 1, r = 0;   // r: the radius now; slant: the angle at the gesture's begin; start: the stroke's radius there
         bool pending = false;      // to is not shown yet
         int64_t next = 0;          // no step before this
-        int64_t settle = 0;        // the last place once more then (0: done): the app's resampling ran ahead of it
+        int64_t settle = 0;        // the last place again then (0: done): the app's resampling ran ahead of it
         const char* ending = nullptr;   // the gesture ended; the fingers lift once they are there
         int32_t trackingId = 0;
     } two;
@@ -724,7 +831,7 @@ struct WaylandFrameComposer::State {
     void fingersTick(int64_t now);
     bool fingersBusy(int64_t now) const { return two.on && (!two.started || two.pending || now < two.next); }
     void fingersEnd(const char* why);
-    void fingersPut(double r);
+    void fingersPut(double r, int32_t aside = 0);
     void fingersLift();
     double fingersRoom(double cx, double cy, double a);
     double fingersLow();
@@ -750,11 +857,11 @@ struct WaylandFrameComposer::State {
     // with the window it went down on (wl_touch.motion is relative to that surface); a point down off a window of Android's
     // (its shadow, a task Android hides) is not Android's. wl_touch.cancel (the compositor took the sequence: a gesture of its
     // own) makes the points palms (MT_TOOL_PALM): the reader cancels them (ACTION_CANCEL, FLAG_CANCELED), as AOSP's
-    // MultiTouchInputMapper does for a palm. The pointer's devices (the mouse tool, a finger of "mouse as touch", the gesture
+    // MultiTouchInputMapper does for a palm. The pointer's devices (the mouse tool, a finger of "mouse as touch" and the gestures on the gesture
     // touch screen) are others of the reader's: they and this one go on side by side, as a mouse and a touch screen do
     wl_touch* touch = nullptr;
     struct TouchPoint {
-        int32_t slot = 0, task = 0;
+        int32_t slot = 0, task = 0, window = 0;   // window: windowAt where it went down
     };
     std::map<int32_t, TouchPoint> touches;   // the points down on Android's windows, by wl_touch id
     int32_t touchTrackingId = 0;
@@ -762,7 +869,7 @@ struct WaylandFrameComposer::State {
     int64_t touchWhen = 0;        // ... the time of its last one
     void takeTouch();
     void seatTouch();
-    void touchPut(const Task* t, double lx, double ly, int64_t when);
+    void touchPut(const Task* t, double lx, double ly, int64_t when, int32_t window);
     // Pointer Capture (View.requestPointerCapture; Waydroid's idea): the reader's capture (the source tells it, kPointerCapture)
     // locks the desktop's pointer on the window that has the keyboard (zwp_pointer_constraints_v1, the window's area, oneshot:
     // whatever ends it ends the capture), and while it is locked the pointer's relative motion (zwp_relative_pointer_v1,
@@ -794,14 +901,14 @@ struct WaylandFrameComposer::State {
     // desktop's selection while a window of Android's has the keyboard (as AOSP lets only the focused app read the clip) and
     // tells the broker its types ("clip offer N TYPES"); the broker reads what it takes through a pipe it gives with "clip
     // receive N TYPE" (wl_data_offer.receive): text, HTML, links and files (text/uri-list, the document portal's FileTransfer)
-    // and images. An app's clip comes from the broker as "clip set T H U K I TYPE" with a memfd of its text (T bytes, UTF-8),
+    // and images. An app's clip comes from the broker as "clip set T H U K I S TYPE" with a memfd of its text (T bytes, UTF-8),
     // its HTML (H bytes after it), its links (U bytes of text/uri-list), its files' FileTransfer key (K bytes) and an image
-    // (I bytes of TYPE): a selection of the bridge's (wl_data_source) with the serial of the
+    // (I bytes of TYPE), S 1 for one the app marked as sensitive: a selection of the bridge's (wl_data_source) with the serial of the
     // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
-    // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
+    // stays in the world. "clip clear" takes the bridge's selection back. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
     // Drag and drop (the same protocol's enter, motion and drop) through the broker's
     // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
-    // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
+    // Y" (display pixels), "drag leave N", "drag drop N X Y"; TYPES is "own" for an app's drag that comes back; the broker answers "drag accept N 1|0" (a window there takes
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
     // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
     // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
@@ -830,6 +937,7 @@ struct WaylandFrameComposer::State {
         size_t text = 0, uris = 0, key = 0;
         int32_t task = 0;   // the window the press is on
         int32_t touch = -1;   // the touch point it began with (wl_touch id; -1: the pointer)
+        std::string mark{};   // offered with it as a type: the drag is this app's when it comes back (dataEnter)
     };
     wl_surface* dragIcon = nullptr;            // the drag icon of the app's drag that went to the desktop: its shadow
     wp_viewport* dragIconViewport = nullptr;
@@ -839,7 +947,6 @@ struct WaylandFrameComposer::State {
     std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
-    bool heldFinger = false;                   // ... the left button as a finger (its window's app takes the pointer so)
     bool heldTouch = false;                    // ... or the touch screen's point, until "drag released"
     void dragLine(const std::string& line);
     void dragOutOf(Task* t);
@@ -853,9 +960,10 @@ struct WaylandFrameComposer::State {
         std::shared_ptr<::android::base::unique_fd> fd;
         size_t text = 0, html = 0, uris = 0, key = 0, image = 0;
         std::string imageType;
+        bool secret = false;
         bool sameTypes(const ClipOut& o) const {
             return (text > 0) == (o.text > 0) && (html > 0) == (o.html > 0) && (uris > 0) == (o.uris > 0) &&
-                   (key > 0) == (o.key > 0) && (image > 0 ? imageType : "") == (o.image > 0 ? o.imageType : "");
+                   (key > 0) == (o.key > 0) && secret == o.secret && (image > 0 ? imageType : "") == (o.image > 0 ? o.imageType : "");
         }
     };
     std::map<wl_data_source*, ClipOut> clipSources;   // made by "clip set", until cancelled
@@ -916,6 +1024,7 @@ struct WaylandFrameComposer::State {
                                   // as the display holds its own lock then)
     uint32_t presentationClock = CLOCK_MONOTONIC;   // wp_presentation.clock_id
     struct wp_presentation_feedback* feedback = nullptr;   // the one asked for (presentDisplay, mu); the event thread ends it
+    int64_t feedbackAt = 0;   // ... when: one of a window no longer shown may never be answered
     Output* feedbackOutput = nullptr;               // its sync_output
     int64_t phase = 0, lastPresented = 0;           // the grid's vsync (CLOCK_MONOTONIC); the previous presentation
     uint64_t lastSeq = 0;
@@ -932,14 +1041,23 @@ struct WaylandFrameComposer::State {
         vsnprintf(line, sizeof(line), fmt, ap);
         va_end(ap);
         ALOGI("hwc3-wayland: -> broker: %s", line);
-        if (tasksFd < 0) return;
-        const std::string l = std::string(line) + "\n";
-        (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
+        tellRaw(line);
     }
-    void tellRaw(const std::string& line) {   // a line of any length, not logged (the user's text)
+    // a line of any length, not logged (the user's text). It never waits: SurfaceFlinger and the desktop do for who holds mu.
+    // While the broker does not read, the lines are kept (loop sends them); too many, and it is told everything on a new connection
+    void tellRaw(const std::string& line) {
+        std::scoped_lock l(untoldMu);
         if (tasksFd < 0) return;
-        const std::string l = line + "\n";
-        (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
+        untold += line + "\n";
+        sendUntold();
+    }
+    void sendUntold() {   // untoldMu
+        const ssize_t n = send(tasksFd, untold.data(), untold.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (n > 0) untold.erase(0, static_cast<size_t>(n));
+        if (untold.size() <= kUntoldMost) return;
+        ALOGE("hwc3-wayland: the broker does not read its desktop tasks: connected anew");
+        untold.clear();
+        shutdown(tasksFd, SHUT_RDWR);   // (loop closes it)
     }
     void input(int32_t device, int32_t type, int32_t code, int32_t value) {
         pending.push_back({nowNs(), device, type, code, value});
@@ -948,9 +1066,16 @@ struct WaylandFrameComposer::State {
     void inputAt(int64_t when, int32_t device, int32_t type, int32_t code, int32_t value) {
         pending.push_back({when, device, type, code, value});
     }
+    // to the EventHub source, without waiting for it (the event thread): one that has not read so much hangs, and a new connection
+    // lets go of all keys and buttons
+    void sendInput(const void* at, size_t size) {
+        if (inputFd < 0 || send(inputFd, at, size, MSG_NOSIGNAL | MSG_DONTWAIT) >= 0 || errno != EAGAIN) return;
+        ALOGE("hwc3-wayland: the EventHub source does not read: connected anew");
+        shutdown(inputFd, SHUT_RDWR);
+    }
     void syncAt(int32_t device, int64_t when) {
         inputAt(when, device, EV_SYN, SYN_REPORT, 0);
-        if (inputFd >= 0) (void)send(inputFd, pending.data(), pending.size() * sizeof(WireEvent), MSG_NOSIGNAL);
+        sendInput(pending.data(), pending.size() * sizeof(WireEvent));
         pending.clear();
     }
     // the desktop's focus is with a window that is not Android's (none of Android's windows active): the broker takes Android's
@@ -969,7 +1094,7 @@ struct WaylandFrameComposer::State {
         if (focus == seatFocusTold && !again) return;
         seatFocusTold = focus;
         const WireEvent w{nowNs(), kSeatDevice, kSeatFocus, 0, focus ? 1 : 0};
-        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+        sendInput(&w, sizeof(w));
     }
     // to the EventHub source: the keyboard's keymap (none: the seat has no keyboard) and the layout in use, when they changed and
     // again when the source connects
@@ -993,14 +1118,15 @@ struct WaylandFrameComposer::State {
             const int32_t fd = keymapFd.get();
             memcpy(CMSG_DATA(c), &fd, sizeof(fd));
         }
-        (void)sendmsg(inputFd, &m, MSG_NOSIGNAL);
+        if (sendmsg(inputFd, &m, MSG_NOSIGNAL | MSG_DONTWAIT) < 0 && errno == EAGAIN) shutdown(inputFd, SHUT_RDWR);   // (as sendInput)
         seatLayoutLocked();
     }
     void seatLayoutLocked() {
         const WireEvent w{nowNs(), kSeatDevice, kSeatLayout, 0, static_cast<int32_t>(layoutGroup)};
-        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+        sendInput(&w, sizeof(w));
     }
     Task* taskOf(wl_surface* s) {
+        if (s == nullptr) return nullptr;   // an event for a surface destroyed meanwhile; a task without a window has none either
         std::scoped_lock l(mu);
         for (auto& [id, t] : tasks)
             if (t->surface == s) return t.get();
@@ -1019,12 +1145,31 @@ struct WaylandFrameComposer::State {
     void on(int32_t device, int32_t window) {
         if (int32_t& told = windowTold[device]; told != window) input(kSeatDevice, kSeatWindow, device, told = window);
     }
-    void touchAt() {   // the pointer's logical position on its window -> display pixels -> the touch screen's axes
+    // Android's window at (lx, ly) of a task's window: the topmost overlay there that takes touches, else the task's. Overlays
+    // have no input region of their own on the desktop: the pointer stays on the window while an app moves its overlay under it
+    int32_t windowAt(const Task* t, double lx, double ly) {
+        std::scoped_lock l(mu);
+        const double x = lx - t->margin, y = ly - t->margin;
+        for (auto id = t->over.rbegin(); id != t->over.rend(); ++id) {
+            auto o = tasks.find(*id);
+            if (o == tasks.end() || (o->second->input & kNotTouchable)) continue;
+            const Task& w = *o->second;
+            const double ox = x - w.overX - w.cutX, oy = y - w.overY - w.cutY;
+            if (ox >= 0 && oy >= 0 && ox < w.cutW && oy < w.cutH) return *id;
+        }
+        return t->id;
+    }
+    // nothing of Android's is on the display there: the task has no layers now and no overlay lies over it
+    bool coveredAt(const Task* t, double lx, double ly) { return t->covered() && windowAt(t, lx, ly) == t->id; }
+    void touchAt() { pointerAt(kTouch, ABS_X, ABS_Y); }
+    // the pointer's logical position on its window -> display pixels -> the device's axes
+    void pointerAt(int32_t device, int32_t xAxis, int32_t yAxis) {
         if (pointerTask == nullptr) return;
-        on(kTouch, pointerTask->id);
+        if (buttons == 0 || pressWindow == 0) pressWindow = windowAt(pointerTask, px, py);
+        on(device, pressWindow);
         const double x = pointerTask->x + (px - pointerTask->margin) * scale, y = pointerTask->y + (py - pointerTask->margin) * scale;
-        input(kTouch, EV_ABS, ABS_X, static_cast<int32_t>(x * touchWidth / displayWidth));
-        input(kTouch, EV_ABS, ABS_Y, static_cast<int32_t>(y * touchHeight / displayHeight));
+        input(device, EV_ABS, xAxis, static_cast<int32_t>(x * touchWidth / displayWidth));
+        input(device, EV_ABS, yAxis, static_cast<int32_t>(y * touchHeight / displayHeight));
     }
 
     uint32_t bandEdges(const Task* t, double x, double y) const;
@@ -1052,11 +1197,16 @@ struct WaylandFrameComposer::State {
     void layout(Display* display, int64_t now);
     const char* clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const;
     bool makePixel(Pixel* p);
-    Buffer* import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque);
+    static bool keyOf(const cros_gralloc_handle* ch, bool opaque, BufferKey* key);
+    Buffer* import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer);
     void update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer*>>* replaced);
     void dropSurface(Plane* p);
     void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
+    void dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached);
+    void separate(Task* t, Buffer* target, Buffer* before);
+    const uint32_t* readable(Buffer* b);
+    void dropSheets(Task* t);
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
@@ -1067,12 +1217,15 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, std::pair<std::string, std::string>> owners;
     std::set<int32_t> ownersAsked;
     void placeAppWindow(Task* t);
-    xdg_positioner* positioner(Task* t, const Task* parent);
+    void placeOverlays(const std::map<int32_t, std::array<int32_t, 5>>& seen);
     void destroyToplevel(Task* t);
     void activateWith(Task* t);
     void askToken(int32_t id, int32_t by, bool grace);
     void refuse(int32_t id);
+    bool connect();
     void loop();
+    void lost();
+    ~State();
 };
 
 namespace {
@@ -1094,8 +1247,8 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
             t->configureSerial = 0;
             xdg_surface_ack_configure(xs, serial);
             // the same size: a change of the decoration, focus or states shows now (the shadow, the window's place in its
-            // surface), not with the app's next frame; a popup's new place (xdg_popup.reposition) as well
-            if (t->shown && (t->popup != nullptr || t->inset() != t->margin || (t->margin > 0 && t->shadow.focused != t->activated))) {
+            // surface), not with the app's next frame
+            if (t->shown && (t->inset() != t->margin || (t->margin > 0 && t->shadow.focused != t->activated))) {
                 t->st->commit(t);
                 wl_display_flush(t->st->dpy);
             }
@@ -1109,16 +1262,15 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
         t->awaitsFullscreen = false;
         return;
     }
-    xdg_surface_ack_configure(xs, serial);   // the first: before the first buffer
-    ALOGI("hwc3-wayland: task %d: toplevel configured", t->id);
-    t->configured = true;
-    t->st->activateWith(t);   // before its first buffer: the compositor decides with it when it maps the window
-    // the frame with its first layers came before this: it is shown now, from what that frame gave (its layers' buffers,
-    // which SurfaceFlinger keeps until their next ones). An app that draws once gives no later frame to show it with
-    if (t->missingSince == 0) {
-        t->st->commit(t);
-        wl_display_flush(t->st->dpy);
+    // a frame at another size than the one restored would move the window once it follows: KWin centres a size of the client's own
+    if (t->restored && t->resizing) {
+        if (t->awaitsSize == 0) t->awaitsSize = nowNs();
+        t->configureSerial = serial;
+        ALOGI("hwc3-wayland: task %d: waits for its restored size %dx%d", t->id, t->askedW, t->askedH);
+        return;
     }
+    t->st->configureFirst(t, serial);
+    t->st->commitFirst(t);
 }
 const xdg_surface_listener kSurface = {surfaceConfigure};
 
@@ -1140,6 +1292,7 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
     }
     if (activated) t->attention = false;
+    const int32_t wasActive = t->st->activeTask;
     const bool back = activated && !t->activated;
     if (activated != t->activated) {
         t->activated = activated;
@@ -1154,8 +1307,15 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
         const bool floating = !maximized && !fullscreen && !tiled;
-        // a new window in its place of the last time: the place is the desktop's, the size the one it was made at (the app's setting)
-        if (!t->configured && floating && !t->sessionName.empty()) width = height = 0;
+        // a window restored has the place and the size of the desktop's session; a size chosen in AHL Settings since then, or one
+        // that is not to be remembered, is the task's: it goes into the session with the window's first frame
+        const bool own = !t->configured && t->restored && t->st->ownSizes.count(t->id) != 0;
+        const bool unmaximize = own && maximized && !fullscreen && !t->unmaximized;
+        if (unmaximize) {   // (its answer is waited for as fullscreen's)
+            t->unmaximized = t->awaitsFullscreen = true;
+            xdg_toplevel_unset_maximized(t->toplevel);
+        }
+        if (unmaximize || (own && floating)) width = height = 0;
         // a window's first configure says whether the desktop maximizes all (a phone's shell), unless it restores that window
         if (!t->system() && !t->child && !t->restored && (floating || (maximized && !t->configured))) {
             t->st->maximizes = maximized, t->st->maximizesKnown = true;
@@ -1183,6 +1343,11 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
             t->st->updateAway(t);
             t->st->keepPlace(t);   // (back before the desktop told that it was away)
             t->st->resize(t);
+        }
+        if (t->st->activeTask != wasActive) {   // the overlays go with the active window (placeOverlays), also when no app draws
+            t->st->overlayFocus = 0;   // (told above: Android's focus is the window's)
+            if (t->st->display != nullptr && std::any_of(t->st->tasks.begin(), t->st->tasks.end(), [](const auto& o) { return o.second->overlay; }))
+                t->st->display->refresh();
         }
     }
 }
@@ -1230,13 +1395,13 @@ void layerConfigure(void* data, zwlr_layer_surface_v1* l, uint32_t serial, uint3
         wl_display_flush(t->st->dpy);
     }
 }
-// the desktop took the layer away (its output went): the window goes until Android shows it anew
+// the desktop took the layer away (its output went): the window goes until there is an output again (layout)
 void layerClosed(void* data, zwlr_layer_surface_v1*) {
     auto* t = static_cast<State::Task*>(data);
     std::scoped_lock lock(t->st->mu);
     ALOGI("hwc3-wayland: task %d: the desktop closed its layer surface", t->id);
     t->st->destroyToplevel(t);
-    t->dismissed = t->system();
+    if (t->st->display != nullptr) t->st->display->refresh();
 }
 const zwlr_layer_surface_v1_listener kLayer = {.configure = layerConfigure, .closed = layerClosed};
 
@@ -1274,19 +1439,6 @@ const wl_surface_listener kWindowSurface = {.enter = surfaceEnter, .leave = surf
 
 const xdg_toplevel_session_v1_listener kToplevelSession = {.restored = toplevelSessionRestored};
 
-// an app's window of no task as a popup (State::placeAppWindow): its place is Android's (the positioner); the desktop may
-// dismiss it (popup_done): it goes until Android shows it anew (a new window)
-void popupConfigure(void*, xdg_popup*, int32_t, int32_t, int32_t, int32_t) {}
-void popupDone(void* data, xdg_popup*) {
-    auto* t = static_cast<State::Task*>(data);
-    std::scoped_lock l(t->st->mu);
-    ALOGI("hwc3-wayland: task %d: the desktop dismissed its popup: no window until Android shows it anew", t->id);
-    t->dismissed = true;
-    t->st->destroyToplevel(t);
-}
-void popupRepositioned(void*, xdg_popup*, uint32_t) {}
-const xdg_popup_listener kPopup = {popupConfigure, popupDone, popupRepositioned};
-
 // what the compositor does (it may decorate a window that asked for client side, or leave one to it that asked for server
 // side): a window it leaves to the client draws its shadow and band (from the commit that answers the configure after this),
 // and the broker hears it (its side draws the bar)
@@ -1317,6 +1469,39 @@ void bufferRelease(void* data, wl_buffer* wl) {
 }
 const wl_buffer_listener kBuffer = {bufferRelease};
 
+void bufferTaken(void* data, zwp_linux_buffer_params_v1* params, wl_buffer* wl) {
+    auto* st = static_cast<State*>(data);
+    std::scoped_lock l(st->mu);
+    zwp_linux_buffer_params_v1_destroy(params);
+    State::Buffer* b = st->asking[params];
+    st->asking.erase(params);
+    if (b == nullptr) {
+        wl_buffer_destroy(wl);
+        return;
+    }
+    b->params = nullptr, b->wl = wl;
+    st->byWl[wl] = b;
+    wl_buffer_add_listener(wl, &kBuffer, st);
+    st->commitWaiting();
+}
+void bufferRefused(void* data, zwp_linux_buffer_params_v1* params) {
+    auto* st = static_cast<State*>(data);
+    std::scoped_lock l(st->mu);
+    zwp_linux_buffer_params_v1_destroy(params);
+    State::Buffer* b = st->asking[params];
+    st->asking.erase(params);
+    if (b == nullptr) return;
+    b->params = nullptr;
+    ALOGW("hwc3-wayland: layer %" PRId64 ": the compositor refused a buffer %ux%u fourcc %.4s stride %u", b->layer, b->key.width,
+          b->key.height, reinterpret_cast<const char*>(&b->key.format), b->key.strides[0]);
+    if (b->layer >= 0) {   // SurfaceFlinger composes it, also when the app draws no other frame
+        st->refused[b->layer].insert(b->key);
+        if (st->display != nullptr) st->display->refresh();
+    }
+    st->commitWaiting();
+}
+const zwp_linux_buffer_params_v1_listener kBufferParams = {bufferTaken, bufferRefused};
+
 // ---- seat
 
 // the resize band's pointer: the arrow of its edge or corner (as GTK's client-side decorations)
@@ -1334,7 +1519,7 @@ int32_t bandShape(uint32_t edges) {
     }
 }
 
-// The pointer on a window: over the task it hovers there (a mouse tool on the touch screen, or a finger); on the band around
+// The pointer on a window: over the task it hovers there (a mouse tool on the touch screen); on the band around
 // a window that decorates itself it is the desktop's: a press there resizes the window from that edge (xdg_toplevel.resize,
 // as GTK's gtk_window_begin_resize_drag)
 void pointerEnter(void* data, wl_pointer*, uint32_t serial, wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
@@ -1378,18 +1563,21 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     if (band == 0 && st->band != 0) st->pointerIn();    // and back (Android's window chooses its icon again)
     st->band = band;
     if (band != 0) return;
-    if (st->pointerTask->covered()) {   // the task's last frame: nothing of the display is there
-        if (st->hovering) st->pointerOut();
+    if (st->coveredAt(st->pointerTask, st->px, st->py)) {   // the task's last frame: nothing of the display is there
+        st->pointerOut();
         return;
     }
-    if (!st->hovering && !st->finger()) {   // the task shown again under the pointer
+    if (!st->hovering && !st->fingerOn) {   // the task shown again under the pointer
         st->pointerIn();
         return;
     }
-    if (st->finger() && st->buttons == 0) return;
     // an app's drag that may leave its window: outside it, the desktop's
     if (st->dragOut && st->dragOut->touch == -1 && st->buttons != 0 && st->outside(st->pointerTask, st->px, st->py)) {
         st->dragOutOf(st->pointerTask);
+        return;
+    }
+    if (st->fingerOn) {
+        st->fingerPut();
         return;
     }
     st->touchAt();
@@ -1410,6 +1598,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     // mouse while the reader captures (its hover then reaches the app at the capture's end as a touch screen's exit)
     const uint32_t key = 1u << (button - BTN_MOUSE);
     if (st->captureLocked && !pressed && (st->buttons & key) != 0 && (st->relButtons & key) == 0) {
+        if (st->fingerOn && key == kLeft) st->fingerUp();
         st->pointerOut();
         return;
     }
@@ -1434,26 +1623,41 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
         }
         return;
     }
-    if (st->pointerTask->covered()) {   // the desktop activates the window ("focus": the task comes to the front)
+    const bool held = (st->buttons & key) != 0;
+    if (st->coveredAt(st->pointerTask, st->px, st->py)) {   // the desktop activates the window ("focus": the task comes to the front)
+        if (!pressed && held) st->pointerOut();
         ALOGI("hwc3-wayland: pointer button %u %s on task %d, whose layers Android hides: not Android's", button,
               pressed ? "down" : "up", st->pointerTask->id);
         return;
     }
-    if (st->finger()) {   // the left button is a finger
-        if (button != BTN_LEFT) return;
-        st->buttons = pressed ? 1 : 0;
-        if (pressed) st->touchAt();
-        st->input(kTouch, EV_KEY, BTN_TOUCH, pressed ? 1 : 0);
-        st->sync(kTouch);
-        ALOGI("hwc3-wayland: pointer touch %s on task %d", pressed ? "down" : "up", st->pointerTask->id);
+    if (!pressed && !held) return;   // let go already
+    if (button == BTN_LEFT && (pressed ? st->finger() : st->fingerOn)) {
+        if (pressed) {
+            const bool mouse = (st->buttons & kPressing) != 0;   // (the dispatcher cancels the mouse's gesture at the finger's DOWN)
+            if (!mouse) st->mouseOut();
+            st->pressWindow = 0;
+            st->fingerPut();
+            if (mouse) st->mouseOut();
+        } else {
+            st->fingerUp();
+            if (!st->outside(st->pointerTask, st->px, st->py)) st->pointerIn();
+        }
+        ALOGI("hwc3-wayland: pointer touch %s on task %d", pressed ? "down" : "up", st->pressWindow);
         return;
     }
-    const uint32_t bit = 1u << (button - BTN_MOUSE);
-    st->buttons = pressed ? st->buttons | bit : st->buttons & ~bit;
+    const bool over = pressed && st->fingerOn;   // (the dispatcher cancels the touch at the mouse's DOWN)
+    if (over && !(key & kPressing)) return;      // (not seen without the tool, and no touch ends for it)
+    if (st->buttons == 0 || over) st->pressWindow = 0;
+    st->buttons = pressed ? st->buttons | key : st->buttons & ~key;
     st->touchAt();
+    if (pressed && !st->hovering) {
+        st->input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
+        st->hovering = true;
+    }
     st->input(kTouch, EV_KEY, static_cast<int32_t>(button), pressed ? 1 : 0);   // the mouse's buttons (CursorButtonAccumulator)
     st->sync(kTouch);
-    ALOGI("hwc3-wayland: pointer button %u %s on task %d at %d,%d", button, pressed ? "down" : "up", st->pointerTask->id,
+    if (over) st->fingerUp();
+    ALOGI("hwc3-wayland: pointer button %u %s on task %d at %d,%d", button, pressed ? "down" : "up", st->pressWindow,
           st->pointerTask->x + static_cast<int32_t>((st->px - st->pointerTask->margin) * st->scale),
           st->pointerTask->y + static_cast<int32_t>((st->py - st->pointerTask->margin) * st->scale));
 }
@@ -1485,9 +1689,9 @@ void pointerFrame(void* data, wl_pointer*) {
         st->sync(kRelative);
         return;
     }
-    if (st->pointerTask == nullptr || st->band != 0 || (v == 0 && h == 0) || st->pointerTask->covered()) return;
-    if (v != 0 && st->wheelShortcut(v)) v = 0;   // Ctrl (+ Shift) + wheel: two fingers (also where the left button is a finger)
-    if (st->finger() || (v == 0 && h == 0)) return;
+    if (st->pointerTask == nullptr || st->band != 0 || (v == 0 && h == 0) || st->coveredAt(st->pointerTask, st->px, st->py)) return;
+    if (v != 0 && st->wheelShortcut(v)) v = 0;   // Ctrl (+ Shift) + wheel: two fingers
+    if (st->fingerOn || (v == 0 && h == 0)) return;
     if (v != 0) st->input(kTouch, EV_REL, REL_WHEEL_HI_RES, -v);
     if (h != 0) st->input(kTouch, EV_REL, REL_HWHEEL_HI_RES, h);
     st->sync(kTouch);
@@ -1514,13 +1718,23 @@ void keyboardKeymap(void* data, wl_keyboard*, uint32_t format, int32_t fd, uint3
     ALOGI("hwc3-wayland: the keyboard's keymap: format %u, %u bytes", format, size);
     st->seatKeymap();
 }
-void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_array*) {
+void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_array* keys) {
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskOf(s);
     st->keyboardTask = t ? t->id : 0;
     st->keyboardFocus = true;
     st->seatSerial = serial;
     st->seatFocus();
+    // the modifiers held already: the next key or click is with them. Not Meta: its release alone is Android's Home
+    const auto* held = static_cast<const uint32_t*>(keys->data);
+    for (size_t i = 0; i < keys->size / sizeof(uint32_t); i++) {
+        for (int32_t k : {KEY_LEFTCTRL, KEY_RIGHTCTRL, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_LEFTALT, KEY_RIGHTALT}) {
+            if (held[i] != static_cast<uint32_t>(k)) continue;
+            st->input(kKeyboard, EV_KEY, k, 1);
+            st->sync(kKeyboard);
+            ALOGI("hwc3-wayland: key %d held at the focus", k);
+        }
+    }
     ALOGI("hwc3-wayland: keyboard focus on task %d", t ? t->id : -1);
 }
 void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
@@ -1597,6 +1811,10 @@ constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING",
 constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
 // the files of a drag as a FileTransfer of the document portal: its key (what a sandboxed program offers and takes)
 constexpr const char* kFileTransfer = "application/vnd.portal.filetransfer";
+// with a random number the type that marks an app's drag on the desktop: the compositor's offer names no source
+constexpr const char* kOwnDrag = "application/x-ahl-drag-";
+// offered beside a password with the content "secret": a clipboard history leaves the selection out (Klipper and others)
+constexpr const char* kPasswordHint = "x-kde-passwordManagerHint";
 
 void offerType(void* data, wl_data_offer* o, const char* type) {
     auto* st = static_cast<State*>(data);
@@ -1630,10 +1848,13 @@ void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_f
     st->dragNo = 0;
     if (o == nullptr) return;   // a drag without data
     State::Task* t = st->taskOf(s);
-    std::string types;
+    std::string types, own;
     const std::vector<std::string>& offered = st->offers[o];
-    for (const char* k : kDragTypes)
-        if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
+    for (const auto& [source, d] : st->dragSources)
+        if (std::find(offered.begin(), offered.end(), d.mark) != offered.end()) own = d.mark, types = " own";
+    if (own.empty())
+        for (const char* k : kDragTypes)
+            if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
     wl_data_offer_accept(o, serial, nullptr);
     if (t == nullptr || t->covered() || types.empty()) {
         ALOGI("hwc3-wayland: a drag of the desktop over task %d: not taken (%s)", t ? t->id : 0,
@@ -1643,7 +1864,7 @@ void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_f
     wl_data_offer_set_actions(o, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     st->dragNo = ++st->selectionNo;   // (one count with the selections': a number names one offer)
     st->dragSerial = serial;
-    st->dragType = types.substr(1, types.find(' ', 1) == std::string::npos ? std::string::npos : types.find(' ', 1) - 1);
+    st->dragType = !own.empty() ? own : types.substr(1, types.find(' ', 1) == std::string::npos ? std::string::npos : types.find(' ', 1) - 1);
     st->dragTask = t->id;
     st->dragX = wl_fixed_to_double(x);
     st->dragY = wl_fixed_to_double(y);
@@ -1670,6 +1891,7 @@ void dataDrop(void* data, wl_data_device*) {
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskById(st->dragTask);
     if (st->dragNo == 0 || t == nullptr) {
+        if (st->dragNo != 0) st->tell("drag leave %u", st->dragNo);   // its window went meanwhile
         forgetOffer(st, st->dragOffer);
     } else {
         ALOGI("hwc3-wayland: a drag of the desktop dropped on task %d", t->id);
@@ -1707,6 +1929,24 @@ void dataSelection(void* data, wl_data_device*, wl_data_offer* o) {
 const wl_data_device_listener kDataDevice = {dataOffer, dataEnter, dataLeave, dataMotion, dataDrop, dataSelection};
 
 void sourceTarget(void*, wl_data_source*, const char*) {}
+// N bytes of a memfd into a program's pipe; one that reads nothing for a minute gets no more
+void pour(int32_t in, off_t from, size_t n, int32_t out) {
+    (void)fcntl(out, F_SETFL, fcntl(out, F_GETFL) | O_NONBLOCK);
+    char buf[16384];
+    for (size_t done = 0; done < n;) {
+        const ssize_t r = pread(in, buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
+        if (r <= 0) return;
+        for (ssize_t w = 0; w < r;) {
+            pollfd p{out, POLLOUT, 0};
+            if (poll(&p, 1, 60000) <= 0) return;
+            const ssize_t k = write(out, buf + w, static_cast<size_t>(r - w));
+            if (k < 0 && errno == EAGAIN) continue;
+            if (k <= 0) return;   // the reader went
+            w += k;
+        }
+        done += static_cast<size_t>(r);
+    }
+}
 // a program of the desktop reads the world's clip: its text or HTML from the memfd into the program's pipe (a thread of its
 // own: the reader may be slow, the pipe full)
 void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
@@ -1715,6 +1955,10 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     auto it = st->clipSources.find(s);
     if (it == st->clipSources.end()) return;
     const State::ClipOut c = it->second;
+    if (c.secret && !strcmp(type, kPasswordHint)) {
+        (void)write(out.get(), "secret", 6);   // (an empty pipe takes it at once)
+        return;
+    }
     const bool html = !strcmp(type, "text/html"), uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer),
                image = c.image > 0 && c.imageType == type;
     const size_t at[] = {0, c.text, c.text + c.html, c.text + c.html + c.uris, c.text + c.html + c.uris + c.key};
@@ -1723,18 +1967,7 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     const size_t n = image ? c.image : key ? c.key : uris ? c.uris : html ? c.html : c.text;
     ALOGI("hwc3-wayland: the desktop reads the world's clip as %s: %zu bytes", type, n);
     std::thread([c, from, n, out = std::move(out)] {
-        (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);   // (the reader's pipe may be non-blocking)
-        char buf[16384];
-        for (size_t done = 0; done < n;) {
-            const ssize_t r = pread(c.fd->get(), buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
-            if (r <= 0) return;
-            for (ssize_t w = 0; w < r;) {
-                const ssize_t k = write(out.get(), buf + w, static_cast<size_t>(r - w));
-                if (k <= 0) return;   // the reader went
-                w += k;
-            }
-            done += static_cast<size_t>(r);
-        }
+        pour(c.fd->get(), from, n, out.get());
     }).detach();
 }
 void sourceCancelled(void* data, wl_data_source* s) {   // another selection replaced it
@@ -1759,24 +1992,14 @@ void dragSourceSend(void* data, wl_data_source* s, const char* type, int32_t fd)
     ::android::base::unique_fd out(fd);
     auto it = st->dragSources.find(s);
     if (it == st->dragSources.end()) return;
+    if (it->second.mark == type) return;   // (it carries no data)
     const bool uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer);
     const State::DragOut d = it->second;
     const off_t from = key ? static_cast<off_t>(d.text + d.uris) : uris ? static_cast<off_t>(d.text) : 0;
     const size_t n = key ? d.key : uris ? d.uris : d.text;
     ALOGI("hwc3-wayland: the desktop reads an app's drag as %s: %zu bytes", type, n);
     std::thread([d, from, n, out = std::move(out)] {
-        (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);
-        char buf[16384];
-        for (size_t done = 0; done < n;) {
-            const ssize_t r = pread(d.fd->get(), buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
-            if (r <= 0) return;
-            for (ssize_t w = 0; w < r;) {
-                const ssize_t k = write(out.get(), buf + w, static_cast<size_t>(r - w));
-                if (k <= 0) return;
-                w += k;
-            }
-            done += static_cast<size_t>(r);
-        }
+        pour(d.fd->get(), from, n, out.get());
     }).detach();
 }
 void dragSourceEnd(State* st, wl_data_source* s, const char* how) {
@@ -1951,7 +2174,7 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
         timespec c;
         if (clock_gettime(static_cast<clockid_t>(st->presentationClock), &c) != 0) {
             std::scoped_lock l(st->mu);
-            st->feedback = nullptr;
+            if (st->feedback == f) st->feedback = nullptr;
             return;
         }
         shownAt += nowNs() - (static_cast<int64_t>(c.tv_sec) * 1000000000 + c.tv_nsec);
@@ -1960,7 +2183,7 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
     // the period: the compositor's refresh of the output; without one (0: unknown or variable), that output's mode
     const int64_t period = refresh > 0 ? refresh : st->feedbackOutput ? periodOfMhz(st->feedbackOutput->mhz) : 0;
     std::scoped_lock l(st->mu);
-    st->feedback = nullptr;
+    if (st->feedback == f) st->feedback = nullptr;
     st->presented++;
     if (st->lastPresented != 0 && seq > st->lastSeq && shownAt > st->lastPresented)
         st->measured = (shownAt - st->lastPresented) / static_cast<int64_t>(seq - st->lastSeq);
@@ -2004,7 +2227,7 @@ void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
     auto* st = static_cast<State*>(data);
     wp_presentation_feedback_destroy(f);
     std::scoped_lock l(st->mu);
-    st->feedback = nullptr;
+    if (st->feedback == f) st->feedback = nullptr;
     st->discarded++;
 }
 const wp_presentation_feedback_listener kFeedback = {feedbackSyncOutput, feedbackPresented, feedbackDiscarded};
@@ -2202,11 +2425,15 @@ void State::showPointer(int32_t shape) {
 void State::showOwnBitmap(int32_t fd, const WirePointer& w) {
     struct stat st{};
     const int64_t size = int64_t{w.width} * w.height * 4;
+    // it lies over the whole desktop: no larger than browsers let a page's be, its hot spot on it
+    constexpr int32_t kLargest = 128;   // logical
+    const double s = viewporter != nullptr ? scale : 1.0;
+    const bool fits = w.width / s <= kLargest && w.height / s <= kLargest && w.hotX >= 0 && w.hotY >= 0 && w.hotX <= w.width && w.hotY <= w.height;
     // the compositor maps the pool writable: a memfd sealed against writing would end the connection (a protocol error)
     const int32_t seals = fd >= 0 ? fcntl(fd, F_GET_SEALS) : -1;
-    if (fd < 0 || w.width <= 0 || w.height <= 0 || w.width > 1024 || w.height > 1024 || fstat(fd, &st) != 0 || st.st_size < size ||
+    if (fd < 0 || w.width <= 0 || w.height <= 0 || !fits || fstat(fd, &st) != 0 || st.st_size < size ||
         (seals > 0 && (seals & F_SEAL_WRITE) != 0)) {
-        ALOGE("hwc3-wayland: an app's pointer %dx%d without its pixels: the default", w.width, w.height);
+        ALOGE("hwc3-wayland: an app's pointer %dx%d too large or without its pixels: the default", w.width, w.height);
         showPointer(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
         return;
     }
@@ -2221,7 +2448,6 @@ void State::showOwnBitmap(int32_t fd, const WirePointer& w) {
     if (cursorViewport != nullptr) wp_viewport_set_destination(cursorViewport, logical(w.width), logical(w.height));
     wl_surface_damage_buffer(cursorSurface, 0, 0, w.width, w.height);
     wl_surface_commit(cursorSurface);
-    const double s = cursorViewport != nullptr ? scale : 1.0;
     wl_pointer_set_cursor(pointer, enterSerial, cursorSurface, static_cast<int32_t>(std::lround(w.hotX / s)),
                           static_cast<int32_t>(std::lround(w.hotY / s)));
     if (cursorBuffer != nullptr) wl_buffer_destroy(cursorBuffer);
@@ -2258,7 +2484,8 @@ void State::pointerFromAndroid() {
         capture(w.width != 0);
         return;
     }
-    if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0 || finger()) return;
+    if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0) return;
+    if (fingerOn && w.shape == kPointerHidden) return;   // (AOSP hides a mouse's pointer at a touch; here the pointer is the finger)
     if (w.shape == kPointerOwnBitmap) {
         showOwnBitmap(pixels.get(), w);
     } else {
@@ -2266,28 +2493,55 @@ void State::pointerFromAndroid() {
     }
 }
 
-// the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch ends)
+// the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch is cancelled)
 void State::pointerIn() {
-    if (finger() || pointerTask->covered()) return;
+    if (coveredAt(pointerTask, px, py)) return;
     touchAt();
     input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
     sync(kTouch);
     hovering = true;
 }
 void State::pointerOut() {
-    if (finger()) {
-        if (buttons) input(kTouch, EV_KEY, BTN_TOUCH, 0);
-    } else if (!hovering) {
-        buttons = 0;
-        return;
-    } else {
-        for (uint32_t i = 0; i < 32; i++)
-            if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
-        input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
-    }
-    buttons = 0;
+    if (fingerOn) fingerCancel();
+    if (hovering || buttons != 0) mouseOut();
+}
+// the mouse tool leaves, its buttons held are let go (not the finger's)
+void State::mouseOut() {
+    const uint32_t finger = fingerOn ? kLeft : 0;
+    for (uint32_t i = 0; i < 32; i++)
+        if (buttons & ~finger & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
+    buttons &= finger;
+    if (hovering) input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
     hovering = false;
     sync(kTouch);
+}
+// the left button's finger: down at the pointer or moved there, up, or cancelled (a palm, as touchCancel)
+void State::fingerPut() {
+    input(kGestures, EV_ABS, ABS_MT_SLOT, 0);
+    if (!fingerOn) {
+        two.trackingId = (two.trackingId + 2) & 0xfffe;
+        input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId);
+        contactPut(kGestures, nowNs(), contact(), contact());
+    }
+    pointerAt(kGestures, ABS_MT_POSITION_X, ABS_MT_POSITION_Y);
+    sync(kGestures);
+    fingerOn = true;
+    buttons |= kLeft;
+}
+void State::fingerUp() {
+    input(kGestures, EV_ABS, ABS_MT_SLOT, 0);
+    input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    sync(kGestures);
+    fingerOn = false;
+    buttons &= ~kLeft;
+}
+void State::fingerCancel() {
+    input(kGestures, EV_ABS, ABS_MT_SLOT, 0);
+    input(kGestures, EV_ABS, ABS_MT_TOOL_TYPE, kMtToolPalm);
+    sync(kGestures);
+    input(kGestures, EV_ABS, ABS_MT_TOOL_TYPE, kMtToolFinger);
+    ALOGI("hwc3-wayland: pointer touch cancelled on task %d", pressWindow);
+    fingerUp();
 }
 
 // ---- touch gestures (State::two): two fingers of the EventHub source's gesture touch screen around the pointer
@@ -2313,10 +2567,10 @@ double State::fingersLow() {
     std::scoped_lock l(mu);
     auto it = tasks.find(two.task);
     const bool large = it != tasks.end() && std::min(it->second->w, it->second->h) / pixelsPerDp(two.task) >= kLargeSwDp;
-    return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * kNoOpDpi / 2 + 1;
+    return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * displayDpi() / 2 + 1;
 }
-// both fingers r from the centre of two.at: down (new tracking ids) or moved there
-void State::fingersPut(double r) {
+// both fingers r from the centre of two.at: down (new tracking ids) or moved there; aside: both this many units to the right
+void State::fingersPut(double r, int32_t aside) {
     const bool fresh = !two.down;
     on(kGestures, two.task);
     if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
@@ -2325,7 +2579,8 @@ void State::fingersPut(double r) {
         const double x = two.at.cx + sign * r * std::cos(two.at.a), y = two.at.cy + sign * r * std::sin(two.at.a);
         input(kGestures, EV_ABS, ABS_MT_SLOT, i);
         if (fresh) input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId + i);
-        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
+        if (fresh) contactPut(kGestures, nowNs(), contact(), contact());
+        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)) + aside);
         input(kGestures, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
     }
     sync(kGestures);
@@ -2403,7 +2658,8 @@ void State::fingersTick(int64_t now) {
     if (!two.started || two.pending) {
         fingersStep(now);
     } else if (two.settle != 0 && now >= two.settle) {
-        fingersPut(two.r);
+        // one unit towards the middle, as far apart: AOSP's InputConsumer keeps its resampled place while a finger's stays the same
+        fingersPut(two.r, two.at.cx < displayWidth / 2.0 ? 1 : -1);
         two.settle = 0;
     } else if (two.settle == 0 && two.ending != nullptr) {
         fingersEnd(two.ending);
@@ -2413,7 +2669,7 @@ void State::fingersTick(int64_t now) {
 // window is too narrow for that they slant as much as they need
 void State::fingersStart(double cx, double cy, int32_t way) {
     if (two.on) fingersEnd("another gesture");
-    if (hovering && !finger()) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
+    if (hovering) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
     two = Fingers{.on = true, .task = pointerTask->id, .way = way, .trackingId = two.trackingId};
     const double rx = fingersRoom(cx, cy, 0), ry = fingersRoom(cx, cy, M_PI / 2);
     two.slant = std::min(std::acos(std::min(1.0, rx / (kStrokeRoom * fingersLow()))), std::atan2(ry, rx));
@@ -2427,7 +2683,7 @@ void State::fingersEnd(const char* why) {
     two.on = false;
     wheelGesture.on = false;
     padPinch = false;
-    if (pointerTask != nullptr && pointerTask->id == task && band == 0 && !finger() && !pointerTask->covered()) pointerIn();
+    if (pointerTask != nullptr && pointerTask->id == task && band == 0 && !coveredAt(pointerTask, px, py)) pointerIn();
 }
 // Ctrl (+ Shift) + wheel over a window whose app takes the shortcuts: a pinch (a turn) of two fingers around the pointer
 // (wheel down: zoom out, turn clockwise); true: the wheel's motion is the fingers'
@@ -2574,7 +2830,8 @@ void touchDown(void* data, wl_touch*, uint32_t serial, uint32_t time, wl_surface
     t->inputSerial = serial, t->inputAt = nowNs(), t->pressSerial = serial;
     st->seatSerial = serial;
     const double m = t->margin;
-    if (t->covered() || lx < m || ly < m || lx >= m + t->w / st->scale || ly >= m + t->h / st->scale) {
+    const int32_t window = st->windowAt(t, lx, ly);
+    if ((t->covered() && window == t->id) || lx < m || ly < m || lx >= m + t->w / st->scale || ly >= m + t->h / st->scale) {
         ALOGI("hwc3-wayland: touch %d down on task %d off Android's window (%s): not Android's", id, t->id,
               t->covered() ? "its task is hidden" : "its shadow");
         return;
@@ -2589,14 +2846,15 @@ void touchDown(void* data, wl_touch*, uint32_t serial, uint32_t time, wl_surface
         return;
     }
     if (st->two.on) st->fingersEnd("a touch");
-    st->touches[id] = {.slot = slot, .task = t->id};
+    st->touches[id] = {.slot = slot, .task = t->id, .window = window};
     const int64_t when = eventNs(time);
     st->touchTrackingId = (st->touchTrackingId + 1) & 0xffff;
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, slot);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, st->touchTrackingId);
-    st->touchPut(t, lx, ly, when);
+    st->contactPut(kTouchScreen, when, contact(), contact());   // (until wl_touch.shape tells it)
+    st->touchPut(t, lx, ly, when, window);
     ALOGI("hwc3-wayland: touch %d down on task %d at %d,%d (slot %d) at the compositor's %u ms, %" PRId64 " us before it came",
-          id, t->id, st->displayX(t, lx), st->displayY(t, ly), slot, time, (nowNs() - when) / 1000);
+          id, window, st->displayX(t, lx), st->displayY(t, ly), slot, time, (nowNs() - when) / 1000);
 }
 void touchUp(void* data, wl_touch*, uint32_t serial, uint32_t time, int32_t id) {
     auto* st = static_cast<State*>(data);
@@ -2624,7 +2882,7 @@ void touchMotion(void* data, wl_touch*, uint32_t time, int32_t id, wl_fixed_t x,
     }
     const int64_t when = eventNs(time);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
-    st->touchPut(t, wl_fixed_to_double(x), wl_fixed_to_double(y), when);
+    st->touchPut(t, wl_fixed_to_double(x), wl_fixed_to_double(y), when, it->second.window);
 }
 void touchFrame(void* data, wl_touch*) {
     auto* st = static_cast<State*>(data);
@@ -2658,7 +2916,17 @@ void touchCancel(void* data, wl_touch*) {
     ALOGI("hwc3-wayland: touch cancelled by the compositor: %zu points", st->touches.size());
     st->touches.clear();
 }
-void touchShape(void*, wl_touch*, int32_t, wl_fixed_t, wl_fixed_t) {}
+// the contact's ellipse, in the surface's logical pixels
+void touchShape(void* data, wl_touch*, int32_t id, wl_fixed_t major, wl_fixed_t minor) {
+    auto* st = static_cast<State*>(data);
+    const auto it = st->touches.find(id);
+    if (it == st->touches.end() || st->heldTouch || major <= 0 || minor <= 0) return;
+    if (!st->touchReport) st->touchWhen = nowNs();
+    st->inputAt(st->touchWhen, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
+    st->contactPut(kTouchScreen, st->touchWhen, static_cast<int32_t>(std::lround(wl_fixed_to_double(major) * st->scale)),
+                   static_cast<int32_t>(std::lround(wl_fixed_to_double(minor) * st->scale)));
+    st->touchReport = true;
+}
 void touchOrientation(void*, wl_touch*, int32_t, wl_fixed_t) {}
 const wl_touch_listener kTouchL = {touchDown, touchUp, touchMotion, touchFrame, touchCancel, touchShape, touchOrientation};
 }  // namespace
@@ -2673,12 +2941,12 @@ void State::takeTouch() {
 // to the EventHub source: whether the seat has touch, when it changed and again when the source connects
 void State::seatTouch() {
     const WireEvent w{nowNs(), kSeatDevice, kSeatTouch, 0, touch != nullptr ? 1 : 0};
-    if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+    sendInput(&w, sizeof(w));
 }
 // a point at (lx, ly) of its window's surface (logical) -> display pixels -> the touch screen's axes (in the slot chosen)
-void State::touchPut(const Task* t, double lx, double ly, int64_t when) {
+void State::touchPut(const Task* t, double lx, double ly, int64_t when, int32_t window) {
     const double x = t->x + (lx - t->margin) * scale, y = t->y + (ly - t->margin) * scale;
-    on(kTouchScreen, t->id);
+    on(kTouchScreen, window);
     inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
     inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
     touchReport = true, touchWhen = when;
@@ -2763,7 +3031,7 @@ void State::captureEnd(const char* why, bool desktops) {
     captureTask = 0;
     if (desktops) {
         const WireEvent w{nowNs(), kSeatDevice, kSeatCaptureEnd, 0, 0};
-        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+        sendInput(&w, sizeof(w));
     }
 }
 
@@ -2990,9 +3258,10 @@ void State::makeSurfaces(Task* t, bool xdg) {
 }
 
 // a window of no task that is not touchable takes no input at all: an empty input region of its surface (its planes' are
-// empty), so the desktop hands what is under it to the window below; else the whole surface (applies with its next commit)
+// empty), so the desktop hands what is under it to the window below, nor does an overlay (windowAt); else the whole surface
+// (applies with its next commit)
 void State::inputRegion(Task* t) {
-    if (t->input & kNotTouchable) {
+    if (t->overlay || (t->input & kNotTouchable)) {
         wl_region* none = wl_compositor_create_region(compositor);
         wl_surface_set_input_region(t->surface, none);
         wl_region_destroy(none);
@@ -3001,14 +3270,24 @@ void State::inputRegion(Task* t) {
     }
 }
 
+// A request has at most 4096 bytes (libwayland's buffer): a longer one ends the connection, and with it every window. So a
+// title is cut, at the start of a UTF-8 character.
+void setTitle(xdg_toplevel* toplevel, const std::string& title) {
+    constexpr size_t kMax = 1024;
+    size_t n = std::min(title.size(), kMax);
+    while (n > 0 && n < title.size() && (static_cast<uint8_t>(title[n]) & 0xc0) == 0x80) n--;
+    xdg_toplevel_set_title(toplevel, title.substr(0, n).c_str());
+}
+
 void State::createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf) {
     makeSurfaces(t);
     t->toplevel = xdg_surface_get_toplevel(t->xsurface);
     t->appId = appId;
     xdg_toplevel_add_listener(t->toplevel, &kToplevel, t);
-    xdg_toplevel_set_title(t->toplevel, title.c_str());
+    setTitle(t->toplevel, title);
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
     t->restored = false, t->child = parentOf != nullptr;
+    t->awaitsSize = 0, t->unmaximized = false, t->configureSerial = 0, t->keptW = t->keptH = 0;
     if (parentOf != nullptr) xdg_toplevel_set_parent(t->toplevel, parentOf);
     // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
     // protocol (Mutter) the window decorates itself
@@ -3058,12 +3337,11 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
           title.c_str(), appId.c_str(), t->x, t->y, t->w, t->h, static_cast<double>(nowNs() - t->seenAt) / 1e6);
 }
 
-// A layer of the desktop for the window (mu held; zwlr_layer_shell_v1): level TOP (picture-in-picture: above the windows) or
-// OVERLAY (an app's window of no task that is not focusable: above everything), never keyboard focus, at Android's place on the
-// display (anchored top left, the margins), Android's size (commit). No decoration, no entry in the desktop's task bar
-void State::createLayer(Task* t, uint32_t level, const char* ns) {
+// A layer of the desktop for the window (mu held; zwlr_layer_shell_v1): above the windows, never keyboard focus, at Android's
+// place on the display (anchored top left, the margins), Android's size (commit). No decoration, no entry in the desktop's task bar
+void State::createLayer(Task* t, const char* ns) {
     makeSurfaces(t, false);
-    t->layer = zwlr_layer_shell_v1_get_layer_surface(layerShell, t->surface, nullptr, level, ns);
+    t->layer = zwlr_layer_shell_v1_get_layer_surface(layerShell, t->surface, nullptr, ZWLR_LAYER_SHELL_V1_LAYER_TOP, ns);
     zwlr_layer_surface_v1_add_listener(t->layer, &kLayer, t);
     zwlr_layer_surface_v1_set_anchor(t->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
     zwlr_layer_surface_v1_set_keyboard_interactivity(t->layer, 0);   // none (the enum of later versions of the protocol)
@@ -3073,15 +3351,14 @@ void State::createLayer(Task* t, uint32_t level, const char* ns) {
     zwlr_layer_surface_v1_set_margin(t->layer, t->layerY, 0, 0, t->layerX);
     zwlr_layer_surface_v1_set_size(t->layer, static_cast<uint32_t>(t->layerW), static_cast<uint32_t>(t->layerH));
     wl_surface_commit(t->surface);   // no buffer: asks for the first configure
-    ALOGI("hwc3-wayland: task %d: a layer surface (%s, %s) for %d,%d %dx%d, %.1f ms after its first layers%s", t->id,
-          level == ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY ? "overlay" : "top", ns, t->x, t->y, t->w, t->h,
-          static_cast<double>(nowNs() - t->seenAt) / 1e6, inputText(t->input));
+    ALOGI("hwc3-wayland: task %d: a layer surface (top, %s) for %d,%d %dx%d, %.1f ms after its first layers", t->id,
+          ns, t->x, t->y, t->w, t->h, static_cast<double>(nowNs() - t->seenAt) / 1e6);
 }
 
 // A task's window (mu held): in picture-in-picture a layer above the windows where the compositor has layers, else a toplevel
 void State::makeWindow(Task* t, const std::string& title, const std::string& appId) {
     if (pips.count(t->id) != 0 && layerShell != nullptr) {
-        createLayer(t, ZWLR_LAYER_SHELL_V1_LAYER_TOP, appId.c_str());
+        createLayer(t, appId.c_str());
         return;
     }
     createToplevel(t, title, appId);
@@ -3117,6 +3394,7 @@ void State::joinSession(Task* t) {
     const std::string name = a->names.count("main") == 0 ? "main" : "task" + std::to_string(t->id);
     a->names.insert(name);
     t->sessionName = name;
+    t->sessionApp = t->appId;
     a->windows++;
     t->session = name == "main" ? xdg_session_v1_restore_toplevel(a->session, t->toplevel, name.c_str())
                                 : xdg_session_v1_add_toplevel(a->session, t->toplevel, name.c_str());
@@ -3129,11 +3407,38 @@ void State::leaveSession(Task* t) {
     t->sessionName.clear();
     if (t->session != nullptr) xdg_toplevel_session_v1_destroy(t->session);
     t->session = nullptr;
-    auto it = appSessions.find(t->appId);
+    auto it = appSessions.find(t->sessionApp);
     if (it == appSessions.end()) return;
     if (--it->second->windows > 0) return;   // (a name is not given twice in one session object: it stays taken)
     xdg_session_v1_destroy(it->second->session);   // the desktop keeps it for the app's next window
     appSessions.erase(it);
+}
+
+// a window's first configure is answered: its frames show from now on (mu held)
+void State::configureFirst(Task* t, uint32_t serial) {
+    t->awaitsSize = 0, t->configureSerial = 0;
+    xdg_surface_ack_configure(t->xsurface, serial);   // before the first buffer
+    ALOGI("hwc3-wayland: task %d: toplevel configured", t->id);
+    t->configured = true;
+    activateWith(t);   // before its first buffer: the compositor decides with it when it maps the window
+}
+void State::commitFirst(Task* t) {
+    // the frame with its first layers came before this: it is shown now, from what that frame gave (its layers' buffers,
+    // which SurfaceFlinger keeps until their next ones). An app that draws once gives no later frame to show it with
+    if (t->missingSince == 0) {
+        commit(t);
+        wl_display_flush(dpy);
+    }
+}
+
+// The size of the app's window that the desktop keeps in its session, told to the broker when it changes, so that both keep the
+// same one: "size ID W H" (pixels). None while the desktop sizes the window or its answer is under way (mu held)
+void State::keepSize(Task* t) {
+    if (t->sessionName != "main") return;
+    if (t->maximized || t->fullscreen || t->tiled || t->resizing || t->configureSerial != 0 ||
+        (t->w == t->keptW && t->h == t->keptH)) return;
+    t->keptW = t->w, t->keptH = t->h;
+    tell("size %d %d %d", t->id, t->w, t->h);
 }
 
 // Whether the user sent the window away (mu held). KWin's state "suspended" says that; Mutter's comes for a covered window as
@@ -3175,42 +3480,15 @@ void State::createSystemToplevel(Task* t) {
     createToplevel(t, systemTitle, systemAppId);
 }
 
-// An app's window of no task (mu held): over the topmost window of its app that the desktop
-// shows, a popup of that window at Android's place relative to it, which takes no grab (B: its own toast view, an overlay
-// while the app is in front); else a toplevel of its own named as its app, once the broker told the app of the uid, the
-// child of a window of its app where there is one (A: an overlay of an app without a window shown), with the broker's caption
-// where the desktop does not decorate it, as a system dialog's (its app's name, a drag moves it). It is not activated:
-// whether it takes the focus is the compositor's policy (it shows over the app, as on a device)
+// An app's window of no task that is no overlay (mu held): a toplevel of its own named as its app, once the broker told the
+// app of the uid, the child of a window of its app where there is one, with the broker's caption where the desktop does not
+// decorate it, as a system dialog's (its app's name, a drag moves it). It is not activated: whether it takes the focus is the
+// compositor's policy
 void State::placeAppWindow(Task* t) {
-    if (t->surface != nullptr || t->dismissed) return;
-    Task* parent = nullptr;   // the topmost window of its app the desktop shows
-    Task* any = nullptr;      // ... or any window of its app
-    for (auto& [id, o] : tasks) {
-        if (id <= 0 || o->toplevel == nullptr || o->uids.count(t->uid) == 0) continue;
-        if (any == nullptr || o->z > any->z) any = o.get();
-        if (o->configured && !o->hidden && !o->covered() && (parent == nullptr || o->z > parent->z)) parent = o.get();
-    }
-    if (parent != nullptr) {
-        makeSurfaces(t);
-        t->parent = parent->id;
-        xdg_positioner* p = positioner(t, parent);
-        t->popup = xdg_surface_get_popup(t->xsurface, parent->xsurface, p);
-        xdg_positioner_destroy(p);
-        xdg_popup_add_listener(t->popup, &kPopup, t);
-        wl_surface_commit(t->surface);   // no buffer: asks for the first configure
-        ALOGI("hwc3-wayland: task %d: an xdg_popup of task %d (its app's window, uid %d) at %d,%d on it, %dx%d, %.1f ms after its"
-              " first layers%s", t->id, parent->id, t->uid, t->x - parent->x, t->y - parent->y, t->w, t->h,
-              static_cast<double>(nowNs() - t->seenAt) / 1e6, inputText(t->input));
-        return;
-    }
-    // neither focusable nor touchable (a screen filter, a transparent overlay): a layer above everything where the compositor
-    // has layers (never activated, whatever the compositor's focus policy, no entry in the
-    // task bar); a touchable one stays a window the user moves
-    if ((t->input & kNotFocusable) && (t->input & kNotTouchable) && layerShell != nullptr) {
-        auto known = owners.find(t->uid);
-        createLayer(t, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, known != owners.end() ? known->second.first.c_str() : "android");
-        return;
-    }
+    if (t->surface != nullptr || t->overlay || outputs.empty()) return;
+    Task* any = nullptr;   // the topmost window of its app
+    for (auto& [id, o] : tasks)
+        if (id > 0 && o->toplevel != nullptr && o->uids.count(t->uid) != 0 && (any == nullptr || o->z > any->z)) any = o.get();
     auto named = owners.find(t->uid);
     if (named == owners.end()) {
         if (ownersAsked.insert(t->uid).second) tell("owner %d", t->uid);
@@ -3223,37 +3501,67 @@ void State::placeAppWindow(Task* t) {
     if (any != nullptr) ALOGI("hwc3-wayland: task %d: the child of task %d's window (xdg_toplevel.set_parent)", t->id, any->id);
 }
 
-// a popup's place: its window geometry at Android's offset from its parent's (logical pixels), Android's size; where the
-// output has no room the desktop slides it onto it
-xdg_positioner* State::positioner(Task* t, const Task* parent) {
-    t->placedDx = static_cast<int32_t>(std::lround((t->x - parent->x) / scale));
-    t->placedDy = static_cast<int32_t>(std::lround((t->y - parent->y) / scale));
-    t->placedW = logical(t->w), t->placedH = logical(t->h);
-    xdg_positioner* p = xdg_wm_base_create_positioner(wm);
-    xdg_positioner_set_size(p, t->placedW, t->placedH);
-    xdg_positioner_set_anchor_rect(p, 0, 0, 1, 1);
-    xdg_positioner_set_anchor(p, XDG_POSITIONER_ANCHOR_TOP_LEFT);
-    xdg_positioner_set_gravity(p, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
-    xdg_positioner_set_offset(p, t->placedDx, t->placedDy);
-    xdg_positioner_set_constraint_adjustment(p, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
-                                                XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
-    return p;
+// The apps' overlays (mu held; their layers' and the tasks' bounds are this frame's): each is a subsurface of the active window
+// where that is a task's, cut to it, so it lies over Android's apps as on a device and never over another program. Android
+// lays them out within that window (the broker's OverlayArea). Without such a window they are on no surface; for their
+// apps they stay shown
+void State::placeOverlays(const std::map<int32_t, std::array<int32_t, 5>>& seen) {
+    auto a = tasks.find(activeTask);
+    Task* active = a != tasks.end() && a->first > 0 && a->second->toplevel != nullptr && a->second->shown ? a->second.get() : nullptr;
+    std::vector<Task*> on;
+    for (auto& [id, t] : tasks) {
+        if (!t->overlay) continue;
+        const bool shows = active != nullptr && seen.count(id) != 0;
+        if (t->surface != nullptr && (!shows || t->parent != active->id)) destroyToplevel(t.get());
+        if (!shows) continue;
+        if (t->surface == nullptr) {
+            makeSurfaces(t.get(), false);
+            t->sub = wl_subcompositor_get_subsurface(subcompositor, t->surface, active->surface);
+            wl_subsurface_set_desync(t->sub);   // its frames do not wait for the window's
+            t->parent = active->id;
+            t->configured = true;
+            ALOGI("hwc3-wayland: task %d: an overlay of uid %d on task %d's window%s", id, t->uid, active->id, inputText(t->input));
+        }
+        on.push_back(t.get());
+        const int32_t x = static_cast<int32_t>(std::lround((t->x - active->x) / scale)), y = static_cast<int32_t>(std::lround((t->y - active->y) / scale));
+        const int32_t left = std::max(x, 0), top = std::max(y, 0);
+        const int32_t w = std::max(0, std::min(x + logical(t->w), logical(active->w)) - left), h = std::max(0, std::min(y + logical(t->h), logical(active->h)) - top);
+        if (x == t->overX && y == t->overY && left - x == t->cutX && top - y == t->cutY && w == t->cutW && h == t->cutH) continue;
+        if (left - x != t->cutX || top - y != t->cutY || w != t->cutW || h != t->cutH) {
+            t->dirty = true;
+            for (auto& [layer, p] : planes)
+                if (p->task == id) p->dirty = true;
+        }
+        t->overX = x, t->overY = y, t->cutX = left - x, t->cutY = top - y, t->cutW = w, t->cutH = h;
+        active->dirty = true;
+        ALOGI("hwc3-wayland: task %d: at %d,%d on task %d's window, %dx%d of it from %d,%d within", id, x, y, active->id, w, h, t->cutX, t->cutY);
+    }
+    if (active == nullptr) return;
+    std::stable_sort(on.begin(), on.end(), [](const Task* l, const Task* r) { return l->z < r->z; });
+    std::vector<int32_t> ids;
+    int32_t focus = 0;   // the topmost that takes the keys has Android's focus, as on a device
+    for (const Task* t : on) {
+        ids.push_back(t->id);
+        if (!(t->input & kNotFocusable)) focus = t->id;
+    }
+    if (ids != active->over) active->over = std::move(ids), active->dirty = true;
+    if (focus != overlayFocus) {
+        overlayFocus = focus;
+        tell("focus %d", focus != 0 ? focus : active->id);
+    }
 }
 
-// a window's surfaces go (a task's removed, a window of no task gone, a popup dismissed); first its popups, which are
-// placed anew (placeAppWindow) with the next frame
+// a window's surfaces go (a task's removed, a window of no task gone); first the overlays on it, which are placed anew
+// (placeOverlays)
 void State::destroyToplevel(Task* t) {
     if (t->surface == nullptr) return;
     for (auto& [id, o] : tasks)
-        if (o->popup != nullptr && o->parent == t->id) {
-            ALOGI("hwc3-wayland: task %d: its parent's window goes: its popup too", id);
-            destroyToplevel(o.get());
-        }
-    if (two.on && two.task == t->id) fingersEnd("its window went");
+        if (o->sub != nullptr && o->parent == t->id) destroyToplevel(o.get());
     if (pointerTask == t) {   // the mouse tool leaves with it (the compositor's leave then names no window of a task)
         if (band == 0) pointerOut();
         pointerTask = nullptr, band = 0, hovering = false;
     }
+    if (two.on && two.task == t->id) fingersEnd("its window went");   // (after the pointer: mu is held)
     if (activeTask == t->id) {
         activeTask = 0;
         seatFocus();
@@ -3261,6 +3569,7 @@ void State::destroyToplevel(Task* t) {
     for (auto& [id, p] : planes)
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
+    dropSheets(t);
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
@@ -3273,18 +3582,26 @@ void State::destroyToplevel(Task* t) {
     // after the toplevel: KWin keeps a window's place in its session when its toplevel goes (XdgToplevelWindow::handleRoleDestroyed),
     // only while the window is still in the session
     leaveSession(t);
-    if (t->popup != nullptr) xdg_popup_destroy(t->popup);
+    if (t->sub != nullptr) {
+        wl_subsurface_destroy(t->sub);
+        if (auto on = tasks.find(t->parent); on != tasks.end()) std::erase(on->second->over, t->id);
+        if (overlayFocus == t->id) {
+            overlayFocus = 0;
+            if (activeTask > 0) tell("focus %d", activeTask);
+        }
+    }
     if (t->layer != nullptr) zwlr_layer_surface_v1_destroy(t->layer);
     if (t->xsurface != nullptr) xdg_surface_destroy(t->xsurface);
     wl_surface_destroy(t->surface);
-    ALOGI("hwc3-wayland: task %d: %s destroyed", t->id, t->toplevel != nullptr ? "xdg_toplevel" : t->layer != nullptr ? "layer surface" : "xdg_popup");
-    t->surface = nullptr, t->xsurface = nullptr, t->toplevel = nullptr, t->popup = nullptr, t->decoration = nullptr, t->layer = nullptr;
+    ALOGI("hwc3-wayland: task %d: %s destroyed", t->id, t->toplevel != nullptr ? "xdg_toplevel" : t->layer != nullptr ? "layer surface" : "overlay");
+    t->surface = nullptr, t->xsurface = nullptr, t->toplevel = nullptr, t->sub = nullptr, t->decoration = nullptr, t->layer = nullptr;
     t->layerX = INT32_MIN, t->framed = false;
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
     t->suspended = false, t->leaving = false, t->entered = false, t->onOutputs = 0;
     updateAway(t);   // (of picture-in-picture: what comes instead is shown)
-    t->parent = 0, t->placedDx = INT32_MIN;
+    t->parent = 0, t->over.clear();
+    t->overX = t->overY = t->cutX = t->cutY = t->cutW = t->cutH = 0;
 }
 
 // The task's icon on its toplevel (mu held; applies with the toplevel's next commit): one buffer of the broker's pixels
@@ -3311,6 +3628,8 @@ void State::setIcon(Task* t) {
 // size ("display"). A new mode of the output (its pixels, its rate) is not followed: the display has the modes init found
 void State::outputDone(Output* o) {
     std::scoped_lock l(mu);
+    if (display != nullptr && std::any_of(tasks.begin(), tasks.end(), [](const auto& t) { return t.second->surface == nullptr; }))
+        display->refresh();   // a window waits for an output (layout), also when nothing draws
     if (!outputsKnown || outputs.empty() || outputs.front().get() != o || o->width <= 0) return;
     if (std::minmax(o->width, o->height) != std::minmax(displayWidth, displayHeight)) {
         ALOGW("hwc3-wayland: the first output's mode is %dx%d now, the display keeps %dx%d", o->width, o->height, displayWidth,
@@ -3332,7 +3651,7 @@ void State::outputDone(Output* o) {
         t->dirty = true;
         for (auto& [layer, p] : planes)
             if (p->task == id) p->dirty = true;
-        if (t->popup != nullptr) {   // its place and size anew (commit)
+        if (t->overlay) {   // its place and size anew (placeOverlays)
         } else if (t->system()) {
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
@@ -3443,9 +3762,9 @@ void State::refuse(int32_t id) {
 
 // the broker's lines of the clipboard (ahl.DesktopClipboard; State::selectionOffer): "clip receive N TYPE" with the write end
 // of a pipe: the desktop's selection N in that type into it (wl_data_offer.receive; a selection replaced since: the pipe is
-// closed, the broker reads nothing); "clip set T H U K I TYPE" with a memfd: the world's clip as the desktop's selection, in
+// closed, the broker reads nothing); "clip set T H U K I S TYPE" with a memfd: the world's clip as the desktop's selection, in
 // this order text (T bytes), HTML (H), text/uri-list (U), its files' FileTransfer key (K) and an image of TYPE (I); a type
-// with 0 bytes is not offered
+// with 0 bytes is not offered; S 1: a sensitive one. "clip clear": the world has no clip any more
 void State::clipLine(const std::string& line) {
     uint32_t no = 0;
     char type[64];
@@ -3466,7 +3785,16 @@ void State::clipLine(const std::string& line) {
         ALOGI("hwc3-wayland: the broker reads the desktop's selection %u as %s", no, type);
         return;
     }
-    if (sscanf(line.c_str(), "clip set %zu %zu %zu %zu %zu %63s", &text, &html, &uris, &key, &image, imageType) >= 2) {
+    if (line == "clip clear") {
+        if (clipSource == nullptr) return;   // the desktop's selection is its own
+        clipSources.erase(clipSource);
+        wl_data_source_destroy(clipSource);   // the compositor's selection ends with it, whoever has the keyboard
+        clipSource = nullptr;
+        ALOGI("hwc3-wayland: the world's clip was cleared: the desktop's selection of it too");
+        return;
+    }
+    int32_t secret = 0;
+    if (sscanf(line.c_str(), "clip set %zu %zu %zu %zu %zu %d %63s", &text, &html, &uris, &key, &image, &secret, imageType) >= 6) {
         if (image > 0 && strncmp(imageType, "image/", 6) != 0) {
             ALOGE("hwc3-wayland: %s: no image type", line.c_str());
             return;
@@ -3478,7 +3806,7 @@ void State::clipLine(const std::string& line) {
         auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
         received.pop_front();
         struct stat sb;
-        const ClipOut out{fd, text, html, uris, key, image, image > 0 ? imageType : ""};
+        const ClipOut out{fd, text, html, uris, key, image, image > 0 ? imageType : "", secret != 0};
         if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html + uris + key + image) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
@@ -3505,6 +3833,7 @@ void State::clipLine(const std::string& line) {
         if (uris > 0) wl_data_source_offer(s, "text/uri-list");
         if (key > 0) wl_data_source_offer(s, kFileTransfer);
         if (image > 0) wl_data_source_offer(s, imageType);
+        if (secret != 0) wl_data_source_offer(s, kPasswordHint);
         clipSources[s] = out;
         wl_data_device_set_selection(dataDevice, s, seatSerial);   // (the one before: cancelled by the compositor)
         clipSource = s;
@@ -3616,7 +3945,7 @@ void State::dragLine(const std::string& line) {
 // the pointer with the button held, or the finger, leaves the window of the app's drag (dragOut): the desktop's drag from the
 // press, with the app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
 void State::dragOutOf(Task* t) {
-    const DragOut d = *dragOut;
+    DragOut d = *dragOut;
     dragOut.reset();
     if (t == nullptr || t->id != d.task || t->pressSerial == 0) return;
     wl_data_source* s = wl_data_device_manager_create_data_source(dataDevices);
@@ -3625,6 +3954,8 @@ void State::dragOutOf(Task* t) {
         for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
     if (d.uris > 0) wl_data_source_offer(s, "text/uri-list");
     if (d.key > 0) wl_data_source_offer(s, kFileTransfer);
+    d.mark = kOwnDrag + std::to_string(arc4random()) + std::to_string(arc4random());
+    wl_data_source_offer(s, d.mark.c_str());
     wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     dragSources[s] = d;
     // its icon: a surface of the drag's role for the app's shadow, which the broker sends as Android shows it now ("drag icon")
@@ -3638,7 +3969,6 @@ void State::dragOutOf(Task* t) {
         heldTouch = true;
     } else {
         dragHeld = true;
-        heldFinger = finger();
     }
     ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
           dragIcon != nullptr ? ", its drag icon for its shadow" : "");
@@ -3670,16 +4000,8 @@ void State::dragIconGone() {
 // the buttons held for Android's drag that went to the desktop go (the pointer is elsewhere: no hover either)
 void State::releaseHeld() {
     dragHeld = false;
-    if (heldFinger) {
-        input(kTouch, EV_KEY, BTN_TOUCH, 0);
-    } else {
-        for (uint32_t i = 0; i < 32; i++)
-            if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
-        input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
-    }
-    sync(kTouch);
-    buttons = 0;
-    hovering = false;
+    if (fingerOn) fingerUp();
+    mouseOut();
     ALOGI("hwc3-wayland: Android's drag that went to the desktop ended: the pointer's buttons released");
 }
 
@@ -3689,7 +4011,7 @@ void State::releaseHeld() {
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
 // launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "attention ID", one without the user (attention); "kept ID", the broker left the task's size as it was after the desktop's
-// "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
+// "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the left button over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch
 // gestures" (Ctrl + wheel: two fingers; off: the wheel); "decoration ID client|server", before "app" and when the user changes
 // it: the decoration the window asks the compositor for (xdg-decoration; client: the window bar is the broker's side's, the
@@ -3843,6 +4165,7 @@ void State::taskLine(const std::string& line) {
         minimized.erase(id);
         aspects.erase(id);
         sessionOf.erase(id);
+        ownSizes.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
@@ -3969,9 +4292,11 @@ void State::taskLine(const std::string& line) {
         return;
     }
     char sid[256];
-    if (sscanf(line.c_str(), "session %d %255s", &id, sid) == 2) {   // before "app": the app's session of the desktop
+    char whose[8];
+    if (const int n = sscanf(line.c_str(), "session %d %255s %7s", &id, sid, whose); n >= 2) {   // before "app": the app's session of the desktop
         std::unique_lock l(mu);
         sessionOf[id] = sid;
+        if (n == 3 && !strcmp(whose, "own")) ownSizes.insert(id);
         return;
     }
     if (sscanf(line.c_str(), "pip %d %15s", &id, how) == 2) {   // the task in picture-in-picture (on) or out of it (off)
@@ -3990,7 +4315,7 @@ void State::taskLine(const std::string& line) {
         makeWindow(it->second.get(), named->second.second, named->second.first);
         return;
     }
-    if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's pointer: "touch" (a finger) or "mouse"
+    if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's left button: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
     }
@@ -4028,6 +4353,11 @@ void State::taskLine(const std::string& line) {
             resize(t);
         }
         if (t->configureSerial == 0 || t->resizing) return;   // (a newer size is under way: its frame answers the configure)
+        if (t->awaitsSize != 0) {
+            configureFirst(t, t->configureSerial);
+            commitFirst(t);
+            return;
+        }
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
         if (t->shown) commit(t);
@@ -4068,7 +4398,7 @@ void State::taskLine(const std::string& line) {
         } else if (t->toplevel != nullptr) {   // a new title (its task description)
             xdg_toplevel_set_app_id(t->toplevel, appId);
             t->appId = appId;
-            xdg_toplevel_set_title(t->toplevel, title.c_str());
+            setTitle(t->toplevel, title);
         }
     }
 }
@@ -4103,6 +4433,7 @@ void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
     std::set<int32_t> beyond;   // the tasks whose bounds the display does not hold
     std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks/native layer-metadata-to-composer)
+    std::set<int32_t> overlays;                  // the windows of no task of an overlay's type
     std::map<int32_t, uint32_t> inputs;          // a window of no task: the input flags all of its app's layers have
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);
@@ -4111,6 +4442,7 @@ void State::layout(Display* display, int64_t now) {
         if (id < 0 && appUid(layer->getOwnerUid())) {
             auto [in, first] = inputs.try_emplace(id, layer->getWindowInput());
             if (!first) in->second &= layer->getWindowInput();
+            if (overlayType(layer->getWindowType())) overlays.insert(id);
         }
     }
     for (auto& [id, t] : tasks)
@@ -4144,12 +4476,16 @@ void State::layout(Display* display, int64_t now) {
         if (auto u = uids.find(id); u != uids.end()) t->uids = u->second;
         // a window of no task of an app's uid (one owner per window: WindowManager's of its content) is the app's; a system
         // dialog's type with it is an app's too (TYPE_SYSTEM_ALERT of an app of target SDK < 26)
-        if (fresh && id < 0 && !t->uids.empty()) t->uid = *t->uids.begin();
+        if (fresh && id < 0 && !t->uids.empty()) t->uid = *t->uids.begin(), t->overlay = overlays.count(id) != 0;
         if (auto in = inputs.find(id); t->uid != 0 && in != inputs.end() && in->second != t->input) {
             // its decoration is the one it was made with; what it takes follows at once
             if (!fresh) ALOGI("hwc3-wayland: task %d: input flags%s (were %u)", id, inputText(in->second), t->input);
             t->input = in->second;
             if (t->surface != nullptr) { inputRegion(t.get()); t->dirty = true; }
+        }
+        if (t->awaitsSize != 0 && resized) {   // the size restored, or the one Android gave it: this frame is its window's first
+            t->resizing = false;
+            configureFirst(t.get(), t->configureSerial);
         }
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
@@ -4180,10 +4516,15 @@ void State::layout(Display* display, int64_t now) {
                       id, now / 1000000);
             }
         }
+        if (auto named = told.find(id); !fresh && id > 0 && t->surface == nullptr && named != told.end() && !outputs.empty()) {
+            ALOGI("hwc3-wayland: task %d: its window again", id);   // (the desktop had taken its layer away)
+            makeWindow(t.get(), named->second.second, named->second.first);
+        }
         if (id > 0 && b[4] > topZ) topZ = b[4], top = id;
     }
     for (auto& [id, t] : tasks)   // when it comes, and anew when its parent's window went
         if (t->uid != 0 && seen.count(id) != 0) placeAppWindow(t.get());
+    placeOverlays(seen);
     if (top != 0 && top != topTask) {   // Android brought a task to the front: the desktop decides (activation)
         topTask = top;
         Task* t = tasks[top].get();
@@ -4231,7 +4572,14 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
         const auto cr = ycbcrOf(layer->getDataspace());
         if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";
     }
+    if (ch->format_modifier != DRM_FORMAT_MOD_LINEAR) return "not a linear buffer, as gralloc makes them";
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
+    if (auto r = refused.find(layer->getId()); r != refused.end()) {
+        BufferKey key;
+        if (r->second.size() >= kRefusedMost || !keyOf(ch, layer->getBlendMode() == common::BlendMode::NONE, &key) ||
+            r->second.count(key) != 0)
+            return "the compositor refused its buffer";
+    }
     const common::FRect c = layer->getSourceCrop();
     if (c.left < 0 || c.top < 0 || c.right > ch->width || c.bottom > ch->height || c.right - c.left < 1 || c.bottom - c.top < 1)
         return "a source crop outside its buffer";
@@ -4251,25 +4599,40 @@ bool State::makePixel(Pixel* p) {
     return true;
 }
 
-// the wl_buffer of a gralloc buffer (its dma-buf, by inode: the handle of a buffer differs between imports), made once
-State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque) {
-    struct stat st{};
-    if (fstat(ch->fds[0], &st) != 0) return nullptr;
-    auto& b = (*cache)[st.st_ino];
-    if (b != nullptr) return b.get();
+bool State::keyOf(const cros_gralloc_handle* ch, bool opaque, BufferKey* key) {
+    if (ch->num_planes == 0 || ch->num_planes > DRV_MAX_PLANES) return false;
+    key->planes = ch->num_planes, key->width = ch->width, key->height = ch->height;
+    key->format = opaque ? opaqueFormat(ch->format) : ch->format, key->modifier = ch->format_modifier;
+    for (uint32_t i = 0; i < ch->num_planes; i++) {
+        struct stat st{};
+        if (fstat(ch->fds[i], &st) != 0) return false;
+        key->inodes[i] = st.st_ino, key->strides[i] = ch->strides[i], key->offsets[i] = ch->offsets[i];
+    }
+    return true;
+}
+
+// the wl_buffer of a gralloc buffer (the handle of a buffer differs between imports), asked for once
+State::Buffer* State::import(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque, int64_t layer) {
+    BufferKey key;
+    if (!keyOf(ch, opaque, &key)) return nullptr;
+    auto& b = (*cache)[key];
+    if (b != nullptr) {
+        b->used = frames;
+        return b.get();
+    }
     b = std::make_unique<Buffer>();
-    b->st = this;
+    b->key = key;
+    b->used = frames;
+    b->layer = layer;
     b->fd.reset(dup(ch->fds[0]));   // keeps the inode, and gives the buffer's fences
-    zwp_linux_buffer_params_v1* params = zwp_linux_dmabuf_v1_create_params(dmabuf);
+    zwp_linux_buffer_params_v1* params = b->params = zwp_linux_dmabuf_v1_create_params(dmabuf);
+    asking[params] = b.get();
+    zwp_linux_buffer_params_v1_add_listener(params, &kBufferParams, this);
     for (uint32_t i = 0; i < ch->num_planes; i++)
         zwp_linux_buffer_params_v1_add(params, ch->fds[i], i, ch->offsets[i], ch->strides[i],
                                        static_cast<uint32_t>(ch->format_modifier >> 32),
                                        static_cast<uint32_t>(ch->format_modifier & 0xffffffff));
-    b->wl = zwp_linux_buffer_params_v1_create_immed(params, static_cast<int32_t>(ch->width), static_cast<int32_t>(ch->height),
-                                                    opaque ? opaqueFormat(ch->format) : ch->format, 0);
-    zwp_linux_buffer_params_v1_destroy(params);
-    byWl[b->wl] = b.get();
-    wl_buffer_add_listener(b->wl, &kBuffer, this);
+    zwp_linux_buffer_params_v1_create(params, static_cast<int32_t>(ch->width), static_cast<int32_t>(ch->height), key.format, 0);
     return b.get();
 }
 
@@ -4286,14 +4649,31 @@ void State::dropSurface(Plane* p) {
 }
 
 void State::dropBuffer(Buffer* b) {
+    if (b->params != nullptr) asking[b->params] = nullptr;
+    if (b->wl == nullptr) return;
     byWl.erase(b->wl);
     wl_buffer_destroy(b->wl);
 }
 
 void State::dropBuffers(Plane* p) {
-    for (auto& [inode, b] : p->buffers) dropBuffer(b.get());
+    for (auto& [key, b] : p->buffers) dropBuffer(b.get());
     p->buffers.clear();
     p->current = p->attached = nullptr;
+}
+
+// The buffers no window shows and none will: of another size or format than the one in use (its queue made new ones), or not used
+// for long. Each keeps its memory, also after its queue let go of it
+void State::dropUnused(std::map<BufferKey, std::unique_ptr<Buffer>>* cache, const Buffer* use, const Buffer* attached) {
+    if (use == nullptr) return;
+    std::erase_if(*cache, [&](const auto& e) {
+        Buffer* b = e.second.get();
+        if (b == use || b == attached || b->busy) return false;
+        if (b->key.width == use->key.width && b->key.height == use->key.height && b->key.format == use->key.format &&
+            frames - b->used < kUnusedFrames)
+            return false;
+        dropBuffer(b);
+        return true;
+    });
 }
 
 // what SurfaceFlinger gave for a layer the desktop composes, into its plane (mu held); a buffer that another one replaced
@@ -4323,7 +4703,7 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
         const bool opaque = layer->getBlendMode() == common::BlendMode::NONE;
         if (p->colour || opaque != p->opaque) dropBuffers(p);
         p->colour = false, p->opaque = opaque;
-        Buffer* b = import(&p->buffers, ch, opaque);
+        Buffer* b = import(&p->buffers, ch, opaque, layer->getId());
         if (b != nullptr && b != p->current) {
             if (p->current != nullptr) replaced->emplace_back(layer->getId(), p->current);
             p->current = b, p->dirty = true;
@@ -4356,6 +4736,161 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
     }
 }
 
+// The client target's pixels for the CPU, nullptr if they are not 32 bits a pixel in rows (mu held)
+const uint32_t* State::readable(Buffer* b) {
+    switch (b->key.format) {
+        case DRM_FORMAT_ABGR8888: case DRM_FORMAT_XBGR8888: case DRM_FORMAT_ARGB8888: case DRM_FORMAT_XRGB8888: break;
+        default: return nullptr;
+    }
+    if (b->key.modifier != DRM_FORMAT_MOD_LINEAR) return nullptr;
+    if (b->at == nullptr) {
+        const off_t size = lseek(b->fd.get(), 0, SEEK_END);
+        if (size <= 0 || static_cast<uint64_t>(size) < b->key.offsets[0] + uint64_t{b->key.strides[0]} * b->key.height) return nullptr;
+        void* at = mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_SHARED, b->fd.get(), 0);
+        if (at == MAP_FAILED) return nullptr;
+        b->at = at, b->mapped = static_cast<size_t>(size);
+    }
+    return reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(b->at) + b->key.offsets[0]);
+}
+
+void State::dropSheets(Task* t) {
+    if (t->sheets == nullptr) return;
+    for (Buffer& b : t->sheets->buffers) dropBuffer(&b);
+    t->sheets = nullptr, t->separated = false;
+}
+
+// SurfaceFlinger has one client target for the display, where Android's tasks lie over each other while the desktop shows
+// their windows side by side. Where a layer of another window is in this window's part of it (mu held), the window gets a copy
+// without it: transparent where the window has no such layer itself, and the last pixels it had where the other one covers its
+// own layer (NAMED LIMIT: that part stands still until it is uncovered). before: the client target it showed until now
+void State::separate(Task* t, Buffer* target, Buffer* before) {
+    const bool was = t->separated;
+    t->separated = false;
+    if (t->surface == nullptr || t->w <= 0 || t->h <= 0) return;
+    const auto clip = [t](const common::Rect& f) {
+        return common::Rect{std::clamp(f.left - t->x, 0, t->w), std::clamp(f.top - t->y, 0, t->h),
+                            std::clamp(f.right - t->x, 0, t->w), std::clamp(f.bottom - t->y, 0, t->h)};
+    };
+    std::vector<ClientLayer> in;
+    std::vector<int32_t> xs{0, t->w}, ys{0, t->h};
+    bool others = false;
+    for (const ClientLayer& c : clientLayers) {
+        const common::Rect f = clip(c.frame);
+        if (f.left >= f.right || f.top >= f.bottom) continue;
+        in.push_back({c.window, f, c.opaque});
+        others |= c.window != t->id;
+        xs.insert(xs.end(), {f.left, f.right}), ys.insert(ys.end(), {f.top, f.bottom});
+    }
+    const uint32_t* from = others ? readable(target) : nullptr;
+    if (from == nullptr) {
+        if (t->sheets != nullptr && !was && std::none_of(std::begin(t->sheets->buffers), std::end(t->sheets->buffers), [](const Buffer& b) { return b.busy; }))
+            dropSheets(t);
+        return;
+    }
+    // whose each cell between the layers' edges is
+    enum Cell : uint8_t { kFree, kOwn, kCovered, kOther };
+    for (auto* v : {&xs, &ys}) std::sort(v->begin(), v->end()), v->erase(std::unique(v->begin(), v->end()), v->end());
+    const size_t columns = xs.size() - 1, rows = ys.size() - 1;
+    std::vector<Cell> cells(columns * rows, kFree);
+    const auto at = [](const std::vector<int32_t>& v, int32_t x) { return static_cast<size_t>(std::lower_bound(v.begin(), v.end(), x) - v.begin()); };
+    for (const ClientLayer& c : in)
+        for (size_t y = at(ys, c.frame.top), y1 = at(ys, c.frame.bottom); y < y1; y++)
+            for (size_t x = at(xs, c.frame.left), x1 = at(xs, c.frame.right); x < x1; x++) {
+                Cell& cell = cells[y * columns + x];
+                if (c.window != t->id) cell = cell == kOwn || cell == kCovered ? kCovered : kOther;
+                else if (cell != kCovered || c.opaque) cell = kOwn;
+            }
+    std::unique_ptr<Sheets> old;   // of another size: its pixels are the last ones still
+    if (t->sheets != nullptr && (t->sheets->w != t->w || t->sheets->h != t->h)) old = std::move(t->sheets);
+    if (t->sheets == nullptr) {
+        auto n = std::make_unique<Sheets>();
+        n->w = t->w, n->h = t->h, n->size = static_cast<size_t>(t->w) * static_cast<size_t>(t->h);
+        const size_t bytes = n->size * 4;
+        ::android::base::unique_fd fd(memfd_create("ahl-sheets", MFD_CLOEXEC));
+        void* px = !fd.ok() || bytes * Sheets::kCount > INT32_MAX || ftruncate(fd.get(), static_cast<off_t>(bytes * Sheets::kCount)) != 0
+                           ? MAP_FAILED
+                           : mmap(nullptr, bytes * Sheets::kCount, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0);
+        if (px != MAP_FAILED) {
+            n->px = static_cast<uint32_t*>(px);
+            wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), static_cast<int32_t>(bytes * Sheets::kCount));
+            for (size_t i = 0; i < Sheets::kCount; i++) {
+                Buffer& b = n->buffers[i];
+                b.wl = wl_shm_pool_create_buffer(pool, static_cast<int32_t>(bytes * i), t->w, t->h, t->w * 4, WL_SHM_FORMAT_ARGB8888);
+                byWl[b.wl] = &b;
+                wl_buffer_add_listener(b.wl, &kBuffer, this);
+            }
+            wl_shm_pool_destroy(pool);
+            t->sheets = std::move(n);
+        }
+        if (!was && t->sheets != nullptr)
+            ALOGI("hwc3-wayland: task %d: other windows' layers in its part of the client target, shown without them", t->id);
+    }
+    if (t->sheets != nullptr) {
+        Sheets& s = *t->sheets;
+        size_t next = 0;
+        while (next < Sheets::kCount && (s.buffers[next].busy || (was && old == nullptr && next == s.shown))) next++;
+        if (next == Sheets::kCount) {   // the compositor holds them all: the window keeps the last one for this frame
+            t->separated = was && old == nullptr;
+            return;
+        }
+        // the window's last pixels: the last sheet's, else those of the client target it showed directly
+        const Sheets* last = old != nullptr ? old.get() : was ? &s : nullptr;
+        const uint32_t* kept = nullptr;
+        size_t keptStride = 0;
+        int32_t keptW = 0, keptH = 0;
+        bool swap = false, direct = false;
+        const auto swapped = [](const Buffer* b) { return b->key.format == DRM_FORMAT_ABGR8888 || b->key.format == DRM_FORMAT_XBGR8888; };
+        if (was && last != nullptr) {
+            kept = last->px + last->shown * last->size, keptStride = static_cast<size_t>(last->w), keptW = last->w, keptH = last->h;
+        } else if (before != nullptr && before != target && t->targetX >= 0 && t->targetY >= 0 && (kept = readable(before)) != nullptr) {
+            keptStride = before->key.strides[0] / 4, swap = swapped(before), direct = true;
+            keptW = std::min(t->targetW, static_cast<int32_t>(before->key.width) - t->targetX);
+            keptH = std::min(t->targetH, static_cast<int32_t>(before->key.height) - t->targetY);
+            kept += static_cast<size_t>(t->targetY) * keptStride + static_cast<size_t>(t->targetX);
+        }
+        const auto copy = [](uint32_t* to, const uint32_t* px, int32_t n, bool rgba) {
+            if (!rgba) { memcpy(to, px, static_cast<size_t>(n) * 4); return; }
+            for (int32_t i = 0; i < n; i++) to[i] = (px[i] & 0xff00ff00) | ((px[i] & 0xff) << 16) | ((px[i] >> 16) & 0xff);
+        };
+        uint32_t* to = s.px + next * s.size;
+        for (Buffer* b : {target, direct ? before : nullptr}) {
+            const dma_buf_sync begin{.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
+            if (b != nullptr) (void)ioctl(b->fd.get(), DMA_BUF_IOCTL_SYNC, &begin);
+        }
+        for (size_t row = 0; row < rows; row++)
+            for (int32_t y = ys[row]; y < ys[row + 1]; y++)
+                for (size_t column = 0; column < columns; column++) {
+                    const int32_t x = xs[column], n = xs[column + 1] - x;
+                    uint32_t* px = to + static_cast<size_t>(y) * static_cast<size_t>(t->w) + x;
+                    const Cell cell = cells[row * columns + column];
+                    int32_t got = 0;
+                    if (cell == kFree || cell == kOwn) {   // (free: transparent there, or a shadow of the window's layers)
+                        const int32_t dx = t->x + x, dy = t->y + y;
+                        const int32_t skip = std::clamp(-dx, 0, n);
+                        if (skip > 0) memset(px, 0, static_cast<size_t>(skip) * 4);
+                        got = skip;
+                        if (dy >= 0 && dy < static_cast<int32_t>(target->key.height)) {
+                            const int32_t most = std::clamp(static_cast<int32_t>(target->key.width) - dx - skip, 0, n - skip);
+                            if (most > 0)
+                                copy(px + skip, from + static_cast<size_t>(dy) * (target->key.strides[0] / 4) + dx + skip, most, swapped(target));
+                            got += most;
+                        }
+                    } else if (cell == kCovered && kept != nullptr && y < keptH && x < keptW) {
+                        got = std::min(n, keptW - x);
+                        copy(px, kept + static_cast<size_t>(y) * keptStride + x, got, swap);
+                    }
+                    if (got < n) memset(px + got, 0, static_cast<size_t>(n - got) * 4);
+                }
+        for (Buffer* b : {target, direct ? before : nullptr}) {
+            const dma_buf_sync end{.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ};
+            if (b != nullptr) (void)ioctl(b->fd.get(), DMA_BUF_IOCTL_SYNC, &end);
+        }
+        s.shown = next, t->separated = true;
+    }
+    if (old != nullptr)
+        for (Buffer& b : old->buffers) dropBuffer(&b);
+}
+
 // a task's window as the last frame has it, in one commit of its toplevel (mu held; the window is configured): the
 // toplevel's own surface is its base (a transparent pixel, or the shadow and band of a window that decorates itself), over it
 // its planes and the target surface with the task's part of the client target while layers of the task are in it
@@ -4384,9 +4919,26 @@ void State::frameShown(int32_t task, int64_t shownAt, int64_t input) {
     tellRaw(line);
 }
 
+// the part of a source rectangle that shows at `seen` where all of it shows at `at`, in the 1/256 of wp_viewport within it
+common::FRect part(const common::FRect& c, const common::Rect& at, const common::Rect& seen) {
+    const auto place = [](float from, float to, int32_t a, int32_t b, int32_t v) {
+        return v == b ? to : std::floor((from + (to - from) * static_cast<float>(v - a) / static_cast<float>(b - a)) * 256) / 256;
+    };
+    common::FRect r{place(c.left, c.right, at.left, at.right, seen.left), place(c.top, c.bottom, at.top, at.bottom, seen.top),
+                    place(c.left, c.right, at.left, at.right, seen.right), place(c.top, c.bottom, at.top, at.bottom, seen.bottom)};
+    if (r.right - r.left < 1.0f / 256) r.left = std::max(c.left, r.right - 1.0f / 256), r.right = r.left + 1.0f / 256;
+    if (r.bottom - r.top < 1.0f / 256) r.top = std::max(c.top, r.bottom - 1.0f / 256), r.bottom = r.top + 1.0f / 256;
+    return r;
+}
+
 void State::commit(Task* t) {
     if (t->layer != nullptr && !t->configured) return;   // (until its first configure)
     if (t->stale) return;
+    // a buffer the compositor has not answered for: the window keeps its last frame whole until then
+    t->waits = hangs || (t->client && last != nullptr && last->params != nullptr);
+    for (auto& [id, p] : planes)
+        if (p->task == t->id && !p->colour && p->current != nullptr && p->current->params != nullptr) t->waits = true;
+    if (t->waits) return;
     if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
@@ -4395,29 +4947,15 @@ void State::commit(Task* t) {
         t->resizing = false;
         resize(t);
     }
-    if (t->popup != nullptr) {   // Android moved it on its parent or sized it anew: the desktop places it anew
-        auto parent = tasks.find(t->parent);
-        if (parent != tasks.end() && parent->second->surface != nullptr &&
-            (std::lround((t->x - parent->second->x) / scale) != t->placedDx ||
-             std::lround((t->y - parent->second->y) / scale) != t->placedDy || logical(t->w) != t->placedW ||
-             logical(t->h) != t->placedH)) {
-            if (xdg_popup_get_version(t->popup) >= XDG_POPUP_REPOSITION_SINCE_VERSION) {
-                xdg_positioner* p = positioner(t, parent->second.get());
-                xdg_popup_reposition(t->popup, p, 0);
-                xdg_positioner_destroy(p);
-                ALOGI("hwc3-wayland: task %d: its popup at %d,%d on task %d, %dx%d", t->id, t->placedDx, t->placedDy, t->parent,
-                      t->placedW, t->placedH);
-            }
-        }
-    }
     const int32_t m = t->inset();
     const bool moved = m != t->margin;   // the window's place in its surface changed: every subsurface moves with it
     if (moved)
         ALOGI("hwc3-wayland: task %d: %s", t->id, m > 0 ? "decorates itself: a shadow and a resize band around it" : "no shadow");
     t->margin = m;
+    const bool within = t->sub == nullptr || t->cutW > 0 && t->cutH > 0;   // of an overlay: something of it is on the window
     std::vector<std::pair<int64_t, Plane*>> order;
     for (auto& [id, p] : planes)
-        if (p->task == t->id && (p->colour || p->current != nullptr)) order.emplace_back(id, p.get());
+        if (p->task == t->id && (p->colour || (p->current != nullptr && p->current->wl != nullptr))) order.emplace_back(id, p.get());
     std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.second->z < b.second->z; });
     for (auto& [id, p] : order) {
         if (p->surface == nullptr) {
@@ -4431,6 +4969,19 @@ void State::commit(Task* t) {
             p->dirty = true;
         }
         if (!p->dirty && !moved) continue;
+        // its place on the surface; of an overlay what lies within the cut
+        common::Rect at{m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)), m + static_cast<int32_t>(std::lround((p->frame.top - t->y) / scale)), 0, 0};
+        at.right = at.left + logical(p->frame.right - p->frame.left), at.bottom = at.top + logical(p->frame.bottom - p->frame.top);
+        common::Rect seen = at;
+        if (t->sub != nullptr) {
+            seen = {std::max(at.left, t->cutX), std::max(at.top, t->cutY), std::min(at.right, t->cutX + t->cutW), std::min(at.bottom, t->cutY + t->cutH)};
+            if (seen.left >= seen.right || seen.top >= seen.bottom) {
+                wl_surface_attach(p->surface, nullptr, 0, 0);
+                wl_surface_commit(p->surface);
+                p->attached = nullptr, p->dirty = false;
+                continue;
+            }
+        }
         if (p->colour) {
             if (p->pixel.wl == nullptr && !makePixel(&p->pixel)) continue;
             *p->pixel.at = p->argb;
@@ -4438,7 +4989,7 @@ void State::commit(Task* t) {
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
             wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
-            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, UINT32_MAX);
+            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, multiplier(1.0f));
             if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);   // RGB
             p->colorSurface = nullptr;
         } else {
@@ -4449,9 +5000,10 @@ void State::commit(Task* t) {
                 p->attached = p->current;
             }
             // the crop in the buffer as the transform turns it (the viewport's source is in the surface's coordinates)
-            const common::FRect c = transformedCrop(p->crop, p->transform, static_cast<float>(p->bufferWidth),
+            common::FRect c = transformedCrop(p->crop, p->transform, static_cast<float>(p->bufferWidth),
                                                     static_cast<float>(p->bufferHeight));
             wl_surface_set_buffer_transform(p->surface, static_cast<int32_t>(waylandTransform(p->transform)));
+            if (t->sub != nullptr) c = part(c, at, seen);
             wp_viewport_set_source(p->viewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
                                    wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
             // a YCbCr buffer's matrix and range (validateDisplay: one the compositor takes); an RGB buffer has none (unset)
@@ -4463,12 +5015,10 @@ void State::commit(Task* t) {
                 p->colorSurface = nullptr;
             }
             if (p->alphaSurface != nullptr)   // the plane alpha, as SurfaceFlinger's blending applies it (validateDisplay)
-                wp_alpha_modifier_surface_v1_set_multiplier(
-                        p->alphaSurface, static_cast<uint32_t>(std::lround(static_cast<double>(p->alpha) * UINT32_MAX)));
+                wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, multiplier(p->alpha));
         }
-        wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
-        wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),
-                                   m + static_cast<int32_t>(std::lround((p->frame.top - t->y) / scale)));
+        wp_viewport_set_destination(p->viewport, seen.right - seen.left, seen.bottom - seen.top);
+        wl_subsurface_set_position(p->sub, seen.left - t->cutX, seen.top - t->cutY);
         wl_surface_commit(p->surface);
         p->dirty = false;
     }
@@ -4491,11 +5041,32 @@ void State::commit(Task* t) {
         wl_subsurface_place_above(t->targetSub, below);
         t->order = ids;
     }
-    Buffer* target = t->client ? last : nullptr;
-    if (target != nullptr) {
+    wl_surface* below = t->target;   // the overlays over all of it (theirs are applied with this window's commit)
+    for (int32_t id : t->over) {
+        Task* o = tasks[id].get();
+        wl_subsurface_set_position(o->sub, m + o->overX + o->cutX, m + o->overY + o->cutY);
+        wl_subsurface_place_above(o->sub, below);
+        below = o->surface;
+    }
+    const bool separated = t->client && t->separated && t->sheets != nullptr;
+    Buffer* target = separated ? &t->sheets->buffers[t->sheets->shown]
+                     : t->client && last != nullptr && last->wl != nullptr ? last : nullptr;
+    if (target != nullptr && t->sub != nullptr && within) {   // an overlay's: what lies within the cut
+        const common::FRect whole{separated ? 0.0f : static_cast<float>(t->x), separated ? 0.0f : static_cast<float>(t->y),
+                                  static_cast<float>(t->w + (separated ? 0 : t->x)), static_cast<float>(t->h + (separated ? 0 : t->y))};
+        const common::FRect c = part(whole, {0, 0, logical(t->w), logical(t->h)}, {t->cutX, t->cutY, t->cutX + t->cutW, t->cutY + t->cutH});
         wl_surface_attach(t->target, target->wl, 0, 0);
-        wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(t->x), wl_fixed_from_int(t->y), wl_fixed_from_int(t->w),
-                               wl_fixed_from_int(t->h));
+        wp_viewport_set_source(t->targetViewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
+                               wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
+        if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
+        wp_viewport_set_destination(t->targetViewport, t->cutW, t->cutH);
+        wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
+        target->busy = true;
+    } else if (target != nullptr && within) {
+        wl_surface_attach(t->target, target->wl, 0, 0);
+        wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(separated ? 0 : t->x), wl_fixed_from_int(separated ? 0 : t->y),
+                               wl_fixed_from_int(t->w), wl_fixed_from_int(t->h));
+        if (!separated) t->targetX = t->x, t->targetY = t->y, t->targetW = t->w, t->targetH = t->h;
         wp_viewport_set_destination(t->targetViewport, logical(t->w), logical(t->h));
         wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
         target->busy = true;
@@ -4506,7 +5077,11 @@ void State::commit(Task* t) {
     wl_surface_commit(t->target);
     // the base (a transparent pixel as large as the surface); its commit carries the window's presentation feedback
     // (presentDisplay): it is damaged with every commit. A window that decorates itself has its shadow's pieces below it
-    if (m > 0) {
+    if (t->sub != nullptr) {
+        wl_surface_attach(t->surface, within ? clear.wl : nullptr, 0, 0);
+        if (within) wp_viewport_set_destination(t->viewport, t->cutW, t->cutH);
+        wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
+    } else if (m > 0) {
         placeShadow(t, m);
         wl_surface_attach(t->surface, clear.wl, 0, 0);
         wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
@@ -4544,6 +5119,7 @@ void State::commit(Task* t) {
     }
     wl_surface_commit(t->surface);
     t->dirty = false;
+    keepSize(t);
     if (t->shown) return;
     t->shown = true;
     ALOGI("hwc3-wayland: task %d: first frame %.1f ms after its first layers", t->id,
@@ -4553,6 +5129,18 @@ void State::commit(Task* t) {
     // a new window the compositor did not activate (yet): Android's focus, which its start moved there, goes back to
     // the active window; the compositor's activation of it (configure, "focus") moves it again
     if (!t->activated) refuse(t->id);
+}
+
+bool State::unread() const {
+    int32_t n = 0;
+    return (wl_display_flush(dpy) < 0 && errno == EAGAIN) || (ioctl(wl_display_get_fd(dpy), SIOCOUTQ, &n) == 0 && n > unreadMost);
+}
+
+// the frames that waited for the compositor (the event thread, mu held)
+void State::commitWaiting() {
+    for (auto& [id, t] : tasks)
+        if (t->waits && t->configured && t->surface != nullptr) commit(t.get());
+    wl_display_flush(dpy);
 }
 
 void State::loop() {
@@ -4600,7 +5188,7 @@ void State::loop() {
                     continue;
                 }
                 if (it->second->surface != nullptr) {
-                    const bool caption = it->second->uid == 0 || it->second->toplevel != nullptr;   // (not a popup's)
+                    const bool caption = it->second->uid == 0 || it->second->toplevel != nullptr;   // (not an overlay's)
                     destroyToplevel(it->second.get());
                     if (caption) tell("gone %d", it->first);   // (a toplevel of no task: its caption goes)
                 } else {
@@ -4610,8 +5198,15 @@ void State::loop() {
                 asked.erase(it->first);
                 it = tasks.erase(it);
             }
+            for (auto& [id, t] : tasks) {   // Android has the size told, the task shows another one all the same
+                if (t->awaitsSize == 0 || now - t->awaitsSize < kToldWithinNs) continue;
+                ALOGW("hwc3-wayland: task %d: not at its restored size in %" PRId64 " ms", id, (now - t->awaitsSize) / 1000000);
+                t->resizing = false;
+                configureFirst(t.get(), t->configureSerial);
+                commitFirst(t.get());
+            }
             for (auto& [id, t] : tasks) {   // not told in time: no window (no makeshift one), a loud error
-                if (t->surface != nullptr || t->dismissed || t->overdue || t->missingSince != 0 || now - t->seenAt < kToldWithinNs)
+                if (t->surface != nullptr || t->overlay || t->overdue || t->missingSince != 0 || now - t->seenAt < kToldWithinNs)
                     continue;
                 t->overdue = true;
                 ALOGE("hwc3-wayland: task %d: the broker's desktop tasks (%s) did not tell its app in %" PRId64
@@ -4636,24 +5231,42 @@ void State::loop() {
             }
             activateId = 0;
         }
-        bool broken = false;   // after a protocol error prepare_read fails for good: no endless loop
+        bool broken = wl_display_get_error(dpy) != 0;   // after a protocol error prepare_read fails for good: no endless loop
         while (!broken && wl_display_prepare_read(dpy) != 0) broken = wl_display_dispatch_pending(dpy) < 0;
         if (broken) {
-            ALOGE("hwc3-wayland: the compositor's connection broke (error %d)", wl_display_get_error(dpy));
+            const wl_interface* on = nullptr;
+            uint32_t id = 0;
+            const int32_t e = wl_display_get_error(dpy);
+            const uint32_t code = e == EPROTO ? wl_display_get_protocol_error(dpy, &on, &id) : 0;
+            ALOGE("hwc3-wayland: the compositor's connection broke (%s; %s error %u)", strerror(e), on ? on->name : "no protocol", code);
             return;
         }
-        wl_display_flush(dpy);
-        pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
-        const int32_t r = poll(p, 4, static_cast<int32_t>(wheelTimeout(nowNs()) / 1000000));   // (a closed socket's -1 is not polled)
-        if (r > 0 && (p[0].revents & POLLIN)) {
+        const bool full = wl_display_flush(dpy) < 0 && errno == EAGAIN;
+        int64_t timeout = wheelTimeout(nowNs());
+        {
+            std::scoped_lock l(mu);
+            if (hangs && !unread()) {
+                ALOGI("hwc3-wayland: the compositor reads again");
+                hangs = false;
+                commitWaiting();
+            }
+            if (hangs) timeout = std::min(timeout, kHangLookNs);
+        }
+        bool behind;
+        {
+            std::scoped_lock l(untoldMu);
+            if (!untold.empty()) sendUntold();
+            behind = !untold.empty();
+        }
+        pollfd p[4] = {{wl_display_get_fd(dpy), static_cast<int16_t>(full ? POLLIN | POLLOUT : POLLIN), 0}, {wake[0], POLLIN, 0},
+                       {tasksFd, static_cast<int16_t>(behind ? POLLIN | POLLOUT : POLLIN), 0}, {inputFd, POLLIN, 0}};
+        const int32_t r = poll(p, 4, static_cast<int32_t>(timeout / 1000000));   // (a closed socket's -1 is not polled)
+        if (r > 0 && (p[0].revents & (POLLIN | POLLERR | POLLHUP))) {
             wl_display_read_events(dpy);
         } else {
             wl_display_cancel_read(dpy);
         }
-        if (wl_display_dispatch_pending(dpy) < 0) {
-            ALOGE("hwc3-wayland: the compositor's connection broke");
-            return;
-        }
+        if (wl_display_dispatch_pending(dpy) < 0) continue;   // (told above)
         tellOutside();
         // touch events without their frame (Mutter 51 sends none after a point's up): the round's events are one report
         if (touchReport) touchFrame(this, touch);
@@ -4688,8 +5301,10 @@ void State::loop() {
                 }
             }
             if (n <= 0) {
+                std::scoped_lock l(untoldMu);
                 close(tasksFd);
                 tasksFd = -1;
+                untold.clear();
                 lines.clear();
                 received.clear();
                 continue;
@@ -4702,24 +5317,96 @@ void State::loop() {
     }
 }
 
-WaylandFrameComposer::WaylandFrameComposer() : mState(std::make_unique<State>()) {}
+// the broker and the EventHub source hear of the end: they let go of keys, buttons and the windows' states
+void State::lost() {
+    connected = false;
+    std::scoped_lock l(mu, seatMu, untoldMu);
+    for (int32_t* fd : {&tasksFd, &inputFd}) {
+        if (*fd >= 0) close(*fd);
+        *fd = -1;
+    }
+}
+
+State::~State() {
+    for (auto& [id, p] : planes)
+        if (p->pixel.at != nullptr) munmap(p->pixel.at, sizeof(uint32_t));
+    if (clear.at != nullptr) munmap(clear.at, sizeof(uint32_t));
+    for (ShadowSet& s : shadows)
+        if (s.at != nullptr) munmap(s.at, s.size);
+    for (int32_t fd : {tasksFd, inputFd, wake[0], wake[1]})
+        if (fd >= 0) close(fd);
+    if (dpy != nullptr) wl_display_disconnect(dpy);
+}
+
+WaylandFrameComposer::WaylandFrameComposer() : mState(std::make_shared<State>()) {}
 
 WaylandFrameComposer::~WaylandFrameComposer() {
-    State& s = *mState;
-    s.running = false;
-    if (s.wake[1] >= 0) (void)write(s.wake[1], "x", 1);
-    if (s.thread.joinable()) s.thread.join();
-    if (s.dpy) wl_display_disconnect(s.dpy);
+    mRunning = false;
+    const auto s = state();
+    s->running = false;
+    if (s->wake[1] >= 0) (void)write(s->wake[1], "x", 1);
+    if (mThread.joinable()) mThread.join();
+}
+
+std::shared_ptr<WaylandFrameComposer::State> WaylandFrameComposer::state() {
+    std::scoped_lock l(mStateLock);
+    return mState;
+}
+
+void WaylandFrameComposer::run() {
+    int64_t pause = kReconnectNs;
+    for (;;) {
+        std::shared_ptr<State> old = state();
+        const int64_t since = nowNs();
+        old->loop();
+        if (!mRunning) return;
+        old->lost();
+        // a connection that breaks again and again (what a window shows breaks it) is made ever less often
+        pause = nowNs() - since > kReconnectQuietNs ? kReconnectNs : std::min(2 * pause, kReconnectMostNs);
+        std::shared_ptr<State> next;
+        for (bool told = false;; told = true) {
+            std::this_thread::sleep_for(std::chrono::nanoseconds(pause));
+            if (!mRunning) return;
+            next = std::make_shared<State>();
+            if (next->connect()) break;
+            if (!told) ALOGW("hwc3-wayland: the desktop's compositor does not answer: no windows until it does");
+        }
+        Display* display = nullptr;
+        {
+            std::scoped_lock l(mStateLock, old->mu);
+            next->display = display = old->display;
+            next->displayPeriod = old->displayPeriod;
+            // the display stays as Android has it; the broker hears of another output ("display")
+            next->displayWidth = old->displayWidth, next->displayHeight = old->displayHeight;
+            next->turnedAt = old->turnedAt;
+            next->connected = true;
+            mState = next;
+        }
+        ALOGI("hwc3-wayland: connected again");
+        if (display != nullptr) display->refresh();
+    }
 }
 
 HWC3::Error WaylandFrameComposer::init() {
     State& s = *mState;
+    if (!s.connect()) {
+        ALOGW("hwc3-wayland: no Wayland connection (WAYLAND_DISPLAY %s): no windows", getenv("WAYLAND_DISPLAY") ?: "unset");
+        return HWC3::Error::None;
+    }
+    gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
+    gOutputPeriod = !s.outputs.empty() ? periodOfMhz(s.outputs.front()->mhz) : 0;
+    s.connected = true;
+    mThread = std::thread([this] { run(); });
+    return HWC3::Error::None;
+}
+
+bool State::connect() {
+    State& s = *this;
     // WAYLAND_DISPLAY: the desktop's socket (an absolute path in AHL's sandbox). Without a desktop the display works as one
     // that is not connected: SurfaceFlinger composes, nothing is shown (as the no-op frame composer)
     s.dpy = wl_display_connect(nullptr);
     if (s.dpy == nullptr) {
-        ALOGW("hwc3-wayland: no Wayland connection (WAYLAND_DISPLAY %s): no windows", getenv("WAYLAND_DISPLAY") ?: "unset");
-        return HWC3::Error::None;
+        return false;
     }
     wl_registry_add_listener(wl_display_get_registry(s.dpy), &kRegistry, &s);
     wl_display_roundtrip(s.dpy);
@@ -4729,13 +5416,13 @@ HWC3::Error WaylandFrameComposer::init() {
               " linux-dmabuf: no windows");
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
-        return HWC3::Error::None;
+        return false;
     }
     if (!s.makePixel(&s.clear)) {   // a window's base without a shadow
         ALOGE("hwc3-wayland: no wl_shm pixel: no windows");
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
-        return HWC3::Error::None;
+        return false;
     }
     if (s.dataDevices != nullptr && s.seat != nullptr) {   // the clipboard (State::selectionOffer)
         s.dataDevice = wl_data_device_manager_get_data_device(s.dataDevices, s.seat);
@@ -4759,8 +5446,6 @@ HWC3::Error WaylandFrameComposer::init() {
         s.scale = first->desktopScale();
         s.firstOutput = first->name;
     }
-    gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
-    gOutputPeriod = first != nullptr ? periodOfMhz(first->mhz) : 0;
     s.outputsKnown = true;
     s.touchWidth = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_width", kNoOpWidth);
     s.touchHeight = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_height", kNoOpHeight);
@@ -4772,17 +5457,19 @@ HWC3::Error WaylandFrameComposer::init() {
           first ? first->logicalHeight : 0, s.scale, s.textInput ? "yes" : "no (the compositor has no zwp_text_input_v3)");
     s.tasksPath = ::android::base::GetProperty("ro.vendor.hwcomposer.wayland.tasks", "/dev/socket/desktop/tasks");
     s.inputPath = ::android::base::GetProperty("ro.input.event_hub_socket", "/dev/socket/desktop/input");
-    if (pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) != 0) return HWC3::Error::NoResources;
-    s.thread = std::thread([&s] { s.loop(); });
-    return HWC3::Error::None;
+    int32_t room = 0;
+    socklen_t size = sizeof(room);
+    (void)getsockopt(wl_display_get_fd(s.dpy), SOL_SOCKET, SO_SNDBUF, &room, &size);
+    s.unreadMost = room / 4;
+    return pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) == 0;
 }
 
 HWC3::Error findWaylandDisplays(std::vector<DisplayMultiConfigs>* outDisplays) {
     const int32_t w = gOutputWidth > 0 ? gOutputWidth.load() : kNoOpWidth, h = gOutputHeight > 0 ? gOutputHeight.load() : kNoOpHeight;
     // the vsync period of the output's mode; without a desktop (or a rate of its output) the no-op display's
     const int64_t period = gOutputPeriod > 0 ? gOutputPeriod.load() : HertzToPeriodNanos(kNoOpHz);
-    std::vector<DisplayConfig> configs = {DisplayConfig(0, w, h, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period))};
-    if (w != h) configs.emplace_back(1, h, w, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period));   // the output turned
+    std::vector<DisplayConfig> configs = {DisplayConfig(0, w, h, displayDpi(), displayDpi(), static_cast<int32_t>(period))};
+    if (w != h) configs.emplace_back(1, h, w, displayDpi(), displayDpi(), static_cast<int32_t>(period));   // the output turned
     outDisplays->push_back(DisplayMultiConfigs{.displayId = 0, .activeConfigId = 0, .configs = std::move(configs)});
     ALOGI("hwc3-wayland: display %dx%d, vsync period %" PRId64 " ns (%s)", w, h, period,
           gOutputPeriod > 0 ? "the output's mode" : "no rate of an output: the no-op display's");
@@ -4795,12 +5482,14 @@ HWC3::Error WaylandFrameComposer::onDisplayCreate(Display* display) {
     ALOGI("hwc3-wayland: display %" PRId64, display->getId());
     int32_t period = 0;
     (void)display->getDisplayVsyncPeriod(&period);
+    std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     mState->display = display;
     mState->displayPeriod = period;
     return HWC3::Error::None;
 }
 HWC3::Error WaylandFrameComposer::onDisplayDestroy(Display* display) {
+    std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     if (mState->display == display) mState->display = nullptr;
     return HWC3::Error::None;
@@ -4812,6 +5501,7 @@ HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
     if (auto e = display->getActiveConfig(&config); e != HWC3::Error::None) return e;
     if (auto e = display->getDisplayAttribute(config, DisplayAttribute::WIDTH, &w); e != HWC3::Error::None) return e;
     if (auto e = display->getDisplayAttribute(config, DisplayAttribute::HEIGHT, &h); e != HWC3::Error::None) return e;
+    std::scoped_lock k(mStateLock);
     std::scoped_lock l(mState->mu);
     if (mState->display != display) return HWC3::Error::None;
     mState->displayPeriod = period;
@@ -4827,19 +5517,31 @@ HWC3::Error WaylandFrameComposer::onActiveConfigChange(Display* display) {
 // same way (windowOf). Other layers of no task and those of the home task belong to the display, not to a window: they
 // are left as SurfaceFlinger asked for them and shown in no window.
 HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChanges* outChanges) {
-    State& s = *mState;
+    const auto current = state();
+    State& s = *current;
+    if (!s.connected) return HWC3::Error::None;
     std::scoped_lock l(s.mu);
+    s.validated = true;
     s.deviceLayers.clear();
     s.clientTasks.clear();
+    s.clientLayers.clear();
     s.noteAppWindows(display);
     const auto bounds = s.bounds(display);
     std::map<int32_t, std::vector<common::Rect>> client;   // the frames of a task's layers in the client target so far
+    std::map<int32_t, size_t> subsurfaces;   // of a window
     std::map<int64_t, const char*> why;
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = s.windowOf(layer);
         const auto task = bounds.find(id);
-        if (task == bounds.end()) continue;
+        const auto drawn = [&s, layer](int32_t window) {
+            s.clientLayers.push_back({window, layer->getDisplayFrame(), layer->getBlendMode() == common::BlendMode::NONE && layer->getPlaneAlpha() >= 1.0f});
+        };
+        if (task == bounds.end()) {
+            if (layer->getCompositionType() == Composition::CLIENT) drawn(0);
+            continue;
+        }
         const char* reason = s.clientReason(layer, task->second, client[id]);
+        if (reason == nullptr && ++subsurfaces[id] > kPlanesMost) reason = "more layers than a window has subsurfaces";
         const auto before = s.why.find(layer->getId());
         if (before == s.why.end() || before->second != reason)
             ALOGI("hwc3-wayland: layer %" PRId64 " of task %d: %s%s", layer->getId(), id,
@@ -4850,19 +5552,22 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
             continue;
         }
         client[id].push_back(layer->getDisplayFrame());
+        drawn(id);
         s.clientTasks.insert(id);
         if (layer->getCompositionType() != Composition::CLIENT)
             outChanges->addLayerCompositionChange(display->getId(), layer->getId(), Composition::CLIENT);
     }
     s.why = std::move(why);
+    std::erase_if(s.refused, [&s](const auto& r) { return s.why.count(r.first) == 0; });   // layers that are gone
     return HWC3::Error::None;
 }
 
 HWC3::Error WaylandFrameComposer::presentDisplay(
     Display* display, ::android::base::unique_fd* outDisplayFence,
     std::unordered_map<int64_t, ::android::base::unique_fd>* outLayerFences) {
-    State& s = *mState;
-    if (s.dpy == nullptr) return HWC3::Error::None;
+    const auto current = state();
+    State& s = *current;
+    if (!s.connected) return HWC3::Error::None;
     // the compositor gets buffers finished (no explicit sync protocol here): the layers' and the client target's
     for (Layer* layer : display->getOrderedLayers()) {
         if (layer->getCompositionType() != Composition::DEVICE) continue;
@@ -4870,6 +5575,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         if (acquire.ok()) (void)sync_wait(acquire.get(), 1000);
     }
     std::unique_lock l(s.mu);
+    if (!s.validated) return HWC3::Error::None;   // (connected since the frame was validated: the refresh brings the next)
     s.frames++;
     State::Buffer* target = nullptr;   // the client target, if a task has layers in it
     buffer_handle_t handle = display->getClientTarget().getBuffer();
@@ -4884,7 +5590,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         }
         const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
         const size_t known = s.buffers.size();
-        target = s.import(&s.buffers, ch, false);   // one wl_buffer per client target buffer: the same for every task's surface
+        target = s.import(&s.buffers, ch, false, -1);   // one wl_buffer per client target buffer: the same for every task's surface
         if (target == nullptr) return HWC3::Error::BadParameter;
         if (s.buffers.size() != known)
             ALOGI("hwc3-wayland: client target buffer %ux%u fourcc %.4s modifier %" PRIx64 " stride %u", ch->width,
@@ -4925,6 +5631,8 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     for (auto& [id, t] : s.tasks) {
         const bool client = s.clientTasks.count(id) != 0;
         if (client != t->client || client) t->dirty = true;   // the client target is new with every frame that has one
+        if (client && target != nullptr) s.separate(t.get(), target, t->client ? prev : nullptr);
+        else t->separated = false;
         t->client = client;
     }
     // the window whose frame tells the display's vsyncs: the one with the keyboard, else the first one shown, when this
@@ -4932,13 +5640,19 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     State::Task* paced = nullptr;
     for (auto& [id, t] : s.tasks)
         if (t->configured && t->dirty && !t->stale && (paced == nullptr || id == s.keyboardTask)) paced = t.get();
-    if (paced != nullptr && s.presentation != nullptr && s.feedback == nullptr) {
+    if (!s.hangs && s.unread()) {
+        ALOGW("hwc3-wayland: the compositor does not read: the windows keep their last frame until it does");
+        s.hangs = true;
+        (void)write(s.wake[1], "x", 1);
+    }
+    if (!s.hangs && paced != nullptr && s.presentation != nullptr && (s.feedback == nullptr || nowNs() - s.feedbackAt > kFeedbackNs)) {
+        s.feedbackAt = nowNs();
         s.feedback = wp_presentation_feedback(s.presentation, paced->surface);
         wp_presentation_feedback_add_listener(s.feedback, &kFeedback, &s);
     }
     for (auto& [id, t] : s.tasks) {
         if (!t->configured || !t->dirty || t->stale) continue;
-        if (t->framesWatched && s.presentation != nullptr) {
+        if (!s.hangs && t->framesWatched && s.presentation != nullptr) {
             wp_presentation_feedback_add_listener(wp_presentation_feedback(s.presentation, t->surface), &kFrameFeedback,
                                                   new FrameFeedback{&s, id, t->inputWaiting});
             t->inputWaiting = 0;
@@ -4963,18 +5677,8 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
             s.presentFences++;
         }
     }
-    for (auto& [id, p] : s.planes) {   // a layer's queue changed its buffers (a new size): the ones no longer used go
-        if (p->buffers.size() <= 8) continue;
-        for (auto it = p->buffers.begin(); it != p->buffers.end();) {
-            State::Buffer* b = it->second.get();
-            if (b == p->current || b == p->attached || b->busy) {
-                ++it;
-                continue;
-            }
-            s.dropBuffer(b);
-            it = p->buffers.erase(it);
-        }
-    }
+    for (auto& [id, p] : s.planes) s.dropUnused(&p->buffers, p->current, p->attached);
+    s.dropUnused(&s.buffers, target, nullptr);
     if (s.frames % 300 == 1)
         ALOGI("hwc3-wayland: frames %" PRIu64 " (%" PRIu64 " with layers of a task in the client target), planes %zu, acquire"
               " fences %" PRIu64 " (signaled %" PRIu64 "), release fences %" PRIu64 ", previous buffers released in time %"

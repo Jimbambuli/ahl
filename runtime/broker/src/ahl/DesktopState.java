@@ -77,19 +77,22 @@ final class DesktopState {
 
     static synchronized String last(String key) {
         try {
-            for (String l : Files.readAllLines(LAST.toPath())) if (l.startsWith(key + "=")) return l.substring(key.length() + 1);
-        } catch (java.io.IOException e) { }
+            String s = Stored.read(LAST);
+            if (s != null) for (String l : s.split("\n")) if (l.startsWith(key + "=")) return l.substring(key.length() + 1);
+        } catch (java.io.IOException e) { D.warn("broker: desktop state: " + LAST + ": " + e); }
         return null;
     }
 
     static synchronized void taken(String key, String value) {
         java.util.Map<String, String> m = new java.util.TreeMap<>();
-        try { for (String l : Files.readAllLines(LAST.toPath())) { int i = l.indexOf('='); if (i > 0) m.put(l.substring(0, i), l.substring(i + 1)); } }
-        catch (java.io.IOException e) { }
+        try {
+            String s = Stored.read(LAST);
+            if (s != null) for (String l : s.split("\n")) { int i = l.indexOf('='); if (i > 0) m.put(l.substring(0, i), l.substring(i + 1)); }
+        } catch (java.io.IOException e) { D.warn("broker: desktop state: " + LAST + " not written: " + e); return; }
         m.put(key, value);
         StringBuilder b = new StringBuilder();
         for (java.util.Map.Entry<String, String> e : m.entrySet()) b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-        try { Files.write(LAST.toPath(), b.toString().getBytes(StandardCharsets.UTF_8)); }
+        try { Stored.write(LAST, b.toString()); }
         catch (java.io.IOException e) { D.warn("broker: desktop state: " + LAST + ": " + e); }
     }
 

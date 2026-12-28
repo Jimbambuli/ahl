@@ -1,8 +1,7 @@
 # layout.sh: the one place that names the paths of AHL's data directory (sourced by ahl and box.sh). ahl_layout HOME exports:
-#   AHL_HOME   HOME (ahl_home: in a Flatpak ~/.var/app/<id>/sandbox, natively $XDG_DATA_HOME/ahl)
+#   AHL_HOME   HOME (ahl_home: $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
-#   AHL_APPS   apps/PKG/  an app's data: ce/, de/, prof/, root/ (its /data); in a Flatpak the data is in root/ (box.sh appzygote) with
-#                          links there; system and shared-uid packages live in a group directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
+#   AHL_APPS   apps/PKG/  an app's data: ce/, de/, prof/, root/ (its /data); system and shared-uid packages live in a group directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
 #   AHL_SYS    broker/    the Android world's /data (system/: the system services' state)
 #   AHL_STORE  storage/   the shared storage of each user: storage/N is /storage/emulated/N
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log, system.log, native services' logs. broker.log and PKG.log begin anew
@@ -14,26 +13,13 @@
 #   links/     a link to the menu entry of each app dragged to the desktop (ahl.DesktopEntries.link)
 #   dalvik-cache/, keychain/, resource-cache/, shared_relro/ (AHL_SHARED): the world's /data entries that sandboxes read beside the broker
 #   layout     the layout of the data directory (AHL_LAYOUT)
-# A portal sub-sandbox gets a directory directly in ~/.var/app/<id>/sandbox by name (no descriptor: the session bus takes 16 per message),
-# any other only as a descriptor, so the data directory is that directory.
 # All in one file system: box.sh makes hard links of reg/'s files in apps/, the views have hard links of sockets.
 ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-
 }
-# ahl_expose [-ro] PATH... (in a Flatpak): adds to the array fs the flatpak-spawn --sandbox options giving the sub-sandbox each PATH, by name where directly in the sandbox directory (told without a process), else by descriptor
-ahl_expose() {
-  local ro= p; [ "$1" = -ro ] && { ro=-ro; shift; }
-  [ -n "$AHL_NAMES" ] || export AHL_NAMES=$(readlink -f "$(ahl_home)")
-  for p; do
-    [ ! -L $p ] && [ "${p%/*}" -ef "$AHL_NAMES" ] || p=$(readlink -f $p)
-    if [ "${p%/*}" -ef "$AHL_NAMES" ]; then fs+=("--sandbox-expose$ro=${p##*/}"); else fs+=("--sandbox-expose-path$ro=$p"); fi
-  done
-}
-# the default data directory: in a Flatpak the instance's sandbox directory, natively $XDG_DATA_HOME/ahl
-ahl_home() {
-  local l; if [ -f /.flatpak-info ]; then while read -r l; do [[ $l != instance-path=* ]] || echo "${l#*=}/sandbox"; done < /.flatpak-info; else echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; fi
-}
+# the default data directory
+ahl_home() { echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; }
 # The world's /data directories that sandboxes get beside the broker (global dalvik-cache, keychain, resource-cache, ...) are directly in the data directory, /data/X a link there; ahl_shared (no broker running) moves those of an earlier layout and makes the links.
 AHL_SHARED="dalvik-cache misc/keychain resource-cache misc/shared_relro"
 ahl_shared() {
@@ -73,9 +59,10 @@ AHL_LAYOUT="AHL 0.9.9 device world"
 ahl_settle() {
   local h=$1 n=1
   [ "$(cat $h/layout 2>/dev/null)" = "$AHL_LAYOUT" ] && return 0
-  if [ -f $h/layout ] || [ -e $h/reg/packages.conf ] || [[ "$(readlink $h/broker/dalvik-cache)$(readlink $h/broker/resource-cache)" == /run/* ]]; then
+  # (an empty file: the machine went down while it was written, the data are this layout's)
+  if [ -s $h/layout ] || [ -e $h/reg/packages.conf ] || [[ "$(readlink $h/broker/dalvik-cache)$(readlink $h/broker/resource-cache)" == /run/* ]]; then
     while [ -e $h.earlier-$n ]; do n=$((n+1)); done
     mv $h $h.earlier-$n && echo $h.earlier-$n
   fi
-  mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout
+  mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout.new && sync $h/layout.new && mv -f $h/layout.new $h/layout
 }

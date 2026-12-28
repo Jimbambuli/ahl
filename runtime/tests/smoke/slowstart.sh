@@ -7,7 +7,7 @@ SELF=$(dirname "$(readlink -f "$0")")
 X=$(mktemp -d /tmp/ahl-slow.XXXXXX)   # (a socket's path is short)
 chk() { local r="ok    "; eval "$2" || { r="FAIL  " ok=1; }; echo "$r $1" | tee -a $O/summary.txt; }
 mkdir -p $X/tree/broker $X/tree/own/bin $X/bin $X/w $X/run $X/home
-cp $T/broker/{ahl,layout.sh,ask} $X/tree/broker/
+cp $T/broker/{ahl,layout.sh,update.sh,ask} $X/tree/broker/
 # the graphics device is a file of the test's (the machine's /dev/udmabuf is not the matter, nor may its absence fail the other checks)
 sed -i "s#\[ -e /dev/udmabuf \]#[ -e $X/gfx ]#; s#-r /dev/udmabuf#-r $X/gfx#; s#-w /dev/udmabuf#-w $X/gfx#" $X/tree/broker/ahl; : > $X/gfx
 # the native world's sandbox is not the matter here
@@ -15,7 +15,7 @@ cat > $X/tree/broker/host.sh <<E
 host_ready() { :; }; host_scope() { :; }; session_env() { :; }
 world_sandbox() { python3 -I $SELF/slowstart.py $X/w; }
 E
-printf '#!/bin/bash\necho . >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
+printf '#!/bin/bash\necho "$1" >> %s\nexec /usr/bin/sleep 0.002\n' $X/polls > $X/bin/sleep
 printf '#!/bin/bash\necho $$ >> %s\nwhile /usr/bin/sleep 0.05; do grep -qE "^app" /dev/stdin && exit; grep -qE "^error" /dev/stdin && [ ! -e %s ] && exit; done\n' $X/splashes $X/unread > $X/tree/own/bin/ahl_splash
 chmod +x $X/bin/sleep $X/tree/own/bin/ahl_splash
 export PATH=$X/bin:$PATH XDG_RUNTIME_DIR=$X/run HOME=$X/home XDG_DATA_HOME=$X/home/.local/share AHL_HOME=$X/d WAYLAND_DISPLAY=none
@@ -69,6 +69,19 @@ rm $X/unread; wait $C1; r1=$?
 chk "... closed, its command ends with the error ($r1)" "[ $r1 = 1 ] && ! grep -q '^start a.first' $O/message.txt && [ -z \"\$(find $X/d -name 'failed*')\" ]"
 end_world
 
+# worlds that end for a restart: SurfaceFlinger's end (zygote) brings the next one, ever later while they end soon
+$A start a.first > $O/restart.txt 2>&1 & C1=$!
+until_ 20 '[ $(worlds) = 1 ]'; touch $X/w/go; wait $C1; : > $X/polls
+for i in 2 3 4 5; do touch $X/w/zygote.restart; until_ 20 "[ \$(worlds) = $i ]"; until_ 20 "grep -q serving $X/d/log/broker.log"; done
+R=$(grep -xE '0|5|10|20|40|60' $X/polls | tr '\n' ' ')
+chk "a world whose SurfaceFlinger ends is followed by the next, ever later ($(worlds) worlds, pauses $R)" "[ \$(worlds) = 5 ] && [ '$R' = '0 5 10 20 ' ]"
+$A start a.second > $O/restarted.txt 2>&1; r2=$?
+chk "... which answers commands ($r2)" "[ $r2 = 0 ] && [ \$(worlds) = 5 ] && grep -q '^start a.second' $O/restarted.txt"
+B5=$(ps -o ppid= -p $(tail -1 $X/w/worlds) | tr -d ' ')
+kill -TERM $B5; touch $X/w/zygote.restart; until_ 10 "flock -n $X/d/broker.lock true"
+chk "one that ends with the session is not" "[ \$(worlds) = 5 ] && flock -n $X/d/broker.lock true"
+end_world
+
 # the limit, as 1 s
 sed -i 's/^START_S=180$/START_S=1/' $A
 $A start a.first > $O/limit.txt 2>&1; r1=$?
@@ -92,23 +105,6 @@ rm $X/rs/vtest; echo gone > $X/rs/server.log; kill $RENDER_SERVER; wait $RENDER_
 render_server_ready $X/rs 2> $O/render2.txt; r1=$?
 chk "one that ended is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 1 ] && grep -q 'no socket: gone' $O/render2.txt"
 
-# a sandbox's start that ended while it moved a package's data into the app's root (box.sh in a Flatpak: group, place): the next one goes on, nothing is lost
-eval "$(sed -n '/^    plain() {/,/^      place \$AHL_APPS/p' $T/broker/box.sh)"
-AHL_APPS=$X/apps d=$X/apps/sys G=$X/apps/sys/pkg CP=misc/profiles/cur/0
-whole() { [ "$(cat $AHL_APPS/$1/ce/f $AHL_APPS/$1/de/f $AHL_APPS/$1/prof/f | tr '\n' ' ')" = "ce de prof " ] && [ -L $AHL_APPS/$1 ] && [ -f $d/root/data/$1/f ] && [ -f $d/root/user_de/0/$1/f ]; }
-for p in p.ce p.de p.pkg; do mkdir -p $AHL_APPS/$p/{ce,de,prof}; for k in ce de prof; do echo $k > $AHL_APPS/$p/$k/f; done; done
-mkdir -p $d/root/data $d/root/user_de/0 $d/root/$CP $G
-( group p.ce p.de p.pkg ) > $O/move.txt 2>&1
-chk "a package's data is moved into the root" "whole p.ce && whole p.de && whole p.pkg"
-rm $AHL_APPS/p.ce/ce $AHL_APPS/p.de/de $AHL_APPS/p.pkg   # as after a move without its link
-( group p.ce p.de p.pkg ) > $O/move2.txt 2>&1; r1=$?
-chk "a move that was interrupted goes on at the next start ($r1)" "[ $r1 = 0 ] && whole p.ce && whole p.de && whole p.pkg && [ ! -s $O/move2.txt ]"
-rm $AHL_APPS/p.ce/ce $AHL_APPS/p.de/de $AHL_APPS/p.pkg/prof; mkdir -p $AHL_APPS/p.ce/ce/cache $AHL_APPS/p.de/de/{cache,code_cache} $AHL_APPS/p.pkg/prof   # and installd's anew
-( group p.ce p.de p.pkg ) > $O/move3.txt 2>&1; r1=$?
-chk "... also when installd has made the directories anew ($r1)" "[ $r1 = 0 ] && whole p.ce && whole p.de && whole p.pkg && [ ! -s $O/move3.txt ]"
-rm $AHL_APPS/p.ce/ce; mkdir $AHL_APPS/p.ce/ce; echo other > $AHL_APPS/p.ce/ce/g
-( group p.ce ) > $O/move4.txt 2>&1; r1=$?
-chk "... but data in both places is not chosen from ($r1)" "[ $r1 = 1 ] && [ -f $AHL_APPS/p.ce/ce/g ] && [ -f $d/root/data/p.ce/f ] && grep -q 'data at' $O/move4.txt"
 # Android's graphics need /dev/udmabuf: one that is missing or not open to the user is said at once (terminal, splash screen), no world starts
 end_world; chmod 000 $X/gfx
 $A start a.first > $O/gfx1.txt 2>&1; r1=$?; s1=$(cat $X/d/run/splash.last 2> /dev/null)

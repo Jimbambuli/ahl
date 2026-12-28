@@ -49,7 +49,7 @@ def wait_log(pat, since, t=6.0):
     return False
 def kwin_js(js):
     nscript[0] += 1
-    # a package's windows: resource class = app_id, the package (in a Flatpak ID.package, the starter's the ID: WindowLayer.appId)
+    # a package's windows: resource class = app_id, the package
     js = ('function ours(w, p) { const f = "io.github.Jimbambuli.AHL"; return w.resourceClass == p || w.resourceClass == f + "." + p'
           ' || (p.startsWith("io.github.jimbambuli.ahl.settings") && w.resourceClass == f); }\n') + js
     p = "%s/kwin-script-%d.js" % (O, nscript[0]); open(p, "w").write(js)

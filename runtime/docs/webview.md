@@ -88,5 +88,5 @@ xz -dc $AHL_WEBVIEW_DIR/symbols/BUILDID.so.xz > /tmp/lib.so
 $AHL_WEBVIEW_DIR/src/third_party/llvm-build/Release+Asserts/bin/llvm-symbolizer -e /tmp/lib.so 0x61a8245   # the numbers after "pc"
 ```
 
-There are functions, no lines. A crash of the renderer gives only its first frame: its sandbox lets it neither reach `tombstoned` nor start `crash_dump`, so the
-process reports itself.
+There are functions, no lines. A sandbox lets no `crash_dump` trace the process, so it writes its tombstone itself, as AOSP does with `no_new_privs`:
+the crashed thread alone, in `/data/tombstones`.

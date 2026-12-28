@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <jni.h>
 #include <libgen.h>
+#include <limits.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -356,6 +357,29 @@ static jstring reached(JNIEnv* env, jclass c) {
     return (*env)->NewStringUTF(env, out);
 }
 
+// getcwd as libc and as a direct system call of arm64 code gives it (a translated one goes through the host's libc), the error numbers for a buffer too small and for none
+static jstring cwd(JNIEnv* env, jclass c, jstring jdir) {
+    char out[2 * PATH_MAX], a[PATH_MAX] = "", s[2];
+    const char* dir = (*env)->GetStringUTFChars(env, jdir, NULL);
+    if (chdir(dir) != 0 || getcwd(a, sizeof a) == NULL) snprintf(out, sizeof out, "FAIL %s", strerror(errno));
+    else {
+        const int32_t small = getcwd(s, sizeof s) == NULL ? errno : 0;
+        const int64_t none = sys(SYS_getcwd, 0, PATH_MAX, 0, 0, 0, 0);
+        snprintf(out, sizeof out, "%s %s small %d none %d", strcmp(a, dir) == 0 ? "ok" : "FAIL", a, small, (int32_t)-none);
+    }
+    if (chdir("/") != 0) snprintf(out, sizeof out, "FAIL back");
+    (*env)->ReleaseStringUTFChars(env, jdir, dir);
+    return (*env)->NewStringUTF(env, out);
+}
+
+static jstring node(JNIEnv* env, jclass c, jstring jdir) {
+    struct stat st;
+    const char* dir = (*env)->GetStringUTFChars(env, jdir, NULL);
+    const char* what = lstat(dir, &st) != 0 ? strerror(errno) : S_ISDIR(st.st_mode) ? "dir" : "link";
+    (*env)->ReleaseStringUTFChars(env, jdir, dir);
+    return (*env)->NewStringUTF(env, what);
+}
+
 static jlong forbidden(JNIEnv* env, jclass c) { return sys(SYS_swapoff, (int64_t)(intptr_t)"/nonexistent", 0, 0, 0, 0, 0); }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
@@ -366,7 +390,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
     static const JNINativeMethod m[] = {
         {"abi", "()Ljava/lang/String;", (void*)abi}, {"jni", "(Lio/github/jimbambuli/ahl/nbtest/Main;)Ljava/lang/String;", (void*)jni},
         {"mixed", "(IJFDBCSZJDIIIFFFFFFD)D", (void*)mixed}, {"tls", "()Ljava/lang/String;", (void*)tls}, {"signals", "()Ljava/lang/String;", (void*)signals},
-        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"reach", "()Ljava/lang/String;", (void*)reached}, {"exec", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", (void*)exec}, {"forbidden", "()J", (void*)forbidden}};
+        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"reach", "()Ljava/lang/String;", (void*)reached}, {"exec", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", (void*)exec}, {"cwd", "(Ljava/lang/String;)Ljava/lang/String;", (void*)cwd}, {"node", "(Ljava/lang/String;)Ljava/lang/String;", (void*)node}, {"forbidden", "()J", (void*)forbidden}};
     if (!k || (*env)->RegisterNatives(env, k, m, sizeof m / sizeof m[0])) return JNI_ERR;
     return JNI_VERSION_1_6;
 }

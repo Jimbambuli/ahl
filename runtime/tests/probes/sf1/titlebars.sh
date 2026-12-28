@@ -9,7 +9,7 @@ if [ -z "$REF_IN" ]; then
   export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg XDG_CONFIG_HOME=$O/home/.config XDG_DATA_HOME=$O/home/.local/share XDG_CACHE_HOME=$O/home/.cache
   export LANG=C.UTF-8 QT_QPA_PLATFORM=wayland DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus REF_IN=1
   unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
-  exec dbus-run-session -- bash $0 "$@"
+  exec dbus-run-session --config-file=$(dirname $(readlink -f $0))/../../../data/bus.conf -- bash $0 "$@"
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2
 if [ $C = kwin ]; then

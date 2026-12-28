@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """A fake GeoClue (org.freedesktop.GeoClue2) and a fake access dialog of a portal backend for the smoke test "location"
-(loc.sh) and the Flatpak's case location: the desktop's xdg-desktop-portal (unchanged, the machine's) is the world's location
+(loc.sh): the desktop's xdg-desktop-portal (unchanged, the machine's) is the world's location
 portal; GeoClue is this one on a bus of its own as the portal's system bus (dbus-daemon, never the machine's system bus); the
 portal's access dialog (org.freedesktop.impl.portal.Access, which the location portal asks when an app of a sandbox has no
 answer in the permission store) is this one's on the session bus, as the backend "ahltest".

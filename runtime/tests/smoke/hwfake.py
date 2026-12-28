@@ -67,7 +67,7 @@ def props(c, s, path, itf, m, p, inv):
         out('Set', path, a[1], a[2]); d[a[1]] = p.get_child_value(2).get_variant(); changed(path, a[0], {a[1]: d[a[1]]}); return inv.return_value(None)
     if a[1] not in d: return inv.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs', a[1])
     inv.return_value(GLib.Variant('(v)', (d[a[1]],)))
-started, nloc, fix = [False], [0], [46.94809, 7.44744, 25.0]
+started, nloc, fix = [False], [0], [55.67609, 12.56831, 25.0]
 def send_fix():
     if not started[0]: return False
     nloc[0] += 1

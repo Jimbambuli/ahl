@@ -70,7 +70,7 @@ public final class Main extends android.app.Activity {
         return "res " + res + " | lib " + lib + " | list app " + app + " | list tilde " + tilde + " | list pkg " + dir;
     }
 
-    /** Its data directories by device path: "dir" a directory (natively a mount, in a Flatpak one in the sandbox' /data), "link" a symbolic link. */
+    /** Its data directories by device path: "dir" a directory (a mount), "link" a symbolic link. */
     private String dataDirs() {
         StringBuilder b = new StringBuilder();
         for (String p : new String[] {"/data/data/" + getPackageName(), "/data/user/0/" + getPackageName(), "/data/user_de/0/" + getPackageName()}) {

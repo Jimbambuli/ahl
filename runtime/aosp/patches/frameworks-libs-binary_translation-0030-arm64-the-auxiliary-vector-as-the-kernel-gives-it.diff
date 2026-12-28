@@ -1,0 +1,54 @@
+arm64: the auxiliary vector as the kernel gives it
+
+AT_EXECFN of an app names the program its zygote was started by (/system/bin/app_process64), not the guest's copy;
+AT_FLAGS and AT_HWCAP2 are there.
+
+diff --git a/guest_loader/arm64/guest_loader_arch.cc b/guest_loader/arm64/guest_loader_arch.cc
+index ad77d0f1..cd68a9c3 100644
+--- a/guest_loader/arm64/guest_loader_arch.cc
++++ b/guest_loader/arm64/guest_loader_arch.cc
+@@ -59,9 +59,7 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+       (1UL << 20);   // HWCAP_ASIMDDP
+   // Not FPHP and ASIMDHP: half-precision arithmetic runs, but not yet with Arm's NaNs and estimates.
+ 
+-  // Bionic linker_main passes AT_EXECFN's string to __libc_shared_globals's
+-  // init_progname; the riscv64 path also doesn't set it, but providing the
+-  // executable path here matches what the kernel would set on a real exec().
++  // The path the program was started by.
+   const char* execfn = (argc > 0 && argv[0] != nullptr) ? argv[0] : "<guest>";
+   const uint64_t auxv[] = {
+       AT_HWCAP,      kArm64ValueHwcap,
+@@ -80,6 +78,8 @@ GuestAddr InitKernelArgs(GuestAddr guest_sp,
+       AT_EUID,       geteuid(),
+       AT_GID,        getgid(),
+       AT_EGID,       getegid(),
++      AT_FLAGS,      0,
++      AT_HWCAP2,     0,
+       AT_EXECFN,     reinterpret_cast<uint64_t>(execfn),
+       AT_NULL,
+   };
+diff --git a/guest_loader/guest_loader.cc b/guest_loader/guest_loader.cc
+index 9ed30a0e..720cdc3e 100644
+--- a/guest_loader/guest_loader.cc
++++ b/guest_loader/guest_loader.cc
+@@ -16,6 +16,7 @@
+ 
+ #include "berberis/guest_loader/guest_loader.h"
+ 
++#include <sys/auxv.h>
+ #include <algorithm>   // std::generate
+ #include <atomic>
+ #include <climits>     // CHAR_BIT
+@@ -513,9 +514,11 @@ GuestLoader* GuestLoader::GetInstance() {
+ }
+ 
+ void GuestLoader::StartGuestMainThread() {
++  // The guest's app_process stands for the one the kernel started: its name is that one's.
++  static const char* argv[] = {reinterpret_cast<const char*>(getauxval(AT_EXECFN)), nullptr};
+   std::thread t(StartGuestExecutableImpl,
+                 1,
+-                GetMainExecutableRealPathPointer(),
++                argv[0] != nullptr ? argv : GetMainExecutableRealPathPointer(),
+                 environ,
+                 &linker_elf_file_,
+                 &executable_elf_file_,

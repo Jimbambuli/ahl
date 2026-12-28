@@ -3,11 +3,13 @@
 
 #include <errno.h>
 #include <log/log.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <thread>
 #include <vector>
 
 namespace ahl::codec2 {
@@ -61,12 +63,46 @@ VaapiControl& VaapiControl::get() {
 VaapiControl::VaapiControl() {
     ahl_vaapi_msg m = {};
     m.type = AHL_VAAPI_PROBE;
-    if (sendMsg(AHL_VAAPI_FD, m, -1) != 0 || recvMsg(AHL_VAAPI_FD, &m, nullptr) != 0) {
+    if (ask(&m, nullptr) != 0) {
         ALOGE("no VA-API helper at fd %d: no hardware codecs", AHL_VAAPI_FD);
         return;
     }
     mKinds = static_cast<uint32_t>(m.status);
     ALOGI("VA-API helper: mask 0x%x", mKinds);
+    // the helper's end is this process's at once, not at the next codec's request, which would fail with it
+    if (mKinds != 0u) std::thread(watch).detach();
+}
+
+void VaapiControl::watch() {
+    pollfd p = {.fd = AHL_VAAPI_FD, .events = 0, .revents = 0};   // (POLLHUP is always told)
+    while (poll(&p, 1, -1) < 0 && errno == EINTR) {}
+    ALOGE("the VA-API helper ended");
+    _exit(1);
+}
+
+int32_t VaapiControl::ask(ahl_vaapi_msg* m, int32_t* fd) {
+    const ahl_vaapi_msg request = *m;
+    // twice: the codec process may have been lost before it took this request, or without one
+    for (uint32_t i = 0; i < 2u; i++) {
+        *m = request;
+        m->tag = ++mTag;
+        int32_t r = sendMsg(AHL_VAAPI_FD, *m, -1);
+        while (r == 0 && (r = recvMsg(AHL_VAAPI_FD, m, fd)) == 0) {
+            if (m->type == AHL_VAAPI_LOST) break;
+            if (m->type == AHL_VAAPI_DONE && m->tag == mTag) return 0;
+            if (fd != nullptr && *fd >= 0) close(*fd);
+        }
+        if (r != 0) {
+            // the helper is gone after it offered codecs: this process, too; the broker starts both again
+            if (mKinds != 0u) {
+                ALOGE("the VA-API helper ended");
+                _exit(1);
+            }
+            return r;
+        }
+        ALOGE("the codec process was lost");
+    }
+    return -EPIPE;
 }
 
 int32_t VaapiControl::open(uint32_t kind, bool encoder) {
@@ -77,8 +113,7 @@ int32_t VaapiControl::open(uint32_t kind, bool encoder) {
     m.status = static_cast<int32_t>(kind);
     m.flags = encoder ? AHL_VAAPI_FLAG_OPEN_ENCODER : 0u;
     int32_t fd = -1;
-    int32_t r = sendMsg(AHL_VAAPI_FD, m, -1);
-    if (r == 0) r = recvMsg(AHL_VAAPI_FD, &m, &fd);
+    int32_t r = ask(&m, &fd);
     if (r == 0 && m.status < 0) r = m.status;
     if (r == 0 && fd < 0) r = -EPROTO;
     if (r != 0 && fd >= 0) close(fd);
@@ -94,12 +129,12 @@ void VaapiControl::closed(bool encoder) {
 bool VaapiControl::encoderLimits(uint32_t kind, Limits* out) {
     if (kind >= AHL_VAAPI_KINDS || (mKinds >> (AHL_VAAPI_ENCODES + kind) & 1u) == 0u) return false;
     std::lock_guard<std::mutex> l(mLock);
-    if (!mLimitsAsked[kind]) {
-        mLimitsAsked[kind] = true;
+    if (!mLimitsKnown[kind]) {
         ahl_vaapi_msg m = {};
         m.type = AHL_VAAPI_LIMITS;
         m.status = static_cast<int32_t>(kind);
-        if (sendMsg(AHL_VAAPI_FD, m, -1) == 0 && recvMsg(AHL_VAAPI_FD, &m, nullptr) == 0 && m.type == AHL_VAAPI_DONE && m.status == 0) {
+        if (ask(&m, nullptr) == 0 && m.status == 0) {
+            mLimitsKnown[kind] = true;
             mLimits[kind] = {m.width, m.height, m.max_width, m.max_height};
             ALOGI("encoder of kind %u: %ux%u to %ux%u", kind, m.width, m.height, m.max_width, m.max_height);
         } else {

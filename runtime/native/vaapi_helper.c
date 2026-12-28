@@ -1,6 +1,6 @@
 /*
  * ahl_vaapi FD PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h). Makes the control socket pair, runs PROGRAM (box.sh hal) with one end at FD and keeps the other in a child that ends with it.
- * The child links nothing of the GPU's side: it starts the codec process (ahl_vaapi_codec, vaapi.c) when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A failing codec process ends the helper and the control socket: the HAL's calls fail as without a helper.
+ * The child links nothing of the GPU's side: it starts the codec process (ahl_vaapi_codec, vaapi.c) when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A codec process that crashes (a bitstream, the GPU's driver) ends its sessions; the HAL is told (LOST), the next message starts another one.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -16,10 +16,11 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "ahl_vaapi.h"
 
 #define LOG(...) fprintf(stderr, "ahl_vaapi: " __VA_ARGS__)
 
-/* waits for a message on control and runs codec for it, again and again; returns when the HAL closed its end (0) or the codec process failed (1) */
+/* waits for a message on control and runs codec for it, again and again; returns when the HAL closed its end (0) or no codec process can be started (1) */
 static int32_t hold(int32_t control, const char* codec) {
     char fd[12], self[12];
     snprintf(fd, sizeof fd, "%d", (int)control);
@@ -40,7 +41,8 @@ static int32_t hold(int32_t control, const char* codec) {
         while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
         if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
             LOG("the codec process failed (status 0x%x)\n", (unsigned)status);
-            return 1;
+            const ahl_vaapi_msg lost = {.type = AHL_VAAPI_LOST};   /* a request it had taken gets no other answer */
+            if (send(control, &lost, sizeof lost, MSG_NOSIGNAL) != (ssize_t)sizeof lost) return errno == EPIPE ? 0 : 1;
         }
     }
 }

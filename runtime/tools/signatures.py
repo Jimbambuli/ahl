@@ -4,7 +4,7 @@
 One line for each APK, APEX (container, and the public key it names) and other part that names a key: state, SHA-256 of the
 certificate (of the AVB public key), key, kind, path. RED: signed with a public test key while a release is asked for, not
 with a key of DIR, or broken. --certs DIR: the release's certificates (*.x509.pem, apex.avbpubkey; private keys are not
-read); implies --release. APK: further packages with a key of their own, e.g. AHL Settings. Exit 1 if a line is RED.
+read); implies --release. --known FILE: every key has to be named there too, as "SHA256 WHAT" (data/release-keys.txt). APK: further packages with a key of their own, e.g. AHL Settings. Exit 1 if a line is RED.
 env: AHL_AOSP (the AOSP tree, for apksigner), AHL_JDK"""
 import argparse, base64, glob, hashlib, os, re, subprocess, sys, zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +14,7 @@ A = os.environ.get('AHL_AOSP') or os.path.expanduser('~/ahl-build/work/aosp64')
 JAVA = os.path.join(os.environ.get('AHL_JDK') or A + '/prebuilts/jdk/jdk21/linux-x86', 'bin/java')
 TOOLS = A + '/prebuilts/sdk/tools/linux'
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-p.add_argument('--certs'); p.add_argument('--release', action='store_true')
+p.add_argument('--certs'); p.add_argument('--release', action='store_true'); p.add_argument('--known')
 p.add_argument('tree'); p.add_argument('apk', nargs='*')
 a = p.parse_args()
 release = a.release or bool(a.certs)
@@ -34,6 +34,7 @@ if a.certs:
         OURS[sha(pem(read(f))[0])] = os.path.basename(f)[:-9]
     OURS[sha(read(a.certs + '/apex.avbpubkey'))] = 'apex payload'
     if len(OURS) < 2: sys.exit('signatures: no certificates in ' + a.certs)
+KNOWN = {l.split()[0].lower() for l in open(a.known) if l.strip() and l[0] != '#'} if a.known else None
 rows = []
 
 
@@ -75,13 +76,13 @@ files = []
 for top in ('device', 'starter', 'own', 'broker', 'data', 'venus'):   # parts of a tree may be links into the store
     for d, ds, fs in os.walk(os.path.join(T, top) + '/'):
         rel = os.path.relpath(d, T)
-        if rel == 'device': ds[:] = [x for x in ds if x != 'test']   # no Flatpak has test/
+        if rel == 'device': ds[:] = [x for x in ds if x != 'test']   # no package has test/
         files += [(os.path.join(d, f), os.path.join(rel, f)) for f in fs if not os.path.islink(os.path.join(d, f))]
 if not any(r.startswith('device/system/') for _, r in files): sys.exit('signatures: no device world in ' + T)
 manifests = {read(m) for m in glob.glob(glob.escape(T) + '/device/apex/*/apex_manifest.pb')}
 work, tests = [], 0
 for f, rel in sorted(files, key=lambda x: x[1]):
-    if re.fullmatch(r'broker/[^/]+\.apk', rel): tests += 1; continue   # the test apps, which the Flatpak leaves out
+    if re.fullmatch(r'broker/[^/]+\.apk', rel): tests += 1; continue   # the test apps, which the package leaves out
     if re.search(r'\.(apk|apex)$', rel): work.append((f, rel, rel.startswith('starter/')))
     elif rel.endswith('mac_permissions.xml'):
         for s in re.findall(rb'signature="([0-9a-fA-F]+)"', read(f)): judge(sha(bytes.fromhex(s.decode())), 'certificate', 'mac_permissions', rel)
@@ -106,6 +107,10 @@ o = run(TOOLS + '/bin/aapt2', 'dump', 'resources', T + '/device/system/framework
 m = re.search(r'array/config_fakePackageSignatureKnownSigners\b.*?\n.*?\n?\s*\[([^\]]*)\]', o)
 if not m: row(True, None, 'not found', 'spoofing signer', 'framework-res.apk')
 for s in re.findall(r'[0-9A-Fa-f]{64}', m[1] if m else ''): row(s.lower() in TEST, s.lower(), 'microG' if s.startswith('9BD06727') else 'unknown', 'spoofing signer', 'framework-res.apk')
+
+if KNOWN is not None:
+    for d, k in sorted({(r[1], r[2]) for r in rows if r[0] == 'ok' and r[1] != '-' and r[3] not in ('shared user', 'spoofing signer') and r[1] not in KNOWN}):
+        row(True, d, k, 'unknown key', 'not in ' + a.known + ': installed worlds would refuse the update')
 
 rows.sort(key=lambda r: (r[3], r[4]))
 for r in rows: print('%-3s %s  %-34s %-15s %s' % r)

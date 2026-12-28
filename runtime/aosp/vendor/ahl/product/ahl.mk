@@ -55,6 +55,11 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.picture_in_picture.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.picture_in_picture.xml
 
+# WindowManager's display areas with one for the apps' overlays (vendor/ahl/overlayarea, config_deviceSpecificDisplayAreaPolicyProvider):
+# the provider is a class beside services' own
+PRODUCT_PACKAGES += ahl-overlayarea
+PRODUCT_SYSTEM_SERVER_JARS += system_ext:ahl-overlayarea
+
 # Touch emulation (android.hardware.faketouch; android.hardware.touchscreen only where the desktop's seat has touch at the
 # world's start: device-world.sh): the desktop's pointer drives the world's touch screen device
 # (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService
@@ -160,6 +165,10 @@ PRODUCT_VENDOR_PROPERTIES += \
 # transfer for its client target, which lifted the dark greys (16 -> 32, 32 -> 47; part media's bars)
 PRODUCT_VENDOR_PROPERTIES += \
     debug.sf.treat_170m_as_sRGB=1
+# A buffer is taken once its app's GPU work is done: the desktop gets finished buffers, so a frame would wait for its slowest
+# app (AOSP's default leaves that wait to a display's hardware, which has it per layer)
+PRODUCT_VENDOR_PROPERTIES += \
+    debug.sf.auto_latch_unsignaled=false
 # MediaCodec.setParameters reaches our codecs with the next input, as AOSP's own (CCodec::signalSetParameters): colours a client
 # names for the next pictures are not those of the pictures before
 PRODUCT_VENDOR_PROPERTIES += \
@@ -250,6 +259,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.tether.denied=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
 # descriptor (passthrough: with the reply over the session's socket, packages/providers/MediaProvider fuse-over-a-socket);
-# the broker's FUSE client offers it in its INIT as the kernel does (ahl.Fuse)
+# the program behind the sandboxes' FUSE mounts offers it in its INIT as the kernel does (broker/jni/storage.c)
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.fuse.passthrough.enable=true

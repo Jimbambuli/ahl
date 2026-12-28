@@ -1,4 +1,4 @@
-# Sourced by broker/device-world.sh in a CTS test world, before the broker starts. Part of the tree's test part (device/test), which the Flatpak leaves out.
+# Sourced by broker/device-world.sh in a CTS test world, before the broker starts. Part of the tree's test part (device/test), which the package leaves out.
 # test networks (session.sh net): /dev/tun is the device's name for the node ahl passes on; the broker's preload testtap.c, in a directory its linker namespace has to name
 if [ -n "$AHL_TEST_TAPS" ]; then ln -s net/tun /dev/tun; TT=:$DV/test/lib64/libahl_t_testtap.so
   sed -i "0,/^namespace\.default\.permitted\.paths += /s##namespace.default.permitted.paths += $DV/test/lib64\n&#" $WP/linkerconfig/ld.config.txt; fi

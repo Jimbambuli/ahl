@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Fake system services for the smoke test "events" (events.sh), on buses of its own (dbus-daemon, never the machine's): a
-system bus with UPower (on mains, a battery at 80 % charging), systemd-timedated (Europe/Zurich) and systemd-logind (the
+system bus with UPower (on mains, a battery at 80 % charging), systemd-timedated (Europe/Copenhagen) and systemd-logind (the
 user's display session, unlocked), and a session bus for the test's Settings portal (portalfake.py) and NetworkManager's
 fake (nmfake.py, AHL_FAKE_BUS: the system bus). Printed: "system ADDRESS", "session ADDRESS", every property read. Commands on
 stdin: "set PATH IFACE PROP GVARIANT" (PropertiesChanged), "sleep true|false" (logind's PrepareForSleep).
@@ -22,7 +22,7 @@ SESSION = '/org/freedesktop/login1/session/_31'
 OBJ = {
     ('/org/freedesktop/UPower', UP): {'OnBattery': var('false')},
     ('/org/freedesktop/UPower/devices/DisplayDevice', UP + '.Device'): {'Type': var('uint32 2'), 'IsPresent': var('true'), 'Percentage': var('80.0'), 'State': var('uint32 1')},
-    ('/org/freedesktop/timedate1', TD): {'Timezone': var('"Europe/Zurich"')},
+    ('/org/freedesktop/timedate1', TD): {'Timezone': var('"Europe/Copenhagen"')},
     ('/org/freedesktop/login1/user/self', LG + '.User'): {'Display': GLib.Variant('(so)', ('1', SESSION))},
     (SESSION, LG + '.Session'): {'LockedHint': var('false')},
 }

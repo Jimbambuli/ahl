@@ -65,7 +65,8 @@ public class Main extends Activity {
             if (st.contains("mediasession")) try { mediaSession(app); } catch (Throwable e) { log("mediasession FAILED " + e); e.printStackTrace(); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
             if (st.contains("keystore")) try { keystore(); } catch (Throwable e) { log("keystore FAILED " + e); e.printStackTrace(); }
-            if (st.contains("download")) try { download(app, getIntent().getStringExtra("io.github.jimbambuli.ahl.url")); }
+            // (not when Android brings the activity back after its process ended: the download goes on without it)
+            if (st.contains("download") && b == null) try { download(app, getIntent().getStringExtra("io.github.jimbambuli.ahl.url")); }
             catch (Throwable e) { log("download FAILED " + e); e.printStackTrace(); }
             if (st.contains("audio")) try { ringtonePlayer(app); } catch (Throwable e) { log("ringtone FAILED " + e); e.printStackTrace(); }
             log("done");

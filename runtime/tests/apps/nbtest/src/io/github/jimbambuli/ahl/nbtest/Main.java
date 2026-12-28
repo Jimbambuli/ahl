@@ -13,6 +13,8 @@ public final class Main extends android.app.Activity {
     static native String exec(String libDir, String filesDir);
     static native String ids();
     static native String reach();
+    static native String cwd(String dir);
+    static native String node(String dir);
     static native long forbidden();
 
     int twice(int x) { return 2 * x; }
@@ -51,6 +53,8 @@ public final class Main extends android.app.Activity {
             log("exec java " + javaExec(lib + "/libnbexec.so"));
             log("ids java " + android.os.Process.myUid() + " " + ids());
             log("reach " + reach());
+            log("cwd " + cwd(getExternalFilesDir(null).getPath()));
+            log("node " + node(getObbDir().getPath()));
             all("main");
             Thread t = new Thread(() -> all("thread"), "nb");
             t.start(); t.join();

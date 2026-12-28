@@ -2,7 +2,7 @@
 # Smoke test "rpcrace": a client that goes away or breaks the protocol while setting up its RPC session ends its own session, never the broker.
 # rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-protocol-break-ends-the-session, rpc-connections-on-demand, rpc-death-notices, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
-#        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
+#        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 N=25
 mode=$1
@@ -20,11 +20,12 @@ if [ "$mode" = in ]; then
   echo "python $?" >> $O/race.txt
   # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
   python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
-  # what a native service's oneway call (its command's result) names as caller to a client outside every app sandbox: its uid and, as the kernel's binder, no pid; natively only (a Flatpak forbids the pid namespace)
+  # what a native service's oneway call (its command's result) names as caller to a client outside every app sandbox: its uid and, as the kernel's binder, no pid
   rm -f $O/callerpid.txt
-  if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
-    for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
-  fi
+  G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
+  for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
+  # a native service's process (gpuservice's uid) adds services: a new name, then those the broker serves itself (a system service, AHL's, a stand-in, one made when first asked for)
+  timeout 60 python3 -I $(dirname $0)/rpcrace.py /dev/socket/hal-gpu.sock 1 replace ahl.smoke activity ahl.audio_devices installd ahl.thread_priority > $O/replace.txt 2>&1
   sh package list packages android > $O/cmd-after.txt 2>&1
   echo "after $(broker)" >> $O/race.txt
   : > $O/in-done; exit 0
@@ -40,6 +41,8 @@ if [ "$mode" = check ]; then
   chk "$N times a binder of the server released by nothing: the session ended, the next one served" "[ \$(grep -c '^zero [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the session ended, the next one served" "[ \$(grep -c '^pending [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "... each of these was told and ended that session only (libbinder's log)" "[ \$(grep -ac 'requested decStrong for [0-9]* of 0. Terminating' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Binder released by the far side with 1 oneway calls waiting' $O/logcat.txt) -ge $N ]"
+  chk "$N times oneway calls behind one that never comes, 16 of 1 MB: the session ended, the next one served" "[ \$(grep -c '^hoard [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times 16 of 250 descriptors: the session ended, the next one served" "[ \$(grep -c '^hoardfds [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times further connections of a session, for its calls and for the server's: taken from its own process, refused from another one that knows its id; the session lives on" "[ \$(grep -c '^other [0-9]*: own process: taken taken, another process: refused refused, session alive served\$' $O/race.txt) = $N ]"
   chk "$N times 25 connections for the server's calls from the session's own process: 20 taken (16 + 4), 5 refused; the session lives on" "[ \$(grep -c '^full [0-9]*: taken 20 refused 5, session alive served\$' $O/race.txt) = $N ]"
   chk "... each of those refusals told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection for calls to the client of a session that has 20 of them refused' $O/logcat.txt) -ge $(( 5 * N )) ]"
@@ -51,6 +54,8 @@ if [ "$mode" = check ]; then
     chk "a native service's oneway call (gpuservice, pid $G for the broker) to a client outside the app sandboxes: its uid, no pid, whatever the client's own pid" \
       "[ -n '$G' ] && grep -qE '^callerpid: own $(( G + 1 )) caller 0 uid [1-9][0-9]* oneway 1\$' $O/callerpid.txt && grep -qE '^callerpid: own $G caller 0 uid [1-9][0-9]* oneway 1\$' $O/callerpid.txt"
   fi
+  chk "a native service's process adds a service of a new name, but replaces none of the broker's own ($(tr '\n' ',' < $O/replace.txt | cut -c1-300))" \
+    "grep -qx 'replace ahl.smoke: status 0 exception 0' $O/replace.txt && [ \$(grep -cE '^replace (activity|ahl.audio_devices|installd|ahl.thread_priority): status 0 exception -1\$' $O/replace.txt) = 4 ]"
   chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
   chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
   chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<\| F libbinder' $O/logcat.txt"

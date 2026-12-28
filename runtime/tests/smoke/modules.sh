@@ -38,9 +38,7 @@ life() {
   cp $AHL_LOG/broker.log $O/broker1.log
   local t=$(date +%s); cli stop > $O/stop.txt 2>&1; echo "stop rc $? after $(( $(date +%s) - t )) s" >> $O/stop.txt
   cp $AHL_LOG/broker.log $O/broker1-end.log; cp $AHL_LOG/device.log $O/device1.log 2>/dev/null
-  # the first world may have sent it too: UserController posts BOOT_COMPLETED after the unlock, with the receivers of that
-  # moment; an app started before (here: right after the broker is ready) gets it, as on a device. Counted: the next start's
-  echo "boot1 $(grep -c "manifest $P android.intent.action.BOOT_COMPLETED" $A 2>/dev/null)" >> $O/out.txt
+  # (the first world sends it too to an app started before its BOOT_COMPLETED, as a device; $A is the log of the world that runs, the first one's is $A.1)
   cli boot > $O/boot.txt 2>&1   # as the session's autostart
   has "manifest $P android.intent.action.BOOT_COMPLETED" 30 $A
   cli $P -- --es url alarm,finish > $O/start2.txt 2>&1; has 'MOD alarm set' 20 $A; sleep 2
@@ -53,7 +51,7 @@ life() {
   cp $AHL_LOG/broker.log $O/broker2.log; cli_end
   chk "an app's persisted job: no autostart entry" "grep -q '^stop rc' $O/stop.txt && ! grep -q 'entry for a job' $O/out.txt"
   chk "stop: AOSP's shutdown (ShutdownThread, sys.powerctl as init's), nothing killed" "grep -q 'stop rc 0' $O/stop.txt && grep -q 'sys.powerctl=shutdown' $O/device1.log && ! grep -q 'killed' $O/stop.txt"
-  chk "the next start is a boot: BOOT_COMPLETED for the package started before" "[ \$(grep -c 'manifest $P android.intent.action.BOOT_COMPLETED' $A) = \$(( \$(sed -n 's/^boot1 //p' $O/out.txt) + 1 )) ]"
+  chk "the next start is a boot: BOOT_COMPLETED for the package started before" "[ \$(grep -c 'manifest $P android.intent.action.BOOT_COMPLETED' $A) = 1 ]"
   chk "... not for a package never started (stopped)" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && ! grep -q 'BOOT_COMPLETED' $A2"
   chk "... LOCKED_BOOT_COMPLETED only for direct boot aware receivers" "! grep -q 'LOCKED_BOOT_COMPLETED' $A"
   chk "the persisted job comes back (JobStore) and runs, the broker there with no app open" "grep -q 'MOD job ran 7 ä' $A && grep -q 'job ran, broker runs' $O/out.txt"

@@ -64,23 +64,26 @@ static void peer(char* out, size_t n, const char* what, int32_t fd) {
     else snprintf(out + at, n - at, " %s=%d", what, (int32_t)u.uid);
 }
 
-// host: an abstract socket of a process outside the world; broker: a connection to the broker
+// host: an abstract name a process outside the world connects to (the way out is closed: Landlock); broker: a connection to the broker
 JNIEXPORT jstring JNICALL FN(peers)(JNIEnv* env, jclass c, jstring host, jint broker) {
     (void)c;
     char out[256] = "";
-    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0), p[2] = {-1, -1}, f[2] = {-1, -1};
+    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0), p[2] = {-1, -1}, f[2] = {-1, -1}, o = -1;
     peer(out, sizeof out, "unconnected", s);
     struct sockaddr_un a = {.sun_family = AF_UNIX};
     const char* h = (*env)->GetStringUTFChars(env, host, NULL);
     const size_t hl = strnlen(h, sizeof a.sun_path - 1);
     memcpy(a.sun_path + 1, h, hl);
     (*env)->ReleaseStringUTFChars(env, host, h);
-    if (connect(s, (struct sockaddr*)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + hl)) == 0) peer(out, sizeof out, "outside", s);
-    else snprintf(out + strlen(out), sizeof out - strlen(out), " outside=unreached-e%d", errno);
+    struct pollfd in = {.fd = s, .events = POLLIN};
+    if (bind(s, (struct sockaddr*)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + hl)) == 0 && listen(s, 1) == 0 && poll(&in, 1, 10000) == 1)
+        o = accept4(s, NULL, NULL, SOCK_CLOEXEC);
+    if (o >= 0) peer(out, sizeof out, "outside", o);
+    else snprintf(out + strlen(out), sizeof out - strlen(out), " outside=none-e%d", errno);
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, p) == 0) peer(out, sizeof out, "own", p[0]);
     if (pipe(f) == 0) peer(out, sizeof out, "pipe", f[0]);
     peer(out, sizeof out, "broker", broker);
-    const int all[] = {s, p[0], p[1], f[0], f[1]};
+    const int all[] = {s, o, p[0], p[1], f[0], f[1]};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) if (all[i] >= 0) close(all[i]);
     return (*env)->NewStringUTF(env, out + 1);
 }

@@ -1,19 +1,48 @@
-# sources.sh: (sourced with ARCH set) what the AppImage has beside the Flatpak's files, each FILE with its address and checksum (make-ahl fetches them, build.sh and sdk.sh build them)
+# sources.sh: (sourced with ARCH set) what the AppImage has beside the build's tree, each FILE with its address and checksum (make-ahl fetches them, build.sh and sdk.sh build them)
+AI_SDK=26.08   # the branch of org.freedesktop.Sdk (Flathub) its programs are built in
 AI_RUNTIME=runtime-$ARCH-20251108
-AI_SOURCES="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.tar.xz zsync-0.6.3.tar.bz2"
+AI_SOURCES="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.tar.xz zsync-0.6.3.tar.bz2 pcsc-lite-2.5.5.tar.xz"
+# AppImageUpdate's tool and all it is made of (updatetool.sh)
+AI_SOURCES+=" AppImageUpdate-20251018.tar.gz zsync2-20250926.tar.gz curl-8.24.0.tar.xz openssl-3.5.10.tar.gz libgpg-error-1.62.tar.bz2 libassuan-3.0.2.tar.bz2 libgcrypt-1.12.5.tar.bz2 gpgme-2.3.1.tar.bz2 cpr-1.15.1.tar.gz json-3.12.0.tar.xz argagg-0.4.7.tar.gz libappimage-d326d15.tar.gz"
 declare -A AI_URL=(
   [bubblewrap-0.13.1.tar.xz]=https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
   [xdg-dbus-proxy-0.1.9.tar.xz]=https://github.com/flatpak/xdg-dbus-proxy/releases/download/0.1.9/xdg-dbus-proxy-0.1.9.tar.xz
   [ffmpeg-8.1.4.tar.xz]=https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
   [zsync-0.6.3.tar.bz2]=http://zsync.moria.org.uk/download/zsync-0.6.3.tar.bz2
+  [pcsc-lite-2.5.5.tar.xz]=https://pcsclite.apdu.fr/files/pcsc-lite-2.5.5.tar.xz
   [runtime-x86_64-20251108]=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
   [runtime-aarch64-20251108]=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64
+  [AppImageUpdate-20251018.tar.gz]=https://github.com/AppImageCommunity/AppImageUpdate/archive/refs/tags/2.0.0-alpha-1-20251018.tar.gz
+  [zsync2-20250926.tar.gz]=https://github.com/AppImageCommunity/zsync2/archive/refs/tags/2.0.0-alpha-1-20250926.tar.gz
+  [curl-8.24.0.tar.xz]=https://curl.se/download/curl-8.24.0.tar.xz
+  [openssl-3.5.10.tar.gz]=https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+  [libgpg-error-1.62.tar.bz2]=https://gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.62.tar.bz2
+  [libassuan-3.0.2.tar.bz2]=https://gnupg.org/ftp/gcrypt/libassuan/libassuan-3.0.2.tar.bz2
+  [libgcrypt-1.12.5.tar.bz2]=https://gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.12.5.tar.bz2
+  [gpgme-2.3.1.tar.bz2]=https://gnupg.org/ftp/gcrypt/gpgme/gpgme-2.3.1.tar.bz2
+  [cpr-1.15.1.tar.gz]=https://github.com/libcpr/cpr/archive/refs/tags/1.15.1.tar.gz
+  [json-3.12.0.tar.xz]=https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  [argagg-0.4.7.tar.gz]=https://github.com/vietjtnguyen/argagg/archive/refs/tags/0.4.7.tar.gz
+  [libappimage-d326d15.tar.gz]=https://github.com/AppImageCommunity/libappimage/archive/d326d15c8a9299d3f135be8282f6545b32805996.tar.gz
 )
 declare -A AI_SHA=(
   [bubblewrap-0.13.1.tar.xz]=0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
   [xdg-dbus-proxy-0.1.9.tar.xz]=5450dda586ec3bb3ca709d311e845487883faa3b09cf562608d7e84f4311dced
   [ffmpeg-8.1.4.tar.xz]=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
   [zsync-0.6.3.tar.bz2]=293b6191821641d3ed6248206f8f9df0bf46e6ee2cf8b4dd97cfd1d5909edb9a
+  [pcsc-lite-2.5.5.tar.xz]=388142b5908763afacbe8fff25f50f025c30a45697e1314e0a113f2e7e6eee4d
   [runtime-x86_64-20251108]=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+  [AppImageUpdate-20251018.tar.gz]=d0781b40d2383014830e758a71e4f4957503b0a168edfef7b246e0152468c9f5
+  [zsync2-20250926.tar.gz]=7a24a9ce812e1ae10e8eb75cde576870412633da51c7df60124404f9b2f8254c
   [runtime-aarch64-20251108]=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+  [curl-8.24.0.tar.xz]=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
+  [openssl-3.5.10.tar.gz]=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+  [libgpg-error-1.62.tar.bz2]=d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7
+  [libassuan-3.0.2.tar.bz2]=d2931cdad266e633510f9970e1a2f346055e351bb19f9b78912475b8074c36f6
+  [libgcrypt-1.12.5.tar.bz2]=e44f3071bd66b6b06b7982af42bef28001984f7ea240f9fa74b575202686cbdd
+  [gpgme-2.3.1.tar.bz2]=2bf94e0e677e5a8fc31f79dd323f91c5416b36fb851058bc1e8bce39f2642434
+  [cpr-1.15.1.tar.gz]=c2fc62a030c4ca5d7c3517e8068531297f938bf4ab52bf951d4fc9bbc9222716
+  [json-3.12.0.tar.xz]=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+  [argagg-0.4.7.tar.gz]=5e740b904128eb2716750c72f19d33da49d904d34f1734f7e9113e9943cf3f7c
+  [libappimage-d326d15.tar.gz]=0ce896192bd0de43f3125faae47159e6d6c8e0d7ff48e3db153f945f37397a13
 )

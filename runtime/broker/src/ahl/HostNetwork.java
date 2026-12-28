@@ -36,7 +36,7 @@ final class HostNetwork {
 
     static final String NM = "org.freedesktop.NetworkManager", NMP = "/org/freedesktop/NetworkManager";
     boolean netlink;
-    volatile List<State> nets = List.of();
+    volatile List<State> nets;   // null: not read yet
 
     static String gdbus(String... a) {
         List<String> cmd = new ArrayList<>(List.of("gdbus", "call"));
@@ -66,26 +66,70 @@ final class HostNetwork {
     static int num(Object v) { return v instanceof Number ? ((Number) v).intValue() : -1; }
     static String str(Object v) { return v instanceof String && !((String) v).isEmpty() ? (String) v : null; }
 
+    /** The networks now. What does not answer keeps the state known of it, and is read again soon: only a network that has gone may end the apps' connections over it, as a device's Wi-Fi keeps its agent until it is disconnected. */
     List<State> read() {
         List<State> r = new ArrayList<>();
         Map<String, Object> nm;
         try {
             if (bus == null) bus = Dbus.system();
             nm = bus.getAll(NM, NMP, NM);
-        } catch (Dbus.Error e) { netlink = true; return readKernel(); }
+        } catch (Dbus.Error e) {
+            netlink = e.name.endsWith(".AccessDenied") || !running();   // (refused to AHL: as without it)
+            if (netlink) return readKernel();
+            D.warn("broker: net: NetworkManager does not answer, the networks stay as they are: " + e);
+            again();
+            return nets != null ? nets : readKernel();
+        }
         netlink = false;
-        try {
-            int st = num(nm.get("State")), conn = num(nm.get("Connectivity"));
-            if (st < 50) return r;
-            String primary = str(nm.get("PrimaryConnection"));
-            List<Object> active = new ArrayList<>(list(nm.get("ActiveConnections")));
-            if (primary != null && !primary.equals("/") && !active.contains(primary)) active.add(0, primary);
-            for (Object ac : active) {
-                State s = readActive((String) ac, ac.equals(primary), st, conn, num(nm.get("Metered")));
-                if (s != null) { s.checkUri = str(nm.get("ConnectivityCheckUri")); r.add(s); }
+        int st = num(nm.get("State")), conn = num(nm.get("Connectivity"));
+        if (st < 50) return r;
+        String primary = str(nm.get("PrimaryConnection"));
+        List<Object> active = new ArrayList<>(list(nm.get("ActiveConnections")));
+        if (primary != null && !primary.equals("/") && !active.contains(primary)) active.add(0, primary);
+        for (Object ac : active) {
+            State s;
+            try { s = readActive((String) ac, ac.equals(primary), st, conn, num(nm.get("Metered"))); }
+            catch (Dbus.Error | java.net.UnknownHostException e) {
+                if (!active((String) ac)) continue;   // it ended since the list was made
+                D.warn("broker: net: " + ac + " not read, stays as it is: " + e);
+                s = known((String) ac);
+                again();
             }
-        } catch (Dbus.Error | java.net.UnknownHostException e) { D.warn("broker: net: " + e); }
+            if (s != null) { s.checkUri = str(nm.get("ConnectivityCheckUri")); r.add(s); }
+        }
         return r;
+    }
+
+    private State known(String path) {
+        if (nets != null) for (State s : nets) if (path.equals(s.path)) return s;
+        return null;
+    }
+
+    /** NetworkManager is on the bus */
+    private boolean running() {
+        try { return bus != null && Boolean.TRUE.equals(bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s", NM)[0]); }
+        catch (Dbus.Error e) { return false; }
+    }
+
+    /** NetworkManager has the active connection, also one that does not answer */
+    private boolean active(String path) {
+        try {
+            int st = num(bus.getAll(NM, path, NM + ".Connection.Active").get("State"));
+            return st < 0 || st == 2;
+        } catch (Dbus.Error e) { return !e.name.matches(".*\\.Unknown(Object|Method|Interface)"); }
+    }
+
+    private static final int AGAIN_S = 5;
+    private static final java.util.concurrent.ScheduledExecutorService AGAIN = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "networks again"); t.setDaemon(true); return t; });
+    private boolean waits;
+    private synchronized void again() {
+        if (waits) return;
+        waits = true;
+        AGAIN.schedule(() -> {
+            synchronized (this) { waits = false; }
+            try { check(); } catch (RuntimeException e) { D.warn("broker: net: " + e); }
+        }, AGAIN_S, TimeUnit.SECONDS);
     }
     State readActive(String path, boolean primary, int st, int conn, int managerMetered) throws Dbus.Error, java.net.UnknownHostException {
         Map<String, Object> ac = bus.getAll(NM, path, NM + ".Connection.Active");

@@ -52,6 +52,10 @@ final class SystemServices {
         else D.log("system services: " + pkg + " not " + (there ? "shown" : "hidden"));
     }
 
+    /** The steps no app runs without, or none safely (permissions, the lock): as on a device, where system_server ends, one that fails ends the world. Another is only reported. */
+    private static final java.util.Set<String> NEEDED = java.util.Set.of("ctx", "zygote", "compat", "installer", "urigrants", "access", "atms", "ams", "power",
+            "display", "phase_display", "pms", "users", "setsys", "overlay", "resources", "providers", "content", "alarm", "input", "wms", "locksettings", "ready", "boot");
+
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");
         List<String> want = new java.util.ArrayList<>();
@@ -64,7 +68,7 @@ final class SystemServices {
         int natives = (int) lines.stream().filter(w -> w[0].equals("native")).count(), all = natives + want.size(), done = 0;
         DesktopDensity.start();
         for (String[] w : lines) {
-            if (w[0].equals("standin")) Broker.SERVICES.put(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3])));
+            if (w[0].equals("standin")) { Broker.own(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3]))); if (w[1].contains("/")) Hals.standIn(w[1]); }
             else if (w[0].equals("native")) { Splash.tell("services " + ++done + " " + all + " native service " + w[1]); Hals.startNative(w[1]); }
         }
         // as ZygoteInit.prefetchStandaloneSystemServerJars: the standalone jars' class loaders, which SystemServerClassLoaderFactory makes none of later (startServiceFromJar: statsd)
@@ -97,6 +101,7 @@ final class SystemServices {
                 D.log("system services: step " + n + " ok " + (System.nanoTime() - s0) / 1000000 + " ms");
             } catch (Throwable e) {
                 D.warn("system services: step " + n + " FAILED " + (System.nanoTime() - s0) / 1000000 + " ms: " + android.util.Log.getStackTraceString(e));
+                if (NEEDED.contains(n)) throw new IllegalStateException("Android's service step \"" + n + "\" failed, without which nothing runs: the world ends", e);
             }
             w.cancel(false);
         }
@@ -178,7 +183,10 @@ final class SystemServices {
                 webView = ssm.startService(com.android.server.webkit.WebViewUpdateService.class);
         });
         steps.put("rollback", () -> ssm.startService(com.android.server.rollback.RollbackManagerService.class));
-        steps.put("tombstones", () -> ssm.startService(com.android.server.os.NativeTombstoneManagerService.class));
+        steps.put("tombstones", () -> {
+            ssm.startService(com.android.server.os.NativeTombstoneManagerService.class);
+            Crashes.serve();
+        });
         steps.put("gpu", () -> ssm.startService("com.android.server.gpu.GpuService"));
         steps.put("keyattestation", () -> {
             ssm.updateOtherServicesStartIndex();   // startOtherServices begins: from here on a further user's start runs in parallel
@@ -474,6 +482,7 @@ final class SystemServices {
                 try { hardwarePackages(); }
                 catch (Throwable e) { D.warn("system services: packages of hardware: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
+                ams.startObservingNativeCrashes();
                 try { ams.setAppOpsPolicy(new com.android.server.policy.AppOpsPolicy(ctx)); }
                 catch (Throwable e) { D.warn("system services: app ops policy: " + android.util.Log.getStackTraceString(e)); }
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
@@ -528,6 +537,9 @@ final class SystemServices {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
                     "activity_manager", "no_kill_cached_processes_post_boot_completed_duration_millis", "0", false);
+            // No download of the list of certificate logs (Certificate Transparency): Google no longer updates the format this Android reads, Conscrypt takes no list older than 70 days. CertificateTransparencyService reads the flag at boot completed.
+            call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
+                    "network_security", "CertificateTransparencyLogList__service_enabled", "false", false);
             ams.bootAnimationComplete();
             DesktopIdle.beforeBoot(ctx);
             java.lang.reflect.Method m = com.android.server.am.ActivityManagerService.class.getDeclaredMethod("ensureBootCompleted");
@@ -578,6 +590,22 @@ final class SystemServices {
         call("android.tracing.perfetto.Producer", "init", new Class<?>[] {ia},
                 ia.getConstructor(int.class, int.class).newInstance(ia.getField("PERFETTO_BACKEND_SYSTEM").getInt(null), 4 * 1024));
         android.os.SystemProperties.set("sys.system_server.start_count", "1");
+    }
+
+    /** WindowManager's display is on, at the latest after its boot timeout of 30 s. A task's surface made before has no bounds (Task.updateSurfaceSize): its window would be as large as the display. */
+    private static volatile boolean displayOn;
+    static void awaitDisplay() throws ReflectiveOperationException, InterruptedException {
+        if (displayOn) return;
+        java.lang.reflect.Method m = atm.getClass().getDeclaredMethod("getTransitionController");
+        m.setAccessible(true);
+        Object transitions = m.invoke(atm);
+        java.lang.reflect.Field waiting = transitions.getClass().getDeclaredField("mIsWaitingForDisplayEnabled");
+        waiting.setAccessible(true);
+        long t0 = System.nanoTime();
+        int i = 0;
+        for (; i < 7000 && waiting.getBoolean(transitions); i++) Thread.sleep(5);
+        if (!displayOn) D.log("system services: " + (i < 7000 ? "the display is on" : "the display is not on") + " after " + D.ms(t0) + " ms");
+        displayOn = true;
     }
 
     /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */

@@ -9,15 +9,17 @@ connection for each device (Settings), ActivateConnection; the radio switch Wire
 connection ends, on again, it is active again. A state may carry "+portal" (NetworkManager's connectivity check finds a
 captive portal: Connectivity 2), "+metered" (the active devices metered: Metered 1) and "+radiooff" (WirelessEnabled off
 from the desktop's switch; a state without it turns it on again) and "+nowifi" (a desktop without a Wi-Fi device: GetDevices
-without wlan0, its saved connection stays, as NetworkManager keeps one; with "ethernet" only). An active connection has a DHCPv4 lease (DHCP4Config).
+without wlan0, its saved connection stays, as NetworkManager keeps one; with "ethernet" only), "+gone" (the first of the
+active connections it names ended meanwhile: no such object) and "+silent" (the manager's properties are not answered). An active connection has a DHCPv4 lease (DHCP4Config).
 usage: nmfake.py CONTROLFILE [host]"""
-import os, socket, subprocess, sys
+import ctypes, os, signal, socket, subprocess, sys
 from gi.repository import Gio, GLib
 
 ctl = sys.argv[1]
 open(ctl, 'w').write('ethernet\n')
 # AHL_FAKE_BUS: on that bus (the system bus of another fake), else on a bus of its own
 addr = os.environ.get('AHL_FAKE_BUS')
+ctypes.CDLL(None).prctl(1, signal.SIGTERM)   # PR_SET_PDEATHSIG: with the script that started it, whatever its end, and its bus with it (below)
 bus = None if addr else subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1', '--address=unix:path=' + ctl + '.bus'],
                                          stdout=subprocess.PIPE, text=True)
 addr = addr or bus.stdout.readline().strip()
@@ -68,7 +70,7 @@ def mgr_props():
             'Metered': GLib.Variant('u', (1 if 'metered' in flags() else s['metered']) if s else 0), 'PrimaryConnection': GLib.Variant('o', s['ac'] if s else '/'),
             'PrimaryConnectionType': GLib.Variant('s', s['type'] if s else ''),
             'ConnectivityCheckUri': GLib.Variant('s', 'http://nmcheck.example.test/check_network_status.txt'),
-            'ActiveConnections': GLib.Variant('ao', [STATES[k]['ac'] for k in active()])}
+            'ActiveConnections': GLib.Variant('ao', [P + '/ActiveConnection/9'] * ('gone' in flags()) + [STATES[k]['ac'] for k in active()])}
 
 def saved(s):   # its saved connection (Settings.Connection)
     return P + '/Settings/%d' % s['n']
@@ -135,6 +137,7 @@ def changed():   # the manager's and the devices' properties
         conn.emit_signal(None, d, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
                          GLib.Variant('(sa{sv}as)', (NM + '.Device', {k: props(d, '')[k] for k in ('State', 'ActiveConnection', 'Metered')}, [])))
 
+unanswered = []   # kept: an invocation that goes without an answer is one
 def call(c, sender, path, iface, method, params, inv):
     if method == 'Set':   # only the radio switch (polkit would ask; here it is allowed)
         if path != P or params.unpack()[1] != 'WirelessEnabled':
@@ -143,6 +146,9 @@ def call(c, sender, path, iface, method, params, inv):
         print('radio', radio[0], flush=True)
         inv.return_value(None)
         return changed()
+    if path == P and 'silent' in flags():
+        print('not answered: silent', flush=True)
+        return unanswered.append(inv)
     p = props(path, params.unpack()[0])
     if method == 'GetAll':
         inv.return_value(GLib.Variant('(a{sv})', (p,)))
