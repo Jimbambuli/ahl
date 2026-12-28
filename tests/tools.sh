@@ -72,7 +72,10 @@ chk "make-ahl linux check: the missing programs and the distribution's command" 
 chk "every line of data/packages.txt has a name for each of the five" '! grep -v "^#" $R/data/packages.txt | awk "NF != 7 {print; bad = 1} END {exit !bad}"'
 half() { mkdir -p $W/half/data; ln -sfn $R/broker $W/half/broker; echo "linux $1 x" > $W/half/components.txt; echo $2 > $W/half/data/version; ahl AHL_TREE=$W/half AHL_COMMAND=/usr/bin/ahl bash $R/broker/ahl --version; }
 chk "an AHL of two versions does not start, and says which" '! half 1.0 1.1 2> $W/e && grep -q "Linux part 1.0, the Android part 1.1" $W/e && half 1.1 1.1'
-chk "a package's updates come with the system" '(set +e; W=$W/upd; mkdir -p $W; AHL_RUN=$W T=$W CLI= AHL_COMMAND=/usr/bin/ahl; . $R/broker/update.sh; updates_serve; grep -qx "state system" $W/updates && [ ! -e $W/update.fifo ])'
+sed -n '/^settled() /p; /^version() /p' $R/broker/ahl > $W/settled.sh; printf '#!/bin/sh\necho "$@" > %s/upd/called\n' $W > $W/bin/newahl; chmod 755 $W/bin/newahl
+chk "a package's updates come with the system; its files replaced below a running AHL: once they are settled the new command is called" '(set +e; W=$W/upd; mkdir -p $W; echo "linux 1" > $W/components.txt
+  AHL_RUN=$W T=$W CLI= AHL_COMMAND=${W%/upd}/bin/newahl; . ${W%/upd}/settled.sh; . $R/broker/update.sh; updates_serve & p=$!; sleep 2; grep -qx "state system" $W/updates && [ ! -e $W/update.fifo ] && [ ! -e $W/called ] || exit 1
+  echo "linux 2" > $W/c; mv $W/c $W/components.txt; for i in $(seq 30); do [ ! -e $W/called ] || break; sleep 1; done; kill $p; [ "$(cat $W/called)" = boot ])'
 
 # the data directory's layout
 settle() { ( . $R/broker/layout.sh; ahl_settle $W/data ); }

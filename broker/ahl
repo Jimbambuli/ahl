@@ -39,7 +39,10 @@ tell_desktop() { gdbus call --session --dest org.freedesktop.Notifications --obj
 # the scripts and the sandboxes take paths without spaces only: said before anything is made there
 case $T in *[[:space:]]*) NO="AHL cannot run from $T: a path with a space. $([ -z "$AHL_CLI" ] || echo "Give the AppImage a name without one: ${AHL_CLI##*/}")";; esac
 # an AHL put together of two packages (make-ahl install): both of the same version
-LINUX=$(sed -n 's/^linux \([^ ]*\) .*/\1/p' $T/components.txt 2> /dev/null) VERSION=$(cat $T/data/version 2> /dev/null || echo unknown)
+parts() { LINUX=$(sed -n 's/^linux \([^ ]*\) .*/\1/p' $T/components.txt 2> /dev/null) VERSION=$(cat $T/data/version 2> /dev/null || echo unknown); }
+# the package manager is done with a package's files: none is new any more
+settled() { local i; for i in $(seq 120); do [ -n "$(find $T -newerct '5 seconds ago' -print -quit 2> /dev/null)" ] || return 0; sleep 1; done; }
+parts; [ -z "$LINUX" ] || [ "$LINUX" = "$VERSION" ] || { settled; parts; }
 [ -z "$LINUX" ] || [ "$LINUX" = "$VERSION" ] || NO="AHL cannot start: its two parts are of different versions, the Linux part $LINUX, the Android part $VERSION. Install both in the same version."
 case ${AHL_HOME:-$D} in *[[:space:]]*) NO="AHL's data cannot be in ${AHL_HOME:-$D}: a path with a space (AHL_HOME names another directory)";; esac
 [ -z "$NO" ] || { echo "ahl: $NO" >&2; [ -t 2 ] || tell_desktop "$NO"; exit 1; }
@@ -200,12 +203,28 @@ current() {
     running || { echo "ahl: AHL was updated; the Android services start anew (as after a restart: background work, alarms and jobs too)" >&2; return 1; }
     launch broker-next
   fi
+  [ -z "$AHL_COMMAND" ] || { replaced; return 1; }
   echo "ahl: AHL was updated; until all apps are closed (or: ahl stop) the previous version goes on" >&2
+}
+
+# Unlike an AppImage's, a package's files are replaced below the world that runs: its open apps go on, but whatever started in it now would be of two versions.
+# So nothing does: it restarts if the user says so, else once its last app is closed (broker-next)
+replaced() {
+  local r=0 m="AHL was updated and has to restart before it opens an app: close the open apps, or run: ahl stop"
+  exec 9>&- 8>&-   # (nobody waits for the answer)
+  if [ -z "$TELL" ] || [ -t 2 ]; then [ -t 2 ] || tell_desktop "$m"; failed 1 "$m"; fi
+  window "need updated" || r=$?
+  [ $r = 10 ] || { echo "ahl: $m" >&2; [ $r = 0 ] || tell_window "$m"; exit 1; }
+  exec 8> $W/start.lock; flock 8
+  if [ "$(cat $W/run/version 2> /dev/null)" != "$(version)" ]; then rm -f $W/run/update; end_broker
+    for r in $(seq 100); do flock -n $W/run/next.lock true && ! running && break; sleep 0.1; done; fi   # (broker-next had waited, and ends)
+  exec 9> $W/run/cmd.lock; flock -s 9
 }
 
 # the broker (start_broker): the lock is its own, held as long as it runs
 run_broker() {
   local v sound=
+  [ -z "$AHL_COMMAND" ] || settled
   # PulseAudio for the sound where there is no PipeWire, or beside one that has only the cameras and the screen: its server says who it is
   # (PipeWire's own says so; one that does not answer plays nothing). Not where the caller named the sound (AHL_PIPEWIRE; empty: none).
   if [ -z "${AHL_PIPEWIRE+set}" ]; then
@@ -253,9 +272,11 @@ removal() {
   uninstall $u || true; exec 7>&-   # (AHL has ended, whether the window is still open or not)
   [ -z "$FILE_LEFT" ] || window "removed $FILE_LEFT" || tell_desktop "AHL is removed. You can now delete the file $FILE_LEFT"
 }
+# holders FD FILE: the processes that have it open as that
+holders() { local f; for f in /proc/[0-9]*/fd/$1; do [ ! $f -ef $2 ] || { f=${f#/proc/}; echo ${f%%/*}; }; done; }
 # one that hangs: the processes holding its lock (fd 7) and all in its sandbox
 kill_broker() {
-  local p= f; for f in /proc/[0-9]*/fd/7; do [ ! $f -ef $W/broker.lock ] || { f=${f#/proc/}; p+=" ${f%%/*}"; }; done
+  local p; p=$(holders 7 $W/broker.lock)
   [ -z "$p" ] || { echo "ahl: the broker does not answer, killed" >&2; kill -9 $p 2> /dev/null || true; }
 }
 
@@ -352,13 +373,18 @@ failed() {
 
 # end the broker and its apps; 1: it still runs
 stop_broker() {
-  local i c
   exec 8> $W/start.lock; flock 8   # not while one starts
   rm -f $W/run/update   # no new version takes over
-  if running; then cmd shutdown > /dev/null & c=$!   # its apps end with it (box.sh)
-    for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
-    kill $c 2> /dev/null || true; fi
+  ! running || end_broker
   ! running
+}
+end_broker() {   # its apps end with it (box.sh)
+  local i c=
+  # one of another version does not understand this one's shell: as at the session's end (ahl.SessionEnd)
+  if [ "$(cat $W/run/version 2> /dev/null)" = "$(version)" ]; then cmd shutdown > /dev/null & c=$!
+  else c=$(holders 6 $W/run/alive.lock); [ -z "$c" ] || kill -TERM $c 2> /dev/null || true; c=; fi
+  for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
+  [ -z "$c" ] || kill $c 2> /dev/null || true
 }
 # uninstall keep|purge: (no broker runs) what AHL made on the desktop goes, only what calls this AHL; purge: its data too. FILE_LEFT: the AppImage
 uninstall() {
