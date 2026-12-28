@@ -93,6 +93,8 @@ CredentialManager
 # the verifier of App Links (aosp_product.mk): asks a web site whether it belongs to an app that claims its links; without it no
 # app is ever verified and a link from app to app opens the browser
 StatementService privapp_whitelist_com.android.statementservice
+# the boot image relocated once per start of the world, for every process (art relocate-boot-image; broker/device-world.sh)
+relocate_boot_image
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
 # the platform's overlays (handheld_product.mk: the navigation bar's modes and transparency, display cutouts, fonts, the notes

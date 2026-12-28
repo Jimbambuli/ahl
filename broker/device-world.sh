@@ -278,7 +278,7 @@ render_server_ready $V/venus || exit 1
 { timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || { r=$?; log "gles: not asked (rc $r)"; [ $r != 1 ] || : > $V/gles.none; }; } & GPU+=" $!"
 # The build compiles the boot classpath and system_server for ART's collector on userfaultfd. Where the kernel has none (Alpine's for x86-64) ART takes another one and leaves that code out:
 # AOSP's odrefresh then compiles it for this kernel, once, as odsign has it do on a device; it sees by itself when an update of AHL makes it old
-unset AHL_BOOT_IMAGE; BI=$AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; [ ! -L $BI ] || rm $BI
+unset AHL_BOOT_IMAGE; BO=(); BI=$AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; [ ! -L $BI ] || rm $BI
 if $N/bin/ahl_check kernel 2> /dev/null | grep -qx "userfaultfd no"; then
   t=$(date +%s%N); mkdir -p $BI $AHL_SYS/misc/odrefresh
   odr() { local r=0; "${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/odrefresh "$@" 2>> $AHL_LOG/device.log || r=$?; return $r; }
@@ -292,7 +292,13 @@ if $N/bin/ahl_check kernel 2> /dev/null | grep -qx "userfaultfd no"; then
   if [ $r = 0 ]; then export AHL_BOOT_IMAGE=1; "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
     log "boot image: ready after $(( ($(date +%s%N) - t) / 1000000 )) ms, $(du -sm $BI | cut -f1) MB"
   else log "boot image: odrefresh: rc $r"; fi
-else rm -rf --one-file-system $BI; fi
+else   # one of this start in a view, relocated at a random address: the broker and every zygote load it as it is and share its pages; else each would relocate its own
+  rm -rf --one-file-system $BI; mkdir -p ${AHL_VIEW}boot ${BI%/*}; ln -s ${AHL_VIEW}boot $BI; t=$(date +%s%N)
+  if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /system/bin/relocate_boot_image /data/misc/apexdata/com.android.art/dalvik-cache 2>> $AHL_LOG/device.log) && [ -n "$AHL_BOOT_IMAGE" ]; then
+    export AHL_BOOT_IMAGE; BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate); "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
+    log "boot image: relocated in $(( ($(date +%s%N) - t) / 1000000 )) ms"
+  else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
+fi
 # as init.rc: SurfaceFlinger keeps its shaders there, and waits 5 s for this property
 "${E0[@]}" /system/bin/setprop service.sf.cache_dir_available 1 || log "SurfaceFlinger's shader cache: setprop: rc $?"
 # every process finds the service manager socket at the same path, fd 5; the broker is the service manager itself, its fd 5 only marks the path
@@ -330,7 +336,7 @@ PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:ods
 ( flock 6; exec env -u LD_LIBRARY_PATH "${ID[1]}" ${ID[0]}:/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=$([ ! -d $T/bin ] || echo $T/bin:)/usr/bin:/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
-  /system/bin/app_process64 -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
+  /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; trap : TERM   # SIGTERM (to all at a session's end): the wait returns, the broker writes and ends as below
 wait -n $bp $PS || true
 # a reboot of the world (AHL Settings' «Restart»: sys.powerctl "reboot,REASON"): ahl starts it anew after this one
