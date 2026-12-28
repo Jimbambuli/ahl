@@ -218,8 +218,9 @@ ahl_gles_version
 com.android.hardware.audio
 # AOSP's media services: mediaserver (media.player, the codec list; its framework manifest fragment
 # declares the software Codec2 store), mediaextractor (media.extractor, the extractors of the APEX com.android.media); the
-# software codecs' service media.swcodec is in the APEX com.android.media.swcodec (above)
-mediaserver mediaextractor
+# software codecs' service media.swcodec is in the APEX com.android.media.swcodec (above); mediaserver has the codec list made by
+# mediacodeclist_generator, a lazy service (media.codeclist.generator)
+mediaserver mediaextractor mediacodeclist_generator
 android.hardware.power-service.example
 # AOSP's ClearKey plugin of MediaDrm as goldfish has it: a lazy HAL (IDrmFactory/clearkey), started when an app asks for it
 android.hardware.drm-service-lazy.clearkey
@@ -287,6 +288,7 @@ PacProcessor ProxyHandler
 # world ends the build): absent PATTERN,PATTERN REASON (* matches also /). Services: data/system-services.txt
 absent */oat/* compiled code of a jar or app named below; of the world's own it is there
 absent vendor/*_dlkm/*,vendor/etc/aconfig_flags.pb partitions of kernel modules; what developers read
+absent vendor/etc/NOTICE.xml.gz,vendor/etc/linker.config.pb the licences are in the list of the world (tools/licenses.py); no part of /vendor offers its libraries to others (PRODUCT_VENDOR_LINKER_CONFIG_FRAGMENTS is empty)
 # --- the kernel, storage and start of a device
 absent system/bin/init,system/bin/ueventd,system/bin/watchdogd,system/bin/servicemanager,system/bin/hwservicemanager,system/bin/hw/android.system.suspend-service,system/system_ext/bin/hw/android.hidl.allocator@1.0-service,system/system_ext/bin/hwservicemanager,system/system_ext/etc/vintf/manifest/android.hidl.allocator@1.0-service.xml,system/system_ext/lib64/hw/android.hidl.memory@1.0-impl.so init's and the service managers' roles are AHL's (device-world.sh, ahl.Broker, ahl.Hals)
 absent system/etc/init/*,system/system_ext/etc/init/*,system/system_ext/etc/gsi/*,system/etc/ueventd.rc,system/etc/fstab.postinstall init's scripts of services the world does not start; those it starts are there (data/system-services.txt)
@@ -301,7 +303,7 @@ absent system/bin/prng_seeder,system/bin/boringssl_self_test64,system/bin/credst
 absent system/etc/bpf/*,system/etc/kernel/*,system/etc/cgroups.json,system/etc/task_profiles.json,system/etc/fs_config_*,system/*/etc/fs_config_*,system/etc/passwd,system/etc/group,system/*/etc/passwd,system/*/etc/group,system/lib/modules,system/vendor,system/bin/kcmdlinemodprobe,system/bin/modprobe,system/etc/hal_uuid_map_config.xml BPF programs, cgroups, file owners and kernel modules, which no sandbox sets (the task profiles without actions: components/device.sh); passwd and group name vendors' ids: none
 # --- developers' tools and the maker's statistics
 absent system/bin/abb,system/bin/telecom,system/framework/telecom.jar,system/bin/uinput,system/framework/uinput.jar,system/lib64/libuinputcommand_jni.so,system/bin/run-as only in a CTS test world (components/device.sh: test/)
-absent system/bin/hid,system/framework/hid.jar,system/lib64/libhidcommand_jni.so,system/bin/screenrecord,system/bin/vr,system/framework/vr.jar,system/bin/bmgr,system/framework/bmgr.jar,system/bin/bu,system/framework/bu.jar,system/bin/dpm,system/bin/requestsync,system/framework/requestsync.jar,system/bin/abx*,system/bin/xml2abx,system/framework/abx.jar,system/bin/service,system/bin/aflags,system/bin/flags_health_check,system/bin/bzip2,system/bin/evemu-record,system/bin/mediacodeclist_generator commands of adb's shell for a developer; no app runs them
+absent system/bin/hid,system/framework/hid.jar,system/lib64/libhidcommand_jni.so,system/bin/screenrecord,system/bin/vr,system/framework/vr.jar,system/bin/bmgr,system/framework/bmgr.jar,system/bin/bu,system/framework/bu.jar,system/bin/dpm,system/bin/requestsync,system/framework/requestsync.jar,system/bin/abx*,system/bin/xml2abx,system/framework/abx.jar,system/bin/service,system/bin/aflags,system/bin/flags_health_check,system/bin/bzip2,system/bin/evemu-record commands of adb's shell for a developer; no app runs them
 absent system/bin/atrace,system/bin/perfetto,system/bin/trace*,system/bin/trigger_perfetto,system/bin/heapprofd,system/bin/alloctop,system/bin/simpleperf*,system/bin/gpu_counter_producer,system/bin/procrank,system/bin/librank,system/bin/showmap,system/bin/dmabuf_dump,system/bin/schedtest,system/bin/sfdo,system/bin/pintool,system/bin/ldd,system/bin/lshal,system/bin/logwrapper,system/bin/secilc,system/bin/cpu-target-features,system/etc/perfetto/*,system/etc/ftrace_synthetic_events.conf,system/bin/bpftool,system/bin/cpustatsd,system/bin/profcollectctl,system/bin/profcollectd,system/etc/tracing_descriptors.gz tracing and measuring: need root or traced, which does not run here
 absent system/bin/debuggerd,system/bin/pbtombstone,system/bin/dumpstate,system/bin/bugreport*,system/bin/incident*,system/framework/incident-helper-cmd.jar crash dumps and bug reports of a device
 absent system/etc/aconfig_flags.pb,system/*/etc/aconfig_flags.pb,system/etc/build_flags.json,system/*/etc/build_flags.json,system/etc/dirty-image-objects,system/*/etc/*.protolog.pb,system/etc/default_screenshot.png,system/etc/media_profiles_V1_0.dtd what build and developers read; the flags' values are in etc/aconfig
