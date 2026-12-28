@@ -314,6 +314,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateBack() {
         boolean over = panes.isSlideable();
+        // SlidingPaneLayout leaves the list visible under the page: Tab and screen readers would go to it
+        View list = findViewById(R.id.list_pane);
+        if (!over) list.setVisibility(View.VISIBLE);
+        else if (panes.isOpen()) list.setVisibility(View.INVISIBLE);
         boolean can = pages.size() > 1 || (over && panes.isOpen());
         back.setEnabled(can);
         findViewById(R.id.back).setVisibility(can ? View.VISIBLE : View.GONE);
