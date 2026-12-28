@@ -15,8 +15,7 @@ import java.util.Locale;
 
 /** The desktop's settings that a device's user sets in Android's Settings: the broker sets them through the same AOSP interfaces as the Settings app, so the system services do and send what they do on a device. */
 final class DesktopState {
-    static final String TIMEDATE = "org.freedesktop.timedate1", TIMEDATE_PATH = "/org/freedesktop/timedate1",
-            APPEARANCE = "org.freedesktop.appearance";
+    static final String TIMEDATE = "org.freedesktop.timedate1", TIMEDATE_PATH = "/org/freedesktop/timedate1";
     private final Context ctx;
 
     private DesktopState(Context ctx) { this.ctx = ctx; }
@@ -105,18 +104,13 @@ final class DesktopState {
         return r;
     }
 
+    /** at each read of the Settings portal, also one that answers late or starts anew */
     private void darkTheme() {
-        Dbus bus;
-        try { bus = Dbus.session(); } catch (Dbus.Error e) { D.warn("broker: desktop state: no session bus, no dark theme of the desktop: " + e.getMessage()); return; }
-        bus.subscribe(Portal.NAME, Portal.PATH, DesktopLook.SETTINGS, "SettingChanged", (p, i, m, a) -> {
-            if (APPEARANCE.equals(a[0]) && "color-scheme".equals(a[1])) night(a[2]);
-        });
-        try { night(bus.call(Portal.NAME, Portal.PATH, DesktopLook.SETTINGS, "ReadOne", "ss", APPEARANCE, "color-scheme")[0]); }
-        catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop state: no color scheme from the Settings portal: " + e.getMessage()); }
+        DesktopLook.listen(() -> night(DesktopLook.appearance("color-scheme")), 0);
+        night(DesktopLook.appearance("color-scheme"));
     }
 
     private synchronized void night(Object scheme) {
-        if (scheme instanceof Dbus.Var) scheme = ((Dbus.Var) scheme).value;
         if (!(scheme instanceof Number)) return;
         int mode = ((Number) scheme).intValue() == 1 ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO;
         String desk = mode == UiModeManager.MODE_NIGHT_YES ? "1" : "0";

@@ -81,6 +81,12 @@ final class DesktopLook {
         return textSize() >= 0;
     }
 
+    /** A key of the appearance namespace, null: the portal tells it not, or did not answer yet (textSize below 0) */
+    static synchronized Object appearance(String key) {
+        Object v = ns(ALL, APPEARANCE).get(key);
+        return v instanceof Dbus.Var ? ((Dbus.Var) v).value : v;
+    }
+
     /** The desktop's text size in logical pixels, 0: it tells none, below 0: the portal did not answer yet */
     static synchronized float textSize() { return textSize; }
 
@@ -93,9 +99,12 @@ final class DesktopLook {
             if (b == null) {
                 b = Dbus.session();
                 b.subscribe(Portal.NAME, Portal.PATH, SETTINGS, "SettingChanged", (p, i, m, a) -> set((String) a[0], (String) a[1], a[2]));
+                boolean[] seen = {false};   // a portal that starts anew, not the one asked here
+                b.watch(Portal.NAME, false, present -> { if (present && seen[0]) again(); seen[0] = true; });
                 synchronized (DesktopLook.class) { bus = b; }
             }
-            Map<Object, Object> all = (Map<Object, Object>) b.call(Portal.NAME, Portal.PATH, SETTINGS, "ReadAll", "as",
+            // as long as it takes: a portal that hangs may answer later, and one that ends fails the call
+            Map<Object, Object> all = (Map<Object, Object>) b.callLong(Portal.NAME, Portal.PATH, SETTINGS, "ReadAll", "as",
                     List.of(APPEARANCE, GNOME, GNOME_WM, KDE + "*"))[0];
             synchronized (DesktopLook.class) {
                 ALL.clear();
@@ -110,15 +119,21 @@ final class DesktopLook {
         make(what == null ? "read" : "changed " + what);
     }
 
+    private static void again() {
+        synchronized (DesktopLook.class) {
+            if (queued) return;
+            queued = true;
+        }
+        READ.execute(DesktopLook::read);
+    }
+
     private static void set(String ns, String key, Object v) {
         if (!ns.equals(APPEARANCE) && !ns.equals(GNOME) && !ns.equals(GNOME_WM) && !ns.startsWith(KDE)) return;
         synchronized (DesktopLook.class) {
             ALL.computeIfAbsent(ns, x -> new TreeMap<>()).put(key, v);
             told = told == null ? ns + " " + key : told + ", " + ns + " " + key;
-            if (queued) return;
-            queued = true;
         }
-        READ.execute(DesktopLook::read);
+        again();
     }
 
     private static void make(String what) {

@@ -10,5 +10,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name="io.github.jimbambuli.ahl.gesturetest.Desk" android:theme="@android:style/Theme.Material" />
     </application>
 </manifest>

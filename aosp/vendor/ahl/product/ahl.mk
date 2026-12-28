@@ -60,13 +60,13 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += ahl-overlayarea
 PRODUCT_SYSTEM_SERVER_JARS += system_ext:ahl-overlayarea
 
-# Touch emulation (android.hardware.faketouch; android.hardware.touchscreen only where the desktop's seat has touch at the
-# world's start: device-world.sh): the desktop's pointer drives the world's touch screen device
-# (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService
-# then reports a touch or faketouch device (isTouchOrFaketouchDevice), which accessibility services need to perform
-# gestures (AccessibilityServiceConnection.dispatchGesture: MotionEventInjector)
+# Touch screen (android.hardware.touchscreen with .multitouch, and faketouch, which AOSP's file has beside them), on every desktop:
+# a deliberate deviation from a device, which reports none for a mouse alone. Every world has a touch screen the mouse drives
+# (the EventHub source's gestures device: the left button as a finger, Ctrl + wheel as two), so WindowManagerService reports
+# Configuration.TOUCHSCREEN_FINGER and apps show the interface they have for a tablet, not the one for a television. No
+# .distinct or .jazzhand: the two fingers move together, and Wayland does not say how many points the desktop's own has
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.faketouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.faketouch.xml
+    frameworks/native/data/etc/android.hardware.touchscreen.multitouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.xml
 
 # Wi-Fi (android.hardware.wifi), on every desktop: a deliberate deviation from a device.
 # The desktop's NetworkManager runs the radio (no wificond, supplicant or Wi-Fi HAL in the world); WifiService reports its
