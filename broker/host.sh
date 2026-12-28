@@ -46,8 +46,9 @@ vulkan_named() {
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
 UDEV_RULE=/etc/udev/rules.d/70-ahl.rules UDEV_TEXT='KERNEL=="udmabuf", TAG+="uaccess"'
-# apparmor_profile NAME PROGRAM: AppArmor's profile that lets PROGRAM make user namespaces (a package installs its own: make-ahl install)
-apparmor_profile() { printf 'abi <abi/4.0>,\nprofile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$1" "$2"; }
+# apparmor_profile NAME PROGRAM: AppArmor's profile that lets PROGRAM make user namespaces (a package installs its own: make-ahl install); beside AHL's bwrap also storagemount,
+# which a command of the shell starts first (box.sh)
+apparmor_profile() { printf 'abi <abi/4.0>,\nprofile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$1" "${2/%\/bin\/bwrap//\{bin/bwrap,own/bin/storagemount\}}"; }
 # /dev/udmabuf (Android's graphics buffers come from it) is there but closed to us: a udev rule (uaccess) would open it to the session at the screen
 fuse_closed() { ! { : <> /dev/fuse; } 2> /dev/null; }
 udmabuf_closed() { [ -e /dev/udmabuf ] && ! { [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ]; }; }
