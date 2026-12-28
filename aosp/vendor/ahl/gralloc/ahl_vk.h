@@ -55,6 +55,9 @@ int ahl_vk_alloc_image(uint32_t format, uint32_t width, uint32_t height, const u
  */
 int ahl_vk_alloc_cached(uint64_t size, int32_t *fd);
 
+/* The process allocates buffers: its device stays open while an app is, whose next buffer would wait for it. */
+void ahl_vk_allocates(void);
+
 /* Whether the process's Vulkan device has no linear image of the format; false without a device. */
 bool ahl_vk_lacks(uint32_t format);
 

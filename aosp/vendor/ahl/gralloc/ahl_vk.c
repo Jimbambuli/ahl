@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/system_properties.h>
 #include <time.h>
 #include <vulkan/vulkan.h>
 
@@ -77,6 +78,8 @@ static struct {
 	struct timespec last_use;
 	/* The thread that closes the idle device runs. */
 	bool closing;
+	/* The process allocates the buffers: the device stays open while an app is. */
+	bool allocates;
 	/* The name of the device found first. */
 	char name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
 } vk = { .lock = PTHREAD_MUTEX_INITIALIZER };
@@ -196,7 +199,41 @@ static int64_t vk_idle_ms(void)
 	       (now.tv_nsec - vk.last_use.tv_nsec) / 1000000;
 }
 
-/* Closes the device once no query used it for VK_IDLE_MS; started by the query that found none. */
+struct vk_apps {
+	uint32_t serial;
+	bool open;
+};
+
+static void vk_read_apps(void *cookie, const char *name, const char *value, uint32_t serial)
+{
+	struct vk_apps *apps = cookie;
+
+	(void)name;
+	apps->serial = serial;
+	apps->open = !strcmp(value, "1");
+}
+
+/* Waits until no app is open, also minimized (the broker says it). Returns whether one was. */
+static bool vk_await_no_app(void)
+{
+	const prop_info *info = __system_property_find("ahl.apps.open");
+	struct vk_apps apps = { 0 };
+	bool waited = false;
+
+	while (info) {
+		__system_property_read_callback(info, vk_read_apps, &apps);
+		if (!apps.open)
+			break;
+		waited = true;
+		__system_property_wait(info, apps.serial, &apps.serial, NULL);
+	}
+	return waited;
+}
+
+/*
+ * Closes the device once no query used it for VK_IDLE_MS, the allocator's not before that long after
+ * the last app; started by the query that found none.
+ */
 static void *vk_close_idle(void *arg)
 {
 	(void)arg;
@@ -205,8 +242,20 @@ static void *vk_close_idle(void *arg)
 		int64_t left = VK_IDLE_MS - vk_idle_ms();
 		struct timespec wait;
 
-		if (!vk.users && left <= 0)
+		if (!vk.users && left <= 0) {
+			bool waited = false;
+
+			if (vk.allocates) {
+				pthread_mutex_unlock(&vk.lock);
+				waited = vk_await_no_app();
+				pthread_mutex_lock(&vk.lock);
+			}
+			if (waited)
+				clock_gettime(CLOCK_MONOTONIC, &vk.last_use);
+			if (vk.users || vk_idle_ms() < VK_IDLE_MS)
+				continue;
 			break;
+		}
 		/* A query that runs at the end of the time: its end starts the time anew. */
 		if (left <= 0)
 			left = VK_IDLE_MS;
@@ -265,6 +314,13 @@ static void vk_release(void)
 		pthread_detach(thread);
 		vk.closing = true;
 	}
+	pthread_mutex_unlock(&vk.lock);
+}
+
+void ahl_vk_allocates(void)
+{
+	pthread_mutex_lock(&vk.lock);
+	vk.allocates = true;
 	pthread_mutex_unlock(&vk.lock);
 }
 

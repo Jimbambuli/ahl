@@ -60,6 +60,7 @@ final class DeviceLife {
             Survey s = survey(false);
             boot = s.boot;
             found = s.reasons;
+            DesktopBuffers.apps(found.stream().anyMatch(r -> r.kind.equals("open") || r.kind.equals("service")));
             String user = s.log(false);
             reason = !user.isEmpty() || update ? user : always ? "always (" + (DesktopDisplay.HEADLESS != null ? "ahl headless" : "AHL Settings") + ")" : s.log(true);
             Autostart.set(boot, AppConfig.boot(), false);

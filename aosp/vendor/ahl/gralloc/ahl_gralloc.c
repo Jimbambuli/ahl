@@ -365,8 +365,11 @@ static int ahl_alloc_shm(struct bo *bo, int32_t *fd)
 static int ahl_bo_create(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
 			 uint64_t use_flags)
 {
-	enum ahl_memory memory = ahl_choose_memory(format, height, use_flags);
+	enum ahl_memory memory;
 	int32_t fd = -1, ret;
+
+	ahl_vk_allocates();
+	memory = ahl_choose_memory(format, height, use_flags);
 
 	if (memory == AHL_MEMORY_GPU) {
 		ret = ahl_alloc_gpu(bo, width, height, format, use_flags, &fd);
