@@ -336,6 +336,49 @@ final class AppSettingsStore {
         return l == null ? new String[0] : l;
     }
 
+    /** The last backup's or restore's outcome ("what", "state", "why", "time" ...) and the data kept by restores ("earliers", "sizes"); null: not here. */
+    Bundle backup(String starter) {
+        return call("backup", starter, null);
+    }
+
+    /** The desktop's dialog for the backup's file: the answer (0 picked, with "path" and what the file says of itself; 1 cancelled, 2 no dialog) goes to answer. false: not here. */
+    boolean backupPick(String starter, boolean restore, String name, String title, android.os.Messenger answer) {
+        Bundle b = new Bundle();
+        b.putString("do", "pick");
+        b.putBoolean("restore", restore);
+        b.putString("name", name);
+        b.putString("title", title);
+        b.putParcelable("messenger", answer);
+        return backup(starter, b);
+    }
+
+    /** Ends AHL for the backup or the restore; it starts again by itself. */
+    boolean backupStart(String starter, boolean restore, boolean data, String path) {
+        Bundle b = new Bundle();
+        b.putString("do", "start");
+        b.putBoolean("restore", restore);
+        b.putBoolean("data", data);
+        b.putString("path", path);
+        return backup(starter, b);
+    }
+
+    boolean backupDelete(String starter, String earlier) {
+        Bundle b = new Bundle();
+        b.putString("do", "delete");
+        b.putString("earlier", earlier);
+        return backup(starter, b);
+    }
+
+    private boolean backup(String starter, Bundle b) {
+        try {
+            resolver.call(PROVIDER, "backup", starter, b);
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            android.util.Log.w("ahl", "backup: " + b.getString("do"), e);
+            return false;
+        }
+    }
+
     private Bundle call(String method, String pkg, Bundle args) {
         try {
             return resolver.call(PROVIDER, method, pkg, args);

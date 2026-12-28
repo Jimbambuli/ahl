@@ -46,6 +46,9 @@ sound streams (AudioFlinger: underruns, latency); its last cold and warm start (
 rate; storage (Android's App info); crashes and hangs; jobs and wake locks; on a laptop on battery an estimate of its power.
 Network traffic per app is not shown: the world keeps no traffic statistics.
 
+Storage also has the backup of everything in one file and its restore (`Backups.java`; the runtime's `ahl backup`): the desktop's
+file dialog picks the file, AHL ends, writes or reads it with a window that says how far it is, starts again and tells the outcome.
+
 Troubleshooting: whether this computer suits AHL (`CheckPage.java`; the runtime's `ahl check`); the error report of the app or of AHL (a zip made by the broker with the
 rules of the debug recordings: no home folder, user or computer name, credentials, e-mail or network addresses, as far as they are recognised), saved where the user
 picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
