@@ -168,26 +168,61 @@ pub enum Sample {
     F32 = 0x11b,
 }
 
-/// Interleaved PCM as a stream offers it (EnumFormat). One and two channels are the usual ones; more have no positions, they stay in their order.
-pub fn audio_format(sample: Sample, rate: u32, channels: u32) -> Vec<u8> {
-    let mut body = [OBJECT_FORMAT, PARAM_ENUM_FORMAT].map(u32::to_ne_bytes).concat();
-    let mut prop = |key: u32, kind: u32, v: &[u32]| {
-        body.extend([key, 0].map(u32::to_ne_bytes).concat());
-        put(&mut body, kind, &v.iter().flat_map(|w| w.to_ne_bytes()).collect::<Vec<u8>>());
-    };
-    prop(1, ID, &[1]); // audio
-    prop(2, ID, &[1]); // raw
-    prop(0x1_0001, ID, &[sample as u32]);
-    prop(0x1_0003, INT, &[rate]);
-    prop(0x1_0004, INT, &[channels]);
-    match channels {
-        1 => prop(0x1_0005, ARRAY, &[4, ID, 2]),    // MONO
-        2 => prop(0x1_0005, ARRAY, &[4, ID, 3, 4]), // FL, FR
-        _ => {}
+/// An object of plain values: KIND, ID, then each property's key, type and words.
+fn object(kind: u32, id: u32, props: &[(u32, u32, &[u32])]) -> Vec<u8> {
+    let bytes = |words: &[u32]| words.iter().flat_map(|w| w.to_ne_bytes()).collect::<Vec<u8>>();
+    let mut body = bytes(&[kind, id]);
+    for (key, kind, words) in props {
+        body.extend(bytes(&[*key, 0]));
+        put(&mut body, *kind, &bytes(words));
     }
     let mut pod = vec![];
     put(&mut pod, OBJECT, &body);
     pod
+}
+
+/// Interleaved PCM as a stream offers it (EnumFormat). One and two channels are the usual ones; more have no positions, they stay in their order.
+pub fn audio_format(sample: Sample, rate: u32, channels: u32) -> Vec<u8> {
+    let (audio, raw, sample, rate, count) = ([1], [1], [sample as u32], [rate], [channels]);
+    let mut props: Vec<(u32, u32, &[u32])> = vec![(1, ID, &audio), (2, ID, &raw), (0x1_0001, ID, &sample), (0x1_0003, INT, &rate), (0x1_0004, INT, &count)];
+    match channels {
+        1 => props.push((0x1_0005, ARRAY, &[4, ID, 2])),    // MONO
+        2 => props.push((0x1_0005, ARRAY, &[4, ID, 3, 4])), // FL, FR
+        _ => {}
+    }
+    object(OBJECT_FORMAT, PARAM_ENUM_FORMAT, &props)
+}
+
+/// The keys of a format: its media type and subtype; of video, its size, frame rate and, of raw frames, format and range.
+pub const MEDIA_TYPE: u32 = 1;
+pub const MEDIA_SUBTYPE: u32 = 2;
+pub const VIDEO_FORMAT: u32 = 0x2_0001;
+pub const VIDEO_SIZE: u32 = 0x2_0003;
+pub const VIDEO_FRAMERATE: u32 = 0x2_0004;
+pub const VIDEO_RANGE: u32 = 0x2_000c;
+/// Values of MEDIA_TYPE and MEDIA_SUBTYPE.
+pub const TYPE_VIDEO: u32 = 2;
+pub const SUBTYPE_RAW: u32 = 1;
+pub const SUBTYPE_MJPG: u32 = 0x2_0002;
+
+/// Video as a stream asks for it (EnumFormat): raw frames of FORMAT (spa_video_format), or Motion-JPEG.
+pub fn video_format(format: Option<u32>, size: (u32, u32), rate: Option<(u32, u32)>) -> Vec<u8> {
+    let subtype = [if format.is_some() { SUBTYPE_RAW } else { SUBTYPE_MJPG }];
+    let (size, raw, rate) = ([size.0, size.1], format.map(|f| [f]), rate.map(|r| [r.0, r.1]));
+    let mut props: Vec<(u32, u32, &[u32])> = vec![(MEDIA_TYPE, ID, &[TYPE_VIDEO]), (MEDIA_SUBTYPE, ID, &subtype), (VIDEO_SIZE, RECTANGLE, &size)];
+    props.extend(raw.as_ref().map(|f| (VIDEO_FORMAT, ID, &f[..])));
+    props.extend(rate.as_ref().map(|r| (VIDEO_FRAMERATE, FRACTION, &r[..])));
+    object(OBJECT_FORMAT, PARAM_ENUM_FORMAT, &props)
+}
+
+/// Buffers in memory the program can read, the answer to a format (Stream::update_params).
+pub fn readable_buffers() -> Vec<u8> {
+    const OBJECT_BUFFERS: u32 = 0x4_0004;
+    const PARAM_BUFFERS: u32 = 5;
+    const DATA_TYPE: u32 = 6;
+    const FLAGS: u32 = 4;
+    const MEMORY: u32 = (1 << 1) | (1 << 2); // MemPtr, MemFd
+    object(OBJECT_BUFFERS, PARAM_BUFFERS, &[(DATA_TYPE, CHOICE, &[FLAGS, 0, 4, INT, MEMORY])])
 }
 
 #[cfg(test)]
@@ -202,6 +237,10 @@ mod tests {
     const MONO: &str = "a00000000f00000003000400030000000100000000000000040000000300000001000000000000000200000000000000040000000300000001000000000000000100010000000000040000000300000003010000000000000300010000000000040000000400000080bb00000000000004000100000000000400000004000000010000000000000005000100000000000c0000000d00000004000000030000000200000000000000";
     const STEREO: &str = "a00000000f00000003000400030000000100000000000000040000000300000001000000000000000200000000000000040000000300000001000000000000000100010000000000040000000300000003010000000000000300010000000000040000000400000080bb0000000000000400010000000000040000000400000002000000000000000500010000000000100000000d00000004000000030000000300000004000000";
     const THREE: &str = "800000000f00000003000400030000000100000000000000040000000300000001000000000000000200000000000000040000000300000001000000000000000100010000000000040000000300000003010000000000000300010000000000040000000400000080bb000000000000040001000000000004000000040000000300000000000000";
+
+    const RAW_VIDEO: &str = "800000000f00000003000400030000000100000000000000040000000300000002000000000000000200000000000000040000000300000001000000000000000300020000000000080000000a00000080020000e00100000100020000000000040000000300000004000000000000000400020000000000080000000b0000001e00000001000000";
+    const MJPG_VIDEO: &str = "500000000f00000003000400030000000100000000000000040000000300000002000000000000000200000000000000040000000300000002000200000000000300020000000000080000000a00000080020000e0010000";
+    const BUFFERS: &str = "300000000f000000040004000500000006000000000000001400000013000000040000000000000004000000040000000600000000000000";
 
     #[test]
     fn formats_as_pipewires() {
@@ -259,5 +298,13 @@ mod tests {
         }
         assert_eq!(MidiWriter::new(&mut b).unwrap().end(), 16); // an empty one
         assert!(MidiWriter::new(&mut [0; 8]).is_none());
+    }
+
+    // (as above: spa_pod_builder_add_object with the camera helper's values, of 1.4.2)
+    #[test]
+    fn video_as_pipewires() {
+        assert_eq!(hex(&video_format(Some(4), (640, 480), Some((30, 1)))), RAW_VIDEO);
+        assert_eq!(hex(&video_format(None, (640, 480), None)), MJPG_VIDEO);
+        assert_eq!(hex(&readable_buffers()), BUFFERS);
     }
 }

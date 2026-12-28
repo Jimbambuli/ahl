@@ -280,6 +280,7 @@ dl::library! { Library = c"libpipewire-0.3.so.0";
     fn pw_context_new(l: *mut Loop, props: *mut c_void, user: usize) -> *mut c_void;
     fn pw_context_destroy(context: *mut c_void);
     fn pw_context_connect(context: *mut c_void, props: *mut c_void, user: usize) -> *mut c_void;
+    fn pw_context_connect_fd(context: *mut c_void, fd: c_int, properties: *mut c_void, user_data: usize) -> *mut c_void;
     fn pw_core_disconnect(core: *mut c_void) -> c_int;
     fn pw_properties_new_dict(dict: *const Dict) -> *mut c_void;
     fn pw_proxy_destroy(proxy: *mut c_void);

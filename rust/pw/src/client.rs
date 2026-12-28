@@ -3,12 +3,12 @@
 #![allow(unsafe_code)]
 
 use crate::sys::*;
-use crate::{Clock as CycleClock, Direction, Event, FilterCycle, Key, Kind, Props, State, StreamCycle, Time as CycleTime};
+use crate::{Block, Clock as CycleClock, Direction, Event, FilterCycle, Key, Kind, Props, State, StreamCycle, Time as CycleTime};
 use std::cell::{RefCell, UnsafeCell};
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, IntoRawFd, OwnedFd};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -319,10 +319,20 @@ impl Client {
 
     /// A connection to the server PIPEWIRE_REMOTE names, with the registry's objects as events.
     pub fn connect(&self, key: Key, props: &[(&str, &str)]) -> io::Result<Core> {
-        let l = self.0.l;
-        // SAFETY: the context is there; the core gets properties of its own, the listeners stay until it ends
+        // SAFETY: the context is there; the core gets properties of its own
+        self.core(key, || unsafe { (self.0.l.pw_context_connect)(self.0.context, properties(self.0.l, props), 0) })
+    }
+
+    /// The same over a connection that is there: a program whose sandbox has not the socket.
+    pub fn connect_over(&self, key: Key, connection: OwnedFd, props: &[(&str, &str)]) -> io::Result<Core> {
+        // SAFETY: as in connect(); the connection is PipeWire's from here on, also when it fails
+        self.core(key, || unsafe { (self.0.l.pw_context_connect_fd)(self.0.context, connection.into_raw_fd(), properties(self.0.l, props), 0) })
+    }
+
+    fn core(&self, key: Key, connect: impl FnOnce() -> *mut c_void) -> io::Result<Core> {
+        // SAFETY: the listeners stay until the core ends
         unsafe {
-            let core = (l.pw_context_connect)(self.0.context, properties(l, props), 0);
+            let core = connect();
             if core.is_null() {
                 return Err(io::Error::last_os_error());
             }
@@ -617,19 +627,41 @@ unsafe fn content<'a>(d: &Data, c: &Chunk) -> &'a [u8] {
     unsafe { std::slice::from_raw_parts(d.data.cast::<u8>().add(offset as usize), size.min(d.maxsize - offset) as usize) }
 }
 
+/// All blocks of a buffer; one that is not mapped has no bytes.
+/// SAFETY: B is a buffer that is dequeued, whose data_of there is.
+unsafe fn blocks<'a>(b: *mut Buffer) -> Vec<Block<'a>> {
+    unsafe {
+        let s = &*(*b).buffer;
+        let block = |d: &Data| match d.chunk.as_ref() {
+            Some(c) if !d.data.is_null() => Block { bytes: content(d, c), stride: c.stride, flags: c.flags },
+            _ => Block { bytes: &[], stride: 0, flags: 0 },
+        };
+        std::slice::from_raw_parts(s.datas, s.n_datas as usize).iter().map(block).collect()
+    }
+}
+
 impl Playing {
     /// SAFETY: in the stream's process callback.
     unsafe fn cycle(&mut self) {
         unsafe {
-            let b = (self.l.pw_stream_dequeue_buffer)(self.stream);
+            let mut b = (self.l.pw_stream_dequeue_buffer)(self.stream);
             if b.is_null() {
                 return;
+            }
+            while self.cycle.newest() {
+                let next = (self.l.pw_stream_dequeue_buffer)(self.stream);
+                if next.is_null() {
+                    break;
+                }
+                (self.l.pw_stream_queue_buffer)(self.stream, b);
+                b = next;
             }
             let Some((d, c)) = data_of(b) else {
                 (self.l.pw_stream_queue_buffer)(self.stream, b);
                 return;
             };
             match self.direction {
+                Direction::Input if self.cycle.newest() => self.cycle.take_blocks(&blocks(b)),
                 Direction::Input => self.cycle.take(content(d, c), c.stride, c.flags),
                 Direction::Output => {
                     let to = std::slice::from_raw_parts_mut(d.data.cast::<u8>(), d.maxsize as usize);

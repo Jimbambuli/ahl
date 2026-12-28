@@ -9,6 +9,7 @@
 
 mod alone;
 mod client;
+mod connector;
 pub mod pod;
 pub mod realtime;
 pub mod ring;
@@ -16,6 +17,7 @@ mod sys;
 
 pub use alone::alone;
 pub use client::{Client, Core, Filter, Link, Object, Port, Ports, Stream, StreamSpec};
+pub use connector::Connector;
 
 pub type Key = u64;
 
@@ -141,6 +143,18 @@ pub struct Time {
     pub buffered: u64,
 }
 
+/// A block of a buffer; stride and flags as its producer says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Block<'a> {
+    pub bytes: &'a [u8],
+    pub stride: i32,
+    /// FLAG_CORRUPTED
+    pub flags: i32,
+}
+
+/// Block::flags: its producer says that it is broken.
+pub const FLAG_CORRUPTED: i32 = 1;
+
 /// What a stream does in a cycle of the graph, on the real-time thread.
 pub trait StreamCycle: Send {
     /// Playback: fills TO, WANTED frames where the graph says how many (else 0); returns the bytes.
@@ -153,6 +167,12 @@ pub trait StreamCycle: Send {
     }
     /// Capture: what has come; STRIDE and FLAGS as its producer says.
     fn take(&mut self, _from: &[u8], _stride: i32, _flags: i32) {}
+    /// Capture of pictures: only the last of what has come is of use, and it comes with take_blocks.
+    fn newest(&self) -> bool {
+        false
+    }
+    /// A picture, whose planes may be a block each. This takes memory from the heap: not for the real-time thread.
+    fn take_blocks(&mut self, _from: &[Block]) {}
     /// The cycle is done.
     fn done(&mut self, _time: Option<Time>) {}
 }
