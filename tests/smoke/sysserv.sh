@@ -14,7 +14,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # /dev/dri (the render servers), /sys: as ahl (world_sandbox); the starter app: its stand-in
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 # the world's log (logd), read in the sandbox while it runs
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done

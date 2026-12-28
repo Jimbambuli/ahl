@@ -5,15 +5,23 @@
 #   sandbox-args.sh show DIR        writes the working tree's to DIR: CASE/calls and CASE/files (compared), CASE/forks (processes, printed by compare;
 #                                   the world's vary by a few)
 # The cases: a native tree, an AppImage, a package, another architecture, a desktop that has nothing AHL could use, and a graphics driver whose devices the user names.
-# Each runs broker/ahl, host.sh, device-world.sh and the sandboxes' roles whole (sandbox-args/case.sh) in a sandbox of its own.
+# Each runs broker/ahl, host.sh, the world's init and the sandboxes' roles whole (sandbox-args/case.sh) in a sandbox of its own.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd -P)
-CASES="native appimage package aarch64 bare gpu"
+CASES="${AHL_CASES:-native appimage package aarch64 bare gpu}"
 
 # program SOURCE DIR: AHL's program of SOURCE as DIR/ahl; a SOURCE before it had the sandboxes has none: then they are box.sh's
 program() {
+  # (another source is built anew: cargo goes by the files' times, and would take this tree's objects for its older files)
+  local t=${AHL_RUST_TARGET:-$R/rust/target}; [ "$1" = "$R" ] || t=$2/target
   mkdir -p "$2"; [ -d "$1/rust/sandbox" ] || return 0
-  (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q --release --locked --target-dir ${AHL_RUST_TARGET:-$R/rust/target}) && cp ${AHL_RUST_TARGET:-$R/rust/target}/release/ahl "$2/"
+  (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q --release --locked --target-dir $t) && cp $t/release/ahl "$2/"
+  # for the case aarch64 the program of that architecture under qemu, where Rust's library for it and qemu are
+  local a=aarch64-unknown-linux-musl
+  if [[ " $CASES " = *" aarch64 "* ]] && [ -d "$1/rust/world" ]; then
+    command -v qemu-aarch64 > /dev/null && [ -d "$(${AHL_RUSTC:-rustc} --print sysroot)/lib/rustlib/$a" ] || { echo "sandbox-args: the case aarch64 needs qemu-aarch64 and Rust's $a (AHL_CASES: the others)" >&2; return 1; }
+    (cd "$1/rust" && ${AHL_CARGO:-cargo} build -q --release --locked --target $a --config "target.$a.linker=\"rust-lld\"" --target-dir $t) && cp $t/$a/release/ahl "$2/ahl-aarch64"
+  fi
 }
 # run_case SOURCE PROGRAM CASE OUT [quiet]: SOURCE has broker/ and data/, PROGRAM is a directory with ahl
 run_case() {
@@ -23,7 +31,7 @@ run_case() {
     if [ -L /$d ]; then x+=(--symlink usr/$d /$d); elif [ -d /$d ]; then x+=(--ro-bind /$d /$d); fi
   done
   [ "$2" != gpu ] || for d in vendor0 vendor-ctl/a vendor-ctl/b video0 input/event0; do y+=(--dev-bind /dev/null /dev/$d); done
-  # (device-world.sh ends every process of its pid namespace: this sandbox's, so the status says nothing, the file "end" does)
+  # (it ends every process of its pid namespace: this sandbox's, so the status says nothing, the file "end" does)
   timeout 90 bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --hostname testhost \
     --tmpfs / --ro-bind /usr /usr "${x[@]}" --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/alternatives /etc/alternatives \
     --ro-bind /sys /sys --tmpfs /sys/fs/cgroup --proc /proc --dev /dev "${y[@]}" \

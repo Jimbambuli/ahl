@@ -5,15 +5,15 @@
 
 use crate::bwrap::{exec, real, Args};
 use crate::{mkdir, World};
-use base::wait::{until_there, Came};
+use base::wait::{self, until_there, Came};
 use base::{env, About, Failed, Result};
-use rustix::process::{pidfd_open, Pid, PidfdFlags};
-use std::ffi::{OsStr, OsString};
+use rustix::process::{pidfd_open, pidfd_send_signal, Pid, PidfdFlags, Signal};
+use std::ffi::OsString;
 use std::fs::File;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What the Vulkan driver of the system opens in the render server's process. Drivers of the kernel's DRM need /dev/dri alone (AMD,
 /// Intel, NVK, Turnip, Panfrost, V3D, PowerVR, Asahi); those of a vendor's kernel module have devices of their own.
@@ -154,39 +154,31 @@ impl Server {
 
     /// Until it has its socket, which a sandbox binds by its path.
     pub fn ready(&self) -> Result<()> {
-        ready(&self.dir, &self.process)
+        match until_there(&[&self.socket()], Some(&self.process), Duration::from_secs(60)).about(self.dir.display())? {
+            Came::There(_) => Ok(()),
+            Came::Ended | Came::TooLate => Err(self.failed()),
+        }
     }
 
     pub fn socket(&self) -> PathBuf {
         self.dir.join("vtest")
     }
-}
 
-fn ready(dir: &Path, process: &OwnedFd) -> Result<()> {
-    match until_there(&[&dir.join("vtest")], Some(process), Duration::from_secs(60)).about(dir.display())? {
-        Came::There(_) => Ok(()),
-        Came::Ended | Came::TooLate => {
-            let said = std::fs::read_to_string(dir.join("server.log")).unwrap_or_default();
-            let said: Vec<&str> = said.lines().rev().take(3).collect();
-            let said: Vec<&str> = said.into_iter().rev().collect();
-            Err(Failed::new(format!("render server {}: no socket: {}", dir.display(), said.join("\n"))))
-        }
+    pub fn ended(&self) -> bool {
+        wait::any(&[self.process.as_fd()], Some(Instant::now())).is_ok_and(|r| r[0].input)
     }
-}
 
-/// The world's own (device-world.sh), in the place of this process.
-pub fn run(w: &World, dir: &Path) -> Result<()> {
-    let cache = w.at.home.join("venus-cache").join(dir.file_name().unwrap_or(OsStr::new("venus")));
-    let args = server(w, dir, &cache)?;
-    let log = log(dir)?;
-    rustix::stdio::dup2_stdout(&log).about("server.log")?;
-    rustix::stdio::dup2_stderr(&log).about("server.log")?;
-    exec(None, args, false)
-}
+    pub fn terminate(&self) {
+        let _ = pidfd_send_signal(&self.process, Signal::TERM);
+    }
 
-pub fn ready_of(dir: &Path, pid: &OsStr) -> Result<()> {
-    let pid = pid.to_str().and_then(|p| p.parse().ok()).and_then(Pid::from_raw).ok_or_else(|| Failed::new("render-ready: no process number"))?;
-    ready(dir, &pidfd_open(pid, PidfdFlags::empty()).about("the render server")?)
+    /// Why it has no socket.
+    pub fn failed(&self) -> Failed {
+        let said = std::fs::read_to_string(self.dir.join("server.log")).unwrap_or_default();
+        let lines: Vec<&str> = said.lines().collect();
+        let last = lines[lines.len().saturating_sub(3)..].join("\n");
+        Failed::new(format!("render server {}: no socket: {last}", self.dir.display()))
+    }
 }
 
 /// What check.sh asks of the graphics driver.
@@ -227,7 +219,7 @@ fn driver_variable(name: &str) -> bool {
     ["LIBVA_", "MESA_", "__NV", "__GL", "NVD_"].iter().any(|p| name.starts_with(p)) || name == "DRI_PRIME" || name == "LANG"
 }
 
-/// The system calls of an app's sandbox (device-world.sh).
+/// The system calls of an app's sandbox (ahl world).
 pub fn app_filter(w: &World) -> Result<File> {
     let f = w.made.join("app-seccomp.bpf");
     File::open(&f).about(f.display())

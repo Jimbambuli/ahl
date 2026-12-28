@@ -1,5 +1,5 @@
-# slowstart.py WORLD: the stand-in of the world for slowstart.sh, in the place of device-world.sh: serves once WORLD/go is there and answers each command
-# with its words and status 0, or ends when WORLD/die is there; when WORLD/REASON.restart is there it ends for a restart (run/restart), as device-world.sh. Its pid goes to WORLD/worlds.
+# slowstart.py WORLD: the stand-in of the world for slowstart.sh, in the place of ahl world: serves once WORLD/go is there and answers each command
+# with its words and status 0, or ends when WORLD/die is there; when WORLD/REASON.restart is there it ends for a restart (run/restart), as ahl world. Its pid goes to WORLD/worlds.
 import fcntl, os, socket, sys, time
 
 world, run, shell, log = sys.argv[1], os.environ["AHL_RUN"], os.environ["AHL_SHELL"], os.environ["AHL_LOG"]

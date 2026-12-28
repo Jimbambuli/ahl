@@ -78,7 +78,7 @@ check_gc() {
   if [ "$(uname -m)" = aarch64 ] || grep -qx "userfaultfd yes" <<< "$KERNEL"; then says good good "" "The kernel has what Android's memory management uses."
   else says limited none "" "The kernel does not offer userfaultfd: Android compiles its own code once at the first start, and its memory management is an older one. A kernel with CONFIG_USERFAULTFD has neither."; fi
 }
-# (as device-world.sh asks for lmkd)
+# (as ahl world asks for lmkd)
 check_pressure() {
   if { read -r _ < /proc/pressure/memory; } 2> /dev/null; then says good good "" "Android sees when the computer's memory gets short."
   else says limited none "" "The kernel does not tell when memory gets short: Android then does not end apps in the background early. Start the kernel with the parameter psi=1."; fi

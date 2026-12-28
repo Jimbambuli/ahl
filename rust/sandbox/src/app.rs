@@ -261,7 +261,7 @@ fn rights(w: &World, app: &App, a: &mut Args) -> Result<()> {
     if has_network() {
         a.options("--share-net");
     }
-    // the socket families and calls of an app (device-world.sh)
+    // the socket families and calls of an app (ahl world)
     let filter = a.inherit(app_filter(w)?)?;
     a.add(&[&"--seccomp", &filter]);
     Ok(())
@@ -272,7 +272,7 @@ fn has_network() -> bool {
 }
 
 /// The partitions as mounts, so that a canonical path is below /product as on a device, and of /proc beside the processes what AOSP's
-/// policy lets the app's domain read (device-world.sh, ahl_proc_view). The system's packages see /product as the link it is:
+/// policy lets the app's domain read (ahl world, ahl_proc_view). The system's packages see /product as the link it is:
 /// libahl_d_path names what is in it by device paths. MediaProvider hands out the system's sounds only below /product/media.
 fn partitions(w: &World, app: &App, a: &mut Args) -> Result<()> {
     let views = Path::new("/appviews");
@@ -334,7 +334,7 @@ fn data(w: &World, app: &App, root: &Dir, a: &mut Args) -> Result<()> {
     // which every app's Conscrypt reads
     a.ro(w.real.join("dalvik-cache"), "/data/dalvik-cache");
     a.ro(w.real.join("keychain"), "/data/misc/keychain");
-    // the boot image made for this machine (device-world.sh)
+    // the boot image made for this machine (ahl world)
     if env("AHL_BOOT_IMAGE").is_some() {
         let made = w.at.sys.join(DALVIK_CACHE);
         a.ro(crate::bwrap::real(&made)?, format!("/data/{DALVIK_CACHE}"));
@@ -422,7 +422,7 @@ fn zygote(w: &World, app: &App, a: &mut Args) -> Result<()> {
     a.options("--chdir / --clearenv");
     a.set("PATH", DEVICE_PATH);
     exported(&w.device.join("init.environ.rc"), a)?;
-    a.set("DOWNLOAD_CACHE", "/data/cache"); // (as device-world.sh)
+    a.set("DOWNLOAD_CACHE", "/data/cache"); // (as ahl world)
     exported(&w.public.join("classpath.env"), a)?;
     match app.system {
         None => a.set("LD_PRELOAD", "/system/lib64/libahl_d_appzygote.so"),

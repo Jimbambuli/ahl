@@ -4,8 +4,6 @@
 //!   am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket
 //!   adbd                          AOSP's adbd in the shell's sandbox, only in a CTS test world
 //!   reader SOCK                   read-only views of the storage and the apps' data
-//!   render DIR                    the world's render server, its socket at DIR/vtest
-//!   render-ready DIR PID          until the render server PID has its socket
 //!   driver                        what the graphics driver says (ahl_check vulkan), asked in a render server's sandbox
 //!   codec ARG...                  the VA-API helper's codec process (native/vaapi_helper.c)
 //! Environment: AHL_TREE (the tree; default: the one this program is in), AHL_B and AHL_N (its broker and native parts), AHL_RUN or
@@ -17,7 +15,7 @@ mod app;
 mod bwrap;
 mod hal;
 mod reader;
-mod render;
+pub mod render;
 mod shell;
 
 use base::layout::Layout;
@@ -39,8 +37,6 @@ pub fn run(args: Vec<OsString>) -> Result<()> {
         ("am", command) => shell::run(&w, command, false),
         ("adbd", []) => shell::run(&w, &[], true),
         ("reader", [sock]) => reader::run(&w, Path::new(sock)),
-        ("render", [dir]) => render::run(&w, Path::new(dir)),
-        ("render-ready", [dir, pid]) => render::ready_of(Path::new(dir), pid),
         ("driver", []) => render::driver(&w),
         ("codec", args) => render::codec(&w, args),
         (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
@@ -57,15 +53,15 @@ pub struct World {
     pub at: Layout,
     /// the real path of the data directory
     pub real: PathBuf,
-    /// what device-world.sh made: sockets and the seccomp filter of the apps
+    /// what ahl world made: sockets and the seccomp filter of the apps
     pub made: PathBuf,
-    /// what every sandbox reads as one read-only view (device-world.sh), beside the property area
+    /// what every sandbox reads as one read-only view (ahl world), beside the property area
     pub public: PathBuf,
     pub props: PathBuf,
 }
 
 impl World {
-    fn of_environment() -> Result<World> {
+    pub fn of_environment() -> Result<World> {
         let tree = match env("AHL_TREE") {
             Some(t) => t.into(),
             None => {
@@ -75,23 +71,28 @@ impl World {
                 me.ancestors().nth(3).ok_or_else(|| Failed::new("no tree around this program"))?.to_path_buf()
             }
         };
-        let at = Layout::of_environment();
+        let (broker, native) = (env("AHL_B").map(PathBuf::from), env("AHL_N").map(PathBuf::from));
+        World::of(tree, Layout::of_environment(), broker, native)
+    }
+
+    /// Of AHL_TREE and AHL_HOME alone, whatever else an environment names: a world that begins.
+    pub fn new() -> Result<World> {
+        let named = |name: &str| env(name).map(PathBuf::from).ok_or_else(|| Failed::new(format!("{name} is not set")));
+        let tree = named("AHL_TREE")?;
+        let (broker, native) = (tree.join("broker"), tree.join("own"));
+        World::of(tree, Layout::at(named("AHL_HOME")?, None), Some(broker), Some(native))
+    }
+
+    fn of(tree: PathBuf, at: Layout, broker: Option<PathBuf>, native: Option<PathBuf>) -> Result<World> {
         let real = env("AHL_REAL").map(PathBuf::from).filter(|r| same(r, &at.home));
         let (public, props) = (at.view("pub"), at.view("props"));
+        let part = |named: Option<PathBuf>, name: &str| named.map_or_else(|| bwrap::real(&tree.join(name)), Ok);
         Ok(World {
-            broker: match env("AHL_B") {
-                Some(b) => b.into(),
-                None => bwrap::real(&tree.join("broker"))?,
-            },
-            native: match env("AHL_N") {
-                Some(n) => n.into(),
-                None => bwrap::real(&tree.join("own"))?,
-            },
+            broker: part(broker, "broker")?,
+            native: part(native, "own")?,
             device: bwrap::real(&tree.join("device"))?,
-            real: match real {
-                Some(r) => r,
-                None => bwrap::real(&at.home).unwrap_or_else(|_| at.home.clone()), // (check.sh asks the driver where it is not to be seen)
-            },
+            // (check.sh asks the driver where it is not to be seen)
+            real: real.unwrap_or_else(|| bwrap::real(&at.home).unwrap_or_else(|_| at.home.clone())),
             made: at.run.join("device"),
             tree,
             at,

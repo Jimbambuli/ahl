@@ -154,7 +154,7 @@ start_broker_locked() {
   twice
   local bp; launch
   export AHL_FAILED=$AHL_SHELL/failed.$$.$EPOCHREALTIME   # there once this start failed
-  export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, ahl sandbox am): WAITER says it first
+  export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ahl ask, ahl sandbox am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
 }
 # window LINE: a window of its own that shows LINE (native/splash.c) until it is closed; 10: its button was pressed; another status: there is none
@@ -283,7 +283,7 @@ direct() { case $1 in start) [[ $3 != /* && $3 != file:* ]];; shortcut|screensho
 cmd() {
   local rc try sock=$W/run/sock/ahl.sock
   for try in 1 2 3; do rc=0
-    if direct "$@"; then $AHL_N/bin/ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    if direct "$@"; then $AHL_N/bin/ahl ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
     else env -u WAYLAND_DISPLAY $AHL_N/bin/ahl sandbox am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?; fi
     [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
     started; WAITER=; exec 9>&-; sleep 0.2; start_broker

@@ -28,7 +28,8 @@ D=$S/device
 mkdir -p $D/system/{bin,product/{etc/permissions,priv-app/One,app/Two,media},system_ext/etc} $D/linkerconfig/com.android.art \
   $D/apex/com.android.{art,sdkext,configinfrastructure}/bin
 : > $D/system/product/etc/permissions/one.xml; : > $D/system/product/priv-app/One/One.apk
-printf 'ro.build.id=ID\nro.product.system.brand=AHL\nro.ahl.build.tree=t\nro.build.version.sdk=37\n' > $D/system/build.prop
+ln -s $STUB $D/system/bin/grep
+printf 'ro.build.id=ID\nro.product.system.brand=AHL\nro.ahl.build.tree=t\nro.build.version.sdk=37\nro.build.type=user\nro.build.tags=release-keys\nro.build.version.release_or_codename=17\n' > $D/system/build.prop
 printf '# test\nexport ANDROID_ROOT /system\nexport ANDROID_DATA /data\n' > $D/init.environ.rc
 for f in $D/linkerconfig/{,com.android.art/}ld.config.txt; do
   printf 'dir.x = /x\nnamespace.default.permitted.paths = /data\nnamespace.default.permitted.paths += /data/app\n' > $f
@@ -40,13 +41,14 @@ printf '%s\n' --ro-bind '$SHELL/local/tmp' /data/local/tmp > $D/test/adbd/app.ar
 printf 'cl=(/system/bin/sh /test/adbd/init.sh)\nxb=(--ro-bind $DV/test /test)\nun=(--unshare-ipc --unshare-uts --hostname localhost --unshare-net --unshare-cgroup-try) pr=(--ro-bind /proc /proc)\n' > $D/test/adbd/box.sh
 printf '%s\n' --ro-bind '$DEVICE/test' /test /system/bin/sh /test/adbd/init.sh > $D/test/adbd/adbd.args
 echo starter > /starter.apk; mkdir -p $S/starter; cp /starter.apk $S/starter/ahl-settings.apk
-for p in ahl_property_area ahl_proc_view logd aconfigd-system ahl_vulkan_features ahl_gles_version setprop getprop app_process64; do
+for p in ahl_property_area ahl_proc_view logd aconfigd-system ahl_vulkan_features ahl_gles_version setprop getprop relocate_boot_image app_process64; do
   ln -s $STUB $D/system/bin/$p; done
-for p in art/bin/relocate_boot_image sdkext/bin/derive_sdk sdkext/bin/derive_classpath configinfrastructure/bin/aconfigd-mainline; do
+for p in sdkext/bin/derive_sdk sdkext/bin/derive_classpath configinfrastructure/bin/aconfigd-mainline; do
   ln -s $STUB $D/apex/com.android.$p; done
 for p in bwrap xdg-dbus-proxy setpriv sleep od uname gdbus busctl sed; do ln -s $STUB $S/bin/$p; done
 for p in links discard storagemount reader ahl_vaapi_codec; do ln -s $STUB $S/own/bin/$p; done
 [ ! -e /src/program/ahl ] || cp /src/program/ahl $S/own/bin/
+[ $CASE != aarch64 ] || [ ! -e /src/program/ahl-aarch64 ] || { printf '#!/bin/bash\nexec qemu-aarch64 -0 "$0" /src/program/ahl-aarch64 "$@"\n' > $S/own/bin/ahl; chmod +x $S/own/bin/ahl; }
 [ $CASE = bare ] || for p in audio_pipewire audio_pulse bluetooth camera fprint location modem nfc sensors vaapi; do ln -s $STUB $S/own/bin/ahl_$p; done
 
 # --- the desktop

@@ -122,6 +122,28 @@ impl Dir {
         std::fs::File::from(f).set_modified(std::time::SystemTime::now()).about(about().display())
     }
 
+    /// Removes NAME with all that is in it, where it is; nothing beyond a mount point.
+    pub fn remove(&self, name: &str) -> Result<()> {
+        let about = || self.path.join(name).display().to_string();
+        let kind = match fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(s) => FileType::from_raw_mode(s.st_mode),
+            Err(Errno::NOENT) => return Ok(()),
+            Err(e) => return Err(e).about(about()),
+        };
+        if kind != FileType::Directory {
+            return fs::unlinkat(&self.fd, name, AtFlags::empty()).about(about());
+        }
+        let how = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV;
+        let fd = fs::openat2(&self.fd, name, OPEN, Mode::empty(), how).about(about())?;
+        let dir = Dir { fd, path: self.path.join(name) };
+        let mode = dir.mode()?;
+        if mode & 0o700 != 0o700 {
+            dir.chmod(mode | 0o700)?;
+        }
+        dir.each(&mut |d, n, _| d.remove(n.to_str().ok_or(Errno::ILSEQ).about(d.path.join(n).display())?))?;
+        fs::unlinkat(&self.fd, name, AtFlags::REMOVEDIR).about(about())
+    }
+
     /// Removes what is no file and no directory (links, pipes, sockets) in every directory below this one.
     pub fn remove_special_below(&self) -> Result<()> {
         self.each(&mut |dir, name, kind| {
@@ -189,7 +211,12 @@ mod tests {
         d.link("/", "a/x/y/link").unwrap();
         d.link("/", "a/link").unwrap();
         d.remove_special_below().unwrap();
+        assert!(d.make("a/closed", 0).is_ok() && std::fs::write(at.join("other/file"), "").is_ok());
+        d.link("../../other", "a/x/out").unwrap();
         assert!(d.kind("a/x/y/link").unwrap().is_none() && d.kind("a/link").unwrap().is_none() && d.is_link("b").unwrap());
+        d.remove("a").unwrap();
+        d.remove("a").unwrap();
+        assert!(d.kind("a").unwrap().is_none() && at.join("other/file").exists());
         std::fs::remove_dir_all(at).unwrap();
     }
 }

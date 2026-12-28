@@ -37,7 +37,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --bind $BUS $BUS --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh, with the session's bus
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
@@ -177,7 +177,7 @@ hidden() {
   for i in $(seq 200); do tail -n +$((n + 1)) $L | grep -q "later starts dialog" && break; sleep 0.1; done; sleep 4; shot hidden-dialog; echo "dialog $t $o $(window $FX "Fix Game") $(focus)" >> $O/hidden.txt; sh appops set $FX SYSTEM_ALERT_WINDOW default
 }
 # ahl start PACKAGE, the way the command line asks the broker (AHL_START_ACTIVATION: the launcher's token)
-ahlstart() { timeout 60 $T/own/bin/ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
+ahlstart() { timeout 60 $T/own/bin/ahl ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
 # the user closes a minimized window (also: the world ends with it minimized), then opens the app again: ahl start in a terminal (shell, no token), from the launcher; back: from the launcher while it is minimized
 again_minimized() {
   local t h n; for h in shell launcher back; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; [ $h = back ] || closeall; n=$(wc -l < $L)

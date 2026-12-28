@@ -58,6 +58,10 @@ case $N in
   busctl) [ "$(< /case)" != bare ] || exit 1
     for a; do case $a in app-*.scope) mkdir -p /sys/fs/cgroup/app.slice/$a; echo /app.slice/$a > /scope;; esac; done; exit;;
   getprop) exit;;
+  grep) # whether a program of the device's has names of anonymous mappings, as this kernel says it
+    exec python3 -I -c 'import ctypes, mmap, sys; m = mmap.mmap(-1, 4096); a = ctypes.addressof(ctypes.c_char.from_buffer(m)); sys.exit(ctypes.CDLL(None).prctl(0x53564d41, 0, ctypes.c_ulong(a), ctypes.c_ulong(4096), b"x") != 0)';;
+  setprop) echo "$1=$2" >> /out/set; exit;;
+  discard) mkdir -p /dev/socket; ln -f /sock $1; shift; exec "$@";;   # (the world's program has the socket itself)
   gdbus) case $* in
       *GetMountPoint*) [ "$(< /case)" = bare ] || echo "(b'/run/user/1000/doc\\x00',)";;
       *EnumerateDevices*) echo "([('a', {})],)";;
@@ -80,8 +84,8 @@ case $N in
         while [ "$1" != --chdir ]; do shift; done; ln -f /sock $2/vtest; exec /usr/bin/sleep 80;;
       *" /proxy "*)   # the buses' filter
         for a; do case $a in */bus/session|*/bus/system) ln -f /sock $a;; esac; done; exec /usr/bin/sleep 80;;
-      *"/device-world.sh "*)   # the world: its environment and its paths, then device-world.sh in this sandbox
-        for ((i = 0; i < $#; i++)); do case ${A[i]} in --unsetenv) unset "${A[i+1]}";; --setenv) export "${A[i+1]}=${A[i+2]}";; env) break;; esac; done
+      *"/device-world.sh "*|*" /app/ahl/own/bin/ahl world "*)   # the world: its environment and its paths, then its init in this sandbox
+        for ((i = 0; i < $#; i++)); do case ${A[i]} in --unsetenv) unset "${A[i+1]}";; --setenv) export "${A[i+1]}=${A[i+2]}";; env|/app/ahl/own/bin/ahl) break;; esac; done
         mkdir -p /run/ahl; ln -s /sys/fs/cgroup$(cat /scope 2> /dev/null) /run/ahl/cgroup
         mkdir -p /app/ahl; for ((n = 2; n < i; n++)); do [[ ${A[n-2]} != --ro-bind || ${A[n]} != /app/ahl/* ]] || ln -sfn "${A[n-1]}" "${A[n]}"; done
         exec "${A[@]:i}" 8>&- 11<&- 12<&-;;
@@ -92,20 +96,22 @@ case $N in
   storagemount) mkdir -p $3/0; while [ "$1" != -- ]; do shift; done; shift; exec "$@";;
   ahl_audio_pulse) [ "$1" != --server ] || { echo "pulseaudio 17"; exit; }; after bwrap; exec "${A[@]}";;
   ahl_*) case $N in
-      ahl_property_area) mkdir -p $2; : > "/dev/__properties__/u:object_r:odsign_prop:s0"; ln /sock /dev/socket/property_service; exec /usr/bin/sleep 80;;
+      ahl_property_area) : > "/dev/__properties__/u:object_r:odsign_prop:s0"; : > $2/untrusted_app/x
+        exec python3 -I /src/test/propd.py >> /out/set;;
       ahl_proc_view) shift 2; for a; do mkdir -p /appviews/$a; printf '%s\n' --tmpfs /proc/for-$a > /appviews/$a/args; done; exit;;
       ahl_vulkan_features) printf 'level 1\nversion 4206592\n'; exit;;
       ahl_gles_version) printf 'version 196610\naep 1\n'; exit;;
     esac
     [ "$1" = 9 ] || { echo "${N#ahl_}"; [ $N != ahl_camera ] || echo "size 1280x720"; exit; }   # a helper asked what the desktop has
     after bwrap; exec "${A[@]}";;
-  discard) mkdir -p /dev/socket; ln -f /sock /dev/socket/logdw; ln -f /sock /dev/socket/statsdw; exec /usr/bin/sleep 80;;
+  logd) ln -f /sock /dev/socket/logdw; ln -f /sock /dev/socket/logd; exec /usr/bin/sleep 80;;
   derive_classpath) printf 'export BOOTCLASSPATH /apex/a.jar\nexport DEX2OATBOOTCLASSPATH /apex/a.jar\n' > $1;;
   relocate_boot_image) echo $1/x86_64/boot.art;;
   app_process64) unset LD_PRELOAD; bash /src/test/roles.sh
     # what the scripts made in the data directory, with what the small files have (not: logs, which have times; old-*, on its way out)
     cd $AHL_HOME; find . \( -path ./log -o -name 'old-*' \) -prune -o -printf '%y %m %p -> %l\n' | LC_ALL=C sort > /out/tree
-    find run* storage broker/system -type f -size -64k ! -name '*.log' -exec sha256sum {} + | LC_ALL=C sort -k2 >> /out/tree
+    find run* storage broker/system -type f -size -64k ! -name '*.log' ! -name props.txt ! -name profiles.xml -exec sha256sum {} + | LC_ALL=C sort -k2 >> /out/tree
+    sed 's/^/props.txt: /' run/device/props.txt >> /out/tree
     : > /out/end;;
 esac
 exit 0

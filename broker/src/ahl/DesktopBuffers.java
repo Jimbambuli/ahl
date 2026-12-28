@@ -20,7 +20,7 @@ final class DesktopBuffers {
     /** Before the allocator */
     static void start() {
         SystemProperties.set(APPS, "0");
-        try {   // ahl_seat's lines (device-world.sh): "dmabuf FOURCC MODIFIER..."
+        try {   // ahl_seat's lines (ahl world): "dmabuf FOURCC MODIFIER..."
             for (String l : Files.readAllLines(Path.of(System.getenv("AHL_RUN"), "device", "seat"))) {
                 String[] w = l.split(" ", 3);
                 if (w.length == 3 && w[0].equals("dmabuf")) SystemProperties.set("ro.vendor.ahl.modifiers." + w[1], w[2]);

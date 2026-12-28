@@ -1,0 +1,17 @@
+[package]
+name = "world"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base.workspace = true
+sandbox.workspace = true
+rustix.workspace = true
+# a datagram socket's filter and SIGTERM as a descriptor: both unsafe calls without them
+socket2 = { version = "0.6", features = ["all"] }
+signal-hook = { version = "0.3", default-features = false }

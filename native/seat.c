@@ -1,5 +1,5 @@
 /*
- * ahl_seat: what the desktop's seats, its first output and its buffers have now, for what a world starts with (device-world.sh,
+ * ahl_seat: what the desktop's seats, its first output and its buffers have now, for what a world starts with (ahl world,
  * ahl.DesktopDensity, ahl.DesktopBuffers): prints "touch" if a seat has touch, "scale N", the first output's pixels per logical
  * pixel in 1/120 (as the composer HAL finds it), and "dmabuf FOURCC MODIFIER...", the DRM format modifiers (hexadecimal) it takes
  * for each format of an Android window. Without a Wayland display it prints nothing.

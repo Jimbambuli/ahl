@@ -11,3 +11,5 @@ workspace = true
 [dependencies]
 base.workspace = true
 sandbox.workspace = true
+world.workspace = true
+rustix.workspace = true

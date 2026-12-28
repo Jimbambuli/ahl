@@ -1,0 +1,228 @@
+//! The system calls of an app's sandbox, as Flatpak's seccomp filter has them: only the socket families AF_UNSPEC, AF_UNIX, AF_INET,
+//! AF_INET6, AF_NETLINK (a device keeps the others from an app by SELinux, which the world has not), no namespaces and no mounts, for the
+//! zygote with its capabilities either (sandbox/src/app.rs), and no set-user-id file, which another user of the computer could start where
+//! the data directory is not closed to him. The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for
+//! another architecture.
+
+// linux/bpf_common.h: BPF_LD|BPF_W|BPF_ABS; BPF_JMP|BPF_K with BPF_JEQ, BPF_JGE, BPF_JSET; BPF_RET|BPF_K
+const LOAD: u16 = 0x20;
+const EQUAL: u16 = 0x15;
+const AT_LEAST: u16 = 0x35;
+const ANY_BIT: u16 = 0x45;
+const RETURN: u16 = 0x06;
+// linux/seccomp.h: SECCOMP_RET_ALLOW, SECCOMP_RET_ERRNO
+const ALLOW: u32 = 0x7fff_0000;
+const fn errno(e: u32) -> u32 {
+    0x0005_0000 | e
+}
+const EPERM: u32 = 1;
+const ENOSYS: u32 = 38;
+const EAFNOSUPPORT: u32 = 97;
+// struct seccomp_data: nr, arch, and the low half of args[N]
+const NUMBER: u32 = 0;
+const ARCH: u32 = 4;
+const fn arg(n: u32) -> u32 {
+    16 + 8 * n
+}
+
+/// An architecture's numbers of what is decided by an argument, and of the calls refused.
+struct Calls {
+    arch: u32,
+    socket: u32,
+    clone: u32,
+    prctl: u32,
+    /// (call, the argument with its flags; its mode is the next): calls that make a file
+    open: &'static [(u32, u32)],
+    /// (call, the argument with its mode)
+    mode: &'static [(u32, u32)],
+    /// unshare, setns, mount, umount2, pivot_root, chroot
+    refused: [u32; 6],
+}
+const X86_64: Calls = Calls {
+    arch: 0xc000_003e,
+    socket: 41,
+    clone: 56,
+    prctl: 157,
+    open: &[(2, 1), (257, 2)],                                                  // open, openat
+    mode: &[(90, 1), (91, 1), (268, 2), (452, 2), (85, 1), (133, 1), (259, 2)], // chmod, fchmod, fchmodat, fchmodat2, creat, mknod, mknodat (io_uring: AOSP's own filter)
+    refused: [272, 308, 165, 166, 155, 161],
+};
+const AARCH64: Calls = Calls {
+    arch: 0xc000_00b7,
+    socket: 198,
+    clone: 220,
+    prctl: 167,
+    open: &[(56, 2)],
+    mode: &[(52, 1), (53, 2), (452, 2), (33, 2)],
+    refused: [97, 268, 40, 39, 41, 51],
+};
+/// The same numbers everywhere: open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr, open_tree_attr.
+const REFUSED: [u32; 8] = [428, 429, 430, 431, 432, 433, 442, 467];
+
+#[derive(Default)]
+struct Program(Vec<(u16, u8, u8, u32)>);
+
+impl Program {
+    fn load(&mut self, at: u32) {
+        self.0.push((LOAD, 0, 0, at));
+    }
+    fn result(&mut self, r: u32) {
+        self.0.push((RETURN, 0, 0, r));
+    }
+    /// Skips the next COUNT instructions unless the loaded value does.
+    fn unless(&mut self, test: u16, value: u32, count: u8) {
+        self.0.push((test, 0, count, value));
+    }
+    fn bytes(&self) -> Vec<u8> {
+        self.0.iter().flat_map(|(code, yes, no, k)| [&code.to_ne_bytes()[..], &[*yes, *no], &k.to_ne_bytes()].concat()).collect()
+    }
+}
+
+/// names: whether the kernel keeps names of anonymous mappings. One that does not (Fedora's) refuses them, and Scudo's malloc() then leaves
+/// EINVAL in the caller's errno: such a call succeeds, as on every device.
+pub fn apps(names: bool) -> Vec<u8> {
+    let mut p = Program::default();
+    // an x32 call
+    p.load(NUMBER);
+    p.unless(AT_LEAST, 0x4000_0000, 3);
+    p.load(ARCH);
+    p.unless(EQUAL, X86_64.arch, 1);
+    p.result(errno(ENOSYS));
+    for c in [&X86_64, &AARCH64] {
+        let part = calls(c, names);
+        p.load(ARCH);
+        p.unless(EQUAL, c.arch, u8::try_from(part.0.len()).expect("a part of at most 255 instructions"));
+        p.0.extend(part.0);
+    }
+    p.result(errno(ENOSYS));
+    p.bytes()
+}
+
+/// An architecture's part, which begins and ends with a decision of its own.
+fn calls(c: &Calls, names: bool) -> Program {
+    let mut p = Program::default();
+    p.load(NUMBER);
+    for n in c.refused.iter().chain(&REFUSED) {
+        p.unless(EQUAL, *n, 1);
+        p.result(errno(EPERM));
+    }
+    for (call, mode) in c.mode {
+        p.unless(EQUAL, *call, 4);
+        p.load(arg(*mode));
+        p.unless(ANY_BIT, 0o4000, 1); // S_ISUID
+        p.result(errno(EPERM));
+        p.result(ALLOW);
+    }
+    for (call, flags) in c.open {
+        p.unless(EQUAL, *call, 6);
+        p.load(arg(*flags));
+        p.unless(ANY_BIT, 0x40_0040, 3); // O_CREAT or O_TMPFILE
+        p.load(arg(flags + 1));
+        p.unless(ANY_BIT, 0o6000, 1); // S_ISUID, S_ISGID
+        p.result(errno(EPERM));
+        p.result(ALLOW);
+    }
+    // clone3, openat2, whose flags and mode are in memory: as an older kernel, callers then take clone and openat
+    for n in [435, 437] {
+        p.unless(EQUAL, n, 1);
+        p.result(errno(ENOSYS));
+    }
+    // prctl(PR_SET_VMA)
+    p.unless(EQUAL, c.prctl, 4);
+    p.load(arg(0));
+    p.unless(EQUAL, 0x5356_4d41, 1);
+    p.result(if names { ALLOW } else { errno(0) });
+    p.result(ALLOW);
+    // clone with a CLONE_NEW* flag
+    p.unless(EQUAL, c.clone, 4);
+    p.load(arg(0));
+    p.unless(ANY_BIT, 0x7e02_0000, 1);
+    p.result(errno(EPERM));
+    p.result(ALLOW);
+    // the family of a socket
+    p.0.push((EQUAL, 1, 0, c.socket));
+    p.result(ALLOW);
+    p.load(arg(0));
+    for family in [0, 1, 2, 10, 16] {
+        p.unless(EQUAL, family, 1);
+        p.result(ALLOW);
+    }
+    p.result(errno(EAFNOSUPPORT));
+    p
+}
+
+/// Whether this kernel keeps names of anonymous mappings (CONFIG_ANON_VMA_NAME).
+pub fn keeps_names() -> bool {
+    const PAGE: usize = 1 << 16; // the largest an aarch64 kernel has
+    let memory = vec![0u8; 4 * PAGE]; // (a mapping of its own at this size)
+    let skip = memory.as_ptr().align_offset(PAGE);
+    memory.get(skip..skip + PAGE).is_some_and(|page| rustix::process::set_virtual_memory_region_name(page, Some(c"ahl")).is_ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the program says to a call.
+    fn run(program: &[u8], arch: u32, number: u32, args: &[u32]) -> u32 {
+        let word = |at: u32| match at {
+            NUMBER => number,
+            ARCH => arch,
+            _ => args.get((at as usize - 16) / 8).copied().unwrap_or(0),
+        };
+        let (mut a, mut at) = (0, 0);
+        loop {
+            let i = &program[8 * at..8 * at + 8];
+            let (code, k) = (u16::from_ne_bytes([i[0], i[1]]), u32::from_ne_bytes(i[4..].try_into().unwrap()));
+            at += 1;
+            let yes = match code {
+                LOAD => {
+                    a = word(k);
+                    continue;
+                }
+                RETURN => return k,
+                EQUAL => a == k,
+                AT_LEAST => a >= k,
+                ANY_BIT => a & k != 0,
+                _ => panic!("{code:#x}"),
+            };
+            at += usize::from(i[if yes { 2 } else { 3 }]);
+        }
+    }
+
+    #[test]
+    fn decisions() {
+        let p = apps(false);
+        let (x, a) = (X86_64.arch, AARCH64.arch);
+        let cases: &[(u32, u32, &[u32], u32)] = &[
+            (x, 0, &[], ALLOW),
+            (x, 165, &[], errno(EPERM)),
+            (x, 428, &[], errno(EPERM)),
+            (x, 435, &[], errno(ENOSYS)),
+            (x, 437, &[], errno(ENOSYS)),
+            (x, 157, &[0x5356_4d41], errno(0)),
+            (x, 157, &[15], ALLOW),
+            (x, 56, &[0x1000_0000], errno(EPERM)),
+            (x, 56, &[0x3d_0f00], ALLOW),
+            (x, 41, &[2], ALLOW),
+            (x, 41, &[40], errno(EAFNOSUPPORT)),
+            (x, 90, &[0, 0o4755], errno(EPERM)),
+            (x, 90, &[0, 0o755], ALLOW),
+            (x, 257, &[0, 0, 0x40, 0o4755], errno(EPERM)),
+            (x, 257, &[0, 0, 0, 0o4755], ALLOW),
+            (x, 2, &[0, 0x41, 0o2644], errno(EPERM)),
+            (x, 0x4000_0000, &[], errno(ENOSYS)),
+            (a, 40, &[], errno(EPERM)),
+            (a, 220, &[0x2_0000], errno(EPERM)),
+            (a, 198, &[40], errno(EAFNOSUPPORT)),
+            (a, 198, &[1], ALLOW),
+            (a, 56, &[0, 0, 0x40, 0o4755], errno(EPERM)),
+            (a, 63, &[], ALLOW),
+            (0x4000_0003, 1, &[], errno(ENOSYS)),
+        ];
+        for (arch, number, args, is) in cases {
+            assert_eq!(run(&p, *arch, *number, args), *is, "{arch:#x} {number} {args:x?}");
+        }
+        assert_eq!(run(&apps(true), x, 157, &[0x5356_4d41]), ALLOW);
+    }
+}

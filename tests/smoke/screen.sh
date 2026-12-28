@@ -97,7 +97,7 @@ fi
 # a world started while the desktop is idle: its display comes up and then sleeps, an app's start does not wait for a window that cannot come
 if [ $DESK = gnome ]; then a=idle; else a=saver; fi
 cp $O/broker.log $O/broker-active.log; WKEEP=1 world_stop; desk $a true; sleep 1; WH=$H world_start
-t=$(date +%s%N); timeout 60 $T/own/bin/ask $H/run/sock/ahl.sock start $P > $O/start-idle.txt 2>&1; r=$?; t=$((($(date +%s%N) - t) / 1000000))
+t=$(date +%s%N); timeout 60 $T/own/bin/ahl ask $H/run/sock/ahl.sock start $P > $O/start-idle.txt 2>&1; r=$?; t=$((($(date +%s%N) - t) / 1000000))
 chk "started while the desktop is idle: the display comes up at once ($(grep -m1 -oE 'the display is (not )?on after [0-9]+ ms' $O/broker.log)), then sleeps" \
   "[ \$(sed -n 's/.*the display is on after \([0-9]*\) ms.*/\1/p' $O/broker.log | head -1) -lt 10000 ] && [ \"\$(wake)\" = Asleep ] && grep -q 'desktop idle: the display is on: .*: display to sleep' $O/broker.log"
 chk "... an app's start returns ($r, $t ms)" "[ $r = 0 ] && [ $t -lt 15000 ]"

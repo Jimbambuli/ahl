@@ -2,11 +2,12 @@
 #   base   what they share: messages and exit statuses, held directories, waiting, the paths of the data directory
 #   ahl    AHL's start: one program, ahl PART ARG..., its parts:
 #            sandbox   the sandboxes of the world's processes: native services, apps, the shell client, the reader, the render servers
+#            world     the Android world around the broker: init's role
 # Programs and parts share code, not rights: each role is a process of its own. A helper of a HAL is a crate and a program of its own (name: the program's,
 # ahl_NAME), so that a library of the desktop is loaded in that one alone. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. Programs of the tests have test in their name.
 [workspace]
-members = ["base", "sandbox", "ahl"]
+members = ["base", "sandbox", "world", "ahl"]
 resolver = "2"
 
 [workspace.package]
@@ -18,10 +19,14 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 base = { path = "base" }
 sandbox = { path = "sandbox" }
-rustix = { version = "1.1.7", features = ["fs", "process", "event", "thread", "stdio", "net", "pipe"] }
+world = { path = "world" }
+rustix = { version = "1.1.7", features = ["fs", "process", "event", "thread", "stdio", "net", "pipe", "rand"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"   # a crate at the border to a C library allows it in one module; the others: #![forbid]
+
+[workspace.lints.clippy]
+format_collect = "allow"   # (small texts)
 
 [profile.release]
 opt-level = "s"

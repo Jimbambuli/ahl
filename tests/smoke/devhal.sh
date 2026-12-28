@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "devhal": the HALs of the device world on the device-ART path, started as ahl starts the broker (broker/device-world.sh).
+# Smoke test "devhal": the HALs of the device world on the device-ART path, started as ahl starts the broker (ahl world).
 # Covers lazy HAL start on first lookup in their own sandboxes, the native services before the steps, AHL's audio HAL with its helper, RPC binder transport and the preloaded libraries.
 # The sound itself through the audio HAL into PipeWire needs a client of IModule (audioserver).
 # usage: devhal.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -14,7 +14,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H --setenv AHL_PIPEWIRE $O/xdg/pipewire-0)   # /dev/dri (the render servers), /sys: as ahl (world_sandbox)
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash /app/ahl/broker/device-world.sh > $O/broker.log 2>&1 & BW=$!
+setsid nice -n 19 "${SB[@]}" /app/ahl/own/bin/ahl world > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 exec 9> $H/run/cmd.lock; flock -s 9
 sleep 1; grep 'hals: started' $O/broker.log > $O/started-before.txt
@@ -41,7 +41,7 @@ chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker
 awk 'function put() { if (n != "" && hal) print n > (off ? L : H); n = "" } FNR == 1 {put()} $1 == "service" {put(); n = $2; hal = off = 0} $1 == "class" && ($2 == "hal" || $2 == "early_hal") {hal = 1}
   $1 == "disabled" {off = 1} END {put()}' H=$O/hal-services.tmp L=$O/hal-lazy.tmp $(readlink -f $T/device)/vendor/etc/init/*.rc; sort $O/hal-services.tmp > $O/hal-services.txt
 grep -q 'hals: no GPS in this world' $O/broker.log && sed -i '/^vendor.gnss-ahl$/d' $O/hal-services.txt
-# the NFC HAL comes with a contactless reader (device-world.sh), so with the feature; this sandbox has no pcscd, the part nfc has worlds with a reader and without
+# the NFC HAL comes with a contactless reader (ahl world), so with the feature; this sandbox has no pcscd, the part nfc has worlds with a reader and without
 NFC=$(timeout 30 $T/own/bin/ahl sandbox am cmd cmd package has-feature android.hardware.nfc 2> /dev/null | tail -1); [ "$NFC" = true ] || sed -i '/^vendor.nfc-ahl$/d' $O/hal-services.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "native" {print $2}' | sort > $O/native-services.txt
 # init's lazy services not in the list: started when NAME is first asked for (ahl.Hals.startLazy); artd by the boot dexopt of the first start

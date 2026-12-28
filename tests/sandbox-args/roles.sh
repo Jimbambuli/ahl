@@ -1,8 +1,8 @@
 #!/bin/bash
 # roles.sh: in the place of the broker (stub.sh): each role of a sandbox (ahl sandbox, before it box.sh) and each switch the broker sets (ahl.Hals, ahl.SystemZygote), one after the other
-S=$AHL_RUN/sock; mkdir -p $S; trap '' INT QUIT   # (as the broker, a background job of device-world.sh)
+S=$AHL_RUN/sock; mkdir -p $S; trap '' INT QUIT   # (as the broker, a background job of ahl world)
 [ -e /quiet ] || for i in $(seq 200); do ! grep -qs 'bin/reader' /out/world.bwrap.* || break; /usr/bin/sleep 0.02; done
-/usr/bin/sleep 0.5   # (what device-world.sh still has in the background: the processes are counted)
+/usr/bin/sleep 0.5   # (what ahl world still has in the background: the processes are counted)
 
 # role NAME [VARIABLE=VALUE...] box ARG...: one of them; how many processes it takes until its bwrap, without those that only waited
 role() {
@@ -64,7 +64,7 @@ printf 'com.android.one\ncom.android.two\n' > /shared; mkdir -p $AHL_APPS/sys
 mkdir -p $AHL_APPS/sys/root/system $AHL_APPS/sys/root/root/system; role app-system AHL_APP_SHARED=/shared AHL_APP_DIR=$AHL_APPS/sys/root AHL_APPS=$AHL_APPS/sys/pkg AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
 role app-system-folderless AHL_APP_SHARED=/shared AHL_FOLDERS= box appzygote sys 1000 $S/sys.uid
 
-# --- the shell, from the desktop as ahl calls it: nothing of the world's environment; the reader's was device-world.sh's
+# --- the shell, from the desktop as ahl calls it: nothing of the world's environment; the reader's was ahl world's
 sh() { local n=$1 e=(); shift; while [[ $1 = *=* ]]; do e+=("$1"); shift; done
   role $n -i HOME=/home/u PATH=$PATH AHL_TREE=$AHL_TREE AHL_HOME=$AHL_HOME AHL_RUN=$AHL_RUN XDG_RUNTIME_DIR=/run/user/1000 "${e[@]}" box "$@"; }
 mkdir -p $AHL_SHELL

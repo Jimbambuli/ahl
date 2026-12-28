@@ -70,12 +70,12 @@ final class Hals {
     static synchronized boolean declared(String name) {
         if (declared == null) {
             declared = readManifests(new File("/vendor/etc/vintf/manifest"));
-            // AHL's GNSS HAL is the device's GPS: declared only with the feature android.hardware.location.gps, which device-world.sh gives a world with a GPS mode or satellite receiver; without it LocationManagerService has no GPS provider (CTS SystemFeaturesTest wants both)
+            // AHL's GNSS HAL is the device's GPS: declared only with the feature android.hardware.location.gps, which ahl world gives a world with a GPS mode or satellite receiver; without it LocationManagerService has no GPS provider (CTS SystemFeaturesTest wants both)
             if (!new File("/product/etc/permissions/android.hardware.location.gps.xml").exists()) {
                 for (String d : declared) if (d.startsWith("android.hardware.gnss.")) undeclared.add(d);
                 if (declared.removeAll(undeclared)) D.log("hals: no GPS in this world: the GNSS HAL is not declared");
             }
-            // AHL's NFC HAL likewise: declared only in a world with a contactless reader (device-world.sh)
+            // AHL's NFC HAL likewise: declared only in a world with a contactless reader (ahl world)
             if (!new File("/product/etc/permissions/android.hardware.nfc.xml").exists() && declared.remove(NFC_HAL)) undeclared.add(NFC_HAL);
         }
         return declared.contains(name);

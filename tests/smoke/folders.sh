@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "folders": the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's Download,
-# Documents, Pictures, Music and Movies (device-world.sh), on the test's own home with its own folders
+# Documents, Pictures, Music and Movies (ahl world), on the test's own home with its own folders
 # (XDG_DOWNLOAD_DIR, ...: OUTDIR/home/Desk-Download, Desk-Documents, Desk-Pictures, Desk-Music, Desk-Videos; never the user's).
 # A data directory of an earlier world with a file in its own Documents, Pictures and Movies. env FOLDERS_BIG=N: N more pictures
 # in a directory of Pictures (the time of the scan, not part of the part's run).

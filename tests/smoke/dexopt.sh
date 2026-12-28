@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "dexopt": compiled code on the device-ART path as on a device, the broker started as ahl starts it (broker/device-world.sh).
+# Smoke test "dexopt": compiled code on the device-ART path as on a device, the broker started as ahl starts it (ahl world).
 # Installs hello, work and an app with a split, checks ART Service/artd compile them whole at the install and the update (odex/vdex), whatever the installer asks for, a first boot that compiles nothing, ProfileSaver profiles and the background dexopt job.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -14,7 +14,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind /dev/fuse /dev/fuse --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H)
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 # the world's log (logd) and the compiled code processes have mapped, read in the sandbox (OUTDIR/logcat.txt, maps-NAME.txt)
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+setsid nice -n 19 "${SB[@]}" bash -c '/app/ahl/own/bin/ahl world & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq 3000); do [ -e '$O'/done ] && break; kill -0 $w || break

@@ -26,7 +26,7 @@ final class DeviceLife {
     private static volatile long quietSince;
     private static String lastReason;
     private static volatile boolean ending;
-    // init waits 5 s for the broker (device-world.sh)
+    // init waits 5 s for the broker (ahl world)
     private static final long WRITE_MS = 3500, REST_MS = 1000;
     private static final java.util.concurrent.atomic.AtomicBoolean HALTS = new java.util.concurrent.atomic.AtomicBoolean();
 

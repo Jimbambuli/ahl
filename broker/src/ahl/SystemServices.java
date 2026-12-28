@@ -300,7 +300,7 @@ final class SystemServices {
         steps.put("bluetooth", () -> {
             // SystemServer: with FEATURE_BLUETOOTH, declared on every desktop (a named deviation as Wi-Fi's)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) return;
-            // what the desktop had at the world's start (device-world.sh): a BlueZ adapter, and whether it is on
+            // what the desktop had at the world's start (ahl world): a BlueZ adapter, and whether it is on
             java.util.List<String> desktop = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(System.getenv("AHL_RUN"), "device", "bluetooth"));
             boolean adapter = desktop.contains("adapter");
             // Without an adapter Bluetooth is off and cannot be switched on: AOSP's user restriction DISALLOW_BLUETOOTH of the system user, read by BluetoothManagerService before any start; set at every start without an adapter, cleared with one.
@@ -365,7 +365,7 @@ final class SystemServices {
         });
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
-            // SystemServer: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
+            // SystemServer: with FEATURE_USB_HOST (ahl world declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 D.log("broker: no USB service (the desktop's USB portal had no device at the world's start)");
                 return;
@@ -388,7 +388,7 @@ final class SystemServices {
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
         steps.put("dream", () -> ssm.startService("com.android.server.dreams.DreamManagerService"));
-        // SystemServer: with FEATURE_PRINTING, which device-world.sh declares when the desktop has the Print portal
+        // SystemServer: with FEATURE_PRINTING, which ahl world declares when the desktop has the Print portal
         steps.put("print", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING))
                 ssm.startService(com.android.server.print.PrintManagerService.class);

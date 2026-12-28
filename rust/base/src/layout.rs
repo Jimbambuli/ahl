@@ -30,6 +30,11 @@ impl Layout {
                 None => PathBuf::from(env("HOME").unwrap_or_default()).join(".local/share/ahl"),
             },
         };
+        Layout::at(home, run)
+    }
+
+    /// Of the data directory HOME; run: another run directory than its own.
+    pub fn at(home: PathBuf, run: Option<PathBuf>) -> Layout {
         let at = |name: &str| home.join(name);
         Layout {
             reg: at("reg"),

@@ -105,7 +105,7 @@ def session():
     if e: raise SystemExit(f"session: {e} {t}")
     return d
 def state(): return dict(zip((x := message(4)[1].split())[::2], map(int, x[1::2])))
-def program(files=32768):   # (the world's limit, device-world.sh)
+def program(files=32768):   # (the world's limit, ahl world)
     p = subprocess.Popen([B + "/storage", SOCK], stderr=open(O + "/storage.log", "a"), start_new_session=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (files, files)))
     until(10, lambda: os.path.exists(SOCK)); time.sleep(0.1); return p
 def child(p): return int(open(f"/proc/{p.pid}/task/{p.pid}/children").read().split()[0])

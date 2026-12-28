@@ -3,7 +3,7 @@
  *
  *   ahl_location FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
  *
- * The world has the GNSS HAL only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' "place set by hand, also as GPS" (mode gps), or
+ * The world has the GNSS HAL only when it is its GPS (ahl world, ahl.Hals): AHL Settings' "place set by hand, also as GPS" (mode gps), or
  * "desktop location" (mode desktop) with a satellite receiver. It reports per the broker's /data/system/ahl-location (ahl.HostLocation, AHL_LOCATION_CONF; re-read while the HAL wants locations):
  *  - mode gps (and a place): the place set by hand, its altitude and receiver accuracy (AHL_LOCATION_GPS_ACCURACY) at the HAL's interval: the network provider's place, never the desktop's;
  *  - mode manual: nothing (the network provider's place alone, so network and GPS never differ);

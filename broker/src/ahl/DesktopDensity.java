@@ -33,7 +33,7 @@ final class DesktopDensity {
         boolean read = DesktopLook.listen(DesktopDensity::text, PORTAL_MS);
         synchronized (DesktopDensity.class) {
             int s = number(DesktopState.last("scale"));
-            try {   // ahl_seat's lines (device-world.sh)
+            try {   // ahl_seat's lines (ahl world)
                 for (String l : Files.readAllLines(Path.of(System.getenv("AHL_RUN"), "device", "seat"))) {
                     if (l.equals("touch")) touch = true;
                     else if (l.startsWith("scale ")) s = number(l.substring(6));

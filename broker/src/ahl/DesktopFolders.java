@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The desktop's folders Download, Documents, Pictures, Music and Movies in the shared storage (device-world.sh: AHL_FOLDERS,
+ * The desktop's folders Download, Documents, Pictures, Music and Movies in the shared storage (ahl world: AHL_FOLDERS,
  * ANDROID=DESKTOP:...).
  * On a device MediaProvider learns of every change in the volume through its FUSE daemon, and scans the volume when it is
  * mounted. Here the desktop changes these folders without the world: what it writes, moves or deletes in them (inotify,

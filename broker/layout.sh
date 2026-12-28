@@ -1,4 +1,4 @@
-# layout.sh: the one place that names the paths of AHL's data directory (sourced by ahl and device-world.sh; for the programs: rust/base/src/layout.rs). ahl_layout HOME exports:
+# layout.sh: the one place that names the paths of AHL's data directory (sourced by ahl and ahl world; for the programs: rust/base/src/layout.rs). ahl_layout HOME exports:
 #   AHL_HOME   HOME (ahl_home: $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
 #   AHL_APPS   apps/PKG/  an app's data: ce/, de/, prof/, root/ (its /data), gpu/ (its render server's shader cache); system and shared-uid packages live in a group directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
@@ -32,16 +32,6 @@ gpu_devices() {
 system_dirs() { local d; for d; do if [ -d /$d ] && [ ! -L /$d ]; then echo "--ro-bind /$d /$d"; else echo "--symlink usr/$d /$d"; fi; done; }
 # the default data directory
 ahl_home() { echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; }
-# The world's /data directories that sandboxes get beside the broker (global dalvik-cache, keychain, resource-cache, ...) are directly in the data directory, /data/X a link there; ahl_shared (no broker running) moves those of an earlier layout and makes the links.
-AHL_SHARED="dalvik-cache misc/keychain resource-cache misc/shared_relro"
-ahl_shared() {
-  local x t d=() l=()
-  for x in $AHL_SHARED; do t=$AHL_HOME/${x##*/}
-    if [ -d $AHL_SYS/$x ] && [ ! -L $AHL_SYS/$x ]; then rmdir $t 2> /dev/null || true; mv -T $AHL_SYS/$x $t; fi
-    d+=($t) l+=($t $AHL_SYS/$x)
-  done
-  mkdir -p "${d[@]}"; $AHL_TREE/own/bin/links "${l[@]}"
-}
 # ahl_app_caches: the apps' cache directories, one a line. An app's ce and de may be links into its root/: past those no link is followed, the app's own may lead anywhere
 ahl_app_caches() {
   local a c e l d; for a in $AHL_APPS/*/; do a=$(readlink -f "$a"); for e in ce de; do l=$(readlink "$a/$e" || echo $e); for c in cache code_cache; do

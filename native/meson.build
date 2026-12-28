@@ -57,7 +57,7 @@ if get_option('tools')
   executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
 endif
 
-# the seat helper: whether the desktop's seat has touch (the world's feature android.hardware.touchscreen, device-world.sh), the first
+# the seat helper: whether the desktop's seat has touch (the world's feature android.hardware.touchscreen, ahl world), the first
 # output's scale (the display's density, ahl.DesktopDensity) and the layouts of buffers the desktop takes (ahl.DesktopBuffers)
 executable('ahl_seat', 'seat.c', proto['xdg-output-unstable-v1'], proto['linux-dmabuf-v1'], dependencies: wl, install: true)
 
@@ -143,8 +143,8 @@ if gtk3.found()
   executable('ahl_splash', 'splash.c', dependencies: [gtk3, meson.get_compiler('c').find_library('m')], install: true)
 endif
 
-# the broker's small programs (broker/jni): a command of the running broker (ask), a socket whose messages are dropped (discard), the sandboxes' symbolic links (links), read-only views for descriptors handed
-# to apps (reader), the shared storage's FUSE mounts in front of MediaProvider's session (storage) and one of them for the sandbox it then starts (storagemount)
-foreach p : ['ask', 'discard', 'links', 'reader', 'storage', 'storagemount']
+# the broker's small programs (broker/jni): read-only views for descriptors handed to apps (reader), the shared storage's FUSE mounts in front of MediaProvider's session (storage) and
+# one of them for the sandbox it then starts (storagemount)
+foreach p : ['reader', 'storage', 'storagemount']
   executable(p, '../broker/jni' / p + '.c', dependencies: dependency('threads'), install: true)
 endforeach

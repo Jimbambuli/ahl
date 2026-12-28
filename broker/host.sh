@@ -248,9 +248,9 @@ world_sandbox() {
   # the instance's directory, as Flatpak has it for its own: the portals read the world's pid namespace there; the lock keeps Flatpak from collecting it
   ins=$run/.flatpak/$AHL_INSTANCE; mkdir -p $ins; : > $ins/.ref
   sb+=(--ro-bind $ins/.ref /run/ahl/ref --lock-file /run/ahl/ref --info-fd 8)
-  # its bwrap ignores SIGTERM, which would end the world with it at once; device-world.sh has the default again
+  # its bwrap ignores SIGTERM, which would end the world with it at once; ahl world takes it; the broker's descriptors 5 and 6 are free
   ( trap '' TERM; exec "${sb[@]}" --setenv DBUS_SESSION_BUS_ADDRESS unix:path=$AHL_RUN/bus/session --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$AHL_RUN/bus/system \
-      --setenv AHL_TREE /app/ahl --setenv AHL_B /app/ahl/broker --setenv AHL_N /app/ahl/own --setenv AHL_HOME $W env --default-signal=TERM bash /app/ahl/broker/device-world.sh 8> $ins/bwrapinfo.json \
+      --setenv AHL_TREE /app/ahl --setenv AHL_B /app/ahl/broker --setenv AHL_N /app/ahl/own --setenv AHL_HOME $W /app/ahl/own/bin/ahl world 5>&- 6>&- 8> $ins/bwrapinfo.json \
       11< <(host_user passwd u nobody 65534:nobody:/:/usr/sbin/nologin) 12< <(host_user group g nobody) ) || true
   rm -f $ins/bwrapinfo.json $ins/.ref; rmdir $ins 2> /dev/null || true
   { kill -KILL $BUSES; wait $BUSES; } 2> /dev/null || true
