@@ -553,12 +553,15 @@ PY
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/xfcls $(find $R/tests/apps/splittest/feature -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/xfdex $(find $W/xfcls -name '*.class')
   (cd $W/xfdex && $JDK/bin/jar -u -M -f $W/split_de.apk classes.dex)
+  # a feature split of it, whose manifest has code: ART Service compiles it (a language split's has none by AOSP's reading)
+  printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.split" split="extra" android:isFeatureSplit="true" android:versionCode="1"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" /><application android:hasCode="true" /></manifest>' > $W/xf.xml
+  $AAPT2 link --manifest $W/xf.xml -I $S/android.jar --package-id 0x80 -o $W/split_extra.apk; (cd $W/xfdex && $JDK/bin/jar -u -M -f $W/split_extra.apk classes.dex)
   # its base again: one that requires a library nobody has, one for Android 8 that names none
   sed 's/android.test.runner/io.github.jimbambuli.ahl.none/; /io.github.jimbambuli.ahl.none.*false/d' $R/tests/apps/splittest/AndroidManifest.xml > $W/xm.xml
   sed 's/targetSdkVersion="36"/targetSdkVersion="27"/; /uses-library/d' $R/tests/apps/splittest/AndroidManifest.xml > $W/xo.xml
   for a in m o; do $AAPT2 link --manifest $W/x$a.xml -I $S/android.jar -o $W/x$a.apk --split $W/x${a}_de.apk:de $W/xres.zip; (cd $W/xdex && $JDK/bin/jar -u -M -f $W/x$a.apk classes.dex); mv $W/x$a.apk $W/split_$a.apk; done
-  for a in split split_de split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
-  mv $W/split.apk $W/split_{de,m,o}.apk $OUT/
+  for a in split split_de split_extra split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
+  mv $W/split.apk $W/split_{de,extra,m,o}.apk $OUT/
   mv $W/envtest.apk $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gesturetest.apk $W/gesturegame.apk $W/gamepad.apk $W/senstest.apk $W/loctest.apk $W/localetest.apk $W/usbtest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/fakeaurora.apk $W/web.apk $W/hwtest.apk $W/musictest.apk $W/clocktest.apk $W/crash.apk $W/sharetest.apk $W/printtest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/isophone.apk $W/isobluetooth.apk $W/isonfc.apk $W/isosystem.apk $W/appzygote-abi0.so $W/appzygote-abi1.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/libdirxe.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_groups.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $W/audtest.apk $W/perftest.apk $W/fix.apk $OUT/
   # hello with a v4 signature (hello4.apk.idsig, tests/smoke/contract.sh)
   $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem --v4-signing-enabled true --out $OUT/hello4.apk $OUT/hello.apk

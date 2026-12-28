@@ -53,7 +53,7 @@ done
 : > $O/split.txt
 for t in installed updated; do
   id=$(sh package install-create -r 2>> $O/install-split.txt | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
-  for a in split split_de; do sh package install-write -S $(stat -c %s $B/$a.apk) $id $a.apk - < $B/$a.apk >> $O/install-split.txt 2>&1; done
+  for a in split split_de split_extra; do sh package install-write -S $(stat -c %s $B/$a.apk) $id $a.apk - < $B/$a.apk >> $O/install-split.txt 2>&1; done
   r=$(sh package install-commit $id 2>&1 | grep -oE 'Success|Failure.*')
   echo "$t $r $(code $SP | tr '\n' ' ') files $(find $AHL_REG -path "*/$SP-*/oat/*.odex" -size +0 | wc -l)" >> $O/split.txt
 done
@@ -66,8 +66,8 @@ ls -lR $AHL_SYS/misc/profiles > $O/profiles.txt 2>&1
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
 chk "every reason of an install compiles the app whole (pm.dexopt.install and the others: speed)" "[ \$(grep -cxE 'pm\.dexopt\.install(-fast|-bulk|-bulk-secondary|-bulk-downgraded|-bulk-secondary-downgraded)?=speed' $AHL_RUN/device/props.txt) = 6 ] && [ \$(grep -c '^pm\.dexopt\.install' $AHL_RUN/device/props.txt) = 6 ]"
-chk "an app with a split: base and split compiled whole at the install and at the update ($(tr '\n' ' ' < $O/split.txt))" \
-  "[ \$(grep -cE '^(installed|updated) Success .*base.apk \[status=speed\] \[reason=install\] .*files 2\$' $O/split.txt) = 2 ] && [ \$(grep -cE 'split_[^ ]*.apk \[status=speed\] \[reason=install\]' $O/split.txt) = 2 ]"
+chk "an app with a feature split: base and split compiled whole at the install and at the update ($(tr '\n' ' ' < $O/split.txt))" \
+  "[ \$(grep -cE '^(installed|updated) Success .*base.apk \[status=speed\] \[reason=install\] .*files 2\$' $O/split.txt) = 2 ] && [ \$(grep -cE 'split_[^ ]*extra.apk \[status=speed\] \[reason=install\]' $O/split.txt) = 2 ]"
 chk "ART Service's background dexopt job runs: its pass over the packages and artd's cleanup end without an error (the filter of each package is ART Service's: speed-profile with a profile, verify without)" \
   "grep -q 'Running job' $O/bgjob.txt && grep -aqE 'ArtService: Dexopting [0-9]+ packages with reason=bg-dexopt' $O/logcat.txt && grep -aq 'ArtService: jobExecution took to complete' $O/logcat.txt && ! grep -aq 'ArtService: Fatal error' $O/logcat.txt"
 for a in hello work; do p=${PK[$a]}
