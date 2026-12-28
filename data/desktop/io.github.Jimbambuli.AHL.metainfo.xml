@@ -16,6 +16,6 @@
   <content_rating type="oars-1.1"/>
   <provides><binary>ahl</binary></provides>
   <releases>
-    <release version="@VERSION@" date="2026-12-27" type="development"/>
+    <release version="@VERSION@" date="2026-12-28" type="development"/>
   </releases>
 </component>
