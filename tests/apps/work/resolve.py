@@ -20,10 +20,10 @@ for bp in sorted(BPS):
         n = re.search(r'\bname:\s*"([^"]+)"', body)
         if n:
             mods[n.group(1)] = (kind, os.path.dirname(p), body)
-# modules without a prebuilt: stdlib/coroutines use the jars shipped with kotlinc, jspecify and coroutines-android are built from source
+# modules without a prebuilt: the stdlib is the jar shipped with kotlinc (its coroutines are older than androidx.work wants), the others are built from source
 OVERRIDE = {"kotlinx_coroutines_android": ("kt", "external/kotlinx.coroutines/ui/kotlinx-coroutines-android/src"),
             "jspecify": ("src", "external/jspecify/src/main/java"),
-            "kotlinx_coroutines": ("jar", "external/kotlinc/lib/kotlinx-coroutines-core-jvm.jar")}
+            "kotlinx_coroutines": ("ktcore", "external/kotlinx.coroutines/kotlinx-coroutines-core")}
 seen, order = set(), []
 def visit(n):
     if n in seen:
