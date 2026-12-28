@@ -1,4 +1,4 @@
-# Our own C code outside the AOSP tree (Meson): the audio HAL's audio helpers ahl_audio_pipewire (PipeWire) and ahl_audio_pulse, the broker's desktop helper ahl_desktop (D-Bus), the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the sensors HAL's sensors helper ahl_sensors, the Bluetooth helper ahl_bluetooth, the GNSS HAL's location helper ahl_location, the radio HAL's modem helper ahl_modem, the fingerprint HAL's fingerprint helper ahl_fprint, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the broker's small programs (broker/jni), the splash screen ahl_splash and the test tools; beside them bwrap/bwrap. The recipe: linux.sh. ccache via Meson.
+# Our own programs outside the AOSP tree. C (native/, Meson): the audio HAL's audio helpers ahl_audio_pipewire (PipeWire) and ahl_audio_pulse, the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the Bluetooth helper ahl_bluetooth, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the broker's small programs (broker/jni), the splash screen ahl_splash and the test tools; Rust (rust/, Cargo): ahl and the helpers of its README; beside them bwrap/bwrap. The recipe: linux.sh. ccache via Meson.
 DEPS=""
 MESON_ARGS=""
 # PipeWire's and PulseAudio's headers where the machine has none: org.freedesktop.Sdk's (architecture independent)
@@ -6,7 +6,7 @@ PW_INC=${AHL_PW_INC:-$C/flatpak-sdk/runtime/org.freedesktop.Sdk/aarch64/26.08/ac
 [ $ARCH = x86_64 ] && [ -f $PW_INC/pipewire-0.3/pipewire/version.h ] && MESON_ARGS="-Dpw_include=$PW_INC"
 [ -z "$CROSS" ] || MESON_ARGS=$CROSS
 keytext() {
-  hashfiles components/linux.sh appimage/sources.sh appimage/bubblewrap-allow-new-privs.diff rust native broker/jni aosp/vendor/ahl/hal/audio/ahl_audio.h aosp/vendor/ahl/hal/codec2/ahl_vaapi.h aosp/vendor/ahl/hal/camera/ahl_camera.h aosp/vendor/ahl/hal/sensors/ahl_sensors.h aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h aosp/vendor/ahl/hal/gnss/ahl_location.h aosp/vendor/ahl/hal/radio/ahl_modem.h aosp/vendor/ahl/hal/fingerprint/ahl_fprint.h aosp/vendor/ahl/hal/nfc/ahl_nfc.h; [ $ARCH = x86_64 ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; }
+  hashfiles components/linux.sh appimage/sources.sh appimage/bubblewrap-allow-new-privs.diff rust native broker/jni aosp/vendor/ahl/hal/audio/ahl_audio.h aosp/vendor/ahl/hal/codec2/ahl_vaapi.h aosp/vendor/ahl/hal/camera/ahl_camera.h aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h aosp/vendor/ahl/hal/nfc/ahl_nfc.h; [ $ARCH = x86_64 ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; }
   echo "args $MESON_ARGS" | sed "s|$C|C|g"
   (. $R/components/linux.sh; $(linux_cargo) --version); cc --version | head -1; clang --version | head -1; meson --version; ninja --version; wayland-scanner --version 2>&1
   pkg-config --modversion wayland-client wayland-protocols

@@ -3,6 +3,14 @@
 `base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a program of its own (`ahl_NAME`): parts share code, not rights,
 and a library of the desktop is loaded where it is needed alone.
 
+| Crate, program | for | the desktop's side |
+|---|---|---|
+| `desktop`, `ahl_desktop` | the broker (`ahl.DesktopBridge`); AHL's start (`ask`) | the session and the system bus: portals, notifications, tray, media, settings |
+| `modem`, `ahl_modem` | the radio HAL | ModemManager |
+| `sensors`, `ahl_sensors` | the sensors HAL | iio-sensor-proxy, SensorFW |
+| `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
+| `fprint`, `ahl_fprint` | the fingerprint HAL | fprintd |
+
 ## One way to run
 One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
@@ -20,7 +28,7 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 | For | Crate | |
 |---|---|---|
 | system calls | `rustix` | no libc crate, no `unsafe` |
-| D-Bus | `zbus` 5 with `blocking-api`, `async-io` | in a thread; no GLib |
+| D-Bus | `zbus` 5 with `async-io` | in a thread (`base::bus`); no GLib |
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
 | PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |

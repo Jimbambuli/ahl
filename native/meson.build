@@ -1,6 +1,6 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1', 'c_std=gnu2x'])
-# Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the broker's desktop helper, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper, the sensors HAL's sensors helper, the MIDI helper, the broker's small programs and the test tools (option tools).
+# Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the Codec2 HAL's VA-API helper, the camera HAL's camera helper, the MIDI helper, the splash screen
+# and the test tools (option tools). What needs none of these libraries is in rust/.
 
 cc = meson.get_compiler('c')
 # libraries the AppImage brings along, for those a desktop may lack (option bundled)
@@ -64,11 +64,6 @@ executable('ahl_seat', 'seat.c', proto['xdg-output-unstable-v1'], proto['linux-d
 # what broker/check.sh asks of the kernel, the Vulkan loader (loaded by the helper itself) and the compositor
 executable('ahl_check', 'check.c', dependencies: [wl, dependency('vulkan').partial_dependency(compile_args: true, includes: true), cc.find_library('dl', required: false)], install: true)
 
-# the desktop helper of the broker (ahl.DesktopBridge): the desktop's D-Bus (GIO); not built without it
-if gio.found()
-  executable('ahl_desktop', 'desktop.c', dependencies: gio, install: true)
-endif
-
 # the VA-API helper of the Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h): FFmpeg's decoders on VA-API of the
 # machine; not built without them. The helper itself (ahl_vaapi) links none of them: it stays for as long as the HAL, its
 # codec process (ahl_vaapi_codec) only while a codec is in use
@@ -95,34 +90,6 @@ camera_deps = [pipewire, dependency('libjpeg', required: false), dependency('thr
 if pipewire.found() and camera_deps[1].found()
   executable('ahl_camera', 'camera.c', include_directories: include_directories('../aosp/vendor/ahl/hal/camera'),
              dependencies: camera_deps, install_rpath: bundled, install: true)
-endif
-
-# the sensors helper of the sensors HAL (aosp/vendor/ahl/hal/sensors, protocol ahl_sensors.h): the desktop's sensors from
-# iio-sensor-proxy on the system bus (GIO); not built without it
-if gio.found()
-  executable('ahl_sensors', 'sensors.c', include_directories: include_directories('../aosp/vendor/ahl/hal/sensors'),
-             dependencies: gio, install: true)
-endif
-
-# the location helper of the GNSS HAL (aosp/vendor/ahl/hal/gnss, protocol ahl_location.h): the desktop's location from
-# GeoClue through the location portal on the session bus (GIO); not built without it
-if gio.found()
-  executable('ahl_location', 'location.c', include_directories: include_directories('../aosp/vendor/ahl/hal/gnss'),
-             dependencies: gio, install: true)
-endif
-
-# the modem helper of the radio HAL (aosp/vendor/ahl/hal/radio, protocol ahl_modem.h): the desktop's modem from ModemManager
-# on the system bus (GIO); not built without it
-if gio.found()
-  executable('ahl_modem', 'modem.c', include_directories: include_directories('../aosp/vendor/ahl/hal/radio'),
-             dependencies: gio, install: true)
-endif
-
-# the fingerprint helper of the fingerprint HAL (aosp/vendor/ahl/hal/fingerprint, protocol ahl_fprint.h): the desktop's reader
-# from fprintd on the system bus (GIO); not built without it
-if gio.found()
-  executable('ahl_fprint', 'fprint.c', include_directories: include_directories('../aosp/vendor/ahl/hal/fingerprint'),
-             dependencies: gio, install: true)
 endif
 
 # the splash screen while the world starts (broker/ahl): GTK 3; not built without it
