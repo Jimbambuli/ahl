@@ -106,7 +106,7 @@ final class Try {
         // connect() on an unconnected Unix socket pair end: no new socket call needed
         t("connect-pair", call(42, call(53, 1, 2, 0, new byte[8]) >= 0 ? 0 : -1, un("/proc/self/fd/5"), 110));
         aosp("io_uring");
-        t("execve", call(59, "/usr/bin/true", 0, 0)); t("execveat", call(322, -100, "/usr/bin/true", 0, 0, 0)); t("unshare-user", call(272, 0x10000000)); t("clone-user", clone(0x10000000 | 17)); t("clone3", call(435, new byte[88], 0));
+        t("execve", call(59, "/usr/bin/true", 0, 0)); t("execveat", call(322, -100, "/usr/bin/true", 0, 0, 0)); t("unshare-user", call(272, 0x10000000)); t("clone-user", clone(0x10000000 | 17)); t("clone3", clone3(0x10000000, 17));
         t("setns", call(308, 0, 0)); aosp("mount"); aosp("umount"); t("pivot_root", call(155, "/tmp", "/tmp")); aosp("chroot"); aosp("open_tree"); aosp("fsopen"); aosp("move_mount");
         t("bpf", call(321, 0, new byte[72], 72)); t("perf", call(298, new byte[128], 0, -1, -1, 0)); aosp("keyctl"); aosp("add_key"); aosp("shmget"); aosp("msgget"); aosp("semget"); aosp("mq_open");
        
@@ -137,6 +137,10 @@ final class Try {
         }
         out.append("fds ").append(fds).append('\n');
         return out.toString();
+    }
+    /** struct clone_args: the flags first, the signal at 32 */
+    static long clone3(long flags, long signal) {
+        return call(435, java.nio.ByteBuffer.allocate(88).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(0, flags).putLong(32, signal).array(), 88);
     }
     static long clone(long flags) { return call(56, flags, 0, 0, 0, 0); }
 }
