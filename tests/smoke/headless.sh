@@ -8,7 +8,7 @@ export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BU
 unset WAYLAND_DISPLAY DISPLAY PULSE_SERVER XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DOWNLOAD_DIR XDG_DOCUMENTS_DIR XDG_PICTURES_DIR XDG_MUSIC_DIR XDG_VIDEOS_DIR
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
-ahl() { timeout 200 bwrap --dev-bind / / --tmpfs /dev/dri $B/ahl "$@"; }   # (/dev/dri: as a machine without a GPU)
+ahl() { timeout 200 bwrap --dev-bind / / --dev /dev --dev-bind /dev/fuse /dev/fuse $B/ahl "$@"; }   # (as a machine without a GPU and without /dev/udmabuf)
 trap 'ahl stop > /dev/null 2>&1; cp -r $H/ahl/log $O/ 2> /dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf --one-file-system $H' EXIT
 ahl headless --size 1000x700 > $O/start.txt 2>&1; r1=$?
 ahl headless > $O/again.txt 2>&1; r2=$?
