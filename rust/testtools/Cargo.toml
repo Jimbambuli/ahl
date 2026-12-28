@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 base = { workspace = true, features = ["bus", "wayland"] }
+libc = "0.2"
 pw.workspace = true
 rustix = { workspace = true, features = ["fs", "shm"] }
 wayland-client.workspace = true

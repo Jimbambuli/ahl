@@ -62,6 +62,20 @@ if [ "$HOSTBOX_LOOK" != 1 ]; then
   nsenter -t $BP -U --preserve-credentials -m -p env $(tr '\0' '\n' < /proc/$BP/environ | grep '^DBUS_') python3 -I -c "$(< $B/hostboxportal.py)" thread > $O/thread.txt 2>&1
   chk "the Realtime portal takes a thread of the world and names the machine's to rtkit ($(tr '\n' ' ' < $O/thread.txt); $(tail -1 $O/rtkit.txt))" \
     "grep -q granted $O/thread.txt && [ \"\$(sed -n 's/^thread //p' $O/thread.txt)\" = \"\$(sed -n 's/.*in-world //p' $O/rtkit.txt | tail -1)\" ]"
+  # a helper with a real-time thread is in the world's pid namespace: testconfined in the place of ahl_midi, in that one's sandbox
+  mapfile -d '' -t E < <(grep -zE '^(DBUS_|AHL_|PATH=)' /proc/$BP/environ)
+  nsenter -t $BP -U --preserve-credentials -m -p env -i "${E[@]}" bash -c 'N=$(mktemp -d); mkdir $N/bin; for i in ahl ahl_helpers ahl_realtime; do cp -P $AHL_N/bin/$i $N/bin/; done; cp $AHL_N/bin/testconfined $N/bin/ahl_midi
+    sleep 60 & P=$!; T=$AHL_N/bin/testconfined
+    for i in here landlock; do echo $P | $T $i > $N/$i 2>&1; done; echo $P | AHL_N=$N timeout 30 $AHL_N/bin/ahl sandbox helper midi serve > $N/serve 2>&1
+    kill $P; for i in here landlock serve; do sed "s/^/$i /" $N/$i; done; rm -r $N' > $O/confined.txt 2>&1
+  ways="kill tkill tgkill sigqueue tgsigqueue pidfd owner limit read trace cmdline environ mem"
+  chk "the ways to another process are ones, without a sandbox" "[ \"\$(sed -n 's/^here \([a-z]*\) ok$/\1/p' $O/confined.txt | tr '\n' ' ')\" = '$ways ' ]"
+  chk "a helper with a real-time thread: no signal to a process of the world, by no way, no limit, no memory, no command line of its ($(grep -c '^serve .*\(not permitted\|No such file\)' $O/confined.txt) of 13)" \
+    "[ \"\$(sed -n 's/^serve \([a-z]*\) .*\(not permitted\|No such file\).*/\1/p' $O/confined.txt | tr '\n' ' ')\" = '$ways ' ] && grep -qx 'serve processes 0' $O/confined.txt"
+  chk "... nor a signal where the kernel's Landlock closes them, without the filter ($(grep '^landlock' $O/confined.txt | cut -d' ' -f2- | tr '\n' ' '))" \
+    "grep -qx 'serve landlock true' $O/confined.txt && [ \"\$(sed -n 's/^landlock abi \([-0-9]*\) .*/\1/p' $O/confined.txt)\" -lt 6 ] || { grep -q '^landlock abi [0-9]* true' $O/confined.txt && grep -qx 'serve landlock true' $O/confined.txt && grep -q '^landlock kill .*not permitted' $O/confined.txt && grep -qx 'landlock own ok' $O/confined.txt; }"
+  chk "... the Realtime portal takes its thread, asked for outside, and no other process' ($(grep 'real time' $O/confined.txt | cut -d' ' -f2- | tr '\n' ' '); $(tail -1 $O/rtkit.txt))" \
+    "[ \"\$(sed -n 's/^serve real time \([0-9]*\) granted$/\1/p' $O/confined.txt)\" = \"\$(sed -n 's/.*in-world [0-9]* //p' $O/rtkit.txt | tail -1)\" ] && grep -q \"^serve real time [0-9]* no thread of the helper's\" $O/confined.txt"
   in_world python3 -I -c "$(< $B/hostboxportal.py)" open > $O/open.txt 2>&1; D=$(sed -n 's#^uri file://##p' $O/open.txt)
   chk "a file picked in the desktop's dialog is a document, not its path ($D)" "[[ '$D' == */doc/* ]] && [ \"\$(cat $R$D)\" = $M ]"
   $CLI list > /dev/null 2>&1; chk "the next command finds the same world" "[ \"\$(pgrep -f 'ahl.D broker $AHL_RUN/sock' | head -1)\" = $BP ]"

@@ -32,7 +32,7 @@ done
 cat $O/dumpsys.out >> $O/lookup.txt
 ours() { local p=$1; while [ "${p:-0}" -gt 1 ]; do [ $p = $BW ] && return 0; p=$(sed -n 's/^PPid:[[:space:]]*//p' /proc/$p/status 2>/dev/null); done; return 1; }   # below the broker's bwrap (HALs: sessions of their own)
 hp=$(for p in $(pgrep -f '^/apex/com.android.hardware.audio/bin/hw/ahl_audio_hal'); do ours $p && echo $p; done | head -1) ap=$(pgrep -s $BW -x ahl_audio_pipew | head -1)
-[ -z "$ap" ] || { tr '\0' '\n' < /proc/$ap/environ > $O/audio-helper.env; cp /proc/$ap/maps $O/audio-helper.maps; readlink /proc/$ap/ns/{user,pid,net,mnt,ipc} > $O/audio-helper.ns; awk '{print $5}' /proc/$ap/mountinfo | grep -vE "^/((usr|proc|dev|etc)(/.*)?)?\$" | sort > $O/audio-helper.mounts; }
+[ -z "$ap" ] || { tr '\0' '\n' < /proc/$ap/environ > $O/audio-helper.env; cp /proc/$ap/maps $O/audio-helper.maps; readlink /proc/$ap/ns/{user,net,mnt,ipc} > $O/audio-helper.ns; { readlink /proc/$ap/ns/pid; sed -n "s/^Seccomp_filters:\t//p" /proc/$ap/status; grep -c " /proc" /proc/$ap/mountinfo; } > $O/audio-helper.confined; awk '{print $5}' /proc/$ap/mountinfo | grep -vE "^/((usr|proc|dev|etc)(/.*)?)?\$" | sort > $O/audio-helper.mounts; }
 if [ -n "$hp" ]; then tr '\0' '\n' < /proc/$hp/environ > $O/audio-hal.env; cp /proc/$hp/maps $O/audio-hal.maps; readlink /proc/$hp/ns/{pid,net,mnt} > $O/audio-hal.ns; readlink /proc/$BW/ns/{pid,net,mnt} > $O/world.ns; ls /proc/$hp/root/run /proc/$hp/root$O > $O/audio-hal.root 2>&1; tr '\0' ' ' < /proc/$hp/cmdline > $O/audio-hal.cmdline; fi
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 added() { grep -q "hals: $1 added by uid $2" $O/broker.log; }
@@ -66,8 +66,8 @@ chk "... in a sandbox of its own: no process, network or file of the world's out
   "[ -s $O/audio-hal.ns ] && ! grep -qxFf $O/world.ns $O/audio-hal.ns && ! grep -qE '^(PIPEWIRE|DBUS|XDG|WAYLAND)' $O/audio-hal.env && ! grep -q 'libpipewire' $O/audio-hal.maps && ! grep -q pipewire-0 $O/audio-hal.root"
 chk "... its audio helper beside it, on the launcher's PipeWire alone" \
   "grep -q '/libpipewire-0.3.so' $O/audio-helper.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-helper.env && ! grep -qE '^LD_' $O/audio-helper.env"
-chk "... in a sandbox of its own, too: no namespace of the world's, of its files AHL's own programs and PipeWire's socket" \
-  "[ -s $O/audio-helper.ns ] && ! grep -qxFf $O/world.ns $O/audio-helper.ns && ! grep -qE '^(XDG|WAYLAND|AHL_HOME|AHL_RUN)' $O/audio-helper.env && [ \"\$(grep -vx \"\$(readlink -f $T/own)\\|/app/ahl/own\" $O/audio-helper.mounts)\" = $O/xdg/pipewire-0 ]"
+chk "... in a sandbox of its own, too: no namespace of the world's, of its files AHL's own programs and PipeWire's socket; but its pid namespace, without /proc and with a filter more ($(tr '\n' ' ' < $O/audio-helper.confined))" \
+  "[ -s $O/audio-helper.ns ] && ! grep -qxFf $O/world.ns $O/audio-helper.ns && ! grep -qE '^(XDG|WAYLAND|AHL_HOME|AHL_RUN)' $O/audio-helper.env && [ \"\$(grep -vx \"\$(readlink -f $T/own)\\|/app/ahl/own\" $O/audio-helper.mounts)\" = $O/xdg/pipewire-0 ] && [ \"\$(sed 1d $O/audio-helper.confined | tr '\\n' ' ')\" = '2 0 ' ]"
 # whose an app bus is (ahl.audio_devices, code 2) the broker tells the HAL's process alone: not the shell, nor another process at the HAL's own socket (its uid, another pid)
 DV=$(readlink -f $T/device)
 ask() { timeout 30 bwrap --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $H/run/device/pub/linkerconfig /linkerconfig \

@@ -1,6 +1,5 @@
 //! ahl_realtime: asks the desktop for real time for a thread of a sandboxed helper (ahl sandbox helper). The helper, at the other end of the standard
-//! input, has no bus and a process namespace of its own; this has the bus and sees both numbers. A message is a thread's number (i32) as the helper
-//! knows it, the answer "granted" or why not (pw::realtime). Only a thread of the process that asks gets it: the kernel says which that is. Ends with the helper.
+//! input, has no bus; it is in the world's pid namespace, for the portal knows the threads of no other. A message is a thread's number (i32), the answer "granted" or why not (pw::realtime). Only a thread of the process that asks gets it: the kernel says which that is. Ends with the helper.
 #![forbid(unsafe_code)]
 
 use base::bus::{body, Bus, Call, CallError, Which};
@@ -37,7 +36,7 @@ fn run() -> Result<()> {
             return Ok(());
         }
         let from = control.drain().find_map(|m| if let RecvAncillaryMessage::ScmCredentials(c) = m { Some(c.pid) } else { None });
-        let answer = match from.filter(|_| got.bytes == b.len()).and_then(|p| Some((p, thread_of(p, i32::from_ne_bytes(b))?))) {
+        let answer = match from.map(|p| (p, i32::from_ne_bytes(b))).filter(|(p, t)| got.bytes == b.len() && is_of(*p, *t)) {
             None => "no thread of the helper's".into(),
             Some((process, thread)) => match ask(process, thread) {
                 Ok(()) => "granted".into(),
@@ -51,20 +50,8 @@ fn run() -> Result<()> {
     }
 }
 
-/// The number here of PROCESS's thread that has the number INNER in its own namespace.
-fn thread_of(process: Pid, inner: i32) -> Option<i32> {
-    let tasks = std::fs::read_dir(format!("/proc/{}/task", process.as_raw_nonzero())).ok()?;
-    tasks.flatten().find_map(|t| {
-        let (here, there) = numbers(&std::fs::read_to_string(t.path().join("status")).ok()?)?;
-        (there == inner).then_some(here)
-    })
-}
-
-/// A thread's number here and in its innermost namespace, of its /proc status.
-fn numbers(status: &str) -> Option<(i32, i32)> {
-    let line = status.lines().find_map(|l| l.strip_prefix("NSpid:"))?;
-    let all: Vec<i32> = line.split_whitespace().map(str::parse).collect::<std::result::Result<_, _>>().ok()?;
-    Some((*all.first()?, *all.last()?))
+fn is_of(process: Pid, thread: i32) -> bool {
+    thread > 0 && std::path::Path::new(&format!("/proc/{}/task/{thread}", process.as_raw_nonzero())).exists()
 }
 
 fn ask(process: Pid, thread: i32) -> std::result::Result<(), CallError> {
@@ -84,11 +71,7 @@ mod tests {
 
     #[test]
     fn whose_threads() {
-        assert_eq!(numbers("Name:\tx\nNSpid:\t120\t7\t3\nx"), Some((120, 3)));
-        assert_eq!(numbers("NSpid:\t120\n"), Some((120, 120)));
-        assert_eq!((numbers("Name:\tNSpid"), numbers("NSpid:\t1 x"), numbers("NSpid:")), (None, None, None));
         let (me, t) = (rustix::process::getpid(), rustix::thread::gettid().as_raw_nonzero().get());
-        assert_eq!(thread_of(me, t), Some(t));
-        assert_eq!(thread_of(me, 1), None);
+        assert!(is_of(me, t) && !is_of(me, 1) && !is_of(me, 0) && !is_of(me, -1));
     }
 }

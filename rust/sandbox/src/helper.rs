@@ -10,6 +10,7 @@ use base::{env, helper, About, Failed, Result};
 use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
 use rustix::thread::set_no_new_privs;
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -40,6 +41,11 @@ impl Helper {
         }
     }
 
+    /// PipeWire's cycles run on a thread of the helper's; PulseAudio has none.
+    fn is_real_time(self) -> bool {
+        matches!(self, Helper::AudioPipewire | Helper::Midi)
+    }
+
     /// Its program, if this tree has it.
     pub fn program(self, w: &World) -> Option<PathBuf> {
         Some(w.helper(&format!("ahl_{}", self.name()))).filter(|p| p.exists())
@@ -51,8 +57,7 @@ pub fn run(w: &World, name: &OsStr, args: &[OsString]) -> Result<()> {
     let helper = Helper::of(name).ok_or_else(|| Failed { status: 2, text: format!("helper: no helper {}", name.to_string_lossy()) })?;
     let mut a = sandbox(w, helper, args)?;
     if !args.is_empty() {
-        let filter = a.inherit(app_filter(w)?)?;
-        a.first(&[&"--seccomp", &filter]);
+        filters(w, helper, &mut a)?;
     }
     exec(None, a, false)
 }
@@ -60,14 +65,27 @@ pub fn run(w: &World, name: &OsStr, args: &[OsString]) -> Result<()> {
 /// Beside this process, which goes on as the HAL.
 pub fn beside(w: &World, which: Helper) -> Result<()> {
     let mut args = sandbox(w, which, &["serve".into()])?;
-    let filter = args.inherit(app_filter(w)?)?;
-    args.first(&[&"--seccomp", &filter]);
+    filters(w, which, &mut args)?;
     let (list, held) = args.into_list();
     let mut c = Command::new("bwrap");
     c.args(list);
     let r = helper::beside(FD, c);
     drop(held); // (the HAL does not inherit it)
     r
+}
+
+/// The system calls of an app; of a helper in the world's pid namespace without those that reach another process.
+fn filters(w: &World, helper: Helper, a: &mut Args) -> Result<()> {
+    let mut all = vec![app_filter(w)?];
+    if helper.is_real_time() {
+        let f = w.made.join("alone-seccomp.bpf");
+        all.push(File::open(&f).about(f.display())?);
+    }
+    for f in all {
+        let fd = a.inherit(f)?;
+        a.first(&[&"--add-seccomp-fd", &fd]);
+    }
+    Ok(())
 }
 
 fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
@@ -78,11 +96,16 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
     if helper != Helper::Bluetooth || args.is_empty() {
         a.options("--die-with-parent");
     }
-    a.options("--unshare-all --unshare-user --disable-userns --cap-drop ALL");
+    // One with a real-time thread is in the world's pid namespace: the Realtime portal knows the threads of no other. It has no /proc, where it would see
+    // the world's processes; its own user namespace closes their memory to it, its filter and pw::alone signals to them
+    a.options(match helper.is_real_time() {
+        true => "--unshare-user --unshare-ipc --unshare-net --unshare-uts --unshare-cgroup-try",
+        false => "--unshare-all --unshare-user --proc /proc",
+    });
+    a.options("--disable-userns --cap-drop ALL --dev /dev");
     a.ro("/usr", "/usr");
     a.system_dirs();
     a.try_ro("/etc/ld.so.cache", "/etc/ld.so.cache");
-    a.options("--proc /proc --dev /dev");
     a.ro(&native, &native);
     a.options("--chdir / --clearenv");
     // (libraries the AppImage brings along; the sound servers' are the desktop's)

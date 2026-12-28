@@ -55,6 +55,7 @@ fn run() -> Result<()> {
     // (the real-time thread never waits for the broker)
     fcntl_setfl(output, fcntl_getfl(output).about("the output")? | OFlags::NONBLOCK).about("the output")?;
     let none = |e: String| Failed { status: 3, text: format!("no PipeWire: {e}") };
+    pw::alone();
     let client = Client::new(&[]).map_err(none)?;
     let core = client.connect(CORE, &[("application.name", "Android")]).map_err(|e| none(e.to_string()))?;
     core.list();

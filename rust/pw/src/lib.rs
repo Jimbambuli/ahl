@@ -7,12 +7,14 @@
 //!
 //! On the real-time thread: no lock, no memory from the heap, no log, nothing that waits.
 
+mod alone;
 mod client;
 pub mod pod;
 pub mod realtime;
 pub mod ring;
 mod sys;
 
+pub use alone::alone;
 pub use client::{Client, Core, Filter, Link, Object, Port, Ports, Stream, StreamSpec};
 
 pub type Key = u64;

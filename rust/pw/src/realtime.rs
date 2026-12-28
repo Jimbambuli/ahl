@@ -1,6 +1,6 @@
 //! Real time for the thread the cycles run on. PipeWire's module-rt takes it where the user's limits allow it. Else the desktop gives it (rtkit, by the
 //! Realtime portal), asked for by ahl_realtime outside the helper's sandbox at the other end of a socket (AHL_REALTIME_FD, ahl sandbox helper):
-//! the sandbox has no bus, and its thread's number is another one outside.
+//! the sandbox has no bus.
 //!
 //! Asked once for a thread when a sound starts; refused, or taken back since (rtkit does so when a thread starves the machine), again when a
 //! sound starts AGAIN later. Without real time all works the same, with gaps while the CPUs are overloaded.
@@ -9,6 +9,7 @@
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::{recv, send, RecvFlags, SendFlags};
 use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
+use std::ffi::c_int;
 use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 
@@ -104,15 +105,14 @@ impl Realtime {
     }
 }
 
-/// Has the thread of this process real time (SCHED_FIFO or SCHED_RR)?
-fn has(thread: i32) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/self/task/{thread}/stat")).unwrap_or_default();
-    matches!(policy(&stat), Some(1 | 2))
+extern "C" {
+    fn sched_getscheduler(thread: c_int) -> c_int;
 }
 
-/// The policy in a thread's stat (proc_pid_stat(5): the 41st field; the second is a name in brackets, of any characters).
-fn policy(stat: &str) -> Option<u32> {
-    stat.rsplit_once(')')?.1.split_whitespace().nth(41 - 3)?.parse().ok()
+/// Has the thread real time (SCHED_FIFO or SCHED_RR, whatever its flags)? (Its helper has no /proc.)
+fn has(thread: i32) -> bool {
+    // SAFETY: a number in, a number out
+    matches!(unsafe { sched_getscheduler(thread) } & 0xffff, 1 | 2)
 }
 
 #[cfg(test)]
@@ -121,12 +121,7 @@ mod tests {
 
     #[test]
     fn policies() {
-        let own = std::fs::read_to_string("/proc/self/stat").unwrap();
-        assert_eq!(policy(&own), Some(0));
-        let fields: Vec<String> = (4..=52).map(|n| n.to_string()).collect();
-        assert_eq!(policy(&format!("7 (a) b) S {}", fields.join(" "))), Some(41));
-        assert_eq!(policy("7 (x) S 1 2"), None);
-        assert!(!has(1 << 30));
+        assert!(!has(0) && !has(1 << 30));
     }
 
     #[test]

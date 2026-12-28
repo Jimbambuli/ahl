@@ -15,7 +15,10 @@ use base::{helper, Failed};
 pub fn main() -> std::process::ExitCode {
     let usage = || Failed { status: 2, text: "usage: ahl_audio_pipewire serve".into() };
     let serve = match std::env::args_os().nth(1) {
-        Some(a) if a == "serve" => helper::socket().and_then(|hal| audio::serve(hal, server::PipeWire::new())),
+        Some(a) if a == "serve" => {
+            pw::alone();
+            helper::socket().and_then(|hal| audio::serve(hal, server::PipeWire::new()))
+        }
         _ => Err(usage()),
     };
     base::ended("ahl_audio_pipewire", serve)

@@ -2,7 +2,7 @@
 
 use crate::World;
 use base::{env, About, Failed, Result};
-use rustix::io::{fcntl_setfd, FdFlags};
+use rustix::io::{fcntl_dupfd_cloexec, fcntl_setfd, FdFlags};
 use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -65,9 +65,9 @@ impl Args {
         self.add(&[&"--setenv", &name, &value]);
     }
 
-    /// FILE for the sandbox to inherit: its number there.
+    /// FILE for the sandbox to inherit: its number there, above those with a meaning (a HAL's socket is 9, helper::beside).
     pub fn inherit(&mut self, file: impl Into<OwnedFd>) -> Result<String> {
-        let fd = file.into();
+        let fd = fcntl_dupfd_cloexec(file.into(), 10).about("a descriptor for the sandbox")?;
         fcntl_setfd(&fd, FdFlags::empty()).about("a descriptor for the sandbox")?;
         let number = fd.as_raw_fd().to_string();
         self.held.push(fd);
