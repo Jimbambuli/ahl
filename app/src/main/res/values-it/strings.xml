@@ -477,6 +477,7 @@
     <string name="update_fail_space">Spazio libero insufficiente per l’aggiornamento</string>
     <string name="update_fail_gnupg">Il programma gpg (GnuPG) manca in questo sistema</string>
     <string name="update_none">Questo AHL è stato creato senza aggiornamenti</string>
+    <string name="update_system">Gli aggiornamenti arrivano con quelli del sistema</string>
     <string name="first_updates">Cercare aggiornamenti di AHL?</string>
     <string name="first_updates_text">Una volta alla settimana. Modificabile in Aggiornamenti.</string>
     <string name="updates_apps">App</string>

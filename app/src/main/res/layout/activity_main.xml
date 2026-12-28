@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- side by side from 720 dp (AOSP Settings' split width), else stacked -->
-<androidx.slidingpanelayout.widget.SlidingPaneLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.github.jimbambuli.ahl.settings.Panes xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/panes"
     android:layout_width="match_parent"
@@ -110,4 +110,4 @@
             android:layout_height="0dp"
             android:layout_weight="1" />
     </LinearLayout>
-</androidx.slidingpanelayout.widget.SlidingPaneLayout>
+</io.github.jimbambuli.ahl.settings.Panes>
