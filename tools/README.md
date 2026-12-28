@@ -11,7 +11,3 @@ Checks of the app in a test desktop session, and two helpers. The runtime's smok
 | `ahl-check-outside.sh` | who may offer an app for installation |
 | `ahl-check-map.sh` with `ahl-check-map-tiles.py` | the detailed map asks for each tile once |
 | `natural-earth-map.py` | makes the world map of the page Location |
-
-The other `ahl-check-*.sh` are from an earlier way of running apps: most of them wait for a line `first_frame` in the app's log, which nothing writes any more. They still say
-what to check, but do not run. The same goes for `build.sh`, `prep.sh`, `setup.sh`, `ui.sh` and `microg-test.sh`, which need an Android emulator set up by a script that is not in the repository.
-Do not build on them; a check that is still wanted becomes a smoke part of the runtime.
