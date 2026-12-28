@@ -56,15 +56,13 @@ chk "... BusyBox in the place of coreutils" '! need "env() { return 1; }" && gre
 chk "... setpriv" '! need "command() { [ \$2 != setpriv ]; }" && grep -q "^programs setpriv|" $W/out'
 named() { ( . $R/broker/host.sh; unset VK_DRIVER_FILES VK_ICD_FILENAMES; export "$@"; vulkan_named ); }
 chk "Vulkan drivers the environment names: those the world sees, the newer name first" '[ "$(named VK_ICD_FILENAMES=/usr/bin/env)" = /usr/bin/env ] && [ "$(named VK_DRIVER_FILES=$W/new.AppImage:/usr/bin/env:/usr/none:/usr/bin/sh VK_ICD_FILENAMES=/usr/bin/true)" = /usr/bin/env:/usr/bin/sh ] && [ -z "$(named VK_DRIVER_FILES=$W/new.AppImage)" ]'
-chk "/dev/udmabuf closed to the user: the window's allow, the terminal says why" '! need "vulkan_driver() { :; }; udmabuf_closed() { :; }" && grep -q "^allow|.*udmabuf is closed to you" $W/out'
 
-# setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf
-printf '#!/bin/bash\n:\n' > $W/bin/apparmor_parser; printf '#!/bin/bash\n:\n' > $W/bin/udevadm; chmod 755 $W/bin/apparmor_parser $W/bin/udevadm
-sed -n '/^udmabuf_closed()/p; /^apparmor_profile()/p; s/^UDEV_RULE=[^ ]* //p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh
-chk "--setup-sandbox: only /dev/udmabuf closed: a udev rule, made and reloaded in one root call, no profile" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof UDEV_RULE=$W/rule AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -qx '"'"'KERNEL=="udmabuf", TAG+="uaccess"'"'"' $W/rule && [ ! -e $W/prof ])'
-chk "--setup-sandbox: AppArmor and /dev/udmabuf both needed: the profile and the rule in the same root call, one password" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof2 UDEV_RULE=$W/rule2 AHL_CLI=$W/new.AppImage; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; cat() { echo 1; }; command() { echo /bin/false; }; . $W/sandbox.sh; udmabuf_closed() { :; }; setup_sandbox && [ $n = 1 ] && grep -q new.AppImage $W/prof2 && grep -q userns $W/prof2 && grep -q udmabuf $W/rule2)'
+# setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount)
+printf '#!/bin/bash\n:\n' > $W/bin/apparmor_parser; chmod 755 $W/bin/apparmor_parser
+sed -n '/^apparmor_profile()/p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh
+chk "--setup-sandbox: AppArmor's profile in one root call, one password" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof2 AHL_CLI=$W/new.AppImage; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; cat() { echo 1; }; command() { echo /bin/false; }; . $W/sandbox.sh; setup_sandbox && [ $n = 1 ] && grep -q new.AppImage $W/prof2 && grep -q userns $W/prof2)'
 chk "AppArmor's profile of an installed AHL: its bwrap and storagemount; of an AppImage: its file" '(. $W/sandbox.sh; apparmor_profile a /x/bin/bwrap | grep -qF "profile a \"/x/{bin/bwrap,own/bin/storagemount}\" " && apparmor_profile a /x/a.AppImage | grep -qF "\"/x/a.AppImage\" ")'
-chk "--setup-sandbox: nothing closed: no root call, nothing written" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof3 UDEV_RULE=$W/rule3 AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; udmabuf_closed() { return 1; }; setup_sandbox && [ $n = 0 ] && [ ! -e $W/prof3 ] && [ ! -e $W/rule3 ] && grep -q "already in place" $W/out)'
+chk "--setup-sandbox: nothing closed: no root call, nothing written" '(PATH=$W/bin:$PATH; SANDBOX_PROFILE=$W/prof3 AHL_CLI=; n=0; failed() { exit 1; }; as_root() { n=$((n+1)); "$@"; }; . $W/sandbox.sh; setup_sandbox && [ $n = 0 ] && [ ! -e $W/prof3 ] && grep -q "already in place" $W/out)'
 
 # make-ahl: what is missing, by the distribution's names; the two halves, which run together only in the same version
 lack() { ( eval "$(sed -n '/^distribution() {/,/^}/p; /^lacking() {/,/^}/p' $R/make-ahl)"; R=$W/lack; mkdir -p $R/data; printf '#\nlinux ahl-none a-dev b-devel,b2 c d -\nrun ahl-none2 x x x x x\n' > $R/data/packages.txt; . () { ID=$DISTRO; }; lacking linux; echo "$LACKS|$GET" ); }

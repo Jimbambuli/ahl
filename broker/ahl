@@ -15,7 +15,7 @@
 #        (--setup-auth: once, with sudo: polkit's action of AHL on the desktop, so that its password confirms a key of
 #        Android where the desktop has no fingerprint reader)
 #        (--setup-sandbox: once, with sudo, what the system still needs so a window shows: where Ubuntu's AppArmor keeps AHL from its
-#        sandboxes, a profile for this file; where /dev/udmabuf is closed to the session, a udev rule. Started from the desktop, AHL offers it in a window)
+#        sandboxes, a profile for this file. Started from the desktop, AHL offers it in a window)
 #        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
@@ -27,6 +27,8 @@
 #        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (for debugging)
 #        ahl config logs verbose|normal   every line in the logs, or only warnings, errors and crashes (default)
 #        ahl boot                the broker, without a window
+#        ahl headless [--size WxH]   the broker without a desktop, on a server or for tests: a display of that size (1280x800) no one sees, until ahl stop
+#        ahl screenshot FILE     the display's picture as PNG (-: to the standard output)
 # The broker is never part of the command that starts it: a session of its own.
 # Data: AHL_HOME ($XDG_DATA_HOME/ahl): reg/, apps/, broker/, storage/, log/, run/ (layout.sh).
 # The broker gets only AHL_PIPEWIRE (PipeWire's socket) and, where that has the sound, AHL_PULSE (PulseAudio's), and AHL_DESKTOP_DATA (desktop entries) from the desktop; empty: not given. Tree: the directory above this script, or AHL_TREE.
@@ -133,12 +135,6 @@ splash_end() {
   [ "$(stat -c %i $AHL_RUN/splash 2> /dev/null)" != "$SPLASH_FILE" ] || mv -f $AHL_RUN/splash $AHL_RUN/splash.last
   kill $SPLASH 2> /dev/null || true; SPLASH=
 }
-# The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
-graphics_ready() {
-  [ -e /dev/udmabuf ] || { GFX_MISSING="no window can show: /dev/udmabuf is missing (the kernel's udmabuf module: sudo modprobe udmabuf)"; return 1; }
-  [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ] && return 0
-  GFX_MISSING="no window can show: /dev/udmabuf is not open to you; log in at the screen (the session's user gets it), or add a udev rule: KERNEL==\"udmabuf\", TAG+=\"uaccess\""; return 1
-}
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   # starting, ending (also after a crash), or replaced; one that serves did not fail, though it took longer than its start was waited for
@@ -148,7 +144,7 @@ start_broker_locked() {
     ! current || return 0
   done
   rm -f $W/run/sock/{shell,ahl}.sock $AHL_SHELL/broker.sock   # of a broker that was killed
-  splash; [ -z "$FIRST" ] || splash_tell first; newlog; graphics_ready || failed 1 "$GFX_MISSING"
+  splash; [ -z "$FIRST" ] || splash_tell first; newlog
   twice
   local bp; launch
   export AHL_FAILED=$AHL_SHELL/failed.$$.$EPOCHREALTIME   # there once this start failed
@@ -281,7 +277,7 @@ kill_broker() {
 }
 
 # the start of an app needs no shell process: the broker runs it (ahl.Commands), but one with a file (its standard input), and that of an earlier version
-direct() { case $1 in start) [[ $3 != /* && $3 != file:* ]];; shortcut) ;; *) false;; esac && { [ -n "$AHL_WAIT" ] || [ -S $sock ]; }; }
+direct() { case $1 in start) [[ $3 != /* && $3 != file:* ]];; shortcut|screenshot) ;; *) false;; esac && { [ -n "$AHL_WAIT" ] || [ -S $sock ]; }; }
 # its log: the last run of each command. 69: the broker ended meanwhile. 68: no broker took the command (the one found had just ended): then this command starts the services anew and runs again
 cmd() {
   local rc try sock=$W/run/sock/ahl.sock
@@ -395,11 +391,11 @@ uninstall() {
     k=${f##*/}; k=${k%.desktop}; rm -f "$f" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; done
   menu_changed
   f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! mine "$f" || rm -f "$f"
-  # what root installed: AppArmor's profile, the udev rule for /dev/udmabuf, and polkit's action
+  # what root installed: AppArmor's profile, polkit's action, and the udev rule for /dev/udmabuf an earlier version made
   [ ! -f $SANDBOX_PROFILE ] || ! grep -q '^profile ahl ' $SANDBOX_PROFILE || root+=($SANDBOX_PROFILE)
-  [ ! -f $UDEV_RULE ] || ! grep -q udmabuf $UDEV_RULE || root+=($UDEV_RULE)
+  f=/etc/udev/rules.d/70-ahl.rules; [ ! -f $f ] || ! grep -q udmabuf $f || root+=($f)
   [ ! -f $policy ] || root+=($policy)
-  [ ${#root[@]} = 0 ] || as_root sh -c 'u=; for f; do case $f in */apparmor.d/*) apparmor_parser -R "$f";; */rules.d/*) u=1;; esac; rm -f "$f"; done; [ -z "$u" ] || { udevadm control --reload && udevadm trigger /dev/udmabuf; }' sh "${root[@]}" || echo "ahl: left, root rights are needed: ${root[*]}" >&2
+  [ ${#root[@]} = 0 ] || as_root sh -c 'u=; for f; do case $f in */apparmor.d/*) apparmor_parser -R "$f";; */rules.d/*) u=1;; esac; rm -f "$f"; done; [ -z "$u" ] || { udevadm control --reload; }' sh "${root[@]}" || echo "ahl: left, root rights are needed: ${root[*]}" >&2
   f=$(. $AHL_B/update.sh; up_read; echo "${UP[old]}")   # the AppImage an update replaced, unless it is the one that runs
   [[ $f != *-old.AppImage ]] || [ "$f" -ef "$CLI" ] || rm -f "$f" || true
   [ ! -L "$CLI" ] || rm -f "$CLI"
@@ -484,6 +480,12 @@ case $1 in
     rm -f $AHL_RUN/restart; newlog; exec 2>> $AHL_LOG/broker.log; host_scope
     run_worlds; removal;;
   boot) AHL_BOOT=1 start_broker; started;;
+  headless) [ $# = 1 ] || { [ $# = 3 ] && [ "$2" = --size ] && [[ $3 =~ ^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$ ]]; } || wrong "headless [--size WxH]"
+    ! running || failed 1 "AHL runs already, end it first: ahl stop"
+    unset WAYLAND_DISPLAY DISPLAY; export AHL_HEADLESS=${3:-1280x800}; start_broker; started
+    echo "ahl: AHL runs without a desktop, its display has $AHL_HEADLESS pixels";;
+  screenshot) [ $# = 2 ] || wrong "screenshot FILE"; running || failed 1 "AHL does not run"
+    s=$(cmd screenshot) || failed 1 "no screenshot: $s"; if [ "$2" = - ]; then base64 -d <<< "$s"; else base64 -d <<< "$s" > "$2"; fi;;
   ""|start) TELL=1 SHOW=1; export AHL_START=${2:-$STARTER}; start_broker; start_cmd start ${2:-$STARTER};;
   install) shift; [ "$1" != --allow-old-target ] || { ALLOW_OLD=1; shift; }; start_broker; install_files install "$@";;
   shortcut) [ $# = 3 ] || wrong "shortcut PACKAGE ID"; TELL=1 SHOW=1; start_broker; start_cmd shortcut "$2" "$3";;   # a pinned shortcut's desktop entry

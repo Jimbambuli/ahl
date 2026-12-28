@@ -103,6 +103,22 @@ final class Shell {
         }
     }
 
+    /** The display's picture (secure windows are black in it) as PNG in lines of Base64: the command's answers are text of limited length */
+    private static int screenshot() throws Exception {
+        android.window.ScreenCaptureInternal.SynchronousScreenCaptureListener l = android.window.ScreenCaptureInternal.createSyncCaptureListener();
+        android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window")).captureDisplay(android.view.Display.DEFAULT_DISPLAY, null, l);
+        android.window.ScreenCaptureInternal.ScreenshotHardwareBuffer b = l.getBuffer();
+        android.graphics.Bitmap hw = b == null ? null : b.asBitmap();
+        if (hw == null) { log("SurfaceFlinger captured nothing"); return 1; }
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
+        b.getHardwareBuffer().close();
+        String s = android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP);
+        for (int i = 0; i < s.length(); i += SCREENSHOT_LINE) log(s.substring(i, Math.min(s.length(), i + SCREENSHOT_LINE)));
+        return 0;
+    }
+    private static final int SCREENSHOT_LINE = 1 << 15;
+
     static int run(Context c, String[] a) throws Exception {
         ctx = c;
         PackageManager pm = c.getPackageManager();
@@ -255,6 +271,7 @@ final class Shell {
                 } catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
                 return 0;
             }
+            case "screenshot": return screenshot();
             case "instrument": return aosp("am.jar", "com.android.commands.am.Am", a);
             case "shutdown":
                 try { android.os.IPowerManager.Stub.asInterface(D.brokerSm.checkService("power")).shutdown(false, a.length > 1 ? a[1] : "userrequested", false); }

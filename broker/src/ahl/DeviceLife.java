@@ -54,14 +54,14 @@ final class DeviceLife {
         if (ending) return;
         String reason, keep = AppConfig.background();
         boolean boot = false;
-        boolean always = keep.equals("always"), update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
+        boolean always = keep.equals("always") || DesktopDisplay.HEADLESS != null, update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
         java.util.List<Reason> found = null;
         try {
             Survey s = survey(false);
             boot = s.boot;
             found = s.reasons;
             String user = s.log(false);
-            reason = !user.isEmpty() || update ? user : always ? "always (AHL Settings)" : s.log(true);
+            reason = !user.isEmpty() || update ? user : always ? "always (" + (DesktopDisplay.HEADLESS != null ? "ahl headless" : "AHL Settings") + ")" : s.log(true);
             Autostart.set(boot, AppConfig.boot(), false);
         } catch (Throwable e) {
             reason = "no answer: " + e;   // stays: better a broker too many than an app's work lost

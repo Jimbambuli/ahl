@@ -109,7 +109,6 @@ if [ "$role" = hal ]; then
   # /dev/hwbinder as on a device without HIDL services: libhidl only checks it is there (keystore2 dereferences a null manager without it)
   hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
   hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --unshare-user --disable-userns --uid $uid --gid $uid)
-  [ -n "$AHL_HAL_PIDS" ] || hb+=(--dev-bind-try /dev/udmabuf /dev/udmabuf)   # (lmkd and tombstoned have no graphics buffers)
   [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
   hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
   [ -n "$AHL_HAL_PIDS" ] && [ -n "$AHL_TEST_MEMINFO" ] && hb+=(--ro-bind $AHL_TEST_MEMINFO /proc/meminfo)   # a test's meminfo for lmkd (tests/smoke/lmkdswap.sh), never set otherwise
@@ -240,7 +239,7 @@ if [ "$role" = appzygote ]; then
   exec $AHL_N/bin/storagemount $AHL_STORAGE $mu $M $([ $mu = processes ] || echo $EP "${UP[@]}") -- bwrap --die-with-parent --new-session --unshare-all --hostname localhost --allow-new-privs --cap-drop ALL --cap-add CAP_SYS_ADMIN --cap-add CAP_SETPCAP \
     --unshare-user --disable-userns --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor "${pd[@]}" --ro-bind $DV/apex /apex --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
-    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem "${pr[@]}" "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
