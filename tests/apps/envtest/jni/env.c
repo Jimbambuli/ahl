@@ -177,7 +177,7 @@ static int32_t own_maps(void) { int32_t fd = open("/proc/self/maps", O_RDONLY); 
 #if defined(__aarch64__)
 #define REG(n) {uint64_t v = 0; got = 0; if (sigsetjmp(back, 1) == 0) __asm__ volatile("mrs %0, " #n : "=r"(v)); \
     if (got) say("C reg " #n "|signal %d code %d\n", got, got_code); else say("C reg " #n "|%llx\n", (unsigned long long)v);}
-// an instruction of each optional feature with its bit of AT_HWCAP: it runs, or raises SIGILL
+// an instruction of each optional feature with its bit of AT_HWCAP: it runs, or raises SIGILL (uscat's: SIGBUS)
 #define RUNS(name, bit, ext, insn) {got = 0; if (sigsetjmp(back, 1) == 0) __asm__ volatile(".arch armv8.5-a\n.arch_extension " ext "\n" insn "\n" \
     ::"r"(line) : "x9", "x10", "x11", "x12", "x13", "v0", "v1", "v2", "v3", "cc", "memory"); \
     say("C feature " name "|%s %s\n", (getauxval(AT_HWCAP) >> (bit)) & 1 ? "told" : "not told", got == 0 ? "runs" : got == SIGILL ? "SIGILL" : "other signal");}
@@ -191,12 +191,12 @@ static void features(void) {
     RUNS("uscat", 25, "lse", "mov x9, %0\nadd x9, x9, #4\nldadd x10, x11, [x9]") RUNS("ilrcpc", 26, "rcpc", "ldapur x9, [%0]") RUNS("flagm", 27, "fp", "cfinv") RUNS("sb", 29, "sb", "sb")
 }
 static void registers(void) {
-    struct sigaction a = {.sa_sigaction = caught, .sa_flags = SA_SIGINFO | SA_ONSTACK}, o;
-    sigaction(SIGILL, &a, &o);
+    struct sigaction a = {.sa_sigaction = caught, .sa_flags = SA_SIGINFO | SA_ONSTACK}, o, b;
+    sigaction(SIGILL, &a, &o); sigaction(SIGBUS, &a, &b);
     REG(ctr_el0) REG(dczid_el0) REG(cntfrq_el0) REG(fpcr) REG(fpsr)
     if (getauxval(AT_HWCAP) & (1 << 11)) { REG(midr_el1) REG(id_aa64isar0_el1) REG(id_aa64isar1_el1) REG(id_aa64pfr0_el1) REG(id_aa64pfr1_el1) REG(id_aa64mmfr0_el1) }
     features();
-    sigaction(SIGILL, &o, NULL);
+    sigaction(SIGILL, &o, NULL); sigaction(SIGBUS, &b, NULL);
     uint64_t c0, c1, f;
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
