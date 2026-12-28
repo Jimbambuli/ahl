@@ -13,7 +13,7 @@ diff --git a/relocate_boot_image/Android.bp b/relocate_boot_image/Android.bp
 new file mode 100644
 --- /dev/null
 +++ b/relocate_boot_image/Android.bp
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,26 @@
 +package {
 +    default_applicable_licenses: ["art_license"],
 +}
@@ -30,6 +30,13 @@ new file mode 100644
 +    target: {
 +        android: {
 +            compile_multilib: "first",
++            // the runtime's, which libart_static_defaults leaves to its user
++            shared_libs: [
++                "heapprofd_client_api",
++                "libdl_android",
++            ],
++            // the parser of odrefresh's cache info, inlined at link time, has a frame of 88 bytes more than ART's limit: a warning
++            ldflags: ["-Wl,--no-fatal-warnings"],
 +        },
 +    },
 +}
@@ -37,7 +44,7 @@ diff --git a/relocate_boot_image/relocate_boot_image.cc b/relocate_boot_image/re
 new file mode 100644
 --- /dev/null
 +++ b/relocate_boot_image/relocate_boot_image.cc
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,141 @@
 +// relocate_boot_image DIR: the device's boot image relocated by a random offset, as a runtime relocates it when it loads it
 +// (ASLR), written once into DIR/<isa> beside links to its oat and vdex files. Printed: the image location of the copy.
 +// A runtime started with -Ximage:LOCATION -Xnorelocate maps these files at their address, so that the processes of a world
@@ -64,6 +71,8 @@ new file mode 100644
 +#include "base/locks.h"
 +#include "base/logging.h"
 +#include "base/mem_map.h"
++#include "base/os.h"
++#include "base/unix_file/fd_file.h"
 +#include "gc/space/image_space.h"
 +#include "oat/image.h"
 +#include "runtime.h"
@@ -113,19 +122,33 @@ new file mode 100644
 +    return false;
 +  }
 +  for (const std::unique_ptr<gc::space::ImageSpace>& space : spaces) {
-+    const ImageHeader& header = space->GetImageHeader();
 +    std::string source = space->GetImageFilename();
-+    if (header.HasCompressedBlock()) {
-+      LOG(ERROR) << source << " is compressed: its pages could not be shared";
++    // where the file has the image: behind a header of the whole file, at an offset of its own
++    GlobalImageHeader file_header;
++    ProcessMetadata metadata;
++    std::unique_ptr<File> file(OS::OpenFileForReading(source.c_str()));
++    if (file == nullptr) {
++      PLOG(ERROR) << "open " << source;
 +      return false;
 +    }
++    if (!gc::space::ImageSpace::ReadGlobalImageHeaderAndProcessMetadata(file.get(), &file_header, &metadata, &error_msg)) {
++      LOG(ERROR) << error_msg;
++      return false;
++    }
++    if (file_header.GetProcessCount() != 1u || metadata.HasCompressedBlock()) {
++      LOG(ERROR) << source << " is compressed or has several images: its pages could not be shared";
++      return false;
++    }
++    const size_t image_offset = metadata.GetImageOffset();
++    const size_t image_size = space->GetImageHeader().GetImageSize();
 +    std::string content;
-+    if (!android::base::ReadFileToString(source, &content) || content.size() < header.GetImageSize()) {
++    if (!android::base::ReadFileToString(source, &content) || content.size() < image_offset + image_size) {
 +      PLOG(ERROR) << "read " << source;
 +      return false;
 +    }
-+    // the image as relocated, the rest of the file (its bitmap) as it is
-+    memcpy(content.data(), space->Begin(), header.GetImageSize());
++    // the two headers and the image as relocated, the rest of the file (its bitmap and what tells where they are) as it is
++    memcpy(content.data(), &space->GetGlobalImageHeader(), sizeof(GlobalImageHeader));
++    memcpy(content.data() + image_offset, space->Begin(), image_size);
 +    std::string name = isa_dir + "/" + android::base::Basename(source);
 +    if (!android::base::WriteStringToFile(content, name)) {
 +      PLOG(ERROR) << "write " << name;
@@ -156,6 +179,7 @@ new file mode 100644
 +  art::InitLogging(argv, art::Runtime::Abort);
 +  android::base::SetLogger(android::base::StderrLogger);  // into the log of the world's start
 +  art::MemMap::Init();
++  setprogname("");  // the loader takes its process name from it, or else asks the runtime, which is not here
 +  if (argc != 2) {
 +    LOG(ERROR) << "usage: relocate_boot_image DIR";
 +    return 2;
