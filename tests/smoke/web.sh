@@ -8,7 +8,7 @@ world_start
 install_apks $B/web.apk
 start main $P/.Main
 waitfor 'WEB TARGET link' 60; sleep 1
-spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; python3 -I $B/windowshot.py $O/shot.png e0f2f1 > $O/areas.txt 2>&1
+screenshot $O/shot.png; python3 -I $B/windowshot.py $O/shot.png e0f2f1 > $O/areas.txt 2>&1
 dumpsys window windows > $O/windows.txt 2>&1
 read -r WX WY < <(winpos $P)   # the window's place on the display (its views are not in WindowManager's dump: a WebView's
 # properties are read on the UI thread only, ViewDebug.dumpEncoded runs on a binder thread)
