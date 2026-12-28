@@ -7,7 +7,9 @@ the receiver's node lives on: its calls then wait for a number that never
 comes. The upper bits of the number now name the sender's node, and the
 receiver starts its count over when they change. Number 0 alone does not tell
 it: the new node's calls come over several connections, and one that overtook
-it was run as the old node's next call.
+it was run as the old node's next call. And a call that returns the sender's
+last reference before it counts itself no longer counts: it skipped a number of
+the new node, whose calls then waited until the session ended.
 
 A fault of AOSP's own, independent of AHL.
 
@@ -34,6 +36,16 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
              if (it->second.binder.promote() != target) {
                  ALOGE("Binder became invalid during transaction. Bad client? %" PRIu64, addr);
                  replyStatus = BAD_VALUE;
+@@ -1239,6 +1245,9 @@ processTransactInternalTailCall:
+             // last refcount dropped after this transaction happened
+             if (it == mNodeForAddress.end()) return OK;
+ 
++            // The reference just returned was the sender's last: its new node's calls count already.
++            if (it->second.asyncNumber != transaction->asyncNumber) return OK;
++
+             if (!nodeProgressAsyncNumber(&it->second)) {
+                 _l.unlock();
+                 (void)session.shutdownAndWait(false);
 diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
 --- a/libs/binder/RpcState.h
 +++ b/libs/binder/RpcState.h

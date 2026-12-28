@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "rpcrace": a client that goes away or breaks the protocol while setting up its RPC session ends its own session, never the broker.
-# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-protocol-break-ends-the-session, rpc-connections-on-demand, rpc-death-notices, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
+# rpcrace.py plays it at the shell's socket: vanished connections, killed half-set-up processes, reference-count breaks on the server's binder, session-id misuse (frameworks/native rpc-client-gone-while-connecting, rpc-session-ends-within-a-command, rpc-connections-on-demand, rpc-death-notices, rpc-root-object-without-the-lock), and sessions holding a Java service binder ended on a connection thread (must be a Java VM thread).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -38,9 +38,10 @@ if [ "$mode" = check ]; then
   chk "$N times a connection for the server's calls that takes no data: its session ended, the next one served" "[ \$(grep -c '^gone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "... the server's init failed on each and ended only that connection (libbinder's log)" "[ \$(grep -ac 'RpcServer: Could not add a connection for calls to the client of a session' $O/logcat.txt) -ge $N ]"
   chk "$N times a process killed with its session's connections half set up: the next session served" "[ \$(grep -c '^killed [0-9]*: signal 9 served\$' $O/race.txt) = $N ]"
-  chk "$N times a binder of the server released by nothing: the session ended, the next one served" "[ \$(grep -c '^zero [0-9]*: session ended served\$' $O/race.txt) = $N ]"
-  chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the session ended, the next one served" "[ \$(grep -c '^pending [0-9]*: session ended served\$' $O/race.txt) = $N ]"
-  chk "... each of these was told and ended that session only (libbinder's log)" "[ \$(grep -ac 'requested decStrong for [0-9]* of 0. Terminating' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Binder released by the far side with 1 oneway calls waiting' $O/logcat.txt) -ge $N ]"
+  chk "$N times a binder of the server released by nothing: ignored, its count as before; the session ended with its last release" "[ \$(grep -c '^zero [0-9]*: answered, then session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the call kept it, had its turn, the session ended with it" "[ \$(grep -c '^pending [0-9]*: answered, then session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times a binder of the server called after its release: the session ended, the next one served" "[ \$(grep -c '^unheld [0-9]*: held answered, released, the root answered, then session ended served\$' $O/race.txt) = $N ]"
+  chk "... each of those calls told (libbinder's log)" "[ \$(grep -ac 'Unknown binder address or non-local binder, not address' $O/logcat.txt) -ge $N ]"
   chk "$N times oneway calls behind one that never comes, 16 of 1 MB: the session ended, the next one served" "[ \$(grep -c '^hoard [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times 16 of 250 descriptors: the session ended, the next one served" "[ \$(grep -c '^hoardfds [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times further connections of a session, for its calls and for the server's: taken from its own process, refused from another one that knows its id; the session lives on" "[ \$(grep -c '^other [0-9]*: own process: taken taken, another process: refused refused, session alive served\$' $O/race.txt) = $N ]"

@@ -65,11 +65,13 @@ iso_check() {   # MODE ABI
       chk "arm64: Landlock in force (the app's files, its broker socket)" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f"
       # every way's result as in the run kernel, without the lines with a number of their own; a call the translator answers ENOSYS (e38) is refused to arm64 code by other means than the filter's, and named
       if [ -s $O/kernel-iso.txt ]; then
-        for r in kernel arm64; do grep -E '^ISO try [a-z0-9-]+=' $O/$r-iso.txt | grep -vE '^ISO try (uid|arch)=' | sed 's/^ISO try //' | sort > $O/$r-try.txt; done
-        join -t= -a1 -a2 -e none -o 0,1.2,2.2 $O/kernel-try.txt $O/arm64-try.txt | awk -F= '$2 != $3 {print $1 "=" $2 "/" $3 > (($2 != "OPEN" && $2 != "none" && $3 == "e38") ? o "/arm64-nosys.txt" : o "/arm64-differ.txt")}' o=$O
+        for r in kernel arm64; do grep -E '^ISO try [a-z0-9-]+=' $O/$r-iso.txt | grep -vE '^ISO try (uid|arch)=' | sed -E 's/^ISO try //; s/(android-dynamic_0-)[A-Za-z0-9]{4}(\.frro)/\1NAME\2/g' | sort > $O/$r-try.txt; done
+        join -t= -a1 -a2 -e none -o 0,1.2,2.2 $O/kernel-try.txt $O/arm64-try.txt | awk -F= '$1 == "clone3" && $2 == "e38" && $3 == "e1" {next}   # the translator makes it a clone, whose flags the filter reads
+          $2 != $3 {print $1 "=" $2 "/" $3 > (($2 != "OPEN" && $2 != "none" && $3 == "e38") ? o "/arm64-nosys.txt" : o "/arm64-differ.txt")}' o=$O
         touch $O/arm64-nosys.txt $O/arm64-differ.txt
         chk "arm64: every way gives arm64 code what it gives x86_64 code (the run kernel)$(sed 's/^/ /' $O/arm64-differ.txt | head -6 | tr -d '\n' | sed 's/^/; x86_64\/arm64:/')" \
           "[ -s $O/arm64-try.txt ] && [ ! -s $O/arm64-differ.txt ]"
+        chk "arm64: clone3 with a new user namespace: refused as clone is" "grep -qx 'clone3=e1' $O/arm64-try.txt && grep -qx 'clone-user=e1' $O/arm64-try.txt"
         echo "note arm64: refused to x86_64 code by the filter, not passed on to the kernel by the translator (ENOSYS):$(sed 's/=.*//; s/^/ /' $O/arm64-nosys.txt | tr -d '\n')" >> $O/summary.txt
       fi;;
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"

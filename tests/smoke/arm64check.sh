@@ -32,8 +32,9 @@ arm64_nb_check() {
   chk "nbtest as arm64 code (installed --abi arm64-v8a, its library from lib/arm64): the same lines" \
     "grep -q '^Success' $O/install-arm64-v8a-nbtest.txt && grep -q '^NB abi arm64 dir /data/app/.*/lib/arm64' $O/nb-arm64-v8a.txt && [ -s $O/nb-arm64-v8a-checks.txt ] && cmp -s $O/nb-x86_64-checks.txt $O/nb-arm64-v8a-checks.txt"
   chk "a system call AOSP's seccomp filter of apps does not allow ends the process with SIGSYS, from x86_64 code" \
-    "${rec}x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
-  chk "... and from arm64 code alike" "${rec}arm64-v8a.txt && sigsys arm64"
+    "grep -q 'reason=.* status=31' $O/exit-x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
+  chk "... and from arm64 code alike" "grep -q 'reason=.* status=31' $O/exit-arm64-v8a.txt && sigsys arm64"
+  chk "... each told to ActivityManager as a native crash" "${rec}x86_64.txt && ${rec}arm64-v8a.txt"
   # getuid()/geteuid() are the Android uid from x86_64 code (libahl_d_appzygote) and arm64 code (the translator answers with the host libc: frameworks/libs/binary_translation ids-and-cwd-from-the-hosts-libc) and in a program the app runs; the sandbox maps the uid
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     chk "${abi#*:} code's getuid() and geteuid() are the Android uid, and a program it runs reports it ($(sed -n 's/^NB ids //p' $O/nb-${abi%:*}.txt))" \

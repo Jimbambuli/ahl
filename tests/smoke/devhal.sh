@@ -80,7 +80,7 @@ DV=$(readlink -f $T/device)
 RB=(bwrap --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $H/run/device/pub/linkerconfig /linkerconfig
   --proc /proc --dev /dev --ro-bind /dev/null /dev/socket/rpc_servicemanager --ro-bind $H/run/device/props /dev/__properties__ --tmpfs /tmp --bind $O $O --tmpfs /data --ro-bind $DV/test/bin /data/nativetest64/ahl --clearenv /data/nativetest64/ahl/ahl_rpcbinder)
 timeout 60 "${RB[@]}" > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
-# a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks/native rpc-protocol-break-ends-the-session): the test program serves with handlers that wait for the client
+# a client that releases a binder at timing-dependent moments (rpcrace.py; frameworks/native rpc-session-ends-within-a-command): the test program serves with handlers that wait for the client
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
 timeout 120 "${RB[@]}" serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
@@ -106,10 +106,10 @@ chk "RPC binder: while a server's factory is still making a session's root objec
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
 chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks/native rpc-death-notices)" \
   "grep -q '^rpcbinder death: a call whose server.s process ends while it handles it (recipient linked; the client.s thread for the server.s calls busy meanwhile: yes): returned an error; the death recipient told on another thread than the caller.s, after the caller let go of its lock\$' $O/rpcbinder.txt"
-chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: the session ended when the second call's reference was settled, the server went on (the next session served)" \
-  "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.err) -ge 25 ]"
-chk "RPC binder: 25 times a command on another connection between the end of a session's state and its shutdown: the session ended, the server answered on another session meanwhile and served the next one" \
-  "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Error during processing command without shutdown' $O/rpcserve.err) -ge 25 ]"
+chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: both answered, the session lives on until a call on the binder now gone" \
+  "[ \$(grep -c '^late [0-9]*: answered 0 0, the root answered, then session ended served\$' $O/rpcpeer.txt) = 25 ]"
+chk "RPC binder: 25 times the last binder released on two connections at once with more commands behind: the session ended, the server served the next one; some commands met the state just ended ($(grep -c 'Error during processing command without shutdown' $O/rpcserve.err))" \
+  "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && grep -q 'Error during processing command without shutdown' $O/rpcserve.err"
 chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "grep -qx 'python 0' $O/rpcpeer.txt && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"
 chk "RPC binder: a process takes further calls while a thread of it is in a callback that calls back (one incoming thread would not)" \
   "grep -q '^rpcbinder nested: 20 incoming .*: further calls taken at once' $O/rpcbinder.txt && grep -q '^rpcbinder nested: 1 incoming .*waiting there.*: further calls not taken' $O/rpcbinder.txt && grep -qx 'rc 0' $O/rpcbinder.txt"

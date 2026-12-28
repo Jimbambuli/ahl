@@ -94,9 +94,8 @@
  * exit 0 if all of that holds; one line per case on stdout.
  *
  * ahl_rpcbinder serve PATH: a server at PATH until its standard input ends, for a peer that breaks the protocol on purpose
- * (tests/smoke/rpcrace.py, ways late and window): its handlers and the destructor of a binder it hands out wait until the
- * peer lets them go on, so the peer's commands reach the server at moments that are otherwise a matter of timing. And
- * the server of the case death (S_END).
+ * (tests/smoke/rpcrace.py, ways late and window): its handlers wait until the peer lets them go on, so the peer's commands
+ * reach the server at moments that are otherwise a matter of timing. And the server of the case death (S_END).
  */
 #include <binder/Binder.h>
 #include <binder/IPCThreadState.h>
@@ -1293,7 +1292,7 @@ struct Latches {
         open.insert(key);
         cv.notify_all();
     }
-    // returns when n wait (handlers and destructors), or after kHold: how many do
+    // returns when n handlers wait, or after kHold: how many do
     int32_t reached(int32_t n) {
         std::unique_lock l(lock);
         cv.wait_for(l, kHold, [&] { return waiting >= n; });
@@ -1306,21 +1305,11 @@ struct Latches {
 };
 Latches gLatches;
 
-enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_MAKE, S_END };
+enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_END };
 constexpr auto kEndAfter = 500ms;   // S_END: the server's process ends that long after the callback's call began
 
-// a binder whose end waits: only the session it was handed to holds it
-class Ending : public BBinder {
-  public:
-    explicit Ending(int32_t key) : mKey(key) {}
-    ~Ending() override { gLatches.wait(mKey); }
-
-  private:
-    const int32_t mKey;
-};
-
-// S_WAIT key: returns when the peer lets key go on (S_LET key); S_WAITING n: returns when n handlers or destructors wait;
-// S_OTHER: another binder like this one, which this one holds; S_MAKE key: a new binder whose destructor is an S_WAIT key;
+// S_WAIT key: returns when the peer lets key go on (S_LET key); S_WAITING n: returns when n handlers wait;
+// S_OTHER: another binder like this one, which this one holds;
 // S_END callback: calls the callback's C_BLOCK (with a reply) on another thread, then the process ends without a reply
 class Stage : public BBinder {
   public:
@@ -1339,8 +1328,6 @@ class Stage : public BBinder {
                 return reply->writeInt32(gLatches.reached(data.readInt32()));
             case S_OTHER:
                 return reply->writeStrongBinder(other);
-            case S_MAKE:
-                return reply->writeStrongBinder(sp<Ending>::make(data.readInt32()));
             case S_END: {
                 std::thread([callback = data.readStrongBinder()] { send(callback, C_BLOCK, 0, 0); }).detach();
                 std::this_thread::sleep_for(kEndAfter);

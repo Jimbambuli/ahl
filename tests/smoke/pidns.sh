@@ -352,7 +352,7 @@ if [ "$mode" = check ]; then
   for w in popen exec; do chk "an app's program ($w): uname -n is localhost, /proc/sys/kernel/hostname is refused" "grep -qx 'NSP shell $w name localhost' $O/app-a.txt && grep -q '^NSP shell $w cat: /proc/sys/kernel/hostname: Permission denied' $O/app-a.txt"; done
   chk "the app itself: Os.uname, InetAddress.getLocalHost: localhost; /proc/sys/kernel/hostname refused" "grep -qx 'NSP name uname localhost' $O/app-a.txt && grep -q '^NSP name localhost localhost/127.0.0.1' $O/app-a.txt && grep -qx 'NSP name path refused' $O/app-a.txt"
   chk "... and by the system call itself" "grep -qx 'NSP name syscall localhost' $O/app-a.txt"
-  chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"
+  chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen .*cd: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec .*cd: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
