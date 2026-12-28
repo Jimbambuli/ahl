@@ -37,7 +37,15 @@ pub struct Paths {
     pub v: PathBuf,
 }
 
+/// What it ends with is said as all of its lines: ahl looks for some of them.
 pub fn run() -> Result<()> {
+    init().map_err(|e| {
+        log(&e.text);
+        Failed { text: String::new(), ..e }
+    })
+}
+
+fn init() -> Result<()> {
     let numbers = broker::Numbers::reserve()?; // (first of all, before another descriptor or thread)
     let w = World::new()?;
     limits()?;
