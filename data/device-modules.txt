@@ -18,6 +18,10 @@ cmd dumpsys pm settings device_config appops input wm ime locksettings content s
 svc monkey uiautomator screencap reboot event-log-tags appwidget
 # text and archive tools an app's shell scripts run as on a device (base_system.mk); ziptool is unzip and zipinfo
 awk bc bzip2 ziptool
+# the zygote of services of native code alone (base_system.mk), started in an app's sandbox when one is asked for (jni/appzygote_device.c)
+zygote_next libzygote_species_android_native libandroid_native_denylist
+# the service of that kind in the framework itself: an app's ImageDecoder.setSandboxEnabled
+libimagedecoder_sandbox
 # an app's zygote (AOSP's, box.sh appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
 libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
@@ -366,7 +370,7 @@ without com.android.uwb lib64/libuwb_uci_jni_rust.so no ultra wideband chip
 without com.android.hardware.audio etc/models/*,lib64/soundfx/liberaser.so,lib64/libtflite.so the audio eraser's models (40 MB), an example effect of the reference HAL
 # --- open: AOSP's part would serve apps, a round of its own decides
 absent system/system_ext/framework/androidx.window.* Jetpack WindowManager's part of the device: activities side by side in one window (activity embedding), which ahl.DesktopTasks does not know yet; apps without it show one activity
-absent system/bin/zygote_cli,system/bin/zygote_next,system/lib64/libandroid_native_denylist.so,system/lib64/libzygote_species_android_native.so the zygote of app processes with native code alone: not started here yet
+absent system/bin/zygote_cli a tool that asks the native zygote by hand (debugging)
 absent system/priv-app/EyeDropper/EyeDropper.apk the picker of a colour on the screen
 absent system/bin/hidservice,system/lib64/libandroid_hardware_hid.dylib.so,system/lib64/libhid_jni.so HID devices for apps (android.hardware.hid)
 absent system/etc/openxr/1/active_runtime.json,system/lib64/libopenxr.so the loader of OpenXR: no runtime here

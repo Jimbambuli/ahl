@@ -45,6 +45,7 @@ native tombstoned      an app's ANR report: ActivityManagerService asks it for t
 #                       and keeps the tombstones of native crashes in /data/tombstones, which it gets from the apps through ahl.Crashes
 step ctx                SystemServer.run (system context, SystemServiceManager, Perfetto, start count)
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
+#                       and /dev/socket/zygote_next: a process of native code alone, through the native zygote in the app's sandbox (ahl.NativeZygote)
 step art                ArtModuleServiceInitializer
 step compat             PlatformCompat, PlatformCompatNative, AppCompatCallbacks
 step fileintegrity      FileIntegrityService (an app's FileIntegrityManager)
