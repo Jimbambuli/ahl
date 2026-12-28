@@ -205,7 +205,7 @@ world_sandbox() {
   # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
   for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do sb+=(--ro-bind-try /sys/$d /sys/$d); done
   # (/dev/fuse: box.sh's storagemount alone opens it; no sandbox of an app has it)
-  for d in /dev/dri /dev/input /dev/udmabuf /dev/fuse; do sb+=(--dev-bind-try $d $d); done
+  for d in $(gpu_devices) /dev/input /dev/udmabuf /dev/fuse; do sb+=(--dev-bind-try $d $d); done
   # the resolver's file where /etc/resolv.conf links to it (its directory: the file is replaced)
   r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
   # the desktop's sockets
