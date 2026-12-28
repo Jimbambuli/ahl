@@ -53,7 +53,8 @@ chk "... its renderer draws its frames ($F, dumpsys gfxinfo)" "[ '${F:-0}' -gt 0
 chk "WindowManager's view dump has its views (EditText, two Buttons)" "grep -q ' android.widget.EditText ' $O/views.txt && [ \$(grep -c ' android.widget.Button ' $O/views.txt) -ge 2 ]"
 chk "a tap into its text field and typed text arrive" "grep -q 'HELLO text \"abc\"' $O/app.log"
 chk "a tap on its button arrives (its click listener)" "grep -q 'HELLO click 1' $O/app.log"
-chk "its JNI library (x86_64) from its native library directory" "grep -qE 'HELLO native x86_64 .*add 42 dir /data/app/.*/lib/x86_64' $O/app.log"
+I=$(uname -m); I=${I/aarch64/arm64}
+chk "its JNI library ($I) from its native library directory" "grep -qE 'HELLO native $I .*add 42 dir /data/app/.*/lib/$I' $O/app.log"
 chk "its notification reaches NotificationManagerService" "grep -q 'HELLO notified' $O/app.log && grep -qE 'NotificationRecord.*pkg=$P' $O/notification.txt"
 if [ "$MODE" = notify ]; then
   kill $NP 2>/dev/null
