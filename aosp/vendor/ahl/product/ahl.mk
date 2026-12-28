@@ -179,6 +179,9 @@ PRODUCT_VENDOR_PROPERTIES += \
 # display that has them; CTS CodecInfoTest#testHDRDisplayCapabilities)
 PRODUCT_VENDOR_PROPERTIES += \
     ro.surface_flinger.has_HDR_display=false
+# a game may use the display's whole rate, as on a desktop: without a value GameManagerService limits every game to 60 frames a second
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.surface_flinger.game_default_frame_rate_override=0
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \

@@ -102,7 +102,7 @@ sh uimode night no >> $O/drive.txt 2>&1; sleep 3
 VALUES="fps frame_times discarded android_frames pss cpu architecture sound start_cold graphics window storage crashes background"
 start perf $PF/.Main; sleep 2
 window perf 1200x900
-open_page performance; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
+open_page performance; taprow perf_details; sleep 1; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
 for v in $VALUES; do seen value_$v && echo "value $v" >> $O/values.txt; done
 shot perf-performance
 # a crash with its stack: perftest crashes, the page lists it, its row shows the stack

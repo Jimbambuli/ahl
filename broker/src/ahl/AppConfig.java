@@ -132,6 +132,8 @@ final class AppConfig {
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}(\\.\\d{1,2})?x[1-9]\\d{1,3}(\\.\\d{1,2})?"); break;
             case "fullscreen": ok = v.equals("1"); break;
+            case "gamemode": ok = v.matches("[234]"); break;   // GameManager's: performance, battery, custom
+            case "fps": ok = v.matches("[2-9]|[1-9]\\d"); break;
             case "remember": case "place": ok = v.equals("off"); break;
             case "menu": ok = v.equals("off"); break;
             case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;
@@ -373,8 +375,10 @@ final class AppConfig {
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("save " + pkg);
                     DesktopSave.save(x);
                     return null;
+                case "game":
+                    return GameModes.call(SystemServices.ctx, pkg, x);
                 case "perf":
-                    return Performance.of(SystemServices.ctx, pkg);
+                    return x != null && x.getBoolean("picture") ? Performance.picture(SystemServices.ctx, pkg) : Performance.of(SystemServices.ctx, pkg);
                 case "log": {
                     long from = x == null ? -1 : x.getLong("from", -1);
                     java.io.File f = D.logPath(pkg);

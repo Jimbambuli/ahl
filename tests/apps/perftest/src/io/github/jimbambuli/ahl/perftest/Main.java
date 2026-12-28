@@ -1,13 +1,15 @@
 package io.github.jimbambuli.ahl.perftest;
 
-/** Draws a moving bar every frame and plays a quiet 440 Hz tone (AudioTrack, streaming) while it is shown. With the extra
+/** Draws a moving bar every frame (with Vulkan, as hwui; with the extra "gl" a scene of its own with GLES, "work" loops a pixel) and plays a quiet 440 Hz tone (AudioTrack, streaming) while it is shown. With the extra
  *  "crash" it throws on its main thread after a second: a crash with its stack for the page Troubleshooting. */
 public final class Main extends android.app.Activity {
     private volatile boolean playing;
 
     @Override protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
+        if (getIntent().getBooleanExtra("gl", false)) { setContentView(new Scene(this, getIntent().getIntExtra("work", 40))); return; }
         setContentView(new android.view.View(this) {
+            @Override protected void onSizeChanged(int w, int h, int ow, int oh) { android.util.Log.i("perftest", "size " + w + "x" + h); }
             private final android.graphics.Paint paint = new android.graphics.Paint();
             @Override protected void onDraw(android.graphics.Canvas c) {
                 long t = android.os.SystemClock.uptimeMillis();
