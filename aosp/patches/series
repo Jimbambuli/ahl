@@ -13,6 +13,7 @@ external/mesa3d external-mesa3d-0003-venus-memory-as-dmabuf-on-android.diff grap
 external/mesa3d external-mesa3d-0004-venus-failed-allocations.diff graphics
 external/mesa3d external-mesa3d-0005-venus-shared-memory-of-a-software-renderer.diff graphics
 external/minigbm external-minigbm-0001-ahl-backend.diff graphics
+external/perfetto external-perfetto-0001-category-loads-its-library.diff faults
 external/selinux external-selinux-0001-userspace-policy.diff one-uid
 frameworks/av frameworks-av-0001-camera-client-pid.diff pid-namespaces
 frameworks/av frameworks-av-0002-clients-on-the-bus-of-their-mix.diff sound

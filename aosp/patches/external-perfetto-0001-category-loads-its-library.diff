@@ -1,0 +1,23 @@
+PerfettoTrace.Category: load the library of its native methods
+
+The class is initialized without PerfettoTrace, whose initializer loads the
+library. Where the zygote preloaded no classes, every instrumented app ends
+with an UnsatisfiedLinkError (Trace.registerWithPerfetto in
+ActivityThread.prepareInstrumentation). Load it as the classes beside it do.
+
+A fault of AOSP's own, independent of AHL.
+
+diff --git a/src/android_sdk/java/main/dev/perfetto/sdk/PerfettoTrace.java b/src/android_sdk/java/main/dev/perfetto/sdk/PerfettoTrace.java
+--- a/src/android_sdk/java/main/dev/perfetto/sdk/PerfettoTrace.java
++++ b/src/android_sdk/java/main/dev/perfetto/sdk/PerfettoTrace.java
+@@ -60,6 +60,10 @@
+    * events within the category, it must also be enabled in the trace config.
+    */
+   public static class Category implements PerfettoTrackEventExtra.PerfettoPointer {
++    static {
++      PerfettoNativeLibrary.load();
++    }
++
+     private final String mName;
+     private final List<String> mTags;
+     private volatile long mPtr;

@@ -226,13 +226,14 @@ android.hardware.power-service.example
 android.hardware.drm-service-lazy.clearkey
 # ... and of MediaCas: AOSP's lazy CAS HAL (IMediaCasService/default) with its ClearKey plugin (base_vendor.mk)
 android.hardware.cas-service.example-lazy libclearkeycasplugin
-# the APEX packages of the boot and system server class paths (of the product)
+# the APEX packages of the boot and system server class paths (of the product): with one missing, ART refuses the boot image's extension
+# and with it all compiled code of the system
 com.android.adservices com.android.appsearch com.android.art com.android.bt com.android.configinfrastructure
 com.android.conscrypt com.android.crashrecovery com.android.devicelock com.android.extservices com.android.healthfitness
 com.android.i18n com.android.ipsec com.android.media com.android.media.swcodec com.android.mediaprovider
 com.android.neuralnetworks com.android.nfcservices com.android.npumanager com.android.ondevicepersonalization com.android.os.statsd
 com.android.permission com.android.profiling com.android.resolv com.android.rkpd com.android.runtime com.android.scheduling
-com.android.sdkext com.android.telephonycore com.android.tethering com.android.tzdata com.android.uwb com.android.webapp com.android.wifi
+com.android.sdkext com.android.telephonycore com.android.tethering com.android.tzdata com.android.uprobestats com.android.uwb com.android.webapp com.android.wifi
 # AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2): AOSP's AIDL ComponentStore with the hardware decoders c2.ahl.* on VA-API, and
 # the vendor codec list that ranks them
 ahl_codec2_hal ahl_media_codecs.xml
@@ -354,7 +355,7 @@ absent system/app/PartnerBookmarksProvider/*,system/app/BookmarkProvider/*,syste
 absent system/priv-app/DownloadProviderUi/* DocumentsUI shows the downloads
 absent system/priv-app/InputDevices/* Android's keyboard layouts: the keymap is the desktop's (ahl.DesktopInput)
 absent system/product/priv-app/SettingsIntelligence/*,system/system_ext/priv-app/StorageManager/* the search of Settings and its page that removes old files
-absent system/system_ext/apex/com.android.vndk.*,system/apex/com.android.uprobestats.* for vendor code of older releases; statistics
+absent system/system_ext/apex/com.android.vndk.* for vendor code of older releases
 # --- parts of APEXes: without NAME PATTERN,PATTERN reason (tools/apex.sh; the class path's jars stay)
 without com.android.tethering bin/ot-daemon,etc/ot-daemon.*rc Thread networks: no radio for them
 without com.android.devicelock priv-app/* a lender's lock of the device
