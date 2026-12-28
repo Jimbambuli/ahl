@@ -55,7 +55,7 @@ runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages
 - An AppImage and the package beside each other have the same apps and data; one runs at a time, the menu starts the AppImage. AHL says so and how to keep one.
 - Fedora, Debian and Ubuntu install what is recommended with it. On Alpine and Arch add a Vulkan driver (`mesa-vulkan-ati`, `vulkan-radeon`, ...) and PipeWire yourself.
 - Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_USERFAULTFD`: with
-  them ART runs without its compiled boot image, and AHL starts slowly.
+  them the first start, and the first one after an update, compiles Android's own code once for the kernel (about 55 MB).
 - `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
 - `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
 

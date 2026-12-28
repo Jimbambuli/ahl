@@ -46,7 +46,7 @@ check_wayland() {
 # Android for x86-64 is compiled for ART's collector on userfaultfd (aosp/vendor/ahl/product/ahl_arm64.mk: arm64's is not)
 check_gc() {
   if [ "$(uname -m)" = aarch64 ] || grep -qx "userfaultfd yes" <<< "$KERNEL"; then says good good "" "The kernel has what Android's memory management uses."
-  else says limited none "" "The kernel does not offer userfaultfd: Android starts slowly and needs more memory. Use a kernel with CONFIG_USERFAULTFD."; fi
+  else says limited none "" "The kernel does not offer userfaultfd: Android compiles its own code once at the first start, and its memory management is an older one. A kernel with CONFIG_USERFAULTFD has neither."; fi
 }
 check_landlock() {
   local n; n=$(sed -n 's/^landlock //p' <<< "$KERNEL")

@@ -272,19 +272,27 @@ $N/bin/links $WP/aconfig/maps $V/metadata/aconfig/maps $WP/aconfig/boot $V/metad
 wait $DS
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
-# what Vulkan and OpenGL ES the world has (below), asked while the boot image is relocated
+# what Vulkan and OpenGL ES the world has (below), asked meanwhile
 render_server_ready $V/venus || exit 1
 { timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"; } & GPU=$!
 { timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || { r=$?; log "gles: not asked (rc $r)"; [ $r != 1 ] || : > $V/gles.none; }; } & GPU+=" $!"
-# The boot image is relocated once per start at a random address (relocate_boot_image) into a view at the ART APEX data's place, and
-# the broker and every zygote load it without relocating (-Xnorelocate), so that all share its pages; else each would relocate its own
-BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
-t=$(date +%s%N); unset AHL_BOOT_IMAGE; BO=()
-if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/relocate_boot_image /data/misc/apexdata/com.android.art/dalvik-cache 2>> $AHL_LOG/device.log) \
-  && [ -n "$AHL_BOOT_IMAGE" ]; then export AHL_BOOT_IMAGE; BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate); log "boot image: relocated in $(( ($(date +%s%N) - t) / 1000000 )) ms"
-  # what odsign sets on a device once the boot image is checked: AndroidRuntime then trusts the ART APEX's data
-  "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
-else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
+# The build compiles the boot classpath and system_server for ART's collector on userfaultfd. Where the kernel has none (Alpine's for x86-64) ART takes another one and leaves that code out:
+# AOSP's odrefresh then compiles it for this kernel, once, as odsign has it do on a device; it sees by itself when an update of AHL makes it old
+unset AHL_BOOT_IMAGE; BI=$AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; [ ! -L $BI ] || rm $BI
+if $N/bin/ahl_check kernel 2> /dev/null | grep -qx "userfaultfd no"; then
+  t=$(date +%s%N); mkdir -p $BI $AHL_SYS/misc/odrefresh
+  odr() { local r=0; "${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/odrefresh "$@" 2>> $AHL_LOG/device.log || r=$?; return $r; }
+  r=0; odr --check || r=$?
+  if [ $r = 79 ]; then   # kCompilationRequired. As for CompOS, whose files have no SELinux labels either: into a directory beside it, in its place once whole
+    log "boot image: compiled for a kernel without userfaultfd, once"; [ ! -e $AHL_RUN/splash ] || echo first >> $AHL_RUN/splash
+    PI=${BI%/*}/compos-pending; rm -rf --one-file-system $PI; r=0; odr --compilation-os-mode --dalvik-cache=compos-pending --force-compile || r=$?
+    [ $r != 80 ] || { r=0; rm -rf --one-file-system $BI && mv $PI $BI && odr --check || r=$?; }   # kCompilationSuccess
+  fi
+  # what odsign then sets on a device: ART trusts the directory
+  if [ $r = 0 ]; then export AHL_BOOT_IMAGE=1; "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
+    log "boot image: ready after $(( ($(date +%s%N) - t) / 1000000 )) ms, $(du -sm $BI | cut -f1) MB"
+  else log "boot image: odrefresh: rc $r"; fi
+else rm -rf --one-file-system $BI; fi
 # as init.rc: SurfaceFlinger keeps its shaders there, and waits 5 s for this property
 "${E0[@]}" /system/bin/setprop service.sf.cache_dir_available 1 || log "SurfaceFlinger's shader cache: setprop: rc $?"
 # every process finds the service manager socket at the same path, fd 5; the broker is the service manager itself, its fd 5 only marks the path
@@ -322,7 +330,7 @@ PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:ods
 ( flock 6; exec env -u LD_LIBRARY_PATH "${ID[1]}" ${ID[0]}:/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=$([ ! -d $T/bin ] || echo $T/bin:)/usr/bin:/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
-  /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
+  /system/bin/app_process64 -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; trap : TERM   # SIGTERM (to all at a session's end): the wait returns, the broker writes and ends as below
 wait -n $bp $PS || true
 # a reboot of the world (AHL Settings' «Restart»: sys.powerctl "reboot,REASON"): ahl starts it anew after this one

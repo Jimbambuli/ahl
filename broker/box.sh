@@ -153,8 +153,6 @@ if [ "$role" = appzygote ]; then
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
   # AHL_ZYGOTE_PRELOAD=lazy: no preload of classes and resources, to measure what it costs and gives (tests/smoke/zygcost.sh), not a product setting
   LP=(); [ "$AHL_ZYGOTE_PRELOAD" = lazy ] && LP=(--enable-lazy-preload)
-  # the boot image of this start, loaded where it is, not relocated, so that its clean pages are every zygote's; AHL_BOOT_IMAGE also tells libahl_d_appzygote odsign checked it
-  BO=(); [ -z "$AHL_BOOT_IMAGE" ] || BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate)
   # /sys as an app domain reads it on a device: SY, the parts the kernel has, nothing else (no devices, interfaces, firmware tables): a
   # read-only mount, and the zygote's Landlock layer (AHL_SYS) leaves only those parts. For it the zygote gets a descriptor of the storage directory (AHL_STORE_FD), so that a file handed to an app opens
   # again by /proc/self/fd/N, as on a device, without a path to the storage; and one of the system's packages' mount (AHL_HANDED_FD, storagemount)
@@ -184,7 +182,7 @@ if [ "$role" = appzygote ]; then
   RC=$AHL_REAL/resource-cache
   # the WebView library's relro file, which the system's WebViewLoader writes and every app reads
   SR=$AHL_REAL/shared_relro; SRB=--ro-bind; [ -z "$AHL_APP_SHARED" ] || SRB=--bind
-  # the boot image (above), read only where a device has the one odrefresh made
+  # the boot image odrefresh made (device-world.sh), read only; AHL_BOOT_IMAGE also tells libahl_d_appzygote that it is to be trusted, as odsign does
   BD=; [ -z "$AHL_BOOT_IMAGE" ] || BD=$(readlink -f $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache)
   for m in keychain shared_relro ${BD:+apexdata/com.android.art/dalvik-cache}; do l=$d/root/misc/$m; [ ! -L $l ] || rm $l; mkdir -p $l; done
   # the app's own directories of the shared storage, of each package of its uid, made before its sandbox shows them
@@ -243,7 +241,7 @@ if [ "$role" = appzygote ]; then
     --bind $d/root /data "${pass[@]}" --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain ${BD:+--ro-bind $BD /data/misc/apexdata/com.android.art/dalvik-cache} $SRB $SR /data/misc/shared_relro --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" "${pm[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/statsdw /dev/socket/statsdw --bind-try $DW/socket/tombstoned_java_trace /dev/socket/tombstoned_java_trace --bind-try $DW/socket/tombstoned_crash_apps /dev/socket/tombstoned_crash ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" "${dbg[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
-    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_STORAGE_SYSTEM:+--setenv AHL_HANDED_FD 99} "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
+    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_STORAGE_SYSTEM:+--setenv AHL_HANDED_FD 99} "${own[@]}" ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh reader SOCK: the reader (jni/reader.c), one per world: a read-only descriptor the broker hands to an app of another uid group is the
 # reader's descriptor of the same file, opened in its read-only view, so that no write, truncate, chmod or utimes through it works (EROFS). It
