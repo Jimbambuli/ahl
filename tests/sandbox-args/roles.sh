@@ -41,7 +41,8 @@ for h in CAMERA SENSORS BLUETOOTH LOCATION MODEM FPRINT NFC; do hal ${h,,} AHL_H
 # --- the apps' zygotes
 for s in 10100 10101 10102 10103 10104 10105 sys.uid; do ln -f /sock $S/$s$([[ $s = *.uid ]] || echo .sock); done
 mkdir -p $S/10101.iso $S/sys.iso; for s in dns logdr smaps jdwp; do ln -f /sock $S/10101.$s; done
-app() { local n=$1 p=$2 u=$3; shift 3; role app-$n "$@" box appzygote $p $u $S/$u.sock; }
+# (root/system: ahl.SystemZygote.reportExits)
+app() { local n=$1 p=$2 u=$3; shift 3; [ -L $AHL_APPS/$p ] || mkdir -p $AHL_APPS/$([[ " $* " = *AHL_APP_PACKAGES* ]] && echo uid-$u || echo $p)/root/system; role app-$n "$@" box appzygote $p $u $S/$u.sock; }
 app plain a.plain 10100 AHL_APP_DOMAIN=untrusted_app
 app again a.plain 10100 AHL_APP_DOMAIN=untrusted_app
 app all a.all 10101 AHL_APP_NET=1 AHL_APP_DNS=$S/10101.dns AHL_APP_LOGDR=$S/10101.logdr AHL_APP_SMAPS=$S/10101.smaps AHL_APP_JDWP=$S/10101.jdwp \
@@ -60,7 +61,7 @@ rm -r $O/root/user_de $O/root/misc; ln -s /etc $O/root/misc; ln -s ../../a.all $
 app old-again a.old 10105
 rmdir $O/de; ln -s ../a.all/ce $O/de; app stray a.old 10105
 printf 'com.android.one\ncom.android.two\n' > /shared; mkdir -p $AHL_APPS/sys
-role app-system AHL_APP_SHARED=/shared AHL_APP_DIR=$AHL_APPS/sys/root AHL_APPS=$AHL_APPS/sys/pkg AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
+mkdir -p $AHL_APPS/sys/root/system $AHL_APPS/sys/root/root/system; role app-system AHL_APP_SHARED=/shared AHL_APP_DIR=$AHL_APPS/sys/root AHL_APPS=$AHL_APPS/sys/pkg AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
 role app-system-folderless AHL_APP_SHARED=/shared AHL_FOLDERS= box appzygote sys 1000 $S/sys.uid
 
 # --- the shell, from the desktop as ahl calls it: nothing of the world's environment; the reader's was device-world.sh's

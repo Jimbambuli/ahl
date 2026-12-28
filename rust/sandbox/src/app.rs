@@ -89,7 +89,7 @@ pub fn run(w: &World, package: &OsStr, uid: &OsStr, sock: &Path) -> Result<()> {
     app.dir = app.dir.canonicalize().about(app.dir.display())?;
     // (ready below, when the sandbox takes its socket; its cache goes with the app)
     let gpu = Server::start(w, w.at.view(&format!("venus-app-{}", app.uid)), &app.dir.join("gpu"))?;
-    prepare_data(w, &app)?;
+    let root = prepare_data(w, &app)?;
     if app.system.is_none() {
         prepare_storage(w, &app)?;
     }
@@ -100,7 +100,7 @@ pub fn run(w: &World, package: &OsStr, uid: &OsStr, sock: &Path) -> Result<()> {
     rights(w, &app, &mut a)?;
     partitions(w, &app, &mut a)?;
     devices(w, &app, &mut a);
-    data(w, &app, &mut a)?;
+    data(w, &app, &root, &mut a)?;
     sockets(w, &app, sock, &mut a);
     gpu.ready()?;
     a.rw(gpu.socket(), "/dev/socket/venus");
@@ -165,7 +165,7 @@ fn own_dirs(w: &World, dir: &Path, names: &[&str]) -> Result<()> {
 
 /// The app's directories before its sandbox shows them. No link of its own leads this start elsewhere: root/ is its /data, without
 /// Landlock's layer below AHL_OWN, and before it, its to change.
-fn prepare_data(w: &World, app: &App) -> Result<()> {
+fn prepare_data(w: &World, app: &App) -> Result<Dir> {
     let root = Dir::at(&app.dir.join("root"))?;
     let places =
         ["app", "cache", "system", "system_de", "data", "user", "user_de", "user_de/0", "misc", "misc/profiles", "misc/profiles/cur", PROFILES, REFERENCE];
@@ -218,7 +218,7 @@ fn prepare_data(w: &World, app: &App) -> Result<()> {
             mkdir(&w.at.apps.join(p).join(d))?;
         }
     }
-    Ok(())
+    Ok(root)
 }
 
 /// The app's directories of the shared storage, of all packages of its uid, live in one hidden directory (.uid-UID, with .nomedia) with
@@ -319,13 +319,17 @@ fn devices(w: &World, app: &App, a: &mut Args) {
     w.flags(a);
 }
 
-fn data(w: &World, app: &App, a: &mut Args) -> Result<()> {
-    let root = app.dir.join("root");
-    a.rw(&root, "/data");
+fn data(w: &World, app: &App, root: &Dir, a: &mut Args) -> Result<()> {
+    a.rw(&root.path, "/data");
     for p in PASSED {
         a.add(&[&"--tmpfs", &format!("/data/{p}")]);
     }
-    a.try_ro(root.join("system"), "/data/system");
+    // what the broker has there for the zygote (ahl.SystemZygote.reportExits), read only: a name in the app's own /data, so the directory itself, by its
+    // descriptor, which bwrap compares with what it has mounted
+    if let Some(system) = root.below("system")? {
+        let fd = a.inherit(system)?;
+        a.add(&[&"--ro-bind-fd", &fd, &"/data/system"]);
+    }
     // of the world, read only as on a device: the code artd compiles for the apps on read-only partitions, the certificate blocklists and the user's CA certificates,
     // which every app's Conscrypt reads
     a.ro(w.real.join("dalvik-cache"), "/data/dalvik-cache");

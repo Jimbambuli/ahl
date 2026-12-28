@@ -14,8 +14,10 @@ target() { TARGET=$(readlink /proc/$$/fd/$1) || TARGET=closed; case $TARGET in p
 record() {
   local f n=0 a o= l= i p=$PWD fds=() std=() state
   for i in 0 1 2; do target $i; std+=("$TARGET"); done
-  # (above 2: what it inherits, but this script)
-  for i in /proc/$$/fd/*; do i=${i##*/}; [ $i -le 2 ] || [ $i = 255 ] || { target $i; [ "$TARGET" = closed ] || fds+=("$TARGET"); }; done
+  # a directory by its descriptor is the one its path names
+  local all=() b=; for a; do case $b in *-bind-fd) target $a; a=$TARGET; all[-1]=${b%-fd}-try;; esac; all+=("$a"); b=$a; done; set -- "${all[@]}"
+  # (above 2: what it inherits, but this script and the directories it is to mount, which bwrap closes)
+  for i in /proc/$$/fd/*; do i=${i##*/}; [[ " ${A[*]} " != *"-bind-fd $i "* ]] || continue; [ $i -le 2 ] || [ $i = 255 ] || { target $i; [ "$TARGET" = closed ] || fds+=("$TARGET"); }; done
   state=$(grep -E '^(Umask|SigIgn|NoNewPrivs|CapBnd)' /proc/$$/status | tr '\n\t' '  '
     echo "nofile $(ulimit -Sn) core $(ulimit -Sc) oom $(< /proc/$$/oom_score_adj)")
   while ! { set -C; : > "/out/${S_ROLE:-world}.$N.$n"; } 2> /dev/null; do n=$((n + 1)); done

@@ -31,6 +31,14 @@ impl Dir {
         Ok(Dir { fd, path: self.path.join(name) })
     }
 
+    /// The directory NAME (a path below this one), none where there is none; a link in its place or on the way is an error.
+    pub fn below(&self, name: &str) -> Result<Option<Dir>> {
+        match self.open(Path::new(name)) {
+            Err(Errno::NOENT) => Ok(None),
+            d => d.map(Some).about(self.path.join(name).display()),
+        }
+    }
+
     /// The directory NAME (a path below this one), each missing one made with MODE less the umask.
     pub fn make(&self, name: &str, mode: u32) -> Result<Dir> {
         let mut dir: Option<Dir> = None;
@@ -153,6 +161,12 @@ impl Dir {
     }
 }
 
+impl From<Dir> for OwnedFd {
+    fn from(d: Dir) -> OwnedFd {
+        d.fd
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +182,7 @@ mod tests {
             assert!(d.make(name, 0o777).is_err(), "{name}");
         }
         assert!(d.kind("a/x").is_err() && d.touch("a").is_err() && !at.join("other/x").exists());
+        assert!(d.below("a").is_err() && d.below("none").unwrap().is_none());
         assert!(d.is_link("a").unwrap() && !d.is_link("none/there").unwrap());
         d.no_link("a").unwrap();
         d.make("a/x/y", 0o777).unwrap();
