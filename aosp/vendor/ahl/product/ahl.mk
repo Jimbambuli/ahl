@@ -268,9 +268,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # curve's -32.5 dB, default_volume_tables.xml); Android's steps stay AOSP's. A world set up before: ahl.SettingsUpgrade 2.
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.config.media_vol_default=15
-# The default alarm sound, which AOSP names in handheld_vendor.mk, no part of this product
-PRODUCT_PRODUCT_PROPERTIES += \
-    ro.config.alarm_alert=Alarm_Classic.ogg
 # Bluetooth (a deliberate deviation from a device: Bluetooth): the world's stack has no hearing aid profile (ASHA; a hearing aid's audio
 # is the desktop's), which a handheld is taken to have unless it says so (BluetoothManagerService.isHearingAidProfileSupported).
 # The profiles the stack app has a service for (its state of the desktop's headsets: A2DP source, the audio gateway of
