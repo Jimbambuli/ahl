@@ -1,0 +1,44 @@
+# Smoke test "backupui" (sourced by pkg.sh, AHL_STARTER_APK: AHL Settings): the check of the computer from the page Troubleshooting, and from the page Storage the backup of everything
+# and its restore as a user has them: the desktop's file dialog and document portal (portalimpl.sh), AHL ends, a window says how far it is, AHL is back and tells the outcome
+P=io.github.jimbambuli.ahl.settings H=io.github.jimbambuli.ahl.hello B=$T/broker K=$AHL_HOME ok=0; : > $O/summary.txt; : > $O/steps.txt; : > $O/drive.txt
+sh() { timeout 120 $CLI shell cmd "$@"; }; dumpsys() { timeout 60 $CLI shell dumpsys "$@"; }
+views() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python3 -I $B/viewdump.py $O/views.zip "${1:-.}"; }
+chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+. $B/settingsdrive.sh
+ended() { sed -n "s/^$1 //p" $K/backup 2> /dev/null; }
+tap_() { local v; v=$(views . | python3 -I $B/viewdump.py --pick $1) && sh input tap $v; }   # in any window (a dialog's)
+yes_() { waitany button1 15; sleep 1; shot $1; tap_ android:id/button1 || tap_ id/button1; }   # NAME: the dialog's picture, then its first button
+mkdir -p $O/saved $O/bin; rm -f $O/saved/*; F=$O/saved/AHL.tar   # (the file the user picks in every dialog)
+AHL_IMPL_CHOOSE=file://$F bash $B/portalimpl.sh $O/impl documents > $O/impl.txt 2>&1 & PI=$!
+until_() { local i; for i in $(seq $(($1 * 5))); do eval "$2" && return 0; sleep 0.2; done; return 1; }
+until_ 10 'findmnt -rn $XDG_RUNTIME_DIR/doc > /dev/null'; sleep 1
+# (the writing takes a while, for the window's picture)
+printf '#!/bin/bash\n[[ " $* " != *" -f - "* ]] || sleep 4\nexec /usr/bin/tar "$@"\n' > $O/bin/tar; chmod 755 $O/bin/tar
+export PATH=$O/bin:$PATH AHL_SPLASH=1 LANG=${BACKUPUI_LANG:-C.UTF-8}
+$CLI --install $B/hello.apk > $O/install.txt 2>&1
+$CLI --size 1200x900 $P > $O/start.txt 2>&1 < /dev/null; waitview shown_first_steps 30 && { sleep 1; taprow first_done; sleep 1; }
+
+open_page troubleshooting && taprow check_computer && waitview check_copy 40; sleep 1; shot check; texts; cp $O/texts.txt $O/texts-check.txt; $CLI check > $O/check.txt 2>&1
+chk "the check of the computer: a row for each point ($(grep -c . $O/check.txt) lines of ahl check)" "seen shown_check && [ \$(grep -cE '^(good|limited|missing) ' $O/check.txt) = 14 ] && [ \$(grep -c . $O/texts-check.txt) -ge 28 ]"
+chk "... without the user's name, home or the computer's name" "! grep -qwE '$(id -un)|$(uname -n)' $O/check.txt && ! grep -q '/home/' $O/check.txt"
+
+open_page storage && waitview storage_total 20; sleep 1; shot storage
+taprow backup_all; yes_ backup-dialog; until_ 60 '[ -e $K/run/work ]'; sleep 2; spectacle -b -n -f -o $O/shot-backup-window.png > /dev/null 2>&1
+until_ 60 '[ "$(ended state)" = done ]'
+chk "Back up everything: the file is where the user picked it, whole ($F)" "[ '$(ended what) $(ended state)' = 'backup done' ] && tar -tf '$F' | grep -q '^apps/$H/' && [ \$(stat -c %a '$F') = 600 ] && [ \"\$(ls -A $O/saved)\" = AHL.tar ]"
+waitany button1 60; yes_ backup-done; seen page_storage; back=$?
+chk "... AHL is back and says so" "[ $back = 0 ]"
+sleep 1; $CLI uninstall $H > $O/uninstall.txt 2>&1
+open_page storage && waitview storage_total 20; taprow restore_all; yes_ restore-dialog; until_ 60 '[ "$(ended what)" = restore ]'
+waitany button1 60; yes_ restore-done; $CLI shell cmd package list packages > $O/packages.txt 2>&1
+chk "Restore a backup: the app that was gone is back, what was there is kept ($(ended state), $(ended earlier))" "[ '$(ended what) $(ended state)' = 'restore done' ] && grep -q $H $O/packages.txt && [ -d $K/earlier-1 ]"
+open_page storage && waitview restore_kept 20; sleep 1; shot kept; taprow restore_kept; yes_ kept-dialog; until_ 30 '[ ! -e $K/earlier-1 ]'
+chk "... and deleted when the user says so" "[ ! -e $K/earlier-1 ]"
+# a file that is none
+echo x > $F; sleep 1; taprow restore_all; yes_ foreign
+chk "a file that is no backup is told before anything ends" "[ '$(ended what)' = restore ] && [ ! -e $K/earlier-1 ] && seen shown_storage"
+# cancelled in the window: its button (the window is in the middle of the screen)
+taprow backup_all; yes_ cancel-dialog; until_ 60 '[ -e $K/run/work ]'; sleep 2; $T/own/bin/fakein abs 750 705 sleep 200 btn 272 1 sleep 80 btn 272 0 > $O/fakein.txt 2>&1 || true; until_ 60 '[ "$(ended state)" = cancelled ]'
+waitany button1 60; yes_ cancelled
+chk "cancelled in the window: the file is as it was" "[ '$(ended what) $(ended state)' = 'backup cancelled' ] && [ \"\$(cat $F)\" = x ] && [ \"\$(ls -A $O/saved)\" = AHL.tar ]"
+$CLI stop > /dev/null 2>&1; kill $PI; wait $PI; cat $O/summary.txt; [ $ok = 0 ]

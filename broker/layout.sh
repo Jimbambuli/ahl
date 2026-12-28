@@ -30,14 +30,16 @@ ahl_shared() {
   done
   mkdir -p "${d[@]}"; $AHL_TREE/own/bin/links "${l[@]}"
 }
+# ahl_app_caches: the apps' cache directories, one a line. An app's ce and de may be box.sh's links into its root/: past those no link is followed, the app's own may lead anywhere
+ahl_app_caches() {
+  local a c e l d; for a in $AHL_APPS/*/; do a=$(readlink -f "$a"); for e in ce de; do l=$(readlink "$a/$e" || echo $e); for c in cache code_cache; do
+    d=$(realpath -ms "$a/$l/$c"); [ ! -d "$d" ] || [ "$(readlink -f "$d")" != "$d" ] || echo "$d"; done; done; done
+}
 # ahl_clear_caches: the world's caches while no broker runs (AHL Settings' «Clear the cache»): compiled code, the package manager's parsed-package cache, apps' cache and code_cache; app data stays
 ahl_clear_caches() {
   find $AHL_HOME/dalvik-cache $AHL_SYS/system/package_cache -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true
   find $AHL_REG -mindepth 2 -maxdepth 2 -name oat -type d -exec rm -r --one-file-system {} + 2> /dev/null || true
-  # an app's ce and de may be box.sh's links into its root/: past those no link is followed, the app's own may lead anywhere
-  local a c e l d; for a in $AHL_APPS/*/; do a=$(readlink -f "$a"); for e in ce de; do l=$(readlink "$a/$e" || echo $e); for c in cache code_cache; do
-    d=$(realpath -ms "$a/$l/$c"); [ -d "$d" ] && [ "$(readlink -f "$d")" = "$d" ] || continue
-    find "$d" -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true; done; done; done
+  local d; while IFS= read -r d; do find "$d" -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true; done < <(ahl_app_caches)
   echo "ahl: the world's caches cleared" >> $AHL_LOG/broker.log
 }
 

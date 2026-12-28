@@ -26,6 +26,9 @@
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
 #        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (for debugging)
 #        ahl check               does this computer suit AHL? Point by point, without personal data; needs no world and no window. Exit status 1: something is missing
+#        ahl backup [--without-data] FILE   all apps with their data, AHL's settings and permissions in one file (for you alone: it holds what the apps
+#                                know); FILE may be a directory. Ends the apps first
+#        ahl restore FILE        such a backup in the place of what is there, which is kept beside it. Ends the apps first
 #        ahl config logs verbose|normal   every line in the logs, or only warnings, errors and crashes (default)
 #        ahl boot                the broker, without a window
 # The broker is never part of the command that starts it: a session of its own.
@@ -82,11 +85,12 @@ serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! f
 START_S=180
 SLOW="the Android services did not answer within $START_S s, see $AHL_LOG/broker.log (ahl stop ends them)"
 # the broker that runs serves: 0; it ended: 1; neither within START_S: 2
-await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving || return 0; [ $SECONDS -lt $t ] || return 2; sleep 0.1; done; return 1; }
+await_serving() { local t=$((SECONDS + START_S)); while running; do ! serving || return 0; [ $SECONDS -lt $t ] || [ -e $AHL_RUN/backup ] || return 2; sleep 0.1; done; return 1; }
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside first; one command at a time, never under a running broker
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
 mkdir -p $W
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
+  [ ! -e $W/restore ] || { . $AHL_B/backup.sh; restore_settle; }
   [ -z "$o" ] || { o="The data in $W are of another version of AHL. They are kept unchanged in $o; AHL starts empty."; echo "ahl: $o" >&2; [ -t 2 ] || tell_desktop "$o"; }; fi
 exec 8<&-
 mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
@@ -217,6 +221,7 @@ run_worlds() {
     fi
     newlog; exec 2>> $AHL_LOG/broker.log; t=$SECONDS   # (its output went on into the moved one)
     [ "$r" != clear-cache ] || ahl_clear_caches
+    [ "$r" != backup ] || { . $AHL_B/backup.sh; backup_asked; }
     # from AHL Settings: with the starter app shown
     [ "$r" = zygote ] || ( exec 7>&-; await_serving && start_cmd start $STARTER ) > /dev/null 2>&1 &   # (without this one's lock: it sees the broker's end)
     run_broker
@@ -445,6 +450,22 @@ case $1 in
   list) start_broker; cmd list;;
   stop)
     stop_broker || { echo "ahl: the broker still runs" >&2; exit 1; }; echo "stopped";;
+  backup|restore)
+    DATA=yes; [ "$1 $2" != "backup --without-data" ] || { DATA=no; set -- backup "$3"; }
+    { [ $# = 2 ] && [ -n "$2" ] && [[ $2 != -* ]]; } || wrong "$1 FILE"
+    f=$(realpath -m -- "$2"); [ ! -d "$f" ] || [ $1 = restore ] || f=${f%/}/AHL-$(date +%Y-%m-%d).tar
+    . $AHL_B/backup.sh; set +e
+    # (a file that will not do does not end the apps)
+    if [ $1 = restore ]; then backup_fits "$f" || failed 1 "$TEXT"
+    elif [ ! -d $AHL_SYS ]; then failed 1 "there is nothing to back up in $W"; fi
+    stop_broker || failed 1 "the broker still runs"
+    exec 7> $W/broker.lock; flock -n 7 || failed 1 "the broker still runs"
+    r=0; if [ $1 = backup ]; then backup_run "$f" $DATA; else restore_run "$f"; fi || r=$?
+    [ $r != $BACKUP_CANCELLED ] || echo "ahl: cancelled, nothing was changed" >&2
+    [ $r = 0 ] || exit $r
+    if [ $1 = backup ]; then echo "The backup is in $f ($(($(stat -c %s "$f") / 1048576)) MB). It holds what your apps know about you: keep it safe."
+      ! backup_locked || echo "To restore it on another computer you need the recovery code of this AHL: AHL Settings, Privacy. Write it down now."
+    else echo "Restored. What was there before is in $W/$(sed -n 's/^earlier //p' $W/backup)."; fi; exit;;
   config) [ $# = 3 ] && [ "$2" = logs ] && [[ $3 =~ ^(verbose|normal)$ ]] || wrong "config logs verbose|normal"
     start_broker; if [ $3 = verbose ]; then cmd config put $STARTER logs verbose; else cmd config put $STARTER logs; fi;;
   debug)

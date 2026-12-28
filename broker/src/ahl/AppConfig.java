@@ -406,6 +406,9 @@ final class AppConfig {
                     r.putStringArray("lines", ComputerCheck.lines());
                     return r;
                 }
+                case "backup":   // everything in one file, and back (broker/backup.sh)
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("backup " + pkg);
+                    return Backup.call(x);
                 case "updates": {   // AHL's own updates (broker/update.sh); x: "do" check, load or cancel
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("updates " + pkg);
                     String what = x == null ? null : x.getString("do");

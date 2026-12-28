@@ -222,6 +222,9 @@ unpacks it, `squashfs-root/AppRun` starts it).
   matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
 - Does the computer suit AHL: `ahl-x86_64.AppImage check`, point by point, also before the first start and without a desktop session; the same in AHL Settings, Troubleshooting. The text holds no
   personal data. Points and their limits: `broker/check.sh`.
+- Backup of everything: AHL Settings, Storage, or `ahl-x86_64.AppImage backup FILE` and `restore FILE`: one file (a tar, `broker/backup.sh` says what is in it), not encrypted, for the user alone
+  (mode 0600). The apps end for it. A restore replaces what is there and keeps it in `earlier-N` of the data directory. Not in the file: the files in the desktop's own folders, caches, logs. The
+  keys of AndroidKeyStore are in it; Android's screen lock has its key in the desktop's keyring, so another computer asks for the recovery code (AHL Settings, Privacy).
 - Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile, the udev rule
   and polkit's action go, and the old AppImage an update has left beside the file; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: AHL Settings, Updates. AppImageUpdate's `appimageupdatetool`, part of the AppImage, loads only what differs and takes a file only with a signature of the

@@ -64,6 +64,11 @@ chk "... Landlock is complete from the version the sandboxes use" '[ "$(sed -n "
 one() { ( W=$W/none AHL_RUN=$W AHL_N=$W VERSION=1; . $R/broker/host.sh; . $R/broker/check.sh; eval "$1"; POINT=$2 KERNEL=$3; check_$2 ); }
 chk "... what is told: a processor that draws, an old compositor, no portal, an old Landlock, FUSE closed" 'one "ask() { echo cpu llvmpipe; }; need_vulkan() { :; }" vulkan | grep -q "^limited.vulkan.cpu.llvmpipe" && one "ask() { echo global wl_shm; }" wayland | grep -q "^missing.wayland.lacks.wl_compositor" && one "timeout() { return 1; }" portals | grep -q "^limited.portals.none" && one : landlock "landlock 3" | grep -q "^limited.landlock.less.3" && one "fuse_closed() { :; }" fuse | grep -q "^missing.fuse.*modprobe fuse"'
 
+# ahl backup: what is refused before anything is written
+bak() { ( set +e; W=$W/bak AHL_RUN=$W/bak/run AHL_SYS=$W/bak/broker AHL_APPS=$W/bak/apps STARTER=s AHL_LAYOUT=x VERSION=1.0; T=$R; ahl_app_caches() { :; }; . $R/broker/backup.sh; backup_tar() { shift; echo "Total bytes written: $SIZE"; }; eval "$1"; backup_run $W/out.tar yes; echo "rc $?"; cat $W/backup; ls $W/out.tar* 2> /dev/null ); }
+mkdir -p $W/bak/{run,broker,reg,apps}
+chk "ahl backup: too little space, a FAT drive and 4 GB, no GNU tar: said, no file" 'SIZE=5000 bak "backup_free() { echo 100; }" > $W/b1; SIZE=5000000000 bak "backup_free() { echo 9000000000; }; stat() { echo msdos; }" > $W/b2; SIZE=1 bak "tar() { echo busybox; }" > $W/b3; grep -q "^why space" $W/b1 && grep -q "^why fat" $W/b2 && grep -q "^why write" $W/b3 && [ $(cat $W/b? | grep -c "rc 1") = 3 ] && ! grep -q out.tar$ <(ls $W/bak)'
+
 # setup_sandbox: in one root call, where it is needed, an AppArmor profile (a copy, not the AppImage's own mount) and a udev rule that opens /dev/udmabuf
 printf '#!/bin/bash\n:\n' > $W/bin/apparmor_parser; printf '#!/bin/bash\n:\n' > $W/bin/udevadm; chmod 755 $W/bin/apparmor_parser $W/bin/udevadm
 sed -n '/^udmabuf_closed()/p; /^sandbox_closed() {/,/^}/p; /^apparmor_profile()/p; s/^UDEV_RULE=[^ ]* //p; /^setup_sandbox() {/,/^}/p' $R/broker/host.sh > $W/sandbox.sh

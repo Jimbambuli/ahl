@@ -43,10 +43,15 @@ final class DesktopSave {
         t.start();
     }
 
-    private static int write(Object uris, byte[] data) {
+    /** The path of the first of a file chooser's "uris"; null: none. */
+    static String path(Object uris) {
         Object u = uris instanceof List ? ((List<?>) uris).get(0) : uris instanceof Object[] ? ((Object[]) uris)[0] : null;
-        if (!(u instanceof String) || !((String) u).startsWith("file://")) return 2;
-        String path = android.net.Uri.parse((String) u).getPath();
+        return u instanceof String && ((String) u).startsWith("file://") ? android.net.Uri.parse((String) u).getPath() : null;
+    }
+
+    private static int write(Object uris, byte[] data) {
+        String path = path(uris);
+        if (path == null) return 2;
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(path)) { o.write(data); return 0; }
         catch (java.io.IOException e) { D.warn("broker: desktop save: " + e); return 2; }
     }
