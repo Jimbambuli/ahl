@@ -6,7 +6,7 @@
 P=io.github.jimbambuli.ahl.shell; P2=io.github.jimbambuli.ahl.shell2
 world_start
 install_apks $B/shell.apk $B/shell2.apk
-timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks $P/.Shell > $O/instrument.txt 2>&1
+timeout 120 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks $P/.Shell > $O/instrument.txt 2>&1
 start app $P2/$P.Main
 waitfor 'SHELLTEST app done' 60 || echo "no end of the app in 60 s" >> $O/drive.txt
 sh settings get global ahl_shell_test > $O/set.txt

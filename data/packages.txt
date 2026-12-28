@@ -46,7 +46,6 @@ aosp    mksquashfs           squashfs-tools        squashfs-tools            -  
 run     bash                 bash                  bash                      bash                                bash                  bash
 run     sha512sum            coreutils             coreutils                 coreutils                           coreutils             coreutils
 run     unzip                unzip                 unzip                     unzip                               unzip                 unzip
-run     setpriv              util-linux            util-linux                util-linux                          setpriv               util-linux
 run     flock                util-linux            util-linux                util-linux                          flock                 util-linux
 run     getent               libc-bin              glibc-common              glibc                               musl-utils            glibc
 run     gdbus                libglib2.0-bin        glib2                     glib2                               glib                  glib2-tools

@@ -53,7 +53,6 @@ chk "no Vulkan driver" '! need "vulkan_driver() { return 1; }" && grep -q "^vulk
 chk "no /dev/fuse: what to do, status 71" 'need "fuse_closed() { :; }"; [ $? = 71 ] && grep -q "^fuse sudo modprobe fuse|" $W/out'
 chk "a missing program" '! need "command() { [ \$2 != unzip ]; }" && grep -q "^programs unzip|" $W/out'
 chk "... BusyBox in the place of coreutils" '! need "env() { return 1; }" && grep -q "^programs coreutils|" $W/out'
-chk "... setpriv" '! need "command() { [ \$2 != setpriv ]; }" && grep -q "^programs setpriv|" $W/out'
 named() { ( . $R/broker/host.sh; unset VK_DRIVER_FILES VK_ICD_FILENAMES; export "$@"; vulkan_named ); }
 chk "Vulkan drivers the environment names: those the world sees, the newer name first" '[ "$(named VK_ICD_FILENAMES=/usr/bin/env)" = /usr/bin/env ] && [ "$(named VK_DRIVER_FILES=$W/new.AppImage:/usr/bin/env:/usr/none:/usr/bin/sh VK_ICD_FILENAMES=/usr/bin/true)" = /usr/bin/env:/usr/bin/sh ] && [ -z "$(named VK_DRIVER_FILES=$W/new.AppImage)" ]'
 

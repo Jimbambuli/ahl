@@ -36,14 +36,17 @@ done
 printf '%s\n' '<MediaSettings>' '<EncoderProfile quality="720p">' '<Video width="1280" height="720" />' '</EncoderProfile>' \
   '<EncoderProfile quality="1080p">' '<Video width="1920" height="1080" />' '</EncoderProfile>' '</MediaSettings>' > $D/vendor/etc/media_profiles_V1_0.xml
 printf 'dbg=(--ro-bind $AHL_SHELL/local/tmp /data/local/tmp)\n' > $D/test/adbd/app.sh
-printf 'cl=(/system/bin/sh /test/adbd/init.sh)\nxb=(--ro-bind $DV/test /test)\n' > $D/test/adbd/box.sh
+printf '%s\n' --ro-bind '$SHELL/local/tmp' /data/local/tmp > $D/test/adbd/app.args
+printf 'cl=(/system/bin/sh /test/adbd/init.sh)\nxb=(--ro-bind $DV/test /test)\nun=(--unshare-ipc --unshare-uts --hostname localhost --unshare-net --unshare-cgroup-try) pr=(--ro-bind /proc /proc)\n' > $D/test/adbd/box.sh
+printf '%s\n' --ro-bind '$DEVICE/test' /test /system/bin/sh /test/adbd/init.sh > $D/test/adbd/adbd.args
 echo starter > /starter.apk; mkdir -p $S/starter; cp /starter.apk $S/starter/ahl-settings.apk
 for p in ahl_property_area ahl_proc_view logd aconfigd-system ahl_vulkan_features ahl_gles_version setprop getprop app_process64; do
   ln -s $STUB $D/system/bin/$p; done
 for p in art/bin/relocate_boot_image sdkext/bin/derive_sdk sdkext/bin/derive_classpath configinfrastructure/bin/aconfigd-mainline; do
   ln -s $STUB $D/apex/com.android.$p; done
 for p in bwrap xdg-dbus-proxy setpriv sleep od uname gdbus busctl sed; do ln -s $STUB $S/bin/$p; done
-for p in links discard storagemount reader; do ln -s $STUB $S/own/bin/$p; done
+for p in links discard storagemount reader ahl_vaapi_codec; do ln -s $STUB $S/own/bin/$p; done
+[ ! -e /src/program/ahl ] || cp /src/program/ahl $S/own/bin/
 [ $CASE = bare ] || for p in audio_pipewire audio_pulse bluetooth camera fprint location modem nfc sensors vaapi; do ln -s $STUB $S/own/bin/ahl_$p; done
 
 # --- the desktop

@@ -10,10 +10,10 @@ need_libc() {
 }
 need_programs() {
   local p m=
-  for p in bwrap xdg-dbus-proxy unzip gdbus setpriv; do command -v $p > /dev/null || m="$m $p"; done
+  for p in bwrap xdg-dbus-proxy unzip gdbus; do command -v $p > /dev/null || m="$m $p"; done
   env --default-signal=TERM true 2> /dev/null || m="$m coreutils"   # (BusyBox's have not the options these scripts use, rm's --one-file-system among them)
   [ -z "$m" ] || { HOST_NEED="programs$m" HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
-  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_NEED= HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh; our bwrap also has --disable-userns)
+  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_NEED= HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (the apps' sandboxes; our bwrap also has --disable-userns)
 }
 need_userns() {
   local p v
@@ -93,7 +93,7 @@ gpu_device() {
 as_root() { if [ -t 0 ] && [ -t 2 ]; then sudo "$@"; else pkexec "$@"; fi; }
 SANDBOX_PROFILE=/etc/apparmor.d/ahl
 # apparmor_profile NAME PROGRAM: AppArmor's profile that lets PROGRAM make user namespaces (a package installs its own: make-ahl install); beside AHL's bwrap also storagemount,
-# which a command of the shell starts first (box.sh)
+# which a command of the shell starts first (storagemount)
 apparmor_profile() { printf 'abi <abi/4.0>,\nprofile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$1" "${2/%\/bin\/bwrap//\{bin/bwrap,own/bin/storagemount\}}"; }
 fuse_closed() { ! { : <> /dev/fuse; } 2> /dev/null; }
 # setup_sandbox: where the system needs it so the sandboxes run, an AppArmor profile that lets the AppImage's file, or the bwrap of an AHL that is
@@ -121,7 +121,7 @@ session_env() {
   esac
 }
 
-# app_memory CGROUP: the memory one app's cgroup gets at most (box.sh), in bytes: three quarters of the machine's, or of a smaller limit CGROUP is under. An app that
+# app_memory CGROUP: the memory one app's cgroup gets at most (rust/sandbox/src/app.rs), in bytes: three quarters of the machine's, or of a smaller limit CGROUP is under. An app that
 # leaks reaches it before the machine's memory ends, and the kernel then looks for its victim in this cgroup alone, not among the other apps
 app_memory() {
   local g=$1 l m=$(( $(sed -n 's/^MemTotal: *\([0-9]*\) kB/\1/p' /proc/meminfo) * 1024 ))
@@ -140,7 +140,7 @@ host_mount() {
 }
 
 # The world in a systemd scope of its own, not in the unit of the app that was started first: its end, or an app over the memory limit, does not
-# end the world (OOMPolicy). Delegate: box.sh puts each app's sandbox in a cgroup of its own below it (AHL_CGROUP), which systemd-oomd then takes alone.
+# end the world (OOMPolicy). Delegate: ahl sandbox puts each app's sandbox in a cgroup of its own below it (AHL_CGROUP), which systemd-oomd then takes alone.
 # Without systemd's user manager: as it was started.
 host_scope() {
   local u=app-$AHL_ID-$$.scope o i g p; unset AHL_CGROUP
@@ -200,7 +200,7 @@ world_view() {
   export AHL_GPU_DEVICES=$(gpu_named)   # (whatever the environment says)
   host_etc
   WORLD_VIEW=(--tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr $(system_dirs lib lib64 bin sbin) "${ETC[@]}" --dir /tmp --dir /var --symlink ../run /var/run)
-  # /sys: the parts Flatpak shows, and those an app domain reads on a device (box.sh SY)
+  # /sys: the parts Flatpak shows, and those an app domain reads on a device (rust/sandbox/src/app.rs: SYS)
   for d in block bus class dev devices kernel/mm/transparent_hugepage kernel/mm/pgsize_migration fs/fuse/features fs/incremental-fs/features; do WORLD_VIEW+=(--ro-bind-try /sys/$d /sys/$d); done
   for d in $(gpu_devices); do WORLD_VIEW+=(--dev-bind-try $d $d); done
   for e in $T/*; do r=$(readlink -f $e); WORLD_VIEW+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && WORLD_VIEW+=(--ro-bind $r $r); done
@@ -217,10 +217,10 @@ world_sandbox() {
   exec {docfd}< <(timeout 1 gdbus call --session --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents --method org.freedesktop.portal.Documents.GetMountPoint 2> /dev/null)
   host_buses $AHL_RUN/bus || return 1
   world_view
-  # (--allow-new-privs: what bwrap marks here every app would inherit; box.sh's sandboxes but the apps' mark themselves)
+  # (--allow-new-privs: what bwrap marks here every app would inherit; the world's sandboxes but the apps' mark themselves)
   local sb=(bwrap --allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --hostname localhost --die-with-parent --cap-drop ALL "${WORLD_VIEW[@]}"
     --ro-bind-data 11 /etc/passwd --ro-bind-data 12 /etc/group)
-  # (/dev/fuse: box.sh's storagemount alone opens it; no sandbox of an app has it)
+  # (/dev/fuse: storagemount alone opens it; no sandbox of an app has it)
   for d in /dev/input /dev/fuse; do sb+=(--dev-bind-try $d $d); done
   # the resolver's file where /etc/resolv.conf links to it (its directory: the file is replaced)
   r=$(readlink -f /etc/resolv.conf); case $r in /run/systemd/resolve/*) sb+=(--ro-bind-try ${r%/*} ${r%/*});; /etc/*|"") ;; *) sb+=(--ro-bind-try "$r" "$r");; esac
@@ -244,7 +244,7 @@ world_sandbox() {
   [ -z "$AHL_CGROUP" ] || sb+=(--bind $AHL_CGROUP /run/ahl/cgroup --setenv AHL_CGROUP /run/ahl/cgroup)
   [ ! -f "$AHL_STARTER_APK" ] || sb+=(--ro-bind "$AHL_STARTER_APK" "$AHL_STARTER_APK")   # (tests)
   for v in $(compgen -e); do session_env $v || [ $v = HOSTNAME ] || sb+=(--unsetenv $v); done
-  v=$(vulkan_named); sb+=(--unsetenv VK_ICD_FILENAMES --unsetenv VK_DRIVER_FILES); [ -z "$v" ] || sb+=(--setenv VK_DRIVER_FILES "$v")   # (for render-server.sh)
+  v=$(vulkan_named); sb+=(--unsetenv VK_ICD_FILENAMES --unsetenv VK_DRIVER_FILES); [ -z "$v" ] || sb+=(--setenv VK_DRIVER_FILES "$v")   # (for the render servers)
   # the instance's directory, as Flatpak has it for its own: the portals read the world's pid namespace there; the lock keeps Flatpak from collecting it
   ins=$run/.flatpak/$AHL_INSTANCE; mkdir -p $ins; : > $ins/.ref
   sb+=(--ro-bind $ins/.ref /run/ahl/ref --lock-file /run/ahl/ref --info-fd 8)

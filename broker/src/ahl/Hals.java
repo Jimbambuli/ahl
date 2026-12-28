@@ -373,7 +373,7 @@ final class Hals {
         String sock = "/dev/socket/hal-" + s.name + ".sock";
         String domain = domain(s);
         Broker.serveAt(sock, s.uid, 0, domain);
-        List<String> cmd = new ArrayList<>(List.of("/bin/bash", System.getenv("AHL_B") + "/box.sh", "hal", sock, String.valueOf(s.uid)));
+        List<String> cmd = new ArrayList<>(List.of(System.getenv("AHL_N") + "/bin/ahl", "sandbox", "hal", sock, String.valueOf(s.uid)));
         cmd.addAll(s.argv);
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
         if (s.allData) pb.environment().put("AHL_HAL_ALL_DATA", "1");

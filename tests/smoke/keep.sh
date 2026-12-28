@@ -28,7 +28,7 @@ world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed pro
 }
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 P=io.github.jimbambuli.ahl.systest
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 run() {   # run N: start the app's step keep, wait for its end, its lines to $O/appN.log
   sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start$1.txt 2>&1
   for i in $(seq 600); do grep -qs 'SYS done' $H/log/$P.log && break; sleep 0.1; done

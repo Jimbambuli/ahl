@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Desktop entries of installed apps (the desktop's menu is the launcher): on install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and a 256x256 PNG icon in DATA/icons/hicolor, removed on uninstall. DATA is AHL_DESKTOP_DATA (bound into the broker's sandbox by box.sh); without it nothing is written. */
+/** Desktop entries of installed apps (the desktop's menu is the launcher): on install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and a 256x256 PNG icon in DATA/icons/hicolor, removed on uninstall. DATA is AHL_DESKTOP_DATA (bound into the broker's sandbox by ahl sandbox); without it nothing is written. */
 final class DesktopEntries {
     static final String PRODUCT = "io.github.Jimbambuli.AHL", PREFIX = PRODUCT + ".";
 

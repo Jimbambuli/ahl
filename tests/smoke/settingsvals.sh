@@ -9,8 +9,8 @@ if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" 
 PAGES="apps location input devices display privacy google desktop performance troubleshooting storage updates about"
 . $(dirname $(readlink -f $0))/settingsdrive.sh
 note() { echo "$*" >> $O/steps.txt; }
-cfg() { timeout 60 bash $B/box.sh am config get $1 2> /dev/null | sed -n "s/^$2=//p"; }   # PACKAGE KEY: AppConfig's value
-loc() { timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n "s/^$1=//p"; }   # KEY: the place's
+cfg() { timeout 60 $T/own/bin/ahl sandbox am config get $1 2> /dev/null | sed -n "s/^$2=//p"; }   # PACKAGE KEY: AppConfig's value
+loc() { timeout 60 $T/own/bin/ahl sandbox am config location get 2> /dev/null | sed -n "s/^$1=//p"; }   # KEY: the place's
 prop() { sed -n "s/^$1=//p" $T/data/build.prop $T/device/product/etc/build.prop $T/device/system/build.prop 2> /dev/null | head -1; }
 gset() { sh settings get global $1 2> /dev/null; }
 awaitv() { local i; for i in $(seq ${3:-20}); do [ "$($1)" = "$2" ] && return 0; sleep 0.5; done; return 1; }   # CMD VALUE [N]: CMD prints VALUE
@@ -23,7 +23,7 @@ world_pipewire; testbus
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk $B/fakeaurora.apk
-timeout 60 bash $B/box.sh am config location put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1 >> $O/drive.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am config location put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1 >> $O/drive.txt 2>&1
 
 # the world's own values
 dumpsys package $H0 > $O/pkg-hello.txt 2>&1; dumpsys package $PF > $O/pkg-perftest.txt 2>&1
@@ -65,13 +65,13 @@ setting() {   # NAME TAP-KIND LABEL PACKAGE KEY ON-VALUE: the choice, AppConfig'
 }
 sh activity force-stop $H0 >> $O/drive.txt 2>&1; sleep 1   # (its window lies beside AHL Settings' where the desktop had put that; the desktop moved it later, over the switches)
 setting bar radio 'With back button' $H0 bar back
-logical() { timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's/^ *start=//p'; }   # the next window's size as AHL Settings shows it
+logical() { timeout 60 $T/own/bin/ahl sandbox am config get $H0 2> /dev/null | sed -n 's/^ *start=//p'; }   # the next window's size as AHL Settings shows it
 taprow window_width_field && clearfield && text 700 && key 66; for i in $(seq 100); do case $(logical) in *700,*) note "window set"; break;; esac; sleep 0.2; done
 note "window size $(logical) kept as $(cfg $H0 size)"
-taprow window_width_field && clearfield && text 99999 && key 66; sleep 2; note "window beyond $(logical) most $(timeout 60 bash $B/box.sh am config get $H0 2> /dev/null | sed -n 's/^ *most=//p')"
-taprow window_width_field && clearfield && text 55; timeout 60 bash $B/box.sh am config put $H0 size 650x490 >> $O/drive.txt 2>&1; sleep 1; texts; note "window typing $(txt window_width_field)"   # (a change meanwhile leaves what is being typed)
+taprow window_width_field && clearfield && text 99999 && key 66; sleep 2; note "window beyond $(logical) most $(timeout 60 $T/own/bin/ahl sandbox am config get $H0 2> /dev/null | sed -n 's/^ *most=//p')"
+taprow window_width_field && clearfield && text 55; timeout 60 $T/own/bin/ahl sandbox am config put $H0 size 650x490 >> $O/drive.txt 2>&1; sleep 1; texts; note "window typing $(txt window_width_field)"   # (a change meanwhile leaves what is being typed)
 taprow window_width_field && clearfield && text 700 && key 66; sleep 2
-timeout 60 bash $B/box.sh am config put $H0 size 640x480 >> $O/drive.txt 2>&1; sleep 1; texts; note "window told $(txt window_width_field) $(logical)"   # (changed outside the page: shown at once)
+timeout 60 $T/own/bin/ahl sandbox am config put $H0 size 640x480 >> $O/drive.txt 2>&1; sleep 1; texts; note "window told $(txt window_width_field) $(logical)"   # (changed outside the page: shown at once)
 tapratio() { texts; taprow MaterialSwitch#$(awk '/Keep the aspect ratio/ {print n; exit} $2 ~ /Switch$/ {n++}' $O/texts.txt); }   # (its switch stands before its text)
 # the aspect ratio kept: the other side follows; free again: it does not
 tapratio; sleep 0.5; taprow window_width_field && clearfield && text 800 && key 66; sleep 2; note "window ratio $(logical)"
@@ -142,7 +142,7 @@ slide 0; awaitv "cfg $P background" 0 20; sleep 1; note "background left $(txt b
 boot() { echo "$(cfg $P boot) $(cfg $P background) $(txt start_boot | tr '\n' '|') $(txt background_value)"; }
 note "boot at first $(boot)"; taprow start_boot; awaitv "cfg $P boot" 1 20; sleep 1; note "boot on $(boot)"; shot start-boot
 slide 6; awaitv "cfg $P boot" 0 20; sleep 1; note "boot with a time $(boot)"
-timeout 60 bash $B/box.sh am config put $P background 300 >> $O/drive.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am config put $P background 300 >> $O/drive.txt 2>&1
 for w in SHORTCUT APPWIDGET; do note "pin $w $(dumpsys package $P 2> /dev/null | grep -c "^ *android.content.pm.action.CONFIRM_PIN_$w:")"; done
 
 # --- Location: the modes, accuracy, altitude, removing the place, a click on the map, the search
@@ -172,7 +172,7 @@ if seen debug_start; then taprow debug_start; sleep 3; note "debug start $(dumps
 window back 1200x1300; page storage st-; page updates up-; page about ab-
 
 # --- the world anew on its data: the settings stay
-timeout 60 bash $B/box.sh am config put $H0 bar back >> $O/drive.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am config put $H0 bar back >> $O/drive.txt 2>&1
 cp $H/broker/system/app-config $O/app-config-before.txt 2> /dev/null
 WKEEP=1 world_stop; cp $L $O/logcat-first.txt; printf '%s window phone\n%s window tablet-port\n%s window desktop\n' $PF $H0 com.example.none >> $H/broker/system/app-config   # an older version's choice of a screen
 world_pipewire; testbus; world_start "${SB_ARGS[@]}"

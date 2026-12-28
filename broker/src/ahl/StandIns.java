@@ -808,7 +808,7 @@ final class StandIns {
                     if (a == null) return st;
                     st[4] = a.total();
                     st[5] = a.size("obb");
-                    // box.sh's directory of a uid: its packages' data, media and obb
+                    // ahl sandbox's directory of a uid: its packages' data, media and obb
                     for (String u : a.list()) if (u.startsWith(".uid-")) try (HeldDir uid = a.dir(u)) { if (uid != null) st[5] += uid.size("obb"); }
                     st[4] -= st[5];
                 }
@@ -903,7 +903,7 @@ final class StandIns {
         }
     }
 
-    /** an app's directory of the shared storage: of user 0 a link to a hidden directory of the app's uid (box.sh appzygote), which
+    /** an app's directory of the shared storage: of user 0 a link to a hidden directory of the app's uid (ahl sandbox appzygote), which
      *  rmdir of a link refuses (ENOTDIR), so the hidden ones go too */
     static void deleteExternal(java.nio.file.Path p) throws java.io.IOException {
         String type = p.getParent().getFileName().toString();
@@ -915,7 +915,7 @@ final class StandIns {
         }
     }
 
-    /** what is in an app's directory d (its own place or box.sh's link), or in its directory sub */
+    /** what is in an app's directory d (its own place or ahl sandbox's link), or in its directory sub */
     private static void deleteContents(java.nio.file.Path d, String sub) throws java.io.IOException {
         try (HeldDir h = HeldDir.at(d); HeldDir s = h == null || sub == null ? null : h.dir(sub)) {
             HeldDir x = sub == null ? h : s;

@@ -9,7 +9,7 @@ if [ "$1" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B; A=$AHL_SYS/anr
   export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   bc() { sh activity broadcast --receiver-foreground -a io.github.jimbambuli.ahl.$1 -n $2/$PH.Rcv ${3:+--ei ms $3} >> $O/broadcast.txt 2>&1; }
   for a in hello prov; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
   for i in $(seq 70); do echo old > $A/anr_old-$i; done; touch -d '2 days ago' $A/anr_old-*

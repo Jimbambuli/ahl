@@ -103,7 +103,7 @@ restore_unpack() {
     -C $d ${ABOUT[parts]} <&$in > $AHL_LOG/restore.log 2>&1
 }
 # restore_own: of what is unpacked in $d only what AHL writes stays. An app's files are the app's, whose sandbox alone follows their links; everywhere else AHL opens and binds paths, so
-# a link there is one that AHL makes (device-world.sh, box.sh, ahl.StandIns) or it goes, as devices do; no program is set-user-id, and a file with another name in another app's directory
+# a link there is one that AHL makes (device-world.sh, ahl sandbox, ahl.StandIns) or it goes, as devices do; no program is set-user-id, and a file with another name in another app's directory
 # or in AHL's own becomes two. LEFT: how many entries that were. 1: not done
 restore_own() {
   local h=$(readlink -f $W) f=$AHL_RUN/restore-found kind i p to x own go=() twice=() app='^apps/[^/]+/(ce|de|prof)/.'

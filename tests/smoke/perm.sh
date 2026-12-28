@@ -22,7 +22,7 @@ WH=$H WORLD_MAX_S=420 world_start   # the steps below take up to a few minutes o
 start again $P/.Main; for i in $(seq 300); do applog $P | tail -n +$((N1 + 1)) | grep -q 'PT check' && break; sleep 0.1; done
 applog $P | tail -n +$((N1 + 1)) > $O/app-again.log
 PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
-groups() { timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e package $1 $P/.Groups 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p'; }
+groups() { timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e package $1 $P/.Groups 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p'; }
 sh package install -S $(stat -c %s $B/st_files.apk) < $B/st_files.apk >> $O/install-files.txt 2>&1
 sh package install -S $(stat -c %s $B/st_files28.apk) < $B/st_files28.apk >> $O/install-files.txt 2>&1
 groups $PF > $O/groups-36.txt; groups ${PF}28 > $O/groups-28.txt

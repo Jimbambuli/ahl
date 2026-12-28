@@ -13,7 +13,7 @@ step() { sh activity broadcast -a $P.LIMITS -p $P --es step $1 >> $O/broadcast.t
 clip() { sh activity broadcast -a $P.CLIP -p $P --es "$@" >> $O/broadcast.txt 2>&1; }
 bwait() { await $2 grep -qE "$1" $O/broker.log; }
 paste() { timeout 5 wl-paste "$@" 2>&1; }
-alive() { kill -0 $BW 2>/dev/null && timeout 20 bash $B/box.sh am cmd cmd activity get-current-user 2>/dev/null | grep -qx 0; }
+alive() { kill -0 $BW 2>/dev/null && timeout 20 $T/own/bin/ahl sandbox am cmd cmd activity get-current-user 2>/dev/null | grep -qx 0; }
 sh activity broadcast -a $P.LIMITS -p $P --es step names > $O/names.txt 2>&1; waitfor 'HELLO limits names done' 60
 clip file break$T1.png; waitfor "HELLO clip set file break" 10; sleep 3
 clip file hang.txt; waitfor 'HELLO clip set file hang.txt' 10; sleep 1; T0=$(date +%s)

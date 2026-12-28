@@ -244,7 +244,7 @@ link() { ln -sfn $1 $TREE/$2; }
 link $STORE/native-$ARCH/${KEY[native]} own
 link $STORE/native-$ARCH/${KEY[native]}/bwrap bin   # its own bubblewrap (broker/ahl)
 link $STORE/device-$ARCH/${KEY[device]} device   # the device world (broker/device-world.sh)
-link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (box.sh hal)
+link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (ahl sandbox hal)
 link $STORE/broker-$ARCH/${KEY[broker]} broker
 [ -z "${KEY[sign]:-}" ] || link $STORE/sign-$ARCH/${KEY[sign]} device   # signed again
 cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists

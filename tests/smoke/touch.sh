@@ -38,8 +38,8 @@ world_end() { touch $O/done$1; for i in $(seq 100); do kill -0 $BW 2>/dev/null |
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done; }
 world
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-shell() { timeout 120 bash $B/box.sh am cmd "$@"; }    # the shell's own commands (config, start)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+shell() { timeout 120 $T/own/bin/ahl sandbox am cmd "$@"; }    # the shell's own commands (config, start)
 L=$O/logcat.txt
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 F=$T/own/bin/fakein

@@ -243,7 +243,7 @@ fi
 if [ "$WIN_WIDGET" != 0 ]; then   # app widgets (W3): the test app hosts its own widget as a launcher does; binding granted by the shell as CTS does
   S=widget; G=$O/gui-$S; L=$G/app.log
   { echo "for i in \$(seq 300); do grep -q 'WINT widget bind allowed false' \$2 && break; sleep 0.2; done"
-    echo "env -u WAYLAND_DISPLAY bash $T/broker/box.sh am cmd appwidget grantbind --package io.github.jimbambuli.ahl.win --user 0"
+    echo "env -u WAYLAND_DISPLAY $T/own/bin/ahl sandbox am cmd appwidget grantbind --package io.github.jimbambuli.ahl.win --user 0"
     echo "for i in \$(seq 300); do grep -q 'WINT widget ids after delete' \$2 && break; sleep 0.2; done"; } > $O/widget.sh
   AHL_AM_STEPS=widget AHL_GUI_DRIVE="bash $O/widget.sh" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT widget bind allowed" > $O/gui-$S.txt 2>&1
   chk "FEATURE_APP_WIDGETS, the app's provider listed with its size and configuration activity" "grep -q 'WINT widget feature true provider 120x60 configure true' $L"
@@ -346,7 +346,7 @@ if [ "$WIN_DND" != 0 ]; then   # drag and drop from the desktop (W10): text from
 fi
 if [ "$WIN_A11Y" != 0 ]; then   # accessibility (W13): a test's UiAutomation (`am instrument`, Nodes) queries Main's window's nodes
   S=a11y; G=$O/gui-$S; L=$G/app.log
-  echo "env -u WAYLAND_DISPLAY bash $T/broker/box.sh am cmd instrument io.github.jimbambuli.ahl.win/io.github.jimbambuli.ahl.win.Nodes" > $O/a11y.sh
+  echo "env -u WAYLAND_DISPLAY $T/own/bin/ahl sandbox am cmd instrument io.github.jimbambuli.ahl.win/io.github.jimbambuli.ahl.win.Nodes" > $O/a11y.sh
   AHL_GUI_DRIVE="bash $O/a11y.sh" bash $T/broker/gui.sh $T $G $T/broker/win.apk io.github.jimbambuli.ahl.win 10182 "" "waitlog:WINT resume Main" > $O/gui-$S.txt 2>&1
   R=$G/drive-extra.txt
   chk "the active window: Main's, not our header's (getRootInActiveWindow); its nodes by id down to the blocks" "grep -qE 'root=io.github.jimbambuli.ahl.win children [1-9]' $R && grep -q 'child=android.widget' $R && grep -q 'walk=.*dialog' $R && ! grep -q 'walk=.*Minimize' $R"

@@ -2,7 +2,7 @@
  * ahl_fprint: the fingerprint helper of AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint/Fingerprint.cpp, bionic, no bus): gets what the desktop's fprintd has of the user's fingers and verifications from here over a socket (protocol ahl_fprint.h).
  *
  *   ahl_fprint                    prints "fingerprint" if fprintd (net.reactivated.Fprint on the system bus) has a device now
- *   ahl_fprint FD PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_fprint FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
  *
  * fprintd's default device is the world's, its fingers the desktop user's. Fingers are enrolled at the desktop: the helper never enrolls or deletes a print.
  * While Android verifies the device is claimed (Device.Claim): the desktop cannot use it meanwhile, and a device another program holds is busy for Android.

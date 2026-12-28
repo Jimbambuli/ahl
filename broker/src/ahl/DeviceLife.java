@@ -257,7 +257,7 @@ final class DeviceLife {
         } finally { android.system.Os.close(fd); }
     }
 
-    /** Nothing left to do: a command holding cmd.lock (box.sh am) keeps the broker; checked again at the next poll ("" ended, else why not). update: a new version takes over, the autostart entry stays for it. */
+    /** Nothing left to do: a command holding cmd.lock (ahl sandbox am) keeps the broker; checked again at the next poll ("" ended, else why not). update: a new version takes over, the autostart entry stays for it. */
     private static String end(boolean update) {
         int l = nLock(System.getenv("AHL_RUN") + "/cmd.lock");
         if (l < 0) return update ? "a command runs, the new version waits" : "";

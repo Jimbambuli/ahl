@@ -3,7 +3,7 @@
  * contactless smart card reader from here over a socket (protocol ahl_nfc.h).
  *
  *   ahl_nfc                    prints "nfc READER" for each contactless reader pcscd has now
- *   ahl_nfc FD PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_nfc FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
  *
  * The reader stays the desktop's: only while the HAL wants tags (AHL_NFC_POLL) is there a connection to pcscd and, with a tag on the
  * reader, one to the card, always shared; a card another program holds alone is tried again later.

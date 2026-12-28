@@ -9,7 +9,7 @@ if [ "$mode" = in ] || [ "$mode" = link ]; then
   O=$2; unset AHL_B; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME
   exec > $O/in-$mode.txt 2>&1
   . $B/serving.sh; await_serving $O/broker.log
-  sh() { timeout 60 bash $B/box.sh am cmd cmd "$@"; }
+  sh() { timeout 60 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }
   run() { local p=$1 w=$2 n; shift 2; n=$(( $(lines $p | grep -c "^NSP done $w $p\$") + 1 )); sh activity start-activity --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1
     for i in $(seq 400); do [ $(lines $p | grep -c "^NSP done $w $p\$") -ge $n ] && return 0; sleep 0.1; done; echo "no 'done $w' of $p"; return 1; }

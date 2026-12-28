@@ -5,7 +5,7 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.dev KG=io.github.jimbambuli.ahl.desktopfiles/.DesktopKeyguard
 rm -f $O/steps.txt $O/[abcd]-*.txt
-shell() { timeout ${ST:-120} bash $B/box.sh am cmd "$@"; }   # the shell's own commands (start)
+shell() { timeout ${ST:-120} $T/own/bin/ahl sandbox am cmd "$@"; }   # the shell's own commands (start)
 mark() { N0=$(applog $P | wc -l); }
 since() { applog $P | tail -n +$((N0 + 1)) | grep -a 'DEV '; }
 step() {   # NAME REGEX [S]: a line of the app since mark within S seconds (default 20); OUTDIR/steps.txt
@@ -128,7 +128,7 @@ await 30 grep -q '^bus ' $O/fpfake.log
 c() { echo "$*" >&7; sleep 0.3; }
 KENV=(--setenv DBUS_SESSION_BUS_ADDRESS "$(sed -n 's/^session //p' $O/deskfake.log)" --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus)
 bl() { grep -a 'desktop key' $O/broker.log; }
-dk() { timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|code)='; }   # the broker's state of the lock, the code
+dk() { timeout 60 $T/own/bin/ahl sandbox am config desktopkey - 2>&1 | grep -E '^(state|code)='; }   # the broker's state of the lock, the code
 pl() { grep -a '^polkit' $O/fpfake.log; }
 kstate() { mark; run keystate,keyuse; step $1 'DEV done keyuse' 30; since > $O/$2; }   # NAME FILE: the device's state, the keys
 
@@ -240,7 +240,7 @@ if [ -f "${AHL_SETTINGS_APK:-}" ]; then
   WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}" --ro-bind $(readlink -f $AHL_SETTINGS_APK) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
   await 60 eval "grep -aq 'desktop key: the world.s start: Android unlocked with the desktop.s key' $O/broker.log"
   ustate > $O/k-ustate.txt; dk > $O/k-key.txt
-  timeout 60 bash $B/box.sh am config put $SP size 1100x1000 >> $O/drive.txt 2>&1   # wide: the list beside the page
+  timeout 60 $T/own/bin/ahl sandbox am config put $SP size 1100x1000 >> $O/drive.txt 2>&1   # wide: the list beside the page
   sh activity start-activity -W -n $SP/.MainActivity >> $O/drive.txt 2>&1
   tap id/page_privacy $SP/ && await 30 eval "views $SP/ | grep -q ' id/recovery_code '" && echo "k-code ok" >> $O/steps.txt
   sleep 1; shot code; views $SP/ > $O/k-views.txt

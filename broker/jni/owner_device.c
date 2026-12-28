@@ -1,4 +1,4 @@
-/* File owners in the device world without rights (libahl_d_owner, components/device.sh): preloaded (LD_PRELOAD, box.sh hal) in native services whose init rc grants "capabilities CHOWN" (ART's artd). On a device they may give a file to any uid; here all Android uids are one Linux user and the sandbox maps only its own uid, so the kernel refuses (EINVAL); apps' files are kept apart by their sandboxes, not by owners.
+/* File owners in the device world without rights (libahl_d_owner, components/device.sh): preloaded (LD_PRELOAD, ahl sandbox hal) in native services whose init rc grants "capabilities CHOWN" (ART's artd). On a device they may give a file to any uid; here all Android uids are one Linux user and the sandbox maps only its own uid, so the kernel refuses (EINVAL); apps' files are kept apart by their sandboxes, not by owners.
  * NAMED DEVIATION: such a refused change of owner succeeds without effect. Each refused call is written once to stderr. */
 #define _GNU_SOURCE
 #include <dlfcn.h>

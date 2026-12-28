@@ -39,8 +39,8 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-config() { timeout 120 bash $B/box.sh am cmd config "$@"; }   # the starter's settings of an app (AppConfig)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+config() { timeout 120 $T/own/bin/ahl sandbox am cmd config "$@"; }   # the starter's settings of an app (AppConfig)
 L=$O/logcat.txt
 DPI=$(sh window density 2>/dev/null | sed -n 's/^Override density: //p; s/^Physical density: //p' | tail -1); DPI=${DPI:-160}   # the display's density: dp are DPI/160 px
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
@@ -62,7 +62,7 @@ click() { if [ $C = kwin ]; then $F abs $1 $2 sleep 80 btn 272 1 sleep 50 btn 27
   else seat "abs $1 $2" "sleep 80" "btn 272 1" "sleep 50" "btn 272 0" "sleep 300"; fi; }
 combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY
 area() { grep -m1 '^area' $O/areas-$1.txt 2>/dev/null | awk '{print $2, $3, $4, $5}'; }   # the largest area of the colour: X Y W H
-dump() { timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities-$1.txt 2>&1; }
+dump() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity activities > $O/activities-$1.txt 2>&1; }
 bands() { for c in 2f65d4 2fd465; do python3 -I $B/windowshot.py $O/shot-$1.png $c edges > $O/areas-$1-$c.txt 2>&1; done; }   # the game's bands, top and bottom
 # the game's picture on the screen: LEFT TOP RIGHT BOTTOM
 pic() { local t b l r; read -r _ _ t _ < <(grep '^edges' $O/areas-$1-2f65d4.txt); read -r _ _ _ b _ < <(grep '^edges' $O/areas-$1-2fd465.txt)
@@ -150,7 +150,7 @@ nm=$(grep -cE "hwc3-wayland: -> broker: state $T2 maximized" $L)
 if [ $C = kwin ]; then drive "maximize:1" >> $O/drive.txt 2>&1; else combo 56 68 > /dev/null 2>&1; fi
 waitfor "hwc3-wayland: -> broker: state $T2 maximized" 10 $((nm + 1)); sleep 3
 dump max; shot max; bands max; read -r XM YM WM HM < <(at $T2)
-timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys SurfaceFlinger --list > $O/layers-max.txt 2>&1   # (the test desktop itself is black: the bars' layers too)
 # 5. a phone's size, then a tablet's (each a new window)
 gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
 gone $T2; config put $FX session > /dev/null 2>&1   # (it closed maximized: KWin would restore it so)

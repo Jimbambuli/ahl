@@ -15,10 +15,10 @@ testbus; mkfifo $O/tray.in; python3 -I $B/trayhost.py < $O/tray.in > $O/tray.txt
 world; install_apks $B/hello.apk
 start hello $H0/.Main
 window narrow 480x900; echo "narrow $(order)" >> $O/steps.txt; shot narrow
-timeout 60 bash $B/box.sh am config put $P size 1200x1000 >> $O/drive.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am config put $P size 1200x1000 >> $O/drive.txt 2>&1
 sh activity force-stop $P; sleep 3; start wide $P/.MainActivity; waitview page_apps 30; sleep 2
 echo "wide $(order)" >> $O/steps.txt; echo "why $(txt quit_why)" >> $O/steps.txt; shot wide
-open_page desktop; sleep 2; texts; cp $O/texts.txt $O/texts-desktop.txt; taprow tray; sleep 1; shot desktop; echo "tray $(timeout 60 bash $B/box.sh am config get $P 2> /dev/null | sed -n 's/^tray=//p')" >> $O/steps.txt
+open_page desktop; sleep 2; texts; cp $O/texts.txt $O/texts-desktop.txt; taprow tray; sleep 1; shot desktop; echo "tray $(timeout 60 $T/own/bin/ahl sandbox am config get $P 2> /dev/null | sed -n 's/^tray=//p')" >> $O/steps.txt
 taprow quit; waitany button2 10 && echo "asks" >> $O/steps.txt; dumpsys activity top > $O/dialog.txt 2>&1; shot dialog
 tap android:id/button2 || tap id/button2; sleep 2; kill -0 $BW && echo "cancelled, goes on" >> $O/steps.txt
 v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/quit); sh input tap $v & sh input tap $v & wait $!; sleep 2

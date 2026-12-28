@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """The shared storage's program (storage, storagemount) with a daemon of this test's own at the session's other end, as MediaProvider's (its node numbers
-end with it, and an unknown one is noted: MediaProvider aborts on that), in sandboxes as box.sh's. usage: storage.py DIR-OF-THE-PROGRAMS OUTDIR"""
+end with it, and an unknown one is noted: MediaProvider aborts on that), in sandboxes as AHL's. usage: storage.py DIR-OF-THE-PROGRAMS OUTDIR"""
 import errno, os, resource, shutil, signal, socket, struct, subprocess, sys, threading, time
 B, O = sys.argv[1:3]
 SOCK = O + "/s"; LOWER = O + "/lower"; OWN = O + "/own"; PKG = "org.example.a"

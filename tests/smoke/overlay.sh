@@ -33,7 +33,7 @@ T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3
 shot one; read -r X Y W H1 <<< "$(area one 2a7f62)"; click $((X + W / 2)) $((Y + H1 / 2)); waitfor "hwc3-wayland: -> broker: focus $T1" 10
 if [ $C = kwin ]; then drive move:40,40 resize:600,700; sleep 2; fi
 shot one; read -r X Y W H1 <<< "$(area one 2a7f62)"; CX=$((X + W / 2)); CY=$((Y + H1 * 3 / 4))
-timeout 60 bash $B/box.sh am cmd dumpsys activity containers > $O/containers.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity containers > $O/containers.txt 2>&1
 
 # a bubble an app puts at the screen's right edge: at the window's
 overlay bubble; B1=$OV; shot bubble; read -r OX OY OW OH <<< "$(area bubble 00838f)"; read -r PX PY PT PW PH <<< "$(place $B1)"; read -r TW TH <<< "$(size $T1)"; BAR=$((${PY:-0} - 200))   # the world's bar in the window (Mutter)

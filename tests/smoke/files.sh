@@ -65,7 +65,7 @@ m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30;
 # the volume's FUSE session: a second mount of the mounted volume, as StorageManagerService asks when its reset meets the
 # user's unlock; MediaProvider killed; the session alone lost, which StorageManagerService does not see. After each the shell reads the volume
 install_apks $B/shell.apk
-shrun() { echo "$1 $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
+shrun() { echo "$1 $(timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e run "$2" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/session.txt; }
 sessions() { [ $(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge $1 ]; }
 fusesession() { python3 -I $(dirname $(readlink -f $0))/fusesession.py $BW $1 2>&1 | tail -1; }
 volume() { shrun $1-state "sm list-volumes emulated"; shrun $1-read "cat /sdcard/Download/note.txt"; }

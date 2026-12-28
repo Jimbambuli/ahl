@@ -22,8 +22,8 @@ fstep() {   # NAME REGEX N [S]: N lines of the fake's log matching
 }
 c() { local n=$(grep -c '^done ' $FL); echo "$*" >&7; for i in $(seq 50); do [ $(grep -c '^done ' $FL) -gt $n ] && break; sleep 0.1; done; }   # a command, done
 app() { sh activity start-activity -n $P/.Main "$@" >> $O/drive.txt 2>&1; }   # the running app's commands (a new intent)
-put() { timeout 60 bash $B/box.sh am config location put "$@" >> $O/put.txt 2>&1; }   # KEY VALUE...: as AHL Settings' page
-get() { timeout 60 bash $B/box.sh am config location get 2>&1; }
+put() { timeout 60 $T/own/bin/ahl sandbox am config location put "$@" >> $O/put.txt 2>&1; }   # KEY VALUE...: as AHL Settings' page
+get() { timeout 60 $T/own/bin/ahl sandbox am config location get 2>&1; }
 conf() { mkdir -p $WH/broker/system; printf '%s\n' "$@" > $WH/broker/system/ahl-location; }   # LINE...: the broker's file before a world
 PL='lat 55.676 lon 12.5683 alt 540 acc 1000'   # the place set by hand (Copenhagen), as the page keeps it
 place() { conf "lat 55.676" "lon 12.5683" "alt 540" "acc 1000" "$@"; }

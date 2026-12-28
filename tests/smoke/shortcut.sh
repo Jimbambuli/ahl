@@ -21,11 +21,11 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-L="$H/log/$P.log $O/logcat.txt"   # the app's System.err: its log file (box.sh appzygote) and logd
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+L="$H/log/$P.log $O/logcat.txt"   # the app's System.err: its log file (ahl sandbox appzygote) and logd
 waitfor() { for i in $(seq $(( $2 * 10 ))); do grep -qE "$1" $L && return 0; sleep 0.1; done; return 1; }
 sh package install -S $(stat -c %s $B/st.apk) < $B/st.apk > $O/install.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys launcherapps > $O/launcherapps.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys launcherapps > $O/launcherapps.txt 2>&1
 sh activity start-activity -W -n $P/.Main --es cmd pin > $O/start.txt 2>&1
 waitfor 'ST pin result' 30
 sh shortcut get-shortcuts --flags 4 $P > $O/pinned.txt 2>&1   # ShortcutManager.FLAG_MATCH_PINNED

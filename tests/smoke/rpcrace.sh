@@ -11,8 +11,8 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
+  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   sh package list packages android > $O/cmd-before.txt 2>&1
   echo "before $(broker)" > $O/race.txt

@@ -8,7 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
-/** The shared storage's program (jni/storage.c), whose FUSE mounts the sandboxes have (box.sh): started here, asked every 2 s whether it answers,
+/** The shared storage's program (jni/storage.c), whose FUSE mounts the sandboxes have (ahl sandbox): started here, asked every 2 s whether it answers,
  *  and started anew when it ended. Its mounts end with it, so every sandbox that has one ends then, as vold ends the processes that use a volume it unmounts. */
 final class StorageProgram {
     private static final int SESSION = 1, PROCESS = 3, STATE = 4, RECEIVER = 5, HOLD = 6;   // jni/storage.h

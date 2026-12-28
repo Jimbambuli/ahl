@@ -1,6 +1,6 @@
 /*
  * What the audio helpers of AHL's audio HAL have in common: the HAL's side (protocol ahl_audio.h). The sound server's side is
- * audio_pipewire.c (ahl_audio_pipewire: PipeWire) or audio_pulse.c (ahl_audio_pulse: PulseAudio); box.sh starts the one the desktop has.
+ * audio_pipewire.c (ahl_audio_pipewire: PipeWire) or audio_pulse.c (ahl_audio_pulse: PulseAudio); ahl sandbox starts the one the desktop has.
  */
 #pragma once
 #include <stddef.h>

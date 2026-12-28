@@ -21,10 +21,10 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-L="$H/log/$PKG.log $O/logcat.txt"   # the app's System.err: its log file (box.sh appzygote) and logd
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+L="$H/log/$PKG.log $O/logcat.txt"   # the app's System.err: its log file (ahl sandbox appzygote) and logd
 waitfor() { for i in $(seq $(( $2 * 10 ))); do grep -qE "$1" $L && return 0; sleep 0.1; done; return 1; }
-services() { timeout 60 bash $B/box.sh am cmd dumpsys accessibility 2>/dev/null | grep -m1 -oE 'installedServiceCount=[0-9]+' | cut -d= -f2; }
+services() { timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys accessibility 2>/dev/null | grep -m1 -oE 'installedServiceCount=[0-9]+' | cut -d= -f2; }
 N0=$(services)
 sh package install -S $(stat -c %s $B/a11y.apk) < $B/a11y.apk > $O/install.txt 2>&1
 # AccessibilityManagerService reads a new package once its broadcast came, a moment after the install
@@ -34,9 +34,9 @@ waitfor 'A11Y enabled ' 60
 sh settings put secure enabled_accessibility_services $PKG/.Svc > $O/settings.txt 2>&1
 waitfor 'A11Y unbound' 30
 sh settings get secure enabled_accessibility_services > $O/enabled.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys accessibility > $O/accessibility.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys accessibility > $O/accessibility.txt 2>&1
 sh settings get secure accessibility_enabled > $O/on.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys sensitive_content_protection_service > $O/sensitive.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys sensitive_content_protection_service > $O/sensitive.txt 2>&1
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; L="$O/log/$PKG.log $O/logcat.txt"

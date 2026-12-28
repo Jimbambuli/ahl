@@ -11,15 +11,15 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # no core files, as on a device: a crash is reported by debuggerd, not to the desktop's crash reporting (a HAL crash loop flooded it)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-export AHL_REAL=$(readlink -f $AHL_HOME)   # for every box.sh of this world
+export AHL_REAL=$(readlink -f $AHL_HOME)   # for every sandbox of this world
 # the WebView library's reservation in every zygote (frameworks/base webview-address-of-the-world): one address for all as on a device, below the libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
-# the apps' code copies of earlier versions (box.sh appzygote), which keep removed versions' files
+# the apps' code copies of earlier versions, which keep removed versions' files
 # (below a shared user id's directory only its packages', whose names have a dot: root/ there is the /data its apps change)
 rm -rf --one-file-system $AHL_APPS/*/root/app $AHL_APPS/uid-*/*.*/root/app
 V=$AHL_RUN/device; O=$(mktemp -d $AHL_HOME/old-XXXXXX); mv $V ${AHL_VIEW}* $O/ 2> /dev/null || true
 rm -rf --one-file-system $AHL_HOME/old-* $AHL_HOME/venus-cache/mesa_shader_cache* & WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
-# WP: what every sandbox reads as one read-only view (box.sh), with V/props and V/socket/desktop a view (layout.sh: AHL_VIEW)
+# WP: what every sandbox reads as one read-only view (ahl sandbox), with V/props and V/socket/desktop a view (layout.sh: AHL_VIEW)
 $N/bin/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
 log() { echo "device-world: $*" >&2; }
 # each is a mount point on a device: the broker's AHL_PATHS (jni/ahlpath.c) names them all
@@ -117,7 +117,7 @@ prop init.svc.adbd stopped
 # A kernel without pressure stall information (Alpine's, unless started with psi=1): lmkd ends when it cannot set its triggers, and ActivityManagerService waits 3 s for it,
 # its lock held, at each change of a process. Without thresholds lmkd sets none and serves
 { read -r l < /proc/pressure/memory; } 2> /dev/null || for k in partial complete; do prop ro.lmk.psi_${k}_stall_ms 0; done
-# a CTS test world's adbd (box.sh adbd): its properties are in the tree's test part, which the package does not have
+# a CTS test world's adbd (ahl sandbox adbd): its properties are in the tree's test part, which the package does not have
 [ -z "$AHL_TEST_ADBD" ] || [ ! -f $DV/test/adbd/build.prop ] || while IFS= read -r l; do [[ $l != [^#]*=* ]] || prop "${l%%=*}" "${l#*=}"; done < $DV/test/adbd/build.prop
 # the starter's «Verbose logs» for the property service until the broker sets ahl.logs
 LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
@@ -131,14 +131,14 @@ for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/
 ID=(LD_PRELOAD=/system/lib64/libahl_d_ids.so AHL_UID=1000)
 env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
-# what the policy lets the apps' domains read of /proc, as the mounts of their sandboxes (box.sh appzygote); in this sandbox' own tmpfs
+# what the policy lets the apps' domains read of /proc, as the mounts of their sandboxes (ahl sandbox appzygote); in this sandbox' own tmpfs
 /system/bin/ahl_proc_view /vendor/etc/selinux/precompiled_sepolicy /appviews untrusted_app priv_app platform_app 2>> $AHL_LOG/device.log & PVS=$!
 # meanwhile, what nothing before the broker reads
-# the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (render-server.sh) at /dev/socket/venus
-. $B/render-server.sh; render_server_start $V/venus; ln -s $V/venus/vtest /dev/socket/venus
+# the GPU of system_server's own windows (hwui's RenderThread): a render server of its own (rust/sandbox/src/render.rs) at /dev/socket/venus
+mkdir $V/venus; $N/bin/ahl sandbox render $V/venus & RS=$!; ln -s $V/venus/vtest /dev/socket/venus
 # The system calls of an app's sandbox, as Flatpak's seccomp filter has them: only the socket families AF_UNSPEC, AF_UNIX, AF_INET,
 # AF_INET6, AF_NETLINK (a device keeps the others from an app by SELinux, which the world has not), no namespaces and no mounts, for the zygote
-# with its capabilities either (box.sh), and no set-user-id file, which another user of the computer could start where the data directory is not closed to him. The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
+# with its capabilities either (rust/sandbox/src/app.rs), and no set-user-id file, which another user of the computer could start where the data directory is not closed to him. The BPF program as bwrap takes it (--seccomp), x86_64 and aarch64 system calls only, ENOSYS for another architecture
 {
   LD=0x20 JEQ=0x15 JGE=0x35 JSET=0x45 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000 BP=()   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, JGE and JSET alike, BPF_RET|BPF_K; SECCOMP_RET_*
   ins() { local x; printf -v x '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)); BP+=("$x"); }
@@ -194,7 +194,7 @@ if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
   || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
 mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
 # The desktop's folders (XDG) are user 0's Download, Documents, Pictures, Music and Movies unless AHL Settings switched one off:
-# the folder is then a symlink to the desktop's, shown by box.sh to the system's packages alone (apps reach it through
+# the folder is then a symlink to the desktop's, shown to the system's packages alone (apps reach it through
 # MediaProvider and friends, as scoped storage). The world's own folder is kept aside in storage/.world/0; nothing is copied;
 # none where the desktop has no such folder (layout.sh xdg_dir). AHL_FOLDERS: shown (ANDROID=DESKTOP:...); AHL_DESKTOP_DIRS: all there are
 AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
@@ -284,7 +284,7 @@ wait $DS
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # what Vulkan and OpenGL ES the world has (below), asked meanwhile
-render_server_ready $V/venus || exit 1
+$N/bin/ahl sandbox render-ready $V/venus $RS || exit 1
 { timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || { r=$?; log "vulkan: not asked (rc $r)"; [ $r != 1 ] || echo "devices 0" > $V/vulkan; }; } & GPU=$!
 { timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || { r=$?; log "gles: not asked (rc $r)"; [ $r != 1 ] || : > $V/gles.none; }; } & GPU+=" $!"
 # The build compiles the boot classpath and system_server for ART's collector on userfaultfd. Where the kernel has none (Alpine's for x86-64) ART takes another one and leaves that code out:
@@ -331,9 +331,9 @@ n=; while read -r k v; do [ "$k" = version ] && [[ $v =~ ^[0-9]+$ ]] && n=$v; do
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
 log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)" &
-# the reader (box.sh reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
+# the reader (ahl sandbox reader) keeps a read-only descriptor handed to an app of another uid group read only; ends with this sandbox
 mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies ${AHL_VIEW}fuse; export AHL_STORAGE=${AHL_VIEW}fuse/sock AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
-bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
+$N/bin/ahl sandbox reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
 # a CTS test world (tests/cts): its adbd and test networks are the tree's test part, which the package does not have. TT: the broker's further preload, TC: its further classes
 TT= TC=; [ -z "$AHL_TEST_ADBD$AHL_TEST_TAPS" ] || [ ! -f $DV/test/adbd/world.sh ] || . $DV/test/adbd/world.sh
 wait $PVS || { log "no view of /proc for the apps' sandboxes (ahl_proc_view)"; exit 1; }

@@ -49,7 +49,7 @@ chk "three sandboxes of the app ended: no thread of theirs is left ($N3)" "ended
 # no free descriptor for a moment, while someone connects to the zygote's socket
 HARD=$(awk '/Max open files/ {print $5}' /proc/$BP/limits); SOFT=$(awk '/Max open files/ {print $4}' /proc/$BP/limits)
 prlimit --pid $BP --nofile=8:$HARD; touch $O/go; await 10 test -s $O/in.txt; sleep 1; prlimit --pid $BP --nofile=$SOFT:$HARD; touch $O/again; await 20 grep -q answer $O/in.txt
-sh activity force-stop $P; timeout 60 bash $B/box.sh am cmd cmd activity start-activity -W -n $P/.Main > $O/start-after.txt 2>&1
+sh activity force-stop $P; timeout 60 $T/own/bin/ahl sandbox am cmd cmd activity start-activity -W -n $P/.Main > $O/start-after.txt 2>&1
 chk "after a moment without free descriptors ($(tr '\n' ' ' < $O/in.txt)) the zygote's socket answers and apps start" "grep -q '^answer [a-z]' $O/in.txt && grep -q '^Status: ok' $O/start-after.txt"
 cp $O/broker.log $O/broker-1.log; WKEEP=1 world_stop; rm -f $H/log/audioserver.log
 

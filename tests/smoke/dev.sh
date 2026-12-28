@@ -33,8 +33,8 @@ for i in \$(seq 300); do grep -q '^bus ' \$F && break; sleep 0.1; done
 export AHL_SYSTEM_BUS=unix:path=$D/sysbus
 mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=ahl
 python3 -I $B/portalfake.py > $D/portal.log 2>&1 & PF=\$!
-broker() { bash $B/box.sh broker 2>> \$BL & BP=\$!; for i in \$(seq 300); do grep -q 'broker: serving /' \$BL && break; sleep 0.1; done; }
-am() { AHL_AM_URL=\$2 bash $B/box.sh am io.github.jimbambuli.ahl.dev\$1 1 2>> $D/am.log; }
+broker() { $T/own/bin/ahl sandbox broker 2>> \$BL & BP=\$!; for i in \$(seq 300); do grep -q 'broker: serving /' \$BL && break; sleep 0.1; done; }
+am() { AHL_AM_URL=\$2 $T/own/bin/ahl sandbox am io.github.jimbambuli.ahl.dev\$1 1 2>> $D/am.log; }
 c() { echo "\$*" >&7; }
 # a wait that times out: the broker's threads (ART's SIGQUIT dump) to the broker's log, for the cause
 # ART's thread dump of the broker into its log; waits for its end (mn f2 under load: the second given was not enough, the dump was cut)
@@ -217,7 +217,7 @@ IN
 telecom() {
   run telecom "" "" "" <<'IN'
 kill $BP; wait $BP; : > $BL; : > $D/pulse; export AHL_PULSE=$D/pulse; broker   # a sound server named: microphone, and with it android.software.telecom
-bash $B/box.sh am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
+$T/own/bin/ahl sandbox am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
 am "" tcacct; has 20 'done tcacct' $L
 am "" tcin; has 15 'incall state 4 sip:anna' $L; has 8 'cs in extras hello' $L; has 8 'incall rtt failed' $L
 am "" tcout; has 10 'incall (added|state) 4 sip:bert' $L
@@ -247,14 +247,14 @@ call() {
   run call mm "$TEL $P.READ_CALL_LOG=granted $P.ANSWER_PHONE_CALLS=granted" "" <<'IN'
 # the SIM's PhoneAccount, as TelephonyConnectionService registers it once the modem is there: waited for, not timed
 has 30 'New phone account registered: .*com.android.services.telephony.TelephonyConnectionService' $BL; sleep 0.5
-bash $B/box.sh am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
+$T/own/bin/ahl sandbox am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
 am "" tcpstn,telwatch; has 10 'done telwatch' $L
 am "" telcall; has 10 'Call Start' $F; has 10 'incall (added|state) 1 tel:' $L
 c far answer; has 10 'incall state 4 tel:' $L; am "" tcdtmf,tcstate; has 10 'Call SendDtmf' $F; has 10 'tc state' $L
 c ring +12025550177; has 10 'Voice HoldAndAccept' $F; has 10 'incall state 3 tel:' $L
 am "" tcmerge; has 10 'Call JoinMultiparty' $F; has 10 'incall children 2' $L
 c far hangup; has 10 'incall removed 7 tel:.*12025550177' $L; sleep 1; c calls; mark $L; am "" tcstate; more 8 'tc state' $L
-bash $B/box.sh am cmd cmd telecom set-default-dialer com.example.none > /dev/null 2>&1; sleep 3   # the in-call service is unbound 2 s after the last call
+$T/own/bin/ahl sandbox am cmd cmd telecom set-default-dialer com.example.none > /dev/null 2>&1; sleep 3   # the in-call service is unbound 2 s after the last call
 c ring +12025550188; has 10 'setCallState NEW -> RINGING' $BL; sleep 1; c far hangup; has 10 'showMissedCallNotification' $BL; sleep 1
 IN
   local L=$O/call/log/io.github.jimbambuli.ahl.dev.log F=$O/call/fake.log BL=$O/call/broker.log

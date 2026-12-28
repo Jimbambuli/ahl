@@ -50,7 +50,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 L=$O/logcat.txt
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $L | head -1 | awk '{print $3}' | tr -d :; }   # the task of PACKAGE's window
@@ -83,7 +83,7 @@ $T/own/bin/testlaunch $P > $O/launch.txt 2> $O/launch.log & LP=$!
 for i in $(seq 100); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done
 TOK=$(sed -n 's/^token //p' $O/launch.txt)
 if [ $C = mutter ]; then policy strict; for i in $(seq 50); do grep -qi 'pref.*focus.new.windows' $O/kwin.log && break; sleep 0.1; done; fi
-AHL_START_ACTIVATION=$TOK timeout 120 bash $B/box.sh am cmd start $P > $O/start-1.txt 2>&1
+AHL_START_ACTIVATION=$TOK timeout 120 $T/own/bin/ahl sandbox am cmd start $P > $O/start-1.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(task $P); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20
 waitfor "hwc3-wayland: keyboard focus on task $T1\$" 10
@@ -93,10 +93,10 @@ NWF=$(grep -c "HELLO window focus false task $T1" $L); NWT=$(grep -c "HELLO wind
 if [ $C = kwin ]; then
   python3 -I $B/appdrive.py $O $L $O $F testlaunch minimize:0 >> $O/drive.txt 2>&1
   waitfor "HELLO window focus false task $T1" 10 $((NWF + 1)); sleep 0.5
-  timeout 60 bash $B/box.sh am cmd dumpsys window displays > $O/window-away.txt 2>&1
+  timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys window displays > $O/window-away.txt 2>&1
   drive $P "tapxy:60,60" >> $O/drive.txt 2>&1
   waitfor "HELLO window focus true task $T1" 10 $((NWT + 1))
-  timeout 60 bash $B/box.sh am cmd dumpsys window displays > $O/window-back.txt 2>&1
+  timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys window displays > $O/window-back.txt 2>&1
 fi
 GWF=$(grep -c "HELLO window focus false task $T1" $L); GWT=$(grep -c "HELLO window focus true task $T1" $L)
 # layers over hello's window: buffer transforms and half alpha as subsurfaces
@@ -152,12 +152,12 @@ waitfor "hwc3-wayland: -> broker: gone $T4( |\$)" 10; waitfor "hwc3-wayland: -> 
 # the user puts them side by side (Mutter places it beside the active one)
 [ $C = kwin ] && { drive $P "move:20,20" > $O/drive.txt 2>&1; drive $E "move:800,20" >> $O/drive.txt 2>&1; }
 sleep 2; shot two
-timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys activity containers > $O/containers.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity activities > $O/activities.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity containers > $O/containers.txt 2>&1
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], p[2], s[1], s[2]}'; }
 TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.ahl.settings' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
 read -r X1 Y1 W1 H1 < <(at $T1); read -r X2 Y2 W2 H2 < <(at $T2)   # where the tasks are on the display (the bridge's view)
-timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1
 # input: a click in hello, key A; the desktop activates gamepad (KWin click; Mutter Alt+Tab), key B
 read -r _ x y w h < <(grep -m1 '^area' $O/areas-two.txt)
 [ -n "$h" ] && { click $((x + w / 2)) $((y + h / 2)); key 30; } > $O/input-1.txt 2>&1
@@ -314,7 +314,7 @@ waitfor "hwc3-wayland: task -[0-9]+: a system dialog of no task" 20 $((NSD + 1))
 SW2=$(grep -oE "hwc3-wayland: task -[0-9]+: a system dialog of no task" $L | tail -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: task $SW2: first frame" 20; waitfor "hwc3-wayland: keyboard focus on task $SW2\$" 10; sleep 1
 # while it is open the user works in another app's window beside it, then the desktop activates the dialog again
-focused() { for i in $(seq 25); do timeout 60 bash $B/box.sh am cmd dumpsys window displays > $O/window-$1.txt 2>&1; grep -qE "mCurrentFocus=Window\{.* $2" $O/window-$1.txt && break; sleep 0.2; done; }
+focused() { for i in $(seq 25); do timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys window displays > $O/window-$1.txt 2>&1; grep -qE "mCurrentFocus=Window\{.* $2" $O/window-$1.txt && break; sleep 0.2; done; }
 T9=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $T9( |\$)" 20; sleep 1
 nf=$(grep -c "keyboard focus on task $T9\$" $L)
 if [ $C = kwin ]; then drive $E "tapxy:60,60" >> $O/drive.txt 2>&1; else combo 56 15 > /dev/null 2>&1; fi
@@ -344,7 +344,7 @@ waitfor 'NDKT (done|FAILED) vsync' 60
 # the bridge's mean presentation periods while each part counted
 tail -n +$((LV0 + 1)) $L | awk '/hwc3-wayland: vsync: presented .* mean [0-9]+ ns over [0-9]+/ && $(NF - 3) > 0 {s += $(NF - 3) * $NF; c += $NF}
   match($0, /NDKT vsync (main|thread|native):/) {p = substr($0, RSTART + 11, RLENGTH - 12); printf "%s %d %d\n", p, c ? s / c : 0, c; s = c = 0}' > $O/vsync-desktop.txt
-timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf-vsync.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys SurfaceFlinger > $O/sf-vsync.txt 2>&1
 sh activity force-stop $N > /dev/null 2>&1
 # windows over each other on Android's display: each task a window of its own; maximize/minimize/activate/moveTaskToBack
 tops() { grep -c "hwc3-wayland: task $1: xdg_toplevel \"" $L; }
@@ -374,7 +374,7 @@ fromlauncher() {
   local tok=$(sed -n 's/^token //p' $O/$2.txt)
   [ $C = mutter ] && { policy strict; sleep 1; }
   local nl=$(grep -c 'started from the launcher' $O/broker.log)
-  AHL_START_ACTIVATION=$tok timeout 120 bash $B/box.sh am cmd start $1 > $O/start-$2.txt 2>&1
+  AHL_START_ACTIVATION=$tok timeout 120 $T/own/bin/ahl sandbox am cmd start $1 > $O/start-$2.txt 2>&1
   for i in $(seq 100); do [ $(grep -c 'started from the launcher' $O/broker.log) -gt $nl ] && break; sleep 0.1; done
   sleep 1; kill $lp 2>/dev/null; wait $lp 2>/dev/null; echo "$tok"
 }

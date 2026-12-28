@@ -32,7 +32,7 @@ gpu_inside() (
   local v; v=$(vulkan_named); unset VK_ICD_FILENAMES VK_DRIVER_FILES; [ -z "$v" ] || export VK_DRIVER_FILES=$v
   world_view
   timeout 10 bwrap --allow-new-privs --unshare-pid --unshare-ipc --unshare-uts --die-with-parent --cap-drop ALL "${WORLD_VIEW[@]}" --setenv AHL_TREE /app/ahl --setenv AHL_HOME $W \
-    bash -c '. /app/ahl/broker/layout.sh; . /app/ahl/broker/render-server.sh; render_sandbox; n=$(readlink -f /app/ahl/own); exec "${RENDER_SANDBOX[@]}" --ro-bind $n $n $n/bin/ahl_check vulkan' 2> /dev/null < /dev/null
+    /app/ahl/own/bin/ahl sandbox driver 2> /dev/null < /dev/null
 )
 # gpu_closed: the driver finds a graphics card, but (asked by the caller) not in the render server's sandbox: HOST_MISSING and HOST_NEED (host.sh) with the device files that
 # it opens out here and AHL does not know, HOST_LACKS. 1: it finds none out here either

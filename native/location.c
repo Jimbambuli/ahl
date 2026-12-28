@@ -1,7 +1,7 @@
 /*
  * ahl_location: the location helper of AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss/Gnss.cpp, bionic, no bus): gets locations from here over a socket (protocol ahl_location.h).
  *
- *   ahl_location FD PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_location FD PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
  *
  * The world has the GNSS HAL only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' "place set by hand, also as GPS" (mode gps), or
  * "desktop location" (mode desktop) with a satellite receiver. It reports per the broker's /data/system/ahl-location (ahl.HostLocation, AHL_LOCATION_CONF; re-read while the HAL wants locations):
@@ -50,7 +50,7 @@ static struct ahl_location_msg place;   /* the place set by hand, as a fix */
 
 static int32_t read_conf(void) {
     g_autofree gchar* text = NULL;
-    const char* conf = getenv("AHL_LOCATION_CONF");   /* box.sh: the world's /data/system/ahl-location */
+    const char* conf = getenv("AHL_LOCATION_CONF");   /* ahl sandbox: the world's /data/system/ahl-location */
     if (conf == NULL || !g_file_get_contents(conf, &text, NULL, NULL)) return DESKTOP;
     int32_t m = DESKTOP;
     bool lat = false, lon = false;

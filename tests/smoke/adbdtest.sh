@@ -4,7 +4,7 @@ chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi 
 rm -f $O/summary.txt
 P=io.github.jimbambuli.ahl.st DP=io.github.jimbambuli.ahl.stdbg BL=$AHL_HOME/log/broker.log
 . $T/broker/layout.sh; ahl_layout $AHL_HOME
-box() { local t=$1; shift; AHL_TREE=$t AHL_B=$t/broker bash $t/broker/box.sh "$@"; }
+box() { local t=$1; shift; AHL_TREE=$t AHL_B=$t/broker AHL_N= $t/own/bin/ahl sandbox "$@"; }
 # this test's processes of a program (its sandboxes show this directory's files, in mountinfo by their path in the file system)
 read -r FSR FST < <(findmnt -nro FSROOT,TARGET -T $O); FSR=${FSR%/}/${O#${FST%/}/}
 mine() { local p; for p in $(pgrep -u $(id -u) -f "$1"); do grep -qF -e "$FSR/run/ahl/" -e "$O/run/ahl/" /proc/$p/mountinfo /proc/$p/environ 2> /dev/null && echo $p; done; }
@@ -15,7 +15,7 @@ none() {   # TREE WHAT: no adbd, nothing of it
   chk "$2: init.svc.adbd is stopped" '[ "$(prop init.svc.adbd)" = stopped ]'
   chk "$2: no address for adbd, no adbd, no socket of it" '[ -z "$(prop service.adb.listen_addrs)" ] && [ -z "$(mine ^/apex/com.android.adbd/bin/adbd)" ] && [ ! -e $AHL_SHELL/adbd.sock ] && [ ! -e $AHL_SHELL/jdwp.sock ]'
   r=0; box $1 adbd > $O/box-adbd.txt 2>&1 < /dev/null || r=$?
-  chk "$2: box.sh adbd is refused" '[ $r = 2 ]'
+  chk "$2: ahl sandbox adbd is refused" '[ $r = 2 ]'
   AHL_BOX_TRACE=1 box $1 am cmd dumpsys -l > /dev/null 2> $O/trace.txt
   chk "$2: the shell has no socket to read the log" 'grep -q "/dev/socket/logdw" $O/trace.txt && ! grep -q logdr $O/trace.txt'
   chk "$2: no run-as: no socket of it, nothing of it in a debuggable app" '[ ! -e $AHL_RUN/sock/runas.sock ] && [ -n "$(mine "^$DP\$")" ] && ! grep -qE " /test/run-as | /data/local/tmp " /proc/$(mine "^$DP\$" | head -1)/mountinfo'

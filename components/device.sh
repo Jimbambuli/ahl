@@ -59,7 +59,7 @@ build() {
   mkdir -p $OUT/odm $OUT/oem
   mkdir -p $OUT/test/bin; cp $PO/data/nativetest64/ahl_rpcbinder/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
   # a CTS test world's adbd (tests/cts/adbd): all it needs beside the APEX' adbd is here, in the part no package has
-  mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{world.sh,box.sh,app.sh,init.sh,build.prop} $OUT/test/adbd/
+  mkdir -p $OUT/test/adbd $OUT/test/lib64; cp $PO/system/bin/abb $OUT/test/bin/; mkdir -p $OUT/test/host; cp $HX/bin/adb $OUT/test/host/; cp $R/tests/cts/adbd/{world.sh,adbd.args,app.args,app-debug.args,init.sh,build.prop} $OUT/test/adbd/
   # AOSP's uinput command, which CTS starts in the shell, with /dev/uinput as the world has it (broker/jni/uinput_device.c). No hid: /dev/uhid would make devices of the machine
   mkdir -p $OUT/test/framework; cp $PO/system/framework/uinput.jar $OUT/test/framework/ && cp $PO/system/lib64/libuinputcommand_jni.so $OUT/test/lib64/ || return 1
   sed -e 's#^export LD_PRELOAD=#export LD_LIBRARY_PATH=/test/lib64\n&/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so:#' -e 's#/system/framework/#/test/framework/#' $PO/system/bin/uinput > $OUT/test/bin/uinput; chmod 755 $OUT/test/bin/uinput

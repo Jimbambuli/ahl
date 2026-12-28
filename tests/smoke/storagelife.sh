@@ -42,8 +42,8 @@ run take $F2 "take:$F1:$D/big.mp4,take:$F1:$D/gps.jpg"; run back $F1 "take:$F2:$
 sh activity start-activity -W -n io.github.jimbambuli.ahl.settings/io.github.jimbambuli.ahl.st.Starter --es storage /mnt/user/0/emulated/0/DCIM/AhlFuse/a.png > $O/other.txt 2>&1; waitfor "STORAGE done" 30
 grep -ah 'STORAGE ' $WL/*.log > $O/other.log
 install_apks $B/shell.apk
-for f in /mnt/user/0/emulated/0 /mnt/user /dev/fuse; do echo "$f $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "ls -d $f" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; done > $O/shell.txt
-echo "storage $(timeout 60 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e run "ls /storage/emulated/0/DCIM" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/shell.txt
+for f in /mnt/user/0/emulated/0 /mnt/user /dev/fuse; do echo "$f $(timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e run "ls -d $f" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')"; done > $O/shell.txt
+echo "storage $(timeout 60 $T/own/bin/ahl sandbox am cmd instrument -w --no-hidden-api-checks -e run "ls /storage/emulated/0/DCIM" io.github.jimbambuli.ahl.shell/.Shell 2>&1 | sed -n 's/^INSTRUMENTATION_RESULT: //p')" >> $O/shell.txt
 # the program's end; an app holds a file, another one lists again and again
 for how in kill stop; do
   run before-$how $F1 "st:stat:$D/a.png"; app=$(procs $F1 | head -1)

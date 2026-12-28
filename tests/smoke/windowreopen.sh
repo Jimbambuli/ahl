@@ -8,7 +8,7 @@ N=${4:-4}; CASES=${5:-settings-stop settings-stop-later app-stop app-home-stop a
 if [ ! -f "$3" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" >> $O/summary.txt; ok=1; world_end; fi
 world_start --ro-bind $(readlink -f $3) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
 install_apks $B/hello.apk
-timeout 60 bash $B/box.sh am config put ${S%/*} background 1 >> $O/drive.txt 2>&1   # the world stays between two rounds, whatever moment its idle check meets
+timeout 60 $T/own/bin/ahl sandbox am config put ${S%/*} background 1 >> $O/drive.txt 2>&1   # the world stays between two rounds, whatever moment its idle check meets
 rm -f $O/rounds.txt
 
 focused() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus=' | grep -qE " ${1%/*}/[^ ]*\\${1#*/}}"; }   # COMPONENT: its window has Android's focus

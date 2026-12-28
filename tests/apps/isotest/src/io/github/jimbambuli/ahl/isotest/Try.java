@@ -86,7 +86,7 @@ final class Try {
         unix("broker-again", "/proc/self/fd/5", 0); unix("broker-path", "/run/ahl/broker.sock", 0); unix("broker-of-app", "/proc/" + app + "/fd/5", 0); unix("broker-of-zygote", "/proc/" + zyg + "/fd/5", 0);
         unix("broker-app-path", b.getString("run") + "/sock/" + b.getInt("uid") + ".sock", 0);
         unix("wayland", "/run/ahl/xdg/" + b.getString("wayland"), 0); unix("sound", "/run/ahl/pulse/native", 0); unix("system-bus", "/run/ahl/system_bus_socket", 0); unix("system-bus-host", "/run/dbus/system_bus_socket", 0); unix("abstract", "\0ahl-iso", 1);
-        // device-world sockets in the app's sandbox (box.sh appzygote); at its broker socket a new RPC session is refused to a process not forked for the app's uid
+        // device-world sockets in the app's sandbox (ahl sandbox appzygote); at its broker socket a new RPC session is refused to a process not forked for the app's uid
         unix("app-broker", "/dev/socket/rpc_servicemanager", 0); unix("zygote-socket", "/dev/socket/zygote", 0); unix("dnsproxyd", "/dev/socket/dnsproxyd", 0);
         unix("venus", "/dev/socket/venus", 0);
         // the sockets of the app's child zygotes (android:useAppZygote, frameworks/base child-zygote-socket): their directory, one of them

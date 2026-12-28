@@ -30,7 +30,7 @@ final class HeldDir implements AutoCloseable {
     }
 
     /** where d is. Its own directory is the system's, found by its path with the system's links on the way (the world's /data is one), and so is
-     *  a link in its place (box.sh's). A relative one leads through what the app can change: no link on that way is followed. One in an app's directory
+     *  a link in its place (ahl sandbox's). A relative one leads through what the app can change: no link on that way is followed. One in an app's directory
      *  of AHL_APPS leads only further into it, whoever put it there. null: nowhere */
     private static Place place(Path d, int links) throws IOException {
         d = d.toAbsolutePath();
@@ -60,7 +60,7 @@ final class HeldDir implements AutoCloseable {
         return new Place(in, to.getFileName().toString());
     }
 
-    /** the directory of an app that d names, itself or as box.sh's link; null: there is none, or a link of the app's is in its place or on the way */
+    /** the directory of an app that d names, itself or as ahl sandbox's link; null: there is none, or a link of the app's is in its place or on the way */
     static HeldDir at(Path d) throws IOException {
         try (Place p = place(d, 0)) { return p == null ? null : p.in.dir(p.name); }
     }
@@ -180,7 +180,7 @@ final class HeldDir implements AutoCloseable {
         try (HeldDir p = open(d.toAbsolutePath().getParent().toString(), 0)) { if (p != null) p.remove(d.getFileName().toString()); }
     }
 
-    /** a directory with what is in it; a link (box.sh appzygote) goes with the directory it names */
+    /** a directory with what is in it; a link (ahl sandbox appzygote) goes with the directory it names */
     static void deleteLinked(Path d) throws IOException {
         try (Place p = place(d, 0)) { if (p != null) p.in.remove(p.name); }
         if (Files.isSymbolicLink(d)) Files.delete(d);

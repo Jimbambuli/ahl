@@ -40,7 +40,7 @@ linux_cargo() {
   done
   echo "AHL's own programs need Rust $m or later (cargo and rustc; AHL_CARGO names another cargo)" >&2; return 1
 }
-# bubblewrap with --allow-new-privs (broker/box.sh): DESTDIR/bwrap; its archive: appimage/sources.sh
+# bubblewrap with --allow-new-privs (rust/sandbox): DESTDIR/bwrap; its archive: appimage/sources.sh
 linux_bwrap() {   # BUILD DESTDIR ARCHIVE
   local b=$1 o=$2 a=$3; shift 3
   linux_source $b "$a" $R/appimage/bubblewrap-allow-new-privs.diff

@@ -79,7 +79,7 @@ final class SystemZygote {
         LAUNCHER.execute(() -> {
             try {
                 SystemServices.packagesReady();
-                // its sandbox shows the sockets of the native service dnsresolver (box.sh appzygote; fwmarkd is the last of them)
+                // its sandbox shows the sockets of the native service dnsresolver (ahl sandbox appzygote; fwmarkd is the last of them)
                 java.io.File sockets = new java.io.File("/dev/socket/fwmarkd");
                 for (int i = 0; i < 500 && !sockets.exists(); i++) Thread.sleep(10);
                 // its start is under way until its socket is there: the idle check ended a slow one that was still making its directories
@@ -357,7 +357,7 @@ final class SystemZygote {
         AppZygote.endBefore(lost, "the shared storage's mounts ended");
     }
 
-    /** The zygote of one app, in the app's sandbox (box.sh appzygote), started with its first process. It ends after a grace period without a process or start (no keeping without use); every later start of any kind restarts it. */
+    /** The zygote of one app, in the app's sandbox (ahl sandbox appzygote), started with its first process. It ends after a grace period without a process or start (no keeping without use); every later start of any kind restarts it. */
     static final class AppZygote {
         private static final java.util.Map<Integer, AppZygote> BY_UID = new java.util.HashMap<>();
         /** Grace before an idle zygote ends: AMS starts an app's processes in short succession (1 s and more), each would otherwise restart the sandbox. */
@@ -533,7 +533,7 @@ final class SystemZygote {
         /** Directory name of the shared sandbox below AHL_APPS: no package's (those have a dot). */
         private static final String SYSTEM_NAME = "sys";
 
-        /** The zygote of the system partitions' packages, one sandbox for all (box.sh appzygote with AHL_APP_SHARED): every package's data of user 0, the network, /data/app read only. Each process has the uid AMS asked for and reaches the broker at that uid's socket (Rpc.checked, Rpc.forked). NAMED DEVIATION: the packages share one mount, pid and network namespace and one kernel uid; what keeps them apart on a device (uid, SELinux domain) does not here. */
+        /** The zygote of the system partitions' packages, one sandbox for all (ahl sandbox appzygote with AHL_APP_SHARED): every package's data of user 0, the network, /data/app read only. Each process has the uid AMS asked for and reaches the broker at that uid's socket (Rpc.checked, Rpc.forked). NAMED DEVIATION: the packages share one mount, pid and network namespace and one kernel uid; what keeps them apart on a device (uid, SELinux domain) does not here. */
         static synchronized AppZygote system() throws Exception {
             AppZygote z = present(SYSTEM);
             if (z != null && z.process.isAlive()) return z.starting();
@@ -575,7 +575,7 @@ final class SystemZygote {
             catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
         }
 
-        /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK), whose socket await() waits for; shared: the packages list file, null for an app's own */
+        /** starts the sandbox with the zygote (ahl sandbox appzygote NAME UID SOCK), whose socket await() waits for; shared: the packages list file, null for an app's own */
         private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
@@ -584,7 +584,7 @@ final class SystemZygote {
             new java.io.File(z.isolated).mkdirs();
             ProcessMemory.stop(z.smaps);
             z.smaps = ProcessMemory.serve(shared != null ? pkg : String.valueOf(uid));
-            ProcessBuilder pb = new ProcessBuilder("/bin/bash", System.getenv("AHL_B") + "/box.sh", "appzygote", pkg, String.valueOf(uid),
+            ProcessBuilder pb = new ProcessBuilder(System.getenv("AHL_N") + "/bin/ahl", "sandbox", "appzygote", pkg, String.valueOf(uid),
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
             if (shared == null && noData(packages)) pb.environment().put("AHL_APP_NO_DATA", "1"); else pb.environment().remove("AHL_APP_NO_DATA");
@@ -600,7 +600,7 @@ final class SystemZygote {
             z.jdwp = shared == null && debuggable(packages) ? Jdwp.serve(String.valueOf(uid)) : null;
             if (z.jdwp != null) pb.environment().put("AHL_APP_JDWP", z.jdwp); else pb.environment().remove("AHL_APP_JDWP");
             if (shared != null) pb.environment().put("AHL_APP_SHARED", shared); else pb.environment().remove("AHL_APP_SHARED");
-            // the SELinux domain of the app (Broker.appDomain): its view of the property area (box.sh)
+            // the SELinux domain of the app (Broker.appDomain): its view of the property area (ahl sandbox)
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
             // the mount of the system's packages, whose files MediaProvider hands out (storagemount.c); this one ends with that one's program
@@ -759,7 +759,7 @@ final class SystemZygote {
         }
     }
 
-    /** The app's processes in its zygote's pid namespace: {all, the zygote's own children}. All: the zygote's descendants plus processes below the namespace's pid 1 that are not on the way to the zygote (orphans, box.sh launchers). From /proc/PID/status (PPid, NSpid). */
+    /** The app's processes in its zygote's pid namespace: {all, the zygote's own children}. All: the zygote's descendants plus processes below the namespace's pid 1 that are not on the way to the zygote (orphans, ahl sandbox launchers). From /proc/PID/status (PPid, NSpid). */
     static int[] appProcesses(long zygote) {
         java.util.Map<Long, Long> parent = new java.util.HashMap<>();
         java.util.Map<Long, Integer> depth = new java.util.HashMap<>();

@@ -10,3 +10,4 @@ workspace = true
 
 [dependencies]
 base.workspace = true
+sandbox.workspace = true

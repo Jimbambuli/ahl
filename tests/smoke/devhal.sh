@@ -25,7 +25,7 @@ NAMES="android.hardware.power.IPower/default android.hardware.health.IHealth/def
 : > $O/lookup.txt
 for n in $NAMES; do
   for i in $(seq 20); do
-    timeout 30 bash $B/box.sh am cmd dumpsys $n > $O/dumpsys.out 2>&1 && { echo "found $n after $i" >> $O/lookup.txt; break; }
+    timeout 30 $T/own/bin/ahl sandbox am cmd dumpsys $n > $O/dumpsys.out 2>&1 && { echo "found $n after $i" >> $O/lookup.txt; break; }
     sleep 0.5
   done
 done
@@ -42,7 +42,7 @@ awk 'function put() { if (n != "" && hal) print n > (off ? L : H); n = "" } FNR 
   $1 == "disabled" {off = 1} END {put()}' H=$O/hal-services.tmp L=$O/hal-lazy.tmp $(readlink -f $T/device)/vendor/etc/init/*.rc; sort $O/hal-services.tmp > $O/hal-services.txt
 grep -q 'hals: no GPS in this world' $O/broker.log && sed -i '/^vendor.gnss-ahl$/d' $O/hal-services.txt
 # the NFC HAL comes with a contactless reader (device-world.sh), so with the feature; this sandbox has no pcscd, the part nfc has worlds with a reader and without
-NFC=$(timeout 30 bash $B/box.sh am cmd cmd package has-feature android.hardware.nfc 2> /dev/null | tail -1); [ "$NFC" = true ] || sed -i '/^vendor.nfc-ahl$/d' $O/hal-services.txt
+NFC=$(timeout 30 $T/own/bin/ahl sandbox am cmd cmd package has-feature android.hardware.nfc 2> /dev/null | tail -1); [ "$NFC" = true ] || sed -i '/^vendor.nfc-ahl$/d' $O/hal-services.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "native" {print $2}' | sort > $O/native-services.txt
 # init's lazy services not in the list: started when NAME is first asked for (ahl.Hals.startLazy); artd by the boot dexopt of the first start
 D=$(readlink -f $T/device)

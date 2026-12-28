@@ -154,7 +154,7 @@ start_broker_locked() {
   twice
   local bp; launch
   export AHL_FAILED=$AHL_SHELL/failed.$$.$EPOCHREALTIME   # there once this start failed
-  export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, box.sh am): WAITER says it first
+  export AHL_WAIT=$((START_S + 10))   # the command's wait for the broker's socket (ask.c, ahl sandbox am): WAITER says it first
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
 }
 # window LINE: a window of its own that shows LINE (native/splash.c) until it is closed; 10: its button was pressed; another status: there is none
@@ -166,7 +166,7 @@ window() {
 tell_window() { { [ "${AHL_SPLASH:-1}" != 0 ] && { kdialog --title AHL --error "$1" || zenity --error --title AHL --text "$1"; }; } 2> /dev/null || tell_desktop "$1"; }
 # the system lacks something (host_ready): said at the terminal, or in a window to who started AHL from the desktop, there with the way to allow the sandboxes
 missing() {
-  local rc=$? r=0; [ $rc = 71 ] || rc=1   # 71: no FUSE mount on this system, as box.sh's storagemount
+  local rc=$? r=0; [ $rc = 71 ] || rc=1   # 71: no FUSE mount on this system, as storagemount
   { [ -n "$TELL" ] && [ ! -t 2 ]; } || failed $rc "$HOST_MISSING"
   window "need $HOST_NEED" || r=$?
   if [ $r = 10 ] && [ "$HOST_NEED" = allow ]; then
@@ -284,7 +284,7 @@ cmd() {
   local rc try sock=$W/run/sock/ahl.sock
   for try in 1 2 3; do rc=0
     if direct "$@"; then $AHL_N/bin/ask $sock "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
-    else env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?; fi
+    else env -u WAYLAND_DISPLAY $AHL_N/bin/ahl sandbox am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?; fi
     [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
     started; WAITER=; exec 9>&-; sleep 0.2; start_broker
   done
@@ -376,7 +376,7 @@ stop_broker() {
   ! running || end_broker
   ! running
 }
-end_broker() {   # its apps end with it (box.sh)
+end_broker() {   # its apps end with it (their sandboxes)
   local i c=
   # one of another version does not understand this one's shell: as at the session's end (ahl.SessionEnd)
   if [ "$(cat $W/run/version 2> /dev/null)" = "$(version)" ]; then cmd shutdown > /dev/null & c=$!

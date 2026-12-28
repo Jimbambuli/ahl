@@ -45,7 +45,7 @@ EOM
 meminfo ok
 world_start --setenv AHL_TEST_MEMINFO $O/meminfo --setenv AHL_WORLD_IN "python3 -I /app/ahl/broker/lmkclient.py $O"
 for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
-exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
 kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 30; K0=$(kills)
 echo "before: kills $K0; $(tail -1 $O/client.txt)" >> $O/summary.txt

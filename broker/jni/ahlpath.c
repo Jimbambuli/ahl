@@ -4,7 +4,7 @@
  * makes them look like that to this process: realpath() of a path under REAL names it under ANDROID (the longest REAL; of two
  * mount points of one REAL the one the path named), lstat/fstatat/statx(AT_SYMLINK_NOFOLLOW) of ANDROID report a directory,
  * readlink() of it is EINVAL. So does a link below a mount point to what has its own name (is_view_link). The same holds for an app's USER/Android/TYPE/PKG, a link to the hidden directory
- * USER/Android/.uid-UID/TYPE/PKG (box.sh appzygote), which a device has as a mount (BindMountStorageDirs). Everything else is the C library's; absolute paths only. */
+ * USER/Android/.uid-UID/TYPE/PKG (ahl sandbox appzygote), which a device has as a mount (BindMountStorageDirs). Everything else is the C library's; absolute paths only. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>

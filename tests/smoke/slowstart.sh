@@ -91,16 +91,16 @@ $A start a.third > $O/third.txt 2>&1; r1=$?
 chk "... which answers the next command when it serves ($r1)" "[ $r1 = 0 ] && [ \$(worlds) = 1 ] && grep -q '^start a.third' $O/third.txt"
 end_world
 
-# the render server of a sandbox: waited for while it lives, more polls than 5 s have
-. $T/broker/render-server.sh; mkdir -p $X/rs
+# the render server of a sandbox: waited for while it lives
+ready() { AHL_TREE=$T $T/own/bin/ahl sandbox render-ready $X/rs $RENDER_SERVER; }; mkdir -p $X/rs
 /usr/bin/sleep 100 & RENDER_SERVER=$!
-render_server_ready $X/rs 2> $O/render.txt & R=$!
-until_ 60 "[ \$(polls) -gt $(($(polls) + 1000)) ]"
+ready 2> $O/render.txt & R=$!
+/usr/bin/sleep 11
 chk "a render server that takes longer than 10 s is still waited for" "kill -0 $R"
 python3 -I -c "import socket; socket.socket(socket.AF_UNIX).bind('$X/rs/vtest')"; wait $R; r1=$?
 chk "... until its socket is there ($r1)" "[ $r1 = 0 ]"
-rm $X/rs/vtest; echo gone > $X/rs/server.log; kill $RENDER_SERVER; wait $RENDER_SERVER 2> /dev/null; t=$SECONDS
-render_server_ready $X/rs 2> $O/render2.txt; r1=$?
+rm $X/rs/vtest; echo gone > $X/rs/server.log; kill $RENDER_SERVER; t=$SECONDS
+ready 2> $O/render2.txt; r1=$?
 chk "one that ended is said at once ($r1 after $((SECONDS - t)) s)" "[ $r1 = 1 ] && [ $((SECONDS - t)) -le 1 ] && grep -q 'no socket: gone' $O/render2.txt"
 
 exit $ok

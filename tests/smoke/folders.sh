@@ -39,7 +39,7 @@ NMC=$(mktemp -u /tmp/ahl-nm.XXXXXX)
 python3 -I $(dirname $(readlink -f $0))/nmfake.py $NMC host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
-cfg() { timeout 60 bash $B/box.sh am config "$@"; }
+cfg() { timeout 60 $T/own/bin/ahl sandbox am config "$@"; }
 
 WORLD_MAX_S=400 world_start
 S=$AHL_STORE/0; L1=$(readlink $S/Download); L2=$(readlink $S/Documents); K=$(cat $AHL_STORE/.world/0/Documents/world-own.txt 2>/dev/null)

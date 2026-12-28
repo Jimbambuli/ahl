@@ -9,7 +9,7 @@ if [ "$1" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   export LC_ALL=C; exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 60 bash $B/box.sh am cmd cmd "$@"; }
+  sh() { timeout 60 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
   app() { cat $AHL_LOG/$P*.log 2>/dev/null; }
   ends() { grep -acE "broker: (isolated )?process $P pid" $O/broker.log; }
   # NAME MODE [EXTRAS]: one crash of a new installation (after several in a short time Android asks the user), then what the app is told of it; events of this step in ev-NAME.txt

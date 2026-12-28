@@ -26,7 +26,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 P=io.github.jimbambuli.ahl.systest
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 sh package install -S $(stat -c %s $B/systest.apk) < $B/systest.apk > $O/install.txt 2>&1
 sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps net > $O/start.txt 2>&1
 # the app's lines: its System.out/err in the log
@@ -42,8 +42,8 @@ sh activity start-activity -W --activity-clear-top -n $P/.Main --es io.github.ji
 for i in $(seq 100); do grep -qs 'SYS wifi location startScan' $AL $O/logcat.txt && break; sleep 0.1; done; sleep 2   # the scan: 0.5 s
 { cat $AL 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat.txt; } > $O/app.log
 { sh netpolicy set restrict-background true; sh netpolicy get restrict-background; } > $O/datasaver.txt 2>&1
-timeout 30 bash $B/box.sh am cmd dumpsys connectivity > $O/connectivity.txt 2>&1
-timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
+timeout 30 $T/own/bin/ahl sandbox am cmd dumpsys connectivity > $O/connectivity.txt 2>&1
+timeout 30 $T/own/bin/ahl sandbox am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'broker: serving /' $O/broker.log && grep -q 'system services: [0-9]* steps after' $O/broker.log"

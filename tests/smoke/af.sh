@@ -22,16 +22,16 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
-L="$H/log/$AF.log $O/logcat.txt"   # the app's System.err: its log file (box.sh appzygote) and logd
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+L="$H/log/$AF.log $O/logcat.txt"   # the app's System.err: its log file (ahl sandbox appzygote) and logd
 waitfor() { for i in $(seq $(( $2 * 10 ))); do grep -qE "$1" $L && return 0; sleep 0.1; done; return 1; }
 sh package install -S $(stat -c %s $B/af.apk) < $B/af.apk > $O/install.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys autofill > $O/autofill.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys credential > $O/credential.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys autofill > $O/autofill.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys credential > $O/credential.txt 2>&1
 sh settings put secure autofill_service $AF/.Fill > $O/setting.txt 2>&1; sh settings get secure autofill_service >> $O/setting.txt 2>&1
 sh activity start-activity -W -n $AF/.Login --es url enabled,fill > $O/start-fill.txt 2>&1
 waitfor 'AF service fill request' 30 && waitfor 'AF done' 10; sleep 2
-timeout 60 bash $B/box.sh am cmd dumpsys window windows > $O/windows.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys window windows > $O/windows.txt 2>&1
 # cred: a second form in a new process (-S: the same intent would only bring the task to the front)
 n=$(cat $L 2>/dev/null | grep -c 'AF done')
 sh activity start-activity -S -W -n $AF/.Login --es url cred > $O/start-cred.txt 2>&1

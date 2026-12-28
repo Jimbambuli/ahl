@@ -12,8 +12,8 @@ if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=$B
   exec > $O/in.txt 2>&1
   . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
-  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
-  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  sh() { timeout 120 /app/ahl/own/bin/ahl sandbox am cmd cmd "$@"; }
+  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as ahl sandbox am holds it: the broker stays while no app runs (ahl.DeviceLife)
   n() { grep -c "$1" $O/broker.log; }   # lines of the broker's log
   artds() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q '^/apex/com.android.art/bin/artd' && echo $p; done | wc -l; }   # artd's processes
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
@@ -44,14 +44,14 @@ if [ "$mode" = in ]; then
   closed() { local i; for i in $(seq 300); do [ $(mg 'closed: not used') -ge $(mg 'opened in') ] && break; sleep 0.1; done   # within 30 s
     [ $(mg 'closed: not used') = $(mg 'opened in') ] && echo yes || echo no; }
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
-  TK=$(timeout 60 bash $B/box.sh am cmd dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
+  TK=$(timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
   sleep 25; a="idle with an app: open $(( $(mg 'opened in') - $(mg 'closed: not used') ))"; o=$(mg 'opened in')
   sh activity task resize $TK 0 0 517 389 > $O/resize.txt 2>&1
   for i in $(seq 100); do [ $(mg ' 517x389 in .* strides\? ') -ge 1 ] && break; sleep 0.1; done
   a="$a, a new size: layouts $(mg ' 517x389 in .* strides\? ') opened $(( $(mg 'opened in') - o ))"
   sh activity task resize $TK 0 0 600 400 >> $O/resize.txt 2>&1; sh input keyevent HOME >> $O/resize.txt 2>&1; sleep 25   # (behind the home task: minimized)
   a="$a, minimized: open $(( $(mg 'opened in') - $(mg 'closed: not used') ))"
-  for t in $(timeout 60 bash $B/box.sh am cmd dumpsys activity activities | grep -oE '#[0-9]+ type=standard' | tr -dc '0-9\n' | sort -u); do sh activity stack remove $t >> $O/resize.txt 2>&1; done
+  for t in $(timeout 60 /app/ahl/own/bin/ahl sandbox am cmd dumpsys activity activities | grep -oE '#[0-9]+ type=standard' | tr -dc '0-9\n' | sort -u); do sh activity stack remove $t >> $O/resize.txt 2>&1; done
   echo "alloc: $a, without apps closed $(closed)" >> $O/lazy.txt
   : > $O/in-done; exit 0
 fi

@@ -1,6 +1,6 @@
 /*
- * ahl_vaapi FD CODEC... -- PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h). Makes the control socket pair, runs PROGRAM (box.sh hal) with one end at FD and keeps the other in a child that ends with it.
- * The child links nothing of the GPU's side: it starts the codec process with the command CODEC (ahl_vaapi_codec, vaapi.c, in a sandbox of its own: box.sh), its socket at FD, when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A codec process that crashes (a bitstream, the GPU's driver) ends its sessions; the HAL is told (LOST), the next message starts another one.
+ * ahl_vaapi FD CODEC... -- PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h). Makes the control socket pair, runs PROGRAM (ahl sandbox hal) with one end at FD and keeps the other in a child that ends with it.
+ * The child links nothing of the GPU's side: it starts the codec process with the command CODEC (ahl_vaapi_codec, vaapi.c, in a sandbox of its own: ahl sandbox), its socket at FD, when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A codec process that crashes (a bitstream, the GPU's driver) ends its sessions; the HAL is told (LOST), the next message starts another one.
  */
 #define _GNU_SOURCE
 #include <errno.h>

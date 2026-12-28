@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "newprivs": an app process has no no_new_privs, as on a device, and gains nothing by its absence. First a sandbox with the options of box.sh appzygote and
+# Smoke test "newprivs": an app process has no no_new_privs, as on a device, and gains nothing by its absence. First a sandbox with the options of ahl sandbox appzygote and
 # the machine's /usr in it, whose setuid programs and programs with file capabilities a process tries (newprivs.py), after the same process with the zygote's two
 # capabilities has tried namespaces and mounts; outside a sandbox the same programs do gain (the control). Then the world: isoapp's own process (tests/apps/isotest
 # Privs), every process of its sandbox, an isolated process.
@@ -13,11 +13,12 @@ await 60 eval "applog $A | grep -aq 'NSP done privs'"
 applog $A | grep -a 'NSP ' | sed 's/.*NSP /NSP /' > $O/app.txt
 for p in $(pgrep -s $BW); do c=$(tr '\0\n' '  ' < /proc/$p/cmdline 2> /dev/null); [ -n "$c" ] || continue; m=; [[ $c != *bwrap*--allow-new-privs* ]] || m=allowed
   echo "${c:0:60}|$m $(grep -E '^(NoNewPrivs|CapPrm|CapBnd):' /proc/$p/status 2> /dev/null | tr -d ':\t' | tr '\n' ' ')"; done > $O/world.txt
+# the options of the app's sandbox, so that the test has what the product has: those of its bwrap up to the filter
+for p in $(pgrep -s $BW); do tr '\0' ' ' < /proc/$p/cmdline 2> /dev/null; echo; done | sed -nE 's/^[^ ]*bwrap (.*--allow-new-privs .*--seccomp) [0-9]+ .*/\1 9/p' | grep -v ' --uid 1000 ' | head -1 | sed -E 's/--share-net //; s/--([ug]id) [0-9]+/--\1 10123/g' > $O/opts.txt
 cp $H/view/app-seccomp.bpf $O/ 2> /dev/null || cp $(find $H $XDG_RUNTIME_DIR -name app-seccomp.bpf 2> /dev/null | head -1) $O/
 world_stop
 
-# the options of box.sh, so that the test has what the product has
-opts=$(sed -n '/^  sb=(.*--allow-new-privs/{N;p}' $B/box.sh | tr '\n' ' ' | sed 's/^  sb=(//; s/"${net\[@\]}"//; s/\$muid/10123/g; s/\$SC/9/'); echo "$opts" > $O/opts.txt
+opts=$(cat $O/opts.txt)
 outer=($T/bin/bwrap --allow-new-privs --unshare-pid --die-with-parent --cap-drop ALL --ro-bind / / --dev /dev --proc /proc --bind $O $O)
 inner="$T/bin/bwrap $opts --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --proc /proc --dev /dev --tmpfs /tmp --ro-bind $B/newprivs.py /np.py"
 "${outer[@]}" bash -c "$inner python3 -I /np.py zygote 8" 8< /usr/bin/su 9< $O/app-seccomp.bpf > $O/box.txt 2>&1

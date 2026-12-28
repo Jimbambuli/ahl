@@ -7,6 +7,7 @@ name = "ahl"
 version = "1.0.0"
 dependencies = [
  "base",
+ "sandbox",
 ]
 
 [[package]]
@@ -55,6 +56,14 @@ dependencies = [
  "libc",
  "linux-raw-sys",
  "windows-sys",
+]
+
+[[package]]
+name = "sandbox"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
 ]
 
 [[package]]

@@ -1,0 +1,181 @@
+//! The sandboxes of the Android world's processes, each a bwrap sandbox with the device's layout: ahl sandbox ROLE ARG...
+//!   hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals)
+//!   appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote)
+//!   am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket
+//!   adbd                          AOSP's adbd in the shell's sandbox, only in a CTS test world
+//!   reader SOCK                   read-only views of the storage and the apps' data
+//!   render DIR                    the world's render server, its socket at DIR/vtest
+//!   render-ready DIR PID          until the render server PID has its socket
+//!   driver                        what the graphics driver says (ahl_check vulkan), asked in a render server's sandbox
+//!   codec ARG...                  the VA-API helper's codec process (native/vaapi_helper.c)
+//! Environment: AHL_TREE (the tree; default: the one this program is in), AHL_B and AHL_N (its broker and native parts), AHL_RUN or
+//! AHL_HOME (the data directory, base::layout), and what each role names.
+
+#![forbid(unsafe_code)]
+
+mod app;
+mod bwrap;
+mod hal;
+mod reader;
+mod render;
+mod shell;
+
+use base::layout::Layout;
+use base::{env, About, Failed, Result};
+use bwrap::Args;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub fn run(args: Vec<OsString>) -> Result<()> {
+    let usage = |what: &str| Failed { status: 2, text: format!("usage: ahl sandbox {what}") };
+    let Some((role, args)) = args.split_first() else { return Err(usage("ROLE ARG...")) };
+    let w = World::of_environment()?;
+    match (role.to_str().unwrap_or(""), args) {
+        ("hal", [sock, uid, program @ ..]) if !program.is_empty() => hal::run(&w, Path::new(sock), uid, program),
+        ("appzygote", [package, uid, sock]) => app::run(&w, package, uid, Path::new(sock)),
+        ("am", command) => shell::run(&w, command, false),
+        ("adbd", []) => shell::run(&w, &[], true),
+        ("reader", [sock]) => reader::run(&w, Path::new(sock)),
+        ("render", [dir]) => render::run(&w, Path::new(dir)),
+        ("render-ready", [dir, pid]) => render::ready_of(Path::new(dir), pid),
+        ("driver", []) => render::driver(&w),
+        ("codec", args) => render::codec(&w, args),
+        (role, _) => Err(usage(&format!("ROLE ARG...: no role {role} with these arguments"))),
+    }
+}
+
+/// Where everything is.
+pub struct World {
+    pub tree: PathBuf,
+    /// the tree's parts broker and native (its helpers), and the device build
+    pub broker: PathBuf,
+    pub native: PathBuf,
+    pub device: PathBuf,
+    pub at: Layout,
+    /// the real path of the data directory
+    pub real: PathBuf,
+    /// what device-world.sh made: sockets and the seccomp filter of the apps
+    pub made: PathBuf,
+    /// what every sandbox reads as one read-only view (device-world.sh), beside the property area
+    pub public: PathBuf,
+    pub props: PathBuf,
+}
+
+impl World {
+    fn of_environment() -> Result<World> {
+        let tree = match env("AHL_TREE") {
+            Some(t) => t.into(),
+            None => {
+                // TREE/own/bin/ahl, by the name it was called by: the store it is in has no tree
+                let me = std::env::args_os().next().unwrap_or_default();
+                let me = std::path::absolute(me).about("this program's path")?;
+                me.ancestors().nth(3).ok_or_else(|| Failed::new("no tree around this program"))?.to_path_buf()
+            }
+        };
+        let at = Layout::of_environment();
+        let real = env("AHL_REAL").map(PathBuf::from).filter(|r| same(r, &at.home));
+        let (public, props) = (at.view("pub"), at.view("props"));
+        Ok(World {
+            broker: match env("AHL_B") {
+                Some(b) => b.into(),
+                None => bwrap::real(&tree.join("broker"))?,
+            },
+            native: match env("AHL_N") {
+                Some(n) => n.into(),
+                None => bwrap::real(&tree.join("own"))?,
+            },
+            device: bwrap::real(&tree.join("device"))?,
+            real: match real {
+                Some(r) => r,
+                None => bwrap::real(&at.home).unwrap_or_else(|_| at.home.clone()), // (check.sh asks the driver where it is not to be seen)
+            },
+            made: at.run.join("device"),
+            tree,
+            at,
+            public,
+            props,
+        })
+    }
+
+    pub fn helper(&self, name: &str) -> PathBuf {
+        self.native.join("bin").join(name)
+    }
+
+    /// A program of AHL's, outside the sandbox it starts: with the paths in its environment.
+    pub fn command(&self, program: &Path) -> Command {
+        let mut c = Command::new(program);
+        c.envs(self.at.environment()).env("AHL_B", &self.broker).env("AHL_N", &self.native).env("AHL_REAL", &self.real);
+        c
+    }
+
+    /// The program that starts a sandbox with the shared storage of the Android uid USER mounted at DIR (jni/storagemount.c); PACKAGES
+    /// have directories of their own mounted within.
+    pub fn storage_mount<'a>(&self, user: &str, dir: &Path, packages: impl Iterator<Item = &'a String>) -> Command {
+        let mut c = self.command(&self.helper("storagemount"));
+        c.arg(self.at.view("fuse").join("sock")).arg(user).arg(dir).args(packages).arg("--");
+        c
+    }
+
+    /// aconfigd's flag storage, read only in every process as on a device, else an app reads no flag of the new storage.
+    pub fn flags(&self, a: &mut Args) {
+        for d in ["maps", "boot"] {
+            a.try_ro(self.public.join("aconfig").join(d), format!("/metadata/aconfig/{d}"));
+        }
+    }
+
+    pub fn socket(&self, a: &mut Args, name: &str) {
+        self.socket_as(a, name, name);
+    }
+    /// A socket of the world at its place in /dev/socket, where there is one.
+    pub fn socket_as(&self, a: &mut Args, name: &str, at: &str) {
+        a.try_rw(self.made.join("socket").join(name), format!("/dev/socket/{at}"));
+    }
+
+    /// Where a /data directory of the world is: some are directly in the data directory.
+    pub fn data(&self, path: &str) -> PathBuf {
+        let name = path.trim_start_matches("/data/");
+        match base::layout::SHARED.contains(&name) {
+            true => self.real.join(name.rsplit('/').next().unwrap_or(name)),
+            false => self.at.sys.join(name),
+        }
+    }
+
+    /// The desktop's folders in the shared storage by their desktop paths (AHL_FOLDERS: ANDROID=DESKTOP:...).
+    pub fn folders(&self) -> Vec<PathBuf> {
+        let all = env("AHL_FOLDERS").unwrap_or_default();
+        let folders = all.as_bytes().split(|b| *b == b':').filter(|f| !f.is_empty());
+        folders.map(|f| PathBuf::from(pair(OsStr::from_bytes(f)).1)).collect()
+    }
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    matches!((a.metadata(), b.metadata()), (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino()))
+}
+
+fn lines(path: &Path) -> Result<Vec<OsString>> {
+    let all = std::fs::read(path).about(path.display())?;
+    let all = all.strip_suffix(b"\n").unwrap_or(&all);
+    if all.is_empty() {
+        return Ok(vec![]);
+    }
+    Ok(all.split(|b| *b == b'\n').map(|l| OsString::from_vec(l.to_vec())).collect())
+}
+
+/// NAME=VALUE; without a =: both the whole.
+fn pair(s: &OsStr) -> (OsString, OsString) {
+    let b = s.as_bytes();
+    let (name, value) = b.iter().position(|c| *c == b'=').map_or((b, b), |i| (&b[..i], &b[i + 1..]));
+    (OsString::from_vec(name.to_vec()), OsString::from_vec(value.to_vec()))
+}
+
+fn is_socket(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    path.metadata().is_ok_and(|m| m.file_type().is_socket())
+}
+
+fn mkdir(path: &Path) -> Result<()> {
+    std::fs::create_dir_all(path).about(path.display())
+}

@@ -22,10 +22,10 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 sh package list packages -f com.android.webview > $O/provider.txt 2>&1
 sh package dump com.android.webview 2>&1 | grep -a -m3 'codePath=\|legacyNativeLibraryDir=\|primaryCpuAbi=' >> $O/provider.txt 2>&1
-timeout 60 bash $B/box.sh am cmd dumpsys webviewupdate > $O/update.txt 2>&1
+timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys webviewupdate > $O/update.txt 2>&1
 sh package install -S $(stat -c %s $B/web.apk) < $B/web.apk > $O/install.txt 2>&1
 sh activity start-activity -W -n io.github.jimbambuli.ahl.web/.Main --ez debug true > $O/start.txt 2>&1
 # the app's lines: System.err of a device-ART app goes to logd

@@ -11,7 +11,7 @@ stays() { if ends; then echo "$1 ended"; else echo "$1 stays"; fi >> $R; }
 window() { dumpsys window 2> /dev/null | grep -q "Window{.* $1/"; }
 WORLD_MAX_S=200 world_start
 install_apks $B/fix.apk $B/gamepad.apk
-start opener $FX/.Opener; timeout 60 bash $B/box.sh am config put $S background 0 > /dev/null 2>&1
+start opener $FX/.Opener; timeout 60 $T/own/bin/ahl sandbox am config put $S background 0 > /dev/null 2>&1
 sleep 11; stays open
 # Opener opens gamepad and ends; what starts for it is held
 sh activity broadcast -n $FX/.Cmd --es cmd open --es how finish > /dev/null 2>&1

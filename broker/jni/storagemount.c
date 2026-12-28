@@ -21,7 +21,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include "storage.h"
-#define SYSTEM_FD 99   // box.sh: AHL_HANDED_FD
+#define SYSTEM_FD 99   // ahl sandbox: AHL_HANDED_FD
 
 static int32_t failed(int32_t rc, const char* what) { fprintf(stderr, "storagemount: %s: %s\n", what, strerror(errno)); return rc; }
 static int32_t put(const char* f, const char* s) {

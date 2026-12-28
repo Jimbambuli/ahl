@@ -16,7 +16,7 @@ world_start
 install_apks $B/hello.apk $B/mod.apk
 sh activity start-activity -W -n $M/.Main --es url job > $O/job.txt 2>&1   # its persisted job 7
 state > $O/state0.txt 2> $O/state0.err
-cycle 1 shutdown 'bash $B/box.sh am cmd shutdown'
+cycle 1 shutdown '$T/own/bin/ahl sandbox am cmd shutdown'
 cycle 2 SIGTERM 'kill -TERM $(broker_pid)'
 world_stop
 # the world as ahl starts it, a data directory of its own

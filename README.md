@@ -57,7 +57,7 @@ ahl screenshot picture.png
 
 ## What AHL sees of the desktop
 
-The Android world runs in a sandbox (`broker/host.sh`), and in it every app in one of its own (`broker/box.sh`). Of the desktop the world has:
+The Android world runs in a sandbox (`broker/host.sh`), and in it every app in one of its own (`rust/sandbox`). Of the desktop the world has:
 
 - AHL's data in `~/.local/share/ahl`, and the folders Download, Documents, Pictures, Music and Videos, each with a switch in AHL Settings: only the system's
   packages see them, apps through them with Android's permissions. No other file of the home

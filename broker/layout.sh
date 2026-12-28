@@ -1,4 +1,4 @@
-# layout.sh: the one place that names the paths of AHL's data directory (sourced by ahl and box.sh). ahl_layout HOME exports:
+# layout.sh: the one place that names the paths of AHL's data directory (sourced by ahl and device-world.sh; for the programs: rust/base/src/layout.rs). ahl_layout HOME exports:
 #   AHL_HOME   HOME (ahl_home: $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
 #   AHL_APPS   apps/PKG/  an app's data: ce/, de/, prof/, root/ (its /data), gpu/ (its render server's shader cache); system and shared-uid packages live in a group directory (apps/sys/pkg/PKG, apps/uid-UID/PKG)
@@ -8,17 +8,17 @@
 #                          with each broker (the run before: NAME.log.1), shell-CMD.log with each command; a log over 2 MB keeps its
 #                          newer half, with verbose logs over 4 MB becomes NAME.log.1 as logcat keeps its buffers (D.logFile)
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks)
-#   AHL_SHELL  shell/     the shell's /data (box.sh am)
-#   AHL_VIEW   run-NAME   the sandboxes' views (box.sh), made anew while the broker runs
+#   AHL_SHELL  shell/     the shell's /data (ahl sandbox am)
+#   AHL_VIEW   run-NAME   the sandboxes' views (ahl sandbox), made anew while the broker runs
 #   links/     a link to the menu entry of each app dragged to the desktop (ahl.DesktopEntries.link)
 #   dalvik-cache/, keychain/, resource-cache/, shared_relro/ (AHL_SHARED): the world's /data entries that sandboxes read beside the broker
 #   layout     the layout of the data directory (AHL_LAYOUT)
-# All in one file system: box.sh makes hard links of reg/'s files in apps/, the views have hard links of sockets.
+# All in one file system: the views have hard links of sockets.
 ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-
 }
-# gpu_devices: what the Vulkan driver of the system opens in the render server's process, a line each. Drivers of the kernel's DRM need /dev/dri alone (AMD, Intel, NVK,
+# gpu_devices: what the Vulkan driver of the system opens in the render server's process, a line each (as rust/sandbox/src/render.rs has it). Drivers of the kernel's DRM need /dev/dri alone (AMD, Intel, NVK,
 # Turnip, Panfrost, V3D, PowerVR, Asahi); those of a vendor's kernel module have devices of their own. AHL_GPU_DEVICES: those the user names (host.sh: gpu_file)
 gpu_devices() {
   local d l="/dev/dri
@@ -42,7 +42,7 @@ ahl_shared() {
   done
   mkdir -p "${d[@]}"; $AHL_TREE/own/bin/links "${l[@]}"
 }
-# ahl_app_caches: the apps' cache directories, one a line. An app's ce and de may be box.sh's links into its root/: past those no link is followed, the app's own may lead anywhere
+# ahl_app_caches: the apps' cache directories, one a line. An app's ce and de may be links into its root/: past those no link is followed, the app's own may lead anywhere
 ahl_app_caches() {
   local a c e l d; for a in $AHL_APPS/*/; do a=$(readlink -f "$a"); for e in ce de; do l=$(readlink "$a/$e" || echo $e); for c in cache code_cache; do
     d=$(realpath -ms "$a/$l/$c"); [ ! -d "$d" ] || [ "$(readlink -f "$d")" != "$d" ] || echo "$d"; done; done; done

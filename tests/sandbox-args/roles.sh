@@ -1,18 +1,19 @@
 #!/bin/bash
-# roles.sh: in the place of the broker (stub.sh): box.sh with each role and each switch the broker sets (ahl.Hals, ahl.SystemZygote), one after the other
-S=$AHL_RUN/sock; mkdir -p $S
+# roles.sh: in the place of the broker (stub.sh): each role of a sandbox (ahl sandbox, before it box.sh) and each switch the broker sets (ahl.Hals, ahl.SystemZygote), one after the other
+S=$AHL_RUN/sock; mkdir -p $S; trap '' INT QUIT   # (as the broker, a background job of device-world.sh)
 [ -e /quiet ] || for i in $(seq 200); do ! grep -qs 'bin/reader' /out/world.bwrap.* || break; /usr/bin/sleep 0.02; done
 /usr/bin/sleep 0.5   # (what device-world.sh still has in the background: the processes are counted)
 
-# role NAME [VARIABLE=VALUE...] box ARG...: one box.sh; how many processes it takes until its bwrap, without those that only waited
+# role NAME [VARIABLE=VALUE...] box ARG...: one of them; how many processes it takes until its bwrap, without those that only waited
 role() {
   local n=$1 e=() a b s; shift
   while [ "$1" != box ]; do e+=("$1"); shift; done; shift
   s=$(wc -l < /out/sleeps); read -r -a a < /proc/loadavg
-  env "${e[@]}" S_ROLE=$n bash $AHL_B/box.sh "$@" < /dev/null > /out/$n.out 2>&1 || echo "rc $?" >> /out/$n.out
+  env "${e[@]}" S_ROLE=$n "${BOX[@]}" "$@" < /dev/null > /out/$n.out 2>&1 || echo "rc $?" >> /out/$n.out
   [ ! -e /out/forks.$n ] || { b=$(< /out/forks.$n); echo "$n $((b - a[4] - $(wc -l < /out/sleeps) + s))" > /out/forks.$n; }
 }
 : >> /out/sleeps
+BOX=($AHL_N/bin/ahl sandbox); [ -x $AHL_N/bin/ahl ] || BOX=(bash $AHL_B/box.sh)
 
 # --- native services
 hal() {
@@ -53,6 +54,11 @@ app cts a.cts 10104 AHL_TEST_ADBD=1
 O=$AHL_APPS/a.old; mkdir -p $O/root/{user/0/x,misc} $AHL_STORE/0/Android/data/a.old/kept
 for l in user_de app-x dalvik-cache resource-cache misc/keychain misc/profiles; do ln -s /etc $O/root/$l; done
 app old a.old 10105
+# ... and links, a pipe and a directory of its own in the shared storage, then a link out of its own directory
+H=$AHL_STORE/0/Android/.uid-10105; rmdir $H/obb/a.old; ln -s /etc $H/obb/a.old; mkdir $H/media/a.old/sub; ln -s /etc $H/media/a.old/sub/l; mkfifo $H/media/a.old/sub/p; : > $H/media/a.old/sub/f; ln -s /etc $H/l
+rm -r $O/root/user_de $O/root/misc; ln -s /etc $O/root/misc; ln -s ../../a.all $O/root/user_de; rmdir $O/prof; ln -s root $O/prof
+app old-again a.old 10105
+rmdir $O/de; ln -s ../a.all/ce $O/de; app stray a.old 10105
 printf 'com.android.one\ncom.android.two\n' > /shared; mkdir -p $AHL_APPS/sys
 role app-system AHL_APP_SHARED=/shared AHL_APP_DIR=$AHL_APPS/sys/root AHL_APPS=$AHL_APPS/sys/pkg AHL_APP_NET=1 box appzygote sys 1000 $S/sys.uid
 role app-system-folderless AHL_APP_SHARED=/shared AHL_FOLDERS= box appzygote sys 1000 $S/sys.uid
@@ -68,4 +74,4 @@ sh am-start am AHL_START_X start a.b
 sh am-size AHL_START_SIZE=800x600 AHL_START_DEBUG=1 AHL_WAIT=5 am start a.b
 sh adbd-none adbd
 sh adbd AHL_TEST_ADBD=1 adbd
-role unknown box nonsense
+role unknown box nonsense; sed -i /^rc/!d /out/unknown.out   # (what it says is each one's own)

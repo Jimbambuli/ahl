@@ -41,7 +41,7 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
   # wait for the home screen's restart after the force stop, else it starts after us and hides our window
   local n=$(grep -ac 'ahl.settings.HomeActivity,RESUME_ACTIVITY' $L)
   sh activity force-stop $P >> $O/drive.txt 2>&1
-  timeout 60 bash $B/box.sh am config put $P size $2 >> $O/drive.txt 2>&1
+  timeout 60 $T/own/bin/ahl sandbox am config put $P size $2 >> $O/drive.txt 2>&1
   for i in $(seq 100); do [ $(grep -ac 'ahl.settings.HomeActivity,RESUME_ACTIVITY' $L) -gt $n ] && break; sleep 0.1; done; sleep 1
   start $1 $P/.MainActivity; waitview page_apps 30 || waitview shown_apps 5
   echo "$1 window $(frame)" >> $O/steps.txt

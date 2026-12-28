@@ -1,5 +1,5 @@
 /* The broker's end: SIGTERM (ahl.SessionEnd), and its command lock (libahl_d_lock, components/device.sh; ahl.DeviceLife): a shell command holds cmd.lock shared
- * while it runs (box.sh am, flock), the broker ends only when it gets the lock exclusively. */
+ * while it runs (ahl sandbox am, flock), the broker ends only when it gets the lock exclusively. */
 #include <errno.h>
 #include <fcntl.h>
 #include <jni.h>

@@ -2,7 +2,7 @@
  * ahl_camera: the camera helper of AHL's camera HAL (PipeWire). The HAL is AOSP's external camera
  * HAL in a bionic sandbox without PipeWire; it gets the desktop's cameras from here over a socket (protocol ahl_camera.h).
  *
- *   ahl_camera FD PROGRAM ARG...   starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
+ *   ahl_camera FD PROGRAM ARG...   starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other end
  *   ahl_camera --probe             prints "camera" if the desktop has one, then its sizes with 30 frames per second ("size WxH"), and ends
  *
  * - A camera is a PipeWire node (media.class Video/Source, media.role Camera, as xdg-desktop-portal defines one); its modes are

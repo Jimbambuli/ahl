@@ -13,7 +13,7 @@ arm64_nb() {
     sh activity force-stop $N >> $O/drive.txt 2>&1
     sh activity start-activity -n $N/.Main --ez forbidden true > $O/start-forbidden-$abi.txt 2>&1   # it ends before a first frame: not -W
     for i in $(seq 100); do sigsys ${abi%-v8a} && break; sleep 0.2; done; sleep 1   # its crash dump, then the world's record
-    timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info $N > $O/exit-$abi.txt 2>&1
+    timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys activity exit-info $N > $O/exit-$abi.txt 2>&1
     sh activity force-stop $N >> $O/drive.txt 2>&1; sh package uninstall $N >> $O/drive.txt 2>&1
   done
 }

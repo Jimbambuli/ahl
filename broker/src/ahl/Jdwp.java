@@ -25,7 +25,7 @@ final class Jdwp {
     }
 
     /** a CTS test world's adbd (the tree's test part, tests/cts/adbd; the package has none): the debuggable app's connection goes to it */
-    static final String ADBD = System.getenv("AHL_TEST_ADBD") == null || !new java.io.File(System.getenv("AHL_TREE") + "/device/test/adbd/box.sh").exists()
+    static final String ADBD = System.getenv("AHL_TEST_ADBD") == null || !new java.io.File(System.getenv("AHL_TREE") + "/device/test/adbd/adbd.args").exists()
             ? null : System.getenv("AHL_SHELL") + "/jdwp.sock";
 
     private static void toAdbd(android.net.LocalSocket c) {

@@ -1,4 +1,4 @@
-// links TARGET PATH [TARGET PATH]... : (device-world.sh, box.sh) each PATH a symbolic link to TARGET as `ln -sfn` makes it, the directories above it too, all in one process: a world's start needs hundreds of them.
+// links TARGET PATH [TARGET PATH]... : (device-world.sh, ahl sandbox) each PATH a symbolic link to TARGET as `ln -sfn` makes it, the directories above it too, all in one process: a world's start needs hundreds of them.
 #include <errno.h>
 #include <limits.h>
 #include <stdint.h>

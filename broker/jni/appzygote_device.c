@@ -1,5 +1,5 @@
-// LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; box.sh appzygote): the app's sandbox
-// maps one uid and gives only the zygote two capabilities (box.sh; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
+// LD_PRELOAD of AOSP's app zygote and its forked app processes (bionic, device ART; ahl sandbox appzygote): the app's sandbox
+// maps one uid and gives only the zygote two capabilities (ahl sandbox; in a Flatpak none), so calls AOSP's zygote makes as root are reported as success without effect
 // (NAMED DEVIATION): unshare(NEWNS), mount MS_SLAVE, PR_CAPBSET_DROP, setgroups, setresuid/gid, setpriority,
 // PR_SET_DUMPABLE 1 of an isolated process while it is specialized, capset, chown,
 // chmod on read-only mounts.
@@ -250,7 +250,7 @@ int __open_2(const char* p, int flags) {
     const int32_t fd = null_again(p, flags);
     return fd != -2 ? fd : NEXT(open_2)(p, flags);
 }
-// AOSP's zygote had two capabilities (box.sh) and has given them up for this process by now, also from the bounding set; one that has any ends
+// AOSP's zygote had two capabilities (ahl sandbox) and has given them up for this process by now, also from the bounding set; one that has any ends
 static void none_left(void) {
     struct __user_cap_header_struct h = {_LINUX_CAPABILITY_VERSION_3, 0};
     struct __user_cap_data_struct c[2] = {{0}};
@@ -339,7 +339,7 @@ uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (u
 gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : (gid_t)syscall(SYS_getgid); }
 gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : (gid_t)syscall(SYS_getegid); }
 
-// a uid's hidden directory of the shared storage (box.sh appzygote): .../Android/.uid-UID/TYPE/PKG is .../Android/TYPE/PKG on a device
+// a uid's hidden directory of the shared storage (ahl sandbox appzygote): .../Android/.uid-UID/TYPE/PKG is .../Android/TYPE/PKG on a device
 static size_t storage_path(const char* real, size_t len, char* out) {
     static const char root[] = "/storage/emulated/", dir[] = "/Android/.uid-";
     size_t i = sizeof(root) - 1;

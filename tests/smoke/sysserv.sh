@@ -21,38 +21,38 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
 sh package install -S $(stat -c %s $B/mod.apk) < $B/mod.apk >> $O/install.txt 2>&1
 sh package list packages > $O/packages.txt 2>&1
 for s in game advanced_protection blob_store media_metrics security_state app_function app_search vibrator_manager dreams voiceinteraction virtualdevice textclassification \
   speech_recognition texttospeech people country_detector file_integrity hardware_properties healthconnect ranging; do
-  timeout 60 bash $B/box.sh am cmd dumpsys $s > $O/service.txt 2>&1; grep -q "Can't find service" $O/service.txt && echo "$s missing" || echo "$s found"; done > $O/services.txt
+  timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys $s > $O/service.txt 2>&1; grep -q "Can't find service" $O/service.txt && echo "$s missing" || echo "$s found"; done > $O/services.txt
 sed -n 's/^ro.control_privapp_permissions=//p' $AHL_RUN/device/props.txt > $O/privapp.txt   # what the property service serves
 sh package list packages -f io.github.jimbambuli.ahl.settings > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.ahl.settings | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
 sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start.txt 2>&1
 for i in $(seq 300); do grep -rqs 'HELLO onResume' $H/log $O/logcat.txt && break; sleep 0.1; done
-sleep 2; timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1   # its frames meanwhile
+sleep 2; timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1   # its frames meanwhile
 grep -rhs 'HELLO on' $H/log $O/logcat.txt > $O/hello.txt
 sh activity start-activity -W -n io.github.jimbambuli.ahl.mod/.Main > $O/start-mod.txt 2>&1   # its checks 1.5 s after onCreate
 for i in $(seq 300); do grep -rqs 'MOD font map' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhs 'MOD font' $H/log $O/logcat.txt > $O/fonts.txt
 grep -rhs 'MOD RO fontmap' $H/log $O/logcat.txt | sort -u > $O/rofd.txt   # the font map as RoFd finds it
-[ -S ${AHL_VIEW}reader/sock ] && echo serving > $O/reader.txt   # the reader (box.sh reader) while the world runs
+[ -S ${AHL_VIEW}reader/sock ] && echo serving > $O/reader.txt   # the reader (ahl sandbox reader) while the world runs
 # the starter's settings of an app (shell config -> AhlAppConfig provider -> ahl.app_config)
-timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
-timeout 120 bash $B/box.sh am cmd config get io.github.jimbambuli.ahl.hello >> $O/config.txt 2>&1
+timeout 120 $T/own/bin/ahl sandbox am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
+timeout 120 $T/own/bin/ahl sandbox am cmd config get io.github.jimbambuli.ahl.hello >> $O/config.txt 2>&1
 # the stand-ins: installd's app data, a refused method, apexservice's partitions
 { readlink $H/broker/user/0/io.github.jimbambuli.ahl.mod; readlink $H/broker/user_de/0/io.github.jimbambuli.ahl.mod; } > $O/data.txt
 sh package clear io.github.jimbambuli.ahl.mod > $O/clear.txt 2>&1
 sh package trim-caches 9999G > $O/trim.txt 2>&1   # more than is free: PackageManager asks installd (FreeStorageHelper)
 sh package uninstall io.github.jimbambuli.ahl.mod > $O/uninstall.txt 2>&1
 # accessibility's mouse keys: a mouse that system_server makes (uinput), Android's alone (UinputNodes), no device of the machine
-made() { for i in $(seq 50); do timeout 60 bash $B/box.sh am cmd dumpsys input > $O/input.txt 2>&1; [ "$(grep -c '^  Device .*: Mouse Keys Virtual Device' $O/input.txt)" = $1 ] && break; sleep 0.2; done; echo "$1 $(grep -c '^  Device .*: Mouse Keys Virtual Device' $O/input.txt)"; }
+made() { for i in $(seq 50); do timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys input > $O/input.txt 2>&1; [ "$(grep -c '^  Device .*: Mouse Keys Virtual Device' $O/input.txt)" = $1 ] && break; sleep 0.2; done; echo "$1 $(grep -c '^  Device .*: Mouse Keys Virtual Device' $O/input.txt)"; }
 sh settings put secure accessibility_mouse_keys_enabled 1 > $O/mousekeys-set.txt 2>&1; made 1 > $O/mousekeys.txt; cp $O/input.txt $O/input-made.txt
 grep -c 'Mouse Keys Virtual Device' /proc/bus/input/devices >> $O/mousekeys.txt
 sh settings put secure accessibility_mouse_keys_enabled 0 >> $O/mousekeys-set.txt 2>&1; made 0 >> $O/mousekeys.txt
-timeout 20 bash $B/box.sh am cmd cmd network_stack apf wlan0 pause > $O/apf.txt 2>&1; echo "rc $?" >> $O/apf.txt
+timeout 20 $T/own/bin/ahl sandbox am cmd cmd network_stack apf wlan0 pause > $O/apf.txt 2>&1; echo "rc $?" >> $O/apf.txt
 ls -d $H/broker/user/0/io.github.jimbambuli.ahl.mod $H/broker/user_de/0/io.github.jimbambuli.ahl.mod $H/apps/io.github.jimbambuli.ahl.mod/ce $H/apps/io.github.jimbambuli.ahl.mod/de >> $O/uninstall.txt 2>/dev/null
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "step" {print $2}' > $O/list.txt
@@ -72,7 +72,7 @@ chk "ActivityManagerService starts its process through AHL's zygote socket, AOSP
 chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"
 chk "... the system font map is nobody's to write" "grep -q 'MOD font map refused' $O/fonts.txt"
-chk "the reader serves the broker (box.sh reader)" "grep -qx serving $O/reader.txt"
+chk "the reader serves the broker (ahl sandbox reader)" "grep -qx serving $O/reader.txt"
 chk "... the broker's read-only shared memory stays so in the app (RoFd): sealed for writing; written, truncated, opened again and written: refused" \
   "grep -q 'MOD RO fontmap property .* OK\$' $O/rofd.txt && grep -q 'MOD RO fontmap write =e' $O/rofd.txt && grep -q 'MOD RO fontmap ftruncate =e' $O/rofd.txt && grep -q 'MOD RO fontmap reopen-rdwr =e' $O/rofd.txt && grep -q 'MOD RO fontmap reopen-append =e' $O/rofd.txt"
 chk "the app's window has a buffer in SurfaceFlinger" "grep -A1 -E 'Layer \\[[0-9]+\\] .*io.github.jimbambuli.ahl.hello/io.github.jimbambuli.ahl.hello.Main#' $O/sf.txt | grep -qE '^ *visible reason=.*buffer=[0-9]+ frame=[1-9]'"
@@ -89,13 +89,13 @@ chk "no device lock: neither its service nor its controller app (no FEATURE_DEVI
 # init's domains: the device's vendor HALs in those of AOSP's default implementations, as goldfish labels them; no bionic service without one
 chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: their labels in vendor_file_contexts)" "grep -q 'hals: started vendor.hwcomposer-3 .* in u:r:hal_graphics_composer_default:s0' $O/broker.log && grep -q 'hals: started vendor.graphics.allocator .* in u:r:hal_graphics_allocator_default:s0' $O/broker.log && grep -q 'hals: started vendor.keymint-default .* in u:r:hal_keymint_default:s0' $O/broker.log"
 # AHL's ahl_resolv (DnsResolver's host, product system_ext): in netd's domain, as on a device (its log holds warnings alone on a user build: asked by dumpsys)
-timeout 30 bash $B/box.sh am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
+timeout 30 $T/own/bin/ahl sandbox am cmd dumpsys dnsresolver > $O/dnsresolver.txt 2>&1
 chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -q '^NetId: ' $O/dnsresolver.txt"
 chk "no service of /system, /system_ext, /vendor or an APEX without a domain" "! grep -q 'hals: started .*, no domain' $O/broker.log"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 # the night mode on a schedule: its alarm asks DreamManagerService; AOSP applies it when the screen goes off
 { sh uimode night no; sh uimode night custom_schedule; echo "rc $?"; sh uimode time end $(date -d '+3 hours' +%H:%M:%S); echo "rc $?"; sh uimode time start $(date -d '+10 sec' +%H:%M:%S); echo "rc $?"; sleep 12
-  sh input keyevent KEYCODE_SLEEP; for i in $(seq 20); do timeout 60 bash $B/box.sh am cmd dumpsys uimode > $O/uimode.txt 2>&1; grep -q 'mCurUiMode=0x21' $O/uimode.txt && break; sleep 0.5; done
+  sh input keyevent KEYCODE_SLEEP; for i in $(seq 20); do timeout 60 $T/own/bin/ahl sandbox am cmd dumpsys uimode > $O/uimode.txt 2>&1; grep -q 'mCurUiMode=0x21' $O/uimode.txt && break; sleep 0.5; done
   sh input keyevent KEYCODE_WAKEUP; sh uimode night no; } > $O/night.txt 2>&1
 chk "the night mode follows its schedule (cmd uimode night custom_schedule)" "[ \$(grep -c '^rc 0' $O/night.txt) = 3 ] && grep -q 'mComputedNightMode=true' $O/uimode.txt && grep -q 'mCurUiMode=0x21' $O/uimode.txt"
 # many clients of the shell at once (10 connections each session: more than the socket's queue of 50): every one is answered; three rounds of 24, each asking BatteryService with a health HAL update first (a HAL thread each)

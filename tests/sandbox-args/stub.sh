@@ -37,7 +37,7 @@ record() {
     for i in 0 1 2; do echo "  fd $i: ${std[i]}"; done
     [ ${#fds[@]} = 0 ] || printf '  inherits: %s\n' "${fds[@]}" | sort
     # its environment, where it is not cleared
-    case " $* " in *" --clearenv "*) ;; *) sort -z /proc/$$/environ | tr '\n\0' ' \n' | grep -vE '^(_|SHLVL|S_ROLE|OLDPWD)=' | sed 's/^/  env /';; esac
+    case " $* " in *" --clearenv "*) ;; *) sort -z /proc/$$/environ | tr '\n\0' ' \n' | grep -vE '^(_|SHLVL|PWD|S_ROLE|OLDPWD)=' | sed 's/^/  env /';; esac
   } > "$f"
 }
 
@@ -66,7 +66,9 @@ esac
 [ "$N" != bwrap ] || [ -z "$S_ROLE" ] || [ -e /out/forks.$S_ROLE ] || [[ " $* " = *" --socket-path=vtest "* ]] || last_pid > /out/forks.$S_ROLE
 if [ -e /quiet ]; then [ $N != app_process64 ] || last_pid > /out/forks.world
 else   # (what a program starts is recorded there)
-  C=(); for a; do [ "$N" != bwrap ] && [ "$a" = bwrap ] && break; C+=("$a"); done; record "${C[@]}"
+  C=(); case $N in setpriv) ;; ahl_vaapi) C=("$1");; *) for a; do [ "$N" != bwrap ] && [ "$a" = bwrap ] && break; C+=("$a"); done;; esac
+  # (setpriv sets no_new_privs, which everything here has: tests/smoke/newprivs.sh looks; the helper's command for its codec process is run below)
+  [ $N = setpriv ] || record "${C[@]}"
 fi
 
 case $N in
@@ -82,6 +84,8 @@ case $N in
         mkdir -p /app/ahl; for ((n = 2; n < i; n++)); do [[ ${A[n-2]} != --ro-bind || ${A[n]} != /app/ahl/* ]] || ln -sfn "${A[n-1]}" "${A[n]}"; done
         exec "${A[@]:i}" 8>&- 11<&- 12<&-;;
     esac;;
+  ahl_vaapi) [ "$1" = 9 ] || { echo vaapi; exit; }
+    C=(); while [ "$2" != -- ]; do C+=("$2"); shift; done; S_ROLE=$S_ROLE-codec "${C[@]}" < /dev/null; shift 2; exec "$@";;
   setpriv) exec "${A[@]:1}";;
   storagemount) mkdir -p $3/0; while [ "$1" != -- ]; do shift; done; shift; exec "$@";;
   ahl_audio_pulse) [ "$1" != --server ] || { echo "pulseaudio 17"; exit; }; after bwrap; exec "${A[@]}";;
@@ -92,7 +96,6 @@ case $N in
       ahl_gles_version) printf 'version 196610\naep 1\n'; exit;;
     esac
     [ "$1" = 9 ] || { echo "${N#ahl_}"; [ $N != ahl_camera ] || echo "size 1280x720"; exit; }   # a helper asked what the desktop has
-    [ $N != ahl_vaapi ] || after --   # (first the codec process' command)
     after bwrap; exec "${A[@]}";;
   discard) mkdir -p /dev/socket; ln -f /sock /dev/socket/logdw; ln -f /sock /dev/socket/statsdw; exec /usr/bin/sleep 80;;
   derive_classpath) printf 'export BOOTCLASSPATH /apex/a.jar\nexport DEX2OATBOOTCLASSPATH /apex/a.jar\n' > $1;;

@@ -42,7 +42,7 @@ stacks() {
 }
 ( for i in $(seq 1800); do [ -e $O/done ] && break; grep -aq 'TimeCheck timeout' $O/logcat.txt 2>/dev/null && { stacks "TimeCheck"; break; }; sleep 0.1; done ) & TC=$!
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
-sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
+sh() { timeout 120 $T/own/bin/ahl sandbox am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 sh package install -S $(stat -c %s $B/apprun.apk) < $B/apprun.apk > $O/install.txt 2>&1; added $PKG
 sh activity start-activity -W -n $PKG/.Run > $O/start.txt 2>&1
 U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | head -1)
@@ -65,7 +65,7 @@ wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
 for p in $(pgrep -x audioserver); do ours $p && kill -KILL $p; done
 for i in $(seq 300); do [ $(grep -c "IModule/default added by uid 1041" $O/broker.log) = 2 ] && break; sleep 0.1; done
 # AudioService gave the new audioserver its policies again, the app's bus among them
-for i in $(seq 60); do timeout 20 bash $B/box.sh am cmd dumpsys media.audio_policy 2> /dev/null | grep -q "RULE_MATCH_UID $U" && { echo again > $O/bus-again.txt; break; }; sleep 0.5; done
+for i in $(seq 60); do timeout 20 $T/own/bin/ahl sandbox am cmd dumpsys media.audio_policy 2> /dev/null | grep -q "RULE_MATCH_UID $U" && { echo again > $O/bus-again.txt; break; }; sleep 0.5; done
 ( sleep 2; if [ -n "$PA" ]; then inputs > $O/inputs2.json; else pw-cli ls Node > $O/nodes2.txt; fi 2>&1 ) & DUMP=$!
 apprun apptone2 60 ahl_apptone 4 440
 wait $DUMP

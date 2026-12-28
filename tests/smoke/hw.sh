@@ -27,7 +27,7 @@ w 'HW ndk event'
 c set /net/hadess/SensorProxy net.hadess.SensorProxy ProximityNear true; w 'HW unregistered'
 w 'HW location network'; c fix 56.0 12.0 30; w 'HW location network 56.0'
 w 'HW wifi results after scan'
-sh() { bash \$AHL_B/box.sh am cmd cmd "\$@"; }
+sh() { \$AHL_N/bin/ahl sandbox am cmd cmd "\$@"; }
 sh location set-location-enabled false; w 'HW location mode changed: enabled false'; w 'wifi results mode changed'
 c fix 48.0 9.0 30; sleep 1; sh location set-location-enabled true; w 'HW location mode changed: enabled true'
 c set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled false; w 'HW wifi state changed 1'; c set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled true; w 'HW wifi state changed 3'

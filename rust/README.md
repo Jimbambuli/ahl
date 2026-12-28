@@ -1,6 +1,6 @@
 # AHL's own programs of the desktop's side
 
-`base` is what they share, `ahl` the start. A helper of a HAL is a crate and a program of its own (`ahl_NAME`): parts share code, not rights,
+`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a program of its own (`ahl_NAME`): parts share code, not rights,
 and a library of the desktop is loaded where it is needed alone.
 
 ## One way to run
@@ -25,4 +25,4 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
 `cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.
 
-`cargo test`; `cargo clippy --all-targets` and `cargo fmt --check` have nothing to say.
+`cargo test`; `cargo clippy --all-targets` and `cargo fmt --check` have nothing to say. `tests/sandbox-args.sh compare REV`: what a change does to the sandboxes.

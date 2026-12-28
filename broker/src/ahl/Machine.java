@@ -119,7 +119,7 @@ final class Machine {
     /** The card's own memory (vram, i915's local0); else main memory the driver lent it, all there is on an integrated chip. */
     private static boolean own(String region) { return region.startsWith("vram") || region.startsWith("local"); }
 
-    /** The DRM descriptors of the render servers (broker/render-server.sh: each works in its directory, venus or venus-app-UID). */
+    /** The DRM descriptors of the render servers (rust/sandbox/src/render.rs: each works in its directory, venus or venus-app-UID). */
     private static List<Client> scan() {
         List<Client> l = new ArrayList<>();
         String[] pids = new File("/proc").list();

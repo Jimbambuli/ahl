@@ -1,6 +1,6 @@
 /*
  * ahl_vaapi_codec FD: the codec process of the VA-API helper of AHL's Codec2 HAL (protocol ahl_vaapi.h). The helper
- * (vaapi_helper.c) starts it in a sandbox of its own (box.sh) with the control socket at FD; it ends with that, or when idle for AHL_VAAPI_IDLE_MS, so
+ * (vaapi_helper.c) starts it in a sandbox of its own (ahl sandbox) with the control socket at FD; it ends with that, or when idle for AHL_VAAPI_IDLE_MS, so
  * FFmpeg, libva and the GPU driver load only while a codec is in use. Decodes with FFmpeg's VA-API decoders (hardware only,
  * no software path) into the dma-buf of the HAL's graphic block via the video processor; encodes H.264 and HEVC from the
  * HAL's input block, the bitstream going back in a memfd per packet.

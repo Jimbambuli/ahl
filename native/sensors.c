@@ -4,7 +4,7 @@
  *
  *   ahl_sensors                         prints the sensors the desktop has now, one name per line (light, proximity,
  *                                       orientation, magnetic_field, magnetic_field_uncalibrated)
- *   ahl_sensors FD BOOT PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other
+ *   ahl_sensors FD BOOT PROGRAM ARG...  starts PROGRAM (ahl sandbox hal) with one end of a socket pair at FD and serves the other
  *                                       end; BOOT: the names the world started with, separated by spaces
  *
  * iio-sensor-proxy (net.hadess.SensorProxy on the system bus): HasAmbientLight with unit "lux" (LightLevel; a "vendor" unit
