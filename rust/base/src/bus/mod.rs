@@ -280,6 +280,11 @@ impl<K: Clone> Bus<K> {
         self.asked.values().filter_map(|a| a.end).min()
     }
 
+    /// events() has something though the descriptor has not: for a program with several buses, which asks only those that have.
+    pub fn due(&self) -> bool {
+        !self.ready.is_empty() || self.end().is_some_and(|e| e <= Instant::now())
+    }
+
     /// Asks CALL with the arguments BODY (a tuple; `&()`: none); its answer or why there is none comes as Event::Answer with KEY.
     pub fn call(&mut self, key: K, call: Call, body: &(impl serde::Serialize + DynamicType)) {
         if let Err(e) = self.send_call(For::Program(key.clone()), call, body) {

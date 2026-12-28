@@ -23,7 +23,7 @@ use rustix::net::{connect, socket_with, AddressFamily, SocketAddrUnix, SocketFla
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use value::{arguments, string, Out};
 
 const BUS_LIMIT: Duration = Duration::from_secs(10);
@@ -164,10 +164,9 @@ impl Desktop {
         while !self.ended {
             let fds: Vec<_> = [self.broker.as_fd(), self.opened.as_fd()].into_iter().chain(self.buses.values().map(|b| b.as_fd())).collect();
             let ready = wait::any(&fds, self.buses.values().filter_map(|b| b.end()).min()).about("waiting")?;
-            let now = Instant::now();
             let mut events = vec![];
             for ((number, bus), ready) in self.buses.iter_mut().zip(&ready[2..]) {
-                if ready.input || bus.end().is_some_and(|e| e <= now) {
+                if ready.input || bus.due() {
                     events.extend(bus.events().into_iter().map(|e| (*number, e)));
                 }
             }
