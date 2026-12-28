@@ -29,4 +29,7 @@ world_stop
 chk "the tasks lie over each other in the client target (scale $WORLD_SCALE)" "grep -q 'layers in its part of the client target, shown without them' $L"
 chk "the left window has none of the right one's layers ($BL pixels), the right none of the left's ($OR)" "[ $BL = 0 ] && [ $OR = 0 ]"
 chk "the left window has its own as before ($A0, then $OL), the right its own ($BR)" "[ $A0 -gt 1000 ] && [ $((OL * 100)) -ge $((A0 * 98)) ] && [ $((OL * 98)) -le $((A0 * 100)) ] && [ $BR -gt 1000 ]"
+# llvmpipe: no GPU, shared memory
+grep -aqE 'minigbm:.*opened in' $L && ! grep -aqE 'minigbm:.*llvmpipe.*opened in' $L &&
+  chk "the windows' buffers and the client target lie in the GPU's memory, in a layout of its own the desktop takes" "grep -aqE 'client target buffer .* modifier [1-9a-f]' $L"
 world_end

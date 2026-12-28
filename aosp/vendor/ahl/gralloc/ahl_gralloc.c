@@ -499,9 +499,9 @@ static int ahl_bo_import(struct bo *bo, struct drv_import_fd_data *data)
 	}
 	ret = ahl_check_gpu(data);
 	if (ret) {
-		drv_loge("%.4s %ux%u with rows of %u bytes, modifier %llx: no layout of %s\n",
+		drv_loge("%.4s %ux%u with rows of %u bytes: no layout of %s (modifier %llx)\n",
 			 (const char *)&data->format, data->width, data->height, data->strides[0],
-			 (unsigned long long)data->format_modifier, ahl_vk_device_name());
+			 ahl_vk_device_name(), (unsigned long long)data->format_modifier);
 		return ret;
 	}
 
