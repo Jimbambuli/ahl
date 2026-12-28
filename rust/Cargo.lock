@@ -22,6 +22,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahl_desktop"
+version = "1.0.0"
+dependencies = [
+ "base",
+ "rustix",
+ "serde",
+ "zbus",
+]
+
+[[package]]
 name = "ahl_fprint"
 version = "1.0.0"
 dependencies = [

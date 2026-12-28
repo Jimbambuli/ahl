@@ -8,7 +8,7 @@
 # ahl_NAME), so that a library of the desktop is loaded in that one alone. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. Programs of the tests have test in their name.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint"]
+members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop"]
 resolver = "2"
 
 [workspace.package]
