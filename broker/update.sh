@@ -115,7 +115,7 @@ updates_serve() {
   # what was found is about the file it was found with; what was going on has ended
   up_read; s=$(update_self); [ "${UP[self]}" = "$s" ] && [[ ${UP[state]} == @(found|current) ]] || { UP[self]=$s; unset UP[loaded] UP[size]; up_state idle; }
   mkfifo -m 600 $UPDATE_FIFO && exec 3<> $UPDATE_FIFO || return 0
-  while :; do
+  while kill -0 $$ 2> /dev/null; do   # (ahl killed with SIGKILL sends no TERM)
     case $r in
       check) update_run update_check;;
       load) update_run update_load;;

@@ -94,6 +94,8 @@ check_print() {
 checks_serve() {
   local n; set +e; rm -f $CHECK_FIFO $AHL_RUN/check.[0-9]*; mkfifo -m 600 $CHECK_FIFO && exec 3<> $CHECK_FIFO || return 0
   trap 'rm -f $CHECK_FIFO; exit 0' TERM
-  while read -r n <&3; do [[ $n =~ ^[0-9]+$ ]] || continue
+  # (ahl killed with SIGKILL sends no TERM, and the fifo has no end while this one holds it: a look at $$, ahl's own process)
+  while kill -0 $$ 2> /dev/null; do read -r -t 60 n <&3 && [[ $n =~ ^[0-9]+$ ]] || continue
     { check_head; checks; } 3>&- > $AHL_RUN/check.new; mv -f $AHL_RUN/check.new $AHL_RUN/check.$n; done
+  rm -f $CHECK_FIFO
 }
