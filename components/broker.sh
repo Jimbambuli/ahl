@@ -2,7 +2,9 @@
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
-keytext() { hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt data/dbus-names.txt data/desktop; head -2 $JDK/release; }
+# the tree's clang, as Soong takes it
+CLV=$(sed -n 's/^[[:space:]]*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' $X/build/soong/cc/config/global.go 2> /dev/null || true)
+keytext() { echo "clang $CLV"; hashfiles broker tests tools/ndk-symbols.py tools/service-list.py tools/standin-list.py data/system-services.txt data/dbus-names.txt data/desktop; head -2 $JDK/release; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # every service of AOSP's SystemServer is started or named with a reason (data/system-services.txt)
@@ -32,7 +34,7 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/prov/AndroidManifest.xml -I $S/android.jar -o $W/prov.apk   # same dex
   (cd $W/hdex && $JDK/bin/jar -u -M -f $W/hello.apk classes.dex && $JDK/bin/jar -u -M -f $W/prov.apk classes.dex)
   # hello's JNI test library for the ABIs the world runs (A_APP_ABIS), against bionic (AOSP clang, stub libc.so as the NDK's)
-  local CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r574158)/bin/clang BI=$X/bionic/libc a t k; CL="$CL $A_CLANG"
+  local CL=$X/prebuilts/clang/host/linux-x86/$CLV/bin/clang BI=$X/bionic/libc a t k; CL="$CL $A_CLANG"
   for a in $A_APP_ABIS; do IFS=: read a t k <<< $a; mkdir -p $W/lib/$t $W/apk/lib/$a
     $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libc.so -Wl,--version-script=$R/tests/apps/hello/jni/libc.map \
       -o $W/lib/$t/libc.so $R/tests/apps/hello/jni/libc_stub.c
