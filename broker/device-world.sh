@@ -239,10 +239,6 @@ if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
 # the desktop's), else neither: PrintManager.print() gives no job, as on a device without printing
 if grep -q uint32 $V/print; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.software.print" />\n</permissions>\n' > $WP/product/etc/permissions/android.software.print.xml; fi
-# Touch screen: with touch on the desktop's seat now the world has android.hardware.touchscreen (faketouch stays), without a
-# multitouch level; Mutter reports touch only after the first one, so the next start may have it
-if grep -qx touch $V/seat; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.touchscreen" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.touchscreen.xml; fi
 # waits at most $2 s for a socket (the property service makes every domain's views first) and no longer than its server $3 lives
 await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt $2 ] && { [ -z "$3" ] || kill -0 $3 2> /dev/null; }; do sleep 0.01; done
   [ $((SECONDS - t0)) -lt 2 ] || log "$1 after $((SECONDS - t0)) s (load $(cut -d' ' -f1 /proc/loadavg))"; [ -S $1 ]; }

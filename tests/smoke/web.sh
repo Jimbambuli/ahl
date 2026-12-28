@@ -23,13 +23,15 @@ read -r CX CY < <(at link)
 [ -n "$WX" ] && tap_at link "$(at link)"; waitfor 'CLICK link' 10
 dumpsys jobscheduler > $O/jobs.txt 2>&1
 world_stop
-{ applog $P; grep -a 'WEB \|AhlWeb\|chromium.*CLICK\|INPUT \|FOCUS ' $L; } > $O/app.log
+{ applog $P; grep -a 'WEB \|AhlWeb\|chromium.*CLICK\|INPUT \|FOCUS \|MEDIA ' $L; } > $O/app.log
 chk "the app is installed through PackageManagerService, started through ActivityManagerService: its first frame (am start -W)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start-main.txt"
 chk "its page on the desktop: the screenshot has the page's background (#e0f2f1)" "grep -q '^area ' $O/areas.txt"
 chk "a tap into the page's search field focuses it" "grep -q 'FOCUS INPUT' $O/app.log"
 chk "... typed text arrives in the page" "grep -q 'INPUT abc' $O/app.log"
 chk "a swipe scrolls the page" "grep -q 'WEB scroll y=[1-9]' $O/app.log"
 chk "a tap on the link follows it" "grep -q 'CLICK link' $O/app.log"
+chk "the page's media queries: the mouse first, a touch screen of two points beside it ($(grep -m1 -oE 'MEDIA .*touchpoints:[0-9]+' $O/app.log))" \
+  "grep -q 'MEDIA pointer:fine hover:hover any-pointer:fine any-pointer:coarse any-hover:hover touchpoints:2' $O/app.log"
 chk "the renderer is an isolated process of the app" "grep -q 'system zygote: com.android.webview:sandboxed_process[0-9]*:[^ ]* isolated uid 99[0-9]* of $P ' $O/broker.log"
 chk "the provider has no job (its field trials' list is not fetched: aosp/vendor/ahl/webview)" "[ -s $O/jobs.txt ] && ! grep -q 'JOB .* com.android.webview/' $O/jobs.txt"
 world_end

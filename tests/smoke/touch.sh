@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "touch": the desktop's touch screen for an app (wl_touch), test session as gesture.sh (KWin fake input, or Mutter remote desktop); app gesturetest logs GEST lines.
-# The touch screen exists only once the seat has touch; a tap is DOWN/UP at the click's point with the compositor's time; two fingers give POINTER_DOWN/UP and scaling; KWin cancel gives ACTION_CANCEL; Mutter's bridge band is not Android's; mouse/Ctrl+wheel gestures go on; "mouse as touch" makes the left button a finger beside the mouse, from the start for a game, the user's choice before that; touchscreen feature only for a world started while the seat has touch, faketouch always.
+# The touch screen exists only once the seat has touch; a tap is DOWN/UP at the click's point with the compositor's time; two fingers give POINTER_DOWN/UP and scaling; KWin cancel gives ACTION_CANCEL; Mutter's bridge band is not Android's; mouse/Ctrl+wheel gestures go on; "mouse as touch" makes the left button a finger beside the mouse, from the start for a game, the user's choice before that; the features touchscreen, its .multitouch and faketouch and Configuration's finger in every world, with touch on the seat or not; an app's page (Desk) with Tab, Ctrl+Tab, hover, right click and a selection by the mouse.
 # usage: touch.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.gesturetest
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "touch.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -70,7 +70,7 @@ waitfor 'GEST *: onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
 before=$(grep -c "name='AHL Wayland touch screen'" $L)   # the seat has no touch yet (KWin: no fake input client; Mutter: no touch yet)
-# the world's hardware features at its start: no touchscreen without touch on the seat
+# the world's hardware features without touch on the seat: the mouse drives a touch screen in every world
 sh package list features > $O/features.txt 2>&1; sh activity get-config > $O/config1.txt 2>&1; $T/own/bin/ahl_seat > $O/seat-before.txt 2>&1
 # KWin: one fake-input client for the whole test (the seat keeps touch while it is there)
 [ $C = kwin ] && { $F at 5 5 > $O/fakein-bad.txt 2>&1; BAD=$?; }   # (no step of fakein)
@@ -92,6 +92,17 @@ if [ -n "$Hh" ]; then
   [ $C = mutter ] && { mark; input tdown 0 $((X - 6)) $CY sleep 80 tup 0 sleep 300; keep shadow; }        # the band beside the window
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click2                # the mouse after the touches
   mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep zoom                       # Ctrl + wheel: the gesture fingers
+  # a page with an action bar, buttons and text, by keyboard and mouse
+  mark; input key 32 1 sleep 40 key 32 0; waitfor 'GEST *: desk ready' 20; sleep 1
+  place() { grep -a "GEST *: place $1 " $L | tail -1 | sed 's/.*: place [a-z]* //'; }
+  read -r SX SY _ < <(place surface); at() { read -r a b c d < <(place $1); echo $((X + a - SX + c * $2 / 100)) $((Y + b - SY + d / 2)); }   # NAME PERCENT of its width
+  if [ -n "$SX" ] && [ -n "$(place words)" ]; then
+    a=(); for i in 1 2 3 4 5 6; do a+=(key 15 1 sleep 40 key 15 0 sleep 200); done; input "${a[@]}"; keep dtab; shot desk
+    mark; input key 29 1 sleep 40 key 15 1 sleep 40 key 15 0 sleep 40 key 29 0 sleep 300; keep dcluster
+    mark; input abs $(at first 50) sleep 300 abs $(at second 50) sleep 300; keep dhover
+    mark; input btn 273 1 sleep 60 btn 273 0 sleep 500; keep dright; input key 1 1 sleep 40 key 1 0 sleep 500
+    mark; a=(abs $(at words 5) sleep 200 btn 272 1 sleep 60); for i in 20 40 60 80 95; do a+=(abs $(at words $i) sleep 40); done; input "${a[@]}" btn 272 0 sleep 300; keep dselect
+  fi
   # the app's setting "mouse as touch" (next start): the left button a finger, all else the mouse's
   shell config get $P > $O/config-default.txt 2>&1
   shell config put $P mouse 1 > $O/config-mouse.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1; shell start $P > $O/start2.txt 2>&1
@@ -131,7 +142,7 @@ if [ $C = kwin ]; then   # the seat loses touch: the fake input client ends
 fi
 
 world_end; BW1=$BW
-if [ $C = kwin ]; then   # a world that starts while the seat has touch (a fake input client again): the feature touchscreen
+if [ $C = kwin ]; then   # a world that starts while the seat has touch (a fake input client again): the same features
   $F abs 800 700 hold > $O/fakein-hold2.txt 2>&1 & FH=$!; sleep 1
   world 2; sh package list features > $O/features2.txt 2>&1; sh activity get-config > $O/config2.txt 2>&1; world_end 2
 fi
@@ -207,13 +218,21 @@ chk "the default: off for an app, on for a game (its category), as the settings 
 chk "... the game's left button is a finger from the start ($(seq_ game))" "seq_ game | grep -q 'Df Uf' && ! seq_ game | grep -q Dm"
 chk "... a swipe with it in the game: one finger down, on its way and up, 200 px to the left ($(swipe gswipe))" "swipe gswipe | awk '{exit !(\$1 >= 5 && \$2 > -201 && \$2 < -199)}' && seq_ gswipe | grep -qE 'h-m Df Uf h\\+m' && ! grep -qE '^touch .* mouse' $O/gswipe.txt"
 chk "... the user's choice goes before it: off, the mouse ($(seq_ game0))" "grep -qx 'mouse_touch=false' $O/config-game0.txt && grep -qx 'mouse=0' $O/config-game0.txt && seq_ game0 | grep -q 'Dm Um' && ! seq_ game0 | grep -q Df"
-chk "the world's features at a start without touch on the seat: faketouch, no touchscreen (the seat helper: '$(cat $O/seat-before.txt)')" \
-  "grep -qx 'feature:android.hardware.faketouch' $O/features.txt && ! grep -q '^feature:android.hardware.touchscreen' $O/features.txt && grep -q '^scale ' $O/seat-before.txt && ! grep -qx touch $O/seat-before.txt"
+# FILE: the touch features, sorted
+touchfeatures() { sed -n 's/^feature:android\.hardware\.\([a-z]*touch.*\)/\1/p' $O/$1.txt 2>/dev/null | sort | tr '\n' ' '; }
+all="faketouch touchscreen touchscreen.multitouch "
+chk "the world's features at a start without touch on the seat: faketouch, touchscreen, gestures of two fingers, no more ($(touchfeatures features); the seat helper: '$(cat $O/seat-before.txt)')" \
+  "[ '$(touchfeatures features)' = '$all' ] && grep -q '^scale ' $O/seat-before.txt && ! grep -qx touch $O/seat-before.txt"
 chk "... the seat helper once the seat has touch: '$(cat $O/seat-after.txt 2>/dev/null)'" "grep -qx touch $O/seat-after.txt"
-[ $C = kwin ] && chk "a world that starts while the seat has touch: the feature touchscreen, faketouch beside it, no multitouch level" \
-  "grep -qx 'feature:android.hardware.touchscreen' $O/features2.txt && grep -qx 'feature:android.hardware.faketouch' $O/features2.txt && ! grep -q '^feature:android.hardware.touchscreen.multitouch' $O/features2.txt"
-chk "Configuration.touchscreen as the features: notouch with the mouse alone$([ $C = kwin ] && echo ', finger with a touch screen')" \
-  "grep -q -- '-notouch-' $O/config1.txt && { [ $C != kwin ] || grep -q -- '-finger-' $O/config2.txt; }"
+[ $C = kwin ] && chk "a world that starts while the seat has touch: the same ($(touchfeatures features2))" "[ '$(touchfeatures features2)' = '$all' ]"
+chk "Configuration.touchscreen: finger, with the mouse alone$([ $C = kwin ] && echo ' and with a touch screen')" \
+  "grep -q -- '-finger-' $O/config1.txt && { [ $C != kwin ] || grep -q -- '-finger-' $O/config2.txt; }"
+chk "Tab goes through a page's buttons and text, shown (no touch mode), and passes over the action bar as AOSP does with a touchscreen ($(sed -n 's/^focus \([a-z]*\) .*/\1/p' $O/dtab.txt 2>/dev/null | tr '\n' ' '))" \
+  "[ \$(grep -xE 'focus (first|second|words) touchmode false' $O/dtab.txt | sort -u | wc -l) = 3 ] && ! grep -q '^focus bar' $O/dtab.txt"
+chk "... Ctrl + Tab goes to the action bar ($(grep -m1 '^focus' $O/dcluster.txt))" "grep -qx 'focus bar touchmode false' $O/dcluster.txt"
+chk "... the mouse hovers over a button" "grep -q '^hover first ACTION_HOVER_ENTER' $O/dhover.txt && grep -q '^hover first ACTION_HOVER_EXIT' $O/dhover.txt"
+chk "... its right button opens a context menu" "grep -qx 'context menu of second' $O/dright.txt"
+chk "... a drag with it selects text ($(grep '^selection' $O/dselect.txt | tail -1))" "grep -q '^selection' $O/dselect.txt"
 [ $C = kwin ] && chk "the test's input refuses a step it does not know ($(cat $O/fakein-bad.txt))" "[ '$BAD' = 2 ]"
 chk "no crash, no error of the input reader" "! grep -aqE 'FATAL EXCEPTION|Fatal signal|InputReader.*(error|Error)' $L"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW1 > /dev/null && ! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"

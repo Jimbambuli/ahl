@@ -6,5 +6,6 @@
 <p><input data-ahl=search placeholder="type here"></p>
 <p><input type=file data-ahl=file accept="text/plain" onchange="var f=this.files[0],r=new FileReader();r.onload=function(){console.log('FILE '+f.name+' '+r.result.trim())};r.readAsText(f)"></p>
 <p><a data-ahl=dl href="#">Download</a></p>
-<script>for (var i = 1; i <= 40; i++) document.write('<div class=r>row ' + i + '</div>');</script>
+<script>for (var i = 1; i <= 40; i++) document.write('<div class=r>row ' + i + '</div>');
+console.log('MEDIA' + ['pointer:fine', 'pointer:coarse', 'hover:hover', 'any-pointer:fine', 'any-pointer:coarse', 'any-hover:hover'].filter(q => matchMedia('(' + q + ')').matches).map(q => ' ' + q).join('') + ' touchpoints:' + navigator.maxTouchPoints);</script>
 <h2 id=two>Two</h2></body></html>

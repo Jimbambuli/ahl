@@ -446,12 +446,16 @@ The desktop's touch screen is its seat's `wl_touch`: the composer's bridge hands
 
 | A device | Here |
 |---|---|
-| `android.hardware.touchscreen` where the device has one | where the desktop's seat has touch when the world starts (`device-world.sh`: the seat helper `native/seat.c`, `ahl_seat`), as the sensors' features; a touch screen that comes later is there for the apps, its feature with the next start |
-| `.multitouch`, `.multitouch.distinct`, `.multitouch.jazzhand` by the screen's points | none: `wl_touch` does not say how many points the screen has, and the kernel's devices are not the world's (no feature made up) |
-| `android.hardware.faketouch` | on every desktop (the pointer drives the world's touch screen device) |
+| `android.hardware.touchscreen` and `Configuration.TOUCHSCREEN_FINGER` where the device has a touch screen; with a mouse alone neither (CDD 7.2.4) | on every desktop, a deliberate deviation: every world has a touch screen the mouse drives ("AHL Wayland gestures": the left button as a finger, Ctrl + wheel as two fingers). Without the feature some apps take the desktop for a television |
+| `.multitouch` (gestures of two fingers) | on every desktop: Ctrl + wheel |
+| `.multitouch.distinct`, `.multitouch.jazzhand` by the screen's points | none: the mouse's two fingers move together, `wl_touch` does not say how many points the desktop's screen has, and the kernel's devices are not the world's (no feature made up); an app gets up to ten points all the same |
+| `android.hardware.faketouch` | on every desktop, beside the touchscreen as on a device |
 
-Mutter gives its seat touch only with the first touch of its session (KWin while a touch device is there): a GNOME session
-whose touch screen has not been touched yet starts the world without the feature (part touchmutter).
+What AOSP does differently with the feature: Tab passes over an action bar or toolbar (`touchscreenBlocksFocus`), Ctrl + Tab
+goes to it; the share sheet opens collapsed.
+
+Mutter gives its seat touch only with the first touch of its session (KWin while a touch device is there): "AHL Wayland touch
+screen" comes with it (part touchmutter).
 
 ## No HAL at all: an app's own log
 
