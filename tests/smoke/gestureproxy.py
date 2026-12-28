@@ -95,9 +95,10 @@ class Conn:
         self.serial += 1
         if what == "tap":
             x, y, major, minor = (fixed(w) for w in words[2:6])
-            for op, args in ((0, struct.pack("<IIIiII", self.serial, t, self.surface, 77, x, y)), (5, struct.pack("<iII", 77, major, minor)), (3, b""),
-                             (1, struct.pack("<IIi", self.serial + 1, t + 40, 77)), (3, b"")):
-                send(self.c, struct.pack("<II", oid, (8 + len(args)) << 16 | op) + args, [])
+            # a frame's events in one write, as a compositor's flush: the client reports what a round brought
+            for frame in (((0, struct.pack("<IIIiII", self.serial, t, self.surface, 77, x, y)), (5, struct.pack("<iII", 77, major, minor)), (3, b"")),
+                          ((1, struct.pack("<IIi", self.serial + 1, t + 40, 77)), (3, b""))):
+                send(self.c, b"".join(struct.pack("<II", oid, (8 + len(args)) << 16 | op) + args for op, args in frame), [])
             self.serial += 1
             print("sent " + " ".join(words), flush=True); return True
         if what == "begin": op, args = 0, struct.pack("<IIII", self.serial, t, self.surface, int(words[2]))
