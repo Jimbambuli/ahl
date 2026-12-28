@@ -1,0 +1,112 @@
+kernel_api: run a guest's execveat of a path through the host's execve
+
+The execve() of Android 17 QPR2's bionic is execveat(AT_FDCWD, path, argv, envp, 0). Emulated as a
+raw system call it leaves out the host's libc, which execve of the guest went through before; a
+preloaded library that answers for execve() no longer saw it. Without a directory and flags both
+calls are the same.
+
+diff --git a/kernel_api/arm64/syscall_abi_test.cc b/kernel_api/arm64/syscall_abi_test.cc
+index 86b1d337b1fb2addb70a9302c6f1c6ffd8bd2994..5191643c54f28355a35dfaad7d8a5daf761d421c 100644
+--- a/kernel_api/arm64/syscall_abi_test.cc
++++ b/kernel_api/arm64/syscall_abi_test.cc
+@@ -16,7 +16,9 @@
+ 
+ #include "gtest/gtest.h"
+ 
++#include <fcntl.h>
+ #include <sys/syscall.h>
++#include <sys/wait.h>
+ #include <unistd.h>
+ 
+ #include <cerrno>
+@@ -33,8 +35,14 @@ namespace {
+ 
+ constexpr uint64_t kArm64NrPrctl = 167;
+ constexpr uint64_t kArm64NrGettid = 178;
++constexpr uint64_t kArm64NrExecveat = 281;
+ 
+-int64_t Syscall(uint64_t x8, uint64_t arg0 = 0, uint64_t arg1 = 0) {
++int64_t Syscall(uint64_t x8,
++                uint64_t arg0 = 0,
++                uint64_t arg1 = 0,
++                uint64_t arg2 = 0,
++                uint64_t arg3 = 0,
++                uint64_t arg4 = 0) {
+   ThreadState state{};
+   std::unique_ptr<GuestThread, decltype(&GuestThread::Destroy)> guest_thread(
+       GuestThread::CreateForTest(&state), GuestThread::Destroy);
+@@ -42,6 +50,9 @@ int64_t Syscall(uint64_t x8, uint64_t arg0 = 0, uint64_t arg1 = 0) {
+   state.cpu.x[8] = x8;
+   state.cpu.x[0] = arg0;
+   state.cpu.x[1] = arg1;
++  state.cpu.x[2] = arg2;
++  state.cpu.x[3] = arg3;
++  state.cpu.x[4] = arg4;
+   RunGuestSyscall(&state);
+   return static_cast<int64_t>(state.cpu.x[0]);
+ }
+@@ -60,6 +71,37 @@ TEST(Arm64SyscallAbiTest, TaggedAddressAbiStaysOff) {
+   EXPECT_EQ(Syscall(kArm64NrPrctl, kSetTaggedAddrCtrl, 1), -EINVAL);
+ }
+ 
++// The execve() of Android 17 QPR2's bionic is execveat(AT_FDCWD, path, argv, envp, 0), its
++// fexecve() execveat(fd, "", argv, envp, AT_EMPTY_PATH).
++TEST(Arm64SyscallAbiTest, ExecveatRunsProgram) {
++  int fd = open("/bin/sh", O_RDONLY | O_CLOEXEC);
++  ASSERT_GE(fd, 0);
++  const struct {
++    int dirfd;
++    const char* path;
++    int flags;
++  } kCases[] = {{AT_FDCWD, "/bin/sh", 0}, {fd, "", AT_EMPTY_PATH}};
++  for (const auto& c : kCases) {
++    pid_t pid = fork();
++    ASSERT_GE(pid, 0);
++    if (pid == 0) {
++      const char* argv[] = {"sh", "-c", "exit $CODE", nullptr};
++      const char* envp[] = {"CODE=42", nullptr};
++      Syscall(kArm64NrExecveat,
++              static_cast<int64_t>(c.dirfd),
++              reinterpret_cast<uint64_t>(c.path),
++              reinterpret_cast<uint64_t>(argv),
++              reinterpret_cast<uint64_t>(envp),
++              c.flags);
++      _exit(1);
++    }
++    int status;
++    ASSERT_EQ(waitpid(pid, &status, 0), pid);
++    EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 42) << c.path << " " << status;
++  }
++  close(fd);
++}
++
+ }  // namespace
+ 
+ }  // namespace berberis
+diff --git a/kernel_api/exec_emulation.cc b/kernel_api/exec_emulation.cc
+index d2d44a9ce6fb3946b6dc38884fbf00578d982794..cf928ec8bfbb544463221c91b5e973739771f1e1 100644
+--- a/kernel_api/exec_emulation.cc
++++ b/kernel_api/exec_emulation.cc
+@@ -16,6 +16,9 @@
+ 
+ #include "berberis/kernel_api/exec_emulation.h"
+ 
++// region digitalis
++#include <fcntl.h>  // AT_FDCWD
++// endregion
+ #include <sys/syscall.h>
+ #include <unistd.h>
+ 
+@@ -122,6 +125,12 @@ int ExecveatForGuest(int dirfd,
+                      char* const argv[],
+                      char* const envp[],
+                      int flags) {
++  // region digitalis
++  // bionic's execve() is this: take the way of ExecveForGuest(), through the host's libc.
++  if (dirfd == AT_FDCWD && flags == 0) {
++    return ExecveForGuest(pathname, argv, envp);
++  }
++  // endregion
+   ScopedMmap new_envp;
+   return syscall(__NR_execveat, dirfd, pathname, argv, MangleGuestEnvp(&new_envp, envp), flags);
+ }

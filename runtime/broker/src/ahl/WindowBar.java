@@ -162,14 +162,14 @@ final class WindowBar {
             if (h == 0) { wct.removeInsetsSource(t, OWNER, 0, type); continue; }
             // an app's content below the caption, as WMShell's for an app that does not ask for a transparent caption
             int flags = type == WindowInsets.Type.captionBar() ? InsetsSource.FLAG_FORCE_CONSUMING | InsetsSource.FLAG_FORCE_CONSUMING_OPAQUE_CAPTION_BAR : 0;
-            wct.addInsetsSource(t, OWNER, 0, type, Insets.of(0, h, 0, 0), null, flags);
+            wct.addInsetsSource(t, OWNER, 0, type, Insets.of(0, h, 0, 0), (Rect[]) null, flags);
         }
     }
     private static void navInsets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h) {
         // as NavigationBar.getInsetsFrameProvider for button navigation (no gesture handler: no systemGestures at the sides)
         for (int type : new int[] {WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement(), WindowInsets.Type.mandatorySystemGestures()}) {
             if (h == 0) wct.removeInsetsSource(t, OWNER, 1, type);
-            else wct.addInsetsSource(t, OWNER, 1, type, Insets.of(0, 0, 0, h), null, 0);
+            else wct.addInsetsSource(t, OWNER, 1, type, Insets.of(0, 0, 0, h), (Rect[]) null, 0);
         }
     }
 

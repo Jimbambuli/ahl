@@ -1,26 +1,218 @@
-2026-03 CVE-2024-43766 high contained: packages/modules/Bluetooth the flag is gone
-2026-03 CVE-2025-32313 high contained: frameworks/base has the change of 283bef4b2546; frameworks/base has the change of 59c15187e7ee
-2026-03 CVE-2025-48544 high contained: MediaProvider no longer reads INCLUDED_DEFAULT_DIRECTORIES from the extras
-2026-03 CVE-2025-48567 high contained: packages/providers/MediaProvider the flag and the sanitization are there
-2026-03 CVE-2025-48574 high contained: frameworks/base has the change of 1cfd8237b5a8
-2026-03 CVE-2025-48577 high contained: frameworks/base KeyguardViewMediator already checks the user
-2026-03 CVE-2025-48578 high contained: packages/providers/MediaProvider has the change of 7ea0a039ec32
-2026-03 CVE-2025-48579 high contained: packages/providers/MediaProvider has the change of 7ea0a039ec32
-2026-03 CVE-2025-48582 high contained: packages/providers/MediaProvider has the change of 1b7d4ce446d1
-2026-03 CVE-2025-48585 high contained: packages/modules/Profiling enforceCallerMatchesPackageName is there
-2026-03 CVE-2025-48587 high contained: packages/modules/Profiling the trigger type is checked
-2026-03 CVE-2025-48602 high contained: frameworks/base has the change of c69e16c3efda
-2026-03 CVE-2025-48609 high contained: packages/providers/TelephonyProvider the path is checked already
-2026-03 CVE-2025-48619 high contained: frameworks/base has the change of 31e77d73c5e6
-2026-03 CVE-2025-48631 critical contained: frameworks/base has the change of d6df825fda3a
-2026-03 CVE-2025-48634 high contained: frameworks/base has the change of d550a457e65c
-2026-03 CVE-2026-0006 critical contained: external/libopenapv libopenapv is 0.2.0.1
-2026-03 CVE-2026-0012 high contained: frameworks/base the same line is there
-2026-06 CVE-2025-48581 high contained: system/apex has the change of 117f34be6322
-2026-06 CVE-2025-48616 high contained: frameworks/base mUpdateMonitor.isUserInLockdown is used
-2026-06 CVE-2025-48648 high contained: frameworks/base has the change of 3bbdaf62767b; frameworks/base has the change of b88956f3198d; frameworks/base has the change of fd6f923dc9c2
-2026-06 CVE-2026-0045 high contained: packages/modules/Bluetooth the flag is there and enabled in bp4a
-2026-06 CVE-2026-0050 high contained: packages/modules/Bluetooth reboke_permission_on_unbond is there and enabled in bp4a
-2026-09 CVE-2026-28609 high covered: the bulletin names no commit, so this is a conclusion: frameworks/av f3bd2850bafd (its patch is here), the only change of the media extractors in that release without a CVE and not needed by Android 17. LineageOS counts the CVE as fixed and took no security change of frameworks/av that is not here
-2026-09 CVE-2026-28636 high covered: the bulletin names no commit, so this is a conclusion: android-security-16.0.0_r11 changes DocumentsUI in two places, both are here (9f2d3f09f8fd, 0c8b7870ece9). LineageOS counts the CVE as fixed before September and has the same two and no other
-2026-11 CVE-2026-28621 high contained: packages/services/Telecomm has the change of a87be58dc77a
+2026-09 CVE-2026-28664 high contained: art has the change of 70be2043e6db
+2026-09 CVE-2026-49932 critical contained: frameworks/base has the change of 1c37e9ef69ea
+2026-09 CVE-2025-48564 high contained: frameworks/base has the change of 323c8b968a88
+2026-09 CVE-2025-48566 high contained: frameworks/base has the change of 323c8b968a88
+2026-09 CVE-2026-28594 high contained: system/core has 12 of the 13 lines of 6297cab2c921
+2026-09 CVE-2026-28599 high contained: frameworks/base has the change of ee7ea482d39e
+2026-09 CVE-2026-28612 high contained: frameworks/base has 22 of the 28 lines of a2f24fcecabd
+2026-09 CVE-2026-28614 high contained: frameworks/base has the change of 7e25b93a1faa
+2026-09 CVE-2026-28620 high contained: both callers grant only the URIs that caller and creator may grant (NeededUriGrants.retainAll) (frameworks/base has 3 of the 15 lines of 8df772fb59b4)
+2026-09 CVE-2026-28631 high contained: frameworks/base has the change of 323c8b968a88
+2026-09 CVE-2026-28650 high contained: frameworks/base has the change of 236258a3e304
+2026-09 CVE-2026-28655 high contained: frameworks/base has the change of 56f83ee5f1f5
+2026-09 CVE-2026-28657 high contained: frameworks/base has the change of 7d46aaa9199b
+2026-09 CVE-2026-28658 high contained: frameworks/base has the change of 31e7981c9d23
+2026-09 CVE-2026-28663 high contained: frameworks/base has the change of b8e217c4e6cd
+2026-09 CVE-2026-45518 high contained: frameworks/base has the change of 5a73367d5b3a
+2026-09 CVE-2026-45528 high contained: frameworks/base has the change of 43ef4a09e448
+2026-09 CVE-2026-49887 high contained: frameworks/base has the change of 110da4cfe2a8
+2026-09 CVE-2026-28602 high contained: frameworks/base has the change of 4b3bf7fb29ec
+2026-09 CVE-2026-45521 high contained: frameworks/base has the change of 03988cf95e56
+2026-09 CVE-2026-55290 high contained: frameworks/base has 21 of the 22 lines of 7e42d365a0c2
+2026-09 CVE-2026-28584 high contained: frameworks/base has the change of 89e9c4b37577
+2026-09 CVE-2026-28633 high contained: frameworks/base has the change of 4c5500a0d604
+2026-09 CVE-2026-45527 high contained: frameworks/av has the change of 1e00537f8f43
+2026-09 CVE-2026-28604 critical contained: packages/modules/adb has 28 of the 29 lines of fdbd8a5f26c5
+2026-09 CVE-2026-28618 critical contained: external/libopenapv has the change of 7c797fcb63c8
+2026-09 CVE-2026-28639 critical contained: packages/modules/Nfc has the change of 9f4efdd67acb
+2026-09 CVE-2026-28662 critical contained: external/wpa_supplicant_8 has the change of b8d36c897dde
+2026-09 CVE-2026-49882 critical contained: packages/modules/Nfc has 9 of the 10 lines of 19fc329133fe
+2026-09 CVE-2026-49884 critical contained: packages/modules/Nfc has 9 of the 10 lines of 19fc329133fe
+2026-09 CVE-2026-49919 critical contained: external/freetype has the change of 65f3c6ba20e7
+2026-09 CVE-2026-33636 critical contained: external/libpng has the change of 7d98050ef8d9
+2026-09 CVE-2026-45515 critical contained: packages/modules/Bluetooth has 23 of the 25 lines of 3b78dbef3ec6
+2026-09 CVE-2026-45531 critical contained: external/exfatprogs has the change of 5ec5ede9ba50
+2026-09 CVE-2026-49879 critical contained: packages/modules/Nfc has the change of 442e948e4be2
+2026-09 CVE-2026-49918 critical contained: external/libcupsfilters has the change of 5c0e5bf182a5
+2026-09 CVE-2026-49927 critical contained: external/libppd has the change of 6ce8492f2566
+2026-09 CVE-2026-55277 critical contained: packages/modules/Nfc has the change of 8181cc81e300
+2026-09 CVE-2026-55285 critical contained: hardware/nxp/secure_element has the change of addc064ca4ec
+2026-09 CVE-2026-58823 critical contained: hardware/st/nfc has 13 of the 14 lines of 8a18f3300dd5
+2026-09 CVE-2026-28653 critical contained: the number of blocks is checked in 32 bits (packages/modules/Nfc has 8 of the 10 lines of e55c93242c56)
+2026-09 CVE-2026-49926 critical contained: external/libjxl has 0 of the 0 lines of 069d75c482c7
+2026-09 CVE-2026-55256 critical contained: development has the change of 21dbe0e7ba1f
+2026-09 CVE-2026-58822 high contained: external/freetype has the change of 4321c90fc79e
+2026-09 CVE-2025-48565 high contained: frameworks/base has the change of 323c8b968a88
+2026-09 CVE-2026-28600 high contained: packages/apps/Settings has the change of d1db7e8d9994
+2026-09 CVE-2026-28603 high contained: packages/apps/Settings has the change of a3cbe8fbf286
+2026-09 CVE-2026-28606 high contained: packages/modules/Bluetooth has the change of 1b0d684402b2
+2026-09 CVE-2026-28624 high contained: packages/apps/Settings has 19 of the 20 lines of d800aed5a84f
+2026-09 CVE-2026-28634 high contained: handleUssdRequest checks the subscription's user (packages/services/Telephony has 2 of the 4 lines of 5ef227b0a2f7)
+2026-09 CVE-2026-28668 high contained: bionic has the change of 48a7e3362ff9
+2026-09 CVE-2026-45520 high contained: packages/apps/Settings has the change of 759e75cec1c1
+2026-09 CVE-2026-49881 high contained: packages/services/Telecomm has 0 of the 0 lines of 668eb07260ec
+2026-09 CVE-2026-49913 high contained: hardware/interfaces has the change of d9f6b94ba0f0
+2026-09 CVE-2026-55294 high contained: external/libhevc has the change of 9aa38f2733f4
+2026-09 CVE-2026-28581 high contained: packages/services/Telecomm has 10 of the 12 lines of c1104b6c1bbe
+2026-09 CVE-2026-28582 high contained: packages/apps/Settings has the change of 642944e4c4e6
+2026-09 CVE-2026-28622 high contained: MediaProvider takes LATITUDE and LONGITUDE out of a query another way (columnsToFilter) (packages/providers/MediaProvider has 8 of the 25 lines of 43a7df8794a8)
+2026-09 CVE-2026-28623 high contained: there is no class BleRssiRangingCapabilities any more (packages/modules/Uwb has 3 of the 5 lines of 5dbf65f08b16)
+2026-09 CVE-2026-28630 high contained: packages/apps/ContactsPicker has the change of f44519d86b51
+2026-09 CVE-2026-28638 high contained: packages/providers/MediaProvider has the change of 11009f3800f9
+2026-09 CVE-2026-28652 high contained: packages/modules/Uwb has the change of 3be00374c294
+2026-09 CVE-2026-28671 high contained: packages/providers/MediaProvider has the change of 87beb3978b6a
+2026-09 CVE-2026-45517 high contained: packages/providers/MediaProvider has the change of 50d220c204df
+2026-09 CVE-2026-45519 high contained: packages/providers/MediaProvider has the change of 50d220c204df
+2026-09 CVE-2026-45525 high contained: packages/providers/MediaProvider has the change of 21270fd56118
+2026-09 CVE-2026-49895 high contained: external/wpa_supplicant_8 has the change of 14398e6a6663
+2026-09 CVE-2026-28617 high contained: packages/modules/Wifi has the change of 9b1148745f6b
+2026-10 CVE-2026-58865 critical contained: frameworks/base has the change of 60f9d9a0bcac
+2026-10 CVE-2026-55270 high contained: an in-call MMI code is only run without the callback of an USSD request (frameworks/opt/telephony has 0 of the 6 lines of ee04a37583c0)
+2026-10 CVE-2026-58815 high contained: frameworks/av has the change of aff9120ec0b8
+2026-10 CVE-2026-58841 high contained: frameworks/base has the change of 3184e06e737a
+2026-10 CVE-2026-58854 high contained: frameworks/av has the change of 183c2e3a4198
+2026-10 CVE-2026-58856 high contained: the deprecated stream splitter is gone
+2026-10 CVE-2026-58834 high contained: frameworks/base has 10 of the 12 lines of f4e7001b21fb
+2026-10 CVE-2026-55269 critical contained: packages/modules/Bluetooth has the change of 6effdf3d7c13
+2026-10 CVE-2026-55280 critical contained: packages/modules/Nfc has the change of d6cb6aefb127
+2026-10 CVE-2026-58835 critical contained: the length of the property limits the UUIDs (packages/modules/Bluetooth has 0 of the 2 lines of 91bef351ef64)
+2026-10 CVE-2026-58880 critical contained: packages/modules/Bluetooth has 3 of the 7 lines of af2fe681d88d
+2026-10 CVE-2026-49933 critical contained: packages/modules/Bluetooth has 7 of the 12 lines of 3d959c922924
+2026-10 CVE-2026-55265 critical covered: the bulletin names no commit; Android 17 QPR2 states the patch level 2026-12-01, which has all of the bulletins before it
+2026-10 CVE-2026-49878 high contained: external/wpa_supplicant_8 has the change of d131540379d6
+2026-10 CVE-2026-45513 high contained: packages/modules/Nfc has the change of 2db7814d87ba
+2026-10 CVE-2026-49880 high contained: packages/modules/Nfc has 29 of the 33 lines of 4f214cca6dff
+2026-10 CVE-2026-49885 high contained: packages/modules/Nfc has the change of 9c0ae67d8733
+2026-10 CVE-2026-55286 high contained: hardware/st/nfc has the change of bbb2d21c4d50
+2026-10 CVE-2026-28667 high contained: packages/modules/Nfc has the change of 144b34ba8906
+2026-10 CVE-2026-45516 high contained: external/freetype has the change of 285b264bf272
+2026-10 CVE-2026-45524 high contained: packages/modules/Wifi has the change of 78ed57915792
+2026-10 CVE-2026-49937 high contained: system/libfmq has the change of 3aa82fe2d0a8
+2026-10 CVE-2026-55266 high contained: system/libufdt has the change of 8dfd47aab1f2
+2026-10 CVE-2026-55279 high contained: system/fs/fs_mgr has the change of 666f09f0529c
+2026-10 CVE-2026-58859 high contained: packages/modules/Telephony has the change of e04c40c70a08
+2026-11 CVE-2026-58988 high contained: hardware/interfaces, packages/modules/NeuralNetworks has the change of 57799ae4ca29, 9a9f4ef03afb, b02791acf0b9, fd82052d2c13
+2026-11 CVE-2026-58868 critical contained: frameworks/av has the change of 3419fbb558c4, a8475208ed49
+2026-11 CVE-2026-58857 high contained: frameworks/av has 108 of the 109 lines of f103cdde766d; frameworks/av has 83 of the 87 lines of 0031ce0a8891
+2026-11 CVE-2025-22424 high contained: frameworks/base, packages/modules/IntentResolver has the change of 02fc7472ebb2, c132c70ec855, e4b1a233fb17
+2026-11 CVE-2025-22426 high contained: frameworks/base, packages/modules/IntentResolver has the change of 02fc7472ebb2, c132c70ec855, e4b1a233fb17
+2026-11 CVE-2025-22442 high contained: frameworks/base has 62 of the 66 lines of 0cd322056222; frameworks/base has 66 of the 69 lines of 79dd06a8c17c
+2026-11 CVE-2026-28588 high contained: frameworks/base has 34 of the 35 lines of 250af57de977; frameworks/base has 34 of the 35 lines of 8785e148ca82
+2026-11 CVE-2026-45514 high contained: frameworks/base has the change of 4d1f600cbcbb, fb6a81e33d54
+2026-11 CVE-2026-49923 high contained: frameworks/base has the change of 0209580ab87a, 865939513d46
+2026-11 CVE-2026-55257 high contained: frameworks/base, packages/apps/Settings has the change of 12fb76cd7025, 1f47cb234369, e5560bd1d0c2
+2026-11 CVE-2026-55271 high covered: the bulletin names no commit; Android 17 QPR2 states the patch level 2026-12-01, which has all of the bulletins before it
+2026-11 CVE-2026-55287 high contained: frameworks/base has the change of 27be977cd805, e8ef27e17d89
+2026-11 CVE-2026-58836 high contained: frameworks/base has the change of 9444f519c4e5, ec56593e44df
+2026-11 CVE-2026-58837 high contained: frameworks/base has the change of a5fd26078dba, f064617cb9cc
+2026-11 CVE-2026-58853 high contained: packages/services/BuiltInPrintService has 31 of the 34 lines of 883f3a1848ea; packages/services/BuiltInPrintService has 31 of the 34 lines of c343ebe454ba
+2026-11 CVE-2026-58866 high contained: frameworks/base has 13 of the 15 lines of 8e0e0f7728ff; frameworks/base has 13 of the 15 lines of a84ccbdd9c61
+2026-11 CVE-2026-58886 high contained: frameworks/base has the change of bcf19c956e5a, d234f0f032d1
+2026-11 CVE-2026-58934 high contained: frameworks/base has the change of dfc1b5219ffb, e4cabe8de086
+2026-11 CVE-2026-58944 high contained: frameworks/base has the change of 4c71997176db, d24c107b928d
+2026-11 CVE-2026-58946 high contained: frameworks/base has the change of 0a387476e98f, c196e86747b0
+2026-11 CVE-2026-58957 high contained: frameworks/base has the change of 7c921ec9ebb0, c6dfa8f425a6
+2026-11 CVE-2026-58961 high contained: frameworks/base has the change of 4c71997176db, d24c107b928d
+2026-11 CVE-2026-58962 high contained: frameworks/base has the change of 4c71997176db, d24c107b928d
+2026-11 CVE-2026-58965 high contained: frameworks/base has the change of 2e373a0e5bc7, 7925fecbf857
+2026-11 CVE-2026-58966 high contained: external/hplip has the change of e14870053bce
+2026-11 CVE-2026-58970 high contained: AppTimeTracker, now in com.android.server.wm, denies the background start
+2026-11 CVE-2026-58974 high contained: frameworks/base has 12 of the 13 lines of b13f68610604; frameworks/base has 12 of the 13 lines of c159476c145c
+2026-11 CVE-2026-58975 high contained: frameworks/av has the change of 16ebcba6aa2d, b3a390cb3235
+2026-11 CVE-2026-58978 high contained: external/avb, frameworks/base has the change of 2264ece3807d, 50ef653380aa, fc82827c1485
+2026-11 CVE-2026-58979 high contained: PresentationController asks canHostTasks() (frameworks/base has 3 of the 4 lines of ca5297bdc957)
+2026-11 CVE-2026-58986 high contained: frameworks/base has 15 of the 16 lines of ed7053111ca5; frameworks/base has 5 of the 10 lines of 4d9170e117b1
+2026-11 CVE-2026-58995 high contained: frameworks/base has the change of 365f2a1086de, 4236e07ecb22
+2026-11 CVE-2026-59004 high contained: frameworks/base has 135 of the 143 lines of 3454f4991efb; frameworks/base has 135 of the 143 lines of 82ef704ad329
+2026-11 CVE-2026-59014 high contained: frameworks/native has 100 of the 109 lines of 489ee4289d21; frameworks/native has 104 of the 105 lines of e3fa10f43245
+2026-11 CVE-2026-28586 high contained: frameworks/base has the change of 9bef8bf1eee4, dd21dedbb88c
+2026-11 CVE-2026-49935 high contained: frameworks/base has the change of 1b9a78c1ed8d, 35058d93a551, 45c98d340469, 65d449f82c90
+2026-11 CVE-2026-55264 high contained: packages/providers/DownloadProvider has the change of 30a6a1220e98, e28ef02f33a9
+2026-11 CVE-2026-58838 high contained: packages/providers/DownloadProvider has the change of a3ba6b22ea3d, adbfd901579e
+2026-11 CVE-2026-58933 high contained: frameworks/av has 17 of the 19 lines of 6d637c9120d2; frameworks/av has 17 of the 19 lines of da61a9704b8a
+2026-11 CVE-2026-58951 high contained: frameworks/base has the change of 6adabc3ac7a2, f4dc2337226e
+2026-11 CVE-2026-58969 high contained: frameworks/base has the change of 97984663fccf
+2026-11 CVE-2026-58971 high contained: packages/services/BuiltInPrintService has the change of 45d991a0d6b7, 5d09fa8f8ddc
+2026-11 CVE-2026-58997 high contained: frameworks/base has the change of 14f77e252215, 215d0c49c082
+2026-11 CVE-2026-59002 high contained: frameworks/base has the change of 7ae3d28551ae, d5498e6af80f
+2026-11 CVE-2026-59006 high contained: inInsetsAnimation() is there (frameworks/base has 1 of the 7 lines of dbab9c94338c)
+2026-11 CVE-2026-59011 high contained: packages/providers/MediaProvider has 113 of the 126 lines of 25db6ac2f79e; packages/providers/MediaProvider has 114 of the 124 lines of 8c2db23d64e2
+2026-11 CVE-2026-59015 high contained: frameworks/base has the change of 6eaaa132ae6f, dc12ed90af74
+2026-11 CVE-2026-59022 high contained: packages/providers/MediaProvider has 47 of the 49 lines of 7e2907ad40f0
+2026-11 CVE-2026-28643 high contained: frameworks/base has 0 of the 0 lines of 1afa874f867f; frameworks/base has 0 of the 1 lines of 65f9f46f1b76
+2026-11 CVE-2026-49924 high contained: frameworks/base has 134 of the 139 lines of 560b2df86acf; frameworks/base has 134 of the 139 lines of cf0b6cd90ce0
+2026-11 CVE-2026-55272 high contained: frameworks/base has 19 of the 22 lines of 9644b7e34bb0; frameworks/base has 20 of the 23 lines of a0bd9f4b3d53
+2026-11 CVE-2026-58817 high contained: frameworks/base has the change of 431c43bd57cc, bbf84d307ba6
+2026-11 CVE-2026-58875 high contained: frameworks/base has 47 of the 62 lines of fdf981f52e3c; frameworks/base has 50 of the 61 lines of 539718792716
+2026-11 CVE-2026-58937 high contained: frameworks/base has 56 of the 57 lines of 49c44444a44a; frameworks/base has 56 of the 57 lines of b0fa02818499
+2026-11 CVE-2026-58938 high contained: frameworks/av has the change of 41bfe34e8961, d59eebe22778
+2026-11 CVE-2026-58949 high contained: frameworks/av has 0 of the 0 lines of 4d02a21c22a6; frameworks/av has 0 of the 0 lines of ee1ea25e82e5
+2026-11 CVE-2026-59008 high contained: frameworks/base has the change of 71bdf162ba20
+2026-11 CVE-2026-59020 high contained: frameworks/base has the change of 6c9b487885b4, d00f145f6aff
+2026-11 CVE-2026-59021 high contained: frameworks/base has 14 of the 16 lines of 8c422d558c58; frameworks/base has 14 of the 16 lines of 99894bf30414
+2026-11 CVE-2026-59031 high contained: frameworks/native has the change of e99abcf08d48, f659e7887862
+2026-11 CVE-2026-58876 critical contained: the check moved to external/aac/cpp (libSBRdec/src/psdec.cpp: h_ps_d_allocated) (external/aac has 0 of the 18 lines of 72df28d59e0f)
+2026-11 CVE-2026-58936 critical contained: external/libpng has 23 of the 24 lines of 1e67678cb923; external/libpng has 23 of the 24 lines of 9d5902e56bfa
+2026-11 CVE-2026-55275 critical contained: hardware/nxp/nfc has the change of aacd4775c722, ba66d3b8e2cf
+2026-11 CVE-2026-55283 critical contained: phNxpNciHal takes the client id before it releases it (hardware/nxp/nfc has 0 of the 4 lines of 2d4347cae0c2; hardware/nxp/nfc has 0 of the 4 lines of b95a258e505b)
+2026-11 CVE-2026-58984 critical contained: frameworks/native, trusty/lib has the change of 03e1af57b1ca, 0dc8a256a159, 226f1cbf1dd6, 3d1cf5b96123, 6f06830966a6, cbf98e0e9fee
+2026-11 CVE-2026-58814 critical contained: development, frameworks/base has the change of 2b289745379d, 30da2e23c0be, 7fb1f1303eaf
+2026-11 CVE-2026-58882 critical contained: frameworks/opt/telephony has the change of 71a0600c8246, 735d9672603f
+2026-11 CVE-2026-0053 high contained: the settings page still allows secure NFC to the first user alone (packages/apps/Settings has 1 of the 2 lines of ead2c0a04ff3; packages/modules/Nfc has 17 of the 20 lines of 9498700039aa; packages/modules/Nfc has 18 of the 21 lines of a041db277448; packages/modules/Nfc has 18 of the 21 lines of fe4a54a560a0; packages/modules/Nfc has 3 of the 4 lines of 8e1d8fa6b90a; packages/modules/Nfc has 30 of the 34 lines of 26d0a996cdf8; packages/modules/Nfc has 6 of the 9 lines of 3f4f254f9338; packages/modules/Nfc has 6 of the 9 lines of f14ac3528f7b)
+2026-11 CVE-2026-28580 high contained: frameworks/base has 11 of the 13 lines of 80828212c318
+2026-11 CVE-2026-28665 high contained: packages/apps/Settings has the change of 12fb76cd7025, 5db0f9425d82
+2026-11 CVE-2026-45522 high contained: packages/apps/ManagedProvisioning has the change of 13d3d66532b1, eca98dac86d9
+2026-11 CVE-2026-49934 high contained: packages/services/Telecomm has 14 of the 17 lines of 84aa17aab267; packages/services/Telecomm has 14 of the 17 lines of c36565c8706e
+2026-11 CVE-2026-55261 high contained: packages/modules/Nfc has the change of 3cfc747e2651, f5089c4c9b4e
+2026-11 CVE-2026-55262 high contained: frameworks/base has the change of c47530a0f8f4, c54a3ee92fa2
+2026-11 CVE-2026-55263 high contained: packages/apps/Settings has the change of 5db0f9425d82
+2026-11 CVE-2026-55289 high contained: packages/services/Telecomm has the change of 45a9ba77aa09
+2026-11 CVE-2026-58867 high contained: packages/modules/Wifi has the change of 2a2f6bc16ce8, 6633ea047ae0
+2026-11 CVE-2026-58871 high contained: the flow label's size is checked in wpa_supplicant/aidl/sta_iface.cpp
+2026-11 CVE-2026-58879 high contained: hardware/interfaces has the change of e565bcbc10f5, fd6aba50dc28
+2026-11 CVE-2026-58884 high contained: packages/modules/Wifi has 25 of the 29 lines of ba0dac1abc08; packages/modules/Wifi has 31 of the 32 lines of ef93e87553c1
+2026-11 CVE-2026-58885 high contained: MmsService compares the authority (packages/services/Mms has 0 of the 1 lines of c12c5153c5b9)
+2026-11 CVE-2026-58943 high contained: packages/apps/Settings has the change of 9c7b03ebb047, b70d3754d990
+2026-11 CVE-2026-58956 high contained: external/avb has the change of 119d66ea3724
+2026-11 CVE-2026-58964 high contained: frameworks/opt/telephony has the change of 16a5582a8864, 1ccbef162075
+2026-11 CVE-2026-58968 high contained: external/libopenapv has 7 of the 10 lines of 198b9c404af1
+2026-11 CVE-2026-58994 high contained: packages/modules/Nfc has 54 of the 55 lines of 2f38b5e109a9; packages/modules/Nfc has 55 of the 56 lines of e7985be68775
+2026-11 CVE-2026-59000 high contained: frameworks/base has the change of 0783388b667b
+2026-11 CVE-2026-59005 high contained: the subscription is checked for every table (packages/providers/TelephonyProvider has 2 of the 6 lines of 70b9404db328; packages/providers/TelephonyProvider has 2 of the 6 lines of 95af247d92b5)
+2026-11 CVE-2026-59016 high contained: packages/modules/Profiling has the change of a7abbb79d9a3
+2026-11 CVE-2026-59028 high contained: packages/modules/Nfc has 18 of the 24 lines of 7b67caaf60b5; packages/modules/Nfc has 19 of the 25 lines of 8b9a830f5400
+2026-11 CVE-2025-48600 high contained: frameworks/base, packages/modules/IntentResolver has the change of 02fc7472ebb2, c132c70ec855, e4b1a233fb17
+2026-11 CVE-2026-49912 high contained: frameworks/base has 19 of the 22 lines of 2e7f56e02d86; frameworks/base has 47 of the 49 lines of 3df35f926c78
+2026-11 CVE-2026-49931 high contained: packages/services/Telephony has the change of 73bc9bf6eb4c, 7e3d27fd759f
+2026-11 CVE-2026-55292 high contained: packages/modules/Nfc has the change of 38cc06501f91, f8325e216e4f
+2026-11 CVE-2026-58821 high contained: the selection takes its values as arguments (packages/providers/MediaProvider has 4 of the 19 lines of 8dc44d72ec89; packages/providers/MediaProvider has 4 of the 19 lines of f108d16cda10)
+2026-11 CVE-2026-58870 high contained: packages/modules/Wifi has the change of 082c38fa9877, 45fb77ab8884
+2026-11 CVE-2026-58877 high contained: packages/modules/Wifi has the change of 2498e631b3ad, e4258a287f0a
+2026-11 CVE-2026-58945 high contained: packages/modules/Bluetooth has 195 of the 220 lines of cec4b7bfe86d; packages/modules/Bluetooth has 216 of the 224 lines of aa513b35ec64
+2026-11 CVE-2026-58953 high contained: external/libopenapv has the change of 7e65ec061875, 8a1be1e6c348
+2026-11 CVE-2026-58990 high contained: packages/modules/Bluetooth has the change of 11b436976323, a3809a8ad783
+2026-11 CVE-2026-59003 high contained: frameworks/opt/telephony has 0 of the 0 lines of cef78ec6b35d; frameworks/opt/telephony has 0 of the 0 lines of d4ab3b859b04
+2026-11 CVE-2026-59007 high contained: external/tremolo has the change of 82870ba4268e, d016b4d203c7
+2026-11 CVE-2026-55288 high contained: frameworks/opt/telephony has the change of cdc2bb368625, e73ac6487867
+2026-11 CVE-2026-58883 high contained: frameworks/opt/telephony, packages/modules/Telephony has the change of 1aa2aae8215b, b75f0de63240
+2026-11 CVE-2026-58955 high contained: frameworks/base has the change of 9e7353b7d788, d01eb65a9c33
+2026-11 CVE-2026-58963 high contained: packages/services/Iwlan has the change of 5177f7686879, f9bbc40e8eab
+2026-11 CVE-2026-58985 high contained: frameworks/native has the change of 96516983e021
+2026-12 CVE-2026-58860 high contained: frameworks/av has the change of 0e6c7b47516e, 237289dd22e1
+2026-12 CVE-2026-59054 high contained: frameworks/native has 0 of the 0 lines of 4bfcfae7e733
+2026-12 CVE-2026-59034 high contained: frameworks/av has the change of 43f77cd6efb1
+2026-12 CVE-2026-59056 high contained: frameworks/base has the change of f27399fcac01
+2026-12 CVE-2026-59050 high contained: frameworks/base has the change of e6f3e352fd4d
+2026-12 CVE-2026-59063 high contained: frameworks/base has the change of 26542ae20df1
+2026-12 CVE-2026-55268 critical contained: packages/modules/Bluetooth has 20 of the 21 lines of 01cb44f098be
+2026-12 CVE-2026-58820 critical contained: packages/modules/Nfc has the change of 52c0818d37fc, 68cdf1a5fc36
+2026-12 CVE-2026-59062 critical contained: packages/modules/CellBroadcastService has the change of 3e6a435e4493
+2026-12 CVE-2026-59055 high contained: packages/modules/Media has the change of e34c8b087645
+2026-12 CVE-2026-104156 high contained: packages/modules/Nfc has the change of 36b577bc16d2
+2026-12 CVE-2026-59061 high contained: packages/providers/MediaProvider has the change of a6ebf1b290df
+2026-12 CVE-2026-55260 high contained: packages/services/Telephony has the change of 83b4d7e973b5, ba3c68f022f3
+2026-12 CVE-2026-55281 high contained: system/gsid has the change of cf213a58d2a2
+2026-12 CVE-2026-55284 high contained: system/gsid has the change of bad123c92936
+2026-12 CVE-2026-58872 high contained: IsValidSlotName() checks each slot name (system/gsid has 16 of the 34 lines of 5bf69140547f)
+2026-12 CVE-2026-59049 high contained: system/gsid has the change of fd02230047b8
+2026-12 CVE-2026-59051 high contained: system/apex has the change of 6150c7d97f79

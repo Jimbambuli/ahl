@@ -17,7 +17,7 @@ diff --git a/libc/async_safe/async_safe_log.cpp b/libc/async_safe/async_safe_log
  #include <pthread.h>
  #include <stdarg.h>
  #include <stddef.h>
-@@ -525,6 +526,34 @@ static int open_log_socket() {
+@@ -526,6 +527,34 @@ static int open_log_socket() {
    return log_fd;
  }
  
@@ -52,7 +52,7 @@ diff --git a/libc/async_safe/async_safe_log.cpp b/libc/async_safe/async_safe_log
  struct log_time {  // Wire format
    uint32_t tv_sec;
    uint32_t tv_nsec;
-@@ -559,7 +588,7 @@ int async_safe_write_log(int priority, const char* tag, const char* msg) {
+@@ -560,7 +589,7 @@ int async_safe_write_log(int priority, const char* tag, const char* msg) {
    vec[5].iov_base = const_cast<char*>(msg);
    vec[5].iov_len = strlen(msg) + 1;
  

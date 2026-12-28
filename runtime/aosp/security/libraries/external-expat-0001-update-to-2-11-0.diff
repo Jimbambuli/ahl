@@ -39,26 +39,6 @@ diff --git a/Android.bp b/Android.bp
          },
          android: {
              sanitize: {
-diff --git a/METADATA b/METADATA
---- a/METADATA
-+++ b/METADATA
-@@ -12,7 +12,7 @@ third_party {
-   license_type: BY_EXCEPTION_ONLY
-   license_note: "contains GFDL documentation"
-   security {
--    tag: "NVD-CPE2.3:cpe:/a:libexpat_project:libexpat:2.7.1"
-+    tag: "NVD-CPE2.3:cpe:/a:libexpat_project:libexpat:2.11.0"
-   }
-   last_upgrade_date {
-     year: 2025
-@@ -23,6 +23,6 @@ third_party {
-   identifier {
-     type: "Git"
-     value: "https://github.com/libexpat/libexpat/"
--    version: "R_2_7_1"
-+    version: "R_2_11_0"
-   }
- }
 diff --git a/expat/lib/ascii.h b/expat/lib/ascii.h
 --- a/expat/lib/ascii.h
 +++ b/expat/lib/ascii.h

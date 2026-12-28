@@ -177,7 +177,7 @@ hidden() {
   for i in $(seq 200); do tail -n +$((n + 1)) $L | grep -q "later starts dialog" && break; sleep 0.1; done; sleep 4; shot hidden-dialog; echo "dialog $t $o $(window $FX "Fix Game") $(focus)" >> $O/hidden.txt; sh appops set $FX SYSTEM_ALERT_WINDOW default
 }
 # ahl start PACKAGE, the way the command line asks the broker (AHL_START_ACTIVATION: the launcher's token)
-ahlstart() { timeout 60 $B/ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
+ahlstart() { timeout 60 $T/own/bin/ask $(find $H -name ahl.sock | head -1) start $1 >> $O/ahlstart.txt 2>&1 || echo "rc $?" >> $O/ahlstart.txt; }
 # the user closes a minimized window (also: the world ends with it minimized), then opens the app again: ahl start in a terminal (shell, no token), from the launcher; back: from the launcher while it is minimized
 again_minimized() {
   local t h n; for h in shell launcher back; do policy smart; closeall; t=$(open $P/.Main); waitfor "keyboard focus on task $t\$" 10; minimized $t; [ $h = back ] || closeall; n=$(wc -l < $L)

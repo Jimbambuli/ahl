@@ -1,0 +1,22 @@
+Window container transactions of the system itself
+
+Android 17 drops the changes of a transaction to a container without an
+organizer: other processes should not manipulate each of them
+(sanitizeTransaction). On a device the caller is WMShell in SystemUI's process.
+AHL has no SystemUI: the system's own process gives a task the bounds and the
+bars of its desktop window. An organizer would take over the surfaces of all
+tasks too. Leave the check to calls from other processes.
+
+diff --git a/services/core/java/com/android/server/wm/WindowOrganizerController.java b/services/core/java/com/android/server/wm/WindowOrganizerController.java
+--- a/services/core/java/com/android/server/wm/WindowOrganizerController.java
++++ b/services/core/java/com/android/server/wm/WindowOrganizerController.java
+@@ -679,7 +679,8 @@ class WindowOrganizerController extends IWindowOrganizerController.Stub
+             @NonNull ActionChain chain, @NonNull CallerInfo caller) {
+         int effects = TRANSACT_EFFECTS_NONE;
+         ProtoLog.v(WM_DEBUG_WINDOW_ORGANIZER, "Apply window transaction, syncId=%d", syncId);
+-        sanitizeTransaction(t, caller);
++        // The system's own process is not external.
++        if (caller.mPid != WindowManagerService.MY_PID) sanitizeTransaction(t, caller);
+         mService.deferWindowLayout();
+         mService.mTaskSupervisor.beginDeferResume();
+         boolean deferResume = true;

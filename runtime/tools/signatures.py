@@ -10,7 +10,7 @@ import argparse, base64, glob, hashlib, os, re, subprocess, sys, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-A = os.environ.get('AHL_AOSP') or os.path.expanduser('~/ahl-build/work/aosp64')
+A = os.environ.get('AHL_AOSP') or os.path.expanduser('~/ahl-build/work/aosp17')
 JAVA = os.path.join(os.environ.get('AHL_JDK') or A + '/prebuilts/jdk/jdk21/linux-x86', 'bin/java')
 TOOLS = A + '/prebuilts/sdk/tools/linux'
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -51,8 +51,8 @@ def judge(digest, dn, kind, path, own=False):
 
 def signer(f):
     o = run(JAVA, '-jar', TOOLS + '/lib/apksigner.jar', 'verify', '--print-certs', '--min-sdk-version', '35', f)
-    d = re.findall(r'^Signer.* certificate SHA-256 digest: (\w+)', o.stdout, re.M)
-    n = re.findall(r'^Signer.* certificate DN: (.*)', o.stdout, re.M)
+    d = re.findall(r'^(?:V[\d.]+ )?Signer.* certificate SHA-256 digest: (\w+)', o.stdout, re.M)
+    n = re.findall(r'^(?:V[\d.]+ )?Signer.* certificate DN: (.*)', o.stdout, re.M)
     return (d[0], n[0]) if o.returncode == 0 and len(d) == 1 else (None, 'does not verify, or more than one signer')
 
 

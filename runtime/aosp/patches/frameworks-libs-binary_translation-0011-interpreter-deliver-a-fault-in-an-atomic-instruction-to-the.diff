@@ -1,0 +1,92 @@
+interpreter: deliver a fault in an atomic instruction to the guest
+
+The __atomic builtins have no recovery code, so a fault in LDXR, STXR, LDAR, STLR, CAS, SWP or
+the LD<op> family ended the process without running the guest's handler. Probe the access with
+code that has a recovery address first. The probe of a store is a locked OR with 0, which needs
+write permission and changes no byte.
+
+Interpreter only: the accesses of the lite translator and the heavy optimizer already have
+recovery points.
+
+diff --git a/cpu_emulation/interpreter/arm64/faulty_memory_accesses_x86_64.cc b/cpu_emulation/interpreter/arm64/faulty_memory_accesses_x86_64.cc
+index 350570baf9505b3bc5dc14f4f24a64fb06550125..a78d7ba59d205716fe1b394d5f9ef27c5c38d8d6 100644
+--- a/cpu_emulation/interpreter/arm64/faulty_memory_accesses_x86_64.cc
++++ b/cpu_emulation/interpreter/arm64/faulty_memory_accesses_x86_64.cc
+@@ -72,6 +72,7 @@ extern "C" bool FaultyStore8(void*, uint64_t);
+ extern "C" bool FaultyStore16(void*, uint64_t);
+ extern "C" bool FaultyStore32(void*, uint64_t);
+ extern "C" bool FaultyStore64(void*, uint64_t);
++extern "C" bool FaultyStoreProbe8(void*);
+ extern "C" char g_faulty_store_recovery;
+ 
+ __asm__(
+@@ -104,6 +105,13 @@ FaultyStore64:
+    movl $0, %eax
+    ret
+ 
++   .globl FaultyStoreProbe8
++   .balign 16
++FaultyStoreProbe8:
++   lock orb $0, (%rdi)
++   movl $0, %eax
++   ret
++
+    .globl g_faulty_store_recovery
+ g_faulty_store_recovery:
+    movl $1, %eax
+@@ -166,6 +174,10 @@ bool FaultyStore(void* addr, uint8_t data_bytes, uint64_t value) {
+   return is_fault;
+ }
+ 
++bool FaultyStoreProbe(void* addr, uint8_t data_bytes) {
++  return FaultyStoreProbe8(addr) || FaultyStoreProbe8(static_cast<char*>(addr) + data_bytes - 1);
++}
++
+ void AddFaultyMemoryAccessRecoveryCode() {
+   InitExtraRecoveryCodeUnsafe({
+       MakePairAdapter(&FaultyLoad8, &g_faulty_load_recovery),
+@@ -176,6 +188,7 @@ void AddFaultyMemoryAccessRecoveryCode() {
+       MakePairAdapter(&FaultyStore16, &g_faulty_store_recovery),
+       MakePairAdapter(&FaultyStore32, &g_faulty_store_recovery),
+       MakePairAdapter(&FaultyStore64, &g_faulty_store_recovery),
++      MakePairAdapter(&FaultyStoreProbe8, &g_faulty_store_recovery),
+   });
+ }
+ 
+diff --git a/cpu_emulation/interpreter/arm64/interpreter.h b/cpu_emulation/interpreter/arm64/interpreter.h
+index 69eb63958c3962c48e56118cf74953e4d4a78d72..075c8594e8d7dfd852a9297b4a0c803216566e17 100644
+--- a/cpu_emulation/interpreter/arm64/interpreter.h
++++ b/cpu_emulation/interpreter/arm64/interpreter.h
+@@ -4011,8 +4011,14 @@ class Interpreter {
+   void LoadStoreExclusive(const Decoder::LoadStoreExclusiveArgs& args, Register base) {
+     CHECK(!exception_raised_);
+     void* host_addr = ToHostAddr<void>(ApplyTbi(base));
+-    // Atomic ops use __atomic builtins which handle their own faults via
+-    // the registered FaultyLoad/FaultyStore recovery code addresses.
++    bool need_write = (args.op != Decoder::AtomicOp::kLdxr && args.op != Decoder::AtomicOp::kLdar);
++    // The access itself has no recovery code: one that would fault becomes the guest's signal here.
++    const uint8_t access_bytes = 1 << args.size;
++    if (need_write ? FaultyStoreProbe(host_addr, access_bytes)
++                   : FaultyLoad(host_addr, access_bytes).is_fault) {
++      HandleMemoryFault(base);
++      return;
++    }
+ 
+     switch (args.op) {
+       case Decoder::AtomicOp::kLdxr:
+diff --git a/cpu_emulation/interpreter/faulty_memory_accesses.h b/cpu_emulation/interpreter/faulty_memory_accesses.h
+index e23cc7827f2506cfdab73a7fdec904b019b92232..f99333ac8d1a7efd4a01698b2522a8174be5947f 100644
+--- a/cpu_emulation/interpreter/faulty_memory_accesses.h
++++ b/cpu_emulation/interpreter/faulty_memory_accesses.h
+@@ -29,6 +29,11 @@ struct FaultyLoadResult {
+ FaultyLoadResult FaultyLoad(const void* addr, uint8_t data_bytes);
+ bool FaultyStore(void* addr, uint8_t data_bytes, uint64_t value);
+ 
++// region digitalis
++// Whether a store to all of the bytes would fault; changes none (for atomic instructions).
++bool FaultyStoreProbe(void* addr, uint8_t data_bytes);
++// endregion
++
+ void AddFaultyMemoryAccessRecoveryCode();
+ void* FindFaultyMemoryAccessRecoveryAddrForTesting(void* fault_addr);
+ 

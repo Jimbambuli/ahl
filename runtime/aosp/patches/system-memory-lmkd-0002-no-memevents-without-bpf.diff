@@ -7,7 +7,7 @@ exist, do without memevents, as on an older kernel.
 diff --git a/lmkd.cpp b/lmkd.cpp
 --- a/lmkd.cpp
 +++ b/lmkd.cpp
-@@ -3515,6 +3515,11 @@ static bool init_memevent_listener_monitoring() {
+@@ -3453,6 +3453,11 @@ static bool init_memevent_listener_monitoring() {
  
      if (memevent_listener) return true;
  

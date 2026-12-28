@@ -1,0 +1,81 @@
+program_runner: pass the program's path apart from argv[0]
+
+The program runner opened the guest program at argv[0], which is only the name it was called by.
+With its flag P, binfmt_misc passes the full path and then the caller's argv, so a program whose
+argv[0] is not a path to it could not be started. Run() now takes the path separately.
+
+diff --git a/program_runner/include/berberis/program_runner/program_runner.h b/program_runner/include/berberis/program_runner/program_runner.h
+index 59062f49f8fcf710bba6d0bad7ab3d5bd40849db..11cf1ed9d5cdc13ba64c1c8ca72a62461a6f621d 100644
+--- a/program_runner/include/berberis/program_runner/program_runner.h
++++ b/program_runner/include/berberis/program_runner/program_runner.h
+@@ -21,8 +21,14 @@
+ 
+ namespace berberis {
+ 
++// region digitalis
++// argv[0] is the name the program was called by, which need not be a path to it.
++// endregion
+ bool Run(const char* vdso_path,
+          const char* loader_path,
++         // region digitalis
++         const char* executable_path,
++         // endregion
+          int argc,
+          const char* argv[],
+          char* envp[],
+diff --git a/program_runner/main.cc b/program_runner/main.cc
+index b2249d19dc187bfff705098d1957e30ac09d24fd..b48aec9c1c4ab07cccba2717c443e78730c121f4 100644
+--- a/program_runner/main.cc
++++ b/program_runner/main.cc
+@@ -126,6 +126,9 @@ int main(int argc, char* argv[], [[maybe_unused]] char* envp[]) {
+           // TODO(b/276787135): Make vdso and loader configurable via command line arguments.
+           /* vdso_path */ nullptr,
+           /* loader_path */ nullptr,
++          // region digitalis
++          argv[optind],
++          // endregion
+           argc - optind,
+           const_cast<const char**>(argv + optind),
+           envp,
+diff --git a/program_runner/main_binfmt_misc.cc b/program_runner/main_binfmt_misc.cc
+index e5dac06126df8cab66a3fac96c3aad5129d15377..b19c7143e346fe0432668f564b71343dfe66ca6c 100644
+--- a/program_runner/main_binfmt_misc.cc
++++ b/program_runner/main_binfmt_misc.cc
+@@ -30,6 +30,10 @@ int main(int argc, const char* argv[], [[maybe_unused]] char* envp[]) {
+   if (!berberis::Run(
+           /* vdso_path */ nullptr,
+           /* loader_path */ nullptr,
++          // region digitalis
++          // With the flag P the kernel passes the program's full path, then the caller's argv.
++          /* executable_path */ argv[1],
++          // endregion
+           argc - 2,
+           &argv[2],
+           envp,
+diff --git a/program_runner/program_runner.cc b/program_runner/program_runner.cc
+index 4f4857a2e12fce94543a4a99e3f5a346086dff96..3cc75335989d8fe654df3c6814bcf1b90d58608f 100644
+--- a/program_runner/program_runner.cc
++++ b/program_runner/program_runner.cc
+@@ -24,6 +24,9 @@ namespace berberis {
+ 
+ bool Run(const char* vdso_path,
+          const char* loader_path,
++         // region digitalis
++         const char* executable_path,
++         // endregion
+          int argc,
+          const char* argv[],
+          char* envp[],
+@@ -31,8 +34,10 @@ bool Run(const char* vdso_path,
+   InitBerberis();
+ 
+   std::string executable_realpath;
+-  if (!Realpath(argv[0], &executable_realpath)) {
+-    *error_msg = std::string("Unable to get realpath of ") + argv[0];
++  // region digitalis
++  if (!Realpath(executable_path, &executable_realpath)) {
++    *error_msg = std::string("Unable to get realpath of ") + executable_path;
++    // endregion
+     return false;
+   }
+ 

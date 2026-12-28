@@ -74,4 +74,10 @@
     <bool name="config_supportsBubble">false</bool>
     <!-- who shows BiometricPrompt's dialog (BiometricManager.getUiPackage): AhlDesktopFiles' DesktopBiometricPrompt -->
     <string name="config_biometric_prompt_ui_package" translatable="false">io.github.jimbambuli.ahl.desktopfiles</string>
+    <!-- overlays ThemeManagerService removes: those AHL made itself before Android 17 -->
+    <string-array name="theming_legacy_overlays">
+        <item>android|neutral</item>
+        <item>android|accent</item>
+        <item>android|dynamic</item>
+    </string-array>
 </resources>

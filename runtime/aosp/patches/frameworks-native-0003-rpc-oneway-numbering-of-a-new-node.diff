@@ -14,15 +14,15 @@ A fault of AOSP's own, independent of AHL.
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -218,6 +218,7 @@ status_t RpcState::onBinderEntering(const sp<RpcSession>& session, uint64_t addr
-     // device global binders in the RPC world).
-     it->second.binder = *out = BpBinder::PrivateAccessor::create(session, it->first);
+@@ -223,6 +223,7 @@ status_t RpcState::onBinderEntering(RpcSession& session, uint64_t address, sp<IB
+     it->second.binder = *out =
+             BpBinder::PrivateAccessor::create(sp<RpcSession>::fromExisting(&session), it->first);
      it->second.timesRecd = 1;
 +    it->second.asyncNumber = mNextAsyncSeries++ << kAsyncSeriesShift;
      return OK;
  }
  
-@@ -1092,6 +1093,11 @@ processTransactInternalTailCall:
+@@ -1074,6 +1075,11 @@ processTransactInternalTailCall:
          } else if (oneway) {
              RpcMutexUniqueLock _l(mNodeMutex);
              auto it = mNodeForAddress.find(addr);
@@ -37,8 +37,8 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
 --- a/libs/binder/RpcState.h
 +++ b/libs/binder/RpcState.h
-@@ -314,6 +314,9 @@ private:
-     RpcMutex mNodeMutex;
+@@ -304,6 +304,9 @@ private:
+     RpcConditionVariable mNodeCond;
      bool mTerminated = false;
      uint32_t mNextId = 0;
 +    // The upper bits of an asyncNumber: which node of the sender counts.

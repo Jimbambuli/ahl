@@ -11,6 +11,10 @@ shut() { local i; for i in 1 2 3 4; do focused | grep -q "$P/.*MainActivity" || 
 fresh() { shut; sh package clear $P >> $O/drive.txt 2>&1; sleep 2; }   # as in a new world
 first() { seen shown_first_steps; }
 apps() { waitview shown_apps 10 && ! first; }
+tabto() {   # VIEW: Tab until it has the focus
+  local i; await 15 eval 'focused | grep -q "$P/.*MainActivity"'
+  for i in $(seq 40); do key 61; dumpsys activity top | grep -E "[{ ]V[^ ]{8} .F[^ ]* .*$1" > $O/focus.txt && return; done; false
+}
 testbus; WORLD_MAX_S=560 world_start --ro-bind $A /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
 window wide 1200x900; waitview shown_first_steps 20; sleep 1; shot wide
 chk "a new world without apps: First steps, three steps, none done" "first && seen first_aurora_button && seen first_microg_button && seen first_apk_button"
@@ -22,14 +26,14 @@ window second 1200x900; chk "the second start after Later: Apps" "apps"
 open_page about; taprow about_first_steps; chk "from the page About" "waitview shown_first_steps 10"
 taprow first_done; chk "Done: back to About" "waitview shown_about 10 && ! first"
 fresh; window again 480x800; waitview shown_first_steps 20; sleep 1; shot narrow; chk "narrow: the page lies over the list" "first && covered"
+chk "narrow: Tab reaches Later, not the list under the page" "tabto first_later"
 sh uimode night yes >> $O/drive.txt 2>&1; sleep 4; chk "the page stays with the dark theme" "first && covered"; sh uimode night no >> $O/drive.txt 2>&1; sleep 4
 key 4; chk "Back: the page Apps" "apps"
 fresh; window third 1200x900; waitview shown_first_steps 20; taprow first_done; chk "Done: the page Apps" "apps"
 window fourth 1200x900; chk "the second start after Done: Apps" "apps"
 # the keyboard: Tab to «Later», Enter
 fresh; window keys 1200x900; waitview shown_first_steps 20
-await 15 eval 'focused | grep -q "$P/.*MainActivity"'; for i in $(seq 40); do key 61; dumpsys activity top | grep -E '[{ ]V[^ ]{8} .F[^ ]* .*first_later' > $O/focus.txt && break; done
-chk "Tab reaches Later" "[ -s $O/focus.txt ]"; key 66; chk "Enter presses it" "apps"
+chk "Tab reaches Later" "tabto first_later"; key 66; chk "Enter presses it" "apps"
 fresh; start page $P/.MainActivity --es page STORAGE; chk "opened for a page: that page, not First steps" "waitview shown_storage 20 && ! first"
 sh activity force-stop $P; fresh; install_apks $B/hello.apk; window hello 1200x900; chk "a world with an app: Apps" "apps"
 open_page about; taprow about_first_steps; chk "from About there too" "waitview shown_first_steps 10"; sleep 1; shot hello

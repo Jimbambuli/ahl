@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke part modules on the device world: the broker's life (ahl.DeviceLife, ahl.Autostart) and what the mod app asks of the unchanged services, in a test session (world.sh: kwin --virtual).
-# Parts life and ready drive ahl itself with a data directory each; life: persisted job, shutdown and the next start as a boot; ready: the "background" setting, autostart entry and broker replacement; api: the app's calls.
+# Parts life and ready drive ahl itself with a data directory each; life: persisted job, shutdown and the next start as a boot; ready: the settings "background" and "boot", autostart entry and broker replacement; api: the app's calls.
 # usage: modules.sh TREE OUTDIR [PART...]   exit 0 if all pass; OUTDIR/summary.txt
 . $(dirname $0)/world.sh; world_init $1 $2 desktop -- "$@"; shift 2
 PARTS=${*:-life ready api}
@@ -65,7 +65,11 @@ ready() {
   cli install $B/mod.apk > $O/install.txt 2>&1
   cli shell config put $S background 45 > /dev/null 2>&1; echo "wrong value rc $?" >> $O/out.txt
   cli shell config put $P background always > /dev/null 2>&1; echo "another package rc $?" >> $O/out.txt
-  cli shell config put $S background always > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] && break; sleep 0.1; done
+  set_() { cli shell config put $S "$@" > /dev/null 2>&1; cli shell config get $S 2>/dev/null | grep -E '^(background|boot)=' | tr '\n' ' '; }
+  echo "agree at first $(cli shell config get $S 2>/dev/null | grep -E '^(background|boot)=' | tr '\n' ' ')" >> $O/out.txt
+  echo "agree always $(set_ background always)" >> $O/out.txt; sleep 8; echo "always: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt   # DeviceLife looks every 5 s
+  echo "agree shorter $(set_ background 30)" >> $O/out.txt
+  echo "agree boot $(set_ boot 1)" >> $O/out.txt; for i in $(seq 100); do [ -f $E ] && break; sleep 0.1; done
   echo "on: entry $(grep -c 'ahl.* boot' $E 2>/dev/null)" >> $O/out.txt; for i in $(seq 40); do alive; sleep 1; done; echo "on: runs $(runs && echo yes || echo no)" >> $O/out.txt
   local g=$(gen); echo another > $W/run/version; cli list > /dev/null 2> $O/list1.err
   [ "$g" != "$(gen)" ] && runs && echo "replaced idle: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt
@@ -75,10 +79,12 @@ ready() {
   cli shell cmd activity force-stop $P > /dev/null 2>&1
   for i in $(seq 300); do [ "$g" != "$(gen)" ] && [ -S $W/run/sock/shell.sock ] && break; [ $(( i % 10 )) = 0 ] && alive; sleep 0.1; done
   [ "$g" != "$(gen)" ] && runs && echo "replaced after the last app" >> $O/out.txt
-  cli shell config put $S background 30 > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] || break; sleep 0.1; done
+  echo "agree off $(set_ background 30)" >> $O/out.txt; for i in $(seq 100); do [ -f $E ] || break; sleep 0.1; done
   echo "off: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt; echo "off: ended after $(ended 70) s" >> $O/out.txt
   cli_end
   chk "background: only the choices, only of the starter" "grep -q 'wrong value rc [1-9]' $O/out.txt && grep -q 'another package rc [1-9]' $O/out.txt"
+  chk "always and the start with the session are two settings: always alone makes no entry" "grep -qx 'agree at first background=300 boot=0 ' $O/out.txt && grep -qx 'agree always background=always boot=0 ' $O/out.txt && grep -qx 'always: entry 0' $O/out.txt"
+  chk "... the start with the session means always, a shorter time ends it" "grep -qx 'agree boot background=always boot=1 ' $O/out.txt && grep -qx 'agree off background=30 boot=0 ' $O/out.txt"
   chk "on: the entry at once, the broker stays" "grep -qx 'on: entry 1' $O/out.txt && grep -qx 'on: runs yes' $O/out.txt"
   chk "a new version replaces it at once when no app has work, the entry stays" "grep -qx 'replaced idle: entry 1' $O/out.txt"
   chk "... and the command says so in one line (the services start anew)" "[ \$(grep -c 'the Android services start anew' $O/list1.err) = 1 ] && ! grep -q 'previous version goes on' $O/list1.err"

@@ -1,0 +1,114 @@
+libui, libgui: unique ids across pid namespaces
+
+The ids of graphic buffers, buffer queues and transactions start with
+getpid(). In AHL each app has a pid namespace of its own, so two processes can
+have the same pid, and SurfaceFlinger mixes up their buffers. Use a random
+value per process instead, drawn again in a forked child.
+
+diff --git a/libs/gui/BufferQueueCore.cpp b/libs/gui/BufferQueueCore.cpp
+--- a/libs/gui/BufferQueueCore.cpp
++++ b/libs/gui/BufferQueueCore.cpp
+@@ -39,6 +39,7 @@
+ #include <system/window.h>
+ 
+ #include <ui/BufferQueueDefs.h>
++#include <ui/ProcessKey.h>
+ 
+ namespace android {
+ 
+@@ -67,8 +68,7 @@ static String8 getUniqueName() {
+ 
+ static uint64_t getUniqueId() {
+     static std::atomic<uint32_t> counter{0};
+-    static uint64_t id = static_cast<uint64_t>(getpid()) << 32;
+-    return id | counter++;
++    return static_cast<uint64_t>(processKey()) << 32 | counter++;
+ }
+ 
+ static status_t getProcessName(pid_t pid, String8& name) {
+diff --git a/libs/gui/SurfaceComposerClient.cpp b/libs/gui/SurfaceComposerClient.cpp
+--- a/libs/gui/SurfaceComposerClient.cpp
++++ b/libs/gui/SurfaceComposerClient.cpp
+@@ -67,6 +67,7 @@
+ #include <ui/DisplayState.h>
+ #include <ui/DynamicDisplayInfo.h>
+ #include <ui/FrameRateCategoryRate.h>
++#include <ui/ProcessKey.h>
+ 
+ #include <android-base/thread_annotations.h>
+ #include <gui/LayerStatePermissions.h>
+@@ -97,7 +98,7 @@ namespace {
+ // Initialize transaction id counter used to generate transaction ids
+ std::atomic<uint32_t> idCounter = 0;
+ int64_t generateId() {
+-    return (((int64_t)getpid()) << 32) | ++idCounter;
++    return (((int64_t)processKey()) << 32) | ++idCounter;
+ }
+ 
+ constexpr int64_t INVALID_VSYNC = -1;
+diff --git a/libs/ui/GraphicBuffer.cpp b/libs/ui/GraphicBuffer.cpp
+--- a/libs/ui/GraphicBuffer.cpp
++++ b/libs/ui/GraphicBuffer.cpp
+@@ -25,6 +25,7 @@
+ #include <sync/sync.h>
+ #include <ui/GraphicBufferAllocator.h>
+ #include <ui/GraphicBufferMapper.h>
++#include <ui/ProcessKey.h>
+ #include <utils/Trace.h>
+ 
+ #include <string>
+@@ -37,7 +38,7 @@ namespace android {
+ 
+ static uint64_t getUniqueId() {
+     static volatile int32_t nextId = 0;
+-    uint64_t id = static_cast<uint64_t>(getpid()) << 32;
++    uint64_t id = static_cast<uint64_t>(processKey()) << 32;
+     id |= static_cast<uint32_t>(android_atomic_inc(&nextId));
+     return id;
+ }
+diff --git a/libs/ui/include_private/ui/ProcessKey.h b/libs/ui/include_private/ui/ProcessKey.h
+new file mode 100644
+--- /dev/null
++++ b/libs/ui/include_private/ui/ProcessKey.h
+@@ -0,0 +1,41 @@
++/*
++ * Copyright (C) 2026 Jimbambuli
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++#include <stdint.h>
++#include <unistd.h>
++
++#include <mutex>
++#include <random>
++
++namespace android {
++
++// A random number of this process, another one in a forked child. For ids that are unique across
++// processes: those in pid namespaces of their own can have the same pid.
++inline uint32_t processKey() {
++    static std::mutex lock;
++    static pid_t pid = 0;
++    static uint32_t key = 0;
++    std::lock_guard<std::mutex> guard(lock);
++    if (pid != getpid()) {
++        pid = getpid();
++        key = std::random_device{}();
++    }
++    return key;
++}
++
++} // namespace android

@@ -24,7 +24,7 @@ final class SystemServices {
     private static com.android.server.net.NetworkPolicyManagerService networkPolicy;
     private static com.android.server.VpnManagerService vpnManager;
     private static com.android.server.webkit.WebViewUpdateService webView;
-    private static com.android.server.media.MediaRouterService mediaRouter;
+    private static com.android.server.media.router.MediaRouterService mediaRouter;
     private static com.android.server.TelephonyRegistry telephonyRegistry;
     private static com.android.server.MmsServiceBroker mms;
     private static IBinder countryDetector;
@@ -121,12 +121,12 @@ final class SystemServices {
             compat = new com.android.server.compat.PlatformCompat(ctx);
             android.os.ServiceManager.addService(android.content.Context.PLATFORM_COMPAT_SERVICE, compat);
             android.os.ServiceManager.addService(android.content.Context.PLATFORM_COMPAT_NATIVE_SERVICE, new com.android.server.compat.PlatformCompatNative(compat));
-            call("android.app.AppCompatCallbacks", "install", new Class<?>[] {long[].class, long[].class, boolean.class}, new long[0], new long[0], false);
+            call("android.app.AppCompatCallbacks", "install", new Class<?>[] {long[].class, long[].class, boolean.class},
+                    android.app.AppCompatCallbacks.CHANGES_DISABLED_FOR_SYSTEM_UID, new long[0], false);
         });
         steps.put("fileintegrity", () -> ssm.startService("com.android.server.security.FileIntegrityService"));
         steps.put("installer", () -> installer = ssm.startService(com.android.server.pm.Installer.class));
         steps.put("deviceidentifiers", () -> ssm.startService(com.android.server.os.DeviceIdentifiersPolicyService.class));
-        steps.put("featureflags", () -> ssm.startService("com.android.server.flags.FeatureFlagsService"));
         steps.put("urigrants", () -> ssm.startService(com.android.server.uri.UriGrantsManagerService.Lifecycle.class));
         steps.put("access", () -> {
             LocalServices.addService(com.android.server.pm.permission.PermissionMigrationHelper.class, new com.android.server.pm.permission.PermissionMigrationHelperImpl());
@@ -192,7 +192,7 @@ final class SystemServices {
             ssm.updateOtherServicesStartIndex();   // startOtherServices begins: from here on a further user's start runs in parallel
             android.os.ServiceManager.addService("sec_key_att_app_id_provider", new com.android.server.security.KeyAttestationApplicationIdProviderService(ctx));
         });
-        steps.put("keychain", () -> ssm.startService("com.android.server.security.KeyChainSystemService"));
+        steps.put("keychain", () -> ssm.startService("com.android.server.security.keychain.KeyChainSystemService"));
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
         steps.put("telecom", () -> ssm.startService(com.android.server.telecom.TelecomLoaderService.class));
@@ -205,6 +205,7 @@ final class SystemServices {
         // SystemServer starts it under enhancedConfirmationModeApisEnabled, whose class is not on the class path here; the flag is on (PermissionController asks for the service)
         steps.put("ecm", () -> ssm.startService("com.android.ecm.EnhancedConfirmationService"));
         steps.put("hint", () -> ssm.startService(com.android.server.power.hint.HintManagerService.class));
+        steps.put("allowlist", () -> ssm.startService("com.android.server.allowlist.AllowlistService"));
         steps.put("role", () -> {
             com.android.server.LocalManagerRegistry.addManager(com.android.server.role.RoleServicePlatformHelper.class,
                     new com.android.server.policy.role.RoleServicePlatformHelperImpl(ctx));
@@ -212,6 +213,7 @@ final class SystemServices {
             ssm.startService("com.android.server.supervision.SupervisionService$Lifecycle");
         });
         steps.put("vibrator", () -> ssm.startService("com.android.server.vibrator.VibratorManagerService$Lifecycle"));
+        steps.put("multisensory", () -> ssm.startService("com.android.server.multisensory.MultisensoryService$Lifecycle"));
         steps.put("alarm", () -> ssm.startService("com.android.server.alarm.AlarmManagerService"));
         steps.put("input", () -> input = ssm.startService(com.android.server.input.InputManagerService.Lifecycle.class).getService());
         steps.put("devicestate", () -> ssm.startService(com.android.server.devicestate.DeviceStateManagerService.class));
@@ -236,14 +238,16 @@ final class SystemServices {
         steps.put("pinner", () -> ssm.startService(com.android.server.pinner.PinnerService.class));
         steps.put("appintegrity", () -> ssm.startService("com.android.server.integrity.AppIntegrityManagerService"));
         steps.put("logcat", () -> ssm.startService(com.android.server.logcat.LogcatManagerService.class));
+        steps.put("appinteraction", () -> ssm.startService("com.android.server.appinteraction.AppInteractionManagerService"));
         steps.put("appfunction", () -> ssm.startService("com.android.server.appfunctions.AppFunctionManagerService"));
-        // SystemServer's condition here (aapmApi, not a watch, TV or car) is fixed: the flag is on
+        steps.put("pccsandbox", () -> ssm.startService(com.android.server.privatecompute.PccSandboxManagerService.class));
         steps.put("advancedprotection", () -> ssm.startService("com.android.server.security.advancedprotection.AdvancedProtectionService$Lifecycle"));
-        steps.put("inputmethod", () -> ssm.startService("com.android.server.inputmethod.InputMethodManagerService$Lifecycle"));
+        steps.put("inputmethod", () -> ssm.startService(new com.android.server.inputmethod.InputMethodManagerService.Lifecycle(ctx, false)));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
         steps.put("displayready", () -> wm.displayReady());
         steps.put("storage", () -> ssm.startService("com.android.server.StorageManagerService$Lifecycle"));
         steps.put("storagestats", () -> ssm.startService("com.android.server.usage.StorageStatsService$Lifecycle"));
+        steps.put("files", () -> ssm.startService("com.android.server.files.FileService"));
         steps.put("uimode", () -> ssm.startService("com.android.server.UiModeManagerService"));
         steps.put("locale", () -> ssm.startService("com.android.server.locales.LocaleManagerService"));
         steps.put("appwindowlayout", () -> ssm.startService("com.android.server.appwindowlayout.AppWindowLayoutSettingsService"));
@@ -254,6 +258,7 @@ final class SystemServices {
         steps.put("locksettings", () -> ssm.startService("com.android.server.locksettings.LockSettingsService$Lifecycle"));
         steps.put("devicepolicy", () -> ssm.startService("com.android.server.devicepolicy.DevicePolicyManagerService$Lifecycle"));
         steps.put("voiceinteraction", () -> ssm.startService("com.android.server.voiceinteraction.VoiceInteractionManagerService"));
+        steps.put("attention", () -> ssm.startService(com.android.server.attention.AttentionManagerService.class));
         steps.put("statusbar", () -> {
             com.android.server.statusbar.StatusBarManagerService statusBar = new com.android.server.statusbar.StatusBarManagerService(ctx);
             statusBar.publishGlobalActionsProvider();
@@ -280,14 +285,14 @@ final class SystemServices {
             android.os.ServiceManager.addService(android.content.Context.NETWORK_POLICY_SERVICE, networkPolicy);
         });
         steps.put("wifi", () -> {
-            // SystemServer :2203-2213: WifiService, then WifiScanningService, with FEATURE_WIFI (declared on every desktop; off without a Wi-Fi device, HostWifi); the other Wi-Fi services only with their features, which are not declared
+            // SystemServer: WifiService, then WifiScanningService, with FEATURE_WIFI (declared on every desktop; off without a Wi-Fi device, HostWifi); the other Wi-Fi services only with their features, which are not declared
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI)) return;
             String jar = "/apex/com.android.wifi/javalib/service-wifi.jar";
             ssm.startServiceFromJar("com.android.server.wifi.WifiService", jar);
             ssm.startServiceFromJar("com.android.server.wifi.scanner.WifiScanningService", jar);
         });
         steps.put("bluetooth", () -> {
-            // SystemServer :1767-1776: with FEATURE_BLUETOOTH, declared on every desktop (a named deviation as Wi-Fi's)
+            // SystemServer: with FEATURE_BLUETOOTH, declared on every desktop (a named deviation as Wi-Fi's)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) return;
             // what the desktop had at the world's start (device-world.sh): a BlueZ adapter, and whether it is on
             java.util.List<String> desktop = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(System.getenv("AHL_RUN"), "device", "bluetooth"));
@@ -322,8 +327,10 @@ final class SystemServices {
             android.os.ServiceManager.addService("network_stack", new NetworkStack(ctx));
             new NetworkAgents(ctx);
         });
+        steps.put("bitmapoffload", () -> ssm.startService(com.android.server.bitmapoffload.BitmapOffloadService.class));
+        steps.put("contextualmode", () -> ssm.startService(com.android.server.modes.ContextualModeManagerService.class));
         steps.put("notification", () -> {
-            // :2342-2344: the system's notification channels (ConnectivityService's sign-in notification NETWORK_STATUS; without Wi-Fi no WifiService makes that one)
+            // the system's notification channels (ConnectivityService's sign-in notification NETWORK_STATUS; without Wi-Fi no WifiService makes that one)
             ssm.startService(com.android.server.notification.NotificationManagerService.class);
             com.android.internal.notification.SystemNotificationChannels.removeDeprecated(ctx);
             com.android.internal.notification.SystemNotificationChannels.createAll(ctx);
@@ -338,20 +345,21 @@ final class SystemServices {
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH))
                 ssm.startService(com.android.server.search.SearchManagerService.Lifecycle.class);
         });
+        steps.put("theme", () -> ssm.startService(com.android.server.theming.ThemeManagerService.class));
         steps.put("audio", () -> {
             ssm.startService("com.android.server.audio.AudioService$Lifecycle");
             AppAudio.start(ctx, ams);
             AudioDevices.start(ctx);
         });
         steps.put("soundtriggermiddleware", () -> ssm.startService("com.android.server.soundtrigger_middleware.SoundTriggerMiddlewareService$Lifecycle"));
-        // :2488-2493: the desktop's MIDI devices are ahl.DesktopMidi's
+        // the desktop's MIDI devices are ahl.DesktopMidi's
         steps.put("midi", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_MIDI))
                 ssm.startService("com.android.server.midi.MidiService$Lifecycle");
         });
         steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
-            // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
+            // SystemServer: with FEATURE_USB_HOST (device-world.sh declares it when the portal had a USB device at the start); devices come from the portal (frameworks/base usb-devices-of-a-portal)
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 D.log("broker: no USB service (the desktop's USB portal had no device at the world's start)");
                 return;
@@ -374,7 +382,7 @@ final class SystemServices {
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("blobstore", () -> ssm.startService("com.android.server.blob.BlobStoreManagerService"));
         steps.put("dream", () -> ssm.startService("com.android.server.dreams.DreamManagerService"));
-        // SystemServer :2660-2664: with FEATURE_PRINTING, which device-world.sh declares when the desktop has the Print portal
+        // SystemServer: with FEATURE_PRINTING, which device-world.sh declares when the desktop has the Print portal
         steps.put("print", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PRINTING))
                 ssm.startService(com.android.server.print.PrintManagerService.class);
@@ -387,7 +395,7 @@ final class SystemServices {
                 ssm.startService("com.android.server.media.MediaResourceMonitorService");
         });
         steps.put("mediarouter", () -> {
-            mediaRouter = new com.android.server.media.MediaRouterService(ctx);
+            mediaRouter = new com.android.server.media.router.MediaRouterService(ctx);
             android.os.ServiceManager.addService(android.content.Context.MEDIA_ROUTER_SERVICE, mediaRouter);
         });
         // the sensor services start only with their feature; BiometricService and AuthService always, after them
@@ -399,8 +407,9 @@ final class SystemServices {
             ssm.startService("com.android.server.biometrics.BiometricService");
             ssm.startService("com.android.server.biometrics.AuthService");
         });
-        // :2789-2803 (not on a watch, TV or car). SystemServer's flags are fixed read only here, their classes not in the boot class path: secure_lockdown on (SecureLockDeviceService, which AuthenticationPolicyService requires), identity_check_watch off
+        // SystemServer's flags are fixed read only here, their classes not in the boot class path: agent_auth_xdevice_token and secure_lockdown are on
         steps.put("authenticationpolicy", () -> {
+            ssm.startService("com.android.server.security.authenticationpolicy.AuthenticationPolicySettingsService");
             ssm.startService("com.android.server.security.authenticationpolicy.SecureLockDeviceService$Lifecycle");
             ssm.startService("com.android.server.security.authenticationpolicy.AuthenticationPolicyService");
         });
@@ -434,7 +443,7 @@ final class SystemServices {
             if (ctx.getResources().getBoolean(com.android.internal.R.bool.config_enableVirtualDeviceManager))
                 ssm.startService("com.android.server.companion.virtual.VirtualDeviceManagerService");
         });
-        // :3042-3047, with the telephony feature: "imms", whose MMS app (com.android.mms.service) the world does not have: an app's MMS fails
+        // With the telephony feature: "imms", whose MMS app (com.android.mms.service) the world does not have: an app's MMS fails
         steps.put("mms", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY))
                 mms = ssm.startService(com.android.server.MmsServiceBroker.class);
@@ -452,6 +461,7 @@ final class SystemServices {
         steps.put("clipboard", () -> ssm.startService(com.android.server.clipboard.ClipboardService.class));
         steps.put("selectiontoolbar", () -> ssm.startService("com.android.server.selectiontoolbar.SelectionToolbarManagerService"));
         steps.put("appbinding", () -> ssm.startService("com.android.server.appbinding.AppBindingService$Lifecycle"));
+        steps.put("contentrestriction", () -> ssm.startService("com.android.server.contentrestriction.ContentRestrictionService$Lifecycle"));
         steps.put("mediacommunication", () -> ssm.startService("com.android.server.media.MediaCommunicationService"));
         // SystemServer's condition (sensitiveNotificationAppProtection || sensitiveContentAppProtection) is fixed here: both flags are fixed read only, their classes not in the boot class path; the view flag is on (ViewRootImpl asks this service)
         steps.put("sensitivecontent", () -> ssm.startService("com.android.server.SensitiveContentProtectionManagerService"));
@@ -470,7 +480,7 @@ final class SystemServices {
             pms.systemReady();
             display.systemReady(false);
             ssm.startService("com.android.server.app.GameManagerService$Lifecycle");
-            // :3260-3272: its flags are on (fixed read only), and the product declares FEATURE_BLUETOOTH_LE
+            // its flags are on (fixed read only), and the product declares FEATURE_BLUETOOTH_LE
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE))
                 ssm.startServiceFromJar("com.android.server.ranging.RangingService", "/apex/com.android.uwb/javalib/service-ranging.jar");
             ssm.startBootPhase(trace, SystemService.PHASE_DEVICE_SPECIFIC_SERVICES_READY);
@@ -485,7 +495,7 @@ final class SystemServices {
                 ams.startObservingNativeCrashes();
                 try { ams.setAppOpsPolicy(new com.android.server.policy.AppOpsPolicy(ctx)); }
                 catch (Throwable e) { D.warn("system services: app ops policy: " + android.util.Log.getStackTraceString(e)); }
-                // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
+                // the WebView provider's preparation (relro files) on the init thread pool, done before PHASE_THIRD_PARTY_APPS_CAN_START
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
                         : com.android.server.SystemServerInitThreadPool.submit(webView::prepareWebViewInSystemServer, "WebViewFactoryPreparation");
                 java.util.concurrent.CountDownLatch np = null;
@@ -507,14 +517,14 @@ final class SystemServices {
                     }
                 }
                 catch (Throwable e) { D.warn("system services: country detector running: " + android.util.Log.getStackTraceString(e)); }
-                // :3496-3509: TetheringManager's service, in this process (packages/modules/Connectivity tethering-in-the-system-process); init: :2141
+                // TetheringManager's service, in this process (packages/modules/Connectivity tethering-in-the-system-process)
                 try {
                     android.net.ConnectivityModuleConnector.getInstance().init(ctx);
                     android.net.ConnectivityModuleConnector.getInstance().startModuleService("android.net.ITetheringConnector",
                             android.net.NetworkStack.PERMISSION_MAINLINE_NETWORK_STACK, service -> android.os.ServiceManager.addService(android.content.Context.TETHERING_SERVICE,
                                     service, false, 1 << 1 | 1 << 2 /* DUMP_FLAG_PRIORITY_HIGH, _NORMAL */));
                 } catch (Throwable e) { D.warn("system services: tethering: " + android.util.Log.getStackTraceString(e)); }
-                // :3529-3533: TelephonyRegistry hears default subscription changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED), else a listener gets no change after its first state
+                // TelephonyRegistry hears default subscription changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED), else a listener gets no change after its first state
                 try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
                 catch (Throwable e) { D.warn("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }
@@ -526,12 +536,12 @@ final class SystemServices {
             Class<?> lsc = Class.forName("com.android.server.locksettings.LockSettingsInternal");
             Object lsi = LocalServices.getService(lsc);
             if (lsi != null) lsc.getMethod("onThirdPartyAppsStarted").invoke(lsi);
-            // :3594-3600 startSystemUi: no SystemUI; WindowManager binds its keyguard (config_keyguardComponent: AhlDesktopFiles' DesktopKeyguard)
+            // startSystemUi: no SystemUI; WindowManager binds its keyguard (config_keyguardComponent: AhlDesktopFiles' DesktopKeyguard)
             wm.onSystemUiStarted();
         });
         // No home activity whose first idle ends the boot (checkFinishBootingLocked -> postFinishBooting): AMS' entry of that path. finishBooting gives phase 1000 and unlocks user 0 if it has no credential; a secured user once DesktopKeyguard verified its credential. AHL: the product's upgrade steps of the settings of an older world.
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
-        // Android's colors from the desktop's accent color, before the first app
+        // Android's colors from the desktop's accent color
         steps.put("desktoptheme", () -> DesktopTheme.start(ctx));
         steps.put("boot", () -> {
             // The world starts with the app the user opens, not once a day as a device boots: ActivityManagerService ends processes over config_customizedMaxCachedProcesses from the start, not 10 minutes after unlock. AOSP has the value only as a device config flag, set here.
@@ -569,11 +579,13 @@ final class SystemServices {
         return steps;
     }
 
-    /** SystemServer.run's setup (SystemServer.java:968-1031) as far as the services need it */
+    /** SystemServer.run's setup as far as the services need it */
     private static void context() throws Throwable {
         android.content.pm.PackageItemInfo.forceSafeLabels();
         android.os.BaseBundle.setShouldDefuse(true);   // a Bundle of an app that does not unparcel here is empty, no exception in the service
         android.os.Parcel.setStackTraceParceling(true);
+        Class<?> shm = Class.forName("com.android.internal.os.ApplicationSharedMemory");
+        call(shm.getName(), "setInstance", new Class<?>[] {shm}, call(shm.getName(), "create", new Class<?>[0]));
         android.app.ActivityThread at = android.app.ActivityThread.systemMain();
         ctx = at.getSystemContext();
         ctx.setTheme(com.android.internal.R.style.Theme_DeviceDefault_System);
@@ -582,10 +594,8 @@ final class SystemServices {
         ssm = new com.android.server.SystemServiceManager(ctx);
         LocalServices.addService(com.android.server.SystemServiceManager.class, ssm);
         call("com.android.server.SystemServerInitThreadPool", "start", new Class<?>[0]);
-        Class<?> shm = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        call(shm.getName(), "setInstance", new Class<?>[] {shm}, call(shm.getName(), "create", new Class<?>[0]));
         trace = new com.android.server.utils.TimingsTraceAndSlog("SystemServerTiming");
-        // :986-991 load the system fonts here only without optimized loading in FontManagerService (step fonts); that flag is fixed read only and on here. The Perfetto producer follows (else a later DataSource.register aborts: "Tracing not initialized")
+        // The Perfetto producer (else a later DataSource.register aborts: "Tracing not initialized")
         Class<?> ia = Class.forName("android.tracing.perfetto.InitArguments");
         call("android.tracing.perfetto.Producer", "init", new Class<?>[] {ia},
                 ia.getConstructor(int.class, int.class).newInstance(ia.getField("PERFETTO_BACKEND_SYSTEM").getInt(null), 4 * 1024));
@@ -606,6 +616,7 @@ final class SystemServices {
         for (; i < 7000 && waiting.getBoolean(transitions); i++) Thread.sleep(5);
         if (!displayOn) D.log("system services: " + (i < 7000 ? "the display is on" : "the display is not on") + " after " + D.ms(t0) + " ms");
         displayOn = true;
+        DesktopIdle.displayOn();   // before the first command starts an app
     }
 
     /** The packages' data directories are made (PackageManagerService does it on its own thread from its constructor on) */

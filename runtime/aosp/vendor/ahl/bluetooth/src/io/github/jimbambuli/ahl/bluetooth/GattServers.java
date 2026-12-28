@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.IBluetoothGattServerCallback;
+import android.bluetooth.ILeConnectionCallback;
+import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.util.Log;
@@ -54,11 +56,14 @@ final class GattServers {
     /** An app's BluetoothGattServer */
     private final class Server implements IBinder.DeathRecipient {
         final IBluetoothGattServerCallback callback;
+        final ILeConnectionCallback connection;
         final int uid;
         final Map<Integer, Integer> services = new HashMap<>();   // a service's handle -> its application at the helper
         final java.util.Set<String> connected = new java.util.HashSet<>();   // the devices it was told are connected
 
-        Server(IBluetoothGattServerCallback callback, int uid) { this.callback = callback; this.uid = uid; }
+        Server(IBluetoothGattServerCallback callback, ILeConnectionCallback connection, int uid) {
+            this.callback = callback; this.connection = connection; this.uid = uid;
+        }
         @Override public void binderDied() { mService.runOnMain(() -> unregister(callback)); }
     }
 
@@ -80,8 +85,18 @@ final class GattServers {
 
     boolean registered(IBluetoothGattServerCallback callback) { return callback != null && mServers.containsKey(callback.asBinder()); }
 
-    void register(IBluetoothGattServerCallback callback, int uid) {
-        Server s = new Server(callback, uid);
+    boolean registered(ILeConnectionCallback callback) {
+        for (Server s : mServers.values()) if (s.connection.asBinder() == callback.asBinder()) return s.uid == Binder.getCallingUid();
+        return false;
+    }
+
+    void tellConnection(IBluetoothGattServerCallback callback, int status, boolean connected, BluetoothDevice device) {
+        Server s = mServers.get(callback.asBinder());
+        if (s != null) tell(() -> s.connection.onConnectionState(status, connected, device));
+    }
+
+    void register(IBluetoothGattServerCallback callback, ILeConnectionCallback connection, int uid) {
+        Server s = new Server(callback, connection, uid);
         try { callback.asBinder().linkToDeath(s, 0); } catch (RemoteException e) { return; }
         mServers.put(callback.asBinder(), s);
         tell(() -> callback.onServerRegistered(BluetoothGatt.GATT_SUCCESS));
@@ -267,7 +282,7 @@ final class GattServers {
         if (!connected) { mMtu.remove(device.getAddress()); mRequests.values().removeIf(r -> r.address().equals(device.getAddress())); }
         for (Server s : mServers.values()) {
             if (connected ? s.connected.add(device.getAddress()) : s.connected.remove(device.getAddress())) {
-                tell(() -> s.callback.onServerConnectionState(BluetoothGatt.GATT_SUCCESS, connected, device));
+                tell(() -> s.connection.onConnectionState(BluetoothGatt.GATT_SUCCESS, connected, device));
             }
         }
     }
@@ -275,7 +290,7 @@ final class GattServers {
     /** GattBinder: the link a server asked for is there; the server is told unless it knows already */
     void connected(IBluetoothGattServerCallback callback, BluetoothDevice device) {
         Server s = mServers.get(callback.asBinder());
-        if (s != null && s.connected.add(device.getAddress())) tell(() -> callback.onServerConnectionState(BluetoothGatt.GATT_SUCCESS, true, device));
+        if (s != null && s.connected.add(device.getAddress())) tell(() -> s.connection.onConnectionState(BluetoothGatt.GATT_SUCCESS, true, device));
     }
 
     /** StackService: Android's Bluetooth goes off, the session with the helper ends (and with it the world's services at BlueZ) */

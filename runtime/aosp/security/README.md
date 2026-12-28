@@ -1,8 +1,8 @@
 # Security fixes of AOSP
 
-AHL is built on `android16-qpr2-release`, which Google has not updated since December 2025. The fixes of the Android Security
-Bulletins since then are patches here, a folder per bulletin month with its `series`. Every build applies them before our own
-patches (`components/aosp.sh all_series`).
+AHL is built on the tag `android-17.0.0_r2` (Android 17 QPR2, December 2026), which has the fixes of all Android Security Bulletins
+up to December 2026: each commit they name was compared with the tag (`without-a-patch.txt`). The fixes of later ones are patches here, a
+folder per bulletin month with its `series`. Every build applies them before our own patches (`components/aosp.sh all_series`).
 
 - `YYYY-MM/`: one fix per patch. Its head names the CVE, AOSP's commit and the security release it is from. A CVE that was fixed,
   reverted and fixed again is one patch. Fixes of the same release that have no CVE are here too.
@@ -13,13 +13,11 @@ patches (`components/aosp.sh all_series`).
 
 ## Where a patch comes from
 
-1. AOSP's commit of `android-security-16.0.0`, if it applies to QPR2.
-2. AOSP's commit of the same change in `android-security-17.0.0`. Some fixes of QPR2 are only there.
-3. LineageOS' backport of the AOSP change to QPR2 (`lineage-23.2`), only in projects under a permissive licence. The head names both commits.
-4. The AOSP commit adapted by hand; the head says so.
+1. AOSP's commit of `android-security-17.0.0`, if it applies to QPR2.
+2. LineageOS' backport of the AOSP change to QPR2, only in projects under a permissive licence. The head names both commits.
+3. The AOSP commit adapted by hand; the head says so.
 
-Tests, `OWNERS` and `METADATA` files of the commits are left out, except tests a changed `Android.bp` names. sqlite is updated from 3.50.4 to 3.50.6 in its folder instead of
-taking the 3.44 sources AOSP 16 got.
+Tests, `OWNERS` and `METADATA` files of the commits are left out, except tests a changed `Android.bp` names.
 
 ## Libraries beyond the bulletins
 
@@ -35,10 +33,9 @@ taking the 3.44 sources AOSP 16 got.
 
 ## The patch level
 
-`ro.build.version.security_patch` is the last month without an `OPEN` CVE, never later (`aosp/patches`, `build/release
-security-patch-level`). For a CVE whose bulletin entry names no commit
+`ro.build.version.security_patch` is the last month without an `OPEN` CVE, never later (`aosp/vendor/ahl/release`). For a CVE whose bulletin entry names no commit
 the measure is what Google published: all security changes to the project up to the newest `android-security` tags are here or in
-QPR2 already. The tags themselves state no newer level (`android-security-16.0.0_r11`: 2025-08-05). The level ends in `-01`: `-05` is about kernels and vendors' drivers, which AHL does not have.
+QPR2 already. The level ends in `-01`: `-05` is about kernels and vendors' drivers, which AHL does not have.
 
 ## Each month
 

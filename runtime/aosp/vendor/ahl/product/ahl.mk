@@ -32,6 +32,8 @@ PRODUCT_BRAND := Android
 PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO := true
 # no compressed APEXes (.capex): the world is never updated APEX by APEX, and a package kept compressed and decompressed is there twice
 PRODUCT_COMPRESSED_APEX := false
+# /vendor is a partition of its own, which gsi_release.mk says no: without it Android 17 leaves the vendor's part out of the SELinux policy
+PRODUCT_BUILD_VENDOR_IMAGE := true
 # SafetyCenterResources has resources alone: dex2oat fails on its empty dex jar (build/soong dexpreopt-apps-of-an-apex compiles
 # the apps of the APEXes)
 $(call add-product-dex-preopt-module-config,SafetyCenterResources,disable)
@@ -93,8 +95,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 
-# The desktop's values of aconfig flags (vendor/ahl/release: WindowManager's fallback transition player, since no SystemUI
-# registers one), a release configuration map of the product's as the car products add theirs (car_system.mk)
+# AHL's security patch level (vendor/ahl/release), a release configuration map of the product's as the car products add theirs
+# (car_system.mk)
 PRODUCT_RELEASE_CONFIG_MAPS += vendor/ahl/release/release_config_map.textproto
 
 # The desktop's values of the framework's resources (vendor/ahl/overlay: no wallpaper service), compiled into
@@ -135,7 +137,6 @@ PRODUCT_COPY_FILES += \
 # the OMX service, which the device world does not have).
 PRODUCT_VENDOR_PROPERTIES += \
     sys.use_memfd=true \
-    ro.ahl.memfd_without_ashmem=true \
     hwservicemanager.disabled=true \
     ro.logd.kernel=false \
     ro.logd.auditd=false \
@@ -185,6 +186,19 @@ PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heaptargetutilization=0.75 \
     dalvik.vm.heapminfree=512k \
     dalvik.vm.heapmaxfree=8m
+# An app is compiled whole when it is installed or updated, whatever the installer asks for (AOSP waits for profiles and for a job
+# that needs the device idle and charging for long, and the world ends before): the start is fast from the first one on
+PRODUCT_PRODUCT_PROPERTIES += \
+    pm.dexopt.install=speed \
+    pm.dexopt.install-fast=speed \
+    pm.dexopt.install-bulk=speed \
+    pm.dexopt.install-bulk-secondary=speed \
+    pm.dexopt.install-bulk-downgraded=speed \
+    pm.dexopt.install-bulk-secondary-downgraded=speed
+# After an update AOSP verifies every app's code again before the start goes on; here the broker has it compiled beside the
+# running world (ahl.AppCode), and the apps of the read-only partitions have the build's code
+PRODUCT_PRODUCT_PROPERTIES += \
+    pm.dexopt.boot-after-ota=skip
 # Product side (the desktop): the apps' zygotes (AOSP's, one in each app's sandbox, box.sh appzygote): no GL preload (each app
 # process has a render server of its own), no app data isolation by mounts (the sandbox shows the app only its own data);
 # PinnerService keeps the WebView provider out of locked memory (the sandbox's RLIMIT_MEMLOCK is the desktop's: mlock of its

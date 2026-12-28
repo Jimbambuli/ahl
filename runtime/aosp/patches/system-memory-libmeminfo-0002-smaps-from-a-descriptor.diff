@@ -9,55 +9,63 @@ with a path work as before.
 diff --git a/androidprocheaps.cpp b/androidprocheaps.cpp
 --- a/androidprocheaps.cpp
 +++ b/androidprocheaps.cpp
-@@ -26,8 +26,9 @@ bool ExtractAndroidHeapStats(int pid, AndroidHeapStats* stats, bool* foundSwapPs
-     return ExtractAndroidHeapStatsFromFile(smaps_path, stats, foundSwapPss);
+@@ -29,8 +29,10 @@ bool ExtractAndroidHeapStats(int pid, AndroidHeapStats* stats, bool* foundSwapPs
+     return ExtractAndroidHeapStatsFromFile(smaps_path, stats, foundSwapPss, bitmap_stats);
  }
  
 -bool ExtractAndroidHeapStatsFromFile(const std::string& smaps_path, AndroidHeapStats* stats,
--                                     bool* foundSwapPss) {
+-                                     bool* foundSwapPss, AndroidBitmapStats* bitmap_stats) {
 +// The statistics of the vmas for_each calls back with
 +static bool ExtractAndroidHeapStatsOf(const std::function<bool(const VmaCallback&)>& for_each,
-+                                      AndroidHeapStats* stats, bool* foundSwapPss) {
++                                      AndroidHeapStats* stats, bool* foundSwapPss,
++                                      AndroidBitmapStats* bitmap_stats) {
      *foundSwapPss = false;
      uint64_t prev_end = 0;
      int prev_heap = HEAP_UNKNOWN;
-@@ -197,7 +198,19 @@ bool ExtractAndroidHeapStatsFromFile(const std::string& smaps_path, AndroidHeapS
+@@ -226,12 +228,25 @@ bool ExtractAndroidHeapStatsFromFile(const std::string& smaps_path, AndroidHeapS
          return true;
      };
  
--    return ForEachVmaFromFile(smaps_path, vma_scan);
-+    return for_each(vma_scan);
-+}
+-    bool success = ForEachVmaFromFile(smaps_path, vma_scan);
++    bool success = for_each(vma_scan);
+     if (success && bitmap_stats) {
+         bitmap_stats->unique_count = unique_bitmap_inodes.size();
+         bitmap_stats->unique_size_kb = unique_size_kb;
+     }
+     return success;
+ }
 +
 +bool ExtractAndroidHeapStatsFromFile(const std::string& smaps_path, AndroidHeapStats* stats,
-+                                     bool* foundSwapPss) {
++                                     bool* foundSwapPss, AndroidBitmapStats* bitmap_stats) {
 +    return ExtractAndroidHeapStatsOf(
 +            [&](const VmaCallback& c) { return ForEachVmaFromFile(smaps_path, c); }, stats,
-+            foundSwapPss);
++            foundSwapPss, bitmap_stats);
 +}
 +
-+bool ExtractAndroidHeapStatsFromFd(int fd, AndroidHeapStats* stats, bool* foundSwapPss) {
++bool ExtractAndroidHeapStatsFromFd(int fd, AndroidHeapStats* stats, bool* foundSwapPss,
++                                   AndroidBitmapStats* bitmap_stats) {
 +    return ExtractAndroidHeapStatsOf([&](const VmaCallback& c) { return ForEachVmaFromFd(fd, c); },
-+                                     stats, foundSwapPss);
- }
++                                     stats, foundSwapPss, bitmap_stats);
++}
  }  // namespace meminfo
  }  // namespace android
 diff --git a/include/meminfo/androidprocheaps.h b/include/meminfo/androidprocheaps.h
 --- a/include/meminfo/androidprocheaps.h
 +++ b/include/meminfo/androidprocheaps.h
-@@ -89,5 +89,8 @@ bool ExtractAndroidHeapStats(int pid, AndroidHeapStats* stats, bool* foundSwapPs
- 
+@@ -99,5 +99,9 @@ bool ExtractAndroidHeapStats(int pid, AndroidHeapStats* stats, bool* foundSwapPs
  bool ExtractAndroidHeapStatsFromFile(const std::string& path, AndroidHeapStats* stats,
-                                      bool* foundSwapPss);
+                                      bool* foundSwapPss,
+                                      AndroidBitmapStats* bitmap_stats = nullptr);
 +
 +// The same from a descriptor of a file in the format of /proc/<pid>/smaps.
-+bool ExtractAndroidHeapStatsFromFd(int fd, AndroidHeapStats* stats, bool* foundSwapPss);
++bool ExtractAndroidHeapStatsFromFd(int fd, AndroidHeapStats* stats, bool* foundSwapPss,
++                                   AndroidBitmapStats* bitmap_stats = nullptr);
  }  // namespace meminfo
  }  // namespace android
 diff --git a/include/meminfo/procmeminfo.h b/include/meminfo/procmeminfo.h
 --- a/include/meminfo/procmeminfo.h
 +++ b/include/meminfo/procmeminfo.h
-@@ -155,6 +155,10 @@ class ProcMemInfo final {
+@@ -154,6 +154,10 @@ class ProcMemInfo final {
  bool ForEachVmaFromFile(const std::string& path, const VmaCallback& callback,
                          bool read_smaps_fields = true);
  
@@ -68,7 +76,7 @@ diff --git a/include/meminfo/procmeminfo.h b/include/meminfo/procmeminfo.h
  // Returns if the kernel supports /proc/<pid>/smaps_rollup. Assumes that the
  // calling process has access to the /proc/<pid>/smaps_rollup.
  // Returns 'false' if the file doesn't exist.
-@@ -165,6 +169,10 @@ bool IsSmapsRollupSupported();
+@@ -164,6 +168,10 @@ bool IsSmapsRollupSupported();
  // or /proc/<pid>/smaps_rollup
  bool SmapsOrRollupFromFile(const std::string& path, MemUsage* stats);
  
@@ -82,7 +90,7 @@ diff --git a/include/meminfo/procmeminfo.h b/include/meminfo/procmeminfo.h
 diff --git a/procmeminfo.cpp b/procmeminfo.cpp
 --- a/procmeminfo.cpp
 +++ b/procmeminfo.cpp
-@@ -579,20 +579,34 @@ bool ProcMemInfo::ReadVmaStats(int pagemap_fd, Vma& vma, bool get_wss, bool use_
+@@ -598,20 +598,34 @@ bool ProcMemInfo::ReadVmaStats(int pagemap_fd, Vma& vma, bool get_wss, bool use_
      return true;
  }
  
@@ -124,7 +132,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
          // Make sure the line buffer terminates like a C string for ReadMapFile
          line[line_len] = '\0';
  
-@@ -651,6 +665,25 @@ bool ForEachVmaFromFile(const std::string& path, const VmaCallback& callback,
+@@ -670,6 +684,25 @@ bool ForEachVmaFromFile(const std::string& path, const VmaCallback& callback,
      return true;
  }
  
@@ -150,7 +158,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
  enum smaps_rollup_support { UNTRIED, SUPPORTED, UNSUPPORTED };
  
  static std::atomic<smaps_rollup_support> g_rollup_support = UNTRIED;
-@@ -675,16 +708,11 @@ bool IsSmapsRollupSupported() {
+@@ -695,16 +728,11 @@ bool IsSmapsRollupSupported() {
      return true;
  }
  
@@ -169,7 +177,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
          switch (line[0]) {
              case 'P':
                  if (strncmp(line, "Pss:", 4) == 0) {
-@@ -722,6 +750,23 @@ bool SmapsOrRollupFromFile(const std::string& path, MemUsage* stats) {
+@@ -742,6 +770,23 @@ bool SmapsOrRollupFromFile(const std::string& path, MemUsage* stats) {
      return true;
  }
  

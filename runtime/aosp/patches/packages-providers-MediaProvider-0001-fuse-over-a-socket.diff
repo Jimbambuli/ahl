@@ -22,7 +22,7 @@ diff --git a/jni/FuseDaemon.cpp b/jni/FuseDaemon.cpp
  #include <sys/stat.h>
  #include <sys/statfs.h>
  #include <sys/statvfs.h>
-@@ -870,7 +871,9 @@ static bool is_app_accessible_path(struct fuse* fuse, const string& path, uid_t
+@@ -873,7 +874,9 @@ static bool is_app_accessible_path(struct fuse* fuse, const string& path, uid_t
          if (pkg == ".nomedia") {
              return true;
          }
@@ -33,7 +33,7 @@ diff --git a/jni/FuseDaemon.cpp b/jni/FuseDaemon.cpp
              // Emulated storage bind-mounts app-private data directories, and so these
              // should not be accessible through FUSE anyway.
              LOG(WARNING) << "Rejected access to app-private dir on FUSE: " << path
-@@ -980,6 +983,14 @@ static node* do_lookup(fuse_req_t req, fuse_ino_t parent, const char* name,
+@@ -983,6 +986,14 @@ static node* do_lookup(fuse_req_t req, fuse_ino_t parent, const char* name,
          return nullptr;
      }
  
@@ -48,7 +48,7 @@ diff --git a/jni/FuseDaemon.cpp b/jni/FuseDaemon.cpp
      auto node = make_node_entry(req, parent_node, name, parent_path, child_path, e, error_code, op);
  
      if (fuse->bpf) {
-@@ -1603,11 +1614,48 @@ static handle* create_handle_for_node(struct fuse* fuse, const string& path, int
+@@ -1605,11 +1616,48 @@ static handle* create_handle_for_node(struct fuse* fuse, const string& path, int
      return handle;
  }
  
@@ -98,7 +98,7 @@ diff --git a/jni/FuseDaemon.cpp b/jni/FuseDaemon.cpp
          int backing_id = node->GetBackingId();
          if (!backing_id) {
              backing_id = fuse_passthrough_open(req, fd);
-@@ -2717,7 +2765,19 @@ void FuseDaemon::Start(android::base::unique_fd fd, const std::string& path,
+@@ -2752,7 +2800,19 @@ void FuseDaemon::Start(android::base::unique_fd fd, const std::string& path,
      }
      fuse_default.se = se;
      fuse_default.active = &active;

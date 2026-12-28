@@ -43,18 +43,18 @@ new file mode 100644
 diff --git a/framework/java/android/net/wifi/IWifiManager.aidl b/framework/java/android/net/wifi/IWifiManager.aidl
 --- a/framework/java/android/net/wifi/IWifiManager.aidl
 +++ b/framework/java/android/net/wifi/IWifiManager.aidl
-@@ -27,6 +27,7 @@ import android.net.wifi.IBooleanListener;
- import android.net.wifi.IByteArrayListener;
+@@ -29,6 +29,7 @@ import android.net.wifi.IByteArrayListener;
  import android.net.wifi.ICoexCallback;
+ import android.net.wifi.IDeviceWiphyCapabilitiesCallback;
  import android.net.wifi.IDppCallback;
 +import android.net.wifi.IExternalWifiController;
  import android.net.wifi.IIntegerListener;
+ import android.net.wifi.IIntegerListenerWithFailure;
  import android.net.wifi.IInterfaceCreationInfoCallback;
- import android.net.wifi.ILastCallerListener;
-@@ -580,4 +581,12 @@ interface IWifiManager {
-     void isOpenNetworkNotifierEnabled(in IBooleanListener listener);
- 
-     void getSupportedInterfaceNames(in IListListener listener);
+@@ -601,4 +602,12 @@ interface IWifiManager {
+     void queryDeviceWiphyCapabilities(in IDeviceWiphyCapabilitiesCallback callback);
+     void registerScanResultInterceptor(in IWifiScanResultInterceptor interceptor);
+     void unregisterScanResultInterceptor(in IWifiScanResultInterceptor interceptor);
 +
 +    void setExternalWifiController(in IExternalWifiController controller);
 +
@@ -67,10 +67,10 @@ diff --git a/framework/java/android/net/wifi/IWifiManager.aidl b/framework/java/
 diff --git a/service/ServiceWifiResources/res/values/config.xml b/service/ServiceWifiResources/res/values/config.xml
 --- a/service/ServiceWifiResources/res/values/config.xml
 +++ b/service/ServiceWifiResources/res/values/config.xml
-@@ -1432,4 +1432,8 @@
-     <integer translatable="false" name="config_internalScorerType">1</integer>
-     <!-- Configure if the external scorer should take priority over the internal scorer. -->
-     <bool translatable="false" name="config_prioritizeExternalScorer">true</bool>
+@@ -1526,4 +1526,8 @@
+     <!-- Boolean indicating whether to suppress externally triggered scans when
+          a low latency D2D connection is active. -->
+     <bool translatable="false" name="config_wifiSuppressScansDuringLowLatencyD2d">true</bool>
 +
 +    <!-- Boolean indicating whether another system on the device runs the Wi-Fi radio: the
 +         framework then reports the state that system's service gives it (IWifiManager#updateExternalWifiState). -->
@@ -79,10 +79,10 @@ diff --git a/service/ServiceWifiResources/res/values/config.xml b/service/Servic
 diff --git a/service/ServiceWifiResources/res/values/overlayable.xml b/service/ServiceWifiResources/res/values/overlayable.xml
 --- a/service/ServiceWifiResources/res/values/overlayable.xml
 +++ b/service/ServiceWifiResources/res/values/overlayable.xml
-@@ -359,6 +359,7 @@
-           <item type="bool" name="config_wifiMainlineSupplicantEnabled" />
-           <item type="integer" name="config_internalScorerType" />
-           <item type="bool" name="config_prioritizeExternalScorer" />
+@@ -382,6 +382,7 @@
+           <item type="integer" name="config_wifiTetheringConfigRestrictedValue" />
+           <item type="bool" name="config_wifiAlwaysPreferSharedMechanism" />
+           <item type="bool" name="config_wifiSuppressScansDuringLowLatencyD2d" />
 +          <item type="bool" name="config_wifiExternallyManaged" />
  
            <!-- Params from config.xml that can be overlayed -->
@@ -90,7 +90,7 @@ diff --git a/service/ServiceWifiResources/res/values/overlayable.xml b/service/S
 diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/service/java/com/android/server/wifi/ActiveModeWarden.java
 --- a/service/java/com/android/server/wifi/ActiveModeWarden.java
 +++ b/service/java/com/android/server/wifi/ActiveModeWarden.java
-@@ -1497,8 +1497,15 @@ public class ActiveModeWarden {
+@@ -1532,8 +1532,15 @@ public class ActiveModeWarden {
          return true;
      }
  
@@ -107,7 +107,7 @@ diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/servic
              return ROLE_CLIENT_PRIMARY;
          } else if (mWifiController.shouldEnableScanOnlyMode()) {
              return ROLE_CLIENT_SCAN_ONLY;
-@@ -2226,7 +2233,8 @@ public class ActiveModeWarden {
+@@ -2267,7 +2274,8 @@ public class ActiveModeWarden {
                      // (getConfigWiFiDisableInECBM == true), don't use the
                      // generic method to handle toggle change since that may put wifi in
                      // connectivity mode (since wifi toggle may actually be on underneath)
@@ -117,7 +117,7 @@ diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/servic
                          // go to scan only mode.
                          startScanOnlyClientModeManager(requestorWs);
                          transitionTo(mEnabledState);
-@@ -2387,7 +2395,7 @@ public class ActiveModeWarden {
+@@ -2438,7 +2446,7 @@ public class ActiveModeWarden {
  
          private boolean shouldEnableSta() {
              return (mSettingsStore.isWifiToggleEnabled() || shouldEnableScanOnlyMode())
@@ -126,7 +126,7 @@ diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/servic
          }
  
          private void handleStaToggleChangeInDisabledState(WorkSource requestorWs) {
-@@ -3022,7 +3030,7 @@ public class ActiveModeWarden {
+@@ -3086,7 +3094,7 @@ public class ActiveModeWarden {
          return (mBandsSupported.get() & band) != 0;
      }
  
@@ -135,7 +135,7 @@ diff --git a/service/java/com/android/server/wifi/ActiveModeWarden.java b/servic
          mBandsSupported.set(bands);
          saveStaBandsToConfigStoreIfNecessary(bands);
          if (mVerboseLoggingEnabled) {
-@@ -3069,6 +3077,16 @@ public class ActiveModeWarden {
+@@ -3133,6 +3141,16 @@ public class ActiveModeWarden {
          }
      }
  
@@ -331,7 +331,7 @@ new file mode 100644
 diff --git a/service/java/com/android/server/wifi/ScanRequestProxy.java b/service/java/com/android/server/wifi/ScanRequestProxy.java
 --- a/service/java/com/android/server/wifi/ScanRequestProxy.java
 +++ b/service/java/com/android/server/wifi/ScanRequestProxy.java
-@@ -104,6 +104,8 @@ public class ScanRequestProxy {
+@@ -105,6 +105,8 @@ public class ScanRequestProxy {
      private final Clock mClock;
      private final WifiSettingsConfigStore mSettingsConfigStore;
      private WifiScannerInternal mWifiScanner;
@@ -340,7 +340,7 @@ diff --git a/service/java/com/android/server/wifi/ScanRequestProxy.java b/servic
  
      // Verbose logging flag.
      private boolean mVerboseLoggingEnabled = false;
-@@ -513,7 +515,8 @@ public class ScanRequestProxy {
+@@ -542,7 +544,8 @@ public class ScanRequestProxy {
       * @return true if the scan request was placed or a scan is already ongoing, false otherwise.
       */
      public boolean startScan(int callingUid, String packageName) {
@@ -350,7 +350,7 @@ diff --git a/service/java/com/android/server/wifi/ScanRequestProxy.java b/servic
              Log.e(TAG, "Failed to retrieve wifiscanner");
              sendScanResultFailureBroadcastToPackage(packageName);
              return false;
-@@ -532,6 +535,13 @@ public class ScanRequestProxy {
+@@ -567,6 +570,13 @@ public class ScanRequestProxy {
              sendScanResultFailureBroadcastToPackage(packageName);
              return false;
          }
@@ -364,7 +364,7 @@ diff --git a/service/java/com/android/server/wifi/ScanRequestProxy.java b/servic
          // Create a worksource using the caller's UID.
          WorkSource workSource = new WorkSource(callingUid, packageName);
          mWifiMetrics.getScanMetrics().setWorkSource(workSource);
-@@ -566,6 +576,41 @@ public class ScanRequestProxy {
+@@ -601,6 +611,41 @@ public class ScanRequestProxy {
          return true;
      }
  
@@ -409,7 +409,7 @@ diff --git a/service/java/com/android/server/wifi/ScanRequestProxy.java b/servic
 diff --git a/service/java/com/android/server/wifi/WifiInjector.java b/service/java/com/android/server/wifi/WifiInjector.java
 --- a/service/java/com/android/server/wifi/WifiInjector.java
 +++ b/service/java/com/android/server/wifi/WifiInjector.java
-@@ -220,6 +220,7 @@ public class WifiInjector {
+@@ -229,6 +229,7 @@ public class WifiInjector {
      private final SelfRecovery mSelfRecovery;
      private final WakeupController mWakeupController;
      private final ScanRequestProxy mScanRequestProxy;
@@ -417,10 +417,10 @@ diff --git a/service/java/com/android/server/wifi/WifiInjector.java b/service/ja
      private final SarManager mSarManager;
      private final WifiDiagnostics mWifiDiagnostics;
      private final WifiDataStall mWifiDataStall;
-@@ -526,6 +527,13 @@ public class WifiInjector {
-                 mContext, mSettingsStore, mFrameworkFacade, mWifiPermissionsUtil, mWifiMetrics,
+@@ -573,6 +574,13 @@ public class WifiInjector {
                  mExternalScoreUpdateObserverProxy, mDppManager, mWifiGlobals);
          mWifiMetrics.setActiveModeWarden(mActiveModeWarden);
+         mWifiBlocklistMonitor.setActiveModeWarden(mActiveModeWarden);
 +        if (mContext.getResources().getBoolean(R.bool.config_wifiExternallyManaged)) {
 +            mExternallyManagedWifi = new ExternallyManagedWifi(mContext, mActiveModeWarden,
 +                    mScanRequestProxy);
@@ -431,7 +431,7 @@ diff --git a/service/java/com/android/server/wifi/WifiInjector.java b/service/ja
          mWifiHealthMonitor = new WifiHealthMonitor(mContext, this, mClock, mWifiConfigManager,
              mWifiScoreCard, mWifiHandler, mWifiNative, l2KeySeed, mDeviceConfigFacade,
              mActiveModeWarden);
-@@ -1089,6 +1097,12 @@ public class WifiInjector {
+@@ -1171,6 +1179,12 @@ public class WifiInjector {
          return mScanRequestProxy;
      }
  
@@ -447,15 +447,15 @@ diff --git a/service/java/com/android/server/wifi/WifiInjector.java b/service/ja
 diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service/java/com/android/server/wifi/WifiServiceImpl.java
 --- a/service/java/com/android/server/wifi/WifiServiceImpl.java
 +++ b/service/java/com/android/server/wifi/WifiServiceImpl.java
-@@ -112,6 +112,7 @@ import android.net.wifi.IBooleanListener;
- import android.net.wifi.IByteArrayListener;
+@@ -119,6 +119,7 @@ import android.net.wifi.IByteArrayListener;
  import android.net.wifi.ICoexCallback;
+ import android.net.wifi.IDeviceWiphyCapabilitiesCallback;
  import android.net.wifi.IDppCallback;
 +import android.net.wifi.IExternalWifiController;
  import android.net.wifi.IIntegerListener;
  import android.net.wifi.IInterfaceCreationInfoCallback;
  import android.net.wifi.ILastCallerListener;
-@@ -327,6 +328,7 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -341,6 +342,7 @@ public class WifiServiceImpl extends IWifiManager.Stub {
  
      private final ActiveModeWarden mActiveModeWarden;
      private final ScanRequestProxy mScanRequestProxy;
@@ -463,7 +463,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
  
      private final WifiContext mContext;
      private final FrameworkFacade mFacade;
-@@ -751,6 +753,7 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -771,6 +773,7 @@ public class WifiServiceImpl extends IWifiManager.Stub {
          mCountryCode = mWifiInjector.getWifiCountryCode();
          mActiveModeWarden = mWifiInjector.getActiveModeWarden();
          mScanRequestProxy = mWifiInjector.getScanRequestProxy();
@@ -471,7 +471,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
          mSettingsStore = mWifiInjector.getWifiSettingsStore();
          mPowerManager = mContext.getSystemService(PowerManager.class);
          mAppOps = (AppOpsManager) mContext.getSystemService(Context.APP_OPS_SERVICE);
-@@ -3913,7 +3916,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -4130,7 +4133,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
          }
          int finalTargetConfigUid = targetConfigUid;
          List<WifiConfiguration> configs = mWifiThreadRunner.call(
@@ -479,9 +479,9 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
 +                () -> mExternallyManagedWifi != null ? mExternallyManagedWifi.getSavedNetworks()
 +                        : mWifiConfigManager.getSavedNetworks(finalTargetConfigUid),
                  Collections.emptyList(), TAG + "#getConfiguredNetworks");
-         if (isTargetSdkLessThanQOrPrivileged && !callerNetworksOnly) {
+         if (isPrivilegedAdminOrSystem && !callerNetworksOnly) {
              return new ParceledListSlice<>(
-@@ -3977,7 +3981,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -4199,7 +4203,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
              mLog.info("getPrivilegedConfiguredNetworks uid=%").c(callingUid).flush();
          }
          List<WifiConfiguration> configs = mWifiThreadRunner.call(
@@ -491,7 +491,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
                  Collections.emptyList(), TAG + "#getPrivilegedConfiguredNetworks");
          return new ParceledListSlice<>(
                  WifiConfigurationUtil.convertMultiTypeConfigsToLegacyConfigs(configs, false));
-@@ -5830,6 +5835,69 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -6174,6 +6179,69 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                          standard), false, TAG + "#isWifiStandardSupported");
      }
  
@@ -561,7 +561,7 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
      /**
       * Return the DHCP-assigned addresses from the last successful DHCP request,
       * if any.
-@@ -5844,6 +5912,10 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -6188,6 +6256,10 @@ public class WifiServiceImpl extends IWifiManager.Stub {
          if (mVerboseLoggingEnabled) {
              mLog.info("getDhcpInfo uid=%").c(callingUid).flush();
          }

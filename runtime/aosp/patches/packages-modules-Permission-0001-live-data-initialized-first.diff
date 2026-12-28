@@ -10,7 +10,7 @@ A fault of AOSP's own, independent of AHL.
 diff --git a/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt b/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
 --- a/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
 +++ b/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
-@@ -81,16 +81,17 @@ private constructor(
+@@ -89,16 +89,17 @@ private constructor(
          if (job.isCancelled) {
              return
          }

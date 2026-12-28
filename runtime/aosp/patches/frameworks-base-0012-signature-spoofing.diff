@@ -1,0 +1,119 @@
+PackageManager: signature spoofing for the packages of known signers
+
+Apps accept a replacement of Google Play services, such as microG, only if
+PackageInfo reports the original's certificate. A package with the permission
+FAKE_PACKAGE_SIGNATURE is reported with the certificate of its
+"fake-signature" meta-data, as on LineageOS. Only packages of the signers
+listed in config_fakePackageSignatureKnownSigners get the permission; the list
+is empty here. Signature checks of the package manager use the real
+certificate.
+
+diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
+--- a/core/res/AndroidManifest.xml
++++ b/core/res/AndroidManifest.xml
+@@ -10965,6 +10965,14 @@
+     <permission android:name="android.permission.BIND_CONTENT_CAPTURE_PROCESSING_CONFIGURATION_PROVIDER"
+           android:protectionLevel="internal"
+           android:featureFlag="android.view.contentcapture.flags.enable_content_capture_processing_service" />
++    <!-- Allows a package to be reported with the signing certificate its "fake-signature"
++         meta-data names. <p>Protection level: internal|knownSigner
++         @hide
++    -->
++    <permission android:name="android.permission.FAKE_PACKAGE_SIGNATURE"
++        android:protectionLevel="internal|knownSigner"
++        android:knownCerts="@array/config_fakePackageSignatureKnownSigners" />
++
+     <!-- Attribution for Geofencing service. -->
+     <attribution android:tag="GeofencingService" android:label="@string/geofencing_service"/>
+     <!-- Attribution for Country Detector. -->
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -6628,6 +6628,10 @@
+     <string-array name="config_setContactsDefaultAccountKnownSigners">
+     </string-array>
+ 
++    <!-- SHA-256 certificate digests of the signers whose packages obtain FAKE_PACKAGE_SIGNATURE. -->
++    <string-array name="config_fakePackageSignatureKnownSigners" translatable="false">
++    </string-array>
++
+     <!-- Class name of the custom country detector to be used. -->
+     <string name="config_customCountryDetector" translatable="false">com.android.server.location.ComprehensiveCountryDetector</string>
+ 
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -4739,6 +4739,7 @@
+ 
+   <java-symbol type="bool" name="config_maskMainBuiltInDisplayCutout" />
+ 
++  <java-symbol type="array" name="config_fakePackageSignatureKnownSigners" />
+   <java-symbol type="string" name="config_customCountryDetector" />
+ 
+   <java-symbol type="integer" name="config_maxScanTasksForHomeVisibility" />
+diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/services/core/java/com/android/server/pm/ComputerEngine.java
+--- a/services/core/java/com/android/server/pm/ComputerEngine.java
++++ b/services/core/java/com/android/server/pm/ComputerEngine.java
+@@ -105,6 +105,7 @@ import android.content.pm.UserPackage;
+ import android.content.pm.VersionedPackage;
+ import android.os.Binder;
+ import android.os.Build;
++import android.os.Bundle;
+ import android.os.IBinder;
+ import android.os.ParcelableException;
+ import android.os.PatternMatcher;
+@@ -172,6 +173,7 @@ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.PrintWriter;
+ import java.nio.charset.StandardCharsets;
++import java.security.cert.CertificateException;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.Collections;
+@@ -1526,6 +1528,36 @@ public class ComputerEngine implements Computer {
+         return result;
+     }
+ 
++    /**
++     * Reports the certificate of the "fake-signature" meta-data for a holder of
++     * FAKE_PACKAGE_SIGNATURE. Signature checks keep the real one.
++     */
++    private void applyFakeSignature(AndroidPackage p, PackageInfo packageInfo, int userId) {
++        final Bundle metaData = p.getMetaData();
++        final String fakeSignature = metaData != null ? metaData.getString("fake-signature") : null;
++        if (fakeSignature == null) {
++            return;
++        }
++        if (mPermissionManager.checkPermission(p.getPackageName(),
++                "android.permission.FAKE_PACKAGE_SIGNATURE",
++                VirtualDeviceManager.PERSISTENT_DEVICE_ID_DEFAULT, userId) != PERMISSION_GRANTED) {
++            return;
++        }
++        try {
++            final Signature[] signatures = new Signature[] {new Signature(fakeSignature)};
++            final SigningDetails signingDetails = new SigningDetails(signatures,
++                    SigningDetails.SignatureSchemeVersion.SIGNING_BLOCK_V3);
++            if (packageInfo.signatures != null) {
++                packageInfo.signatures = signatures;
++            }
++            if (packageInfo.signingInfo != null) {
++                packageInfo.signingInfo = new SigningInfo(signingDetails);
++            }
++        } catch (IllegalArgumentException | CertificateException e) {
++            Slog.w(TAG, "No certificate in fake-signature of " + p.getPackageName() + ": " + e);
++        }
++    }
++
+     public final PackageInfo generatePackageInfo(PackageStateInternal ps,
+             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
+         return generatePackageInfo(ps, flags, userId, Binder.getCallingUid());
+@@ -1581,6 +1613,9 @@ public class ComputerEngine implements Computer {
+ 
+             packageInfo.packageName = packageInfo.applicationInfo.packageName =
+                     resolveExternalPackageName(p);
++            if (packageInfo.signatures != null || packageInfo.signingInfo != null) {
++                applyFakeSignature(p, packageInfo, userId);
++            }
+ 
+             if (Flags.provideInfoOfApkInApex()) {
+                 final String apexModuleName =  ps.getApexModuleName();

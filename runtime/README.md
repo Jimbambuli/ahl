@@ -5,7 +5,7 @@ sandbox and its own window. An AppImage, app id `io.github.Jimbambuli.AHL`.
 
 ## Building from source
 
-Three commands build the AppImage from this repository: the Android world from AOSP 16 with our patches (Soong), our host
+Three commands build the AppImage from this repository: the Android world from AOSP 17 with our patches (Soong), our host
 programs (Meson), AHL Settings (`settings/`, Gradle), and the package (`appimage/build.sh`). Run them from the top of a clone
 of the whole repository (the folders `runtime/` and `settings/`):
 
@@ -39,23 +39,22 @@ already there and current is kept (a build after a change rebuilds only what the
   about 2 hours in all. After `make-ahl clean`, `build` took 4 min and `package` 12 min
 - Network: about 35 GB to download the first time (AOSP 30 GB with depth 1, org.freedesktop.Sdk, Gradle, the
   Android SDK, AHL Settings' libraries); later `setup` runs only check
-- Packages (`make-ahl check` names the missing ones with the command that installs them):
+- Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
   - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
     util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
-    glib2-devel flatpak squashfs-tools`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
+    glib2-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
     libjpeg-turbo-devel pipewire-devel pulseaudio-libs-devel` (without them the native helpers that need them are only built for the package,
     and PipeWire's and PulseAudio's headers come from org.freedesktop.Sdk)
   - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
     util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
-    squashfs-tools ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
+    squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
 - No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
 
 ### What is fetched, and where it is pinned
 
 | Source | Pinned in | Version |
 | --- | --- | --- |
-| AOSP 16 (1011 projects) | `aosp/manifest.xml` (a repo manifest) | android16-qpr2-release, BUILD_ID BP4A.251205.006, every project at its commit |
-| Arm64 translation for apps' arm64 code (Berberis with an arm64 guest, DigitalisX64) | `aosp/local_manifests/ahl.xml` | commit f0b31d1e of the branch android16 |
+| AOSP 17 (1079 projects) | `aosp/manifest.xml` (a repo manifest) | tag android-17.0.0_r2 (branch android17-qpr2-release), BUILD_ID CP4A.261205.010, every project at its commit |
 | JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
 | virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
 | WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
@@ -71,7 +70,8 @@ and what the security patch level states). Our changes to AOSP are the patches o
 its pinned source with the rest of the Android world (no prebuilt part).
 
 Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
-marked as a fault of AOSP's own do not depend on AHL. Comments name a patch by its project and its name without the number
+marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
+in one project or in more, are there for together (no kernel binder, a pid namespace for each app, the desktop's windows, ...). Comments name a patch by its project and its name without the number
 (`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
 whether two series give the same tree.
 
@@ -108,7 +108,7 @@ command goes on where it stopped. Your APK may differ from the finished one, so 
 
 Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
 
-- `work/aosp64`: the AOSP tree (sources and Soong's `out/`)
+- `work/aosp17`: the AOSP tree (sources and Soong's `out/`)
 - `work/store`: the components (`aosp device venus native broker`), each under a key of its inputs (recipe,
   sources, patches, tool versions): a component whose key is there is reused instead of built
 - `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
@@ -227,6 +227,50 @@ unpacks it, `squashfs-root/AppRun` starts it).
   `ahl-ARCH-old.AppImage`: to go back, start it. Only an AppImage built with `AHL_UPDATE_KEY` and `AHL_UPDATE_URL` has updates. `AppImageUpdate` on the file does the same. Its address is the fixed one of the update site (`ahl-ARCH.AppImage.zsync`), which names
   the file of the newest AHL release; built without `AHL_UPDATE_URL` it has none and there is no `.zsync`.
 
+## Packages
+
+AHL has two halves. The Android half (the world with its WebView, the broker, AHL Settings) is the same on every distribution: `make-ahl android` makes one
+archive of it. The Linux half (the helpers in `native/` and `broker/jni/`, bubblewrap and Venus' render server with our patches) is built against the
+distribution's own libraries, glibc or musl, in about a minute. No AOSP, no root rights:
+
+```
+runtime/make-ahl linux check                                      # what is missing, with the command that installs it
+runtime/make-ahl linux                                            # CC, CFLAGS and LDFLAGS as usual, -jN
+DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-android-VERSION-ARCH.tar.zst
+```
+
+- The archive and its `.sha256` lie side by side; a release's `.asc` is its signature (`gpg --verify`, the key in `data/release-keys.txt`).
+- Without the network: the two source archives named in `appimage/sources.sh` (`LINUX_SOURCES`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
+- `AHL_RELEASE=1` for a released version. Both halves have to be of the same version: `install` checks it, and AHL at each start. From an archive of the sources
+  without git, `AHL_RUNTIME_COMMIT` names the commit of a version in development.
+- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu),
+  `UDEV=1` a udev rule that opens `/dev/udmabuf` to the session where systemd's own does not (Ubuntu 24.04) or there is no systemd (Alpine). `PREFIX=~/.local`
+  installs it for you alone (without either; `ahl --setup-sandbox` sets up what is missing).
+- `android` or `linux` as the last word installs that half alone, for a package of its own: `lib/ahl/broker`, `data`, `device`, `starter` and `share/licenses` are the
+  Android half, the rest the Linux half, which needs the Android half in exactly its version.
+- What the package depends on: the lines `run` of `data/packages.txt` and the libraries its programs link; the lines `wants` it recommends, a Vulkan driver first of all.
+- `PREFIX/bin/ahl` alone says where AHL is and that the system updates it: AHL Settings then offers no updates of its own.
+- An update while AHL runs replaces the files below it. AHL sees it once the package manager is done: with no app open it starts anew by itself; else
+  the open apps go on, and the next start asks to restart AHL (its open apps are closed). In a terminal: `ahl stop`.
+
+The recipes for Debian and Ubuntu, Fedora, Alpine and Arch are in `packaging/`. On the distribution itself, with its packaging tools (`build-essential debhelper dh-apparmor`,
+`rpm-build`, `alpine-sdk`, `base-devel`), in about a minute and without the network once the archives of `LINUX_SOURCES` are there:
+
+```
+runtime/make-ahl packages check                                   # what is missing
+runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages: ahl, for this distribution, and ahl-android, with the same files on each
+```
+
+- `ahl` is another one for each release of a distribution (its libraries), `ahl-android` is the same: publish one of each kind.
+- `AHL_LEVEL=3` compresses less, for a quick try. The filled-in recipes are in `work/packages` (`arch/PKGBUILD` for the AUR); their addresses are the files of the release.
+- Removing the package leaves the apps and their data. `ahl --uninstall` before it takes AHL's entries out of your home, with `--purge` the data too.
+- An AppImage and the package beside each other have the same apps and data; one runs at a time, the menu starts the AppImage. AHL says so and how to keep one.
+- Fedora, Debian and Ubuntu install what is recommended with it. On Alpine and Arch add a Vulkan driver (`mesa-vulkan-ati`, `vulkan-radeon`, ...) and PipeWire yourself.
+- Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_UDMABUF` and `CONFIG_USERFAULTFD`: with
+  them no window shows, and ART runs without its compiled boot image. AHL needs a kernel that has both.
+- `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
+- `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
+
 ## A release
 
 From a clone of the released state, without uncommitted changes, `VERSION` (`1.0.0-beta.1`, `1.0.0-rc.1`, `1.0.0`) and the metainfo's `<release>` (date; type `development` for a beta or rc, else `stable`) set, tag `vVERSION` (another one: `AHL_TAG`). The keys and what each
@@ -235,7 +279,7 @@ variable means: [docs/signing.md](docs/signing.md).
 1. `export AHL_RELEASE=1 AHL_SIGN_KEYS=DIR AHL_UPDATE_KEY=FILE AHL_UPDATE_URL=https://jimbambuli.github.io/ahl` and AHL Settings' key
    (`AHL_SETTINGS_KEYSTORE`, `AHL_SETTINGS_KEY_ALIAS`, `AHL_SETTINGS_KEY_PASSWORD_FILE`)
 2. `runtime/make-ahl build`, and again with `--arch aarch64`
-3. `runtime/make-ahl package`, and again with `--arch aarch64`: ends if the tree or AHL Settings is not of this version and commit, or if a key is not one of
+3. `runtime/make-ahl package` and `runtime/make-ahl android`, both again with `--arch aarch64`: each ends if the tree or AHL Settings is not of this version and commit, or if a key is not one of
    `data/release-keys.txt` (with the first release: enter the lines it prints, commit them and build again, since the tree has to be of that commit); asks AOSP's and Chromium's servers whether there are newer security fixes or a newer WebView (`tools/security.py current`)
    and ends if so, or if they do not answer (to make an old release once more: `AHL_RELEASE_PINNED=1`); checks the signatures, looks for code that is not 64-bit (`tools/abis.py`, as every build does) and for paths and
    names of the build machine (`tools/buildpaths.py`); a finding ends it
@@ -243,7 +287,7 @@ variable means: [docs/signing.md](docs/signing.md).
 5. `runtime/make-ahl pages`: the one update site of both architectures. It ends if a part of the other architecture is missing (its installations would
    lose their updates)
 6. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
-7. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
+7. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, the packages (`out/packages`, made on each distribution), everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
 8. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` gets the release. It ends if something published now is missing in the new site. Only now, so that nobody gets an update whose
    sources are not there yet

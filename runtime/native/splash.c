@@ -4,10 +4,10 @@
      app                  the world serves (ahl)
      app LABEL            the app LABEL starts (ahl.Splash)
      appstep I N NAME     its step I of N (task, sandbox, process)
-     done                 the app's first window is there (ahl.DesktopTasks): the splash ends
+     done                 the app's first window is there (ahl.DesktopTasks), or none comes while the desktop is idle (ahl.Shell): the splash ends
      first                AHL's first start: what comes of it
      error TEXT           the start failed: TEXT with a button to close
-     need KEY [ARG]       the system lacks what AHL needs (needs[] below), told in the desktop's language; allow: with a button for it, exit status ALLOWED
+     need KEY [ARG]       the system lacks what AHL needs (needs[] below), told in the desktop's language; allow, updated: with a button for it, exit status ALLOWED
      removed FILE         AHL is removed, its FILE is left
    The bar is the share of the phase's steps done. Without ICON the logo is drawn from the icon's shapes (splash-logo.h) and moves: waves at the antennas' balls, a slight sway, now and then a blink, at most 20 frames a second, only its area; it stands still when the desktop switched animations off and when the start failed. With ICON (an app's) that file stands still. Ends with its parent (ahl). GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
@@ -19,7 +19,7 @@
 #include <unistd.h>
 #include "splash-logo.h"
 
-enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_COUNT };
+enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_UPDATED, T_RESTART_DO, T_COUNT };
 
 /* a regional entry has only the texts that differ from its language's, the entry after it */
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
@@ -33,7 +33,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "User namespaces are switched off on this system; AHL needs them for its sandboxes. To switch them on, in a terminal: %s",
         "FUSE is not available on this system; AHL needs it for the apps' shared storage. To switch it on, in a terminal: %s",
         "AHL is removed",
-        "You can now delete the file: %s"}},
+        "You can now delete the file: %s",
+        "AHL was updated and has to restart before it opens an app. The apps that are open are closed; unsaved work in them may be lost.",
+        "Restart AHL"}},
     {"cs", {"Spouští se AHL …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s",
         "První spuštění trvá trochu déle. AHL pak najdete v nabídce aplikací.",
         "Tento systém dovoluje sandboxy jen programům, které zná, a AHL v nich spouští každou aplikaci. Povolte to jednou; systém se zeptá na heslo.",
@@ -44,7 +46,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Uživatelské jmenné prostory jsou v tomto systému vypnuté; AHL je potřebuje pro sandboxy. Zapnutí v terminálu: %s",
         "FUSE v tomto systému není k dispozici; AHL ho potřebuje pro sdílené úložiště aplikací. Zapnutí v terminálu: %s",
         "AHL je odebráno",
-        "Nyní můžete smazat soubor: %s"}},
+        "Nyní můžete smazat soubor: %s",
+        "AHL bylo aktualizováno a před otevřením aplikace se musí restartovat. Otevřené aplikace se zavřou; neuložená práce v nich se může ztratit.",
+        "Restartovat AHL"}},
     {"de_CH", {[T_CLOSE] = "Schliessen"}},
     {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schließen", "Version %s",
         "Der erste Start dauert etwas länger. Danach steht AHL im App-Menü des Desktops.",
@@ -56,7 +60,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "User Namespaces sind auf diesem System ausgeschaltet; AHL braucht sie für seine Sandboxes. Einschalten im Terminal: %s",
         "FUSE ist auf diesem System nicht verfügbar; AHL braucht es für den gemeinsamen Speicher der Apps. Einschalten im Terminal: %s",
         "AHL ist entfernt",
-        "Diese Datei kannst du jetzt löschen: %s"}},
+        "Diese Datei kannst du jetzt löschen: %s",
+        "AHL wurde aktualisiert und muss neu starten, bevor es eine App öffnet. Die offenen Apps werden geschlossen; nicht gespeicherte Arbeit darin kann verloren gehen.",
+        "AHL neu starten"}},
     {"es", {"Iniciando AHL …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s",
         "El primer inicio tarda un poco más. Después AHL está en el menú de aplicaciones.",
         "Este sistema solo permite sandboxes a los programas que conoce, y AHL ejecuta cada app en una. Permítelo una vez; el sistema pide tu contraseña.",
@@ -67,7 +73,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Los espacios de nombres de usuario están desactivados; AHL los necesita para sus sandboxes. Para activarlos, en un terminal: %s",
         "FUSE no está disponible en este sistema; AHL lo necesita para el almacenamiento compartido de las apps. Para activarlo, en un terminal: %s",
         "AHL se ha quitado",
-        "Ya puedes borrar el archivo: %s"}},
+        "Ya puedes borrar el archivo: %s",
+        "AHL se ha actualizado y debe reiniciarse antes de abrir una aplicación. Las aplicaciones abiertas se cierran; el trabajo sin guardar puede perderse.",
+        "Reiniciar AHL"}},
     {"fr", {"Démarrage d'AHL …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s",
         "Le premier démarrage prend un peu plus de temps. AHL se trouve ensuite dans le menu des applications.",
         "Ce système n'autorise les sandbox qu'aux programmes qu'il connaît, et AHL exécute chaque appli dans une sandbox. Autorisez-le une fois ; le système demande votre mot de passe.",
@@ -78,7 +86,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Les espaces de noms utilisateur sont désactivés ; AHL en a besoin pour ses sandbox. Pour les activer, dans un terminal : %s",
         "FUSE n'est pas disponible sur ce système ; AHL en a besoin pour le stockage partagé des applis. Pour l'activer, dans un terminal : %s",
         "AHL est supprimé",
-        "Vous pouvez maintenant supprimer le fichier : %s"}},
+        "Vous pouvez maintenant supprimer le fichier : %s",
+        "AHL a été mis à jour et doit redémarrer avant d'ouvrir une application. Les applications ouvertes seront fermées ; le travail non enregistré peut être perdu.",
+        "Redémarrer AHL"}},
     {"it", {"Avvio di AHL …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s",
         "Il primo avvio dura un po' di più. Poi AHL si trova nel menu delle applicazioni.",
         "Questo sistema consente le sandbox solo ai programmi che conosce, e AHL esegue ogni app in una sandbox. Consentilo una volta; il sistema chiede la password.",
@@ -89,7 +99,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Gli spazi dei nomi utente sono disattivati; AHL ne ha bisogno per le sandbox. Per attivarli, in un terminale: %s",
         "FUSE non è disponibile su questo sistema; AHL ne ha bisogno per la memoria condivisa delle app. Per attivarlo, in un terminale: %s",
         "AHL è stato rimosso",
-        "Ora puoi eliminare il file: %s"}},
+        "Ora puoi eliminare il file: %s",
+        "AHL è stato aggiornato e deve riavviarsi prima di aprire un'app. Le app aperte vengono chiuse; il lavoro non salvato può andare perso.",
+        "Riavvia AHL"}},
     {"ja", {"AHL を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s",
         "初回の起動には少し時間がかかります。その後、AHL はアプリメニューに表示されます。",
         "このシステムは登録されたプログラムにのみサンドボックスを許可します。AHL は各アプリをサンドボックスで実行します。一度だけ許可してください。パスワードの入力が求められます。",
@@ -100,7 +112,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "ユーザー名前空間が無効です。AHL のサンドボックスに必要です。端末で有効にするには: %s",
         "このシステムでは FUSE を利用できません。AHL のアプリの共有ストレージに必要です。端末で有効にするには: %s",
         "AHL を削除しました",
-        "次のファイルを削除できます: %s"}},
+        "次のファイルを削除できます: %s",
+        "AHL が更新されました。アプリを開く前に AHL の再起動が必要です。開いているアプリは閉じられ、保存していない作業は失われることがあります。",
+        "AHL を再起動"}},
     {"nl", {"AHL wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s",
         "De eerste start duurt iets langer. Daarna staat AHL in het toepassingenmenu.",
         "Dit systeem staat sandboxes alleen toe aan programma's die het kent, en AHL voert elke app in een sandbox uit. Sta het één keer toe; het systeem vraagt om je wachtwoord.",
@@ -111,7 +125,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Gebruikersnaamruimten zijn uitgeschakeld; AHL heeft ze nodig voor zijn sandboxes. Inschakelen in een terminal: %s",
         "FUSE is niet beschikbaar op dit systeem; AHL heeft het nodig voor de gedeelde opslag van de apps. Inschakelen in een terminal: %s",
         "AHL is verwijderd",
-        "Je kunt dit bestand nu verwijderen: %s"}},
+        "Je kunt dit bestand nu verwijderen: %s",
+        "AHL is bijgewerkt en moet opnieuw starten voordat het een app opent. De geopende apps worden gesloten; niet-opgeslagen werk kan verloren gaan.",
+        "AHL opnieuw starten"}},
     {"pl", {"Uruchamianie AHL …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s",
         "Pierwsze uruchomienie trwa trochę dłużej. Potem AHL jest w menu aplikacji.",
         "Ten system pozwala tworzyć piaskownice tylko znanym programom, a AHL uruchamia w nich każdą aplikację. Zezwól na to raz; system zapyta o hasło.",
@@ -122,7 +138,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Przestrzenie nazw użytkownika są wyłączone; AHL potrzebuje ich do piaskownic. Aby je włączyć, w terminalu: %s",
         "FUSE nie jest dostępny w tym systemie; AHL potrzebuje go do pamięci współdzielonej aplikacji. Aby go włączyć, w terminalu: %s",
         "AHL został usunięty",
-        "Możesz teraz usunąć plik: %s"}},
+        "Możesz teraz usunąć plik: %s",
+        "AHL zostało zaktualizowane i musi uruchomić się ponownie, zanim otworzy aplikację. Otwarte aplikacje zostaną zamknięte; niezapisana praca może zostać utracona.",
+        "Uruchom AHL ponownie"}},
     {"pt", {"Iniciando o AHL …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s",
         "O primeiro início demora um pouco mais. Depois o AHL fica no menu de aplicativos.",
         "Este sistema só permite sandboxes a programas que conhece, e o AHL executa cada app em uma. Permita uma vez; o sistema pede sua senha.",
@@ -133,7 +151,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Os namespaces de usuário estão desativados; o AHL precisa deles para suas sandboxes. Para ativá-los, em um terminal: %s",
         "O FUSE não está disponível neste sistema; o AHL precisa dele para o armazenamento compartilhado dos apps. Para ativá-lo, em um terminal: %s",
         "O AHL foi removido",
-        "Agora você pode excluir o arquivo: %s"}},
+        "Agora você pode excluir o arquivo: %s",
+        "O AHL foi atualizado e precisa reiniciar antes de abrir um aplicativo. Os aplicativos abertos serão fechados; o trabalho não salvo pode ser perdido.",
+        "Reiniciar o AHL"}},
     {"ru", {"Запуск AHL …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s",
         "Первый запуск длится немного дольше. Затем AHL появится в меню приложений.",
         "Эта система разрешает песочницы только известным ей программам, а AHL запускает в них каждое приложение. Разрешите один раз; система спросит пароль.",
@@ -144,7 +164,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Пользовательские пространства имён отключены; они нужны AHL для песочниц. Включить в терминале: %s",
         "FUSE недоступен в этой системе; он нужен AHL для общего хранилища приложений. Включить в терминале: %s",
         "AHL удалён",
-        "Теперь можно удалить файл: %s"}},
+        "Теперь можно удалить файл: %s",
+        "AHL обновлён и должен перезапуститься, прежде чем открыть приложение. Открытые приложения будут закрыты; несохранённая работа может быть потеряна.",
+        "Перезапустить AHL"}},
     {"uk", {"Запуск AHL …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s",
         "Перший запуск триває трохи довше. Потім AHL буде в меню програм.",
         "Ця система дозволяє пісочниці лише відомим їй програмам, а AHL запускає в них кожен застосунок. Дозвольте один раз; система запитає пароль.",
@@ -155,7 +177,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "Простори імен користувача вимкнено; вони потрібні AHL для пісочниць. Увімкнути в терміналі: %s",
         "FUSE недоступний у цій системі; він потрібен AHL для спільного сховища застосунків. Увімкнути в терміналі: %s",
         "AHL видалено",
-        "Тепер можна видалити файл: %s"}},
+        "Тепер можна видалити файл: %s",
+        "AHL оновлено, і він має перезапуститися, перш ніж відкрити застосунок. Відкриті застосунки буде закрито; незбережену роботу може бути втрачено.",
+        "Перезапустити AHL"}},
     {"zh", {"正在启动 AHL…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s",
         "首次启动需要稍长时间。之后可在应用菜单中找到 AHL。",
         "此系统只允许已知程序创建沙盒,而 AHL 在沙盒中运行每个应用。请允许一次;系统会要求输入密码。",
@@ -166,7 +190,9 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "此系统已关闭用户命名空间;AHL 的沙盒需要它。在终端中开启:%s",
         "此系统无法使用 FUSE;AHL 需要它来提供应用的共享存储。在终端中开启:%s",
         "AHL 已移除",
-        "现在可以删除此文件:%s"}},
+        "现在可以删除此文件:%s",
+        "AHL 已更新，需要重新启动后才能打开应用。已打开的应用将被关闭，其中未保存的内容可能会丢失。",
+        "重新启动 AHL"}},
 };
 
 /* the desktop's language as the camera helper takes it (native/camera.c) */
@@ -192,7 +218,7 @@ static GtkWidget *phase, *step, *bar, *detail, *close_button;
 static GtkWidget* allow_button;
 enum { ALLOWED = 10 };
 static int result;
-static const struct { const char* key; int text; } needs[] = {{"allow", T_ALLOW}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}, {"fuse", T_FUSE}};
+static const struct { const char* key; int text, button; } needs[] = {{"allow", T_ALLOW, T_ALLOW_DO}, {"updated", T_UPDATED, T_RESTART_DO}, {"programs", T_PROGRAMS}, {"glibc", T_GLIBC}, {"vulkan", T_VULKAN}, {"userns", T_USERNS}, {"fuse", T_FUSE}};
 static gint64 stays;         /* how long a message is left on the screen, in s */
 static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */
@@ -230,8 +256,11 @@ static void need(const char* what) {
     const size_t n = arg != NULL ? (size_t)(arg - what) : strlen(what);
     for (size_t i = 0; i < G_N_ELEMENTS(needs); i++)
         if (strlen(needs[i].key) == n && strncmp(what, needs[i].key, n) == 0) {
-            message_with(needs[i].text == T_ALLOW ? "" : t[T_FAILED], t[needs[i].text], arg != NULL ? arg + 1 : "");
-            if (needs[i].text == T_ALLOW) gtk_widget_show(allow_button);
+            message_with(needs[i].button ? "" : t[T_FAILED], t[needs[i].text], arg != NULL ? arg + 1 : "");
+            if (needs[i].button) {
+                gtk_button_set_label(GTK_BUTTON(allow_button), t[needs[i].button]);
+                gtk_widget_show(allow_button);
+            }
             return;
         }
     message(t[T_FAILED], what, 600);

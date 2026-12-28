@@ -17,7 +17,7 @@ build() {
   ( source $R/components/aosp.sh; sync_manifest && apply_series )
   ( source $R/components/aosp.sh; sync_vendor )
   local rel=$A_OUT/target/product/$A_PRODUCT HB=$A_OUT/host/linux-x86/bin
-  local mods=$(sed "s/#.*//; s/^only $ARCH //; /^only /d; /^absent /d" $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1'$rel'/\2#g')
+  local mods=$(sed "s/#.*//; s/^only $ARCH //; /^only /d; /^absent /d; /^without /d" $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1'$rel'/\2#g')
   mods="$mods $(cat $R/data/aosp-font-targets.txt | xargs)"   # the system fonts (Typeface: system_server's and the apps' font map)
   if [ -n "$A_BRIDGE" ]; then
     local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
@@ -113,8 +113,9 @@ for l in sys.stdin:
     p, _, c = l.rstrip("\n").rpartition(" ")
     if p.startswith("./bin/") and not p.endswith("/"): print(re.escape("/apex/" + sys.argv[1] + p[1:]), c)' $n >> $OUT/apex/apex_file_contexts
     rm -rf $OUT/apex/$n/lib   # no 32 bit
+    apex_trim $n || return 1
     # the container's key by its certificate (the product's apexkeys.txt lacks the vendor's APEXes, which are no PRODUCT_PACKAGES)
-    k=$($JDK/bin/java -jar $X/prebuilts/sdk/tools/linux/lib/apksigner.jar verify --print-certs --min-sdk-version 35 $a | sed -n 's/^Signer.* certificate SHA-256 digest: //p')
+    k=$($JDK/bin/java -jar $X/prebuilts/sdk/tools/linux/lib/apksigner.jar verify --print-certs --min-sdk-version 35 $a | sed -n -E 's/^(V[0-9.]+ )?Signer.* certificate SHA-256 digest: //p')
     k=$(sed -n "s/^$k \(.*\)\.x509\.pem$/\1/p" $R/data/aosp-test-keys.txt | head -1); [ -n "$k" ] && [ -f $X/$k.pk8 ] || { echo "device: no key of the container of $f in data/aosp-test-keys.txt"; return 1; }
     apex_delivered $a $OUT/$f $k.x509.pem $k.pk8 $OUT/.tmp || return 1
     echo "  <apex-info moduleName=\"$n\" modulePath=\"/$f\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml

@@ -10,38 +10,30 @@
 set -e
 T=$(readlink -f $1) WK=$(mkdir -p $2 && readlink -f $2) SRC=$(readlink -f $3) H=$(cd $(dirname $0) && pwd -P); ARCH=${AI_ARCH:-$(uname -m)}; R=$H/..
 . $R/components/arch.sh || exit 2
-. $H/sources.sh
+. $H/sources.sh; . $R/components/android.sh
 for d in broker own data device venus; do [ -d $T/$d ] || { echo "appimage: $T/$d missing" >&2; exit 2; }; done
 [ -s $T/data/version ] || { echo "appimage: $T/data/version missing (build writes it)" >&2; exit 2; }
 A=$WK/AppDir; [ ! -e $A ] || rm -rf --one-file-system $A; mkdir -p $A/ahl/bin
-# the tree with only its own links resolved: the device world inside keeps its absolute links into /system and /apex
-for e in broker own data device venus starter; do [ ! -d $T/$e ] || { mkdir $A/ahl/$e; cp -a --reflink=auto $(readlink -f $T/$e)/. $A/ahl/$e/; }; done
-[ -z "$AI_STARTER" ] || { mkdir -p $A/ahl/starter; cp $AI_STARTER $A/ahl/starter/ahl-settings.apk; }
-chmod -R u+w $A/ahl/own $A/ahl/broker $A/ahl/venus
-# not part of the product: the test apps, the world's test part, the test tools, the build's own records
-rm -r $A/ahl/own/bwrap $A/ahl/device/test $A/ahl/broker/test $A/ahl/broker/*.apk $A/ahl/own/bin/{fakein,testim,testdnd,testlaunch,testmidi}
-find $A/ahl -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
-mkdir -p $A/ahl/own/lib
+android_part $T $A/ahl $AI_STARTER
+# the Linux half: Venus' render server of the tree; the programs and bwrap are built in the SDK (below)
+mkdir -p $A/ahl/venus $A/ahl/own/bin $A/ahl/own/lib; cp -a --reflink=auto $(readlink -f $T/venus)/. $A/ahl/venus/; chmod -R u+w $A/ahl/venus; rm -f $A/ahl/venus/.keytext
 ID=io.github.Jimbambuli.AHL
 cp $R/data/desktop/$ID.desktop $R/data/desktop/$ID.svg $A/; ln -s $ID.svg $A/.DirIcon
 install -Dm644 $R/data/desktop/$ID.metainfo.xml $A/usr/share/metainfo/$ID.appdata.xml
 sed -i "s|@VERSION@|$(cat $T/data/version)|" $A/usr/share/metainfo/$ID.appdata.xml
 install -m755 $H/AppRun $A/AppRun
 
-# in the SDK: bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, the VA-API helper with an FFmpeg of only what it uses, pcsc-lite's client library, zsyncmake, AppImageUpdate's tool
-key=$(cat $H/{sdk,sources,updatetool}.sh $H/*.diff $R/native/vaapi* $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h | sha256sum | cut -c1-16)
+# in the SDK: AHL's own programs (components/linux.sh: the desktop's libraries are the SDK's there instead of this machine's, with other sonames), bwrap (a program of the AppImage's own, which AppArmor's profile of AHL covers), the D-Bus filter, an FFmpeg of only what the VA-API helper uses, pcsc-lite's client library, zsyncmake, AppImageUpdate's tool
+key=$(cd $R && { cat appimage/{sdk,sources,updatetool}.sh; find components/linux.sh appimage/*.diff native broker/jni aosp/vendor/ahl/hal -type f | LC_ALL=C sort | xargs sha256sum; } | sha256sum | cut -c1-16)
 S=$WK/sdk-$key
 if [ ! -f $S/done ]; then
   [ ! -e $S ] || rm -rf --one-file-system $S; flatpak build-init --arch=$ARCH $S $ID.Build org.freedesktop.Sdk org.freedesktop.Platform $AI_SDK
-  cp $H/{sdk,updatetool}.sh $H/*.diff $S/files/; cp -r $R/native $S/files/native; cp $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $S/files/native/; for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
+  cp $H/{sdk,updatetool}.sh $H/*.diff $S/files/; mkdir $S/files/ahl; (cd $R && cp -r --parents components/linux.sh appimage/*.diff native broker/jni aosp/vendor/ahl/hal $S/files/ahl/); for s in $AI_SOURCES; do cp $SRC/$s $S/files/; done
   flatpak build --unshare=network $S bash /app/sdk.sh > $S/build.log 2>&1 || { tail -20 $S/build.log >&2; exit 1; }
   touch $S/done
 fi
-# our helpers that link the desktop's libraries, against the SDK's instead of this machine's (other sonames)
-[ ! -e $S/files/host ] || rm -r $S/files/host; mkdir $S/files/host; mv $A/ahl/own/src $S/files/host/src; cp $H/hostlibs.sh $S/files/host/
-flatpak build --unshare=network $S bash /app/host/hostlibs.sh /app/host > $WK/hostlibs.log 2>&1 || { tail -20 $WK/hostlibs.log >&2; exit 1; }
-cp $S/files/host/bin/* $S/files/bin/ahl_vaapi_codec $A/ahl/own/bin/
-cp $S/files/bin/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
+cp $S/files/own/bin/* $A/ahl/own/bin/
+cp $S/files/own/bwrap $S/files/bin/xdg-dbus-proxy $A/ahl/bin/
 cp $S/files/lib/libjpeg.so.62 $S/files/lib/libpcsclite.so.1 $S/files/lib/libpcsclite_real.so.1 $A/ahl/own/lib/; cp $S/files/lib/libepoxy.so.0 $A/ahl/venus/lib/
 # AppImageUpdate's tool (broker/update.sh); update/key: updates are possible
 mkdir $A/ahl/update; cp $S/files/bin/appimageupdatetool $A/ahl/update/

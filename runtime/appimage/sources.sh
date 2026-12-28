@@ -1,10 +1,12 @@
-# sources.sh: (sourced with ARCH set) what the AppImage has beside the build's tree, each FILE with its address and checksum (make-ahl fetches them, build.sh and sdk.sh build them)
+# sources.sh: (sourced with ARCH set) what the AppImage has beside the build's tree and what the Linux half is built from, each FILE with its address and checksum (make-ahl fetches them)
+LINUX_SOURCES="bubblewrap-0.13.1.tar.xz virglrenderer-1.3.0.tar.gz"   # make-ahl linux (components/linux.sh); virglrenderer: the commit of components/venus.sh
 AI_SDK=26.08   # the branch of org.freedesktop.Sdk (Flathub) its programs are built in
 AI_RUNTIME=runtime-$ARCH-20251108
 AI_SOURCES="bubblewrap-0.13.1.tar.xz xdg-dbus-proxy-0.1.9.tar.xz ffmpeg-8.1.4.tar.xz zsync-0.6.3.tar.bz2 pcsc-lite-2.5.5.tar.xz"
 # AppImageUpdate's tool and all it is made of (updatetool.sh)
 AI_SOURCES+=" AppImageUpdate-20251018.tar.gz zsync2-20250926.tar.gz curl-8.24.0.tar.xz openssl-3.5.10.tar.gz libgpg-error-1.62.tar.bz2 libassuan-3.0.2.tar.bz2 libgcrypt-1.12.5.tar.bz2 gpgme-2.3.1.tar.bz2 cpr-1.15.1.tar.gz json-3.12.0.tar.xz argagg-0.4.7.tar.gz libappimage-d326d15.tar.gz"
 declare -A AI_URL=(
+  [virglrenderer-1.3.0.tar.gz]=https://github.com/Jimbambuli/ahl/releases/download/v1.0.0-beta.2/virglrenderer-1.3.0.tar.gz   # (GitLab's own archive of the tag, kept: it makes them anew, not always with the same bytes)
   [bubblewrap-0.13.1.tar.xz]=https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
   [xdg-dbus-proxy-0.1.9.tar.xz]=https://github.com/flatpak/xdg-dbus-proxy/releases/download/0.1.9/xdg-dbus-proxy-0.1.9.tar.xz
   [ffmpeg-8.1.4.tar.xz]=https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
@@ -26,6 +28,7 @@ declare -A AI_URL=(
   [libappimage-d326d15.tar.gz]=https://github.com/AppImageCommunity/libappimage/archive/d326d15c8a9299d3f135be8282f6545b32805996.tar.gz
 )
 declare -A AI_SHA=(
+  [virglrenderer-1.3.0.tar.gz]=56170f8caa1bb642a2624b649e3bcca095ec2834814e5c308efc8a85a709e4ce
   [bubblewrap-0.13.1.tar.xz]=0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
   [xdg-dbus-proxy-0.1.9.tar.xz]=5450dda586ec3bb3ca709d311e845487883faa3b09cf562608d7e84f4311dced
   [ffmpeg-8.1.4.tar.xz]=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac

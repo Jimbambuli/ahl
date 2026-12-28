@@ -4,7 +4,7 @@
 # become symlinks in this sandbox's root and /dev. Then init's steps: property service, logd, derive_classpath, and the broker
 # in the device build's ART. The sandbox ends with the broker.
 set -e
-T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
+T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker) N=$(readlink -f $T/own)
 # init.rc's nofile limit, which every process inherits: a desktop session's soft limit of 1024 makes the bionic linker answer
 # EMFILE with "library ... not found" (hwui's EGL wrapper, the broker aborts); the broker also holds every session's descriptors
 ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)
@@ -20,12 +20,12 @@ rm -rf --one-file-system $AHL_APPS/*/root/app $AHL_APPS/uid-*/*.*/root/app
 V=$AHL_RUN/device; O=$(mktemp -d $AHL_HOME/old-XXXXXX); mv $V ${AHL_VIEW}* $O/ 2> /dev/null || true
 rm -rf --one-file-system $AHL_HOME/old-* & WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what every sandbox reads as one read-only view (box.sh), with V/props and V/socket/desktop a view (layout.sh: AHL_VIEW)
-$B/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
+$N/bin/links $WP $V/pub ${AHL_VIEW}props $V/props ${AHL_VIEW}desktop $V/socket/desktop
 log() { echo "device-world: $*" >&2; }
 # each is a mount point on a device: the broker's AHL_PATHS (jni/ahlpath.c) names them all
 PATHS=
 # world_link TARGET PATH...: links in the root and /dev of this sandbox
-world_link() { local e l r=() n=("$@"); e=$($B/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}
+world_link() { local e l r=() n=("$@"); e=$($N/bin/links "$@" 2>&1) || { l=${e#links: }; l=${l%%: *}
   log "cannot make $l: the root or /dev of this sandbox is not writable"; exit 2; }
   for ((l = 1; l < ${#n[@]}; l += 2)); do r+=("${n[l]}"); done; mapfile -t e < <(readlink -f "${r[@]}")
   for l in "${!r[@]}"; do PATHS+=${PATHS:+:}${r[l]}=${e[l]}; done; }
@@ -37,7 +37,7 @@ PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are
 mkdir -p $WP/product/{etc/permissions,priv-app}; L=()
 for d in etc/permissions etc priv-app .; do
   for f in /system/product/$d/*; do case $d/${f##*/} in etc/permissions|./etc|./priv-app) ;; *) L+=(${f/\/.\//\/} $WP/product/$d/${f##*/});; esac; done; done
-$B/links "${L[@]}"
+$N/bin/links "${L[@]}"
 S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
 if [ -f $S ]; then mkdir $WP/product/priv-app/AhlSettings
   # -p: the same time at every start, else the PackageManager collects its certificates again and its cache entry is stale
@@ -46,7 +46,7 @@ if [ -f $S ]; then mkdir $WP/product/priv-app/AhlSettings
 mkdir -p $AHL_LOG
 # What the desktop has now, asked all at once; read below (answers). A service of the desktop that hangs or still starts does not hold the world up: its last answer
 # (KNOWN) then counts, and what it says later counts at the next start (9 s: less than the time limits of the helpers and of gdbus, whose end is no answer)
-N=$(readlink -f $T/own); ASK=() KNOWN=$AHL_SYS/system/ahl-desktop-has; mkdir -p $V/ask $KNOWN
+ASK=() KNOWN=$AHL_SYS/system/ahl-desktop-has; mkdir -p $V/ask $KNOWN
 ask() { local n=$1; shift; ASK+=($n); { env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout "$@" > $V/ask/$n.new 2>> $V/$n.log || [ $? != 124 ]; } && cp $V/ask/$n.new $KNOWN/$n.new && mv $KNOWN/$n.new $KNOWN/$n && mv $V/ask/$n.new $V/ask/$n & }
 # answers: V/NAME of each question, 0.5 s later at most, 1 s where one was never answered before
 answers() {
@@ -123,7 +123,7 @@ for k in "${PK[@]}"; do printf '%s=%s\n' "$k" "${PR[$k]}"; done > $V/props.txt
 cd /
 # the property views an app's sandbox and the broker (system_server) show (V/propviews/DOMAIN): what AOSP's policy lets the domain read
 PD="untrusted_app priv_app platform_app system_server"; VD=() L=()   # (views, as V/props)
-for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/$d); done; mkdir "${VD[@]}"; $B/links "${L[@]}"; wait $LCP
+for d in $PD; do VD+=(${AHL_VIEW}props-$d) L+=(${AHL_VIEW}props-$d $V/propviews/$d); done; mkdir "${VD[@]}"; $N/bin/links "${L[@]}"; wait $LCP
 # the programs started here and the broker are the system's (uid 1000), whatever the desktop user's uid is (jni/ids_device.c); logd too: with a uid of its own all of the world's lines would seem its own to it
 ID=(LD_PRELOAD=/system/lib64/libahl_d_ids.so AHL_UID=1000)
 env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
@@ -160,8 +160,8 @@ env -i PATH=/system/bin "${ID[@]}" AHL_SELINUX_POLICY=/vendor/etc/selinux/precom
 # anr (the reports of apps that do not respond; ActivityManager keeps 64 of a day), misc/profman (`pm snapshot-profile`),
 # misc/connectivityblobdb (WifiKeystore), app-metadata (an updated system app's safety label), cache (Environment.getDownloadCacheDirectory)
 ahl_shared
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/anr $AHL_SYS/cache $AHL_SYS/app-metadata $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
-chmod 0751 $AHL_SYS/app-staging; chmod 0775 $AHL_SYS/anr $AHL_SYS/tombstones; chmod 0770 $AHL_SYS/cache $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb; chmod 0700 $AHL_SYS/app-metadata
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/anr $AHL_SYS/cache $AHL_SYS/app-metadata $AHL_SYS/dalvik-cache $AHL_SYS/app-staging $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/surfaceflinger $AHL_SYS/misc/adb $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
+chmod 0751 $AHL_SYS/app-staging; chmod 0775 $AHL_SYS/anr $AHL_SYS/tombstones; chmod 0770 $AHL_SYS/cache $AHL_SYS/misc/profman $AHL_SYS/misc/connectivityblobdb; chmod 0700 $AHL_SYS/app-metadata $AHL_SYS/misc/surfaceflinger
 [ -e $AHL_SYS/app ] && [ ! -L $AHL_SYS/app ] || ln -sfn $AHL_REG $AHL_SYS/app   # (anew: the data directory may have been moved)
 # /data/resource-cache: idmap2d's idmaps, which every app reads
 mkdir -p $AHL_SYS/resource-cache
@@ -255,7 +255,8 @@ await_socket /dev/socket/property_service 60 $PS || { log "no property service (
 ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc; ENV+=(DOWNLOAD_CACHE=/data/cache)   # (init.rc's own export)
 E0=(env -i PATH=/system/bin HOME=$V/home "${ID[@]}" "${ENV[@]}")
-env -i PATH=/system/bin "${ID[@]}" /system/bin/logd 2>> $AHL_LOG/device.log &
+# (statsd does not run here; its socket is kept by logd)
+$N/bin/discard /dev/socket/statsdw env -i PATH=/system/bin "${ID[@]}" /system/bin/logd 2>> $AHL_LOG/device.log &
 # its sockets before any other service logs: init makes them before logd starts, a line of an earlier writer was dropped
 await_socket /dev/socket/logdw 60 || log "no logd socket"
 # init.rc: the levels of the SDK extensions from the APEXes' versions (build.version.extensions.*); beside it aconfigd (below)
@@ -267,7 +268,7 @@ mkdir -p /metadata/aconfig/flags /metadata/aconfig/maps /metadata/aconfig/boot
 "${E0[@]}" /system/bin/aconfigd-system platform-init 2>> $AHL_LOG/device.log || log "aconfigd-system platform-init: rc $?"
 "${E0[@]}" /apex/com.android.configinfrastructure/bin/aconfigd-mainline init 2>> $AHL_LOG/device.log || log "aconfigd-mainline init: rc $?"
 mkdir $WP/aconfig; mv /metadata/aconfig/maps /metadata/aconfig/boot $WP/aconfig/; mv /metadata $V/metadata
-$B/links $WP/aconfig/maps $V/metadata/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/boot; world_link $V/metadata /metadata
+$N/bin/links $WP/aconfig/maps $V/metadata/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/boot; world_link $V/metadata /metadata
 wait $DS
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
@@ -284,6 +285,8 @@ if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/relocate_boo
   # what odsign sets on a device once the boot image is checked: AndroidRuntime then trusts the ART APEX's data
   "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
 else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
+# as init.rc: SurfaceFlinger keeps its shaders there, and waits 5 s for this property
+"${E0[@]}" /system/bin/setprop service.sf.cache_dir_available 1 || log "SurfaceFlinger's shader cache: setprop: rc $?"
 # every process finds the service manager socket at the same path, fd 5; the broker is the service manager itself, its fd 5 only marks the path
 : > $V/marker; ln -s /proc/self/fd/5 /dev/socket/rpc_servicemanager
 # the broker keeps the desktop session's environment and AHL_*, plus the device's init environment, but no glibc loader variables
@@ -317,7 +320,7 @@ PV=$(readlink -f $V/propviews/system_server); ln ${AHL_VIEW}props/u:object_r:ods
 # only the broker holds AHL_RUN/alive.lock (fd 6, not inherited): its sockets stay behind when it crashes, so a command in that
 # time sees no broker, waits for this sandbox to end and starts the next one (ahl start_broker)
 ( flock 6; exec env -u LD_LIBRARY_PATH "${ID[1]}" ${ID[0]}:/system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_uinput.so$TT AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/dev/__properties__=$PV:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
-  PATH=$([ ! -d $T/bin ] || echo $T/bin:)/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
+  PATH=$([ ! -d $T/bin ] || echo $T/bin:)/usr/bin:/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex$TC /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; trap : TERM   # SIGTERM (to all at a session's end): the wait returns, the broker writes and ends as below

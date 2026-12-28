@@ -34,6 +34,7 @@
 #include <signal.h>
 #include <spawn.h>
 #include <stdatomic.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +42,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -701,7 +703,6 @@ static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, sv1, AHL_VAAPI_SESSION_FD);   /* not close-on-exec there */
-    posix_spawn_file_actions_addclosefrom_np(&fa, AHL_VAAPI_SESSION_FD + 1);
     pid_t pid;
     const int32_t e = posix_spawn(&pid, "/proc/self/exe", &fa, NULL, args, environ);
     posix_spawn_file_actions_destroy(&fa);
@@ -781,7 +782,10 @@ static int32_t encoder_main(uint32_t kind, pid_t parent) {
 }
 
 int main(int argc, char** argv) {
-    if (argc == 4 && strcmp(argv[1], "--encoder") == 0) return encoder_main((uint32_t)atoi(argv[2]), (pid_t)atoi(argv[3]));
+    if (argc == 4 && strcmp(argv[1], "--encoder") == 0) {
+        syscall(SYS_close_range, AHL_VAAPI_SESSION_FD + 1, ~0u, 0);   /* what the libraries of the process before left open (musl has no closefrom for posix_spawn) */
+        return encoder_main((uint32_t)atoi(argv[2]), (pid_t)atoi(argv[3]));
+    }
     if (argc != 3) { fprintf(stderr, "usage: ahl_vaapi_codec FD PARENT\n"); return 2; }
     const int32_t control = atoi(argv[1]);
     prctl(PR_SET_PDEATHSIG, SIGKILL);   /* ends with the helper */

@@ -13,3 +13,15 @@ apex_delivered() {
     && (cd $X && $JDK/bin/java -Djava.library.path=$HX/lib64 -jar $HX/framework/signapk.jar -a 4096 --align-file-size $cert $key $t/unsigned $out) || return 1
   rm -rf $t
 }
+# apex_trim NAME: the unpacked APEX $OUT/apex/NAME without what no one uses here (data/device-modules.txt: "without NAME PATTERN,PATTERN reason")
+apex_trim() {
+  local n=$1 k a pats reason p f
+  while read -r k a pats reason; do
+    [ "$k" = without ] && [ "$a" = "$n" ] || continue
+    [ -n "$reason" ] || { echo "apex: $n: no reason for leaving out $pats"; return 1; }
+    for p in ${pats//,/ }; do
+      f=$(compgen -G "$OUT/apex/$n/$p") || { echo "apex: $n has no $p to leave out"; return 1; }
+      while read -r p; do rm -rf --one-file-system -- "$p"; done <<< "$f"
+    done
+  done < $R/data/device-modules.txt
+}

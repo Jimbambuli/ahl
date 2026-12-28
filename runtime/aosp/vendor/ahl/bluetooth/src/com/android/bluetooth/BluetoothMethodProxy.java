@@ -5,8 +5,8 @@ import android.content.ContentValues;
 import android.net.Uri;
 
 /**
- * What the Bluetooth app's permission checks (Utils, built into this app unchanged) name of the Bluetooth app's
- * BluetoothMethodProxy: the one call of Utils.moveMessageToFolder, a helper of the message profile in the same file.
+ * What the Bluetooth app's permission checks (Util, built into this app unchanged) name of the Bluetooth app's
+ * BluetoothMethodProxy: the one call of Util.moveMessageToFolder, a helper of the message profile in the same file.
  * The Bluetooth app's class wraps the calls of all its profiles for its tests (OBEX, telephony); AHL's stack has none of
  * them.
  */

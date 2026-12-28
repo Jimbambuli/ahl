@@ -251,7 +251,7 @@ final class Shell {
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
                 try {
                     if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
-                            .startShortcut("com.android.shell", a[1], null, DesktopEntries.shortcutId(a[2]), null, null, 0)) { log("Error: shortcut " + a[2] + " of " + a[1] + " not started"); return 1; }
+                            .startShortcut(null, "com.android.shell", a[1], null, DesktopEntries.shortcutId(a[2]), null, null, 0)) { log("Error: shortcut " + a[2] + " of " + a[1] + " not started"); return 1; }
                 } catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
                 return 0;
             }
@@ -429,6 +429,7 @@ final class Shell {
         } finally {
             if (!activation.isEmpty()) config("activation", pkg, new android.os.Bundle());
         }
+        if (DesktopIdle.away()) Splash.tell("done");   // no window comes before the desktop is active again
         if (w.result < 0) { log("Error: startActivity " + w.result); return 1; }
         if (w.result == android.app.ActivityManager.START_TASK_TO_FRONT) log("Warning: Activity not started, its current task has been brought to the front");
         if (w.result == android.app.ActivityManager.START_DELIVERED_TO_TOP) log("Warning: Activity not started, intent has been delivered to currently running top-most instance.");

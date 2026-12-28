@@ -6,21 +6,16 @@ VENUS_ARGS=${CROSS:+$CROSS -Dc_args=-Wno-incompatible-pointer-types-discards-qua
 VR=${AHL_VIRGL_SRC:-$C/src/virglrenderer}
 VR_URL=https://gitlab.freedesktop.org/virgl/virglrenderer.git VR_TAG=1.3.0 VR_COMMIT=ca50e008863837e094747a69974dde3ae148aeaa
 keytext() {
-  echo "virglrenderer $VR_TAG $VR_COMMIT"; hashfiles components/venus
+  echo "virglrenderer $VR_TAG $VR_COMMIT"; hashfiles components/venus components/linux.sh
   [ -z "$CROSS" ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; echo "args $VENUS_ARGS" | sed "s|$C|C|g"; clang --version | head -1; }
   cc --version | head -1; meson --version; ninja --version; pkg-config --modversion vulkan libdrm epoxy gbm
 }
 build() {
-  local B=$BUILD/venus-$ARCH S=$BUILD/venus-src-$ARCH
   [ "$(git -C $VR rev-parse $VR_TAG^{commit})" = $VR_COMMIT ] || { echo "venus: $VR: tag $VR_TAG is not $VR_COMMIT"; return 1; }
-  rm -rf $S; mkdir -p $S; git -C $VR archive $VR_COMMIT | tar -x -C $S
-  (cd $S && for p in $R/components/venus/*.diff; do patch -p1 --quiet < $p; done)
+  . $R/components/linux.sh
+  local B=$BUILD/venus-$ARCH; git -C $VR archive --prefix=virglrenderer/ -o $B.tar $VR_COMMIT
   take_slots 1
-  rm -rf $B; meson setup $B $S --buildtype=release --prefix=/ --libdir=lib -Dvenus=true -Dtests=false $VENUS_ARGS > $LOG.setup
-  nice -n 19 ionice -c3 meson compile -C $B -j 4
-  DESTDIR=$OUT meson install -C $B --no-rebuild --quiet
-  release_slots
-  rm -rf $OUT/include $OUT/lib/pkgconfig
-  mkdir -p $OUT/licenses; cp $S/COPYING $OUT/licenses/
-  test -x $OUT/bin/virgl_test_server && test -x $OUT/libexec/virgl_render_server
+  renice -n 19 -p $BASHPID > /dev/null; ionice -c3 -p $BASHPID   # (build runs this in a shell of its own)
+  linux_venus $B $OUT $B.tar $VENUS_ARGS
+  release_slots; rm $B.tar
 }

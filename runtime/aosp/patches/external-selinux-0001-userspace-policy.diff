@@ -13,10 +13,10 @@ the kernel is asked as before.
 diff --git a/libselinux/Android.bp b/libselinux/Android.bp
 --- a/libselinux/Android.bp
 +++ b/libselinux/Android.bp
-@@ -125,12 +125,22 @@ cc_defaults {
+@@ -134,12 +134,22 @@ cc_defaults {
+                     "libpackagelistparser",
                  ],
              },
- 
 +            // only in the shared library: a static user (init's first stage) has no libdl
              shared: {
 +                cflags: [
@@ -274,7 +274,7 @@ diff --git a/libselinux/src/checkAccess.c b/libselinux/src/checkAccess.c
  
  static pthread_once_t once = PTHREAD_ONCE_INIT;
  static int selinux_enabled;
-@@ -26,6 +29,10 @@ int selinux_check_access(const char *scon, const char *tcon, const char *class,
+@@ -28,6 +31,10 @@ int selinux_check_access(const char *scon, const char *tcon, const char *class,
  	security_class_t sclass;
  	access_vector_t av;
  
@@ -298,7 +298,7 @@ diff --git a/libselinux/src/compute_create.c b/libselinux/src/compute_create.c
  
  static int object_name_encode(const char *objname, char *buffer, size_t buflen)
  {
-@@ -59,6 +62,15 @@ int security_compute_create_name_raw(const char * scon,
+@@ -57,6 +60,15 @@ int security_compute_create_name_raw(const char *scon, const char *tcon,
  	size_t size;
  	int fd, ret, len;
  
@@ -317,7 +317,7 @@ diff --git a/libselinux/src/compute_create.c b/libselinux/src/compute_create.c
 diff --git a/libselinux/src/procattr.c b/libselinux/src/procattr.c
 --- a/libselinux/src/procattr.c
 +++ b/libselinux/src/procattr.c
-@@ -8,6 +8,9 @@
+@@ -10,6 +10,9 @@
  #include <errno.h>
  #include "selinux_internal.h"
  #include "policy.h"
@@ -325,9 +325,9 @@ diff --git a/libselinux/src/procattr.c b/libselinux/src/procattr.c
 +#include "android/android_ahl_policy.h"
 +#endif
  
- #define UNSET (char *) -1
+ #define UNSET ((char *)-1)
  
-@@ -123,6 +126,10 @@ static int getprocattrcon_raw(char **context, pid_t pid, const char *attr,
+@@ -134,6 +137,10 @@ static int getprocattrcon_raw(char **context, pid_t pid, const char *attr,
  	ssize_t ret;
  	int errno_hold;
  
@@ -349,16 +349,16 @@ diff --git a/libselinux/src/stringrep.c b/libselinux/src/stringrep.c
 +#include "android/android_ahl_policy.h"
 +#endif
  
- #define MAXVECTORS 8*sizeof(access_vector_t)
+ #define MAXVECTORS (8 * sizeof(access_vector_t))
  
-@@ -197,6 +200,10 @@ security_class_t string_to_security_class(const char *s)
- {
- 	struct discover_class_node *node;
+@@ -209,6 +212,10 @@ security_class_t string_to_security_class(const char *s)
+ 	security_class_t value;
+ 	size_t i;
  
 +#ifdef AHL_USERSPACE_POLICY
 +	if (ahl_policy_active())
 +		return ahl_policy_class(s);
 +#endif
+ 	__pthread_mutex_lock(&discover_class_lock);
  	node = get_class_cache_entry_name(s);
- 	if (node == NULL) {
- 		node = discover_class(s);
+ 	if (node) {

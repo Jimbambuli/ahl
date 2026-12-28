@@ -9,7 +9,7 @@ A fault of AOSP's own, independent of AHL.
 diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 --- a/libs/binder/RpcServer.cpp
 +++ b/libs/binder/RpcServer.cpp
-@@ -604,12 +604,12 @@ void RpcServer::establishConnection(
+@@ -621,12 +621,12 @@ void RpcServer::establishConnection(
              sp<RpcSession::RpcConnection> connection;
              status_t incomingStatus =
                      session->addOutgoingConnection(std::move(client), true, &connection);

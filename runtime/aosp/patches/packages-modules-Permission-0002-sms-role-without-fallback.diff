@@ -15,7 +15,7 @@ diff --git a/PermissionController/role-controller/java/com/android/role/controll
  import com.android.role.controller.util.PackageUtils;
  import com.android.role.controller.util.UserUtils;
  
-@@ -106,11 +105,8 @@ public class SmsRoleBehavior implements RoleBehavior {
+@@ -106,18 +105,8 @@ public class SmsRoleBehavior implements RoleBehavior {
              return defaultPackageNames.get(0);
          }
  
@@ -23,6 +23,13 @@ diff --git a/PermissionController/role-controller/java/com/android/role/controll
 -        //  app to suddenly become the default SMS app and get the permissions, if no system default
 -        //  SMS app is available.
 -        List<String> qualifyingPackageNames = role.getQualifyingPackagesAsUser(user, context);
+-        int qualifyingPackageNamesSize = qualifyingPackageNames.size();
+-        for (int i = 0; i < qualifyingPackageNamesSize; i++) {
+-            String packageName = qualifyingPackageNames.get(i);
+-            if (PackageUtils.isSystemPackageAsUser(packageName, user, context)) {
+-                return packageName;
+-            }
+-        }
 -        return CollectionUtils.firstOrNull(qualifyingPackageNames);
 +        // No other app becomes the default SMS app without the user's choice (b/132916161).
 +        return null;

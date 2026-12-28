@@ -1,0 +1,23 @@
+runtime_primitives: do not renew the function wrappers' code pool after a fork
+
+After a fork the child renews the code pools. The region of the function wrappers' pool is backed
+by an ELF file on bionic, so renewing it calls dlopen(). If another thread of the parent was in
+dlopen() at the fork, the dynamic linker's lock stays held in the child, and the child hangs.
+Leave that pool alone: Add() notices the new pid and gives the child a region of its own when it
+first adds a wrapper.
+
+diff --git a/runtime_primitives/code_pool.cc b/runtime_primitives/code_pool.cc
+index 6ca7a50ba76dc38a45c5c17eb4a3416c403d0642..ed2743c3d30279632d09bf3f5bf6e2cb6d808151 100644
+--- a/runtime_primitives/code_pool.cc
++++ b/runtime_primitives/code_pool.cc
+@@ -42,7 +42,9 @@ void* DataPool::AddRaw(const void* ptr, uint32_t size) {
+ void ResetAllExecRegions() {
+   GetDefaultCodePoolInstance()->ResetExecRegion();
+   GetColdCodePoolInstance()->ResetExecRegion();
+-  GetFunctionWrapperCodePoolInstance()->ResetExecRegion();
++  // region digitalis
++  // Not the function wrappers' pool: its region is ELF-backed, and dlopen may hang after fork.
++  // endregion
+ }
+ 
+ CodePool<ExecRegionAnonymousFactory>* GetDefaultCodePoolInstance() {

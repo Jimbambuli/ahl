@@ -18,6 +18,8 @@ ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-
 }
+# system_dirs NAME...: bwrap's arguments for the system's /NAME beside /usr: links into it, or the directory where the distribution still has one (Alpine)
+system_dirs() { local d; for d; do if [ -d /$d ] && [ ! -L /$d ]; then echo "--ro-bind /$d /$d"; else echo "--symlink usr/$d /$d"; fi; done; }
 # the default data directory
 ahl_home() { echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; }
 # The world's /data directories that sandboxes get beside the broker (global dalvik-cache, keychain, resource-cache, ...) are directly in the data directory, /data/X a link there; ahl_shared (no broker running) moves those of an earlier layout and makes the links.
@@ -28,7 +30,7 @@ ahl_shared() {
     if [ -d $AHL_SYS/$x ] && [ ! -L $AHL_SYS/$x ]; then rmdir $t 2> /dev/null || true; mv -T $AHL_SYS/$x $t; fi
     d+=($t) l+=($t $AHL_SYS/$x)
   done
-  mkdir -p "${d[@]}"; $AHL_TREE/broker/links "${l[@]}"
+  mkdir -p "${d[@]}"; $AHL_TREE/own/bin/links "${l[@]}"
 }
 # ahl_clear_caches: the world's caches while no broker runs (AHL Settings' «Clear the cache»): compiled code, the package manager's parsed-package cache, apps' cache and code_cache; app data stays
 ahl_clear_caches() {

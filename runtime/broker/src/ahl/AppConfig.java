@@ -111,6 +111,13 @@ final class AppConfig {
     private static final java.util.List<String> BACKGROUND = java.util.List.of("0", "30", "60", "120", "300", "600", "1800", "3600", "7200", "14400", "28800", "always");
     /** How long AHL goes on without an open app (ahl.DeviceLife): seconds, or always. */
     static String background() { String v = get(STARTER, "background"); return v == null ? "300" : v; }
+    /** The desktop session starts AHL (ahl.Autostart). Only where AHL always goes on; an older version tied the two together, so its "always" without a choice here keeps it. */
+    static boolean boot() { String v = get(STARTER, "boot"); return background().equals("always") && (v == null || v.equals("1")); }
+    /** The two settings stay agreed: a start with the session means always going on, a shorter time ends it; "always" chosen now does not bring it. */
+    private static void agree(Bundle x) {
+        if ("1".equals(x.getString("boot"))) x.putString("background", "always");
+        else if (x.containsKey("background") && !x.containsKey("boot")) x.putString("boot", !"always".equals(x.getString("background")) ? null : boot() ? "1" : "0");
+    }
     /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs); at the world's start also AHL_LOGS=verbose, until the setting changes. */
     static void logs(boolean start) {
         D.verbose = "verbose".equals(get(STARTER, "logs")) || start && "verbose".equals(System.getenv("AHL_LOGS"));
@@ -132,6 +139,7 @@ final class AppConfig {
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = BACKGROUND.contains(v) && pkg.equals(STARTER); break;
+            case "boot": ok = v.matches("[01]") && pkg.equals(STARTER); break;
             case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "tray": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "updates": ok = v.matches("daily|weekly|monthly") && pkg.equals(STARTER); break;
@@ -286,6 +294,7 @@ final class AppConfig {
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());
+                    if (pkg.equals(STARTER)) r.putString("boot", boot() ? "1" : "0");
                     if (pkg.equals(STARTER)) r.putBoolean("tray_there", DesktopTray.there());
                     if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));
                     if (pkg.equals(STARTER)) {
@@ -302,6 +311,7 @@ final class AppConfig {
                 case "put": case "once":
                     if (x == null) x = new Bundle();
                     for (String n : x.keySet()) check(pkg, n, x.getString(n));
+                    if (method.equals("put") && pkg.equals(STARTER)) agree(x);
                     if (method.equals("put") && x.containsKey("backkey")) DesktopBack.shortcut(x.getString("backkey"));
                     for (String n : x.keySet()) {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
@@ -315,7 +325,7 @@ final class AppConfig {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
                         return null;
                     }
-                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("pictures") || x.containsKey("music") || x.containsKey("videos") || x.containsKey("splash")) return null;
+                    if (x.containsKey("background") || x.containsKey("boot") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("pictures") || x.containsKey("music") || x.containsKey("videos") || x.containsKey("splash")) return null;
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
                         return null;

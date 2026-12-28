@@ -1,0 +1,64 @@
+Tethering: the service in the system's process
+
+The tethering service has a persistent process of its own. AHL does not tether
+(ro.tether.denied), so the service only gives fixed answers. Run it in the
+system process: ConnectivityModuleConnector looks there first for
+ITetheringConnector.InProcess, as AOSP's InProcessTethering for small devices
+was found. The DNS resolver gives its internal interface to the system's process
+only once, to ConnectivityService; the service here does without.
+
+diff --git a/Tethering/Android.bp b/Tethering/Android.bp
+--- a/Tethering/Android.bp
++++ b/Tethering/Android.bp
+@@ -171,7 +171,7 @@ android_app {
+         "TetheringAppDefaults",
+     ],
+     static_libs: ["TetheringApiStableLib"],
+-    certificate: "networkstack",
++    certificate: "platform",
+     manifest: "AndroidManifest.xml",
+     privapp_allowlist: ":privapp_allowlist_com.android.tethering",
+     preinstall_allowlist: ":preinstalled-packages-com.android.networkstack.tethering.xml",
+diff --git a/Tethering/AndroidManifest.xml b/Tethering/AndroidManifest.xml
+--- a/Tethering/AndroidManifest.xml
++++ b/Tethering/AndroidManifest.xml
+@@ -18,7 +18,7 @@
+ -->
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+           package="com.android.networkstack.tethering"
+-          android:sharedUserId="android.uid.networkstack">
++          android:sharedUserId="android.uid.system">
+ 
+     <!-- Permissions must be defined here, and not in the base manifest, as the tethering
+          running in the system server process does not need any permission, and having
+@@ -51,15 +51,14 @@
+     <protected-broadcast android:name="com.android.server.connectivity.tethering.DISABLE_TETHERING" />
+ 
+     <application
+-        android:process="com.android.networkstack.process"
++        android:process="system"
+         android:extractNativeLibs="false"
+-        android:persistent="true"
+         android:networkSecurityConfig="@xml/network_security_config">
+         <service android:name="com.android.networkstack.tethering.TetheringService"
+                  android:permission="android.permission.MAINLINE_NETWORK_STACK"
+                  android:exported="true">
+             <intent-filter>
+-                <action android:name="android.net.ITetheringConnector"/>
++                <action android:name="android.net.ITetheringConnector.InProcess"/>
+             </intent-filter>
+         </service>
+     </application>
+diff --git a/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java b/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java
+--- a/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java
++++ b/Tethering/src/com/android/networkstack/tethering/TetheringDependencies.java
+@@ -209,6 +209,9 @@
+         final IDnsResolver dnsResolver = IDnsResolver.Stub.asInterface(dsm.getService());
+         try {
+             return IDnsResolverUnstable.Stub.asInterface(dnsResolver.getUnstableInterface());
++        } catch (UnsupportedOperationException e) {
++            // The system's process gets it once, for ConnectivityService.
++            return new IDnsResolverUnstable.Default();
+         } catch (RemoteException e) {
+             throw new IllegalStateException("Failed to retrieve IDnsResolverUnstable", e);
+         }

@@ -7,7 +7,7 @@ free and clean file pages are above the high watermark.
 diff --git a/lmkd.cpp b/lmkd.cpp
 --- a/lmkd.cpp
 +++ b/lmkd.cpp
-@@ -2718,6 +2718,13 @@ static int update_zoneinfo_watermarks(struct zoneinfo *zi) {
+@@ -2672,6 +2672,13 @@ static int update_zoneinfo_watermarks(struct zoneinfo *zi) {
      return 0;
  }
  
@@ -21,7 +21,7 @@ diff --git a/lmkd.cpp b/lmkd.cpp
  static int calc_swap_utilization(union meminfo *mi) {
      int64_t swap_used = mi->field.total_swap - get_free_swap(mi);
      int64_t total_swappable = mi->field.active_anon + mi->field.inactive_anon +
-@@ -2856,6 +2863,10 @@ static void __mp_event_psi(enum event_source source, union psi_event_data data,
+@@ -2810,6 +2817,10 @@ static void __mp_event_psi(enum event_source source, union psi_event_data data,
      if (swap_free_low_percentage) {
          swap_low_threshold = mi.field.total_swap * swap_free_low_percentage / 100;
          swap_is_low = get_free_swap(&mi) < swap_low_threshold;

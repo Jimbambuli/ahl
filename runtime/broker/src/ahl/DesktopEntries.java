@@ -227,7 +227,7 @@ final class DesktopEntries {
             int luid;
             try { luid = sys.getPackageManager().getPackageUid(launcher, 0); }
             catch (android.content.pm.PackageManager.NameNotFoundException e) { return; }
-            for (android.content.pm.ShortcutInfo si : s.getShortcuts(0, launcher, 0, pkg, null, null, null,
+            for (android.content.pm.ShortcutInfo si : s.getShortcuts(0, launcher, 0, pkg, null, null, null, null,
                     android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED, 0, android.os.Process.myPid(), luid)) {
                 if (!si.isEnabled()) continue;
                 String key = shortcutKey(pkg, si.getId());
