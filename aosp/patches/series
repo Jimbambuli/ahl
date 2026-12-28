@@ -52,6 +52,7 @@ frameworks/base frameworks-base-0032-rank-of-a-task-that-hides.diff windows
 frameworks/base frameworks-base-0033-background-starts-of-a-hidden-window.diff windows
 frameworks/base frameworks-base-0034-rotation-without-a-remote.diff windows
 frameworks/base frameworks-base-0035-window-transactions-of-the-system.diff windows
+frameworks/base frameworks-base-0036-priority-of-the-focused-window.diff windows
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-program-runner-pass-the-program-s-path-apart-from-argv.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-runtime-primitives-do-not-renew-the-function-wrappers-code.diff translator
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0003-guest-os-primitives-keep-errno-in-the-host-signal.diff translator

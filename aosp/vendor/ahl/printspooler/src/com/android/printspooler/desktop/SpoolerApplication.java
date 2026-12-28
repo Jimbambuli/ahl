@@ -12,6 +12,6 @@ public final class SpoolerApplication extends Application {
         if (android.os.Process.isIsolated()) return;
         // made before NotificationController makes its own, which then changes the name alone (a channel's importance is its first one)
         getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel("PRINT_PROGRESS", getString(com.android.printspooler.R.string.app_label), NotificationManager.IMPORTANCE_NONE));
+                new NotificationChannel("PRINT_PROGRESS_V2", getString(com.android.printspooler.R.string.app_label), NotificationManager.IMPORTANCE_NONE));
     }
 }
