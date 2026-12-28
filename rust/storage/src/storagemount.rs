@@ -14,7 +14,7 @@ use rustix::fs::{self, Mode, OFlags};
 use rustix::io::{fcntl_dupfd_cloexec, fcntl_setfd, Errno, FdFlags};
 use rustix::mount::{mount, MountFlags};
 use rustix::net::{connect, socket_with, AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
-use rustix::process::{getegid, geteuid};
+use rustix::process::{getegid, geteuid, getrlimit, setrlimit, Resource, Rlimit};
 use rustix::thread::{capability_is_in_bounding_set, remove_capability_from_bounding_set, CapabilitySet};
 use std::ffi::{CString, OsStr, OsString};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
@@ -56,7 +56,7 @@ fn run(args: &[OsString]) -> Result<std::convert::Infallible> {
     namespaces().map_err(|e| Failed { status: 71, ..e })?;
     let device = fuse(dir).map_err(|e| Failed { status: 71, ..e })?;
     let own: Vec<&[u8]> = own.iter().map(|p| p.as_encoded_bytes()).collect();
-    message::send(&program_end, &Message::mount(owner, &own), &[device.as_fd()]).about("the storage's program")?;
+    send(&program_end, &Message::mount(owner, &own), &device)?;
     drop(device);
     answer(&program_end)?;
     no_capability()?;
@@ -116,6 +116,29 @@ fn fuse(dir: &OsStr) -> Result<OwnedFd> {
     // (the source as vold gives it: what reads df knows it)
     mount("/dev/fuse", dir, "fuse", MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC | MountFlags::NOATIME, &*options).about("the FUSE mount")?;
     Ok(device)
+}
+
+/// The kernel refuses a descriptor over a socket while more of them than the sender may have files open lie unread in the sockets of all of the user's programs.
+/// A desktop session's soft limit is 1024 and one program can reach that; so the hard limit counts here, and only a moment that passes is waited for.
+fn send(program: &OwnedFd, message: &[u8], device: &OwnedFd) -> Result<()> {
+    let limit = getrlimit(Resource::Nofile);
+    let _ = setrlimit(Resource::Nofile, Rlimit { current: limit.maximum, maximum: limit.maximum });
+    let end = Instant::now() + LIMIT;
+    let sent = loop {
+        match message::send(program, message, &[device.as_fd()]) {
+            Err(e) if e.raw_os_error() == Some(Errno::TOOMANYREFS.raw_os_error()) => {
+                if Instant::now() >= end {
+                    let text = "too many descriptors of this user's programs lie unread in sockets (the limit: ulimit -Hn); a program that hangs holds them";
+                    break Err(Failed::new(format!("the storage's program: {text}")));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            r => break r.about("the storage's program"),
+        }
+    };
+    // (COMMAND has the limit this was started with)
+    setrlimit(Resource::Nofile, limit).about("the limit of open files")?;
+    sent
 }
 
 fn answer(program: &OwnedFd) -> Result<()> {

@@ -391,6 +391,15 @@ print(f"{max(t):.1f} {sorted(t)[150]:.2f}")"""], uid=10102, own=False); p.kill()
     chk("one app calls without end from 48 threads and has 500 calls without an answer: another's opens take less than 150 ms each (longest, median ms)", len(r.split()) == 2 and float(r.split()[0]) < 150, r)
     until(5, lambda: state()["mounts"] == 0); x = state(); chk("... all is given back", x["files"] == 0 and x["mounts"] == 0, str(x)); os.killpg(S.pid, signal.SIGKILL)
     [os.unlink(f"{LOWER}/0/DCIM/f{i}") for i in range(300)]
+    # descriptors that lie unread in sockets, whoever's: more than the limit of open files, and the kernel lets no more be sent
+    S = program(); D = session(); a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET); [socket.send_fds(a, [b"x"], [0] * 30) for i in range(3)]
+    def limited(soft, hard):
+        global n; n += 1; d = f"{O}/m{n}"; os.mkdir(d)
+        return subprocess.Popen([B + "/storagemount", SOCK, "10101", d, "--", "bash", "-c", f"ulimit -Sn; cat {d}/0/Download/a.txt"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard)))
+    r = limited(40, 4096).communicate(timeout=20)[0].split(); chk("90 descriptors lie unread in a socket, a soft limit of 40: mounted all the same, the command has the limit it was given", r[:1] == ["40"] and "after" in r[-1], str(r))
+    t = time.monotonic(); p = limited(40, 40); time.sleep(1.5); w = p.poll(); [socket.recv_fds(b, 9, 30) and None for i in range(2)]; r = p.communicate(timeout=20)[0].split(); chk("... a hard limit of 40: it waits until they are read", w is None and r[:1] == ["40"] and "after" in r[-1], str(r))
+    [socket.send_fds(a, [b"x"], [0] * 30) for i in range(2)]; t = time.monotonic(); p = limited(40, 40); r = p.communicate(timeout=20)[0]; t = time.monotonic() - t; chk("... they stay: after 10 s it says why", p.returncode == 1 and "too many descriptors" in r and 9 < t < 12, f"{r} {t:.0f} s")
+    a.close(); b.close(); until(5, lambda: state()["mounts"] == 0); os.killpg(S.pid, signal.SIGKILL)
     # no FUSE here
     os.mkdir(O + "/x"); r = subprocess.run(["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", O, O, "python3", "-c", "import socket,subprocess,sys,threading; l=socket.socket(1,5); l.bind(sys.argv[1]); l.listen(); print(subprocess.run(sys.argv[2:],capture_output=True,text=True))",
         O + "/l", B + "/storagemount", O + "/l", "1", O + "/x", "--", "true"], capture_output=True, text=True).stdout

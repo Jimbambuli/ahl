@@ -74,7 +74,10 @@ fn serve(roots: &[Root], client: &OwnedFd) -> Option<()> {
         Ok(fd) => (0, vec![fd.as_fd()]),
         Err(e) => (e.raw_os_error(), vec![]),
     };
-    message::send(client, &e.to_ne_bytes(), &fd).ok()
+    // (the kernel may refuse the descriptor for now, too many are under way: the broker hears why, and makes a copy)
+    message::send(client, &e.to_ne_bytes(), &fd)
+        .or_else(|e| message::send(client, &e.raw_os_error().unwrap_or(Errno::IO.raw_os_error()).to_ne_bytes(), &[]))
+        .ok()
 }
 
 struct Asked {
