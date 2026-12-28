@@ -192,7 +192,7 @@ final class SystemServices {
             ssm.updateOtherServicesStartIndex();   // startOtherServices begins: from here on a further user's start runs in parallel
             android.os.ServiceManager.addService("sec_key_att_app_id_provider", new com.android.server.security.KeyAttestationApplicationIdProviderService(ctx));
         });
-        steps.put("keychain", () -> ssm.startService("com.android.server.security.KeyChainSystemService"));
+        steps.put("keychain", () -> ssm.startService("com.android.server.security.keychain.KeyChainSystemService"));
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
         steps.put("telecom", () -> ssm.startService(com.android.server.telecom.TelecomLoaderService.class));
