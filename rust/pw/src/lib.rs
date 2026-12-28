@@ -9,6 +9,8 @@
 
 mod client;
 pub mod pod;
+pub mod realtime;
+pub mod ring;
 mod sys;
 
 pub use client::{Client, Core, Filter, Link, Object, Port, Ports, Stream, StreamSpec};

@@ -1,16 +1,15 @@
-# Our own programs outside the AOSP tree. C (native/, Meson): the audio HAL's audio helpers ahl_audio_pipewire (PipeWire) and ahl_audio_pulse, the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the Bluetooth helper ahl_bluetooth, the NFC HAL's NFC helper ahl_nfc, the broker's MIDI helper ahl_midi, the broker's small programs (broker/jni), the splash screen ahl_splash and the test tools; Rust (rust/, Cargo): ahl and the helpers of its README; beside them bwrap/bwrap. The recipe: linux.sh. ccache via Meson.
+# Our own programs outside the AOSP tree. C (native/, Meson): the Codec2 HAL's VA-API helper ahl_vaapi, the camera HAL's camera helper ahl_camera, the Bluetooth helper ahl_bluetooth, the NFC HAL's NFC helper ahl_nfc, the broker's small programs (broker/jni), the splash screen ahl_splash and the test tools; Rust (rust/, Cargo): ahl and the helpers of its README; beside them bwrap/bwrap. The recipe: linux.sh. ccache via Meson.
 DEPS=""
 MESON_ARGS=""
-# PipeWire's and PulseAudio's headers where the machine has none: org.freedesktop.Sdk's (architecture independent)
+# PipeWire's headers where the machine has none: org.freedesktop.Sdk's (architecture independent)
 PW_INC=${AHL_PW_INC:-$C/flatpak-sdk/runtime/org.freedesktop.Sdk/aarch64/26.08/active/files/include}
 [ $ARCH = x86_64 ] && [ -f $PW_INC/pipewire-0.3/pipewire/version.h ] && MESON_ARGS="-Dpw_include=$PW_INC"
 [ -z "$CROSS" ] || MESON_ARGS=$CROSS
 keytext() {
-  hashfiles components/linux.sh appimage/sources.sh appimage/bubblewrap-allow-new-privs.diff rust native broker/jni aosp/vendor/ahl/hal/audio/ahl_audio.h aosp/vendor/ahl/hal/codec2/ahl_vaapi.h aosp/vendor/ahl/hal/camera/ahl_camera.h aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h aosp/vendor/ahl/hal/nfc/ahl_nfc.h; [ $ARCH = x86_64 ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; }
+  hashfiles components/linux.sh appimage/sources.sh appimage/bubblewrap-allow-new-privs.diff rust native broker/jni aosp/vendor/ahl/hal/codec2/ahl_vaapi.h aosp/vendor/ahl/hal/camera/ahl_camera.h aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h aosp/vendor/ahl/hal/nfc/ahl_nfc.h; [ $ARCH = x86_64 ] || { hashfiles cross; echo "sysroot $SYSROOT_ID"; }
   echo "args $MESON_ARGS" | sed "s|$C|C|g"
   (. $R/components/linux.sh; $(linux_cargo) --version); cc --version | head -1; clang --version | head -1; meson --version; ninja --version
   pkg-config --modversion libpipewire-0.3 2>/dev/null || echo "no libpipewire-0.3.pc"
-  pkg-config --modversion libpulse 2>/dev/null || echo "no libpulse.pc"
   pkg-config --modversion libavcodec libavutil libva 2>/dev/null || echo "no FFmpeg or libva .pc"
   pkg-config --modversion gio-unix-2.0 libjpeg 2>/dev/null || echo "no GIO or libjpeg .pc"
   pkg-config --modversion pangocairo 2>/dev/null || echo "no pangocairo .pc"

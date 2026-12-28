@@ -18,3 +18,7 @@ fprint = { path = "../fprint" }
 desktop = { path = "../desktop" }
 bluetooth = { path = "../bluetooth" }
 nfc = { path = "../nfc" }
+audio_pipewire = { path = "../audio_pipewire" }
+audio_pulse = { path = "../audio_pulse" }
+midi = { path = "../midi" }
+realtime = { path = "../realtime" }

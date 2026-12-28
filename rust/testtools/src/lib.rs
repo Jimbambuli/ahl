@@ -2,6 +2,7 @@
 //!   fakein      an input device (KWin)
 //!   testim      an input method (KWin)
 //!   testlaunch  a launcher that hands out activation tokens
+//!   testmidi    a USB keyboard's MIDI ports, at PipeWire
 //!   testdnd     a program with drag and drop, and the clipboard
 
 #![forbid(unsafe_code)]

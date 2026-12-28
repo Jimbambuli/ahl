@@ -1,6 +1,6 @@
 #!/bin/bash
-# Smoke test "midi": the desktop's MIDI devices as an app has them (ahl.DesktopMidi, native/midi.c), on world.sh with a private PipeWire and no
-# desktop session. The device is a test program (native/testmidi.c) with the ports WirePlumber's Midi-Bridge makes of a USB keyboard; never the machine's.
+# Smoke test "midi": the desktop's MIDI devices as an app has them (ahl.DesktopMidi, rust/midi), on world.sh with a private PipeWire and no
+# desktop session. The device is a test program (rust/testtools) with the ports WirePlumber's Midi-Bridge makes of a USB keyboard; never the machine's.
 # usage: midi.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.music; TM=$(readlink -f $T/own)/bin/testmidi

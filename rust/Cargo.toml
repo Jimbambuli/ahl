@@ -9,7 +9,7 @@
 # so that the library is loaded in that one alone; the others are crates that helpers makes one program, a process each. A crate more: Cargo.lock names it, appimage/sources.sh fetches it from there; its
 # licence is a line of data/licenses.txt. testtools: the tests' programs, never delivered.
 [workspace]
-members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw"]
+members = ["base", "sandbox", "world", "ahl", "nfc", "bluetooth", "storage", "modem", "sensors", "location", "fprint", "desktop", "helpers", "splash", "seat", "check", "testtools", "dl", "pw", "audio", "audio_pipewire", "audio_pulse", "midi", "realtime"]
 # what a desktop gets; the tests' programs are built with --workspace
 default-members = ["ahl", "storage", "helpers", "splash", "seat", "check"]
 resolver = "2"
@@ -21,6 +21,7 @@ rust-version = "1.85"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+audio = { path = "audio" }
 base = { path = "base" }
 dl = { path = "dl" }
 pw = { path = "pw" }

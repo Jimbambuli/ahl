@@ -31,6 +31,11 @@ impl Args {
         self.list.extend(args.iter().map(|a| a.as_ref().to_owned()));
     }
 
+    /// Before all others.
+    pub fn first(&mut self, args: &[Str]) {
+        self.list.splice(..0, args.iter().map(|a| a.as_ref().to_owned()));
+    }
+
     /// Bare options, as they are written.
     pub fn options(&mut self, words: &str) {
         self.list.extend(words.split_whitespace().map(OsString::from));

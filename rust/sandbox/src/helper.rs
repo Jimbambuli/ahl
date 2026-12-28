@@ -1,32 +1,41 @@
 //! helper NAME [ARG...]: a helper of a HAL (rust/README.md) in a sandbox of its own: the system's libraries, AHL's programs, no network, nothing
-//! of the user or the world, and the one way to the desktop it is there for. Without ARG it says what the desktop has (device-world.sh); beside a HAL
-//! it serves it (hal.rs), with the system calls of an app.
+//! of the user or the world, and the one way to the desktop it is there for. Without ARG it says what the desktop has (ahl world); beside a HAL
+//! (hal.rs) or for the broker (midi, ahl.DesktopMidi) it serves it, with the system calls of an app. A helper with a real-time thread has ahl_realtime
+//! outside to ask for it.
 
 use crate::bwrap::{exec, real, Args};
 use crate::render::app_filter;
 use crate::{is_socket, mkdir, World};
-use base::{env, helper, Failed, Result};
+use base::{env, helper, About, Failed, Result};
+use rustix::net::{socketpair, AddressFamily, SocketFlags, SocketType};
+use rustix::thread::set_no_new_privs;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
-/// The HAL's end of the socket (AHL_NFC_FD, AHL_BLUETOOTH_FD).
+/// The HAL's end of the socket (AHL_AUDIO_FD, AHL_BLUETOOTH_FD, AHL_NFC_FD).
 const FD: i32 = 9;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Helper {
+    AudioPipewire,
+    AudioPulse,
     Bluetooth,
+    Midi,
     Nfc,
 }
 
 impl Helper {
     fn of(name: &OsStr) -> Option<Helper> {
-        [Helper::Bluetooth, Helper::Nfc].into_iter().find(|h| name == h.name())
+        [Helper::AudioPipewire, Helper::AudioPulse, Helper::Bluetooth, Helper::Midi, Helper::Nfc].into_iter().find(|h| name == h.name())
     }
 
     fn name(self) -> &'static str {
         match self {
+            Helper::AudioPipewire => "audio_pipewire",
+            Helper::AudioPulse => "audio_pulse",
             Helper::Bluetooth => "bluetooth",
+            Helper::Midi => "midi",
             Helper::Nfc => "nfc",
         }
     }
@@ -40,16 +49,22 @@ impl Helper {
 /// In the place of this process: asked by the start of the world.
 pub fn run(w: &World, name: &OsStr, args: &[OsString]) -> Result<()> {
     let helper = Helper::of(name).ok_or_else(|| Failed { status: 2, text: format!("helper: no helper {}", name.to_string_lossy()) })?;
-    exec(None, sandbox(w, helper, args)?, false)
+    let mut a = sandbox(w, helper, args)?;
+    if !args.is_empty() {
+        let filter = a.inherit(app_filter(w)?)?;
+        a.first(&[&"--seccomp", &filter]);
+    }
+    exec(None, a, false)
 }
 
 /// Beside this process, which goes on as the HAL.
 pub fn beside(w: &World, which: Helper) -> Result<()> {
     let mut args = sandbox(w, which, &["serve".into()])?;
     let filter = args.inherit(app_filter(w)?)?;
+    args.first(&[&"--seccomp", &filter]);
     let (list, held) = args.into_list();
     let mut c = Command::new("bwrap");
-    c.args(["--seccomp", &filter]).args(list);
+    c.args(list);
     let r = helper::beside(FD, c);
     drop(held); // (the HAL does not inherit it)
     r
@@ -70,9 +85,22 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
     a.options("--proc /proc --dev /dev");
     a.ro(&native, &native);
     a.options("--chdir / --clearenv");
-    // (libraries the AppImage brings along)
-    a.set("LD_LIBRARY_PATH", native.join("lib"));
+    // (libraries the AppImage brings along; the sound servers' are the desktop's)
+    if !matches!(helper, Helper::AudioPipewire | Helper::AudioPulse | Helper::Midi) {
+        a.set("LD_LIBRARY_PATH", native.join("lib"));
+    }
     match helper {
+        Helper::AudioPipewire | Helper::Midi => {
+            a.try_ro("/etc/pipewire", "/etc/pipewire");
+            sound(&mut a, "AHL_PIPEWIRE", "PIPEWIRE_REMOTE", "")?;
+            if !args.is_empty() {
+                realtime(w, &mut a)?;
+            }
+        }
+        Helper::AudioPulse => {
+            a.try_ro("/etc/pulse", "/etc/pulse");
+            sound(&mut a, "AHL_PULSE", "PULSE_SERVER", "unix:")?;
+        }
         Helper::Bluetooth => {
             const NAME: &str = "DBUS_SYSTEM_BUS_ADDRESS"; // the world's filtered one (host.sh)
             let address = env(NAME).unwrap_or("unix:path=/run/dbus/system_bus_socket".into());
@@ -101,6 +129,37 @@ fn sandbox(w: &World, helper: Helper, args: &[OsString]) -> Result<Args> {
     a.add(&[&program]);
     a.all(args.iter().cloned());
     Ok(a)
+}
+
+/// The sound server's socket, the one the start has named (FROM), as the library's variable TO.
+fn sound(a: &mut Args, from: &str, to: &str, before: &str) -> Result<()> {
+    if let Some(socket) = env(from).filter(|s| is_socket(Path::new(s))) {
+        a.rw(&socket, &socket);
+        let mut address = OsString::from(before);
+        address.push(&socket);
+        a.set(to, address);
+    }
+    a.try_ro("/etc/machine-id", "/etc/machine-id");
+    a.set("DBUS_SESSION_BUS_ADDRESS", "disabled:"); // (the libraries look for buses)
+    a.set("DBUS_SYSTEM_BUS_ADDRESS", "disabled:");
+    Ok(())
+}
+
+/// ahl_realtime beside the sandbox, whose end of the socket the helper inherits. Without it the sound has the priority of any program.
+fn realtime(w: &World, a: &mut Args) -> Result<()> {
+    let program = w.helper("ahl_realtime");
+    if !program.exists() {
+        return Ok(());
+    }
+    let (own, other) = socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, SocketFlags::CLOEXEC, None).about("a socket pair")?;
+    let mut c = Command::new(program);
+    // (the environment may be the broker's, whose libraries are the device's)
+    c.env_remove("LD_PRELOAD").env_remove("LD_LIBRARY_PATH").stdin(Stdio::from(other)).stdout(Stdio::null());
+    set_no_new_privs(true).about("no_new_privs")?;
+    c.spawn().about("ahl_realtime")?;
+    let fd = a.inherit(own)?;
+    a.set("AHL_REALTIME_FD", fd);
+    Ok(())
 }
 
 /// The socket of a D-Bus address: unix:path=SOCKET,...;...

@@ -27,7 +27,7 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
     --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
   find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
   # the helpers are one program by the names of its table
-  for n in $(sed -n 's/^    ("\(ahl_[a-z]*\)", .*/\1/p' $R/rust/helpers/src/main.rs); do ln -sfn ahl_helpers $o/bin/$n; done
+  for n in $(sed -n 's/^    ("\(ahl_[a-z_]*\)", .*/\1/p' $R/rust/helpers/src/main.rs); do ln -sfn ahl_helpers $o/bin/$n; done
   # the licences of what is in the programs: Rust's own library and the crates, but those for other systems
   f=$(${c/%cargo*/rustc${c##*cargo}} --print sysroot); mkdir -p $o/licenses/rust-std
   for n in $f/share/doc/rust $f/share/licenses/rust /usr/share/licenses/rust /usr/share/doc/libstd-rust-dev; do [ ! -f $n/LICENSE-MIT ] || { cp $n/LICENSE-MIT $n/COPYRIGHT $o/licenses/rust-std/; break; }; done

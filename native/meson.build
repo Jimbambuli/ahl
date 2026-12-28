@@ -1,6 +1,5 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1', 'c_std=gnu2x'])
-# Own C code of the runtime outside the AOSP tree: the audio HAL's audio helpers, the Codec2 HAL's VA-API helper, the camera HAL's camera helper, the MIDI helper
-# and its test device (option tools). All else is in rust/.
+# Own C code of the runtime outside the AOSP tree: the Codec2 HAL's VA-API helper and the camera HAL's camera helper. All else is in rust/.
 
 cc = meson.get_compiler('c')
 # libraries the AppImage brings along, for those a desktop may lack (option bundled)
@@ -14,23 +13,6 @@ if not pipewire.found() and get_option('pw_include') != '' and cc.has_header('pi
     link_args: ['-l:libpipewire-0.3.so.0'])
 endif
 
-# the audio helper of the audio HAL (aosp/vendor/ahl/hal/audio, protocol ahl_audio.h): its streams on the desktop's PipeWire; not
-# built without it
-if pipewire.found()
-  executable('ahl_audio_pipewire', 'audio_pipewire.c', 'audio_common.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
-             dependencies: [pipewire, dependency('threads')], install: true)
-endif
-
-# the same where the desktop has PulseAudio and no PipeWire; headers as PipeWire's
-pulse = dependency('libpulse', required: false)
-if not pulse.found() and get_option('pw_include') != '' and cc.has_header('pulse/pulseaudio.h', args: ['-I' + get_option('pw_include')])
-  pulse = declare_dependency(compile_args: ['-idirafter', get_option('pw_include')], link_args: ['-l:libpulse.so.0'])
-endif
-if pulse.found()
-  executable('ahl_audio_pulse', 'audio_pulse.c', 'audio_common.c', include_directories: include_directories('../aosp/vendor/ahl/hal/audio'),
-             dependencies: pulse, install: true)
-endif
-
 # the VA-API helper of the Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h): FFmpeg's decoders on VA-API of the
 # machine; not built without them. The helper itself (ahl_vaapi) links none of them: it stays for as long as the HAL, its
 # codec process (ahl_vaapi_codec) only while a codec is in use
@@ -41,14 +23,6 @@ if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
   executable('ahl_vaapi', 'vaapi_helper.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'), install: true)
   executable('ahl_vaapi_codec', 'vaapi.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'),
              dependencies: vaapi_deps, install: true)
-endif
-
-# the MIDI helper of the broker (ahl.DesktopMidi): the desktop's MIDI devices from PipeWire; testmidi: such a device of the tests
-if pipewire.found()
-  executable('ahl_midi', 'midi.c', dependencies: pipewire, install: true)
-  if get_option('tools')
-    executable('testmidi', 'testmidi.c', dependencies: pipewire, install: true)
-  endif
 endif
 
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,

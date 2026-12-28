@@ -38,7 +38,10 @@ pub fn run(w: &World, sock: &Path, uid: &OsStr, program: &[OsString]) -> Result<
     let socket_dir = init_sockets(w, name, &sockets)?;
 
     // what gives the service a socket at fd 9: its helper, in a sandbox of its own beside it or, outside, the command that starts the sandbox
-    let boxed = [("AHL_HAL_BLUETOOTH", Helper::Bluetooth), ("AHL_HAL_NFC", Helper::Nfc)].into_iter().find(|(switch, h)| has(switch) && h.program(w).is_some());
+    // (audio: PulseAudio where that has the sound, else PipeWire; without either every stream plays to nothing)
+    let sound = if env("AHL_PULSE").is_some() { Helper::AudioPulse } else { Helper::AudioPipewire };
+    let boxed = [("AHL_HAL_AUDIO", sound), ("AHL_HAL_BLUETOOTH", Helper::Bluetooth), ("AHL_HAL_NFC", Helper::Nfc)];
+    let boxed = boxed.into_iter().find(|(switch, h)| has(switch) && h.program(w).is_some());
     let helper = helper(w)?;
     let mut variables = variables(w, program)?;
     let wayland = wayland();
@@ -195,16 +198,6 @@ fn helper(w: &World) -> Result<Option<Command>> {
     if let Some(mut c) = helper("AHL_HAL_VAAPI", "ahl_vaapi") {
         c.arg(w.helper("ahl")).args(["sandbox", "codec", "9", "--"]);
         return Ok(Some(c));
-    }
-    // audio: PulseAudio where that has the sound, else PipeWire; without either every stream plays to nothing
-    if let (Some(mut c), Some(p)) = (helper("AHL_HAL_AUDIO", "ahl_audio_pulse"), env("AHL_PULSE")) {
-        let mut server = OsString::from("unix:");
-        server.push(p);
-        c.env("PULSE_SERVER", server);
-        return Ok(Some(c));
-    }
-    if let Some(c) = helper("AHL_HAL_AUDIO", "ahl_audio_pipewire") {
-        return Ok(Some(pipewire(c)));
     }
     // the camera portal's
     if let Some(c) = helper("AHL_HAL_CAMERA", "ahl_camera") {

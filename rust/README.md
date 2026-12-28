@@ -1,12 +1,15 @@
 # AHL's own programs of the desktop's side
 
-`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those without a library of the desktop are one program,
+`base` is what they share, `ahl` the start, `sandbox` its part for the sandboxes. A helper of a HAL is a crate and a process of its own (`ahl_NAME`); those that link no library of the desktop are one program,
 `helpers`, by the name it is called by: their code is on the disk and in the memory once. Parts share code, not rights,
 and a library of the desktop is loaded where it is needed alone.
 
 | Crate, program | for | the desktop's side |
 |---|---|---|
 | `desktop`, `ahl_desktop` | the broker (`ahl.DesktopBridge`); AHL's start (`ask`) | the session and the system bus: portals, notifications, tray, media, settings |
+| `audio_pipewire`, `audio_pulse` (both on `audio`) | the audio HAL | the sound server |
+| `midi`, `ahl_midi` | the broker (`ahl.DesktopMidi`) | PipeWire's MIDI ports |
+| `realtime`, `ahl_realtime` | the helpers of PipeWire | the Realtime portal |
 | `modem`, `ahl_modem` | the radio HAL | ModemManager |
 | `sensors`, `ahl_sensors` | the sensors HAL | iio-sensor-proxy, SensorFW |
 | `location`, `ahl_location` | the GNSS HAL | the location portal, or the place set by hand |
@@ -15,7 +18,7 @@ and a library of the desktop is loaded where it is needed alone.
 ## One way to run
 One thread waits in `base::wait::any` for every descriptor the program serves (the HAL's socket, a library's descriptor, a pidfd, an inbox) and owns all state. No async runtime:
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
-own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
+own (D-Bus) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
 
 - `splash` has GTK's loop instead of `wait::any`: the same shape, one thread that owns all state; `window` shows what `screen` says, which knows no GTK.
 - A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
