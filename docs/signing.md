@@ -44,7 +44,7 @@ to sign, and the check below looks for private keys in the tree.
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys ./make-ahl build
 AHL_RELEASE=1 AHL_SIGN_KEYS=~/ahl-signing-keys AHL_UPDATE_KEY=FILE ./make-ahl package   # "The key of the updates"
 AHL_UPDATE_URL=ADDRESS ./make-ahl pages   # the update site for GitHub Pages
-./make-ahl sources   # the source archives beside the release; all steps in order: README.md, "A release"
+./make-ahl sources   # the source archives beside the release; all steps in order: packaging.md, "A release"
 ```
 
 The component `sign` (`components/sign.sh`) takes the finished device world, packs its signed parts as a
@@ -68,7 +68,7 @@ This is a deviation from Android, and it decides who checks what:
   the package nothing compared the unpacked files with it. They are protected as every other file of AHL is, by the
   signature of the AppImage. Nothing checks them while AHL runs.
 
-AHL Settings is signed by Gradle with its own key (README, "AHL Settings and its key").
+AHL Settings is signed by Gradle with its own key ("AHL Settings and its key" below).
 
 ## The key of the updates
 
@@ -123,3 +123,31 @@ and then started with a release-key build (or the other way round) goes through 
 
 A lost key therefore does not make worlds unusable, but every change of keys is a full change of the system's identity.
 Decide on the keys before the first release and keep them.
+
+## AHL Settings and its key
+
+AHL Settings is the world's privileged app in `/product`, built as a release (`assembleRelease`: not debuggable, without R8); it
+is signed with a key of whoever builds it. `make-ahl setup`
+makes one, once: `keys/ahl-settings.p12` (PKCS12, alias `ahl-settings`, the password in `keys/ahl-settings.pass`, both only
+readable for you). Keep it for later builds. To use a key of your own instead:
+
+```
+keytool -genkeypair -keystore my-key.p12 -storetype PKCS12 -alias ahl-settings -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AHL Settings"
+# keytool asks for a password: the same password into a file only you can read, e.g. my-key.pass (chmod 600)
+export AHL_SETTINGS_KEYSTORE=$PWD/my-key.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=$PWD/my-key.pass
+```
+
+What another key means:
+
+- The privileged permissions of AHL Settings come from its privapp-permissions file (`broker/etc/permissions`), which names
+  the package, not a certificate: a build signed with any key gets them. It is not signed with the platform's key and needs
+  none of its permissions.
+- The key is the app's certificate in the world. A world that was set up with AHL Settings of another key (e.g. the release
+  of the project, then your own build on the same data, or the other way round) takes the new one as a system update: the
+  PackageManager logs "System package io.github.jimbambuli.ahl.settings signature changed; retaining data", the app's data
+  and settings stay.
+- An update of AHL Settings installed into a world as an APK (not with the AppImage) has to be signed with the key of the
+  AHL Settings that world has, as every update on Android (another key: INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+- No other app or part of AHL checks AHL Settings' certificate.
+- Your AppImage uses the same data as the project's (`~/.local/share/ahl`). It is signed only with a key of yours
+  (`AHL_UPDATE_KEY`, "The key of the updates" above).

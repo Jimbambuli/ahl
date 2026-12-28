@@ -1,5 +1,5 @@
 #!/bin/bash
-# make-ahl: AHL, an AppImage, built from this repository (README.md, "Building from source").
+# make-ahl: AHL, an AppImage, built from this repository (docs/building.md).
 # --arch x86_64|aarch64 with check, setup, webview, build, package, pages, sources: the architecture of the result (default: this machine's;
 #   components/arch.sh); aarch64 is made on an x86_64 machine, each with its own outputs beside each other. setup --arch aarch64 also fetches the
 #   SDK of aarch64, whose libraries the desktop side's code is linked with; package runs that SDK with qemu-user (binfmt_misc)
@@ -18,12 +18,12 @@
 #   make-ahl linux [-jN]   without AOSP, in a minute: the other half, against this system's libraries (components/linux.sh); CC, CFLAGS, LDFLAGS as usual. Its two sources are
 #                      downloaded, or taken from AHL_LINUX_SOURCES=DIR (appimage/sources.sh: LINUX_SOURCES), then without the network
 #   make-ahl linux check   what this distribution lacks for it, and the command that installs it (data/packages.txt)
-#   make-ahl install ahl-android-VERSION-ARCH.tar.zst   both halves below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu (README.md, "Packages")
+#   make-ahl install ahl-android-VERSION-ARCH.tar.zst   both halves below DESTDIR/PREFIX (default /usr/local); APPARMOR=1: with a profile, for Ubuntu (docs/packaging.md)
 #                      a word after it, android or linux: only that half, for a package of its own; UDEV=1: with a rule that opens /dev/udmabuf to the session, where systemd's own does not
 #   make-ahl packages ahl-android-VERSION-ARCH.tar.zst   the packages ahl and ahl-android of this distribution (Debian, Ubuntu, Fedora, Alpine, Arch) in out/packages (packaging/)
-#   make-ahl packages check   what this distribution lacks for them, beside its own packaging tools (README.md)
+#   make-ahl packages check   what this distribution lacks for them, beside its own packaging tools (docs/packaging.md)
 #   make-ahl pages     the update site for GitHub Pages: ahl-VERSION-pages.tar in out/, the project's page and the AppImages'
-#                      .zsync, always of both architectures; it hangs at the release, tools/github-pages.yml publishes it (README.md, "A release")
+#                      .zsync, always of both architectures; it hangs at the release, tools/github-pages.yml publishes it (docs/updates.md)
 #   make-ahl sources   the source archives beside a release: of every delivered part whose licence asks for its source (tools/sources.py),
 #                      with SOURCES.txt and SHA256SUMS in out/sources; after build, from a git clone without uncommitted changes
 #   make-ahl clean [--all | --sources]   removes what the build made, in three levels; each names its paths and sizes first
@@ -191,7 +191,7 @@ settings_key() {
   (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=' > $K/ahl-settings.pass)
   $AHL_JDK/bin/keytool -genkeypair -keystore $K/ahl-settings.p12 -storetype PKCS12 -storepass:file $K/ahl-settings.pass \
     -alias ahl-settings -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AHL Settings, O=local build" > /dev/null
-  say "AHL Settings' key: $K/ahl-settings.p12 (keep it: an update signed with another key is a new certificate, README.md)"
+  say "AHL Settings' key: $K/ahl-settings.p12 (keep it: an update signed with another key is a new certificate, docs/signing.md)"
 }
 settings_key_env() {
   export AHL_SETTINGS_KEYSTORE=${AHL_SETTINGS_KEYSTORE:-$AHL_BASE/keys/ahl-settings.p12}

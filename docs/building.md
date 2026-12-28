@@ -1,0 +1,147 @@
+# Building from source
+
+Three commands build the AppImage from this repository: the Android world from AOSP 17 with our patches (Soong), our host
+programs (Meson), AHL Settings (`settings/`, Gradle), and the package (`appimage/build.sh`). Run them from the top of a clone
+of the whole repository (the folders `runtime/` and `settings/`):
+
+```
+git clone https://github.com/Jimbambuli/ahl
+cd ahl
+runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply our AOSP patches, make AHL Settings' key
+runtime/make-ahl webview    # optional: build the WebView from Chromium's sources too (webview.md)
+runtime/make-ahl build      # build every component and AHL Settings
+runtime/make-ahl package    # out/ahl-x86_64.AppImage
+runtime/make-ahl sources    # optional: the source archives that go beside a release
+runtime/make-ahl pages      # optional: the update repository of a release, for GitHub Pages
+runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
+~/ahl-build/out/ahl-x86_64.AppImage
+```
+
+`runtime/make-ahl check` only checks the machine. Every command can be run again: it goes on where it stopped, and what is
+already there and current is kept (a build after a change rebuilds only what the change touches).
+
+## Requirements
+
+- An x86_64 Linux machine, for the arm64 runtime too (below). Tested on Fedora 45; the Debian/Ubuntu package names are given for reference.
+- Space: about 210 GB for a first build (measured: the AOSP tree 191 GB of it, its `out/` 69 GB, the sources with
+  repo's data 122 GB; the store 2.6 GB, AOSP's ccache 5 GB, tools 1.3 GB), plus 2.7 GB for org.freedesktop.Sdk in
+  your user installation; 250 GB free recommended
+- Memory: measured with 62 GB (AOSP's build took 18 jobs; the free memory went down to 13 GB with other work on the
+  machine). With less memory the build takes fewer jobs (about 3 GB each, at least 2); below 32 GB AOSP's build is not
+  expected to work (not tested)
+- Time, measured on 12 cores / 24 threads (AMD 7900X, NVMe SSD, a fast internet connection): `setup` 21 min, `build` 82 min (AOSP's
+  framework 10 min, the device world 69 min, the rest 3 min), `package` 12 min (10 of them for the bundle's compression);
+  about 2 hours in all. After `make-ahl clean`, `build` took 4 min and `package` 12 min
+- Network: about 35 GB to download the first time (AOSP 30 GB with depth 1, org.freedesktop.Sdk, Gradle, the
+  Android SDK, AHL Settings' libraries); later `setup` runs only check
+- Packages (`make-ahl check` names the missing ones with the command that installs them, from `data/packages.txt`):
+  - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
+    util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
+    glib2-devel flatpak squashfs-tools patch zstd`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
+    libjpeg-turbo-devel pipewire-devel pulseaudio-libs-devel` (without them the native helpers that need them are only built for the package,
+    and PipeWire's and PulseAudio's headers come from org.freedesktop.Sdk)
+  - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
+    util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
+    squashfs-tools patch zstd ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev libpulse-dev`
+- No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation (`flatpak` fetches the SDK the desktop side is built in; AHL itself does not need it).
+
+## What is fetched, and where it is pinned
+
+| Source | Pinned in | Version |
+| --- | --- | --- |
+| AOSP 17 (1079 projects) | `aosp/manifest.xml` (a repo manifest) | tag android-17.0.0_r2 (branch android17-qpr2-release), BUILD_ID CP4A.261205.010, every project at its commit |
+| JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
+| virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
+| WebView (Chromium) | the version in `data/webview-sources.txt`, the checksum in `components/webview.sh` | 160.0.8195.60, the finished APK from this repository's release `webview-160.0.8195.60`, checked by SHA-256; with `make-ahl webview` Chromium's sources at the tag of that version, with Chromium's depot_tools (their current state) |
+| repo | `make-ahl` | v2.74.1, launcher checked by SHA-256 |
+| Gradle | `make-ahl` | 8.13, checked by SHA-256 |
+| Android SDK command line tools | `make-ahl` | 24.0, checked by SHA-256; they install `platforms;android-36` and `build-tools;35.0.0` (Google's current revision of each) |
+| AHL Settings' libraries (AndroidX, Material) | `settings/build.gradle`, `settings/app/build.gradle` | the versions named there, from Google's Maven and Maven Central |
+| org.freedesktop.Sdk | `appimage/sources.sh` (`AI_SDK`) | 26.08 from Flathub (the branch's current commit), only as a build tool: it has the libraries of the desktop side with an old glibc, for both architectures |
+
+AOSP's security fixes since the pinned state are patches too, by month (`aosp/security`, its README.md says where they come from
+and what the security patch level states). Our changes to AOSP are the patches of `aosp/patches/series`, applied after them
+(by `make-ahl setup` and again by every build, so that the tree always is "pinned commit + both series"), and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
+its pinned source with the rest of the Android world (no prebuilt part).
+
+Each patch has one purpose and says in its head what AOSP does, why that does not fit here and what stays as it was; the ones
+marked as a fault of AOSP's own do not depend on AHL. The third column of `series` is the patch's group: what several patches,
+in one project or in more, are there for together (no kernel binder, a pid namespace for each app, the desktop's windows, ...). Comments name a patch by its project and its name without the number
+(`frameworks/native rpc-parcels-as-kernel-parcels`), since the numbers change with the series. `tests/aosp-same.sh` shows
+whether two series give the same tree.
+
+## One part alone
+
+`make-ahl build --only NAME,...` builds the components named and those they need, without the assembled tree and without AHL Settings:
+
+| Component | What it is | From |
+| --- | --- | --- |
+| `aosp` | the class files our Java code is compiled against | the AOSP tree |
+| `device` | the Android world: `/system`, `/vendor`, `/apex`, with our modules and the WebView | the AOSP tree, `aosp/vendor/ahl`, `data/` |
+| `venus` | the render server | virglrenderer, `components/venus/` |
+| `native` | the helpers on the Linux side | `native/`, `broker/jni/` |
+| `broker` | the broker, its scripts and the test apps | `broker/`, `tests/` |
+
+Each has its recipe in `components/NAME.sh`. A component is built again when an input its recipe names has changed (sources, patches, tool versions), otherwise it
+comes from the store. So after a change in `broker/` or `native/` a plain `make-ahl build` does not touch AOSP; a change in `aosp/vendor/ahl` or `aosp/patches`
+runs Soong, which builds what depends on it. `make-ahl linux` builds the Linux side alone, without AOSP ([packaging.md](packaging.md)).
+
+## For arm64
+
+`--arch aarch64` makes the runtime for arm64 on the same x86_64 machine. It is prepared, not yet a tested product. Everything of it is beside the x86_64
+one, so changing between the two builds nothing again: `work/tree-aarch64`, the store's `COMPONENT-aarch64`, AOSP's `out-arm64/` (as large as `out/`).
+
+```
+runtime/make-ahl setup --arch aarch64      # also the SDK of aarch64, whose libraries the desktop side's programs are linked with
+runtime/make-ahl build --arch aarch64
+runtime/make-ahl package --arch aarch64    # out/ahl-aarch64.AppImage; needs qemu-user in binfmt_misc (Fedora: qemu-user-static), installed once as root
+```
+
+`make-ahl build --only native,venus` works for either architecture. The names of the architectures
+are in `components/arch.sh`, the products in `aosp/vendor/ahl/product`: `ahl.mk` has what they share. arm64 has no translation of foreign code.
+
+## Where the build writes
+
+Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
+
+- `work/aosp17`: the AOSP tree (sources and Soong's `out/`)
+- `work/store`: the components (`aosp device venus native broker`), each under a key of its inputs (recipe,
+  sources, patches, tool versions): a component whose key is there is reused instead of built
+- `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
+- `chromium/`: Chromium's sources and build, only with `make-ahl webview` (`AHL_WEBVIEW_DIR` puts it elsewhere); the APK it makes is copied to `work/src/webview`
+- `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
+- `keys/`: AHL Settings' signing key ([signing.md](signing.md), "AHL Settings and its key")
+- `out/`: the results (`sources/`: [packaging.md](packaging.md), "Licences"): `ahl-x86_64.AppImage`, `ahl-settings.apk`; with
+  `AHL_UPDATE_URL` also `ahl-x86_64.AppImage.zsync`, with `AHL_UPDATE_KEY` the signature `ahl-x86_64.AppImage.asc`
+
+Environment: `AHL_BASE`; `AHL_BUILD_VARIANT` (Android's build type: `user`, as devices ship, or `userdebug` for work on
+Android itself; default user); `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4);
+`AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
+script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job and 8 GB for ninja; `AHL_KEEP_GB` leaves more to the rest of the machine).
+
+## Cleaning up
+
+`make-ahl clean` removes what the build made, in three levels. Each level first lists its paths with their sizes, and it
+removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/build`, `settings/splitdemo/build`,
+`settings/.gradle`); mounts below a path are unmounted first, and nothing is removed across a file system boundary.
+
+| Command | Removes | Next step |
+| --- | --- | --- |
+| `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, Meson's build dirs `work/build`, the logs, the AppImage's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
+| `make-ahl clean --all` | the same, plus AOSP's `out/` and the compiler caches (`work/ccache`, `work/ccache-aosp`) | `make-ahl build` is a first build again; the sources stay, nothing is downloaded |
+| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache, Chromium in `chromium/` and your own WebView) | `make-ahl setup` downloads everything again (about 35 GB) |
+
+`--sources` warns and removes only after you type `yes` (in a script: `AHL_CLEAN_YES=1`). No level removes `keys/` (AHL
+Settings' key) or org.freedesktop.Sdk in your user installation (`flatpak --user uninstall` for those).
+
+## Troubleshooting
+
+- `repo` prints "project .repo/manifests: unparseable HEAD" and "repo is not tracking a remote branch": expected with a
+  standalone manifest and a pinned repo version; nothing is wrong.
+- `repo sync` failed or was interrupted (network): run `make-ahl setup` again; it goes on.
+- A component fails: `build` names its log, `work/log/build/<component>-<key>.log`; AOSP's output of a component is in
+  the same name with `.m`. After a fix `make-ahl build` again builds only what is missing.
+- The machine runs out of memory during AOSP's build: close other programs; the build takes as many jobs as the free
+  memory at its start bears. Less than 32 GB is not enough.
+- `make-ahl setup` stops at the Android SDK's licenses when not run in a terminal: read them with
+  `$AHL_BASE/tools/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, or set `AHL_ACCEPT_ANDROID_SDK_LICENSES=1`.

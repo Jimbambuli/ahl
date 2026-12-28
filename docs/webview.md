@@ -25,6 +25,15 @@ nothing is missing, or only what is not in the WebView (`gn path out/ARCH //andr
 
 ## Your own build
 
+```
+runtime/make-ahl webview              # fetch and build Chromium's WebView, and take it from now on
+runtime/make-ahl build
+runtime/make-ahl webview --finished   # back to the finished APK
+```
+
+On the machine of the times in [building.md](building.md) it takes a bit more than an hour. Ended at any time, the same command goes on where it stopped. When AHL raises the
+WebView's version, run it again; until then the build ends and says so.
+
 `make-ahl webview` runs the steps below (`fetch`, `gen`, `compile`, `pack`) for the version in `data/webview-sources.txt` and copies the APK to
 `work/src/webview/own-x86_64.apk`, with its version and the checksum `pack` wrote beside it in `own-x86_64`. As long as these two files are there, every
 build takes this APK, says so in its first line, and checks it against that checksum; the checksum is part of the key of the component `device`, so
