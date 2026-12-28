@@ -1,0 +1,5 @@
+#!/bin/sh
+# at once what the next start of the system does: FUSE, and our udev rule for the device that is there already
+modprobe -q fuse
+[ ! -d /run/udev ] || { udevadm control --reload && udevadm trigger /dev/udmabuf; } 2> /dev/null
+exit 0

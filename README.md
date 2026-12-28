@@ -243,11 +243,31 @@ DESTDIR=$pkg PREFIX=/usr runtime/make-ahl install ahl-android-VERSION-ARCH.tar.z
 - Without the network: the two source archives named in `appimage/sources.sh` (`LINUX_SOURCES`) in a directory, `AHL_LINUX_SOURCES=DIR`. `AHL_BASE=DIR` is where it builds.
 - `AHL_RELEASE=1` for a released version. Both halves have to be of the same version: `install` checks it, and AHL at each start. From an archive of the sources
   without git, `AHL_RUNTIME_COMMIT` names the commit of a version in development.
-- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo, and a udev rule for `/dev/udmabuf`. `APPARMOR=1` adds AppArmor's
-  profile in `/etc/apparmor.d` (Ubuntu). `PREFIX=~/.local` installs it for you alone (the udev rule has no effect there; `ahl --setup-sandbox` sets up what is missing).
-- Two packages: `lib/ahl/broker`, `data`, `device`, `starter` and `share/licenses` are the Android half, the rest the Linux half. Each needs the other in exactly its version.
-- What the package depends on: the lines `run` of `data/packages.txt`, the libraries its programs link, a Vulkan driver, PipeWire or PulseAudio.
+- It installs `PREFIX/lib/ahl`, `PREFIX/bin/ahl`, the menu entry with its icons and metainfo. `APPARMOR=1` adds AppArmor's profile in `/etc/apparmor.d` (Ubuntu),
+  `UDEV=1` a udev rule that opens `/dev/udmabuf` to the session where systemd's own does not (Ubuntu 24.04) or there is no systemd (Alpine). `PREFIX=~/.local`
+  installs it for you alone (without either; `ahl --setup-sandbox` sets up what is missing).
+- `android` or `linux` as the last word installs that half alone, for a package of its own: `lib/ahl/broker`, `data`, `device`, `starter` and `share/licenses` are the
+  Android half, the rest the Linux half, which needs the Android half in exactly its version.
+- What the package depends on: the lines `run` of `data/packages.txt` and the libraries its programs link; the lines `wants` it recommends, a Vulkan driver first of all.
 - `PREFIX/bin/ahl` alone says where AHL is and that the system updates it: AHL Settings then offers no updates of its own.
+
+The recipes for Debian and Ubuntu, Fedora, Alpine and Arch are in `packaging/`. On the distribution itself, with its packaging tools (`build-essential debhelper dh-apparmor`,
+`rpm-build`, `alpine-sdk`, `base-devel`), in about a minute and without the network once the archives of `LINUX_SOURCES` are there:
+
+```
+runtime/make-ahl packages check                                   # what is missing
+runtime/make-ahl packages ahl-android-VERSION-ARCH.tar.zst        # out/packages: ahl, for this distribution, and ahl-android, with the same files on each
+```
+
+- `ahl` is another one for each release of a distribution (its libraries), `ahl-android` is the same: publish one of each kind.
+- `AHL_LEVEL=3` compresses less, for a quick try. The filled-in recipes are in `work/packages` (`arch/PKGBUILD` for the AUR); their addresses are the files of the release.
+- Removing the package leaves the apps and their data. `ahl --uninstall` before it takes AHL's entries out of your home, with `--purge` the data too.
+- An AppImage and the package beside each other have the same apps and data; one runs at a time, the menu starts the AppImage. AHL says so and how to keep one.
+- Fedora, Debian and Ubuntu install what is recommended with it. On Alpine and Arch add a Vulkan driver (`mesa-vulkan-ati`, `vulkan-radeon`, ...) and PipeWire yourself.
+- Alpine: the package has the kernel's FUSE loaded at each start of the system. Alpine's own kernels for x86_64 are built without `CONFIG_UDMABUF` and `CONFIG_USERFAULTFD`: with
+  them no window shows, and ART runs without its compiled boot image. AHL needs a kernel that has both.
+- `abuild` needs a key (`abuild-keygen -a -i`), as for any package.
+- `tests/packages/run.sh` builds and tries them in a VM of each distribution: installed by the package manager alone, started, updated, removed.
 
 ## A release
 
@@ -265,7 +285,7 @@ variable means: [docs/signing.md](docs/signing.md).
 5. `runtime/make-ahl pages`: the one update site of both architectures. It ends if a part of the other architecture is missing (its installations would
    lose their updates)
 6. start `out/ahl-x86_64.AppImage` (and `ahl-aarch64.AppImage` on an ARM machine)
-7. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, everything in `sources/`, `ahl-VERSION-pages.tar` and
+7. a release on GitHub with the state's tag and, from `out/`: for each architecture the AppImage with its `.asc`, `ahl-android-VERSION-ARCH.tar.zst` with its `.sha256` and `.asc`, the packages (`out/packages`, made on each distribution), everything in `sources/`, `ahl-VERSION-pages.tar` and
    `ahl-VERSION-pages.tar.sha256`
 8. start the workflow "Publish updates" with the tag: from then on `AppImageUpdate` gets the release. It ends if something published now is missing in the new site. Only now, so that nobody gets an update whose
    sources are not there yet

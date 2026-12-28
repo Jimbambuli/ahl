@@ -1,0 +1,44 @@
+# Maintainer: Jimbambuli <30672094+Jimbambuli@users.noreply.github.com>
+pkgname=ahl
+pkgver=@VERSION@
+pkgrel=0
+pkgdesc="Android apps on the Linux desktop"
+url="https://github.com/Jimbambuli/ahl"
+arch="x86_64 aarch64"
+license="GPL-3.0-or-later AND LGPL-2.0-or-later AND MIT"
+depends="ahl-android=$pkgver-r$pkgrel @RUN@"
+makedepends="@BUILD@"
+install="$pkgname.post-install"
+subpackages="$pkgname-android:android"
+source="@SOURCES@"
+builddir="$srcdir/ahl/runtime"
+options="!check !strip !dbg"
+
+_android="ahl-android-@AHL_VERSION@-$CARCH.tar.zst"
+export @STATE@ PREFIX=/usr UDEV=1 AHL_BASE="$srcdir/build" AHL_LINUX_SOURCES="$srcdir"
+
+# (abuild would unpack the Android half too)
+unpack() {
+	tar -xf "$srcdir"/ahl-@AHL_VERSION@-source-ahl.tar.xz -C "$srcdir"
+}
+
+build() {
+	LDFLAGS="$LDFLAGS -s" bash ./make-ahl linux -j${JOBS:-4}
+}
+
+package() {
+	# no dependencies from our own render library and from bionic's
+	somask="libvirglrenderer.so.1 $(zstd -dc < "$srcdir/$_android" | tar -t | sed -n 's|.*/\([^/]*\.so\)$|\1|p' | sort -u | tr '\n' ' ')"
+	DESTDIR="$pkgdir" bash ./make-ahl install "$srcdir/$_android" linux
+	# (loaded by nothing else there; udmabuf has to be in the kernel)
+	echo fuse | install -Dm644 /dev/stdin "$pkgdir"/usr/lib/modules-load.d/ahl.conf
+}
+
+android() {
+	pkgdesc="$pkgdesc: the Android half"
+	license="GPL-3.0-or-later AND Apache-2.0 AND BSD-3-Clause AND MIT AND LGPL-2.1-or-later"
+	depends=""
+	install=""
+	options="!strip !tracedeps"
+	DESTDIR="$subpkgdir" bash "$builddir"/make-ahl install "$srcdir/$_android" android
+}
