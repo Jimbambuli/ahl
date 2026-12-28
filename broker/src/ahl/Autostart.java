@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
-/** The broker's entry in the desktop session's autostart: while an alarm of the user is set, or AHL always goes on, the session starts the broker (ahl boot). */
+/** The broker's entry in the desktop session's autostart: while an alarm of the user is set, or AHL Settings says so, the session starts the broker (ahl boot). */
 final class Autostart {
     static final String NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");

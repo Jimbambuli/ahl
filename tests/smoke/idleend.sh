@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "idleend": the world ends by itself once no app is open for as long as AHL Settings says (ahl.DeviceLife; here its shortest choice, 30 s), also with an app's jobs and alarms planned,
-# but not while a transfer the user started runs; without an autostart entry. An older version's switch for the background becomes "always". It shuts down as a device does, as `ahl stop` does: AOSP's ShutdownThread writes the services' state, then sys.powerctl ends the broker.
+# but not while a transfer the user started runs; without an autostart entry. An older version's switch for the background becomes "always", an app without compiled code is compiled at the next start (ahl.AppCode). It shuts down as a device does, as `ahl stop` does: AOSP's ShutdownThread writes the services' state, then sys.powerctl ends the broker.
 # Checked on the next start on the same data: hello's permission, app ops, a global setting and its UsageStats record survived (UsageStatsService writes only after 20 min or at shutdown), the command sockets are gone.
 # usage: idleend.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
@@ -20,6 +20,8 @@ state() {   # N: what the world has of it, OUTDIR/stateN.txt
     echo "setting $(sh settings get global ahl_idleend)"; sh appops get $P VIBRATE
     echo "usage $(dumpsys usagestats | grep -c "package=$P ")"; } > $O/state$1.txt 2>&1; }
 state 1
+code() { sh package art dump $P 2>/dev/null | grep -oE '\[status=[^]]*\] \[reason=[^]]*\]' | head -1; }
+sh package compile -m verify -f $P > $O/verify.txt 2>&1; echo "hello left $(code)" > $O/code.txt   # as an older version's install left it
 # used again for a moment 20 s later, shorter than the broker's look every 5 s: the 30 s begin anew
 sleep 20; start again $P/.Main; sh activity force-stop $P >> $O/set.txt 2>&1; sleep 17; echo "ended $(grep -c 'broker: nothing to do for' $O/broker.log)" > $O/moment.txt
 start mod $M/.Main --es url later,transfer,finish; waitfor 'MOD transfer runs' 30
@@ -33,7 +35,7 @@ ls $O/autostart > $O/entry1.txt
 WKEEP=1 world_stop
 CF=$(find $H -path '*/system/app-config' 2>/dev/null | head -1); sed -i "s/^$S background .*/$S background 1/" $CF; grep background $CF > $O/config-old.txt   # as an older version's switch left it
 WH=$H world_start "${ENV[@]}"   # the next start, on the same data
-state 2; echo "jobs $(jobs)" >> $O/planned.txt; echo "taken over $(cfg)" >> $O/config.txt
+state 2; await 60 grep -q "broker: app code: $P compiled" $O/broker.log; echo "hello now $(code)" >> $O/code.txt; echo "jobs $(jobs)" >> $O/planned.txt; echo "taken over $(cfg)" >> $O/config.txt
 await 15 grep -q 'broker: stays, always' $O/broker.log; sleep 2; ls $O/autostart > $O/entry2.txt
 world_stop
 chk "the world was told: hello's CAMERA granted, RUN_ANY_IN_BACKGROUND ignore, a setting, VIBRATE noted, hello used ($(tr '\n' ' ' < $O/state1.txt | cut -c1-200))" \
@@ -49,6 +51,7 @@ chk "a transfer the user started (45 s, no window) kept it to its end, then 30 s
   "grep -q 'broker: stays, a transfer of $M' $O/broker1.log && grep -aq 'MOD transfer done' $O/logcat1.txt && awk '/end by itself:/ {t = \$(NF - 5)} END {exit !(t >= 65 && t <= 110)}' $O/times.txt"
 chk "an older version's switch: always, the world stays, with the autostart entry" \
   "grep -q ' background 1\$' $O/config-old.txt && grep -qx 'taken over always' $O/config.txt && grep -q 'broker: stays, always' $O/broker.log && [ -s $O/entry2.txt ]"
+chk "an app installed without compiled code is compiled whole after the next start, by itself ($(tr '\n' ' ' < $O/code.txt))" "grep -q '^hello left .status=verify' $O/code.txt && grep -q '^hello now .status=speed. .reason=install' $O/code.txt"
 chk "... as a device shuts down: AOSP's ShutdownThread wrote the app ops before its low-level shutdown, then sys.powerctl ended the broker" \
   "sed -n '/broker: nothing to do for/,\$p' $O/broker1.log | grep -q 'sys.powerctl: the broker ends\|the broker ended' && grep -q 'AppOps *: Writing app ops before shutdown' $O/logcat1.txt && grep -q 'ShutdownThread: Performing low-level shutdown' $O/logcat1.txt"
 chk "... its sockets for commands gone ($(tr '\n' ' ' < $O/sockets.txt))" "! grep -qx 'broker.sock\|shell.sock\|ahl.sock' $O/sockets.txt"
