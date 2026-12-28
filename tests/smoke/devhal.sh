@@ -106,8 +106,8 @@ chk "RPC binder: while a server's factory is still making a session's root objec
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
 chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks/native rpc-death-notices)" \
   "grep -q '^rpcbinder death: a call whose server.s process ends while it handles it (recipient linked; the client.s thread for the server.s calls busy meanwhile: yes): returned an error; the death recipient told on another thread than the caller.s, after the caller let go of its lock\$' $O/rpcbinder.txt"
-chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: both answered, then the binder is gone, the session lives on" \
-  "[ \$(grep -c '^late [0-9]*: answered 0 0, then refused, the root answered served\$' $O/rpcpeer.txt) = 25 ]"
+chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: both answered, the session lives on until a call on the binder now gone" \
+  "[ \$(grep -c '^late [0-9]*: answered 0 0, the root answered, then session ended served\$' $O/rpcpeer.txt) = 25 ]"
 chk "RPC binder: 25 times the last binder released on two connections at once with more commands behind: the session ended, the server served the next one; some commands met the state just ended ($(grep -c 'Error during processing command without shutdown' $O/rpcserve.err))" \
   "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && grep -q 'Error during processing command without shutdown' $O/rpcserve.err"
 chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "grep -qx 'python 0' $O/rpcpeer.txt && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"

@@ -82,8 +82,8 @@ def refcount(way):   # libbinder ignores a release of nothing, and a call that w
     return f"{r}, then {ended(s)}"
 def unheld():
     s, _ = session(); a = root(s); b = service(s, a, "device_config")
-    held = ping(s, b); release(s, b, 1)
-    return f"held {held}, released {ping(s, b)}, the root {ping(s, a)}"
+    held = ping(s, b); release(s, b, 1); rest = ping(s, a)
+    transact(s, b, PING); return f"held {held}, released, the root {rest}, then {ended(s)}"
 def hoard(fds):   # oneway calls behind a number that never comes: 1 MB each, or 250 descriptors each; the server holds them for their turn
     s, _ = session(); a = root(s); s.settimeout(5); null = os.open("/dev/null", os.O_RDWR); data = bytes(64 if fds else 1000000); k = 0
     try:
@@ -144,7 +144,8 @@ def late(k):   # k: this round's first number (what the server lets go on stays 
     call(third, a, S_LET, k); first, _ = reply(s)
     release(third, x, 1); call(third, a, PING)   # released; the call after it on this connection: the release is done
     call(third, a, S_LET, k + 1); last, _ = reply(second)   # the call that still runs kept the binder; with its end the binder is gone
-    return f"answered {first} {last}, then {ping(third, x)}, the root {ping(third, a)}"
+    r = f"answered {first} {last}, the root {ping(third, a)}"
+    transact(third, x, PING); return f"{r}, then {ended(third)}"
 def window():   # the session's last binder is released on two connections at once, with more commands behind: they meet the state just ended, a moment before the shutdown
     s, sid = session(); a = root(s); second = joined(sid); n = 100
     for i in range(2 * n): x = binder(call(s, a, S_OTHER))
