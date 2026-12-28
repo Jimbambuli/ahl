@@ -106,9 +106,9 @@ final class DesktopTasks {
             }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> {
-                    if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx);
-                    ActivityManager.RunningTaskInfo now = pinned.contains(i.taskId) ? info(atm, i.taskId) : null;   // its picture-in-picture parameters too
-                    if (now != null && now.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) placePip(atm, now);
+                    ActivityManager.RunningTaskInfo now = info(atm, i.taskId);   // (i has the description alone, no activity)
+                    if (now != null && told.containsKey(i.taskId)) tell(atm, ctx, now, false); else tellUntold(atm, ctx);
+                    if (now != null && pinned.contains(i.taskId) && now.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) placePip(atm, now);
                 });
             }
             // hidden by Android means minimized on the desktop; a task another one covers keeps its window

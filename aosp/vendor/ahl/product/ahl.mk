@@ -71,6 +71,10 @@ PRODUCT_SYSTEM_SERVER_JARS += system_ext:ahl-overlayarea
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.touchscreen.multitouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.xml
 
+# The alarm sound of a device that is new (Settings.System.ALARM_ALERT): AOSP's is in handheld_vendor.mk, which is for a vendor's
+# image with HALs of its own and is not inherited here
+PRODUCT_PRODUCT_PROPERTIES += ro.config.alarm_alert?=Alarm_Classic.ogg
+
 # Wi-Fi (android.hardware.wifi), on every desktop: a deliberate deviation from a device.
 # The desktop's NetworkManager runs the radio (no wificond, supplicant or Wi-Fi HAL in the world); WifiService reports its
 # Wi-Fi as externally managed (packages/modules/Wifi wifi-run-by-another-system, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose

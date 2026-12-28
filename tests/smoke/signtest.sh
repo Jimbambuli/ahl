@@ -20,7 +20,7 @@ collected() { grep -qa "/$P-[^ ]* changed; collecting certs" $O/system-$N.log; }
 deleted() { local d=${A%/*/base.apk}; grep -qaF "Deleting invalid package at /data/app/${d##*/}" $O/system-$N.log; }
 dump() { $CLI shell dumpsys package $P > $O/dump.txt 2>&1; }
 $CLI --install $SA/st.apk > $O/install.txt 2>&1; A=$(apk)
-chk "installed, its signer recorded" 'grep -qx Success $O/install.txt && [ -n "$A" ] && dump && grep -q "signatures:\[[0-9a-f]\{8\}" $O/dump.txt && grep -q "versionCode=1 " $O/dump.txt'
+chk "installed, its signer recorded" 'grep -qx Success $O/install.txt && [ -n "$A" ] && dump && grep -q "signatures:\[[0-9A-F]\{64\}" $O/dump.txt && grep -q "versionCode=1 " $O/dump.txt'
 again 1; chk "not again while its file stays" 'listed && ! collected'
 # APEXes are left out: PackageManager keeps no APEX setting in packages.xml, so it collects their certificates at every start
 chk "no system app is verified again" '! grep -av "\.apex changed" $O/system-$N.log | grep -qa "^.* /\(system\|product\|vendor\)/.* changed; collecting certs"'

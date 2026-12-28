@@ -4,8 +4,8 @@ With ro.vendor.hwcomposer.mode=wayland the composer has one display, as large
 as the desktop's output, and uses WaylandFrameComposer from
 vendor/ahl/composer3. A layer keeps the task, window, owner, bounds and input
 flags that SurfaceFlinger sends as per-frame metadata blobs (frameworks/native
-layer-metadata-to-composer), and the display's vsyncs can follow the screen it
-is shown on. In every other mode the composer is AOSP's.
+the-windows-a-host-shows-tasks-in), and the display's vsyncs can follow the
+screen it is shown on. In every other mode the composer is AOSP's.
 
 diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 --- a/hals/hwc3/Android.bp

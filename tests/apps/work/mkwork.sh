@@ -39,6 +39,18 @@ while IFS=$'\t' read -r kind name path; do
   jar) cp $X/$path $W/jars/$id-$name.jar ;;
   src) mkdir $W/cls-$id; run $JDK/bin/javac --release 11 -nowarn -d $W/cls-$id $(find $X/$path -name '*.java' ! -name module-info.java | sort)
        (cd $W/cls-$id && $JDK/bin/jar -c -M -f $W/jars/$id-$name.jar --date 2024-01-01T00:00:00Z .) ;;
+  ktcore)  # kotlinx-coroutines-core and its atomicfu: their sources, excluded files and flags as in their Android.bp
+       A=$X/external/kotlinx.atomicfu/atomicfu/src
+       multi() { local c=$(find $1 -name '*.kt' | grep -vE "$4" | sort); shift   # COMMON-DIRS JVM-DIR ARGS EXCLUDED
+         run env JAVA_HOME=$JDK $X/external/kotlinc/bin/kotlinc -no-stdlib -no-reflect -nowarn -jvm-target 11 -Xmulti-platform -Xexpect-actual-classes \
+           -Xcommon-sources=$(echo $c | tr ' ' ,) $(printf -- '-opt-in=%s ' kotlin.RequiresOptIn kotlin.experimental.ExperimentalTypeInference kotlin.ExperimentalMultiplatform \
+             kotlinx.coroutines.{Delicate,Experimental,Obsolete,Internal}CoroutinesApi kotlinx.coroutines.FlowPreview) $2 $c $(find $1 -name '*.kt' | grep -vE "$3" | sort); }
+       KS=$X/external/kotlinc/lib/kotlin-stdlib.jar
+       multi $A/commonMain $A/jvmMain "-cp $KS -d $W/jars/$id-kotlinx_atomicfu.jar" /LockFreedomTestEnvironment.kt
+       mkdir $W/stubs; run $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/stubs $(find $X/external/kotlinx.coroutines/android-annotation-stubs/src -name '*.java')
+       multi "$X/$path/common/src $X/$path/concurrent/src" $X/$path/jvm/src "-cp $S/android.jar:$W/stubs:$W/jars/$id-kotlinx_atomicfu.jar:$KS -d $W/jars/$id-$name.jar" \
+         '/LockFreeLinkedList.common.kt|/TestCoroutineContext.kt'
+       (cd $X/$path/jvm/resources && $JDK/bin/jar -u -M -f $W/jars/$id-$name.jar --date 2024-01-01T00:00:00Z META-INF) ;;
   kt)  # Kotlin sources (kotlinx-coroutines-android): compiled with the kotlinc of the tree against the coroutines jar
        CJ=$(ls $W/jars/*kotlinx_coroutines.jar) AJ=$(ls $W/jars/*androidx.annotation_annotation.jar)
        run env JAVA_HOME=$JDK $X/external/kotlinc/bin/kotlinc -no-stdlib -no-reflect -nowarn -jvm-target 11 \

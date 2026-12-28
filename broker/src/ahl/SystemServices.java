@@ -440,11 +440,14 @@ final class SystemServices {
         });
         steps.put("stats", () -> ssm.startServiceFromJar("com.android.server.stats.StatsCompanion$Lifecycle",
                 "/apex/com.android.os.statsd/javalib/service-statsd.jar"));
+        steps.put("profiling", () -> ssm.startServiceFromJar("android.os.profiling.ProfilingService$Lifecycle",
+                "/apex/com.android.profiling/javalib/service-profiling.jar"));
         steps.put("sdksandbox", () -> ssm.startService("com.android.server.sdksandbox.SdkSandboxManagerService$Lifecycle"));
         steps.put("companion", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_COMPANION_DEVICE_SETUP))
                 ssm.startService("com.android.server.companion.CompanionDeviceManagerService");
         });
+        steps.put("taskcontinuity", () -> ssm.startService("com.android.server.companion.datatransfer.continuity.TaskContinuityManagerService"));
         steps.put("virtualdevice", () -> {
             if (ctx.getResources().getBoolean(com.android.internal.R.bool.config_enableVirtualDeviceManager))
                 ssm.startService("com.android.server.companion.virtual.VirtualDeviceManagerService");

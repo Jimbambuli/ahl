@@ -25,7 +25,7 @@ state() {   # one line each
   echo "camera $(grep -m1 -o 'CAMERA: granted=[a-z]*' $O/dump-p.txt | sed 's/.*=//')"
   echo "background $(sh appops get $P RUN_ANY_IN_BACKGROUND | sed -n 's/^RUN_ANY_IN_BACKGROUND: \([a-z]*\).*/\1/p')"
   echo "setting $(sh settings get global ahl_persist)"
-  echo "dnd $(dumpsys notification | grep -m1 -o 'mInterruptionFilter=[0-9]*' | sed 's/.*=//')"
+  echo "dnd $(dumpsys contextual_mode | grep -m1 -o 'mInterruptionFilter=[0-9]*' | sed 's/.*=//')"
   echo "power $(sh deviceidle whitelist | grep -c "^user,$P,")"
   echo "locale $(sh locale get-app-locales $P | sed -n 's/.*\[\(.*\)\]$/\1/p')"
   echo "data $(sh netpolicy list restrict-background-whitelist | grep -cw "$u")"

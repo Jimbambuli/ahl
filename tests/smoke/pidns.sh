@@ -32,7 +32,7 @@ if [ "$mode" = in ]; then
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
   run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1; }   # a running one: onNewIntent
-  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks/base pids-as-the-caller-names-them), as the
+  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks/base the-pids-an-app-knows-itself-by), as the
   # system zygote forked it (the broker's log: the last fork with that number there)
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
     sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\) ([0-9]* ms)\$/\1 \2/p" $O/broker.log | tail -1; }
@@ -265,7 +265,7 @@ if [ "$mode" = check ]; then
     chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
-    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks/base pids-as-the-caller-names-them)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
+    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks/base the-pids-an-app-knows-itself-by)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     # RAM over PSS: ActivityManagerService measures the app's process as system_server does on a device
     # (Debug.getMemoryInfo of the process' smaps), for the app's own pid; pid 1 of its namespace is no process of the system's.
     # The process is not dumpable: it handed over a
@@ -383,7 +383,7 @@ if [ "$mode" = check ]; then
   chk "a process of the system's packages killed: its record has the signal too (the shared sandbox maps one uid for all of them)" \
     "grep -q '^syskill [0-9][0-9]* [^ ][^ ]* uid [0-9][0-9]* died yes\$' $O/ns.txt && grep -A1 \" pid=\$(sed -n 's/^syskill \\([0-9]*\\) .*/\\1/p' $O/ns.txt) \" $O/exit-sys.txt | grep -q 'reason=2 (SIGNALED) .*status=9\$'"
   # the thread the app's renderer names to the system (HardwareRenderer: setRenderThread with its tid in the app's
-  # pid namespace) is taken (frameworks/base pids-as-the-caller-names-them)
+  # pid namespace) is taken (frameworks/base the-pids-an-app-knows-itself-by)
   chk "no app's render thread is refused by the system (its tid as the app names it)" "! grep -aq 'Failed to set scheduler for RenderThread\|Render thread does not belong to process' $O/logcat.txt"
   # a performance hint session for the app's own thread (its number in its pid namespace): made where the power HAL has them
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
@@ -392,7 +392,7 @@ if [ "$mode" = check ]; then
       chk "$P: ... and for a thread of its isolated process, as that process names it; a number that names no thread of the app's pid namespace is refused" \
         "grep -q '^NSP hint-isolated $P session made\$' $L && grep -qE '^NSP hint-none $P (session none|refused SecurityException)\$' $L"; fi; done
   # <deny-permission> of a <process> (ActivityManagerService finds it by the pid the app names: frameworks/base
-  # pids-as-the-caller-names-them); libc's socket refuses it (Zygote: setAllowNetworkingForProcess), as on a device
+  # the-pids-an-app-knows-itself-by); libc's socket refuses it (Zygote: setAllowNetworkingForProcess), as on a device
   L=$O/app-a.txt
   chk "a process denied INTERNET, the first of its sandbox: checkSelfPermission and checkPermission with its own pid denied, no socket (EPERM)" "grep -q '^NSP net $A:nonet self -1 own -1 socket EPERM ' $L"
   chk "... the app's main process beside it, started later: INTERNET granted, a socket, the host's loopback service (the sandbox has the app's network)" "grep -q '^net-zygote ' $O/ns.txt && grep -q '^NSP net $A self 0 own 0 socket OPEN syscall OPEN\$' $L"

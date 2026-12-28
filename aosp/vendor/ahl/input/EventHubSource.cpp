@@ -99,7 +99,7 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 // ... the desktop's window a device's pointer is on from here on (type kSeatWindow, code the device, value the task id or minus
-// the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks/native events-to-the-host-window)
+// the layer id of a window of no task): the dispatcher gives its events to that window's only (frameworks/native the-windows-a-host-shows-tasks-in)
 constexpr int32_t kSeatWindow = 6;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every

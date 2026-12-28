@@ -33,7 +33,7 @@ chk "... yes: installed and started, its permissions reviewed first" 'ask y; gre
 $CLI uninstall io.github.jimbambuli.ahl.stold > /dev/null 2>&1
 chk "... --allow-old-target: installed without a question" '[ $(rc $CLI --allow-old-target --install $B/st_old.apk) = 0 ] && $CLI list | grep -q io.github.jimbambuli.ahl.stold'
 $CLI uninstall io.github.jimbambuli.ahl.stold > /dev/null 2>&1
-chk "a file is installed and started" '[ $(rc $CLI $B/st.apk) = 0 ] && grep -q "installed $P uid .* by com.android.shell" $BL && swait $L 0 "ST create sdk 36 release 16 marker false" 20'
+chk "a file is installed and started" '[ $(rc $CLI $B/st.apk) = 0 ] && grep -q "installed $P uid .* by com.android.shell" $BL && swait $L 0 "ST create sdk 37 release 17 marker false" 20'
 U1=$(grep -oE "installed $P uid [0-9]+" $BL | tail -1)
 swait $L 0 'TIME first_frame' 20
 chk "--list: package, label, version" '$CLI --list | grep -qP "^io.github.jimbambuli.ahl.st\tStart test\t1.0$"'
@@ -78,7 +78,7 @@ chk "... a new broker serves" '[ -n "$VM2" ] && [ "$VM2" != "$VM" ] && kill -0 $
 # no Android version per app: a kept one goes when the world reads the settings, a new one is refused
 $CLI stop > /dev/null; echo "$P sdk 35" >> $AHL_HOME/broker/system/app-config
 $CLI shell config put $P mouse 1; $CLI shell config put $P sdk 35 > $O/config-sdk.txt 2>&1; $CLI $P -- --es cmd kill > /dev/null; sleep 2; n=$(new $L)
-chk "an Android version per app: the one kept dropped, a new one refused, the app sees the system's" '$CLI $P > /dev/null; swait $L $n "ST create sdk 36 release 16" 20 && ! grep -q " sdk " $AHL_HOME/broker/system/app-config && grep -qx "Error: sdk: 35" $O/config-sdk.txt'
+chk "an Android version per app: the one kept dropped, a new one refused, the app sees the system's" '$CLI $P > /dev/null; swait $L $n "ST create sdk 37 release 17" 20 && ! grep -q " sdk " $AHL_HOME/broker/system/app-config && grep -qx "Error: sdk: 35" $O/config-sdk.txt'
 swait $L $n 'TIME first_frame' 20; sleep 1
 $CLI shell cmd window dump-visible-window-views > /dev/null 2>&1
 drive $P tapxy:200,200 > /dev/null 2>&1

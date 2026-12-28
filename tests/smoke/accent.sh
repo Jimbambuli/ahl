@@ -12,7 +12,7 @@ bus() {   # the Settings portal's fake on a session bus of its own for the next 
   rm -f $O/bus; world_bus; AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none >> $O/portal.log 2>&1 & PF=$!
   await 30 eval "dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true"
 }
-made() { grep -ac 'desktop theme: overlays of' $O/broker.log; }
+made() { grep -ac "desktop theme: the desktop's accent color" $O/broker.log; }   # each a new setting, from which ThemeManagerService makes the overlays
 shown() { applog $P | grep -a 'HELLO palette ' | tail -1 | sed 's/.*HELLO palette \([0-9a-f]* [0-9a-f]*\) .*/\1/'; }   # accent1 500 and primary (light) as hello sees them
 # change NAME CMD...: CMD, then hello's palette once it is another one ($O/NAME.txt)
 change() { local n=$1 was=$(shown); shift; "$@"; await 20 eval "[ \"\$(shown)\" != '$was' ]"; sleep 1; shown > $O/$n.txt; }

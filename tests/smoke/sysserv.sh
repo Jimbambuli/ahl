@@ -48,9 +48,9 @@ sh package clear io.github.jimbambuli.ahl.mod > $O/clear.txt 2>&1
 sh package trim-caches 9999G > $O/trim.txt 2>&1   # more than is free: PackageManager asks installd (FreeStorageHelper)
 sh package uninstall io.github.jimbambuli.ahl.mod > $O/uninstall.txt 2>&1
 # accessibility's mouse keys: a mouse that system_server makes (uinput), Android's alone (UinputNodes), no device of the machine
-made() { for i in $(seq 50); do timeout 60 bash $B/box.sh am cmd dumpsys input > $O/input.txt 2>&1; [ "$(grep -c '^  Device .*: Mouse Keys Virtual Mouse' $O/input.txt)" = $1 ] && break; sleep 0.2; done; echo "$1 $(grep -c '^  Device .*: Mouse Keys Virtual Mouse' $O/input.txt)"; }
+made() { for i in $(seq 50); do timeout 60 bash $B/box.sh am cmd dumpsys input > $O/input.txt 2>&1; [ "$(grep -c '^  Device .*: Mouse Keys Virtual Device' $O/input.txt)" = $1 ] && break; sleep 0.2; done; echo "$1 $(grep -c '^  Device .*: Mouse Keys Virtual Device' $O/input.txt)"; }
 sh settings put secure accessibility_mouse_keys_enabled 1 > $O/mousekeys-set.txt 2>&1; made 1 > $O/mousekeys.txt; cp $O/input.txt $O/input-made.txt
-grep -c 'Mouse Keys Virtual Mouse' /proc/bus/input/devices >> $O/mousekeys.txt
+grep -c 'Mouse Keys Virtual Device' /proc/bus/input/devices >> $O/mousekeys.txt
 sh settings put secure accessibility_mouse_keys_enabled 0 >> $O/mousekeys-set.txt 2>&1; made 0 >> $O/mousekeys.txt
 timeout 20 bash $B/box.sh am cmd cmd network_stack apf wlan0 pause > $O/apf.txt 2>&1; echo "rc $?" >> $O/apf.txt
 ls -d $H/broker/user/0/io.github.jimbambuli.ahl.mod $H/broker/user_de/0/io.github.jimbambuli.ahl.mod $H/apps/io.github.jimbambuli.ahl.mod/ce $H/apps/io.github.jimbambuli.ahl.mod/de >> $O/uninstall.txt 2>/dev/null

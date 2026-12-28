@@ -24,7 +24,7 @@ arm64_nb_check() {
     grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
     grep -vE "^NB (abi|ids|node|done)" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
   done
-  # the window has its task's size from its first frame (frameworks/native layer-metadata-to-composer), else the desktop resizes the task and a relaunch runs the checks twice in one process
+  # the window has its task's size from its first frame (frameworks/native the-windows-a-host-shows-tasks-in), else the desktop resizes the task and a relaunch runs the checks twice in one process
   chk "nbtest's activity is not made again at its start (no relaunch: its window keeps its task's size)" \
     "! grep -aqE '\\[(30019|30020)\\] : \\[[0-9]+,[0-9]+,[0-9]+,io.github.jimbambuli.ahl.nbtest/' $L"
   chk "nbtest as x86_64 code: every check ok (jni, mixed, tls, signals, syscalls, code; main thread and a Java thread)" \
@@ -35,7 +35,7 @@ arm64_nb_check() {
     "grep -q 'reason=.* status=31' $O/exit-x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
   chk "... and from arm64 code alike" "grep -q 'reason=.* status=31' $O/exit-arm64-v8a.txt && sigsys arm64"
   chk "... each told to ActivityManager as a native crash" "${rec}x86_64.txt && ${rec}arm64-v8a.txt"
-  # getuid()/geteuid() are the Android uid from x86_64 code (libahl_d_appzygote) and arm64 code (the translator answers with the host libc: frameworks/libs/binary_translation ids-and-cwd-from-the-hosts-libc) and in a program the app runs; the sandbox maps the uid
+  # getuid()/geteuid() are the Android uid from x86_64 code (libahl_d_appzygote) and arm64 code (the translator answers with the host libc: frameworks/libs/binary_translation kernel-api-take-ids-and-the-working-directory-of-a-guest) and in a program the app runs; the sandbox maps the uid
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     chk "${abi#*:} code's getuid() and geteuid() are the Android uid, and a program it runs reports it ($(sed -n 's/^NB ids //p' $O/nb-${abi%:*}.txt))" \
       "grep -qE '^NB ids java ([0-9]+) libc \\1 \\1 \\1 \\1 call [0-9]+ exec ${abi#*:} uid \\1 gid \\1\$' $O/nb-${abi%:*}.txt"

@@ -2,9 +2,6 @@
 # device world: missing in the native bridge's guest libraries (/system/lib64/arm64: the stubs whose names Berberis'
 # proxies answer on the host), and why (tests/smoke/ndk.sh). Format: "[reason]", below it "missing LIBRARY: NAME NAME ..."
 
-[introduced=37 in libaaudio.map.txt, after the device's API level (36); the host's libaaudio has them, the bridge's guest stub of libaaudio (frameworks/libs/native_bridge_support) not yet]
-missing aaudio: AAudioStreamBuilder_setPartialDataCallback AAudioStream_flushFromFrame AAudioStream_getPlaybackParameters AAudioStream_setPlaybackParameters
-
 [named by AOSP's version script (libvulkan.map.txt), not exported by AOSP's libvulkan, x86_64 neither (ndk-exceptions.txt)]
 missing vulkan: vkGetImageSubresourceLayout2EXT
 

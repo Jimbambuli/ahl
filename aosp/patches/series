@@ -1,3 +1,4 @@
+art art-0001-relocate-boot-image.diff app-zygotes
 bionic bionic-0001-properties-owned-by-the-own-uid.diff one-uid
 bionic bionic-0002-async-safe-waits-for-logd.diff desktop-kernel
 build/make build-make-0001-no-32-bit-host-programs.diff build
