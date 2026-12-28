@@ -1,0 +1,14 @@
+[package]
+name = "ahl_seat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base = { workspace = true, features = ["wayland"] }
+wayland-client.workspace = true
+wayland-protocols.workspace = true

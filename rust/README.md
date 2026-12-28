@@ -8,6 +8,7 @@ One thread waits in `base::wait::any` for every descriptor the program serves (t
 Wayland, PipeWire's loop, FUSE and AHL's own sockets are descriptors already, a runtime would be a second loop around them and far more code than AHL's. A library with a loop of its
 own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inbox (`base::inbox`) and no state. A program with a descriptor per app may wait with epoll instead (`storage`), and give what waits for a disk to threads that know a file and no state.
 
+- `splash` has GTK's loop instead of `wait::any`: the same shape, one thread that owns all state; `window` shows what `screen` says, which knows no GTK.
 - A helper starts with `base::helper`, its messages go through `base::message`; `base/examples/echo.rs` has the whole shape.
 - D-Bus: `base::bus` (feature `bus` of `base`). `Bus::open` once, `listen` and `watch` for signals and names, `call` with a key of the helper's own type; the answers, signals
   and owners come from `events()` in the loop. `Objects` keeps what a service has. `ask` waits: only before the helper serves. `base/tests/bus.rs` has examples.
@@ -22,10 +23,13 @@ own (D-Bus, PulseAudio's callbacks) runs in a thread that hands values to an inb
 | system calls | `rustix` | no libc crate, no `unsafe` |
 | D-Bus | `zbus` 5 with `blocking-api`, `async-io` | in a thread; no GLib |
 | Wayland | `wayland-client`, `wayland-protocols` | its Rust backend, no libwayland |
+| GTK 3, Vulkan's loader | none; `ash` | loaded, not linked: AHL is built and starts without them. GTK for `splash` alone: the desktop's fonts, theme, X11, keyboard and screen reader in Rust are 88 crates and 0.7 s for a first look at the fonts |
 | FUSE | none | `storage` is the kernel to MediaProvider and the file system to the kernel, and passes most messages on as they are; `fuser` mounts for itself and has the second half alone |
 | PipeWire, PulseAudio, PC/SC | `pipewire`, `libpulse-binding`, `pcsc` | bindings: their protocols have no other implementation to rely on |
 
 Another one only where it saves more code of AHL's than it brings. All have to build with the `rust-version` of `Cargo.toml` (Debian 13's compiler) and come from Cargo.lock:
 `cargo update -p NAME --precise VERSION` where the newest needs a later one. `components/linux.sh` builds without the network; `data/licenses.txt` names the licence of each.
+
+`testtools`: the tests' programs, built with `--workspace` only.
 
 `cargo test` (needs `dbus-daemon`); `cargo clippy --all-targets` and `cargo fmt --check` have nothing to say. `tests/sandbox-args.sh compare REV`: what a change does to the sandboxes.

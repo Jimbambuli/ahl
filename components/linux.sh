@@ -9,7 +9,7 @@ linux_build() {   # BUILD SOURCE ARGUMENTS...
 # the helpers of the broker and of the HALs (native/, broker/jni): DESTDIR/bin
 linux_native() { local b=$1 o=$2; shift 2; linux_build $b $R/native "$@"; DESTDIR=$o meson install -C $b --no-rebuild --quiet; }
 # AHL's own programs in Rust (rust/), one of each crate that is one: DESTDIR/bin. Nothing is loaded from the network: the crates of Cargo.lock are taken from CRATES, a directory with
-# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. TARGET: another architecture's, with A_CC's compiler as the linker (build)
+# their archives (appimage/sources.sh: AI_CRATES), whose checksums Cargo.lock has. LINUX_TESTS=1: the tests' programs too. TARGET: another architecture's, with A_CC's compiler as the linker (build)
 linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
   local b=$1 o=$2 s=$3 t=${4:-} v=$1/vendor f n c x=()
   c=$(linux_cargo) || return 1
@@ -23,7 +23,7 @@ linux_rust() {   # BUILD DESTDIR CRATES [TARGET]
     x=(--target $t --config "target.$t.linker=\"$b/linker\"")
   fi
   f=$b/${t:+$t/}release; [ ! -d $f ] || find $f -maxdepth 1 -type f -perm -u+x -delete   # (a program that is no more)
-  (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
+  (cd $R/rust && RUSTC=${c/%cargo*/rustc${c##*cargo}} $c build ${LINUX_TESTS:+--workspace} --release --offline --locked --target-dir $b -j ${LINUX_JOBS:-4} "${x[@]}" \
     --config 'source.crates-io.replace-with="ahl"' --config "source.ahl.directory=\"$v\"") || return 1
   find $f -maxdepth 1 -type f -perm -u+x -exec install -t $o/bin {} +
   # the licences of what is in the programs: Rust's own library and the crates, but those for other systems
