@@ -7,7 +7,8 @@ android_part() {
   for e in broker data device starter; do [ ! -d $1/$e ] || { mkdir -p $2/$e; cp -a --reflink=auto $(readlink -f $1/$e)/. $2/$e/; }; done
   [ -z "$3" ] || { mkdir -p $2/starter; cp $3 $2/starter/ahl-settings.apk; }
   chmod -R u+w $2/broker
-  # not part of the product: the test apps, the world's test part, the build's own records
-  rm -r $2/device/test $2/broker/test $2/broker/*.apk
+  # not part of the product: the test apps and scripts, the world's test part, the build's own records
+  rm -r $2/device/test $2/broker/{test,tablet} $2/broker/*.apk $2/broker/*.idsig
+  for e in $R/tests/smoke/*.*; do rm -f $2/broker/${e##*/}; done
   find $2 -maxdepth 2 '(' -name .keytext -o -name .linkerconfig.log ')' -delete
 }
