@@ -2,36 +2,67 @@
 # xdg-dbus-proxy with the names of data/dbus-names.txt, and of the user's files only AHL's own and the folders switched on in AHL Settings.
 AHL_ID=io.github.Jimbambuli.AHL
 
-# host_ready: can the world start here? HOST_MISSING says what is missing, HOST_NEED the same for a window (native/splash.c: need)
-host_ready() {
-  local p m= v
-  running && return 0
-  v=$(getconf GNU_LIBC_VERSION 2> /dev/null); v=${v#glibc }   # (musl's getconf has none)
-  if [ -n "$AHL_CLI" ] && [ "$(printf '%s\n' "${v:-0}" $AHL_GLIBC | sort -V | head -1)" != $AHL_GLIBC ]; then
-    HOST_NEED="glibc $AHL_GLIBC" HOST_MISSING="AHL needs glibc $AHL_GLIBC or newer, this system has ${v:-another C library}"; return 1; fi
+# What the world cannot start without, one function each, asked by host_ready and by check.sh: HOST_MISSING says what is missing, HOST_NEED the same for a window (native/splash.c: need)
+need_libc() {
+  local v; v=$(getconf GNU_LIBC_VERSION 2> /dev/null); HOST_LIBC=${v#glibc }   # (musl's getconf has none)
+  [ -z "$AHL_CLI" ] || [ "$(printf '%s\n' "${HOST_LIBC:-0}" $AHL_GLIBC | sort -V | head -1)" = $AHL_GLIBC ] || {
+    HOST_NEED="glibc $AHL_GLIBC" HOST_MISSING="AHL needs glibc $AHL_GLIBC or newer, this system has ${HOST_LIBC:-another C library}"; return 1; }
+}
+need_programs() {
+  local p m=
   for p in bwrap xdg-dbus-proxy unzip gdbus setpriv; do command -v $p > /dev/null || m="$m $p"; done
   env --default-signal=TERM true 2> /dev/null || m="$m coreutils"   # (BusyBox's have not the options these scripts use, rm's --one-file-system among them)
   [ -z "$m" ] || { HOST_NEED="programs$m" HOST_MISSING="programs of the desktop that AHL needs are not installed:$m"; return 1; }
-  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh; our bwrap also has --disable-userns)
+  [[ $(bwrap --help 2>&1) = *--allow-new-privs* ]] || { HOST_NEED= HOST_MISSING="AHL needs its own bubblewrap, bin/bwrap beside broker/"; return 1; }   # (box.sh; our bwrap also has --disable-userns)
+}
+need_userns() {
+  local p v
   for p in user.max_user_namespaces kernel.unprivileged_userns_clone; do   # (the second: Debian's and Arch's kernels)
     read -r v 2> /dev/null < /proc/sys/${p/.//} && [ "$v" = 0 ] || continue
     [ $p = kernel.unprivileged_userns_clone ] && v=1 || v=10000
     HOST_NEED="userns sudo sysctl -w $p=$v" HOST_MISSING="user namespaces are switched off, AHL needs them for its sandboxes: sudo sysctl -w $p=$v (for good: in a file in /etc/sysctl.d)"; return 1
   done
-  # Android's shared storage is a FUSE mount in each app's sandbox
-  ! fuse_closed || { HOST_NEED="fuse sudo modprobe fuse" HOST_MISSING="AHL needs FUSE for the apps' shared storage, /dev/fuse is missing or closed to you: sudo modprobe fuse"; return 71; }
-  vulkan_driver || { HOST_NEED=vulkan HOST_MISSING="there is no Vulkan driver (Mesa's package: mesa-vulkan-drivers)"; return 1; }
-  # Two one-time setups that ask for the password together in the one window (setup_sandbox): an AppArmor profile where the system lets only
-  # programs it knows make user namespaces (a sandbox in a sandbox, as the world's), and a udev rule where /dev/udmabuf, which Android's
-  # graphics buffers come from, is closed to the session. Each only where it is still needed; a window never shows otherwise.
+}
+# Android's shared storage is a FUSE mount in each app's sandbox
+need_fuse() { ! fuse_closed || { HOST_NEED="fuse sudo modprobe fuse" HOST_MISSING="AHL needs FUSE for the apps' shared storage, /dev/fuse is missing or closed to you: sudo modprobe fuse"; return 71; }; }
+need_vulkan() { vulkan_driver || { HOST_NEED=vulkan HOST_MISSING="there is no Vulkan driver (Mesa's package: mesa-vulkan-drivers)"; return 1; }; }
+# host_ready: can the world start here? Else the first thing that is missing
+host_ready() {
   local need=
-  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" != 0 ]; then
-    p=$(command -v bwrap)
-    "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null || need="AppArmor keeps AHL from its sandboxes"
-  fi
+  running && return 0
+  need_libc && need_programs && need_userns && need_fuse && need_vulkan || return
+  # Two one-time setups that ask for the password together in the one window (setup_sandbox): an AppArmor profile, and a udev rule where /dev/udmabuf, which Android's
+  # graphics buffers come from, is closed to the session. Each only where it is still needed; a window never shows otherwise.
+  ! sandbox_closed || need="AppArmor keeps AHL from its sandboxes"
   ! udmabuf_closed || need="${need:+$need, and }/dev/udmabuf is closed to you"
   [ -z "$need" ] && return 0
   HOST_NEED=allow HOST_MISSING="AHL needs a one-time setup that asks for your password ($need). Press Allow in the window, or run in a terminal: $(printf %q "$CMD") --setup-sandbox"; return 1
+}
+# the system lets only programs it knows make user namespaces (a sandbox in a sandbox, as the world's), and not this bwrap
+sandbox_closed() {
+  local p
+  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" != 0 ] || return 1
+  p=$(command -v bwrap)
+  ! "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null
+}
+# The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
+graphics_ready() {
+  [ -e /dev/udmabuf ] || { GFX_MISSING="no window can show: /dev/udmabuf is missing (the kernel's udmabuf module: sudo modprobe udmabuf)"; return 1; }
+  ! udmabuf_closed || { GFX_MISSING="no window can show: /dev/udmabuf is not open to you; log in at the screen (the session's user gets it), or add a udev rule: $UDEV_TEXT"; return 1; }
+}
+# the sound the world gets, as AHL_PIPEWIRE and AHL_PULSE (sockets), where the caller has not named it (AHL_PIPEWIRE; empty: none)
+host_sound() {
+  local v sound=
+  # PulseAudio for the sound where there is no PipeWire, or beside one that has only the cameras and the screen: its server says who it is
+  # (PipeWire's own says so; one that does not answer plays nothing)
+  if [ -z "${AHL_PIPEWIRE+set}" ]; then
+    v=${PULSE_SERVER:-unix:$XDG_RUNTIME_DIR/pulse/native}; v=${v#unix:}
+    if [ ! -S "$v" ]; then :
+    elif [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then sound=$v
+    else case $(PULSE_SERVER=unix:$v timeout 2 $AHL_N/bin/ahl_audio_pulse --server 2> /dev/null) in ""|*PipeWire*) ;; *) sound=$v;; esac; fi
+  fi
+  [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
+  if [ -n "$sound" ]; then export AHL_PULSE=${AHL_PULSE-$sound}; fi
 }
 AHL_GLIBC=2.39   # the oldest the package runs with (appimage/build.sh)
 # a Vulkan driver where the world sees it (/usr and /etc/vulkan): one the environment names, or in the loader's own directories
@@ -55,13 +86,10 @@ udmabuf_closed() { [ -e /dev/udmabuf ] && ! { [ -r /dev/udmabuf ] && [ -w /dev/u
 # the AppImage's file, or the bwrap of an AHL that is none, make user namespaces (and nothing to anyone else; what it starts keeps the profile), and a udev rule that
 # opens /dev/udmabuf to the session. Each only where it is missing; both take effect at once, without a restart.
 setup_sandbox() {
-  local prof= t rule= p f=${AHL_CLI:-$(readlink -f $T/bin/bwrap)}
-  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null || echo 0)" != 0 ]; then
-    p=$(command -v bwrap)
-    if ! "$p" --unshare-user --unshare-pid --ro-bind / / --proc /proc "$p" --unshare-user --unshare-pid --ro-bind / / true 2> /dev/null; then
-      [[ $f != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "$f: AppArmor reads characters of this path as a pattern, move or rename it"
-      t=$(mktemp); apparmor_profile ahl "$f" > $t; prof=$t
-    fi
+  local prof= t rule= f=${AHL_CLI:-$(readlink -f $T/bin/bwrap)}
+  if sandbox_closed; then
+    [[ $f != *[\"\\*?{}\[\]^@,]* ]] || failed 1 "$f: AppArmor reads characters of this path as a pattern, move or rename it"
+    t=$(mktemp); apparmor_profile ahl "$f" > $t; prof=$t
   fi
   udmabuf_closed && rule=1
   [ -n "$prof$rule" ] || { echo "ahl: the sandbox setup is already in place"; return; }

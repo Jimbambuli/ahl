@@ -400,6 +400,12 @@ final class AppConfig {
                     new Thread(() -> power.reboot(why), "restart").start();
                     return null;
                 }
+                case "check": {   // does this computer suit AHL (broker/check.sh): "lines", the first a head, without personal data
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("check " + pkg);
+                    Bundle r = new Bundle();
+                    r.putStringArray("lines", ComputerCheck.lines());
+                    return r;
+                }
                 case "updates": {   // AHL's own updates (broker/update.sh); x: "do" check, load or cancel
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("updates " + pkg);
                     String what = x == null ? null : x.getString("do");
@@ -456,10 +462,12 @@ final class AppConfig {
         } finally { Binder.restoreCallingIdentity(id); }
     }
     /** A request to broker/update.sh; false: nobody takes it, as this AHL has no updates. */
-    private static boolean update(String request) {
+    private static boolean update(String request) { return tell("update.fifo", request); }
+    /** A line for a helper beside the broker's sandbox (broker/update.sh, check.sh), which reads run/fifo; false: none reads it. */
+    static boolean tell(String fifo, String request) {
         java.io.FileDescriptor f = null;
         try {
-            f = android.system.Os.open(System.getenv("AHL_RUN") + "/update.fifo", android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
+            f = android.system.Os.open(System.getenv("AHL_RUN") + "/" + fifo, android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_NONBLOCK, 0);
             byte[] b = (request + "\n").getBytes();
             return android.system.Os.write(f, b, 0, b.length) == b.length;
         } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {

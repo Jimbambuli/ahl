@@ -25,6 +25,7 @@
 #        user is set, or AHL Settings says so, the session starts it: an autostart entry, ahl.Autostart)
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
 #        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (for debugging)
+#        ahl check               does this computer suit AHL? Point by point, without personal data; needs no world and no window. Exit status 1: something is missing
 #        ahl config logs verbose|normal   every line in the logs, or only warnings, errors and crashes (default)
 #        ahl boot                the broker, without a window
 # The broker is never part of the command that starts it: a session of its own.
@@ -71,6 +72,7 @@ own_entry() {
 }
 [ ! -d $T/bin ] || export PATH=$(readlink -f $T/bin):$PATH
 STARTER=io.github.jimbambuli.ahl.settings ALLOW_OLD=
+[ "$1" != check ] || { . $AHL_B/check.sh; set +e; check_print; exit; }   # (before anything is made)
 own_entry
 FIRST=; [ -e $W/broker ] || FIRST=1   # AHL's first start
 running() { ! flock -n $W/broker.lock true; }
@@ -120,12 +122,6 @@ splash_end() {
   local i; for i in $(seq $1); do kill -0 $SPLASH 2> /dev/null || break; sleep 0.1; done
   [ "$(stat -c %i $AHL_RUN/splash 2> /dev/null)" != "$SPLASH_FILE" ] || mv -f $AHL_RUN/splash $AHL_RUN/splash.last
   kill $SPLASH 2> /dev/null || true; SPLASH=
-}
-# The graphics' buffers of Android come from /dev/udmabuf (minigbm): without it SurfaceFlinger ends again and again and no window ever shows
-graphics_ready() {
-  [ -e /dev/udmabuf ] || { GFX_MISSING="no window can show: /dev/udmabuf is missing (the kernel's udmabuf module: sudo modprobe udmabuf)"; return 1; }
-  [ -r /dev/udmabuf ] && [ -w /dev/udmabuf ] && return 0
-  GFX_MISSING="no window can show: /dev/udmabuf is not open to you; log in at the screen (the session's user gets it), or add a udev rule: KERNEL==\"udmabuf\", TAG+=\"uaccess\""; return 1
 }
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
@@ -195,17 +191,8 @@ current() {
 
 # the broker (start_broker): the lock is its own, held as long as it runs
 run_broker() {
-  local v sound=
-  # PulseAudio for the sound where there is no PipeWire, or beside one that has only the cameras and the screen: its server says who it is
-  # (PipeWire's own says so; one that does not answer plays nothing). Not where the caller named the sound (AHL_PIPEWIRE; empty: none).
-  if [ -z "${AHL_PIPEWIRE+set}" ]; then
-    v=${PULSE_SERVER:-unix:$XDG_RUNTIME_DIR/pulse/native}; v=${v#unix:}
-    if [ ! -S "$v" ]; then :
-    elif [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then sound=$v
-    else case $(PULSE_SERVER=unix:$v timeout 2 $AHL_N/bin/ahl_audio_pulse --server 2> /dev/null) in ""|*PipeWire*) ;; *) sound=$v;; esac; fi
-  fi
-  [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
-  if [ -n "$sound" ]; then export AHL_PULSE=${AHL_PULSE-$sound}; fi
+  local v
+  host_sound
   export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$D} AHL_CLI=$CMD   # (the tree's path: its store dir changes with each build)
   export AHL_ICONS=$T/broker/icons   # the tray's icon, where the desktop finds it (ahl.DesktopTray)
   # the session's autostart (ahl.Autostart)
@@ -220,6 +207,7 @@ run_broker() {
 run_worlds() {
   local r t=$SECONDS pause=0 up
   . $AHL_B/update.sh; updates_serve > $AHL_LOG/update.log 2>&1 < /dev/null 7>&- & up=$!
+  . $AHL_B/check.sh; checks_serve > /dev/null 2>&1 < /dev/null 7>&- & up+=" $!"
   run_broker
   while [ -z "$ENDED" ] && r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
     if [ "$r" = zygote ]; then   # SurfaceFlinger ended (ahl.Hals): without a window, as a device comes back; again and again: ever later, as Hals
@@ -350,15 +338,15 @@ stop_broker() {
     kill $c 2> /dev/null || true; fi
   ! running
 }
+own_exec() { local c=${CMD//%/%%}; [ -f "$1" ] && grep -qF -e "Exec=$c " -e "Exec=\"$c\" " "$1"; }   # ENTRY: calls it this AHL?
+entry_gone() { local k=${1##*/}; k=${k%.desktop}; rm -f "$1" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; }   # ENTRY, with its icons
 # uninstall keep|purge: (no broker runs) what AHL made on the desktop goes, only what calls this AHL; purge: its data too. FILE_LEFT: the AppImage
 uninstall() {
-  local c=$CMD f k n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
+  local f n root=() policy=/etc/polkit-1/actions/io.github.Jimbambuli.AHL.policy
   FILE_LEFT=$(readlink "$CLI" || true)
-  mine() { [ -f "$1" ] && grep -qF -e "Exec=${c//%/%%} " -e "Exec=\"${c//%/%%}\" " "$1"; }
-  for f in "$MENU/applications/$AHL_ID.desktop" "$MENU/applications/$AHL_ID".*.desktop; do mine "$f" || continue
-    k=${f##*/}; k=${k%.desktop}; rm -f "$f" "$MENU/icons/hicolor/256x256/apps/$k.png" "$MENU/icons/hicolor/scalable/apps/$k.svg" "$MENU/icons/hicolor/symbolic/apps/$k-symbolic.svg"; done
+  for f in "$MENU/applications/$AHL_ID.desktop" "$MENU/applications/$AHL_ID".*.desktop; do ! own_exec "$f" || entry_gone "$f"; done
   menu_changed
-  f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! mine "$f" || rm -f "$f"
+  f=${AHL_AUTOSTART-${XDG_CONFIG_HOME:-$HOME/.config}/autostart}/$AHL_ID.desktop; ! own_exec "$f" || rm -f "$f"
   # what root installed: AppArmor's profile, the udev rule for /dev/udmabuf, and polkit's action
   [ ! -f $SANDBOX_PROFILE ] || ! grep -q '^profile ahl ' $SANDBOX_PROFILE || root+=($SANDBOX_PROFILE)
   [ ! -f $UDEV_RULE ] || ! grep -q udmabuf $UDEV_RULE || root+=($UDEV_RULE)

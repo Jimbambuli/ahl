@@ -220,6 +220,8 @@ unpacks it, `squashfs-root/AppRun` starts it).
   the first start AHL offers, in one window with the desktop's password dialog, to set up both: an AppArmor profile for its file and the udev rule
   `KERNEL=="udmabuf", TAG+="uaccess"` in `/etc/udev/rules.d/70-ahl.rules`. Both take effect at once, without a restart. After moving the file, run it once so the profile
   matches the new path. At a terminal: `ahl-x86_64.AppImage --setup-sandbox`.
+- Does the computer suit AHL: `ahl-x86_64.AppImage check`, point by point, also before the first start and without a desktop session; the same in AHL Settings, Troubleshooting. The text holds no
+  personal data. Points and their limits: `broker/check.sh`.
 - Removing: AHL Settings, Storage, "Remove AHL", or `ahl-x86_64.AppImage --uninstall`: the menu entries, the autostart, the link, the AppArmor profile, the udev rule
   and polkit's action go, and the old AppImage an update has left beside the file; the apps and their data only if you say so (`--purge`). The file itself is yours to delete.
 - Updates: AHL Settings, Updates. AppImageUpdate's `appimageupdatetool`, part of the AppImage, loads only what differs and takes a file only with a signature of the
