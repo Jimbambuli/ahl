@@ -87,8 +87,8 @@ static int32_t network_ifindex(uint32_t netid) {
 
 // system/netd/include/FwmarkCommand.h
 enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2, FWMARK_PROTECT_FROM_VPN = 3 };
-struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t traffic_ctrl_info; };
-struct fwmark_connect_info { int32_t error; uint32_t latency_ms; union { struct sockaddr s; struct sockaddr_in sin; struct sockaddr_in6 sin6; } addr; };
+union fwmark_address { struct sockaddr s; struct sockaddr_in sin; struct sockaddr_in6 sin6; };   // connect()'s; family 0: none
+struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t tag; union fwmark_address addr; };
 
 // stream sockets of a network not connected yet, by cookie (SO_COOKIE): bound when they connect. A ring: the oldest choice of a never-connected socket goes first
 #define CHOSEN 4096
@@ -113,16 +113,16 @@ static uint32_t taken(uint64_t cookie) {   // the socket's network, and its entr
     return r;
 }
 
-static bool local_address(const struct fwmark_connect_info* c) {
-    const int32_t f = c->addr.s.sa_family;
-    if (f == AF_INET && (ntohl(c->addr.sin.sin_addr.s_addr) >> 24) == 127) return true;
-    if (f == AF_INET6 && (IN6_IS_ADDR_LOOPBACK(&c->addr.sin6.sin6_addr)
-            || (IN6_IS_ADDR_V4MAPPED(&c->addr.sin6.sin6_addr) && c->addr.sin6.sin6_addr.s6_addr[12] == 127))) return true;
+static bool local_address(const union fwmark_address* c) {
+    const int32_t f = c->s.sa_family;
+    if (f == AF_INET && (ntohl(c->sin.sin_addr.s_addr) >> 24) == 127) return true;
+    if (f == AF_INET6 && (IN6_IS_ADDR_LOOPBACK(&c->sin6.sin6_addr)
+            || (IN6_IS_ADDR_V4MAPPED(&c->sin6.sin6_addr) && c->sin6.sin6_addr.s6_addr[12] == 127))) return true;
     if (f != AF_INET && f != AF_INET6) return false;
     const int t = socket(f, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (t < 0) return false;
     struct sockaddr_in6 a;
-    memcpy(&a, &c->addr, f == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
+    memcpy(&a, c, f == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
     if (f == AF_INET) ((struct sockaddr_in*)&a)->sin_port = 0; else a.sin6_port = 0;
     const bool r = bind(t, (struct sockaddr*)&a, f == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6)) == 0;
     close(t);
@@ -163,12 +163,12 @@ static int32_t select_network(int fd, uint32_t netid) {
     return bind_network(fd, netid);
 }
 
-static int32_t on_connect(int fd, const struct fwmark_connect_info* c, bool has_address) {
+static int32_t on_connect(int fd, const union fwmark_address* c) {
     uint64_t cookie = 0;
     socklen_t clen = sizeof(cookie);
     if (getsockopt(fd, SOL_SOCKET, SO_COOKIE, &cookie, &clen) != 0) return 0;
     const uint32_t netid = taken(cookie);
-    if (netid == NETID_UNSET || (has_address && local_address(c))) return 0;
+    if (netid == NETID_UNSET || local_address(c)) return 0;
     return bind_network(fd, netid);
 }
 
@@ -178,18 +178,18 @@ static void* fwmark_client(void* arg) {
     const struct timeval wait = {.tv_sec = 5};   // netd's client sends its command with the connection
     setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
     struct fwmark_command cmd;
-    struct fwmark_connect_info info;
-    struct iovec iov[2] = {{&cmd, sizeof(cmd)}, {&info, sizeof(info)}};
+    struct iovec iov = {&cmd, sizeof(cmd)};
     union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(int))]; } cm;
-    struct msghdr m = {.msg_iov = iov, .msg_iovlen = 2, .msg_control = cm.b, .msg_controllen = sizeof(cm.b)};
+    struct msghdr m = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = cm.b, .msg_controllen = sizeof(cm.b)};
     int fd = -1;
     int32_t error = -EBADMSG;
     const ssize_t n = recvmsg(c, &m, MSG_CMSG_CLOEXEC);
     for (struct cmsghdr* h = n > 0 ? CMSG_FIRSTHDR(&m) : NULL; h != NULL; h = CMSG_NXTHDR(&m, h))
         if (h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS && h->cmsg_len == CMSG_LEN(sizeof(int))) memcpy(&fd, CMSG_DATA(h), sizeof(int));
-    if (n >= (ssize_t)sizeof(cmd)) {
+    if (n > 0 && (n != (ssize_t)sizeof(cmd) || (m.msg_flags & MSG_TRUNC))) __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: a command of %zd bytes, not %zu", n, sizeof(cmd));
+    else if (n > 0) {
         if (cmd.cmd == FWMARK_SELECT_NETWORK) error = fd < 0 ? -EBADF : select_network(fd, cmd.netid);
-        else if (cmd.cmd == FWMARK_ON_CONNECT) error = fd < 0 ? 0 : on_connect(fd, &info, n >= (ssize_t)(sizeof(cmd) + offsetof(struct fwmark_connect_info, addr) + sizeof(struct sockaddr_in)));
+        else if (cmd.cmd == FWMARK_ON_CONNECT) error = fd < 0 ? 0 : on_connect(fd, &cmd.addr);
         else error = cmd.cmd == FWMARK_PROTECT_FROM_VPN ? -EPERM : 0;
     }
     if (fd >= 0) close(fd);
