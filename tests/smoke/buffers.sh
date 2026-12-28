@@ -4,7 +4,7 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 P=io.github.jimbambuli.ahl.ndktest
 world_start
-sh package install --abi x86_64 -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk > $O/install.txt 2>&1
+sh package install -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk > $O/install.txt 2>&1
 sh activity start-activity -W -n $P/.Main --es url buffers > $O/start.txt 2>&1
 waitfor 'NDKT works buffers: ' 60
 world_stop

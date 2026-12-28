@@ -132,6 +132,10 @@ package external/cronet                                        external/cronet/s
 package external/fhir/spec/r4                                  external/fhir/spec/r4/LICENSE
 package external/google-smali                                  external/google-smali/LICENSE external/google-smali/third_party/NOTICE
 package external/kotlinx.serialization                         external/kotlinx.serialization/LICENSE external/kotlinx.serialization/license/NOTICE.txt
+package external/lfi/disarm                                    external/lfi/disarm/LICENSE
+package external/lfi/fadec                                     external/lfi/fadec/LICENSE
+package external/lfi/lfi-runtime                               external/lfi/lfi-runtime/LICENSE
+package external/lfi/lfi-verifier                              external/lfi/lfi-verifier/LICENSE
 package external/liblc3                                        external/liblc3/LICENSE
 package external/llvm-libc                                     external/llvm-libc/LICENSE
 package external/mbedtls                                       external/mbedtls/LICENSE
