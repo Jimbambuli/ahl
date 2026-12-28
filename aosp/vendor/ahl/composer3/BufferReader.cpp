@@ -2,38 +2,18 @@
 
 #include <drm/drm_fourcc.h>
 #include <fcntl.h>
-#include <linux/dma-buf.h>
 #include <log/log.h>
-#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cinttypes>
-#include <cstdio>
 #include <cstring>
 #include <vector>
 
 namespace {
 
 constexpr uint64_t kCopyNs = 1000000000;   // a copy the GPU has not made in it: none
-
-// Whether the dma-buf is of the system's memory (udmabuf), which the CPU reads as fast as any
-bool ofSystemMemory(int32_t fd) {
-    char path[64], line[256];
-    snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd);
-    FILE* f = fopen(path, "re");
-    if (f == nullptr) return false;
-    bool found = false;
-    while (!found && fgets(line, sizeof(line), f) != nullptr) found = strncmp(line, "exp_name:\tudmabuf", 17) == 0;
-    fclose(f);
-    return found;
-}
-
-void access(int32_t fd, uint64_t flags) {
-    const dma_buf_sync sync{.flags = flags | DMA_BUF_SYNC_READ};
-    (void)ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync);
-}
 
 }  // namespace
 
@@ -116,7 +96,7 @@ std::unique_ptr<BufferReader::Source> BufferReader::open(int32_t fd, uint32_t wi
                                                          uint32_t stride) {
     auto source = std::make_unique<Source>();
     source->reader = this, source->fd = fd, source->offset = offset, source->stride = stride;
-    if (ofSystemMemory(fd)) {
+    if (fcntl(fd, F_GET_SEALS) >= 0) {   // a memfd: the CPU's own memory
         const off_t size = lseek(fd, 0, SEEK_END);
         if (modifier != DRM_FORMAT_MOD_LINEAR || size <= 0 || static_cast<uint64_t>(size) < offset + uint64_t{stride} * height) return nullptr;
         void* at = mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_SHARED, fd, 0);
@@ -222,7 +202,6 @@ bool BufferReader::stage(Staging* staging, VkDeviceSize size) {
 BufferReader::Pixels BufferReader::read(size_t slot, Source* source, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     if (source == nullptr || slot >= kSlots || w == 0 || h == 0 || (source->at == nullptr && mState != State::kOpen)) return {};
     if (source->at != nullptr) {
-        access(source->fd, DMA_BUF_SYNC_START);
         const auto* rows = static_cast<const uint8_t*>(source->at) + source->offset + size_t{source->stride} * y;
         return {reinterpret_cast<const uint32_t*>(rows) + x, source->stride / sizeof(uint32_t)};
     }
@@ -263,6 +242,3 @@ BufferReader::Pixels BufferReader::read(size_t slot, Source* source, uint32_t x,
     return {to.at, w};
 }
 
-void BufferReader::done(Source* source) {
-    if (source != nullptr && source->at != nullptr) access(source->fd, DMA_BUF_SYNC_END);
-}
