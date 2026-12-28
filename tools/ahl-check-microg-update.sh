@@ -3,7 +3,7 @@
 # installed, the pages Google services and Updates, the check against a local source, the question to update. Never the network: the source is
 # 127.0.0.1 and the app a test build (ahl-check-microg-update-build.sh).
 # env: AHL_SETTINGS_APK (the test build), MG (the directory of microG's APKs; the source lists newer versions than these), RES (the app's res
-#   directory), LANGCODE (values-XX of the language, empty: English), LOCALE (that language as de_CH), SRC_PORT (the source's port), SHOTS (a directory for the pictures)
+#   directory), LANGCODE (values-XX of the language, empty: English), LOCALE (that language as de_DE), SRC_PORT (the source's port), SHOTS (a directory for the pictures)
 # usage: ahl-check-microg-update.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $1/broker/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.settings VEN=com.android.vending GMS=com.google.android.gms S=${AHL_SETTINGS_APK:?}

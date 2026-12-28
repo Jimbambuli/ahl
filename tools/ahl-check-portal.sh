@@ -1,4 +1,4 @@
-# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh with AHL_DESKTOP_DATA=portal, LANG=de_CH.UTF-8):
+# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh with AHL_DESKTOP_DATA=portal, LANG=de_DE.UTF-8):
 # a desktop portal that never answers GetDesktopEntry (as one whose backend does not respond: each settings call of the
 # starter waits for the broker's D-Bus timeout). The list, the data size and the permissions do not wait for that, also
 # after the window was closed and opened again (its process stays); nor do the app's settings in the details: the broker
@@ -23,7 +23,7 @@ drive $ST dump > $O/d1.txt
 chk "listed 3 s after the first frame" "grep -q 'Start test' $O/d1.txt"
 drive $ST "click:Start test" wait:2 dump > $O/d2.txt
 chk "settings in the details within 2 s" "grep -q 'Fensterleiste' $O/d2.txt"
-chk "data size within 2 s" "grep -qE 'Datengrösse \| TextView:[0-9]' $O/d2.txt"
+chk "data size within 2 s" "grep -qE 'Datengröße \| TextView:[0-9]' $O/d2.txt"
 chk "permissions within 2 s" "grep -q 'MaterialSwitch:Kamera' $O/d2.txt"
 n=$(grep -c first_frame $SL)
 drive $ST close wait:2 > /dev/null

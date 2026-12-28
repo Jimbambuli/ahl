@@ -1,4 +1,4 @@
-# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): an APK opened from
+# AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_DE.UTF-8): an APK opened from
 # outside (double click: `ahl --uri file://… STARTER`, VIEW content://) is not installed at once; the starter asks
 # first, as Android's PackageInstaller: name, icon and version, Install/Cancel (Update when installed), then Done/Open.
 # env: AHL_STARTER_APK. Results: $O/summary.txt, screenshots $O/shot-*.png

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- only the texts that differ from values-de; Android takes the others from there -->
+<resources>
+    <string name="debug_hint">Jeweils eine App, wie «Debug-App auswählen» in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
+    <string name="close">Schliessen</string>
+    <string name="pin_shortcut_q">«%1$s» von %2$s zum Menü hinzufügen?</string>
+    <string name="sort_size">Grösse</string>
+    <string name="window_close">%1$s schliessen</string>
+    <string name="location_zoom_in">Vergrössern</string>
+    <string name="window_start_size">Grösse beim Start</string>
+    <string name="window_remember">Grösse merken</string>
+    <string name="window_remember_hint">Beim Schliessen übernommen, oben sichtbar</string>
+    <string name="pip_close">Schliessen</string>
+    <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil und dem Massstab des Desktops. Eine Einstellung auf den Seiten von Android bleibt auch nach einem Neustart von AHL, bis der Desktop sich ändert.</string>
+    <string name="display_density_desktop">%1$d dpi, vom Desktop (Massstab %2$s)</string>
+    <string name="display_text_size">Text- und Anzeigegrösse</string>
+    <string name="desktop_autostart_text">Nur bei gestelltem Wecker oder Einstellung «Immer».</string>
+    <string name="trouble_debug_text">Die App startet neu und wartet, bis sich ein Debugger verbindet (JDWP). «ahl debug» auf der Kommandozeile nennt ihren Socket.</string>
+    <string name="trouble_developer_off">Aus. Zum Einschalten auf der Android-Seite «Über das Gerät» siebenmal auf «Build-Nummer» tippen.</string>
+    <string name="storage_no_access">Die Grössen sind nicht bekannt: AHL Settings hat keinen Nutzungszugriff.</string>
+    <string name="updates_aurora_text">Sein Reiter «Updates» zeigt die Apps mit neuer Version</string>
+    <string name="tray_hint">Sichtbar, solange AHL läuft. Das Menü zeigt offene und zuletzt benutzte Apps und «AHL beenden».</string>
+    <string name="first_where">«Erste Schritte» ist jederzeit unter «Über AHL» zu finden.</string>
+</resources>

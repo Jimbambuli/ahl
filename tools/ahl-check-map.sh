@@ -8,7 +8,7 @@ P=io.github.jimbambuli.ahl.settings S=$(readlink -f $AHL_SETTINGS_APK)
 python3 -I $SELF/ahl-check-map-tiles.py $O/tiles.txt & TS=$!
 SB_ARGS=(--ro-bind $S /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk)
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX); WORLD_MAX_S=280 world_start "${SB_ARGS[@]}"
-timeout 60 bash $B/box.sh am config location put latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1 > $O/drive.txt 2>&1
+timeout 60 bash $B/box.sh am config location put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1 > $O/drive.txt 2>&1
 window large 2500x1350
 open_page location; taprow location_detailed_map; sleep 3; for i in 1 2 3 4; do taprow location_zoom_in; sleep 1.5; done; sleep 15
 shot map; n=$(wc -l < $O/tiles.txt); f=$(frames $P); sleep 10; m=$(wc -l < $O/tiles.txt); g=$(frames $P)
