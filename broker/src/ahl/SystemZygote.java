@@ -363,9 +363,17 @@ final class SystemZygote {
         final java.util.Map<Integer, Runnable> childEnds = new java.util.concurrent.ConcurrentHashMap<>();
         android.net.LocalSocket exits;
 
+        /** The sandbox of uid, null: none. One whose storage mount has ended takes no process any more: a start waits until it has ended (storageLost, 7 s at most), with the class' lock given up */
+        private static AppZygote present(int uid) throws InterruptedException {
+            for (long end = System.nanoTime() + 10_000_000_000L; ; AppZygote.class.wait(50)) {
+                AppZygote z = BY_UID.get(uid);
+                if (z == null || !StorageProgram.endedAfter(z.since) || System.nanoTime() >= end) return z;
+            }
+        }
+
         /** inet: the app's processes are in init's group inet (AMS's --setgroups has AID_INET for an app with INTERNET) */
         static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet) throws Exception {
-            AppZygote z = BY_UID.get(uid);
+            AppZygote z = present(uid);
             // it shows the code it was started with: an update's is at another place
             if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
@@ -405,8 +413,17 @@ final class SystemZygote {
             if (z != null) z.end("its package was removed");
         }
 
+        /** All of them are dead before ActivityManager hears of the first: it resumes the next task's activity then, which else runs in a sandbox about to end and loses its kept state. */
         static synchronized void endBefore(long t, String why) {
-            for (AppZygote z : new ArrayList<>(BY_UID.values())) if (z.since - t < 0) z.end(why);
+            List<AppZygote> old = new ArrayList<>(BY_UID.values());
+            old.removeIf(z -> z.since - t >= 0);
+            List<Long> first = new ArrayList<>();
+            for (AppZygote z : old) { long p = z.zygote > 0 ? parent(z.zygote) : -1; if (p > 1) first.add(p); }
+            for (long p : first) try { android.system.Os.kill((int) p, android.system.OsConstants.SIGKILL); } catch (android.system.ErrnoException e) { }
+            // (the first process of a pid namespace is a zombie or gone only after all others of it)
+            for (long end = System.nanoTime() + 2_000_000_000L; System.nanoTime() < end && first.stream().anyMatch(StorageProgram::runs); )
+                try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+            for (AppZygote z : old) z.end(why);
         }
 
         private void end(String why) {
@@ -489,7 +506,7 @@ final class SystemZygote {
 
         /** The zygote of the system partitions' packages, one sandbox for all (box.sh appzygote with AHL_APP_SHARED): every package's data of user 0, the network, /data/app read only. Each process has the uid AMS asked for and reaches the broker at that uid's socket (Rpc.checked, Rpc.forked). NAMED DEVIATION: the packages share one mount, pid and network namespace and one kernel uid; what keeps them apart on a device (uid, SELinux domain) does not here. */
         static synchronized AppZygote system() throws Exception {
-            AppZygote z = BY_UID.get(SYSTEM);
+            AppZygote z = present(SYSTEM);
             if (z != null && z.process.isAlive()) return z.starting();
             if (z != null) z.end("its process had ended");
             z = new AppZygote();

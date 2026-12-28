@@ -90,15 +90,18 @@ constexpr int64_t kToldWithinNs = 1000000000;
 constexpr int64_t kStartGraceNs = 10000000000;
 constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source (vendor/ahl/input/EventHubSource.cpp)
 // ... and its touch screen of two fingers (multi-touch, slots 0 and 1): the touch gestures of the desktop's pointer, a
-// touchpad's pinch and the mouse's shortcuts as two fingers around the pointer (State::Fingers)
+// touchpad's pinch and the mouse's shortcuts as two fingers around the pointer (State::Fingers), and the left button as one
+// finger where the app takes it so (State::fingerOn)
 constexpr int32_t kGestures = 3;
+constexpr uint32_t kPressing = 1 << (BTN_LEFT - BTN_MOUSE) | 1 << (BTN_RIGHT - BTN_MOUSE) | 1 << (BTN_MIDDLE - BTN_MOUSE);   // buttons that press (a gesture; the others are keys to Android)
+constexpr uint32_t kLeft = 1 << (BTN_LEFT - BTN_MOUSE);
 // ... the desktop's touch screen (multi-touch, kTouchSlots slots; there while the seat has touch, kSeatTouch) and the seat's
 // mouse as a relative mouse, for Pointer Capture (State::lockedPointer)
 constexpr int32_t kTouchScreen = 4, kRelative = 5;
 constexpr int32_t kTouchSlots = 10;
 constexpr int32_t kMtToolFinger = 0, kMtToolPalm = 2;   // ABS_MT_TOOL_TYPE's MT_TOOL_FINGER and MT_TOOL_PALM
 // AOSP's ScaleGestureDetector scales from a span of config_minScalingSpan on (27 mm, 32 mm in a window from sw600dp on, at
-// the display's kNoOpDpi) and once the span changed by more than twice config_viewConfigurationTouchSlop (8 dp)
+// the display's dpi, displayDpi) and once the span changed by more than twice config_viewConfigurationTouchSlop (8 dp)
 constexpr double kMinSpanMm = 27, kMinSpanLargeMm = 32, kLargeSwDp = 600, kSpanSlopDp = 16;
 constexpr double kStrokeRoom = 1.7;           // the fingers slant where the window has less than this times the least span
 constexpr double kZoomDetent = 1.25;          // Ctrl + wheel: a detent zooms by this (up: in), a part of one in proportion
@@ -123,6 +126,14 @@ constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 constexpr int32_t kSeatWindow = 6;   // ... the window a device's events are on (State::on)
 constexpr int64_t kTurnNs = 1000000000;   // the tasks' new bounds after the display turned, at the latest
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
+// The display's dpi is its density (set before the composer starts), as AOSP has it for a display of unknown size
+// (DisplayDeviceInfo.setAssumedDensityForExternalDisplay): the one display is on outputs of any size
+int32_t displayDpi() {
+    static const int32_t dpi = ::android::base::GetIntProperty<int32_t>("ro.sf.lcd_density", kNoOpDpi, 1);
+    return dpi;
+}
+constexpr double kContactMm = 7;   // a finger's contact where nothing tells it (a usual fingertip's)
+int32_t contact() { return static_cast<int32_t>(std::lround(kContactMm / 25.4 * displayDpi())); }   // ... in display pixels
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
 // window of the desktop of its own, as on a device it lies over the apps for the user to answer (the crash and ANR dialogs,
@@ -753,10 +764,24 @@ struct WaylandFrameComposer::State {
     int32_t overlayFocus = 0;       // the overlay the broker was told to give Android's focus, 0: none
     int32_t wheel120[2] = {0, 0};   // the wheel's motion of the pointer frame being read, in 1/120 detents (vertical, horizontal)
     bool wheelValue120 = false;     // the frame had axis_value120 events (wl_seat 8): its axis events are not counted again
-    // tasks whose app takes the pointer as a finger (the starter's setting "mouse as touch", DesktopTasks "pointer ID touch"):
-    // its left button touches, no hover, no other button, no wheel (the loop's thread, as the pointer's events)
+    // tasks whose app takes the left button as a finger (the app's setting "mouse as touch", DesktopTasks "pointer ID touch"):
+    // a touch of the gesture touch screen, as on a device with a mouse and a touch screen. Hover, the other buttons and the
+    // wheel stay the mouse's. The mouse tool leaves before the touch and comes back after it, since a hover of another device
+    // ends a touch (InputState::shouldCancelPreviousStream). Without its tool the reader has no wheel and no Back or Forward
+    // button of the mouse (TouchInputMapper::cookPointerData): neither reaches Android while the finger is down. Of a finger and a
+    // pressing button together the later one goes on: the dispatcher cancels the earlier one at its DOWN, which then lets go
+    // (the loop's thread, as the pointer's events)
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
+    bool fingerOn = false;   // the left button (kLeft of buttons) is down as that finger
+    void contactPut(int32_t device, int64_t when, int32_t major, int32_t minor) {
+        inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MAJOR, major);
+        inputAt(when, device, EV_ABS, ABS_MT_TOUCH_MINOR, minor);
+    }
+    void fingerPut();
+    void fingerUp();
+    void fingerCancel();
+    void mouseOut();
     uint32_t band = 0;   // the pointer is on the resize band of pointerTask's window: its edges (xdg_toplevel resize_edge), 0: not
     // the pointer hovers over Android's window of pointerTask (BTN_TOOL_MOUSE told): not on the band, not over a window of a
     // task without layers (its last frame: the display has another task's there, which must not get the pointer)
@@ -796,7 +821,7 @@ struct WaylandFrameComposer::State {
         double slant = 0, start = 0, scaleOf = 1, r = 0;   // r: the radius now; slant: the angle at the gesture's begin; start: the stroke's radius there
         bool pending = false;      // to is not shown yet
         int64_t next = 0;          // no step before this
-        int64_t settle = 0;        // the last place once more then (0: done): the app's resampling ran ahead of it
+        int64_t settle = 0;        // the last place again then (0: done): the app's resampling ran ahead of it
         const char* ending = nullptr;   // the gesture ended; the fingers lift once they are there
         int32_t trackingId = 0;
     } two;
@@ -806,7 +831,7 @@ struct WaylandFrameComposer::State {
     void fingersTick(int64_t now);
     bool fingersBusy(int64_t now) const { return two.on && (!two.started || two.pending || now < two.next); }
     void fingersEnd(const char* why);
-    void fingersPut(double r);
+    void fingersPut(double r, int32_t aside = 0);
     void fingersLift();
     double fingersRoom(double cx, double cy, double a);
     double fingersLow();
@@ -832,7 +857,7 @@ struct WaylandFrameComposer::State {
     // with the window it went down on (wl_touch.motion is relative to that surface); a point down off a window of Android's
     // (its shadow, a task Android hides) is not Android's. wl_touch.cancel (the compositor took the sequence: a gesture of its
     // own) makes the points palms (MT_TOOL_PALM): the reader cancels them (ACTION_CANCEL, FLAG_CANCELED), as AOSP's
-    // MultiTouchInputMapper does for a palm. The pointer's devices (the mouse tool, a finger of "mouse as touch", the gesture
+    // MultiTouchInputMapper does for a palm. The pointer's devices (the mouse tool, a finger of "mouse as touch" and the gestures on the gesture
     // touch screen) are others of the reader's: they and this one go on side by side, as a mouse and a touch screen do
     wl_touch* touch = nullptr;
     struct TouchPoint {
@@ -922,7 +947,6 @@ struct WaylandFrameComposer::State {
     std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
-    bool heldFinger = false;                   // ... the left button as a finger (its window's app takes the pointer so)
     bool heldTouch = false;                    // ... or the touch screen's point, until "drag released"
     void dragLine(const std::string& line);
     void dragOutOf(Task* t);
@@ -1137,13 +1161,15 @@ struct WaylandFrameComposer::State {
     }
     // nothing of Android's is on the display there: the task has no layers now and no overlay lies over it
     bool coveredAt(const Task* t, double lx, double ly) { return t->covered() && windowAt(t, lx, ly) == t->id; }
-    void touchAt() {   // the pointer's logical position on its window -> display pixels -> the touch screen's axes
+    void touchAt() { pointerAt(kTouch, ABS_X, ABS_Y); }
+    // the pointer's logical position on its window -> display pixels -> the device's axes
+    void pointerAt(int32_t device, int32_t xAxis, int32_t yAxis) {
         if (pointerTask == nullptr) return;
         if (buttons == 0 || pressWindow == 0) pressWindow = windowAt(pointerTask, px, py);
-        on(kTouch, pressWindow);
+        on(device, pressWindow);
         const double x = pointerTask->x + (px - pointerTask->margin) * scale, y = pointerTask->y + (py - pointerTask->margin) * scale;
-        input(kTouch, EV_ABS, ABS_X, static_cast<int32_t>(x * touchWidth / displayWidth));
-        input(kTouch, EV_ABS, ABS_Y, static_cast<int32_t>(y * touchHeight / displayHeight));
+        input(device, EV_ABS, xAxis, static_cast<int32_t>(x * touchWidth / displayWidth));
+        input(device, EV_ABS, yAxis, static_cast<int32_t>(y * touchHeight / displayHeight));
     }
 
     uint32_t bandEdges(const Task* t, double x, double y) const;
@@ -1493,7 +1519,7 @@ int32_t bandShape(uint32_t edges) {
     }
 }
 
-// The pointer on a window: over the task it hovers there (a mouse tool on the touch screen, or a finger); on the band around
+// The pointer on a window: over the task it hovers there (a mouse tool on the touch screen); on the band around
 // a window that decorates itself it is the desktop's: a press there resizes the window from that edge (xdg_toplevel.resize,
 // as GTK's gtk_window_begin_resize_drag)
 void pointerEnter(void* data, wl_pointer*, uint32_t serial, wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
@@ -1538,17 +1564,20 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     st->band = band;
     if (band != 0) return;
     if (st->coveredAt(st->pointerTask, st->px, st->py)) {   // the task's last frame: nothing of the display is there
-        if (st->hovering) st->pointerOut();
+        st->pointerOut();
         return;
     }
-    if (!st->hovering && !st->finger()) {   // the task shown again under the pointer
+    if (!st->hovering && !st->fingerOn) {   // the task shown again under the pointer
         st->pointerIn();
         return;
     }
-    if (st->finger() && st->buttons == 0) return;
     // an app's drag that may leave its window: outside it, the desktop's
     if (st->dragOut && st->dragOut->touch == -1 && st->buttons != 0 && st->outside(st->pointerTask, st->px, st->py)) {
         st->dragOutOf(st->pointerTask);
+        return;
+    }
+    if (st->fingerOn) {
+        st->fingerPut();
         return;
     }
     st->touchAt();
@@ -1569,6 +1598,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     // mouse while the reader captures (its hover then reaches the app at the capture's end as a touch screen's exit)
     const uint32_t key = 1u << (button - BTN_MOUSE);
     if (st->captureLocked && !pressed && (st->buttons & key) != 0 && (st->relButtons & key) == 0) {
+        if (st->fingerOn && key == kLeft) st->fingerUp();
         st->pointerOut();
         return;
     }
@@ -1593,27 +1623,40 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
         }
         return;
     }
+    const bool held = (st->buttons & key) != 0;
     if (st->coveredAt(st->pointerTask, st->px, st->py)) {   // the desktop activates the window ("focus": the task comes to the front)
+        if (!pressed && held) st->pointerOut();
         ALOGI("hwc3-wayland: pointer button %u %s on task %d, whose layers Android hides: not Android's", button,
               pressed ? "down" : "up", st->pointerTask->id);
         return;
     }
-    if (st->finger()) {   // the left button is a finger
-        if (button != BTN_LEFT) return;
-        if (pressed) st->pressWindow = 0;
-        st->buttons = pressed ? 1 : 0;
-        if (pressed) st->touchAt();
-        st->input(kTouch, EV_KEY, BTN_TOUCH, pressed ? 1 : 0);
-        st->sync(kTouch);
+    if (!pressed && !held) return;   // let go already
+    if (button == BTN_LEFT && (pressed ? st->finger() : st->fingerOn)) {
+        if (pressed) {
+            const bool mouse = (st->buttons & kPressing) != 0;   // (the dispatcher cancels the mouse's gesture at the finger's DOWN)
+            if (!mouse) st->mouseOut();
+            st->pressWindow = 0;
+            st->fingerPut();
+            if (mouse) st->mouseOut();
+        } else {
+            st->fingerUp();
+            if (!st->outside(st->pointerTask, st->px, st->py)) st->pointerIn();
+        }
         ALOGI("hwc3-wayland: pointer touch %s on task %d", pressed ? "down" : "up", st->pressWindow);
         return;
     }
-    const uint32_t bit = 1u << (button - BTN_MOUSE);
-    if (st->buttons == 0) st->pressWindow = 0;
-    st->buttons = pressed ? st->buttons | bit : st->buttons & ~bit;
+    const bool over = pressed && st->fingerOn;   // (the dispatcher cancels the touch at the mouse's DOWN)
+    if (over && !(key & kPressing)) return;      // (not seen without the tool, and no touch ends for it)
+    if (st->buttons == 0 || over) st->pressWindow = 0;
+    st->buttons = pressed ? st->buttons | key : st->buttons & ~key;
     st->touchAt();
+    if (pressed && !st->hovering) {
+        st->input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
+        st->hovering = true;
+    }
     st->input(kTouch, EV_KEY, static_cast<int32_t>(button), pressed ? 1 : 0);   // the mouse's buttons (CursorButtonAccumulator)
     st->sync(kTouch);
+    if (over) st->fingerUp();
     ALOGI("hwc3-wayland: pointer button %u %s on task %d at %d,%d", button, pressed ? "down" : "up", st->pressWindow,
           st->pointerTask->x + static_cast<int32_t>((st->px - st->pointerTask->margin) * st->scale),
           st->pointerTask->y + static_cast<int32_t>((st->py - st->pointerTask->margin) * st->scale));
@@ -1647,8 +1690,8 @@ void pointerFrame(void* data, wl_pointer*) {
         return;
     }
     if (st->pointerTask == nullptr || st->band != 0 || (v == 0 && h == 0) || st->coveredAt(st->pointerTask, st->px, st->py)) return;
-    if (v != 0 && st->wheelShortcut(v)) v = 0;   // Ctrl (+ Shift) + wheel: two fingers (also where the left button is a finger)
-    if (st->finger() || (v == 0 && h == 0)) return;
+    if (v != 0 && st->wheelShortcut(v)) v = 0;   // Ctrl (+ Shift) + wheel: two fingers
+    if (st->fingerOn || (v == 0 && h == 0)) return;
     if (v != 0) st->input(kTouch, EV_REL, REL_WHEEL_HI_RES, -v);
     if (h != 0) st->input(kTouch, EV_REL, REL_HWHEEL_HI_RES, h);
     st->sync(kTouch);
@@ -2441,7 +2484,8 @@ void State::pointerFromAndroid() {
         capture(w.width != 0);
         return;
     }
-    if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0 || finger()) return;
+    if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0) return;
+    if (fingerOn && w.shape == kPointerHidden) return;   // (AOSP hides a mouse's pointer at a touch; here the pointer is the finger)
     if (w.shape == kPointerOwnBitmap) {
         showOwnBitmap(pixels.get(), w);
     } else {
@@ -2449,28 +2493,55 @@ void State::pointerFromAndroid() {
     }
 }
 
-// the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch ends)
+// the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch is cancelled)
 void State::pointerIn() {
-    if (finger() || coveredAt(pointerTask, px, py)) return;
+    if (coveredAt(pointerTask, px, py)) return;
     touchAt();
     input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
     sync(kTouch);
     hovering = true;
 }
 void State::pointerOut() {
-    if (finger()) {
-        if (buttons) input(kTouch, EV_KEY, BTN_TOUCH, 0);
-    } else if (!hovering) {
-        buttons = 0;
-        return;
-    } else {
-        for (uint32_t i = 0; i < 32; i++)
-            if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
-        input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
-    }
-    buttons = 0;
+    if (fingerOn) fingerCancel();
+    if (hovering || buttons != 0) mouseOut();
+}
+// the mouse tool leaves, its buttons held are let go (not the finger's)
+void State::mouseOut() {
+    const uint32_t finger = fingerOn ? kLeft : 0;
+    for (uint32_t i = 0; i < 32; i++)
+        if (buttons & ~finger & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
+    buttons &= finger;
+    if (hovering) input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
     hovering = false;
     sync(kTouch);
+}
+// the left button's finger: down at the pointer or moved there, up, or cancelled (a palm, as touchCancel)
+void State::fingerPut() {
+    input(kGestures, EV_ABS, ABS_MT_SLOT, 0);
+    if (!fingerOn) {
+        two.trackingId = (two.trackingId + 2) & 0xfffe;
+        input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId);
+        contactPut(kGestures, nowNs(), contact(), contact());
+    }
+    pointerAt(kGestures, ABS_MT_POSITION_X, ABS_MT_POSITION_Y);
+    sync(kGestures);
+    fingerOn = true;
+    buttons |= kLeft;
+}
+void State::fingerUp() {
+    input(kGestures, EV_ABS, ABS_MT_SLOT, 0);
+    input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    sync(kGestures);
+    fingerOn = false;
+    buttons &= ~kLeft;
+}
+void State::fingerCancel() {
+    input(kGestures, EV_ABS, ABS_MT_SLOT, 0);
+    input(kGestures, EV_ABS, ABS_MT_TOOL_TYPE, kMtToolPalm);
+    sync(kGestures);
+    input(kGestures, EV_ABS, ABS_MT_TOOL_TYPE, kMtToolFinger);
+    ALOGI("hwc3-wayland: pointer touch cancelled on task %d", pressWindow);
+    fingerUp();
 }
 
 // ---- touch gestures (State::two): two fingers of the EventHub source's gesture touch screen around the pointer
@@ -2496,10 +2567,10 @@ double State::fingersLow() {
     std::scoped_lock l(mu);
     auto it = tasks.find(two.task);
     const bool large = it != tasks.end() && std::min(it->second->w, it->second->h) / pixelsPerDp(two.task) >= kLargeSwDp;
-    return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * kNoOpDpi / 2 + 1;
+    return (large ? kMinSpanLargeMm : kMinSpanMm) / 25.4 * displayDpi() / 2 + 1;
 }
-// both fingers r from the centre of two.at: down (new tracking ids) or moved there
-void State::fingersPut(double r) {
+// both fingers r from the centre of two.at: down (new tracking ids) or moved there; aside: both this many units to the right
+void State::fingersPut(double r, int32_t aside) {
     const bool fresh = !two.down;
     on(kGestures, two.task);
     if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
@@ -2508,7 +2579,8 @@ void State::fingersPut(double r) {
         const double x = two.at.cx + sign * r * std::cos(two.at.a), y = two.at.cy + sign * r * std::sin(two.at.a);
         input(kGestures, EV_ABS, ABS_MT_SLOT, i);
         if (fresh) input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId + i);
-        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
+        if (fresh) contactPut(kGestures, nowNs(), contact(), contact());
+        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)) + aside);
         input(kGestures, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
     }
     sync(kGestures);
@@ -2586,7 +2658,8 @@ void State::fingersTick(int64_t now) {
     if (!two.started || two.pending) {
         fingersStep(now);
     } else if (two.settle != 0 && now >= two.settle) {
-        fingersPut(two.r);
+        // one unit towards the middle, as far apart: AOSP's InputConsumer keeps its resampled place while a finger's stays the same
+        fingersPut(two.r, two.at.cx < displayWidth / 2.0 ? 1 : -1);
         two.settle = 0;
     } else if (two.settle == 0 && two.ending != nullptr) {
         fingersEnd(two.ending);
@@ -2596,7 +2669,7 @@ void State::fingersTick(int64_t now) {
 // window is too narrow for that they slant as much as they need
 void State::fingersStart(double cx, double cy, int32_t way) {
     if (two.on) fingersEnd("another gesture");
-    if (hovering && !finger()) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
+    if (hovering) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
     two = Fingers{.on = true, .task = pointerTask->id, .way = way, .trackingId = two.trackingId};
     const double rx = fingersRoom(cx, cy, 0), ry = fingersRoom(cx, cy, M_PI / 2);
     two.slant = std::min(std::acos(std::min(1.0, rx / (kStrokeRoom * fingersLow()))), std::atan2(ry, rx));
@@ -2610,7 +2683,7 @@ void State::fingersEnd(const char* why) {
     two.on = false;
     wheelGesture.on = false;
     padPinch = false;
-    if (pointerTask != nullptr && pointerTask->id == task && band == 0 && !finger() && !coveredAt(pointerTask, px, py)) pointerIn();
+    if (pointerTask != nullptr && pointerTask->id == task && band == 0 && !coveredAt(pointerTask, px, py)) pointerIn();
 }
 // Ctrl (+ Shift) + wheel over a window whose app takes the shortcuts: a pinch (a turn) of two fingers around the pointer
 // (wheel down: zoom out, turn clockwise); true: the wheel's motion is the fingers'
@@ -2778,6 +2851,7 @@ void touchDown(void* data, wl_touch*, uint32_t serial, uint32_t time, wl_surface
     st->touchTrackingId = (st->touchTrackingId + 1) & 0xffff;
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, slot);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, st->touchTrackingId);
+    st->contactPut(kTouchScreen, when, contact(), contact());   // (until wl_touch.shape tells it)
     st->touchPut(t, lx, ly, when, window);
     ALOGI("hwc3-wayland: touch %d down on task %d at %d,%d (slot %d) at the compositor's %u ms, %" PRId64 " us before it came",
           id, window, st->displayX(t, lx), st->displayY(t, ly), slot, time, (nowNs() - when) / 1000);
@@ -2842,7 +2916,17 @@ void touchCancel(void* data, wl_touch*) {
     ALOGI("hwc3-wayland: touch cancelled by the compositor: %zu points", st->touches.size());
     st->touches.clear();
 }
-void touchShape(void*, wl_touch*, int32_t, wl_fixed_t, wl_fixed_t) {}
+// the contact's ellipse, in the surface's logical pixels
+void touchShape(void* data, wl_touch*, int32_t id, wl_fixed_t major, wl_fixed_t minor) {
+    auto* st = static_cast<State*>(data);
+    const auto it = st->touches.find(id);
+    if (it == st->touches.end() || st->heldTouch || major <= 0 || minor <= 0) return;
+    if (!st->touchReport) st->touchWhen = nowNs();
+    st->inputAt(st->touchWhen, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
+    st->contactPut(kTouchScreen, st->touchWhen, static_cast<int32_t>(std::lround(wl_fixed_to_double(major) * st->scale)),
+                   static_cast<int32_t>(std::lround(wl_fixed_to_double(minor) * st->scale)));
+    st->touchReport = true;
+}
 void touchOrientation(void*, wl_touch*, int32_t, wl_fixed_t) {}
 const wl_touch_listener kTouchL = {touchDown, touchUp, touchMotion, touchFrame, touchCancel, touchShape, touchOrientation};
 }  // namespace
@@ -3885,7 +3969,6 @@ void State::dragOutOf(Task* t) {
         heldTouch = true;
     } else {
         dragHeld = true;
-        heldFinger = finger();
     }
     ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
           dragIcon != nullptr ? ", its drag icon for its shadow" : "");
@@ -3917,16 +4000,8 @@ void State::dragIconGone() {
 // the buttons held for Android's drag that went to the desktop go (the pointer is elsewhere: no hover either)
 void State::releaseHeld() {
     dragHeld = false;
-    if (heldFinger) {
-        input(kTouch, EV_KEY, BTN_TOUCH, 0);
-    } else {
-        for (uint32_t i = 0; i < 32; i++)
-            if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
-        input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
-    }
-    sync(kTouch);
-    buttons = 0;
-    hovering = false;
+    if (fingerOn) fingerUp();
+    mouseOut();
     ALOGI("hwc3-wayland: Android's drag that went to the desktop ended: the pointer's buttons released");
 }
 
@@ -3936,7 +4011,7 @@ void State::releaseHeld() {
 // waiting for a frame without its layers); "activate ID TOKEN", an activity was started into the task from the desktop's
 // launcher or a notification with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "attention ID", one without the user (attention); "kept ID", the broker left the task's size as it was after the desktop's
-// "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
+// "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the left button over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch
 // gestures" (Ctrl + wheel: two fingers; off: the wheel); "decoration ID client|server", before "app" and when the user changes
 // it: the decoration the window asks the compositor for (xdg-decoration; client: the window bar is the broker's side's, the
@@ -4240,7 +4315,7 @@ void State::taskLine(const std::string& line) {
         makeWindow(it->second.get(), named->second.second, named->second.first);
         return;
     }
-    if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's pointer: "touch" (a finger) or "mouse"
+    if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's left button: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
     }
@@ -5393,8 +5468,8 @@ HWC3::Error findWaylandDisplays(std::vector<DisplayMultiConfigs>* outDisplays) {
     const int32_t w = gOutputWidth > 0 ? gOutputWidth.load() : kNoOpWidth, h = gOutputHeight > 0 ? gOutputHeight.load() : kNoOpHeight;
     // the vsync period of the output's mode; without a desktop (or a rate of its output) the no-op display's
     const int64_t period = gOutputPeriod > 0 ? gOutputPeriod.load() : HertzToPeriodNanos(kNoOpHz);
-    std::vector<DisplayConfig> configs = {DisplayConfig(0, w, h, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period))};
-    if (w != h) configs.emplace_back(1, h, w, kNoOpDpi, kNoOpDpi, static_cast<int32_t>(period));   // the output turned
+    std::vector<DisplayConfig> configs = {DisplayConfig(0, w, h, displayDpi(), displayDpi(), static_cast<int32_t>(period))};
+    if (w != h) configs.emplace_back(1, h, w, displayDpi(), displayDpi(), static_cast<int32_t>(period));   // the output turned
     outDisplays->push_back(DisplayMultiConfigs{.displayId = 0, .activeConfigId = 0, .configs = std::move(configs)});
     ALOGI("hwc3-wayland: display %dx%d, vsync period %" PRId64 " ns (%s)", w, h, period,
           gOutputPeriod > 0 ? "the output's mode" : "no rate of an output: the no-op display's");

@@ -3,11 +3,13 @@
 
 #include <errno.h>
 #include <log/log.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <thread>
 #include <vector>
 
 namespace ahl::codec2 {
@@ -67,6 +69,15 @@ VaapiControl::VaapiControl() {
     }
     mKinds = static_cast<uint32_t>(m.status);
     ALOGI("VA-API helper: mask 0x%x", mKinds);
+    // the helper's end is this process's at once, not at the next codec's request, which would fail with it
+    if (mKinds != 0u) std::thread(watch).detach();
+}
+
+void VaapiControl::watch() {
+    pollfd p = {.fd = AHL_VAAPI_FD, .events = 0, .revents = 0};   // (POLLHUP is always told)
+    while (poll(&p, 1, -1) < 0 && errno == EINTR) {}
+    ALOGE("the VA-API helper ended");
+    _exit(1);
 }
 
 int32_t VaapiControl::ask(ahl_vaapi_msg* m, int32_t* fd) {

@@ -95,6 +95,10 @@ frameworks/libs/binary_translation frameworks-libs-binary_translation-0028-sigal
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0029-hidden-api-enforcement-stays-as-activitymanagerservice-set.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0030-arm64-the-auxiliary-vector-as-the-kernel-gives-it.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0031-arm64-jit-midr-el1-names-the-core-of-proc-cpuinfo.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0032-arm64-a-store-exclusive-fails-after-another-threads.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0033-arm64-a-forked-child-releases-the-exclusive-monitor.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0034-arm64-signals-the-return-from-a-handler-clears-the-monitor.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0035-a-sent-sigtrap-keeps-its-sender.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-functions-of-egl-and-mediandk.diff
 frameworks/native frameworks-native-0001-rpc-append-fd-index.diff
 frameworks/native frameworks-native-0002-rpc-client-gone-while-connecting.diff

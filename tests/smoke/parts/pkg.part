@@ -7,6 +7,6 @@ files="appdrive.py notifyd.py pkg.sh pkgtest.sh viewdump.py world.sh serving.sh 
 # list, desktop entry and its start, the desktop's language, a WebView app, an app for Android 8, uninstall
 part() {
   T0=$(date +%s); O=$LOGD/smoke-pkg
-  open_part pkg || if guard $O env LANG=de_CH.UTF-8 bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/pkgtest.sh > $O.txt 2>&1
+  open_part pkg || if guard $O env LANG=de_DE.UTF-8 bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/pkgtest.sh > $O.txt 2>&1
   then echo "pkg      ok $(( $(date +%s)-T0 )) s ($O)"; else echo "pkg      FAILED ($O.txt)"; cat $O.txt; failed pkg; fi
 }

@@ -121,7 +121,7 @@ def managed(root, objs, xml, hook):
 def mm(sim=True, modem=True):
     M, P = 'org.freedesktop.ModemManager1', '/org/freedesktop/ModemManager1'
     MO, SI = P + '/Modem/0', P + '/SIM/0'
-    OWN = '+41790000001'   # the SIM's own number (OwnNumbers)
+    OWN = '+447700900001'   # the SIM's own number (OwnNumbers)
     objs, sims, fail, nsms, smsregs = {}, {}, [False], [0], {}
     # Messaging: MMSmsState 0 unknown 1 stored 2 receiving 3 received 4 sending 5 sent; MMSmsPduType 1 deliver 2 submit 3 status-report; Class -1 none
     def sms(**k):
@@ -163,8 +163,8 @@ def mm(sim=True, modem=True):
     def others(p, itf):
         smsregs[p] = [conn.register_object(p, info(PROPS, m('GetAll', 's', 'a{sv}')), other, None, None),
                       conn.register_object(p, info(itf, m('Send')), other, None, None)]
-    sims[SI] = {'Active': V('b', True), 'SimIdentifier': V('s', '8941000000000000001'), 'Imsi': V('s', '228010000000001'), 'OperatorIdentifier': V('s', '22801'), 'OperatorName': V('s', 'Testnet SIM'),
-                'EmergencyNumbers': V('as', ['112', '117', '144'])}
+    sims[SI] = {'Active': V('b', True), 'SimIdentifier': V('s', '8944000000000000001'), 'Imsi': V('s', '234100000000001'), 'OperatorIdentifier': V('s', '23410'), 'OperatorName': V('s', 'Testnet SIM'),
+                'EmergencyNumbers': V('as', ['112', '999'])}
     others(SI, M + '.Sim')
     calls, regs = {}, {}
     CALL, VOICE = M + '.Call', M + '.Modem.Voice'
@@ -223,17 +223,17 @@ def mm(sim=True, modem=True):
                 for q in live(4, 5): cstate(q, 7, 8)
             return inv.return_value(None)
         if itf == M + '.Modem.Modem3gpp.Ussd':
-            if method == 'Initiate': changed(MO, itf, {'State': V('u', 3)}); return inv.return_value(V('(s)', ('Balance: CHF 12.50',)))
+            if method == 'Initiate': changed(MO, itf, {'State': V('u', 3)}); return inv.return_value(V('(s)', ('Balance: EUR 12.50',)))
             changed(MO, itf, {'State': V('u', 1)}); return inv.return_value(None)
         if itf == M + '.Modem.Signal' and method == 'Setup': changed(MO, itf, {'Rate': V('u', a[0])}); return inv.return_value(None)
         if itf == M + '.Modem' and method == 'GetCellInfo':   # the serving LTE cell (as Location's 3GPP source) and a neighbour
             if objs[MO][M + '.Modem.Modem3gpp']['RegistrationState'].unpack() not in (1, 5): return inv.return_value(V('(aa{sv})', ([],)))
-            return inv.return_value(V('(aa{sv})', ([{'cell-type': V('u', 5), 'serving': V('b', True), 'operator-id': V('s', '22801'), 'tac': V('s', '3039'), 'ci': V('s', '1ABCDE'), 'physical-ci': V('s', '1F5'), 'earfcn': V('u', 1300)},
+            return inv.return_value(V('(aa{sv})', ([{'cell-type': V('u', 5), 'serving': V('b', True), 'operator-id': V('s', '23410'), 'tac': V('s', '3039'), 'ci': V('s', '1ABCDE'), 'physical-ci': V('s', '1F5'), 'earfcn': V('u', 1300)},
                                                      {'cell-type': V('u', 5), 'serving': V('b', False), 'physical-ci': V('s', '12'), 'earfcn': V('u', 1300), 'rsrp': V('d', -105.0), 'rsrq': V('d', -12.0)}],)))
         if itf == M + '.Modem.Location':
             if method == 'Setup': changed(MO, itf, {'Enabled': V('u', a[0]), 'SignalsLocation': V('b', a[1])}); return inv.return_value(None)
             if not objs[MO][itf]['Enabled'].unpack() & 1: return inv.return_value(V('(a{uv})', ({},)))
-            return inv.return_value(V('(a{uv})', ({1: V('s', '228,01,1A2B,1ABCDE,3039')},)))
+            return inv.return_value(V('(a{uv})', ({1: V('s', '234,10,1A2B,1ABCDE,3039')},)))
         mms_hook(sender, path, itf, method, a, inv)
     def ring(a): new_call(a[0], 1, 6 if live(4) else 3)
     def far(a):
@@ -254,13 +254,13 @@ def mm(sim=True, modem=True):
         M + '.Modem': {'Manufacturer': V('s', 'Test'), 'Model': V('s', 'Modem'), 'Revision': V('s', '1.0'), 'EquipmentIdentifier': V('s', '350000000000006'), 'State': V('i', 8 if sim else -1),
                        'StateFailedReason': V('u', 0 if sim else 2), 'Sim': V('o', SI if sim else '/'), 'UnlockRequired': V('u', 1), 'OwnNumbers': V('as', [OWN] if sim else []),
                        'AccessTechnologies': V('u', 1 << 14 if sim else 0), 'SignalQuality': V('(ub)', (80, True)), 'CurrentCapabilities': V('u', 12)},
-        M + '.Modem.Modem3gpp': {'Imei': V('s', '350000000000006'), 'RegistrationState': V('u', 1 if sim else 0), 'OperatorCode': V('s', '22801' if sim else ''), 'OperatorName': V('s', 'Testnet, Switzerland' if sim else '')},
+        M + '.Modem.Modem3gpp': {'Imei': V('s', '350000000000006'), 'RegistrationState': V('u', 1 if sim else 0), 'OperatorCode': V('s', '23410' if sim else ''), 'OperatorName': V('s', 'Testnet, Anywhere' if sim else '')},
         M + '.Modem.Messaging': {'Messages': V('ao', [])}, M + '.Modem.Voice': {'Calls': V('ao', [])},
         M + '.Modem.Modem3gpp.Ussd': {'State': V('u', 1), 'NetworkRequest': V('s', ''), 'NetworkNotification': V('s', '')},
         M + '.Modem.Signal': {'Rate': V('u', 0), 'Lte': V('a{sv}', {'rssi': V('d', -70.0), 'rsrp': V('d', -95.0), 'rsrq': V('d', -10.0), 'snr': V('d', 12.0)})},
         M + '.Modem.Location': {'Capabilities': V('u', 1), 'Enabled': V('u', 0), 'SignalsLocation': V('b', False)}}, False)
     def received(a, state=3, **k):
-        p = sms(**dict(dict(State=V('u', state), PduType=V('u', 1), Number=V('s', a[0]), Text=V('s', a[1].strip()), SMSC=V('s', '+41794999000'), Timestamp=V('s', '2026-11-30T12:00:00+01')), **k))
+        p = sms(**dict(dict(State=V('u', state), PduType=V('u', 1), Number=V('s', a[0]), Text=V('s', a[1].strip()), SMSC=V('s', '+447700900900'), Timestamp=V('s', '2026-11-30T12:00:00+01')), **k))
         out('sms received', p)
         emit(MO, M + '.Modem.Messaging', 'Added', V('(ob)', (p, True)))
         return p

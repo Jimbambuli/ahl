@@ -25,6 +25,7 @@ public:
 
 private:
     VaapiControl();
+    [[noreturn]] static void watch();             // ends this process with the helper
     int32_t ask(ahl_vaapi_msg* m, int32_t* fd);   // with mLock: a request, then its answer in m; 0 or -EPIPE
     std::mutex mLock;
     uint64_t mTag = 0;

@@ -55,7 +55,7 @@ for p in READ_PHONE_STATE READ_PHONE_NUMBERS ACCESS_FINE_LOCATION; do sh package
 sh location set-location-enabled true >> $O/drive.txt 2>&1
 # the SIM's records are loaded and the network registered: the app's callbacks say so
 mark; run telwatch; step watch 'DEV tel watch = ok' 30
-step in-service 'DEV tel cb service 0 Testnet, Switzerland ' 90
+step in-service 'DEV tel cb service 0 Testnet, Anywhere ' 90
 step signal-first 'DEV tel cb signal [1-4] ' 30
 step loaded 'DEV tel subs changed [0-9]+' 60
 sleep 2; state state a-state.txt
@@ -96,17 +96,17 @@ chk "world 1: features telephony and messaging, no calling or CDMA" "grep -q 'DE
 chk "world 1: the device's abilities: SMS, no calls, no mobile data (P4)" "grep -q 'DEV tel capable = true false false' $A && grep -q 'DEV tel legacy = true false' $A"
 for s in watch in-service signal-first loaded state signal-weak out-of-service roaming state-noperm role3; do chk "step $s" "stepped $s"; done
 chk "world 1: SIM ready" "grep -q 'DEV tel sim = 5' $A"
-chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 22801/Testnet SIM/ch' $A"
-chk "world 1: the network's operator and name" "grep -q 'DEV tel netop = 22801/Testnet, Switzerland/ch' $A"
+chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 23410/Testnet SIM/gb' $A"
+chk "world 1: the network's operator and name" "grep -q 'DEV tel netop = 23410/Testnet, Anywhere/gb' $A"
 chk "world 1: in service on LTE (the voice network's type is the feature calling's: unsupported without it, P4)" \
-  "grep -q 'DEV tel service = 0 22801' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = UnsupportedOperationException .*telephony.calling' $A"
-chk "world 1: the own number" "grep -q 'DEV tel line1 = +41790000001' $A"
+  "grep -q 'DEV tel service = 0 23410' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = UnsupportedOperationException .*telephony.calling' $A"
+chk "world 1: the own number" "grep -q 'DEV tel line1 = +447700900001' $A"
 chk "world 1: the signal from ModemManager's LTE values" "grep -qE 'DEV tel signal = [1-4] \\[CellSignalStrengthLte: rssi=-7[01] rsrp=-95 rsrq=-10 rssnr=12 ' $A"
 chk "world 1: one active subscription in slot 0" "grep -qE 'DEV tel subs = [0-9]+ 0 ' $A"
 chk "world 1: an app without READ_PHONE_STATE gets no own number and no identifiers" "grep -q 'DEV tel line1 = SecurityException' $O/a-noperm.txt && grep -q 'DEV tel imei = SecurityException' $O/a-noperm.txt && grep -q 'DEV tel imsi = SecurityException' $O/a-noperm.txt"
 chk "world 1: the SMS role: no holder, though dev qualifies (P3: the user chooses)" "! grep -q 'io.github' $O/a-smsrole.txt"
 chk "world 1: the phone process runs (uid radio)" "grep -q 'com.android.phone/1001' $O/a-processes.txt"
-chk "world 1: the HAL served and its log names no number, ICCID or IMSI" "grep -aq 'ahl_radio: serving' $O/a-logcat.txt && ! grep -aE 'ahl_radio|ahl_modem' $O/a-logcat.txt $O/a-hal.log | grep -qE '41790000001|8941000000000000001|228010000000001'"
+chk "world 1: the HAL served and its log names no number, ICCID or IMSI" "grep -aq 'ahl_radio: serving' $O/a-logcat.txt && ! grep -aE 'ahl_radio|ahl_modem' $O/a-logcat.txt $O/a-hal.log | grep -qE '447700900001|8944000000000000001|234100000000001'"
 # the radio HAL never aborts (empty cell identity out of service, libminradio's CHECK): one start per world, also out of service, without SIM, and while ModemManager is gone
 chk "the radio HAL: no abort, one start in world 1 (ModemManager gone and back) and in world 2 (no SIM)" \
   "! grep -aq 'F ahl_radio\|>>> /vendor/bin/hw/android.hardware.radio-service.ahl <<<' $O/a-logcat.txt $O/b-logcat.txt && [ \$(grep -ac 'ahl_radio: serving' $O/a-logcat.txt) = 1 ] && [ \$(grep -ac 'ahl_radio: serving' $O/b-logcat.txt) = 1 ] && ! grep -q 'hals: vendor.radio-ahl exited' $O/a-broker.log"

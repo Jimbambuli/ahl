@@ -23,7 +23,7 @@ world_pipewire; testbus
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk $B/fakeaurora.apk
-timeout 60 bash $B/box.sh am config location put latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1 >> $O/drive.txt 2>&1
+timeout 60 bash $B/box.sh am config location put latitude 55.676 longitude 12.5683 accuracy 1000 altitude 1 >> $O/drive.txt 2>&1
 
 # the world's own values
 dumpsys package $H0 > $O/pkg-hello.txt 2>&1; dumpsys package $PF > $O/pkg-perftest.txt 2>&1
@@ -99,7 +99,7 @@ setting remember-on tapswitch 'Remember the size' $H0 remember null
 sleep 2; note "fullscreen remembering $(swtok 'Start in fullscreen')"
 setting fullscreen-off tapswitch 'Start in fullscreen' $H0 fullscreen null
 setting place-on tapswitch 'Remember the place' $H0 place null
-setting mouse-off tapswitch 'Mouse as touch' $H0 mouse null
+setting mouse-off tapswitch 'Mouse as touch' $H0 mouse 0
 setting gestures-on tapswitch 'Mouse shortcuts as touch gestures' $H0 gestures null
 tapswitch 'Debug app'; awaitv "gset debug_app" null 20; note "debug app off $(gset debug_app)"
 # Uninstall: Android's question, OK: the app is gone, its details close
@@ -153,7 +153,7 @@ radio 'Place set by hand, also as GPS position'; field location_altitude 1234; a
 taprow location_remove; awaitv "loc latitude" '' 20 && note "place removed"; sleep 1; note "removed mode $(loc mode)"
 taprow location_map; sleep 2; v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/location_map)); sh input tap $((v[0] + 120)) $((v[1] + 60)) >> $O/drive.txt 2>&1
 sleep 2; note "map click $(loc latitude) $(loc longitude)"   # (beside the middle: the middle is the place before)
-taprow location_query && text Bern && taprow location_search; sleep 6; texts; note "search $(txt location_search_message | tr '\n' '|')"
+taprow location_query && text Copenhagen && taprow location_search; sleep 6; texts; note "search $(txt location_search_message | tr '\n' '|')"
 shot location-after
 
 # --- Performance and Troubleshooting with perftest running
@@ -178,9 +178,14 @@ note "after restart bar $(cfg $H0 bar) remember $(cfg $H0 remember) gestures $(c
 window anew 1200x1300; details hello; texts; note "anew: bar $(radioon 'With back button') remember $(switch 'Remember the size')"
 
 # --- German and Japanese: the world anew in the desktop's language
-for lg in de_CH ja_JP; do
+for lg in de_DE ja_JP; do
   WKEEP=1 world_stop; world_pipewire; testbus; LANG=$lg.UTF-8 LC_ALL=$lg.UTF-8 world_start "${SB_ARGS[@]}"
   window $lg 1200x1300; for p in $PAGES; do page $p $lg-; done
+done
+# languages with regional texts of their own (values-LANG-rREGION): the page Display
+for lg in de_CH de_AT pt_BR; do
+  WKEEP=1 world_stop; world_pipewire; testbus; LANG=$lg.UTF-8 LC_ALL=$lg.UTF-8 world_start "${SB_ARGS[@]}"
+  window $lg 1200x1300; page display $lg-
 done
 
 applog $P | grep -a -A3 'FATAL EXCEPTION' > $O/fatal.txt
@@ -243,7 +248,7 @@ chk "Desktop: the menu entries need the desktop's portal (none in the test: the 
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"
 chk "Location: accuracy and altitude typed in (the place's)" "st 'accuracy 500' && st 'altitude 1234'"
 chk "Location: «Remove place»: none, the mode the desktop's" "st 'place removed' && st 'removed mode desktop'"
-chk "Location: a click on the map sets the place there" "grep -qE '^map click -?[0-9]+\.[0-9]+ -?[0-9]+\.[0-9]+\$' $O/steps.txt && ! grep -q '^map click 46.94799' $O/steps.txt"
+chk "Location: a click on the map sets the place there" "grep -qE '^map click -?[0-9]+\.[0-9]+ -?[0-9]+\.[0-9]+\$' $O/steps.txt && ! grep -q '^map click 55.67599' $O/steps.txt"
 chk "Location: the search without a network says so" "st 'search Search failed: no connection to the server.|'"
 chk "Performance: perftest's values in their form (frames, memory, processor, start, window)" "fv 'Frames per second (now, average, 1 % low)' pf-performance | grep -qE '^[0-9]+ · [0-9.]+ · [0-9.]+\$' && fv 'Memory (PSS)' pf-performance | grep -qF ' (processes: ' && fv Processor pf-performance | grep -qF '% of a core' && fv 'Cold start (to the first frame)' pf-performance | grep -qE '^[0-9.]+ ms\$' && fv 'Window, scale, refresh rate' pf-performance | grep -qE '^[0-9]+ × [0-9]+ px · [0-9.]+× · [0-9.]+ Hz\$'"
 chk "Performance: the app's storage as the page Storage has it ($(fv 'Storage (app, data, cache)' pf-performance); $(stperf))" "[ \"\$(fv 'Storage (app, data, cache)' pf-performance)\" = \"\$(stperf)\" ]"
@@ -257,8 +262,10 @@ chk "Storage: free space as df of the world's data, its folder, the apps' sum" "
 chk "Updates and About: AHL Settings' version ($SV) and the runtime ($RT); About: ART as the tree's build" "fv 'AHL Settings' up-updates | grep -qF '$SV (' && fv 'AHL Settings' ab-about | grep -qF '$SV (' && [ \"\$(fv Runtime up-updates)\" = '$RT' ] && [ \"\$(fv Runtime ab-about)\" = '$RT' ] && fv ART ab-about | grep -q \"^$(prop ro.build.id) (art \""
 DG=$(prop ro.ahl.build.digitalis); chk "About: Digitalis, the arm64 translator, as the tree's build ($DG)" "echo '$DG' | grep -qxE '[0-9a-f]{12}|none' && fv Digitalis ab-about | grep -qF '$DG'"
 chk "the world anew on its data: the settings stay (AppConfig, the details show them)" "st 'after restart bar back remember null gestures null' && st 'anew: bar on remember on'"
-for lg in de_CH:Anzeige:Geräte:Datenschutz ja_JP:ディスプレイ:デバイス:プライバシー; do IFS=: read l a b c <<< "$lg"
+for lg in de_DE:Anzeige:Geräte:Datenschutz ja_JP:ディスプレイ:デバイス:プライバシー; do IFS=: read l a b c <<< "$lg"
   chk "the pages in the desktop's language $l (the page names: $a, $b, $c)" "grep -qx 'page_display TextView $a' $O/texts-$l-display.txt && grep -qx 'page_devices TextView $b' $O/texts-$l-display.txt && grep -qx 'page_privacy TextView $c' $O/texts-$l-display.txt"; done
+for l in "de_DE Text- und Anzeigegröße" "de_CH Text- und Anzeigegrösse" "de_AT Text- und Anzeigegröße" "pt_BR Tamanho do texto e da tela"; do
+  chk "the page Display in the language as its region has it: $l" "grep -qF '${l#* }' $O/texts-${l%% *}-display.txt"; done
 chk "a screenshot of each page in English, German and Japanese" "[ \$(ls $O/shot-*.png | wc -l) -ge 39 ]"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 world_end

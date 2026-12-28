@@ -1,4 +1,4 @@
-# Smoke test "pkg" (sourced by pkg.sh, LANG=de_CH.UTF-8): the command line installs the split test app as one session (base alone refused), lists it, writes its desktop entry (Name, Name[de], icon); a split alone goes in with install -p; the entry's Exec starts it; uninstall removes entry, icon, data. Also the shell's debugging commands on the running app, a WebView app, an app for Android 8 (shared libraries), first frame from am start -W and frames from dumpsys gfxinfo.
+# Smoke test "pkg" (sourced by pkg.sh, LANG=de_DE.UTF-8): the command line installs the split test app as one session (base alone refused), lists it, writes its desktop entry (Name, Name[de], icon); a split alone goes in with install -p; the entry's Exec starts it; uninstall removes entry, icon, data. Also the shell's debugging commands on the running app, a WebView app, an app for Android 8 (shared libraries), first frame from am start -W and frames from dumpsys gfxinfo.
 B=$T/broker WL=$APPSLOG L=$AHL_HOME/log/system.log; export AHL_B=$B; . $B/layout.sh; ahl_layout $AHL_HOME   # as world_start
 . $B/world.sh; ok=0; : > $O/summary.txt
 P=io.github.jimbambuli.ahl.split
@@ -44,7 +44,7 @@ chk "listed" "grep -q '^io.github.jimbambuli.ahl.split 1.0 (1) uid 1' $O/list.tx
 chk "desktop entry: Name, Name[de] from the split, Exec start, StartupWMClass" "grep -qx 'Name=Split test' $O/entry.desktop && grep -qx 'Name\[de\]=Teilungstest' $O/entry.desktop && grep -q '^Exec=.*ahl start io.github.jimbambuli.ahl.split$' $O/entry.desktop && grep -qx 'StartupWMClass=io.github.jimbambuli.ahl.split' $O/entry.desktop"
 chk "icon written (PNG)" "grep -qx 'Icon=io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.split' $O/entry.desktop && head -c 8 $O/icon.png | grep -q PNG"
 chk "started by the entry: its first frame (am start -W), its frames ($F, dumpsys gfxinfo)" "grep -q '^Status: ok' $O/start.txt && [ -n '$TT' ] && [ '${F:-0}' -gt 0 ]"
-chk "label from the language split, desktop language de-CH" "grep -q 'SPLIT label Teilungstest locale \[de_CH.*splits \[config.de\]' $O/app.log"
+chk "label from the language split, desktop language de-DE" "grep -q 'SPLIT label Teilungstest locale \[de_DE.*splits \[config.de\]' $O/app.log"
 chk "shell: dumpsys activity top (the app's own dump, view hierarchy)" "grep -q '^  ACTIVITY io.github.jimbambuli.ahl.split/' $O/top.txt && grep -q 'View Hierarchy:' $O/top.txt"
 chk "shell: cmd window dump-visible-window-views (encoded views of its window)" "unzip -l $O/views.zip | grep -q ' io.github.jimbambuli.ahl.split/' && unzip -p $O/views.zip | grep -qa DecorView"
 chk "shell: input tap/keyevent reach the app's window" "grep -q 'SPLIT touch $TX $TY\$' $O/app.log && grep -q 'SPLIT key KEYCODE_A' $O/app.log"

@@ -21,6 +21,7 @@
 
 enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_FIRST, T_ALLOW, T_ALLOW_DO, T_PROGRAMS, T_GLIBC, T_VULKAN, T_USERNS, T_FUSE, T_REMOVED, T_REMOVED_FILE, T_COUNT };
 
+/* a regional entry has only the texts that differ from its language's, the entry after it */
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
     {"en", {"Starting AHL …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s",
         "The first start takes a little longer. AHL is then in the desktop's app menu.",
@@ -44,7 +45,8 @@ static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
         "FUSE v tomto systému není k dispozici; AHL ho potřebuje pro sdílené úložiště aplikací. Zapnutí v terminálu: %s",
         "AHL je odebráno",
         "Nyní můžete smazat soubor: %s"}},
-    {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s",
+    {"de_CH", {[T_CLOSE] = "Schliessen"}},
+    {"de", {"AHL wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schließen", "Version %s",
         "Der erste Start dauert etwas länger. Danach steht AHL im App-Menü des Desktops.",
         "Dieses System erlaubt Sandboxes nur Programmen, die es kennt, und AHL führt jede App in einer aus. Einmal erlauben; das System fragt nach deinem Passwort.",
         "Erlauben",
@@ -185,7 +187,7 @@ static size_t desktop_language(void) {
     return 0;
 }
 
-static const char* const* t;
+static const char* t[T_COUNT];
 static GtkWidget *phase, *step, *bar, *detail, *close_button;
 static GtkWidget* allow_button;
 enum { ALLOWED = 10 };
@@ -432,7 +434,8 @@ int main(int argc, char** argv) {
     unsetenv("DESKTOP_STARTUP_ID");
     g_set_prgname("io.github.Jimbambuli.AHL");   /* the Wayland app ID: AHL's desktop entry and icon */
     if (!gtk_init_check(&argc, &argv)) return 1;
-    t = texts[desktop_language()].t;
+    const size_t lang = desktop_language();
+    for (size_t i = 0; i < T_COUNT; i++) t[i] = texts[lang].t[i] != NULL ? texts[lang].t[i] : texts[lang + 1].t[i];
     follow_dark();
 
     GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);

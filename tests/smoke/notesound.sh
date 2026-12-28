@@ -24,7 +24,16 @@ UP=$(grep -acE 'Posting BOOT_COMPLETED user #0' $L); sh settings put system noti
 note d-own own; note d-once once; note d-again again; note d-silent silent; note d-low low; note d-group group
 cp -r $AHL_RUN/sounds $O/sounds 2>/dev/null; note x1 end 1
 td Mode false false
-note a-own own; note a-silent silent; { sleep 1.2; if [ -n "$PW_PA" ]; then pactl -f json list sink-inputs; else pw-dump; fi > $O/pw.json; } & note a-again again; note a-group group
+# [ROLE]: the desktop has a stream of Android's now (pw.json), of a notification
+android_stream() { python3 -I - $O/pw.json $1 <<'PY'
+import json, sys
+try: d = json.load(open(sys.argv[1]))
+except ValueError: sys.exit(1)
+p = [o["properties"] if "properties" in o else o.get("info", {}).get("props", {}) for o in d if o.get("type", "PipeWire:Interface:Node") == "PipeWire:Interface:Node"]
+sys.exit(not any(q.get("application.name") == "Android" and (len(sys.argv) < 3 or q.get("media.role") in ("Notification", "event")) for q in p))
+PY
+}
+note a-own own; note a-silent silent; { for i in $(seq 25); do if [ -n "$PW_PA" ]; then pactl -f json list sink-inputs; else pw-dump; fi > $O/pw.json; android_stream && break; sleep 0.1; done; } & SP=$!; note a-again again; wait $SP; note a-group group
 note a-loop loop 6; note x2 end 4; note a-after silent
 td Mode false true
 note i-own own; td Mode false false; note x3 end 1
@@ -71,10 +80,7 @@ chk "... a group that alerts with its summary: the child, which is shown, has th
 Q=; for n in d-default d-own d-again d-group; do quiet $n || Q="$Q $n $(lvl $n)"; done
 chk "... Android plays none of them itself${Q:+:$Q}" "[ -z '$Q' ]"
 chk "a desktop without sounds, not in Do Not Disturb: Android plays the channel's sound ($(hz a-own) s), again for an update ($(hz a-again) s), a group's ($(hz a-group) s), none of a silent channel" "rings a-own && rings a-again && rings a-group && quiet a-silent"
-chk "... as a stream of the desktop's notification sounds (media.role Notification, PulseAudio's event, named Android)" "python3 -I -c '
-import json, sys
-p = [o[\"properties\"] if \"properties\" in o else o[\"info\"][\"props\"] for o in json.load(open(\"$O/pw.json\")) if o.get(\"type\", \"PipeWire:Interface:Node\") == \"PipeWire:Interface:Node\"]
-sys.exit(not any(q.get(\"media.role\") in (\"Notification\", \"event\") and q.get(\"application.name\") == \"Android\" for q in p))'"
+chk "... as a stream of the desktop's notification sounds (media.role Notification, PulseAudio's event, named Android)" "android_stream role"
 chk "... an insistent one ($(hz a-loop) s) until it is cancelled" "rings a-loop && quiet a-after"
 chk "... in Do Not Disturb (Inhibited): shown, no sound" "grep -q '^NOTIFY' $O/n-i-own.txt && quiet i-own && ! rings i-own"
 [ -n "$PW_PA" ] || chk "... the desktop's notification sounds muted, as KDE's Do Not Disturb does: nothing is heard ($(lvl m-own))" "grep -q '^NOTIFY' $O/n-m-own.txt && quiet m-own"
