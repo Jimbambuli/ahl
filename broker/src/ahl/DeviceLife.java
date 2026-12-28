@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** How long the device-ART broker lives: while an app is open (a task, a foreground service, a transfer the user started) or an alarm of the user is set, then for as long as AHL Settings says (AppConfig.background). AOSP's services keep their own state, the broker only asks them through their own interfaces. */
+/** How long the device-ART broker lives: while an app is open (a task, a foreground service, a transfer the user started, an installation) or an alarm of the user is set, then for as long as AHL Settings says (AppConfig.background). AOSP's services keep their own state, the broker only asks them through their own interfaces. */
 final class DeviceLife {
     static final long POLL_MS = 5000, HANDOVER_MS = 2000;   // an app may close before the one it opened is there
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -57,12 +57,12 @@ final class DeviceLife {
         boolean always = keep.equals("always"), update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
         java.util.List<Reason> found = null;
         try {
-            Survey s = survey(always, false);
+            Survey s = survey(false);
             boot = s.boot;
             found = s.reasons;
             String user = s.log(false);
             reason = !user.isEmpty() || update ? user : always ? "always (AHL Settings)" : s.log(true);
-            Autostart.set(boot, always, false);
+            Autostart.set(boot, AppConfig.boot(), false);
         } catch (Throwable e) {
             reason = "no answer: " + e;   // stays: better a broker too many than an app's work lost
         }
@@ -80,7 +80,7 @@ final class DeviceLife {
         if (!ending && found != null) DesktopTray.state(found);
     }
 
-    /** One thing that keeps the world: an app with a task ("open"), a foreground service ("service"), a running transfer ("transfer"), an alarm clock ("alarm") or another alarm of the clock app ("timer": a timer's, or its notice before an alarm), in ms from now */
+    /** One thing that keeps the world: an app with a task ("open"), a foreground service ("service"), a running transfer ("transfer"), an installation, which compiles the app ("install"), an alarm clock ("alarm") or another alarm of the clock app ("timer": a timer's, or its notice before an alarm), in ms from now */
     static final class Reason {
         final String kind, pkg, log; final int task; final long in;
         Reason(String kind, String pkg, String log, int task, long in) { this.kind = kind; this.pkg = pkg; this.log = log; this.task = task; this.in = in; }
@@ -100,9 +100,9 @@ final class DeviceLife {
     }
 
     /** Why the broker stays: the first kind of reason of the apps and the alarms, all: every one, the app used last first. An app is open while it has a task (also a minimized one) or a foreground service (music, a call, navigation; Telecom's delegate too), or starts; a process alone, a planned job or alarm is no open app. */
-    private static Survey survey(boolean always, boolean all) throws Exception {
+    private static Survey survey(boolean all) throws Exception {
         Survey s = new Survey();
-        s.boot = always;
+        s.boot = AppConfig.boot();
         com.android.server.am.ActivityManagerService ams = SystemServices.ams;
         java.util.Map<String, Integer> tasks = new java.util.LinkedHashMap<>();
         java.util.Set<String> shown = new java.util.HashSet<>();   // also those whose process is still to come
@@ -127,13 +127,16 @@ final class DeviceLife {
             if (s.has(pkg)) continue;
             s.reasons.add(new Reason("transfer", pkg, "a transfer of " + pkg, 0, 0));
         }
+        // committed and active: PackageInstallerSession lets go of a session that waits for the user's answer
+        if (all || s.reasons.isEmpty()) for (android.content.pm.PackageInstaller.SessionInfo i : SystemServices.ctx.getPackageManager().getPackageInstaller().getAllSessions())
+            if (i.isCommitted() && i.isActive() && i.getAppPackageName() != null) s.reasons.add(new Reason("install", i.getAppPackageName(), "the installation of " + i.getAppPackageName(), 0, 0));
         alarms(dumpBytes("alarm", "--proto"), s);
         return s;
     }
 
     /** Every reason now, for the user (AHL Settings, the tray); empty where the services do not answer */
     static java.util.List<Reason> reasons() {
-        try { return survey(false, true).reasons; }
+        try { return survey(true).reasons; }
         catch (Exception e) { D.warn("broker: why the world stays: " + e); return new java.util.ArrayList<>(); }
     }
 
@@ -146,7 +149,7 @@ final class DeviceLife {
     }
     static java.util.List<String> why(java.util.List<Reason> reasons) {
         java.util.List<String> l = new java.util.ArrayList<>();
-        for (String[] k : new String[][] {{"open", "life_open", "Open: %s"}, {"service", "life_service", "Working in the background: %s"}, {"transfer", "life_transfer", "Transferring files: %s"}}) {
+        for (String[] k : new String[][] {{"open", "life_open", "Open: %s"}, {"service", "life_service", "Working in the background: %s"}, {"transfer", "life_transfer", "Transferring files: %s"}, {"install", "life_install", "Installing: %s"}}) {
             String names = names(reasons, k[0]);
             if (!names.isEmpty()) l.add(AppConfig.text(k[1], k[2], names));
         }

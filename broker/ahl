@@ -22,7 +22,7 @@
 #        ahl start PACKAGE       start the app (the desktop entries call this)
 #        ahl shortcut PACKAGE ID start its pinned shortcut (the shortcut's desktop entry calls this; ID as there: x and its UTF-8 bytes in hex, or as it is)
 #        (the broker ends by itself some time after the last app, as set in AHL Settings, ahl.DeviceLife; while an alarm of the
-#        user is set, or it always goes on, the session starts it: an autostart entry, ahl.Autostart)
+#        user is set, or AHL Settings says so, the session starts it: an autostart entry, ahl.Autostart)
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
 #        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (for debugging)
 #        ahl config logs verbose|normal   every line in the logs, or only warnings, errors and crashes (default)

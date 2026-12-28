@@ -139,6 +139,9 @@ slide() { local v=($(views "$P/" | python3 -I $B/viewdump.py --pick id/backgroun
 slide 6; awaitv "cfg $P background" 1800 20; sleep 1; note "background middle $(txt background_value)|$(txt background_hint)"; shot background
 slide 11; awaitv "cfg $P background" always 20; sleep 1; note "background right $(txt background_value)|$(txt background_hint)"; shot background-always
 slide 0; awaitv "cfg $P background" 0 20; sleep 1; note "background left $(txt background_value)|$(txt background_hint)"
+boot() { echo "$(cfg $P boot) $(cfg $P background) $(txt start_boot | tr '\n' '|') $(txt background_value)"; }
+note "boot at first $(boot)"; taprow start_boot; awaitv "cfg $P boot" 1 20; sleep 1; note "boot on $(boot)"; shot start-boot
+slide 6; awaitv "cfg $P boot" 0 20; sleep 1; note "boot with a time $(boot)"
 timeout 60 bash $B/box.sh am config put $P background 300 >> $O/drive.txt 2>&1
 for w in SHORTCUT APPWIDGET; do note "pin $w $(dumpsys package $P 2> /dev/null | grep -c "^ *android.content.pm.action.CONFIRM_PIN_$w:")"; done
 
@@ -236,13 +239,15 @@ for f in wifi bluetooth bluetooth_le camera.any camera camera.front microphone l
   e=No; grep -qE "^feature:android.(hardware|software).$f\$" $O/features.txt && e=Yes
   chk "Devices: the feature $f ($e) as the package manager has it" "[ \"\$(fv $f devices)\" = $e ]"; done
 chk "Devices: «All features» shows them" "st 'all features shown'"
-chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = 'No, not needed' ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
+chk "Privacy: the location's answer (not asked: no desktop's location service in the test), autostart (none), screen lock (not set)" "[ \"\$(fv Location privacy)\" = 'Not asked yet' ] && [ \"\$(fv 'Start with the desktop session' privacy)\" = No ] && grep -qx 'screen_lock_state TextView Not set yet' $O/texts-privacy.txt"
 chk "no download of the list of certificate logs (Certificate Transparency)" "grep -q 'Action: \"android.intent.action.SCREEN_OFF' $O/broadcasts.txt && ! grep -q UPDATE_CT_LOGS $O/broadcasts.txt"
 chk "Google services: microG not installed (none in the world), «Set up microG…» asks, «Not now»" "[ \"\$(fv 'microG Services' google)\" = 'Not installed' ] && [ \"\$(fv 'microG Companion' google)\" = 'Not installed' ] && st 'microg not now'"
 chk "Desktop: Downloads off and on (the starter's downloads), the row tells the change from Android's next start" "st 'downloads off' && st 'downloads on' && grep -q '^downloads after .*From the next start of Android: Android.s own folder' $O/steps.txt"
 chk "Desktop: Documents: the desktop has none (the test sets no XDG_DOCUMENTS_DIR)" "grep -q '^documents Documents|Now Android.s own folder.nThe desktop has no such folder.' $O/steps.txt"
 chk "Desktop: how long AHL goes on without an open app: 5 minutes, then the slider's middle, right and left, and what it says" \
   "st 'background at first 300 5 minutes' && grep -q '^background middle 30 minutes|.*After that, no messages' $O/steps.txt && grep -q '^background right Always|AHL keeps running' $O/steps.txt && grep -qE '^background left 0 seconds\|.+' $O/steps.txt"
+chk "Desktop: «Start AHL when you log in» is off at first, switched on it sets «Always», a shorter time switches it off" \
+  "grep -qE '^boot at first 0 0 .* 0 seconds' $O/steps.txt && grep -qE '^boot on 1 always .* Always' $O/steps.txt && grep -qE '^boot with a time 0 1800 .* 30 minutes' $O/steps.txt"
 chk "it confirms pinned shortcuts, not widgets" "st 'pin SHORTCUT 1' && st 'pin APPWIDGET 0'"
 chk "Desktop: the menu entries need the desktop's portal (none in the test: the page says so)" "grep -q \"The desktop's application menu is not reachable\" $O/texts-desktop.txt"
 chk "Location: the three modes (the place's mode)" "st 'mode manual' && st 'mode gps' && st 'mode desktop'"
