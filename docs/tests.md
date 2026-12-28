@@ -1,0 +1,57 @@
+# Tests
+
+| What | Where | Run it when |
+| --- | --- | --- |
+| Smoke parts: AHL in a test desktop session of its own, one function each | `tests/smoke/`, the test apps in `tests/apps/` | always, for the part you change |
+| CTS: Android's own Compatibility Test Suite | `tests/cts/` ([README](../tests/cts/README.md)) | a system service, a HAL or a patch changes |
+| Tests without a world | `tests/*.sh`, `tests/redaction/` | the build, the release, the updates or the error report change |
+| Packages in a VM of each distribution | `tests/packages/` | `packaging/` or `make-ahl install` changes |
+| Probes: by hand, with a real camera, an APK of yours or the internet | `tests/probes/` | you look for a cause |
+| Hardware: Bluetooth devices, a machine without free memory | `tests/hardware/` | by hand, on a machine meant for it: read the head of the script first |
+
+`tests/tablet/` is the source of a small compositor with a stylus, which a smoke part builds.
+
+## Smoke parts
+
+After `make-ahl build`, with the same `AHL_BASE`:
+
+```
+export AHL_JDK=${AHL_BASE:-$HOME/ahl-build}/work/aosp17/prebuilts/jdk/jdk21/linux-x86   # as make-ahl sets it
+runtime/build --parts clipboard,dnd
+```
+
+This builds what has changed, puts the tree together and runs the parts named (`tests/smoke/parts/NAME.part`), and always `dexopt`. Without `--parts` all of them run, which takes long;
+with `--keep-going` a failure does not end the run. If your system has no development files of PipeWire and PulseAudio, `AHL_PW_INC` has to be set too, as `pw_include` in `make-ahl` does.
+
+- The result is a line per part. Everything else is in `$AHL_BASE/work/log/build/smoke-NAME`: `summary.txt` has a line for each check, beside it are logs and screenshots.
+- A part without progress for 90 s, or longer than its limit, is ended and counts as failed (`tools/wd.sh`).
+- A test never touches your desktop: it has its own home, runtime directory, D-Bus, compositor and sound server. Keep it so: `tests/smoke/world.sh` sets this up, and
+  `tests/smoke/pwprivate.sh` starts a PipeWire that knows neither your devices nor the network.
+- Needed beside AHL's own requirements: `kwin_wayland`, `dbus-run-session`, PipeWire with WirePlumber, `ffmpeg`, `spectacle`, Python with PyGObject, NumPy and Pillow, and a Vulkan driver.
+  Parts whose name ends in `mutter` need GNOME's `mutter`, those ending in `pulse` PulseAudio.
+- `tests/smoke/new-path-open.txt` names the parts that are not run, each with the reason.
+
+The branch `main` changes daily, and not every part passes at every commit. Compare with a run without your change before you look for the fault in it.
+
+### A new part
+
+One file in `tests/smoke/parts/` and usually one script beside the others. `clipboard.part` with `clipboard.sh` is a good example:
+
+- `group` (1 to 3 run beside each other, 0 alone after them), `order`, and `files`: what of `tests/smoke` the part needs in the tree
+- `part()` runs the script under `guard`, which ends it when it hangs
+- the script sources `world.sh`: `world_init`, `world_start`, its steps, `world_stop`, a `chk "what holds" "test"` for each check, `world_end`
+
+Drive the world by Android's own commands (`sh activity`, `sh input`, `dumpsys`) and look at what a user or an app sees. An app for the test goes into `tests/apps/`; `components/broker.sh` builds
+it. Test apps are never part of a package.
+
+## Tests without a world
+
+| Script | Checks |
+| --- | --- |
+| `tests/tools.sh` | small pieces of the tools and of the command line |
+| `tests/release.sh` | the checks of a release and the update site, on a made-up tree |
+| `tests/updates.sh` | AHL's updates, with the real update tool on made-up AppImages |
+| `tests/webview-choice.sh` | which WebView a build takes |
+| `tests/redaction.sh` | what the error report leaves out |
+| `tests/aosp-series.sh` | how patches are put on the AOSP tree and taken off again |
+| `tests/aosp-same.sh` | whether two patch series give the same AOSP tree: for work on the patches that must change nothing |

@@ -11,7 +11,7 @@ never see your phones, your adb server or your own AHL.
 
 ## What the machine needs
 
-- AHL built from this repository (`make-ahl setup`, `make-ahl build`, see [the main README](../../README.md)), with the same
+- AHL built from this repository (`make-ahl setup`, `make-ahl build`, see [building.md](../../docs/building.md)), with the same
   `AHL_BASE`. The AOSP tree is needed too, the suite is built from it.
 - Linux with user namespaces and Landlock ABI 6 (kernel 6.12 or later): without its signal scope the world's `adbd` does not start.
 - `kwin_wayland`, `dbus-run-session`, `bwrap`, `setpriv`, `python3`, PipeWire (`pipewire`, `pipewire-pulse`, `wireplumber`,
