@@ -23,6 +23,7 @@ final class DesktopIdle {
     private boolean idle, locked, saver, sleeping;
     private boolean asleep;
     private ParcelFileDescriptor sleepDelay;
+    private java.io.Closeable held;   // the apps, stopped while the machine sleeps: the system bus' thread only
     private Dbus sessionBus;
     private Object inhibitor;   // it, the service that has it, both ends of its connection (Dbus.pair), and whether Android wants one: inhibits' thread only
     private String inhibitorOf, peers;
@@ -73,12 +74,12 @@ final class DesktopIdle {
     private void logind() {
         Dbus bus;
         try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: desktop idle: no system bus: " + e.getMessage()); return; }
-        // the machine's sleep: the display goes to sleep first, then logind may go on (the delay inhibitor is closed)
+        // the machine's sleep: the display goes to sleep, the apps are told and then stopped, then logind may go on (the delay inhibitor is closed; it waits 5 s at most)
         bus.subscribe(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "PrepareForSleep", (p, i, m, a) -> {
             boolean before = (Boolean) a[0];
-            if (!before) sleepDelay(bus);
+            if (!before) { sleepDelay(bus); hold(false); }
             update(null, null, null, before, "machine sleep");
-            if (before) closeSleepDelay();
+            if (before) { settle(); hold(true); closeSleepDelay(); }
         });
         sleepDelay(bus);
         String session;
@@ -102,6 +103,34 @@ final class DesktopIdle {
             Map<String, Object> s = bus.getAll(LOGIN, session, LOGIN + ".Session");
             update(s.get("IdleHint"), s.get("LockedHint"), null, null, "logind " + session);
         } catch (Dbus.Error e) { D.warn("broker: desktop idle: logind session " + session + ": " + e.getMessage()); }
+    }
+
+    private static final long DISPLAY_OFF_MS = 1_000, APPS_READY_MS = 500;
+
+    /** Android's display is off (a call may keep it on), and the apps' main threads have done what they were sent for it: the activities' stop, SCREEN_OFF, and the
+     *  focus lost, an input event whose missing answer would be an ANR after 5 s awake */
+    private void settle() {
+        final long t0 = System.nanoTime();
+        final Display d = ctx.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        while (d.getState() != Display.STATE_OFF && D.ms(t0) < DISPLAY_OFF_MS) SystemClock.sleep(10);
+        final long off = D.ms(t0);
+        Thread t = new Thread(() -> {
+            try {
+                android.view.WindowManagerGlobal.getWindowManagerService().syncInputTransactions(false);
+                java.lang.reflect.Method m = com.android.server.am.ActivityManagerService.class.getDeclaredMethod("waitForBroadcastBarrier", java.io.PrintWriter.class, boolean.class, boolean.class);
+                m.setAccessible(true);
+                m.invoke(SystemServices.ams, new java.io.PrintWriter(java.io.Writer.nullWriter()), false, true);
+            } catch (ReflectiveOperationException | android.os.RemoteException | RuntimeException e) { D.warn("broker: desktop idle: the apps before the machine's sleep: " + android.util.Log.getStackTraceString(e)); }
+        }, "apps before sleep");
+        t.setDaemon(true); t.start();   // (one busy app would hold it up)
+        try { t.join(APPS_READY_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        D.log("broker: desktop idle: machine sleep: the display is " + (d.getState() == Display.STATE_OFF ? "off" : "still on") + " after " + off + " ms, the apps "
+                + (t.isAlive() ? "are still busy" : "know") + " after " + D.ms(t0) + " ms");
+    }
+
+    private void hold(boolean on) {
+        if (held != null) try { held.close(); } catch (java.io.IOException e) { D.warn("broker: desktop idle: " + e); }
+        held = on ? StorageProgram.hold() : null;
     }
 
     private synchronized void sleepDelay(Dbus bus) {

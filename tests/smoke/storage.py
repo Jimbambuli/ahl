@@ -307,6 +307,48 @@ except OSError as e: print(e.errno)"""], wait=False, isolate=False); x = int(p.s
     c = [app("""cd /s/0/DCIM; m=$0; mkdir $m; for i in $(seq 40); do head -c 100000 /dev/urandom > $m/$i; done; for k in 1 2 3; do find /s/0 -type f 2>/dev/null | xargs cat 2>/dev/null | wc -c > /dev/null; for i in $(seq 40); do cp $m/$i $m/c; cmp $m/$i $m/c || echo DIFF; mv $m/c $m/d; done; done; rm -r $m; echo done""", uid=10200 + i, wait=False, own=False, args=(f"m{i}",)) for i in range(8)]
     r = [x.communicate(timeout=100)[0].strip() for x in c]; chk("eight apps at once write, list, copy, compare and remove", r == ["done"] * 8, str(r)[:300])
     chk("... and every number was known", not D.unknown, str(D.unknown[:5]))
+    # the machine's sleep: the apps stop until the broker's connection ends
+    load = ["""import os, signal, sys, threading, time
+print("x", flush=True); f = open(f"/s/0/DCIM/n{sys.argv[1]}", "w"); n = 0
+def calls():
+    while True: os.stat("/s/0/Download/a.txt"); os.close(os.open("/s/0/Download/a.txt", 0))
+for i in range(4): threading.Thread(target=calls, daemon=True).start()
+while True:
+    if os.fork() == 0: os.stat("/s/0/Download/a.txt"); os._exit(0)
+    os.wait(); n += 1; f.seek(0); f.write(str(n)); f.flush()"""]
+    def below(p):   # the processes of a sandbox but its outer bwrap
+        r = [p.pid]
+        for x in r:
+            try: r += map(int, open(f"/proc/{x}/task/{x}/children").read().split())
+            except OSError: pass
+        return r[1:]
+    def states(ps):   # of every thread
+        r = set()
+        for x in ps:
+            try: r |= {open(f"/proc/{x}/task/{t}/stat").read().rsplit(")", 1)[1].split()[0] for t in os.listdir(f"/proc/{x}/task")}
+            except OSError: pass
+        return r
+    count = lambda: [open(f"{LOWER}/0/DCIM/n{i}").read() for i in range(4)]
+    def go_on():
+        a = count(); return until(5, lambda: all(x != y for x, y in zip(a, count())))
+    def hold(): t = time.monotonic(); e, text, c = message(6); return e, text, c, time.monotonic() - t
+    p = [app(load, uid=10200 + i, own=False, wait=False, args=(str(i),)) for i in range(4)]; [x.stdout.readline() for x in p]
+    z = app("echo x; read; sleep 99 & echo $!; wait", uid=10300, own=False, wait=False); z.stdout.readline(); z.stdin.write("\n"); z.stdin.flush(); z.stdout.readline(); time.sleep(0.5); zs = below(z)[-1]; os.kill(zs, signal.SIGSTOP)
+    y = app("exec sleep 99", uid="processes", own=False, wait=False, isolate=False); time.sleep(0.5)
+    r = []
+    for i in range(5):
+        e, text, c, t = hold(); a = count(); q = [x for k in p for x in below(k)]; time.sleep(0.5); r.append((e, t < 1.5, len(q) >= 8, states(q) - {"Z"}, a == count(), state()["calls"])); c.close(); r[-1] += (go_on(),)
+    chk("four apps call without end and fork: 5 times of 5 every thread of theirs is stopped, no call is left, and they go on after", all(x == (0, True, True, {"T"}, True, 0, True) for x in r), f"{text}; {r}")
+    e, text, c, t = hold(); n1 = app(load, uid=10204, own=False, wait=False, args=("4",)); ok = until(3, lambda: states(below(n1)) - {"Z"} == {"T"})
+    chk("... a sandbox made meanwhile stops too; the system's packages, and the bwraps the broker started, run on", ok and "T" not in states([y.pid, *below(y), *(x.pid for x in p)]), f"{states(below(n1))}")
+    e2 = message(6)[0]; c.close(); chk("... one hold at a time; what was stopped before stays so", e2 == errno.EALREADY and go_on() and states([zs]) == {"T"}, str(e2)); n1.kill(); n1.wait()
+    b = subprocess.Popen([sys.executable, "-I", "-c", "import socket, struct, sys\nc = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET); c.connect(sys.argv[1]); c.send(struct.pack('<IIi', 6, 0, 0)); c.recv(99); print('x', flush=True); c.recv(99)", SOCK], stdout=subprocess.PIPE); b.stdout.readline()
+    a = count(); time.sleep(0.5); ok = a == count(); b.kill(); b.wait(); chk("... the broker is killed meanwhile: they go on", ok and go_on())
+    e, text, c, t = hold(); t = time.monotonic(); a = count(); ok = until(15, lambda: a != count()); t = time.monotonic() - t; chk("... the broker says nothing any more: they go on after 9 s", e == 0 and ok and 7 < t < 10, f"{t:.1f} s"); c.close()
+    h = app("stat /s/0/Download/hang6; echo end", uid=10301, own=False, wait=False); until(5, lambda: pids("hang6")); time.sleep(0.3); e, text, c, t = hold(); c.close()
+    chk("... a call MediaProvider does not answer: said after 2 s, before logind's 5 s", e == errno.EBUSY and 1.8 < t < 2.6 and go_on(), f"{e} {text} {t:.1f} s")
+    for x in [*p, z, y, h]: x.kill(); x.wait()
+    until(5, lambda: state()["mounts"] == 0); [os.unlink(f"{LOWER}/0/DCIM/{x}") for x in os.listdir(LOWER + "/0/DCIM") if x[0] == "n"]
     # this program ends
     p = app("exec 3< /s/0/Download/a.txt; stat /s/0/Download/hang3; stat /s/0/Download/a.txt; echo end", wait=False); until(5, lambda: pids("hang3")); time.sleep(0.3); t = time.monotonic(); os.kill(child(S), signal.SIGKILL); r = p.communicate(timeout=20)[0]; t = time.monotonic() - t
     chk("the program is killed: calls that wait and new ones fail at once", "end" in r and t < 2 and S.wait(5) == 1, f"{t:.2f} s {r}")

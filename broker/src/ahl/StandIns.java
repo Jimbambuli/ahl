@@ -16,6 +16,7 @@ final class StandIns {
             case "vold": return new Vold(zero);
             case "netstats": return new Netstats(descriptor, zero);
             case "netd": return new Netd(descriptor, zero);
+            case "android.system.suspend.ISystemSuspend/default": return new Suspend(name, descriptor, zero);
             default: return new StandIn(name, descriptor, zero);
         }
     }
@@ -49,6 +50,18 @@ final class StandIns {
             }
             // 8 zero bytes read as 0, false, null, an empty array or 0L (a Java proxy reads zeros past the end anyway)
             reply.writeNoException(); reply.writeLong(0);
+            return true;
+        }
+    }
+
+    /** Android's wake locks as its power library takes them: each is given, and keeps nothing awake (the desktop decides when the computer sleeps) */
+    static final class Suspend extends StandIn {
+        private final StandIn wakeLock = new StandIn("wake lock/any", "android.system.suspend.IWakeLock", null);   // its one call is release
+        Suspend(String name, String descriptor, java.util.Set<String> zero) { super(name, descriptor, zero); }
+        @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
+            if (code != FIRST_CALL_TRANSACTION || reply == null) return super.onTransact(code, data, reply, flags);
+            reply.writeNoException();   // acquireWakeLock
+            reply.writeStrongBinder(wakeLock);
             return true;
         }
     }

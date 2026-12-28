@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 /** The shared storage's program (jni/storage.c), whose FUSE mounts the sandboxes have (box.sh): started here, asked every 2 s whether it answers,
  *  and started anew when it ended. Its mounts end with it, so every sandbox that has one ends then, as vold ends the processes that use a volume it unmounts. */
 final class StorageProgram {
-    private static final int SESSION = 1, PROCESS = 3, STATE = 4, RECEIVER = 5;   // jni/storage.h
+    private static final int SESSION = 1, PROCESS = 3, STATE = 4, RECEIVER = 5, HOLD = 6;   // jni/storage.h
     private static final int ASK_MS = 2_000, STOPPED_MS = 10_000, DEAF_MS = 70_000;   // later than its own watcher's: this one is for when both are stopped
     private static final String SOCKET = System.getenv("AHL_STORAGE");
 
@@ -132,6 +132,28 @@ final class StorageProgram {
             LocalSocket c = connect(5_000);
             try { c.setSoTimeout(5_000); send(c, mediaProvider ? PROCESS : RECEIVER, uid, pid, String.valueOf(inner), null); answer(c); } finally { close(c); }
         } catch (IOException e) { D.warn("storage program: process " + pid + " uid " + uid + ": " + e); }
+    }
+
+    /** The machine is about to sleep: the apps' processes stop, so that none waits at a mount, where the kernel could not freeze it. They go on when the
+     *  returned connection is closed, when this process ends, or by the program's own limit (STORAGE_HOLD_MS). Null: not stopped */
+    static java.io.Closeable hold() {
+        LocalSocket c = null;
+        try {
+            c = connect(0);
+            c.setSoTimeout(3_000);   // the program's own limit is 2 s
+            send(c, HOLD, 0, 0, null, null);
+            byte[] b = new byte[256];
+            int n = c.getInputStream().read(b);
+            if (n < 4) throw new IOException("no answer");
+            String text = new String(b, 4, n - 4, StandardCharsets.UTF_8);
+            if (ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).getInt() == 0) D.log("storage program: for the machine's sleep: " + text);
+            else D.warn("storage program: the machine may not get to sleep: " + text);
+            return c;
+        } catch (IOException e) {
+            D.warn("storage program: the apps run on into the machine's sleep: " + e);
+            close(c);
+            return null;
+        }
     }
 
     /** whether a process of the system's packages is the one MediaProvider runs in */

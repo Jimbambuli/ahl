@@ -10,7 +10,10 @@ enum {
                            // names: its number in its own pid namespace, by which a number that is another process' meanwhile is refused (ESRCH)
     STORAGE_STATE,         // the text: what there is
     STORAGE_RECEIVER,      // as STORAGE_PROCESS, for one that has no path at those mounts: a file there which it was handed open it may open again, if MediaProvider lets its uid
+    STORAGE_HOLD,          // the machine is about to sleep: every process of the apps' sandboxes stops until this connection ends, STORAGE_HOLD_MS at most.
+                           // Answered when none is in a call any more, or after 2 s (EBUSY; they stay stopped); the text: how many
 };
+#define STORAGE_HOLD_MS 9000   // awake: before ActivityManager's 10 s for a broadcast
 struct storage_message { uint32_t what, uid; int32_t pid; };
 // ioctl of a file open at a mount: the lower file it is; zeros if what is read is not that file's content (MediaProvider changes it). aosp/vendor/ahl/rpc has these too
 struct storage_file { uint64_t dev, ino; };
